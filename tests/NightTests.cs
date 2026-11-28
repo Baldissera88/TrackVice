@@ -19,6 +19,36 @@ namespace TrackVice.Tests
             CheckInputs();
             AgentLinkChecks();
             MaskedErrors();
+            ReceiverDiagnostics();
+        }
+
+        // Destinations.cs says Your own web server has agent updates and Collect diagnostics "through Your storage": the
+        // request goes to Your storage like for an Azure customer, and the bundle fits the server's limit for logs/.
+        static void ReceiverDiagnostics()
+        {
+            Destination d = DeviceDestinations.Find(DeviceDestinations.Receiver);
+            T.Check(d.SelfUpdate && d.Diagnostics && d.UpdatesFrom == "Your storage", "night: the receiver promises updates and diagnostics through Your storage");
+            Destination i = DeviceDestinations.Find(DeviceDestinations.IntuneStatus);
+            T.Check(!i.SelfUpdate && !i.Diagnostics && !i.Agent && !i.CustomerCode, "night: Status through Intune promises neither");
+
+            OwnStorage own = new OwnStorage();
+            own.Account = "contosostore";
+            own.BlobEndpoint = "https://contosostore.blob.core.windows.net/";
+            own.AgentRead = "https://contosostore.blob.core.windows.net/" + Arm.AgentFiles + "?si=agent-read-1&sv=2022-11-02&sr=c&sig=r";
+            own.AgentWrite = "https://contosostore.blob.core.windows.net/" + Arm.AgentFiles + "?si=agent-publish-1&sv=2022-11-02&sr=c&sig=w";
+            CustomerCode c = new CustomerCode();
+            c.Name = "Northwind";
+            c.Upload = "https://receiver.northwind.example/northwind-tv?tvr=1&sig=" + new string('U', 43);
+            c.Agent = own.AgentRead;
+            List<UpdateCustomer> cs = new List<UpdateCustomer>();
+            cs.Add(new UpdateCustomer("Northwind", "https://receiver.northwind.example/northwind-tv?tvr=1&sig=" + new string('V', 43), c.ToString(), ""));
+            List<UpdateLocation> places = UpdateLocations.Derive(cs, own, DateTime.UtcNow);
+            string problem;
+            UpdateLocation p = DiagnosticsSupport.Place(places, "Northwind", out problem);
+            T.Check(p != null && p.IsYourStorage, "night: a receiver customer's diagnostics request goes to Your storage: " + problem);
+            foreach (UpdateLocation l in places)
+                T.Check(l.ReadLink.IndexOf("tvr=1", StringComparison.Ordinal) < 0 && l.WriteLink.IndexOf("tvr=1", StringComparison.Ordinal) < 0, "night: the receiver is never an update place");
+            T.Check(LogBundle.MaxBytes <= 64L * 1024 * 1024 && ReceiverLinks.LogsMax == "64m", "night: the largest bundle fits the receiver's limit for logs/");
         }
 
         // The wizard's error page shows and copies the message: never with a token.
