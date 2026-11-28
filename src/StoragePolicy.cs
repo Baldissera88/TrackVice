@@ -222,6 +222,7 @@ namespace TrackVice
 
     public static class AgentAccess
     {
+        const int MaxGeneration = CustomerAccess.MaxGeneration;
         public const string Read = "agent-read", Publish = "agent-publish";
         public const string ReadPerms = "r", PublishPerms = "cw";
 
@@ -230,8 +231,9 @@ namespace TrackVice
             foreach (string b in new string[] { Read, Publish })
             {
                 if (id == b) return 1;
-                int n;
-                if (id.StartsWith(b + "-", StringComparison.Ordinal) && int.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return n;
+                long n;
+                // A number above MaxGeneration (put there by hand) still counts as TrackVice's, so it is removed, and gen++ cannot overflow.
+                if (id.StartsWith(b + "-", StringComparison.Ordinal) && id.Length - b.Length - 1 <= 12 && long.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return (int)Math.Min(n, MaxGeneration);
             }
             return 0;
         }
@@ -247,7 +249,7 @@ namespace TrackVice
                 if (g > 0) gen = Math.Max(gen, g);
                 else l.Add(p);
             }
-            gen++;
+            gen = CustomerAccess.Next(gen);
             read = CustomerAccess.Name(Read, gen);
             publish = CustomerAccess.Name(Publish, gen);
             string st = SasLinks.Time(nowUtc.AddMinutes(-15)), se = SasLinks.Time(nowUtc.AddDays(days));
@@ -304,6 +306,14 @@ namespace TrackVice
         // The read link before had no policy, so it keeps working until it expires.
         public bool OldWithoutPolicy;
 
+        // The copies in a Key Vault still hold the old read link: other PCs that get them would hand out codes that
+        // cannot find updates. Says what to save again.
+        public string VaultText()
+        {
+            return "If you keep your setup and customers in a Key Vault, save them again so other PCs get the new links: Settings > Customers > Save customers… for "
+                + (Changed.Count > 0 ? string.Join(", ", Changed.ToArray()) : "the customers") + ", and Save my setup to the vault.";
+        }
+
         public const string Explain = "Makes new access policies on " + Arm.AgentFiles + " and signs a new read link and publish link with them. The old ones stop within 30 seconds, also on devices: "
             + "until a device gets the new customer code it uploads as before but does not find new versions or Collect diagnostics requests. TrackVice puts the new read link in the customer codes it keeps; then update the script in Intune of each customer, and the task sequence package.";
 
@@ -343,6 +353,16 @@ namespace TrackVice
     // follows the name of its policy: the old names are removed, so the old links stop.
     public static class CustomerAccess
     {
+        // The highest number in a policy name. New links after that are refused: the names would come back, and a name
+        // that comes back would make links signed with it long ago work again.
+        public const int MaxGeneration = 1000000;
+
+        public static int Next(int gen)
+        {
+            if (gen >= MaxGeneration) throw new SetupException("The access policies have been renewed " + MaxGeneration + " times. Remove TrackVice's policies of the container in the Azure portal, then make new links.");
+            return gen + 1;
+        }
+
         public const string Upload = "upload", Viewer = "viewer";
         public const string UploadPerms = "cw", ViewerPerms = "rl";
         // Azure takes up to 30 seconds to put a new policy in force.
@@ -354,8 +374,9 @@ namespace TrackVice
             foreach (string b in new string[] { Upload, Viewer })
             {
                 if (id == b) return 1;
-                int n;
-                if (id.StartsWith(b + "-", StringComparison.Ordinal) && int.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return n;
+                long n;
+                // A number above MaxGeneration (put there by hand) still counts as TrackVice's, so it is removed, and gen++ cannot overflow.
+                if (id.StartsWith(b + "-", StringComparison.Ordinal) && id.Length - b.Length - 1 <= 12 && long.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return (int)Math.Min(n, MaxGeneration);
             }
             return 0;
         }
@@ -376,7 +397,7 @@ namespace TrackVice
                 if (g > 0) gen = Math.Max(gen, g);
                 else l.Add(p);
             }
-            gen++;
+            gen = CustomerAccess.Next(gen);
             upload = Name(Upload, gen);
             viewer = Name(Viewer, gen);
             string st = SasLinks.Time(nowUtc.AddMinutes(-15)), se = SasLinks.Time(nowUtc.AddDays(days));

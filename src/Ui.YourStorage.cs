@@ -453,7 +453,7 @@ namespace TrackVice
                     AgentLinksRenewal r = AgentLinksRenewal.Make(Web, o, Secrets, names, DateTime.UtcNow);
                     msg = "New agent links signed with " + r.Links.ReadPolicy + " and " + r.Links.WritePolicy + ". They work within 30 seconds."
                         + (r.OldWithoutPolicy ? " The old links had no policy, so they keep working until they expire." : " The old ones stop.")
-                        + (r.Changed.Count > 0 ? " Update the script in Intune for: " + string.Join(", ", r.Changed.ToArray()) + "." : "");
+                        + (r.Changed.Count > 0 ? " Update the script in Intune for: " + string.Join(", ", r.Changed.ToArray()) + "." : "") + " " + r.VaultText();
                 }
                 catch (Exception ex) { msg = "No new agent links: " + ex.Message; }
                 show();

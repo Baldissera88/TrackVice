@@ -197,6 +197,42 @@ namespace TrackVice
             return m.Groups["n"].Value + " " + Hidden + " " + m.Groups["e"].Value;
         }
 
+        // A line that ends with the name of a secret and = or :, as pretty-printed JSON puts "password": on one line and its
+        // value on the next. Settings such as PasswordExpirationDays: are not.
+        static readonly Regex RxNameAtEnd = new Regex(@"(?<![A-Za-z0-9])[""']?(?<t>" + Names + @")[""']?\s*[=:]\s*$", Ci, Limit);
+        static readonly Regex RxLeadValue = new Regex(@"^(?<n>\s*)(?<s>)(?<v>""[^""]{0,8192}""|'[^']{0,8192}'|[^\s,;}\]]+)", RegexOptions.Compiled, Limit);
+
+        public static bool EndsWithName(string line)
+        {
+            if (string.IsNullOrEmpty(line) || line.Length > 1024 * 1024) return false;
+            string low = line.ToLowerInvariant();
+            if (!(Has(low, "pass") || Has(low, "pwd") || Has(low, "secret") || Has(low, "token") || Has(low, "key") || Has(low, "sig"))) return false;
+            try
+            {
+                Match m = RxNameAtEnd.Match(line);
+                return m.Success && !RxSetting.IsMatch(m.Groups["t"].Value);
+            }
+            catch (RegexMatchTimeoutException) { return false; }
+        }
+
+        // The line after one that ended with a secret's name: its first value is hidden, the rest is masked as any line.
+        // A line that opens an object or a list, or starts a new CMTrace record, holds no such value.
+        public static string MaskLeadingValue(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return line;
+            string t = line.TrimStart();
+            if (t.Length == 0 || t[0] == '{' || t[0] == '[' || t.StartsWith(CmStartMark, StringComparison.Ordinal)) return Mask(line);
+            Match m;
+            try { m = RxLeadValue.Match(line); }
+            catch (RegexMatchTimeoutException) { return Unchecked; }
+            if (!m.Success) return Mask(line);
+            string v = m.Groups["v"].Value, bare = v.Trim('"', '\'');
+            string rest = line.Substring(m.Length);
+            if (bare.Length == 0 || bare == Hidden || RxPlain.IsMatch(bare)) return Mask(line);
+            string q = v.Length > 1 && (v[0] == '"' || v[0] == '\'') && v[v.Length - 1] == v[0] ? v.Substring(0, 1) : "";
+            return m.Groups["n"].Value + q + Hidden + q + Mask(rest);
+        }
+
         // The first and the last line of a private key in PEM form, for a log that is read line by line.
         public static bool PemBegins(string line)
         {

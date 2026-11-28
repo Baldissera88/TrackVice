@@ -21,20 +21,27 @@ namespace TrackVice
         // is. Wide: UTF-16, two bytes per character.
         public enum Text { Bytes, WideLittle, WideBig }
 
+        // How much of the start of a file Detect looks at.
+        public const int HeadBytes = 4096;
+
         // Tells from the first bytes of a file. Without a byte order mark, UTF-16 shows as a zero in every second byte.
         public static Text Detect(byte[] head, int n)
         {
             if (head == null || n < 2) return Text.Bytes;
             if (head[0] == 0xFF && head[1] == 0xFE) return Text.WideLittle;
             if (head[0] == 0xFE && head[1] == 0xFF) return Text.WideBig;
-            int even = 0, odd = 0, pairs = Math.Min(n, 512) / 2;
+            int even = 0, odd = 0, pairs = Math.Min(n, HeadBytes) / 2;
             for (int i = 0; i < pairs; i++)
             {
                 if (head[2 * i] == 0) even++;
                 if (head[2 * i + 1] == 0) odd++;
             }
-            if (pairs >= 4 && odd * 10 >= pairs * 8 && even * 10 <= pairs) return Text.WideLittle;
-            if (pairs >= 4 && even * 10 >= pairs * 8 && odd * 10 <= pairs) return Text.WideBig;
+            if (pairs < 4) return Text.Bytes;
+            // Text in UTF-8 or ANSI has no zero bytes. UTF-16 has one in every character of ASCII (digits, times, names such
+            // as password=), on one side only, also when most of the text is in other scripts. Zeros on both sides, as
+            // a file filled with zeros after a crash has, are not UTF-16.
+            if (odd >= 2 && odd * 100 >= pairs * 2 && even * 8 <= odd) return Text.WideLittle;
+            if (even >= 2 && even * 100 >= pairs * 2 && odd * 8 <= even) return Text.WideBig;
             return Text.Bytes;
         }
 
@@ -51,7 +58,7 @@ namespace TrackVice
         {
             {
                 src.Seek(0, SeekOrigin.Begin);
-                byte[] head = new byte[512];
+                byte[] head = new byte[HeadBytes];
                 int n = 0, r;
                 while (n < head.Length && (r = src.Read(head, n, head.Length - n)) > 0) n += r;
                 Text kind = Detect(head, n);
@@ -88,7 +95,7 @@ namespace TrackVice
             int changed = 0, have = 0, read;
             // skipping: the line was too long and has been replaced; what follows up to the line break is dropped.
             bool skipping = false, inKey = false;
-            int keyLines = 0;
+            int keyLines = 0, pendingName = 0;
             Out o = new Out(dst, kind);
             while (left > 0 && (read = src.Read(buf, have, (int)Math.Min(buf.Length - have, left))) > 0)
             {
@@ -101,7 +108,7 @@ namespace TrackVice
                     if (c == Lf)
                     {
                         if (skipping) skipping = false;
-                        else if (Line(line, o, ref inKey, ref keyLines)) changed++;
+                        else if (Line(line, o, ref inKey, ref keyLines, ref pendingName)) changed++;
                         line.Length = 0;
                         o.Write('\n');
                         if (clock != null && clock.Elapsed > budget)
@@ -127,7 +134,7 @@ namespace TrackVice
                 if (whole < have) buf[0] = buf[whole];
                 have -= whole;
             }
-            if (!skipping && line.Length > 0 && Line(line, o, ref inKey, ref keyLines)) changed++;
+            if (!skipping && line.Length > 0 && Line(line, o, ref inKey, ref keyLines, ref pendingName)) changed++;
             // An odd last byte of a UTF-16 file is kept.
             if (have > 0) o.Raw(buf, 0, have);
             o.Flush();
@@ -135,13 +142,34 @@ namespace TrackVice
         }
 
         // Writes one line (without its line feed) masked. True when it changed.
-        static bool Line(StringBuilder line, Out o, ref bool inKey, ref int keyLines)
+        // A line that ended with the name of a secret ("password":): the value on one of the next lines is hidden.
+        // At most this many empty lines may come between.
+        const int NameReach = 3;
+
+        static bool Line(StringBuilder line, Out o, ref bool inKey, ref int keyLines, ref int pendingName)
         {
             // The carriage return of a CRLF stays outside what is checked, so the end of the line is the end of the text.
             int len = line.Length;
             bool cr = len > 0 && line[len - 1] == '\r';
             string s = line.ToString(0, cr ? len - 1 : len);
             string m;
+            if (!inKey && pendingName > 0)
+            {
+                if (s.Trim().Length == 0)
+                {
+                    pendingName--;
+                    o.Write(s);
+                    if (cr) o.Write('\r');
+                    return false;
+                }
+                pendingName = 0;
+                m = Secrets.MaskLeadingValue(s);
+                if (Secrets.EndsWithName(s)) pendingName = NameReach + 1;
+                o.Write(m);
+                if (cr) o.Write('\r');
+                return m != s;
+            }
+            if (Secrets.EndsWithName(s)) pendingName = NameReach + 1;
             if (inKey)
             {
                 // Inside a private key in PEM form: every line to its end is hidden. A key has some tens of lines.

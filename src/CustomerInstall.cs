@@ -36,6 +36,11 @@ namespace TrackVice
             return name != null && RxFileName.IsMatch(name);
         }
 
+        static bool IsShare(string path)
+        {
+            return path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith(@"\\?\", StringComparison.Ordinal) && !path.StartsWith(@"\\.\", StringComparison.Ordinal);
+        }
+
         public static string FromFile(string exeFolder, string name)
         {
             if (!FileNameOk(name)) throw new ArgumentException("/customer-file takes the name of a .customer file next to TrackVice.exe, such as TrackVice-1a2b3c4d.customer, without a folder.");
@@ -44,6 +49,12 @@ namespace TrackVice
             byte[] b;
             using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
+                // The file must be the one at its path, not one a junction or hard link leads to. On this PC it must also be
+                // owned by SYSTEM or the administrators, as a package the task sequence copied is: C:\_SMSTaskSequence can be
+                // made by a user before. On a share (content run from the distribution point) the owner is an account of
+                // that server, so only the path is checked there.
+                if (!FileIdentity.IsPlain(f, path)) throw new ArgumentException(name + " is reached through a link, so it is not read.");
+                if (!IsShare(path) && !LogTrust.AdminOwned(f)) throw new ArgumentException(name + " is not owned by SYSTEM or the administrators, so it is not read.");
                 if (f.Length > MaxFileBytes) throw new ArgumentException(name + " is too large for a customer code.");
                 b = new byte[(int)f.Length];
                 int n = 0, r;

@@ -243,6 +243,11 @@ namespace TrackVice
 
         // The command line with the code in the package: smsts.log, which every user of the device can read, shows only the
         // name of the file. Needs a TrackVice.exe in the package that knows /customer-file; older ones only take /customer.
+        // Where the code can be read in each place, for the page, the question and the docs.
+        public const string ExposureText = "In the package, the customer code is read by the devices from their task sequence cache, which only SYSTEM and administrators can open, and it is not in smsts.log. "
+            + "But the package is on the distribution points: anyone who may download package content there can read it, which includes the network access account and, when a distribution point allows clients to connect anonymously, anyone on the network. "
+            + "Keep it in the package when the distribution points use HTTPS or Enhanced HTTP and do not allow anonymous connections. Otherwise the command line may be the smaller risk: then every user of a device can read the code in smsts.log.";
+
         public static string CommandLineFromFile(string code)
         {
             return FileSys.ExeName + " /agent-start /customer-file " + CodeFileName(code);
@@ -345,16 +350,28 @@ namespace TrackVice
             return Make(seq, packageId, code, false);
         }
 
+        public const string CodeInCommandLineChosen = "The customer code is in the command line of the steps, as chosen: smsts.log shows it to users of the devices.";
+
         // codeInPackage: the package holds the customer code file and a TrackVice.exe that reads it.
         public static TsAgentPlan Make(TsSequence seq, string packageId, string code, bool codeInPackage)
         {
+            return Make(seq, packageId, code, codeInPackage, true);
+        }
+
+        // useFile false: the administrator chose the code in the command line (the package content can be read on the
+        // network, see TsAgentPackage.ExposureText): steps that read the file are set back to the command line.
+        public static TsAgentPlan Make(TsSequence seq, string packageId, string code, bool codeInPackage, bool useFile)
+        {
             TsAgentPlan p = new TsAgentPlan();
+            codeInPackage = codeInPackage && useFile;
             string fromFile = TsAgentPackage.CommandLineFromFile(code);
             string cmd = codeInPackage ? fromFile : TsAgentPackage.CommandLine(code);
-            // A step that already reads the code from the package is never put back to the code in the command line.
-            Role(p, seq, packageId, cmd, fromFile, TsAgentPackage.StepWinPE, "WinPE", "Starts the agent in Windows PE.", Last(seq, IsPartition), "Partition Disk");
-            Role(p, seq, packageId, cmd, fromFile, TsAgentPackage.StepWindows, "FullOS", "Starts the agent again in Windows, after the restart that ended it in Windows PE.", Last(seq, IsSetup), "Setup Windows and ConfigMgr");
-            if (!codeInPackage) p.Lines.Add(CodeInCommandLine);
+            // While the file is the choice, a step that already reads it is never put back to the code in the command line.
+            string alsoCurrent = useFile ? fromFile : null;
+            Role(p, seq, packageId, cmd, alsoCurrent, TsAgentPackage.StepWinPE, "WinPE", "Starts the agent in Windows PE.", Last(seq, IsPartition), "Partition Disk");
+            Role(p, seq, packageId, cmd, alsoCurrent, TsAgentPackage.StepWindows, "FullOS", "Starts the agent again in Windows, after the restart that ended it in Windows PE.", Last(seq, IsSetup), "Setup Windows and ConfigMgr");
+            if (!useFile) p.Lines.Add(CodeInCommandLineChosen);
+            else if (!codeInPackage) p.Lines.Add(CodeInCommandLine);
             foreach (TsNode n in seq.All)
             {
                 if (!IsAgentStep(n) || string.Equals(n.Name, TsAgentPackage.StepWinPE, StringComparison.OrdinalIgnoreCase) || string.Equals(n.Name, TsAgentPackage.StepWindows, StringComparison.OrdinalIgnoreCase)) continue;
@@ -435,6 +452,8 @@ namespace TrackVice
         readonly string running;
         readonly Func<string, bool> confirm;
         public Func<DateTime> Now = delegate { return DateTime.Now; };
+        // The customer code in a file in the package (the default) or in the command line of the steps: ExposureText.
+        public bool UseCodeFile = true;
 
         public TsAgentSetup(ISmsSite site, ITsFiles files, ITsCopies copies, string runningVersion, Func<string, bool> confirm)
         {
@@ -496,7 +515,7 @@ namespace TrackVice
         public string PackageText(TsAgentState st, string source, List<SmsDpGroup> groups, string code)
         {
             string t = PackageTextCore(st, source, groups);
-            if (code == null || !TsAgentPackage.SafeCode(code)) return t;
+            if (!UseCodeFile || code == null || !TsAgentPackage.SafeCode(code)) return t;
             return t + "\nWrite the customer code to " + TsAgentPackage.CodeFileName(code) + " next to it, so the steps name that file instead of showing the code in smsts.log.";
         }
 
@@ -533,7 +552,7 @@ namespace TrackVice
         // code: the customer code of the steps, written next to TrackVice.exe so the steps can name the file instead of the code.
         public TsResult MakePackage(TsAgentState st, string source, List<SmsDpGroup> groups, string code)
         {
-            if (code != null && !TsAgentPackage.SafeCode(code)) code = null;
+            if (!UseCodeFile || (code != null && !TsAgentPackage.SafeCode(code))) code = null;
             string folder = st.Package != null && !string.IsNullOrEmpty(st.Package.SourcePath) ? st.Package.SourcePath : (source ?? "").Trim();
             string bad = CheckSource(folder);
             if (bad != null) return new TsResult(false, bad);
@@ -588,7 +607,7 @@ namespace TrackVice
         // The steps that will be added or set, for the page and the question.
         public TsAgentPlan PlanSteps(string taskSequenceId, string packageId, string code)
         {
-            return TsAgentPlan.Make(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, code, CodeInPackage(packageId, code));
+            return TsAgentPlan.Make(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, code, CodeInPackage(packageId, code), UseCodeFile);
         }
 
         // Whether the package holds the file with this customer code and a TrackVice.exe that reads it: this version or later.
@@ -622,7 +641,7 @@ namespace TrackVice
             try
             {
                 xml = site.SequenceXml(taskSequenceId);
-                plan = TsAgentPlan.Make(TsSequence.Parse(xml), packageId, code, CodeInPackage(packageId, code));
+                plan = TsAgentPlan.Make(TsSequence.Parse(xml), packageId, code, CodeInPackage(packageId, code), UseCodeFile);
             }
             catch (FormatException ex) { return new TsResult(false, "TrackVice could not " + step + ": " + ex.Message); }
             catch (Exception ex) { return new TsResult(false, TsAgentPackage.Why(ex, step)); }
