@@ -49,6 +49,21 @@ The Intune Management Extension picks the remediation up at its next check-in. D
 
 **Test this on one device before you rely on it.** Microsoft documents that a recurring remediation reports to Intune *only if a change occurs*, and at least every 7 days. The line changes at every run (it holds the time it ran), but Microsoft does not say whether a new output counts as a change or only a new result. If only a new result counts, Intune would keep the first line for up to a week, and the statuses would not move. TrackVice shows the time Intune got each line, not the time in it, and a busy device with no new status for 3 hours is shown as *not known* instead of *running*, so an old status is never shown as live.
 
+### The test on one device
+
+Do this once, before you tell a customer to rely on it. It takes about three hours, most of it waiting.
+
+1. Put one test device in a group of its own, and in the setup choose **A group I choose** with that group.
+2. On the device, as administrator: `Restart-Service IntuneManagementExtension`. The extension then reads its policies at once instead of within 8 hours.
+3. In `C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\HealthScripts.log`, find the remediation's ID and check that it runs, and note the times. Run `Get-TrackViceStatus.ps1` by hand as well, to see the line it writes.
+4. In TrackVice, **Devices > Autopilot in Intune**, with a period that includes the device: the row shows *device status N min ago*, which is the time Intune got the line. Or, in Graph Explorer: `GET https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts/<id>/deviceRunStates?$expand=managedDevice($select=deviceName)` and look at `lastStateUpdateDateTime` and the `t=` in `preRemediationDetectionScriptOutput`.
+5. Look again after each of the next two hourly runs that HealthScripts.log shows.
+
+- **Passed:** the time and the `t=` move on with every run, give or take a few minutes. Hourly status works in that tenant.
+- **Failed:** HealthScripts.log shows new runs, but Intune keeps the first line. Intune then passes a new line on only when the result changes, or once a week, and Status through Intune is only useful as a weekly summary. Tell the maker of TrackVice what you saw.
+
+**Why not let the script end with exit 1 to force a report?** Microsoft does not document that it helps: "with issues" every hour is no change either. It would also show every device as *with issues* in Intune and in reports, and a remediation script, if one were ever added, would run every hour. TrackVice does not offer it.
+
 ### What the script reads, and what it writes
 
 It only reads, under `HKLM`:
