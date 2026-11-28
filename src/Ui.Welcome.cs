@@ -177,7 +177,7 @@ namespace TrackVice
     // The welcome page in the main window: four ways to start, the question who the setup is for, and Getting started.
     public sealed class WelcomePage : Panel, IThemed
     {
-        public const string Choices = "choices", Audience = "audience", Checklist = "checklist";
+        public const string Choices = "choices", Audience = "audience", Checklist = "checklist", First = "first";
         public event Action<string> Chosen;
         public event Action<string> StepClicked;
         public event Action<string> AudienceChosen;
@@ -220,6 +220,24 @@ namespace TrackVice
             foot.Controls.Add(Quiet("Help > Welcome shows this page again."));
             Add(foot);
             Done();
+        }
+
+        // The first start on a PC with nothing set up: one main button, and this PC as the other way.
+        public void ShowFirst()
+        {
+            mode = First;
+            Clear();
+            Add(new WelcomeHead("Welcome to TrackVice", FirstRun.Promise));
+            WelcomeCard go = Card(Glyphs2.Device, "Set up a customer", "One window: where devices send their progress, sign in, storage, the customer and its devices, until the first device shows up. Your own organization counts as a customer.", "wizard");
+            go.Primary = true;
+            Add(go);
+            FlowLayoutPanel foot = Foot();
+            foot.Controls.Add(Small("I just want to follow this PC", delegate { if (Chosen != null) Chosen("device"); }));
+            foot.Controls.Add(Small("More choices", delegate { ShowChoices(); }));
+            foot.Controls.Add(Quiet("Help > Welcome shows this page again."));
+            Add(foot);
+            Done();
+            go.Focus();
         }
 
         public void ShowAudience()
@@ -522,7 +540,7 @@ namespace TrackVice
             bool forSomething = start.Demo != null || start.File != null || start.Folder != null || start.Remote != null || start.Wall || start.Compact || start.Page != null || start.Shot != null;
             UpdateContext c = StartContext();
             string why = WelcomeGate.Reason(c, forSomething, Prefs.GetBool(WelcomeGate.SeenPref, false));
-            if (why == null) ShowWelcome(WelcomePage.Choices);
+            if (why == null) ShowWelcome(FirstStart() ? WelcomePage.First : WelcomePage.Choices);
             MaybeGetStarted(forSomething, why);
             UpdateSetupBar();
         }
@@ -596,6 +614,7 @@ namespace TrackVice
                 else ShowChecklist(a);
             }
             else if (mode == WelcomePage.Audience) welcome.ShowAudience();
+            else if (mode == WelcomePage.First) welcome.ShowFirst();
             else welcome.ShowChoices();
             foreach (Control c in new Control[] { chips, rail, tabs, content, banner }) c.Visible = false;
             if (setupBar != null) setupBar.Visible = false;
@@ -653,8 +672,10 @@ namespace TrackVice
                     m.Show(Cursor.Position);
                     break;
                 case "wizard":
+                    bool first = WelcomeVisible && welcome.Mode == WelcomePage.First;
                     OpenSetupWizard();
-                    if (WelcomeVisible && welcome.Mode == WelcomePage.Checklist) ShowChecklist(welcome.ChecklistAudience ?? SetupAudience ?? GettingStarted.Customers);
+                    if (first && CustomerUi.Book.All.Count > 0) { HideWelcome(); AfterWelcome(); }
+                    else if (WelcomeVisible && welcome.Mode == WelcomePage.Checklist) ShowChecklist(welcome.ChecklistAudience ?? SetupAudience ?? GettingStarted.Customers);
                     break;
                 case "demo":
                     Begin(Engine.ForDemo("autopilot"), true);
@@ -722,6 +743,7 @@ namespace TrackVice
             string a = SetupAudience;
             List<SetupStep> steps = GettingStarted.Steps(a ?? GettingStarted.Customers, SetupFacts);
             bool show = !WelcomeVisible && GettingStarted.ShowBar(a, shotAudience == null && Prefs.GetBool(GettingStarted.HiddenPref, false), steps);
+            UpdateWhatNext(show);
             if (!show) { if (setupBar != null) setupBar.Visible = false; return; }
             if (setupBar == null)
             {
@@ -777,13 +799,15 @@ namespace TrackVice
         }
 
         // --page welcome, welcome-setup, gettingstarted (--select done for every step done), testvm.
-        public static readonly string[] WelcomePages = { "welcome", "welcome-setup", "gettingstarted", "gettingstarted-own", "setupbar", "testvm" };
+        public static readonly string[] WelcomePages = { "welcome", "welcome-setup", "welcome-first", "gettingstarted", "gettingstarted-own", "setupbar", "testvm", "whatnext" };
 
         Form ShotWelcome()
         {
             switch (start.Page)
             {
                 case "welcome": ShowWelcome(WelcomePage.Choices); return null;
+                case "welcome-first": ShowWelcome(WelcomePage.First); return null;
+                case "whatnext": ShotWhatNext(); return null;
                 case "welcome-setup": ShowWelcome(WelcomePage.Audience); return null;
                 case "gettingstarted":
                 case "gettingstarted-own":

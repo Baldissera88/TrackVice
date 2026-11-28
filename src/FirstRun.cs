@@ -1,0 +1,52 @@
+namespace TrackVice
+{
+    using System.Collections.Generic;
+
+    // One thing to do after the first device has arrived, as a button on the What next bar.
+    public sealed class WhatNextItem
+    {
+        public string Id = "", Title = "", Why = "";
+
+        public WhatNextItem(string id, string title, string why)
+        {
+            Id = id;
+            Title = title;
+            Why = why;
+        }
+    }
+
+    // The first start on a PC with nothing set up leads to Set up a customer. After the first device has arrived, a
+    // small bar says what else there is. Pure: the window passes what it knows.
+    public static class FirstRun
+    {
+        public const string WhatNextPref = "WhatNextHidden";
+        public const string Publish = "publish", Share = "share", Diagnostics = "diagnostics", Report = "report";
+
+        public const string Promise = "Set up a customer once, and you can watch every new Windows device of that customer install, step by step, from this PC. It takes about 10 minutes.";
+
+        // True when the start page should be the one with Set up a customer as its only main button: the welcome would
+        // show, and this PC has no customer and no storage yet.
+        public static bool Show(bool welcomeShows, int customers, bool storageReady)
+        {
+            return welcomeShows && customers == 0 && !storageReady;
+        }
+
+        // True when the What next bar shows: a device has sent its progress, the bar was not hidden, and nothing else
+        // takes the top of the window.
+        public static bool ShowWhatNext(bool uploadSeen, bool hidden, bool otherBar)
+        {
+            return uploadSeen && !hidden && !otherBar;
+        }
+
+        // The things to offer. Publish only with storage to publish to; sharing only before the setup is in a vault.
+        public static List<WhatNextItem> Items(bool storageReady, bool vaultUsed)
+        {
+            List<WhatNextItem> l = new List<WhatNextItem>();
+            if (storageReady) l.Add(new WhatNextItem(Publish, "Publish updates", "When you update TrackVice on this PC, publish it, and the agents update themselves within hours."));
+            if (!vaultUsed) l.Add(new WhatNextItem(Share, "Share with a colleague", "Save the customers to your own Key Vault, and a colleague or another PC gets them after a sign-in."));
+            l.Add(new WhatNextItem(Diagnostics, "Collect diagnostics", "Open a device in the device list, then Collect diagnostics: its logs, without remote access."));
+            l.Add(new WhatNextItem(Report, "Customer report", "A printable report of the devices of a period, for the customer."));
+            return l;
+        }
+    }
+}
