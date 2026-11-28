@@ -99,7 +99,8 @@ namespace TrackVice
         {
             if (string.IsNullOrWhiteSpace(location)) throw new StoreException("No upload location is set.");
             location = location.Trim().Trim('"');
-            if (IsUrl(location)) return new AzureStore(location);
+            // A receiver of the customer's own: an https link with tvr=1 in it (ReceiverStore). Every other https link is Azure.
+            if (IsUrl(location)) return ReceiverStore.IsReceiver(location) ? (ISessionStore)new ReceiverStore(location) : new AzureStore(location);
             if (location.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) throw new StoreException("The upload location must use https.");
             return new FolderStore(location);
         }

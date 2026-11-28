@@ -333,11 +333,12 @@ namespace TrackVice
             note.ApplyTheme(t);
 
             FlatButton bAdd = SmallButton("Add a customer", delegate { Edit(null); });
+            FlatButton bOwnServer = SmallButton("Own web server\u2026", delegate { ReceiverDialog.Open(this, theme); Fill(); });
             FlatButton bImport = SmallButton("Import", delegate { Import(); });
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
 
             Add(new SectionTitle("Customers"));
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list to connect to it. The storage links are encrypted for your Windows account.", new ButtonStrip(bAdd)));
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list to connect to it. The storage links are encrypted for your Windows account.", new ButtonStrip(bAdd, bOwnServer)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));
@@ -359,6 +360,7 @@ namespace TrackVice
                 if (!inUse) buttons.Add(SmallButton("Use", delegate { Use(one); }));
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
+                buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Remove", delegate { Remove(one); }));
                 SettingRow r = new SettingRow(Glyphs2.Device, c.Name + (inUse ? "  ·  in use" : ""), CustomerUi.Summary(c), new ButtonStrip(buttons.ToArray()));
                 l.Add(r);

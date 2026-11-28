@@ -280,7 +280,9 @@ namespace TrackVice
             if (s == null)
             {
                 string at = Clean(c.AgentLocation);
-                if (Stores.IsUrl(at))
+                // A receiver of the customer's own holds sessions only: TrackVice comes from Your storage, never from there.
+                if (ReceiverStore.IsReceiver(at)) { }
+                else if (Stores.IsUrl(at))
                 {
                     // The agent files are by convention in trackvice-agent of the account the viewer link is for.
                     Spot v = ContainerSpot(at, false);

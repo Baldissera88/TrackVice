@@ -135,6 +135,8 @@ namespace TrackVice.Tests
             CrossFileSecurityTests.Run();
             SecondPassTests.Run();
             FuzzTests.Run();
+            IntuneStatusTests.Run();
+            ReceiverStoreTests.Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
             return T.Failed == 0 ? 0 : 1;
         }

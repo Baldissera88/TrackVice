@@ -119,8 +119,83 @@ namespace TrackVice
             return l;
         }
 
+        // The remediation TrackVice status, as a tenant that set up Status through Intune has it.
+        public const string StatusScriptId = "d3a1c0de-5e7a-4c1d-9b2e-00000000a001";
+
+        static DeviceStatus Status(DateTime t, string parts, bool completed)
+        {
+            DeviceStatus st = new DeviceStatus();
+            st.TimeUtc = t;
+            st.Parts = parts;
+            st.Completed = completed;
+            return st;
+        }
+
+        static void Add(DeviceStatus st, char scope, string id, State state, long? code)
+        {
+            StatusItem i = new StatusItem();
+            i.Scope = scope;
+            i.Id = new Guid(id);
+            i.State = state;
+            i.Code = code;
+            st.Items.Add(i);
+            if (scope == StatusItem.Device) st.DeviceApps.Add(state);
+            else if (scope == StatusItem.User) st.UserApps.Add(state);
+            else if (scope == StatusItem.Other) st.OtherApps.Add(state);
+            else st.Scripts.Add(state);
+        }
+
+        // What the devices of the demo wrote. Intune runs the script every hour, so a status is up to an hour old.
+        List<object> RunStates()
+        {
+            double e = Elapsed;
+            List<object> l = new List<object>();
+            Action<string, string, string, DeviceStatus, double> add = delegate (string id, string device, string serial, DeviceStatus st, double minAgo)
+            {
+                DateTime when = t0.AddMinutes(-minAgo);
+                st.TimeUtc = when;
+                l.Add(D("id", StatusScriptId + ":" + id, "detectionState", "success", "lastStateUpdateDateTime", Iso(when),
+                    "preRemediationDetectionScriptOutput", StatusFormat.Encode(st) + "\r\n",
+                    "managedDevice", D("id", id, "deviceName", device, "serialNumber", serial, "userPrincipalName", "", "osVersion", "10.0.26100.7171", "enrolledDateTime", Iso(t0.AddMinutes(-minAgo - 30)))));
+            };
+            // CONTOSO-LT0421: account setup runs. Teams is done, Acrobat runs, Timesheet waits.
+            DeviceStatus a = Status(t0, e > 9 ? "SSS" : "SSR", true);
+            Add(a, StatusItem.Device, "3f8a2c1e-5b6d-4a7e-9c21-7d4e5f6a8b01", State.Succeeded, null);
+            Add(a, StatusItem.Device, "a1c47e92-0d3b-4f5e-8a6c-2b9d1e4f7a02", State.Succeeded, null);
+            Add(a, StatusItem.Device, "e7b1d4f8-3c6a-4e2d-a9b5-8f0c1d3e6a07", State.Succeeded, null);
+            Add(a, StatusItem.User, "9b3e5f71-2a4c-4d8e-b6f0-1c7a3e5d9f04", State.Succeeded, null);
+            Add(a, StatusItem.User, "4d7f1a3c-8e2b-4c6d-9a5f-0b3e7d1c5a05", e > 9 ? State.Succeeded : State.Installing, null);
+            Add(a, StatusItem.Other, "c5e8a2d6-1f4b-4a9c-8d3e-6b0f2a7c4e06", State.Pending, null);
+            Add(a, StatusItem.Script, "6a2f9c10-3b4d-4e5f-8a6b-7c8d9e0f1a21", State.Succeeded, null);
+            Add(a, StatusItem.Script, "7b3e0d21-4c5e-4f60-9b7c-8d9e0f1a2b32", State.Succeeded, null);
+            add("b2000000-0000-4000-8000-000000000421", "CONTOSO-LT0421", "5CG4321ABC", a, 12);
+            // CONTOSO-LT0399: the VPN client failed in device setup.
+            DeviceStatus f = Status(t0, "SFN", false);
+            Add(f, StatusItem.Device, "a1c47e92-0d3b-4f5e-8a6c-2b9d1e4f7a02", State.Failed, unchecked((int)0x80070643));
+            Add(f, StatusItem.Device, "3f8a2c1e-5b6d-4a7e-9c21-7d4e5f6a8b01", State.Succeeded, null);
+            Add(f, StatusItem.Device, "e7b1d4f8-3c6a-4e2d-a9b5-8f0c1d3e6a07", State.Pending, null);
+            Add(f, StatusItem.Script, "6a2f9c10-3b4d-4e5f-8a6b-7c8d9e0f1a21", State.Succeeded, null);
+            add("b2000000-0000-4000-8000-000000000399", "CONTOSO-LT0399", "5CG4321AA7", f, 140);
+            // CONTOSO-LT0433: reset by a technician, so no new Autopilot deployment in the list. Only its status says how it goes.
+            DeviceStatus r = Status(t0, "SRN", false);
+            Add(r, StatusItem.Device, "3f8a2c1e-5b6d-4a7e-9c21-7d4e5f6a8b01", State.Succeeded, null);
+            Add(r, StatusItem.Device, "a1c47e92-0d3b-4f5e-8a6c-2b9d1e4f7a02", State.Succeeded, null);
+            Add(r, StatusItem.Device, "e7b1d4f8-3c6a-4e2d-a9b5-8f0c1d3e6a07", e > 6 ? State.Succeeded : State.Installing, null);
+            Add(r, StatusItem.Other, "c5e8a2d6-1f4b-4a9c-8d3e-6b0f2a7c4e06", State.Failed, 1603);
+            Add(r, StatusItem.Script, "6a2f9c10-3b4d-4e5f-8a6b-7c8d9e0f1a21", State.Succeeded, null);
+            Add(r, StatusItem.Script, "7b3e0d21-4c5e-4f60-9b7c-8d9e0f1a2b32", State.Failed, 1);
+            add("b2000000-0000-4000-8000-000000000433", "CONTOSO-LT0433", "5CG4321AC3", r, 25);
+            return l;
+        }
+
         public Dictionary<string, object> Get(string url)
         {
+            if (url.StartsWith(IntuneLookup.RemediationsUrl, StringComparison.Ordinal))
+                return D("value", new List<object> { D("id", StatusScriptId, "displayName", StatusScript.Name) });
+            if (url.StartsWith(IntuneStatusReader.ScriptsUrl + "/" + StatusScriptId + "/deviceRunStates", StringComparison.Ordinal))
+                return D("value", RunStates());
+            if (url == IntuneStatusReader.ScriptsUrl + "/" + StatusScriptId)
+                return D("id", StatusScriptId, "displayName", StatusScript.Name, "detectionScriptContent", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(StatusScript.Text)));
             string events = IntuneCatalog.EventsUrl;
             if (url == events)
             {
