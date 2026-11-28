@@ -274,7 +274,10 @@ namespace TrackVice
             r.Customer = Txt.Clean(r.Customer, Session.MaxName, false);
             r.Kind = Txt.Clean(r.Kind, Session.MaxName, false);
             r.Profile = Txt.Clean(r.Profile, Session.MaxName, false);
-            r.EndUtc = Txt.Sane(r.EndUtc);
+            // A time at the ends of the calendar cannot be written again (as UTC it falls outside it), so the whole file
+            // would never be saved again. A deployment that ended before 2000 or after 9000 is not one.
+            if (r.EndUtc.Year < 2000 || r.EndUtc.Year >= 9000) return false;
+            r.EndUtc = DateTime.SpecifyKind(r.EndUtc.Kind == DateTimeKind.Local ? r.EndUtc.ToUniversalTime() : r.EndUtc, DateTimeKind.Utc);
             if (r.Restarts < 0 || r.Restarts > MaxRestarts) r.Restarts = Math.Max(0, Math.Min(MaxRestarts, r.Restarts));
             if (!Seconds(r.RestartSeconds, MaxRestartSeconds)) r.RestartSeconds = 0;
             if (r.Phases == null) r.Phases = new List<HistoryValue>();
@@ -492,47 +495,55 @@ namespace TrackVice
         // An empty history for text that is not one.
         public static DeploymentHistory FromJson(string json)
         {
+            if (string.IsNullOrWhiteSpace(json)) return new DeploymentHistory();
+            return TryFromJson(json) ?? new DeploymentHistory();
+        }
+
+        // The history, or null when the text is not one that can be read.
+        public static DeploymentHistory TryFromJson(string json)
+        {
             DeploymentHistory h = new DeploymentHistory();
-            if (string.IsNullOrWhiteSpace(json)) return h;
+            if (string.IsNullOrWhiteSpace(json)) return null;
             try
             {
                 HistoryDoc d;
                 using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(json))) d = (HistoryDoc)Serializer().ReadObject(ms);
-                if (d == null || d.Kind != DocKind || d.Keys == null) return h;
+                if (d == null || d.Kind != DocKind || d.Keys == null) return null;
                 foreach (HistoryKeyDoc k in d.Keys)
                 {
                     if (k == null || k.Runs == null) continue;
                     foreach (HistoryRun r in k.Runs) h.Add(r);
                 }
             }
-            catch (Exception) { return new DeploymentHistory(); }
+            catch (Exception) { return null; }
             h.Dirty = false;
             return h;
         }
 
-        // Never throws: a missing, broken or unreadable file is an empty history.
+        // Never throws: a missing or unreadable file is an empty history. A file that is there but broken is moved aside
+        // (history.json.broken-<time>), so what it held is not overwritten by the next save.
         public static DeploymentHistory Load(string path)
         {
             try
             {
-                if (string.IsNullOrEmpty(path) || !File.Exists(path) || new FileInfo(path).Length > MaxFileBytes) return new DeploymentHistory();
-                return FromJson(File.ReadAllText(path, Encoding.UTF8));
+                if (string.IsNullOrEmpty(path)) return new DeploymentHistory();
+                string text = LocalFiles.Read(path, MaxFileBytes, delegate (string t) { return TryFromJson(t) != null; });
+                if (string.IsNullOrWhiteSpace(text)) return new DeploymentHistory();
+                DeploymentHistory h = TryFromJson(text);
+                if (h != null) return h;
+                LocalFiles.SetAside(path, DateTime.UtcNow);
+                return new DeploymentHistory();
             }
             catch (Exception) { return new DeploymentHistory(); }
         }
 
-        // Writes to a temporary file first, so a failed write keeps the old file. False when it could not be saved.
+        // The old file is replaced in one step, so a failed write keeps it. False when it could not be saved.
         public bool Save(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
             try
             {
-                string dir = Path.GetDirectoryName(path);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string tmp = path + ".tmp";
-                File.WriteAllText(tmp, ToJson(), new UTF8Encoding(false));
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(tmp, path);
+                LocalFiles.Write(path, ToJson(), new UTF8Encoding(false));
                 Dirty = false;
                 return true;
             }

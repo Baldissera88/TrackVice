@@ -451,13 +451,7 @@ namespace TrackVice.Tests
         {
             // history.json, recent.txt and the saved references are in the user's folder; whatever is in them may not
             // stop TrackVice from starting.
-            DeploymentHistory h = new DeploymentHistory();
-            using (Engine e = Engine.ForDemo("autopilot"))
-            {
-                e.DemoTo(100000);
-                h.Learn(e.S, "Contoso", Now);
-            }
-            string history = h.ToJson();
+            string history = SecondPassTests.SomeHistory().ToJson();
             Fuzz.Run("history file", 1500, null, delegate (FuzzRng r, int i)
             {
                 DeploymentHistory back = DeploymentHistory.FromJson(Fuzz.Mutate(r, history));

@@ -77,10 +77,7 @@ namespace TrackVice
                 StringBuilder b = new StringBuilder();
                 b.Append("#read\t").Append(readUtc.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)).Append("\r\n");
                 foreach (KeyValuePair<string, string> kv in all) b.Append(kv.Key).Append('\t').Append(kv.Value).Append("\r\n");
-                string path = PathOf(key), tmp = path + ".tmp";
-                File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(tmp, path);
+                LocalFiles.Write(PathOf(key), b.ToString(), Encoding.UTF8);
                 return true;
             }
             catch (Exception) { return false; }

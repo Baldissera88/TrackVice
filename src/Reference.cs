@@ -223,11 +223,7 @@ namespace TrackVice
 
         public void Write(string name, string text)
         {
-            Directory.CreateDirectory(root);
-            string p = Path.Combine(root, name), tmp = p + ".tmp";
-            File.WriteAllText(tmp, text, new UTF8Encoding(false));
-            if (File.Exists(p)) File.Delete(p);
-            File.Move(tmp, p);
+            LocalFiles.Write(Path.Combine(root, name), text, new UTF8Encoding(false));
         }
 
         public bool Delete(string name)

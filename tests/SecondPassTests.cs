@@ -18,6 +18,58 @@ namespace TrackVice.Tests
             ShownFromGraph();
             ReleaseScript();
             TokensMasked();
+            LocalFilesKept();
+        }
+
+        // history.json and the other files of this user: replaced in one step, found again after a stop between writing
+        // and renaming, and a broken one is kept aside, not overwritten by the next save.
+        static void LocalFilesKept()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "tv-local-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string p = Path.Combine(dir, "history.json");
+                LocalFiles.Write(p, "one", new UTF8Encoding(false));
+                LocalFiles.Write(p, "two", new UTF8Encoding(false));
+                T.Eq("two", File.ReadAllText(p), "the file is replaced");
+                T.Check(!File.Exists(p + ".tmp"), "and nothing is left beside it");
+
+                DeploymentHistory h = SomeHistory();
+                T.Check(h.Count == 2 && h.Save(p), "a history is saved");
+                int runs = DeploymentHistory.Load(p).ToJson().Length;
+                T.Eq(2, DeploymentHistory.Load(p).Count, "and read back");
+
+                // 2.1.1 deleted the old file before it renamed the new one: a stop in between left only history.json.tmp.
+                File.Move(p, p + ".tmp");
+                DeploymentHistory back = DeploymentHistory.Load(p);
+                T.Check(back.Count == 2 && back.ToJson().Length == runs, "the history left in history.json.tmp is taken");
+                T.Check(File.Exists(p) && !File.Exists(p + ".tmp"), "and put in its place");
+                File.WriteAllText(p + ".tmp", "{\"Kind\":\"TrackVice hist");
+                File.Delete(p);
+                T.Eq(0, DeploymentHistory.Load(p).Count, "half a history.json.tmp is not taken");
+
+                // A broken history.json is kept aside.
+                File.WriteAllText(p, "{ this is not JSON");
+                DeploymentHistory empty = DeploymentHistory.Load(p);
+                T.Eq(0, empty.Count, "a broken history is an empty one");
+                T.Check(!File.Exists(p) && Directory.GetFiles(dir, "history.json.broken-*").Length == 1, "and the broken file is kept aside");
+                T.Check(h.Save(p) && Directory.GetFiles(dir, "history.json.broken-*").Length == 1, "the next save does not touch it");
+
+                // A run with a time at the end of the calendar would stop every later save.
+                string json = h.ToJson();
+                int at = json.IndexOf("Date(", StringComparison.Ordinal);
+                int end = at < 0 ? -1 : json.IndexOf(')', at);
+                T.Check(at >= 0 && end > at, "the history writes its times as Date(...)");
+                if (at < 0 || end < 0) return;
+                string bad = json.Substring(0, at) + "Date(-62135596800000+1400" + json.Substring(end);
+                DeploymentHistory edge = DeploymentHistory.FromJson(bad);
+                T.Eq(1, edge.Count, "a run that ended at the start of the calendar is left out");
+                T.Check(edge.Save(p), "and the history can be saved again");
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch (Exception) { }
+            }
         }
 
         // Tokens and signed links in what TrackVice writes out, shows in an error or puts on the clipboard.
@@ -237,6 +289,28 @@ namespace TrackVice.Tests
             ok.Value = VaultCustomers.ToValue(c, null);
             T.Eq(null, VaultCustomers.Problem(ok), "a secret Save wrote is fine");
             T.Eq("Contoso", VaultCustomers.NameIn(ok.Value), "its name");
+        }
+
+        // A history with two made-up deployments, for the tests of the file.
+        internal static DeploymentHistory SomeHistory()
+        {
+            DeploymentHistory h = new DeploymentHistory();
+            for (int k = 0; k < 2; k++)
+            {
+                HistoryRun r = new HistoryRun();
+                r.Id = "run" + k;
+                r.Customer = "Contoso";
+                r.Kind = "Autopilot";
+                r.Profile = "Standard";
+                r.EndUtc = new DateTime(2026, 11, 20 + k, 10, 0, 0, DateTimeKind.Utc);
+                r.Total = 1800 + k;
+                HistoryValue v = new HistoryValue();
+                v.Key = "win32:abc";
+                v.Seconds = 300;
+                r.Items.Add(v);
+                h.Add(r);
+            }
+            return h;
         }
 
         static void Throws<TE>(Action a, string what) where TE : Exception

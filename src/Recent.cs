@@ -292,12 +292,7 @@ namespace TrackVice
             {
                 StringBuilder b = new StringBuilder(Header).Append("\r\n");
                 foreach (RecentDevice d in list) b.Append(Format(d)).Append("\r\n");
-                string dir = Path.GetDirectoryName(path);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string tmp = path + ".tmp";
-                System.IO.File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
-                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
-                System.IO.File.Move(tmp, path);
+                LocalFiles.Write(path, b.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
         }

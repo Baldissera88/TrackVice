@@ -312,12 +312,7 @@ namespace TrackVice
                 List<string> keys = new List<string>(notes.Keys);
                 keys.Sort(StringComparer.OrdinalIgnoreCase);
                 foreach (string k in keys) b.Append(k).Append('\t').Append(notes[k]).Append("\r\n");
-                string dir = Path.GetDirectoryName(path);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                string tmp = path + ".tmp";
-                File.WriteAllText(tmp, b.ToString(), Encoding.UTF8);
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(tmp, path);
+                LocalFiles.Write(path, b.ToString(), Encoding.UTF8);
             }
             catch (Exception) { }
         }
