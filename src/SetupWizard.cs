@@ -347,6 +347,16 @@ namespace TrackVice
             return open;
         }
 
+        // True when nothing is left to wait for: the first device has arrived, or the destination has no agent and the
+        // customer is added. Opening the wizard then starts a new setup instead of showing the last page again.
+        public static bool Finished(SetupWizardState s)
+        {
+            ISetupDestination d = SetupDestinations.Find(s.Destination);
+            if (d == null || !s.CustomerDone) return false;
+            if (d.HasAgent) return s.FirstDeviceSeen;
+            return Array.IndexOf(d.Steps, Devices) < 0 || s.DevicesDone;
+        }
+
         // True when the step cannot do its work without a sign-in that is not there.
         public static bool NeedsSignIn(SetupWizardState s, string step, Facts f)
         {

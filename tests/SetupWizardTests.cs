@@ -352,6 +352,13 @@ namespace TrackVice.Tests
 
         static void SignInsNeeded()
         {
+            SetupWizardState f = State("azure", true, true, true);
+            T.Check(!SetupWizard.Finished(f), "waiting for the first device is not finished");
+            f.FirstDeviceSeen = true;
+            T.Check(SetupWizard.Finished(f), "the first device finishes it");
+            T.Check(SetupWizard.Finished(State("intune", false, true, false)), "Intune only is finished with the customer");
+            T.Check(!SetupWizard.Finished(State("intune", false, false, false)), "but not before");
+            T.Check(!SetupWizard.Finished(new SetupWizardState()), "nothing chosen is not finished");
             T.Eq("azure intune", string.Join(" ", SetupWizard.SignIns("azure", false, false).ToArray()), "a new setup signs in to both");
             T.Eq("intune", string.Join(" ", SetupWizard.SignIns("azure", true, true).ToArray()), "storage with its key needs no Azure sign-in");
             T.Eq("azure intune", string.Join(" ", SetupWizard.SignIns("azure", true, false).ToArray()), "storage without its key needs Azure");

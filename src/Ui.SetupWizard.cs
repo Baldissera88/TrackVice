@@ -326,6 +326,8 @@ namespace TrackVice
         public static SetupWizardDialog ForLive(Theme t)
         {
             SetupWizardState s = SetupWizardState.Parse(Prefs.Get(SetupWizard.StatePref, ""));
+            // A setup that is finished is not shown again: the next one starts. Your storage and the customers stay.
+            if (SetupWizard.Finished(s)) s = new SetupWizardState();
             return new SetupWizardDialog(t, s, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, AddCustomerUi.ScriptFolder, false);
         }
 
