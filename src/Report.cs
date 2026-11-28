@@ -488,8 +488,8 @@ namespace TrackVice
         public static string Q(string v)
         {
             v = ShareMask.Text(v ?? "") ?? "";
-            // Keep spreadsheets from running a value as a formula, also one that starts with a tab or a carriage return.
-            if (v.Length > 0 && "=+-@\t\r".IndexOf(v[0]) >= 0) v = "'" + v;
+            // Keep spreadsheets from running a value as a formula: the same starts as DataExport, wide forms included.
+            if (v.Length > 0 && DataExport.FormulaStarts.IndexOf(v[0]) >= 0) v = "'" + v;
             return "\"" + v.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
         }
 

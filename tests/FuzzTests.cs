@@ -207,8 +207,8 @@ namespace TrackVice.Tests
             if (why != null) return "findings.csv: " + why;
             foreach (TEvent e in s.Events)
             {
-                // Report.Q guards the plain forms only.
-                why = Fuzz.CsvProblem("a\r\n" + Report.Q(e.Text) + "\r\n", MaxCsv, false);
+                // Report.Q guards the same starts as DataExport, wide forms included.
+                why = Fuzz.CsvProblem("a\r\n" + Report.Q(e.Text) + "\r\n", MaxCsv);
                 if (why != null) return "events.csv: " + why;
                 if (s.Events.IndexOf(e) > 20) break;
             }
