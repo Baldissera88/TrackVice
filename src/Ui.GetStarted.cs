@@ -284,6 +284,7 @@ namespace TrackVice
     // The guide step does not close it: it asks Link to open the guide.
     public sealed partial class GetStartedDialog : PageForm
     {
+        public const string WizardId = "wizard";
         public string Chosen;
         public readonly TickBox NotAgain;
         public event Action<string> Guide;
@@ -297,6 +298,10 @@ namespace TrackVice
             head.Total = steps.Count;
             head.Progress = GetStarted.Progress(steps);
             Add(head);
+            FlatButton wizard = SmallButton("Set up a customer", delegate { Pick(WizardId); });
+            wizard.Primary = true;
+            Add(new SettingRow(Glyphs2.Device, "The quick way: one window", "Set up a customer does these steps in order and shows when the first device has arrived. About 10 minutes.", wizard));
+            Add(new SectionTitle("Or one step at a time"));
             GetStartedStep next = GetStarted.Next(steps);
             for (int i = 0; i < steps.Count; i++)
             {
@@ -417,6 +422,9 @@ namespace TrackVice
                     break;
                 case GetStarted.Customer:
                     OpenAddCustomer(false);
+                    break;
+                case GetStartedDialog.WizardId:
+                    OpenSetupWizard();
                     break;
                 case GetStarted.Script:
                     if (DevicesSide == DeviceSides.Sccm) { OpenTsAgent(); break; }

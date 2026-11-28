@@ -353,7 +353,12 @@ namespace TrackVice
             switch (id)
             {
                 case DeviceMenu.AddCustomer: OpenAddCustomer(false); UpdateSetupBar(); break;
-                case DeviceMenu.Customers: using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) p.ShowDialog(this); break;
+                case DeviceMenu.Customers:
+                    bool setup;
+                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; }
+                    if (setup) OpenSetupWizard();
+                    break;
+                case DeviceMenu.SetupWizard: OpenSetupWizard(); break;
                 case DeviceMenu.Intune: OpenRemote(RemoteDialog.Intune); break;
                 case DeviceMenu.Agents: OpenRemote(RemoteDialog.Agents); break;
                 case DeviceMenu.TsAgents: OpenAgents(DeviceSides.Sccm); break;

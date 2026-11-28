@@ -11,6 +11,9 @@ namespace TrackVice
     {
         public string Glyph, Title, Desc;
 
+        // The one card to start with: drawn with the accent.
+        public bool Primary;
+
         public WelcomeCard(string glyph, string title, string desc)
         {
             Glyph = glyph;
@@ -36,8 +39,8 @@ namespace TrackVice
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : T.Bg);
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Shapes.Fill(g, r, Dpi.S(8), down ? T.Pressed : hover ? Theme.Mix(T.Card, T.Accent, T.IsDark ? 0.08f : 0.05f) : T.Card);
-            Shapes.Stroke(g, r, Dpi.S(8), hover || (Focused && ShowFocusCues) ? T.Accent : T.Divider, 1f);
+            Shapes.Fill(g, r, Dpi.S(8), down ? T.Pressed : hover || Primary ? Theme.Mix(T.Card, T.Accent, (T.IsDark ? 0.08f : 0.05f) * (Primary && hover ? 2 : 1)) : T.Card);
+            Shapes.Stroke(g, r, Dpi.S(8), Primary || hover || (Focused && ShowFocusCues) ? T.Accent : T.Divider, Primary ? Math.Max(1f, Dpi.S(1.5f)) : 1f);
             Draw.Glyph(g, Glyph, new Rectangle(Dpi.S(20), Dpi.S(20), Dpi.S(28), Dpi.S(28)), T.Accent);
             int x = TextX, tw = Math.Max(0, Width - x - Dpi.S(20));
             int y = Dpi.S(20);
@@ -242,6 +245,10 @@ namespace TrackVice
             string desc = (who == GettingStarted.Own ? "To follow the devices of your organization from this PC." : "To follow the devices of your customers from this PC.")
                 + " " + done + " of " + list.Count + " done. Each step ticks itself off when TrackVice sees it is done.";
             Add(new WelcomeHead("Getting started", desc));
+            WelcomeCard wizard = Card(Glyphs2.Device, who == GettingStarted.Own ? "Set up your organization" : "Set up a customer",
+                "One window walks you through it: where devices send their progress, sign in, storage, the customer and its devices, until the first device shows up. About 10 minutes.", "wizard");
+            wizard.Primary = true;
+            Add(wizard);
             for (int i = 0; i < list.Count; i++)
             {
                 StepRow r = new StepRow(i + 1, list[i]);
@@ -644,6 +651,10 @@ namespace TrackVice
                     Menus.Add(m, "Open a saved session…", delegate { OpenSession(); });
                     Menus.Add(m, "Open a folder of logs…", delegate { OpenFolder(); });
                     m.Show(Cursor.Position);
+                    break;
+                case "wizard":
+                    OpenSetupWizard();
+                    if (WelcomeVisible && welcome.Mode == WelcomePage.Checklist) ShowChecklist(welcome.ChecklistAudience ?? SetupAudience ?? GettingStarted.Customers);
                     break;
                 case "demo":
                     Begin(Engine.ForDemo("autopilot"), true);

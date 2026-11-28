@@ -318,6 +318,8 @@ namespace TrackVice
     {
         readonly CustomerBook book;
         readonly bool live;
+        // Set up a customer was chosen: the main window opens the guided setup when this page has closed.
+        public bool SetupChosen;
         readonly CustomerRows rows = new CustomerRows();
         readonly Toggle links = new Toggle();
         readonly FooterNote note = new FooterNote();
@@ -332,12 +334,14 @@ namespace TrackVice
             note.BringToFront();
             note.ApplyTheme(t);
 
-            FlatButton bAdd = SmallButton("Add a customer", delegate { Edit(null); });
+            FlatButton bSetup = SmallButton("Set up a customer", delegate { SetupChosen = true; Close(); });
+            bSetup.Primary = true;
+            FlatButton bAdd = SmallButton("Add by hand", delegate { Edit(null); });
             FlatButton bImport = SmallButton("Import", delegate { Import(); });
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
 
             Add(new SectionTitle("Customers"));
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list to connect to it. The storage links are encrypted for your Windows account.", new ButtonStrip(bAdd)));
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list. Set up a customer guides you from storage to the first device; Add by hand only saves the details.", new ButtonStrip(bSetup, bAdd)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));
