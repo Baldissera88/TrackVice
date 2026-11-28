@@ -20,6 +20,63 @@ namespace TrackVice.Tests
             AgentLinkChecks();
             MaskedErrors();
             ReceiverDiagnostics();
+            ReleaseList();
+        }
+
+        // AppUpdate.ExpectedHash of 2.1.1, as released (git show v2.1.1:src/AppUpdate.cs): what clients in the field run
+        // on the SHA256SUMS.txt of the next release.
+        static string ExpectedHash211(string sums, string file)
+        {
+            foreach (string raw in (sums ?? "").Split('\n'))
+            {
+                string line = raw.Trim();
+                int sp = line.IndexOf(' ');
+                if (sp != 64 || !Hex211(line.Substring(0, 64))) continue;
+                string name = line.Substring(sp).Trim().TrimStart('*');
+                if (string.Equals(name, file, StringComparison.OrdinalIgnoreCase)) return line.Substring(0, 64).ToLowerInvariant();
+            }
+            return null;
+        }
+
+        static bool Hex211(string s)
+        {
+            foreach (char c in s) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+            return true;
+        }
+
+        // The list release.ps1 writes now: the sha256sum lines, then "# TrackVice <version>", LF, UTF-8 without a mark.
+        static void ReleaseList()
+        {
+            string[] files = { "TrackVice.msi", "TrackVice.exe", "Install-TrackViceAgent.ps1", "Install-TrackViceAgent-Links.ps1", "Install-TrackViceAgent-Share.ps1", "New-TrackViceCustomer.ps1" };
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < files.Length; i++) b.Append(new string((char)('a' + i), 64)).Append("  ").Append(files[i]).Append('\n');
+            b.Append(ReleaseSignature.VersionLine("2.2.0")).Append('\n');
+            string list = b.ToString();
+            T.Eq("# TrackVice 2.2.0", ReleaseSignature.VersionLine("2.2.0"), "night: the version line is the one release.ps1 writes");
+            for (int i = 0; i < files.Length; i++)
+            {
+                string want = new string((char)('a' + i), 64);
+                T.Eq(want, ExpectedHash211(list, files[i]), "night: a 2.1.1 client still finds " + files[i] + " in the new list");
+                T.Eq(want, ExpectedHash211(list.Replace("\n", "\r\n"), files[i]), "night: also with CRLF");
+                T.Eq(want, AppUpdate.ExpectedHash(list, files[i]), "night: this version finds " + files[i]);
+            }
+            T.Eq(null, ExpectedHash211(list, "# TrackVice 2.2.0"), "night: the version line is no file to a 2.1.1 client");
+            string ps = File.Exists("release.ps1") ? File.ReadAllText("release.ps1") : "";
+            T.Check(ps.Contains("$sums += \"# TrackVice $version\"") && ps.Contains("($sums -join \"`n\")"), "night: release.ps1 writes that line, joined with LF");
+            if (ReleaseSignature.PublicKeyHex == ReleaseSignature.Placeholder)
+            {
+                // With the placeholder this version behaves as 2.1.1: no signature asked, the list read as it is.
+                T.Check(!ReleaseSignature.Configured, "night: the placeholder means no release key");
+                AppUpdateInfo u = new AppUpdateInfo();
+                u.Newer = true; u.SumsUrl = "x"; u.MsiUrl = "m"; u.ExeUrl = "e";
+                T.Check(u.CanInstallWith(true) && u.CanInstallWith(false), "night: without a key an update installs without SHA256SUMS.txt.sig, as in 2.1.1");
+                byte[] old = Encoding.UTF8.GetBytes(list.Replace(ReleaseSignature.VersionLine("2.2.0") + "\n", ""));
+                T.Check(AppUpdate.SignedSums(old, null, "2.2.0").Contains("TrackVice.msi"), "night: without a key a list without the version line is taken, as in 2.1.1");
+                byte[] bom = new byte[old.Length + 3];
+                bom[0] = 0xEF; bom[1] = 0xBB; bom[2] = 0xBF;
+                Buffer.BlockCopy(old, 0, bom, 3, old.Length);
+                T.Eq(new string('a', 64), AppUpdate.ExpectedHash(AppUpdate.SignedSums(bom, null, "2.2.0"), "TrackVice.msi"), "night: and one with a byte order mark, as 2.1.1 read it");
+            }
         }
 
         // Destinations.cs says Your own web server has agent updates and Collect diagnostics "through Your storage": the
