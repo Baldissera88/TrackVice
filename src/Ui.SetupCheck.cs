@@ -157,6 +157,8 @@ namespace TrackVice
                     catch (Exception) { policies = null; }
                 }
                 got.Add(SetupCheck.LinksLine(upload, policies, canRead || container == null, now));
+                CheckLine agentLine = SetupCheck.AgentLinksLine(own, code, StaleScriptsUi.Has(customer.Name), now);
+                if (agentLine != null) got.Add(agentLine);
 
                 string published = null;
                 Exception pubError = null;
@@ -222,6 +224,11 @@ namespace TrackVice
                     if (demo) { note.Say("Opens Customer code for " + customer.Name + ", with New links and Update the script in Intune.", false); break; }
                     CustomerCodeDialog.Open(this, theme, customer);
                     RunChecks();
+                    break;
+                case SetupCheck.DoAgentLinks:
+                    if (demo) { note.Say("Opens Settings > Your storage and agents, where New agent links is.", false); break; }
+                    After = line.ActionId;
+                    Close();
                     break;
                 default:
                     After = line.ActionId;
@@ -344,7 +351,31 @@ namespace TrackVice
                 case SetupCheck.DoPublish:
                     using (PublishDialog p = PublishDialog.ForCustomer(theme)) p.ShowDialog(this);
                     break;
+                case SetupCheck.DoAgentLinks:
+                    OpenSettings(SettingsCatalog.Storage, null);
+                    break;
             }
+        }
+    }
+
+    // The customers whose script in Intune has the agent link from before New agent links, kept in the settings of
+    // this Windows account (StaleScripts).
+    public static class StaleScriptsUi
+    {
+        public static bool Has(string customer)
+        {
+            return StaleScripts.Has(Prefs.Get(StaleScripts.Pref, ""), customer);
+        }
+
+        public static void Add(IEnumerable<string> customers)
+        {
+            Prefs.Set(StaleScripts.Pref, StaleScripts.Add(Prefs.Get(StaleScripts.Pref, ""), customers));
+        }
+
+        // The script of this customer was put in Intune from this PC with the code kept here.
+        public static void Done(string customer)
+        {
+            if (Has(customer)) Prefs.Set(StaleScripts.Pref, StaleScripts.Remove(Prefs.Get(StaleScripts.Pref, ""), customer));
         }
     }
 }

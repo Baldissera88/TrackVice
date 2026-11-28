@@ -1541,8 +1541,9 @@ namespace TrackVice
             Step(status ? "Adding the remediation to Intune..." : "Adding the agent to Intune...", status ? "add the remediation to Intune" : "add the agent to Intune",
                 delegate { run.RunDevices(t, pick, api, token, AskReplace, AskOtherTenant); }, delegate
                 {
-                    // The device list then asks Intune for the remediation's reports, as Intune status... does.
-                    if (status && live) { LookupChoice c = NamesDialog.Saved(); c.Remediations = true; NamesDialog.Save(c); }
+                    // The device list then asks Intune for the remediation's reports and reads this one first, as Intune status... does.
+                    if (status && live) IntuneStatusUi.Enable(state.Customer, state.ScriptId);
+                    if (!status && live) StaleScriptsUi.Done(state.Customer);
                     Go(SetupWizard.Done);
                 });
         }

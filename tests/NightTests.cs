@@ -17,6 +17,47 @@ namespace TrackVice.Tests
             ScriptWrites();
             AsciiScripts();
             CheckInputs();
+            AgentLinkChecks();
+        }
+
+        // Check my setup knows the revocable agent links of n1, New agent links, and the own web server of n4.
+        static void AgentLinkChecks()
+        {
+            DateTime now = new DateTime(2026, 11, 29, 12, 0, 0, DateTimeKind.Utc);
+            CustomerCode c = new CustomerCode();
+            c.Name = "Contoso";
+            c.Upload = "https://contosostore.blob.core.windows.net/tv-contoso?sp=cw&sig=abc";
+            c.Agent = "https://contosostore.blob.core.windows.net/trackvice-agent?si=agent-read-2&sv=2022-11-02&sr=c&sig=def";
+            string code = c.ToString();
+            OwnStorage own = new OwnStorage();
+            own.Account = "contosostore";
+            own.AgentRead = c.Agent;
+            own.AgentWrite = "https://contosostore.blob.core.windows.net/trackvice-agent?si=agent-publish-2&sv=2022-11-02&sr=c&sig=ghi";
+            own.ExpiresUtc = now.AddYears(4);
+            CheckLine l = SetupCheck.AgentLinksLine(own, code, false, now);
+            T.Check(l != null && l.Level == CheckLevel.Good, "night: policy-signed agent links are OK");
+            l = SetupCheck.AgentLinksLine(own, code, true, now);
+            T.Check(l.Level == CheckLevel.Bad && l.ActionId == SetupCheck.DoCustomerCode, "night: a script with the old agent link is to fix, from the customer code");
+            own.AgentRead = "https://contosostore.blob.core.windows.net/trackvice-agent?sp=r&se=2031-01-01&sig=old";
+            l = SetupCheck.AgentLinksLine(own, code, false, now);
+            T.Check(l.Level == CheckLevel.Warn && l.ActionId == SetupCheck.DoAgentLinks, "night: plain agent links point to New agent links");
+            own.ExpiresUtc = now.AddDays(10);
+            T.Check(SetupCheck.AgentLinksLine(own, code, false, now).Title.Contains("stop soon"), "night: agent links that end soon are named");
+            own.ExpiresUtc = now.AddDays(-1);
+            T.Eq(CheckLevel.Bad, SetupCheck.AgentLinksLine(own, code, false, now).Level, "night: ended agent links are to fix");
+            T.Check(SetupCheck.AgentLinksLine(null, code, false, now) == null && SetupCheck.AgentLinksLine(own, null, false, now) == null, "night: no line without Your storage or a code");
+
+            string v = StaleScripts.Add("", new string[] { "Contoso", "Fabrikam", "contoso", " " });
+            T.Check(StaleScripts.Has(v, "CONTOSO") && StaleScripts.Has(v, "Fabrikam") && StaleScripts.Parse(v).Count == 2, "night: stale scripts are kept once per customer");
+            v = StaleScripts.Remove(v, "contoso");
+            T.Check(!StaleScripts.Has(v, "Contoso") && StaleScripts.Has(v, "Fabrikam"), "night: a script put in Intune again is no longer named");
+
+            Customer r = new Customer();
+            r.Name = "Northwind";
+            r.AgentLocation = "https://receiver.northwind.example/northwind-tv?tvr=1&sig=" + new string('V', 43);
+            T.Check(SetupCheck.StorageLine(r, new List<StoreEntry>(), null).Title.StartsWith("Your own web server", StringComparison.Ordinal), "night: a receiver customer is named as such");
+            l = SetupCheck.LinksLine("https://receiver.northwind.example/northwind-tv?tvr=1&sig=" + new string('U', 43), null, true, now);
+            T.Check(l.Level == CheckLevel.Good && l.Title.Contains("no end date"), "night: a receiver code has no end date to warn about");
         }
 
         // Check my setup shows what devices wrote: cleaned, cut, and with a made-up time held to the store's.

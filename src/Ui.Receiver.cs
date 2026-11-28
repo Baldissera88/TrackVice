@@ -265,6 +265,7 @@ namespace TrackVice
                     book.Save();
                     CustomerCodes.Save(secrets, r.Customer, r.Code.ToString());
                     // The script holds the customer code: it is written to a file only on Save the script.
+                    if (r.IntuneDone) StaleScriptsUi.Done(r.Customer);
                 }
                 added = true;
                 addText = string.Join(".\n", r.Done.ToArray()) + ".\nSaved " + r.Customer + " with the viewer link. Follow its devices in Devices > Devices with the TrackVice agent.";

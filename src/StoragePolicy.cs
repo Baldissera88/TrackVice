@@ -298,6 +298,55 @@ namespace TrackVice
     // and every saved customer code that held the old read link gets the new one. Devices keep uploading with their old
     // code; they only stop finding updates and diagnostics requests until they get the new code (Update the script in
     // Intune, or the task sequence package).
+    // The customers whose script in Intune still holds the agent read link from before New agent links: the saved code
+    // was changed on this PC, the script in Intune was not. Kept as one line of names; Check my setup shows a line to fix
+    // until the script is put in Intune again from this PC (Customer code, Add customer, Set up a customer).
+    public static class StaleScripts
+    {
+        public const string Pref = "AgentLinks.ScriptsToUpdate";
+        const int MaxNames = 500;
+
+        public static List<string> Parse(string value)
+        {
+            List<string> l = new List<string>();
+            foreach (string n in (value ?? "").Split('\n'))
+            {
+                string t = n.Trim();
+                if (t.Length > 0 && t.Length <= 200 && l.Count < MaxNames && !Has(l, t)) l.Add(t);
+            }
+            return l;
+        }
+
+        static bool Has(List<string> l, string name)
+        {
+            foreach (string x in l) if (string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        public static bool Has(string value, string customer)
+        {
+            return Has(Parse(value), (customer ?? "").Trim());
+        }
+
+        public static string Add(string value, IEnumerable<string> customers)
+        {
+            List<string> l = Parse(value);
+            foreach (string c in customers ?? new string[0])
+            {
+                string t = (c ?? "").Trim();
+                if (t.Length > 0 && t.Length <= 200 && l.Count < MaxNames && !Has(l, t)) l.Add(t);
+            }
+            return string.Join("\n", l.ToArray());
+        }
+
+        public static string Remove(string value, string customer)
+        {
+            List<string> l = Parse(value);
+            l.RemoveAll(delegate (string x) { return string.Equals(x, (customer ?? "").Trim(), StringComparison.OrdinalIgnoreCase); });
+            return string.Join("\n", l.ToArray());
+        }
+    }
+
     public sealed class AgentLinksRenewal
     {
         public AgentAccessLinks Links;

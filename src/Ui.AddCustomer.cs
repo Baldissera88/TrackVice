@@ -586,6 +586,7 @@ namespace TrackVice
             }, delegate
             {
                 Save();
+                if (!demo && run.IntuneDone && run.IntuneError.Length == 0) StaleScriptsUi.Done(run.Customer);
                 rail.Current = ResultPage;
                 page = ResultPage;
             }, null);
@@ -906,6 +907,7 @@ namespace TrackVice
                 CustomerCodeChange.UpdateIntune(api, name, c);
             }, delegate
             {
+                if (!demo) StaleScriptsUi.Done(name);
                 updateText = "The platform script " + AddCustomerRun.ScriptName + " has the new content. Devices that run it from now on get the new customer code.";
             }, null);
         }

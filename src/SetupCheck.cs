@@ -29,9 +29,9 @@ namespace TrackVice
     // and sign-ins and shows the lines; each line says what to do with one button.
     public static class SetupCheck
     {
-        public const string Storage = "storage", Links = "links", Published = "published", Agents = "agents", LastDevice = "last", Script = "script";
+        public const string Storage = "storage", Links = "links", Published = "published", Agents = "agents", LastDevice = "last", Script = "script", AgentLinks = "agentlinks";
         // Actions the window knows.
-        public const string DoNewLinks = "newlinks", DoPublish = "publish", DoWizard = "wizard", DoFixScript = "fixscript", DoSignIn = "signin", DoList = "list", DoTest = "test", DoCustomerCode = "customercode";
+        public const string DoAgentLinks = "agentlinks", DoNewLinks = "newlinks", DoPublish = "publish", DoWizard = "wizard", DoFixScript = "fixscript", DoSignIn = "signin", DoList = "list", DoTest = "test", DoCustomerCode = "customercode";
         // Links are renewed in good time: two months before they stop.
         public const int LinkWarnDays = 60;
         // A customer with no device for this long is worth a look.
@@ -72,7 +72,7 @@ namespace TrackVice
         {
             if (c == null || Customer.Blank(c.AgentLocation))
                 return CheckLine.Make(Storage, CheckLevel.Unknown, "Where devices send their progress", "This customer has no agent destination: TrackVice reads it from Intune only.", "Set up a customer", DoWizard);
-            string where = c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal) ? "The file share" : "Your storage";
+            string where = c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal) ? "The file share" : ReceiverStore.IsReceiver(c.AgentLocation) ? "Your own web server" : "Your storage";
             if (error != null)
                 return CheckLine.Make(Storage, CheckLevel.Bad, where + " cannot be read", Plain(error.Message) + " Devices cannot be followed until this works.", "Open the customer code", DoCustomerCode);
             int n = Count(sessions);
@@ -85,6 +85,8 @@ namespace TrackVice
         {
             if (string.IsNullOrEmpty(uploadLink))
                 return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", "No customer code is kept on this PC for this customer.", "Set up a customer", DoWizard);
+            if (ReceiverStore.IsReceiver(uploadLink))
+                return CheckLine.Make(Links, CheckLevel.Good, "The customer code has no end date", "Its upload token works until it is changed in the configuration of your web server.", "", "");
             DateTime? end = null;
             if (policies != null)
             {
@@ -102,6 +104,30 @@ namespace TrackVice
             if (days < LinkWarnDays)
                 return CheckLine.Make(Links, CheckLevel.Warn, "The customer code stops soon", "It works until " + day + ", in " + Math.Max(1, (int)days) + " days. Make new links before then, and update the script in Intune.", "New links", DoNewLinks);
             return CheckLine.Make(Links, CheckLevel.Good, "The customer code works", "Until " + day + ".", "", "");
+        }
+
+        // The links of Your storage that every customer code holds to find updates and Collect diagnostics requests:
+        // whether they can be stopped (New agent links), when they end, and whether this customer's script in Intune
+        // still holds the ones from before the last New agent links. Null for a customer whose devices do not use them.
+        public static CheckLine AgentLinksLine(OwnStorage own, string code, bool staleScript, DateTime nowUtc)
+        {
+            if (own == null || string.IsNullOrEmpty(code)) return null;
+            string agent;
+            try { agent = CustomerCode.Parse(code).Agent; }
+            catch (Exception) { return null; }
+            if (string.IsNullOrEmpty(agent) || agent.StartsWith("\\\\", StringComparison.Ordinal)) return null;
+            if (staleScript)
+                return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The script in Intune has the old agent link",
+                    "New agent links changed the customer code on this PC. Until the script in Intune has the new one, devices that get it find no updates and no Collect diagnostics requests.", "Open the customer code", DoCustomerCode);
+            double days = (own.ExpiresUtc - nowUtc).TotalDays;
+            string day = own.ExpiresUtc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+            if (own.ExpiresUtc > DateTime.MinValue && days <= 0)
+                return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The agent links have stopped working", "They stopped on " + day + ": devices find no updates. Make new agent links, then update the script in Intune.", "New agent links", DoAgentLinks);
+            if (own.ExpiresUtc > DateTime.MinValue && days < LinkWarnDays)
+                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links stop soon", "They work until " + day + ". Make new agent links before then, and update the script in Intune.", "New agent links", DoAgentLinks);
+            if (!own.AgentLinksRevocable)
+                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "They were made without an access policy. New agent links makes links that can be stopped; then update the script in Intune of each customer.", "New agent links", DoAgentLinks);
+            return CheckLine.Make(AgentLinks, CheckLevel.Good, "The agent links can be stopped", own.ExpiresUtc > DateTime.MinValue ? "Until " + day + "." : "", "", "");
         }
 
         // The version published for the devices, against this TrackVice.

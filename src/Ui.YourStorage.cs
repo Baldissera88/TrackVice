@@ -451,6 +451,8 @@ namespace TrackVice
                 try
                 {
                     AgentLinksRenewal r = AgentLinksRenewal.Make(Web, o, Secrets, names, DateTime.UtcNow);
+                    // Check my setup names these customers until their script is in Intune again.
+                    StaleScriptsUi.Add(r.Changed);
                     msg = "New agent links signed with " + r.Links.ReadPolicy + " and " + r.Links.WritePolicy + ". They work within 30 seconds."
                         + (r.OldWithoutPolicy ? " The old links had no policy, so they keep working until they expire." : " The old ones stop.")
                         + (r.Changed.Count > 0 ? " Update the script in Intune for: " + string.Join(", ", r.Changed.ToArray()) + "." : "") + " " + r.VaultText();
