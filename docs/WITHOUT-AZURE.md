@@ -4,7 +4,7 @@ The TrackVice agent uploads to an Azure storage account, or to a network share. 
 
 ## The short answer
 
-| | Azure Blob storage | Network share | **Your own web server** | **Status through Intune** |
+| | Azure Blob storage | File share | **Your own web server** | **Status through Intune** |
 |---|---|---|---|---|
 | The customer needs | An Azure subscription | A file share the devices can reach | A server on the internet with https, such as nginx | Intune Remediations (licence below) |
 | Works for Autopilot at home | Yes | No | Yes | Yes |

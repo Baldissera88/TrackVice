@@ -62,7 +62,7 @@ namespace TrackVice
             a.ShortGives = "Live progress with log lines, over the internet.";
             l.Add(a);
 
-            Destination s = D(Share, "Network share", "The agent writes to a folder on a server in your network, for devices that are on the network while they install.", true,
+            Destination s = D(Share, "File share", "The agent writes to a folder on a server in your network, for devices that are on the network while they install.", true,
                 "Nothing: the device writes with its own computer account.");
             s.Needs.Add("A file share the computer accounts of the devices can write to");
             s.Needs.Add("Devices on the company network or VPN while they install");

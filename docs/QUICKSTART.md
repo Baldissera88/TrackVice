@@ -111,3 +111,6 @@ The same word means the same thing in every window.
 | **Update key** | A key made on this PC that signs the TrackVice versions the devices accept. It is not the account key of the storage. |
 | **Publish** | Put this version of TrackVice in Your storage, so the agents update to it. Set up storage does it the first time. |
 | **Device list** | **Devices > Devices with the TrackVice agent**, with the customer chosen at the top. |
+| **Your own web server** | A web server of the customer's own, such as nginx, that the agents upload to instead of Azure (**Customers > Own web server…**). TrackVice, its updates and Collect diagnostics still go through Your storage. |
+| **Status through Intune** | The Intune remediation **TrackVice status**: no agent, one status line per device about once an hour (**Intune status…** on a customer's row). |
+| **Agent links** | The links in every customer code that the agents read updates and Collect diagnostics requests with. **New agent links** in **Settings > Your storage and agents** makes links that can be stopped; then the script of each customer must be updated. |
