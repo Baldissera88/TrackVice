@@ -311,6 +311,7 @@ namespace TrackVice.Tests
             r.Raw = StatusFormat.Encode(r.Status);
             RemoteDeployment d = StatusView.ToDeployment(r, Now);
             T.Eq(StatusView.KeyPrefix + DevA, d.Key, "status row: key names the Intune device");
+            T.Eq("Status from the device, hourly", d.Profile, "status row: says where it comes from");
             T.Eq(State.Unknown, d.State, "status row: a busy device with no status for 4 hours is not called busy");
             r.WhenUtc = Now.AddMinutes(-20);
             d = StatusView.ToDeployment(r, Now);

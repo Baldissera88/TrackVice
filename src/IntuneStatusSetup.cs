@@ -323,3 +323,34 @@ namespace TrackVice
         }
     }
 }
+
+namespace TrackVice
+{
+    using System.Collections.Generic;
+
+    // The answers of a made-up tenant for Status through Intune, for the demo and screenshots: no remediation yet, then
+    // the one made. Sign-in and groups are those of the Add customer demo.
+    public sealed class DemoStatusWeb : IWeb
+    {
+        public const string MadeId = "d3a1c0de-5e7a-4c1d-9b2e-00000000a001";
+        readonly IWeb inner = new DemoAddCustomerWeb();
+        bool made;
+        public readonly List<WebCall> Calls = new List<WebCall>();
+
+        public WebReply Send(WebCall c)
+        {
+            Calls.Add(c);
+            string u = c.Url;
+            if (u.StartsWith(StatusSetup.Url, System.StringComparison.Ordinal))
+            {
+                if (c.Method == "GET" && u.Contains("?$select="))
+                    return new WebReply(200, made ? "{\"value\":[{\"id\":\"" + MadeId + "\",\"displayName\":\"" + StatusScript.Name + "\"}]}" : "{\"value\":[]}");
+                if (c.Method == "GET" && u.EndsWith("/assignments", System.StringComparison.Ordinal)) return new WebReply(200, "{\"value\":[]}");
+                if (c.Method == "POST" && u.EndsWith("/assign", System.StringComparison.Ordinal)) return new WebReply(204, "");
+                if (c.Method == "POST" && u == StatusSetup.Url) { made = true; return new WebReply(201, "{\"id\":\"" + MadeId + "\"}"); }
+                if (c.Method == "PATCH") return new WebReply(204, "");
+            }
+            return inner.Send(c);
+        }
+    }
+}

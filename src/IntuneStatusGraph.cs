@@ -23,6 +23,8 @@ namespace TrackVice
         public const string KeyPrefix = "status:";
         public const string PartsPhase = "intune:status";
         public const string PartsPhaseName = "Enrollment Status Page, as the device reports it";
+        // What the Profile column says for a device that only has a status: where the row comes from.
+        public const string RowSource = "Status from the device, hourly";
         // Intune runs the script every hour. After this long without a new status a device that was busy is no longer called busy.
         public static readonly TimeSpan Stale = TimeSpan.FromHours(3);
 
@@ -140,7 +142,7 @@ namespace TrackVice
             d.Serial = r.Serial;
             d.User = r.User;
             d.EnrollUser = r.User;
-            d.Profile = "";
+            d.Profile = RowSource;
             d.State = Overall(r.Status);
             if (States.IsActive(d.State) && IsStale(r, nowUtc)) d.State = State.Unknown;
             d.StateText = Summary(r.Status, r.WhenUtc, nowUtc);
@@ -246,6 +248,8 @@ namespace TrackVice
         public int Devices, NotStatus;
         // Why nothing was read, or null.
         public string Problem;
+        // The sign-in has no consent to read scripts, so nothing was asked. Not an error: most tenants do not use the remediation.
+        public bool NoConsent;
     }
 
     // Reads the output of the remediation "TrackVice status" for every device, through Microsoft Graph. Read-only.
@@ -355,6 +359,24 @@ namespace TrackVice
             graph = g;
         }
 
+        // The Autopilot list of a sign-in, with the device statuses where the tenant has them.
+        public static IntuneStatusCatalog For(IGraph g)
+        {
+            return new IntuneStatusCatalog(new IntuneCatalog(g), g);
+        }
+
+        // A few words for the status line when the statuses could not be read, or null. Silent without the consent to
+        // read scripts and without the remediation: then the list is simply Intune's own, as before.
+        public string Warning
+        {
+            get
+            {
+                StatusReadResult r = last;
+                if (r == null || r.NoConsent || r.Problem == null) return null;
+                return "device statuses not read: " + Txt.Short(r.Problem, 160);
+            }
+        }
+
         public string Title
         {
             get { return inner.Title; }
@@ -406,6 +428,7 @@ namespace TrackVice
                 if (c != null && !c.CanReadScripts)
                 {
                     r = new StatusReadResult();
+                    r.NoConsent = true;
                     r.Problem = "The device statuses were not read: this sign-in has no consent for " + LookupChoice.Permission(GraphClient.ScriptScope) + ".";
                 }
                 else r = IntuneStatusReader.Read(graph, nowUtc);
