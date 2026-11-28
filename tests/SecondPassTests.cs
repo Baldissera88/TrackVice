@@ -21,6 +21,24 @@ namespace TrackVice.Tests
             LocalFilesKept();
             BatchReportTimes();
             GraphSegments();
+            TokenLifetime();
+        }
+
+        // The answer of the sign-in service says how long a token lasts; a huge or negative number is not a crash.
+        static void TokenLifetime()
+        {
+            System.Reflection.MethodInfo take = typeof(GraphClient).GetMethod("Take", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            T.Check(take != null, "GraphClient takes a token answer");
+            if (take == null) return;
+            foreach (object e in new object[] { long.MaxValue, long.MinValue, -1L, 3599L })
+            {
+                GraphClient g = new GraphClient(null, null);
+                Dictionary<string, object> r = new Dictionary<string, object>();
+                r["access_token"] = "a.b.c";
+                r["expires_in"] = e;
+                try { T.Check((bool)take.Invoke(g, new object[] { r }), "a token with expires_in " + e + " is taken"); }
+                catch (Exception ex) { T.Check(false, "expires_in " + e + " threw " + (ex.InnerException ?? ex).GetType().Name); }
+            }
         }
 
         // An ID or a user name read from Graph is one part of the next address, never a step up to another object.

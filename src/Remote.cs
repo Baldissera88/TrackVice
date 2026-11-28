@@ -283,7 +283,8 @@ namespace TrackVice
                     if (changed != null) { try { changed(rt); } catch (Exception) { } }
                 }
                 long? e = ImeJson.Long(ImeJson.Get(r, "expires_in"));
-                expires = DateTime.UtcNow.AddSeconds((e ?? 3600) - 120);
+                // A lifetime the answer made huge or negative would overflow the date, or keep a token past its end.
+                expires = DateTime.UtcNow.AddSeconds(Math.Max(0, Math.Min(e ?? 3600, 86400)) - 120);
             }
             if (Account == null) Account = AccountFrom(token);
             return true;
