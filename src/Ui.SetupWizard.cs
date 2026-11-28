@@ -1440,7 +1440,7 @@ namespace TrackVice
                     {
                         // The choice of the task sequence window: the code in a file in the package, or in the command line.
                         FlatButton pkg = SmallButton("Add to a task sequence\u2026", delegate { Advanced("tsagent"); });
-                        l.Add(Row(Glyphs.Shield, "Customer code in the package (recommended)", "Add to a task sequence puts the code in a file in a package for Windows PE and adds the steps, so it is not in smsts.log. " + TsAgentPackage.ExposureText, pkg));
+                        l.Add(Row(Glyphs.Shield, "Customer code in the package (recommended)", "Add to a task sequence puts the code in a file in a package for Windows PE and adds the steps. " + TsAgentPackage.ExposureText, pkg));
                     }
                     string shownCmd = hasCode ? cmd.Replace(code, CustomerCodes.Masked(code)) : cmd;
                     SettingRow r = Row(Glyphs2.Code, hasCode ? "Or: the code in the command line" : "Run Command Line step", shownCmd + (hasCode ? "\nThe customer code is then in smsts.log, which users of the device can read. Copy puts the whole command, with the code, on the clipboard." : ""), CopyButton("command", delegate { return cmd; }));

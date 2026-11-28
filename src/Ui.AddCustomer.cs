@@ -48,9 +48,10 @@ namespace TrackVice
         // question for a customer without a tenant is asked on the window's thread, after the tenant's name is read.
         public static void CheckTenant(Control owner, CustomerBook book, string customer, string tid, IWeb web, Func<string> token, string account, string title, bool demo)
         {
+            // The demo signs in with made-up tokens that name no tenant.
+            if (demo) return;
             TenantGate.Check(book, customer, tid, web, delegate (string t)
             {
-                if (demo) return true;
                 string name = SetupWizard.TenantName(web, token());
                 bool yes = false;
                 owner.Invoke((MethodInvoker)delegate
