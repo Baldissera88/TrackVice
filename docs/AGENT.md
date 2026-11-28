@@ -720,19 +720,25 @@ The agent can also follow an SCCM task sequence, from Windows PE to the end, as 
 
 **Let TrackVice do it.** In **Add the agent to a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**). TrackVice then:
 
-- Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
-- Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and the customer code of the customer in use. A step that is there already is set again, not added twice.
+- Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there with the customer code of the customer in use in a file next to it, `TrackVice-<8 characters>.customer`, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
+- Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and `TrackVice.exe /agent-start /customer-file TrackVice-<8 characters>.customer`, which reads the code from the package. A step that is there already is set again, not added twice.
+- When the package holds no code file yet, or an older TrackVice, the steps get the code itself, `/customer "<customer code>"`, and the page says so. Update the package, then add the steps again: they then name the file.
+- Says whether the boot image has WinPE-NetFx. It does not change boot images.
+
+**Why the file.** The task sequence writes the command line of every step to `smsts.log`, and every user of the device can read `C:\Windows\CCM\Logs\smsts.log`. A code in the command line gives them the upload link and the alert link. The file is in the package, which the device copies to a folder only SYSTEM and administrators can read, and only its name is in the log. Devices still read the package from the distribution points as before, so anyone who may read the package content there can read the code.
 - Says whether the boot image has WinPE-NetFx. It does not change boot images.
 
 <img src="images/trackvice-ts-agent-setup.png" width="620" alt="Add the agent to a task sequence: the package">
 
 It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**.
 
-**The steps by hand.** Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
+**The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
 
 ```text
-TrackVice.exe /agent-start /customer "<customer code>"
+TrackVice.exe /agent-start /customer-file Contoso.customer
 ```
+
+The agent reads the file only from the folder of TrackVice.exe itself. `/customer "<customer code>"` still works, and TrackVice 2.1.1 and older only know that one, but the code is then in smsts.log.
 
 With links, use `/upload "<upload link>"` instead of `/customer "<customer code>"`. From the code, the agent in a task sequence uses the upload link and the alert link. It does not update itself, so the package decides the version.
 

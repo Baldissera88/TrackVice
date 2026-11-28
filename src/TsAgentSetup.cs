@@ -77,6 +77,8 @@ namespace TrackVice
         // The names of the files in a folder.
         List<string> FilesIn(string folder);
         void CopyExe(string exe, string folder);
+        // Writes a small text file into the folder, over one that is there.
+        void WriteText(string folder, string name, string text);
         // The version a TrackVice.exe says it is, or null.
         string VersionOf(string exe);
     }
@@ -133,6 +135,11 @@ namespace TrackVice
         public void CopyExe(string from, string folder)
         {
             File.Copy(from, Path.Combine(folder, ExeName), true);
+        }
+
+        public void WriteText(string folder, string name, string text)
+        {
+            File.WriteAllText(Path.Combine(folder, name), text, new UTF8Encoding(false));
         }
 
         public string VersionOf(string path)
@@ -234,6 +241,25 @@ namespace TrackVice
             return FileSys.ExeName + " /agent-start /customer \"" + code + "\"";
         }
 
+        // The command line with the code in the package: smsts.log, which every user of the device can read, shows only the
+        // name of the file. Needs a TrackVice.exe in the package that knows /customer-file; older ones only take /customer.
+        public static string CommandLineFromFile(string code)
+        {
+            return FileSys.ExeName + " /agent-start /customer-file " + CodeFileName(code);
+        }
+
+        // The file of a customer code in the package: one per code, so task sequences of two customers can share the package.
+        public static string CodeFileName(string code)
+        {
+            using (System.Security.Cryptography.SHA256 h = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] d = h.ComputeHash(Encoding.UTF8.GetBytes(code ?? ""));
+                StringBuilder b = new StringBuilder("TrackVice-");
+                for (int i = 0; i < 4; i++) b.Append(d[i].ToString("x2", CultureInfo.InvariantCulture));
+                return b.Append(".customer").ToString();
+            }
+        }
+
         // The command line runs as SYSTEM on every device of the task sequence, so only the characters of a customer code
         // go into it: a quote or a space would end the value and start another argument.
         public static bool SafeCode(string code)
@@ -312,12 +338,23 @@ namespace TrackVice
             return hit;
         }
 
+        public const string CodeInCommandLine = "The customer code is in the command line of the steps, and so in smsts.log, which users of the device can read. Update the package to keep it out: the steps then name the file with the code in the package.";
+
         public static TsAgentPlan Make(TsSequence seq, string packageId, string code)
         {
+            return Make(seq, packageId, code, false);
+        }
+
+        // codeInPackage: the package holds the customer code file and a TrackVice.exe that reads it.
+        public static TsAgentPlan Make(TsSequence seq, string packageId, string code, bool codeInPackage)
+        {
             TsAgentPlan p = new TsAgentPlan();
-            string cmd = TsAgentPackage.CommandLine(code);
-            Role(p, seq, packageId, cmd, TsAgentPackage.StepWinPE, "WinPE", "Starts the agent in Windows PE.", Last(seq, IsPartition), "Partition Disk");
-            Role(p, seq, packageId, cmd, TsAgentPackage.StepWindows, "FullOS", "Starts the agent again in Windows, after the restart that ended it in Windows PE.", Last(seq, IsSetup), "Setup Windows and ConfigMgr");
+            string fromFile = TsAgentPackage.CommandLineFromFile(code);
+            string cmd = codeInPackage ? fromFile : TsAgentPackage.CommandLine(code);
+            // A step that already reads the code from the package is never put back to the code in the command line.
+            Role(p, seq, packageId, cmd, fromFile, TsAgentPackage.StepWinPE, "WinPE", "Starts the agent in Windows PE.", Last(seq, IsPartition), "Partition Disk");
+            Role(p, seq, packageId, cmd, fromFile, TsAgentPackage.StepWindows, "FullOS", "Starts the agent again in Windows, after the restart that ended it in Windows PE.", Last(seq, IsSetup), "Setup Windows and ConfigMgr");
+            if (!codeInPackage) p.Lines.Add(CodeInCommandLine);
             foreach (TsNode n in seq.All)
             {
                 if (!IsAgentStep(n) || string.Equals(n.Name, TsAgentPackage.StepWinPE, StringComparison.OrdinalIgnoreCase) || string.Equals(n.Name, TsAgentPackage.StepWindows, StringComparison.OrdinalIgnoreCase)) continue;
@@ -342,7 +379,7 @@ namespace TrackVice
             return x.Count.CompareTo(y.Count);
         }
 
-        static void Role(TsAgentPlan p, TsSequence seq, string pkg, string cmd, string name, string env, string why, TsNode anchor, string anchorName)
+        static void Role(TsAgentPlan p, TsSequence seq, string pkg, string cmd, string alsoCurrent, string name, string env, string why, TsNode anchor, string anchorName)
         {
             TsStepSpec spec = new TsStepSpec();
             spec.Name = name;
@@ -354,7 +391,8 @@ namespace TrackVice
             foreach (TsNode n in seq.All) if (!n.IsGroup && string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) { have = n; break; }
             if (have != null)
             {
-                bool current = have.Action.IndexOf(cmd, StringComparison.Ordinal) >= 0 && have.Action.IndexOf(pkg, StringComparison.OrdinalIgnoreCase) >= 0 && have.ContinueOnError && !have.Disabled;
+                bool same = have.Action.IndexOf(cmd, StringComparison.Ordinal) >= 0 || (alsoCurrent != null && have.Action.IndexOf(alsoCurrent, StringComparison.Ordinal) >= 0);
+                bool current = same && have.Action.IndexOf(pkg, StringComparison.OrdinalIgnoreCase) >= 0 && have.ContinueOnError && !have.Disabled;
                 if (current) { p.Lines.Add("The step " + name + " is there with this package and command line. Nothing to change."); return; }
                 TsEdit u = new TsEdit();
                 u.Path = have.Path();
@@ -476,6 +514,13 @@ namespace TrackVice
         // Makes the package, or updates its content when it is there. Asks first, and changes nothing when the answer is no.
         public TsResult MakePackage(TsAgentState st, string source, List<SmsDpGroup> groups)
         {
+            return MakePackage(st, source, groups, null);
+        }
+
+        // code: the customer code of the steps, written next to TrackVice.exe so the steps can name the file instead of the code.
+        public TsResult MakePackage(TsAgentState st, string source, List<SmsDpGroup> groups, string code)
+        {
+            if (code != null && !TsAgentPackage.SafeCode(code)) code = null;
             string folder = st.Package != null && !string.IsNullOrEmpty(st.Package.SourcePath) ? st.Package.SourcePath : (source ?? "").Trim();
             string bad = CheckSource(folder);
             if (bad != null) return new TsResult(false, bad);
@@ -483,10 +528,11 @@ namespace TrackVice
             string exe = files.RunningExe;
             if (string.IsNullOrEmpty(exe)) return new TsResult(false, "TrackVice cannot find its own file to copy.");
             StringBuilder q = new StringBuilder(PackageText(st, folder, groups));
+            if (code != null) q.Append("\nWrite the customer code to ").Append(TsAgentPackage.CodeFileName(code)).Append(" next to it, so the steps name that file instead of showing the code in smsts.log.");
             try
             {
                 List<string> others = files.FilesIn(folder);
-                others.RemoveAll(delegate (string n) { return string.Equals(n, FileSys.ExeName, StringComparison.OrdinalIgnoreCase); });
+                others.RemoveAll(delegate (string n) { return string.Equals(n, FileSys.ExeName, StringComparison.OrdinalIgnoreCase) || (code != null && string.Equals(n, TsAgentPackage.CodeFileName(code), StringComparison.OrdinalIgnoreCase)); });
                 if (others.Count > 0) q.Append("\n\nThe folder also holds ").Append(others.Count).Append(others.Count == 1 ? " other file" : " other files").Append(". They are in the package too.");
             }
             catch (Exception) { }
@@ -496,6 +542,11 @@ namespace TrackVice
             try
             {
                 files.CopyExe(exe, folder);
+                if (code != null)
+                {
+                    step = "write the customer code to " + folder;
+                    files.WriteText(folder, TsAgentPackage.CodeFileName(code), code + "\r\n");
+                }
                 string id;
                 if (st.Package == null)
                 {
@@ -525,7 +576,27 @@ namespace TrackVice
         // The steps that will be added or set, for the page and the question.
         public TsAgentPlan PlanSteps(string taskSequenceId, string packageId, string code)
         {
-            return TsAgentPlan.Make(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, code);
+            return TsAgentPlan.Make(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, code, CodeInPackage(packageId, code));
+        }
+
+        // Whether the package holds the file with this customer code and a TrackVice.exe that reads it: this version or later.
+        public bool CodeInPackage(string packageId, string code)
+        {
+            if (string.IsNullOrEmpty(packageId) || !TsAgentPackage.SafeCode(code)) return false;
+            try
+            {
+                foreach (SmsPackage pk in site.FindPackages(TsAgentPackage.Name))
+                {
+                    if (!string.Equals(pk.PackageId, packageId, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(pk.SourcePath)) continue;
+                    string v = files.VersionOf(FileSys.ExeIn(pk.SourcePath));
+                    if (!SemVer.IsValid(v) || !SemVer.IsValid(running) || SemVer.Compare(v, running) < 0) return false;
+                    string want = TsAgentPackage.CodeFileName(code);
+                    foreach (string n in files.FilesIn(pk.SourcePath)) if (string.Equals(n, want, StringComparison.OrdinalIgnoreCase)) return true;
+                    return false;
+                }
+            }
+            catch (Exception) { }
+            return false;
         }
 
         // Adds the two steps, or sets them again when they are there. Keeps a copy of the task sequence first.
@@ -539,7 +610,7 @@ namespace TrackVice
             try
             {
                 xml = site.SequenceXml(taskSequenceId);
-                plan = TsAgentPlan.Make(TsSequence.Parse(xml), packageId, code);
+                plan = TsAgentPlan.Make(TsSequence.Parse(xml), packageId, code, CodeInPackage(packageId, code));
             }
             catch (FormatException ex) { return new TsResult(false, "TrackVice could not " + step + ": " + ex.Message); }
             catch (Exception ex) { return new TsResult(false, TsAgentPackage.Why(ex, step)); }

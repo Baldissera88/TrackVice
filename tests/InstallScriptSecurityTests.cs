@@ -18,6 +18,96 @@ namespace TrackVice.Tests
             SourceFolder();
             InstalledCheck();
             CustomerTool();
+            AnsiReading();
+            CustomerFile();
+        }
+
+        // Windows PowerShell 5.1 reads a script without a byte order mark in the ANSI code page. A value with U+0102 or U+2011
+        // is then read with U+201A or U+2018 in it, which ends a single-quoted string. Every filled script carries the mark.
+        static void AnsiReading()
+        {
+            string share = "\\\\fs01\\Kunder\\Sh\u0102; Start-Process calc; #";
+            string alert = "https://contoso.example/hook\u2011; Start-Process calc; #";
+            System.Text.Encoding ansi = System.Text.Encoding.GetEncoding(1252);
+            // Without the mark: the doubling does not help, the value ends early. This is what the mark prevents.
+            string misread = ansi.GetString(new UTF8Encoding(false).GetBytes(AgentScript.Quote(share)));
+            string rest;
+            string early = ReadLiteral(misread, out rest);
+            T.Check(early != null && rest.IndexOf("Start-Process", StringComparison.Ordinal) >= 0, "ANSI: without a byte order mark the value would end early (the reason for the mark)");
+            ScriptValues v = new ScriptValues();
+            v.Download = share + "\\agent\\TrackVice.exe";
+            v.Upload = share;
+            v.Alert = alert;
+            string script = AgentScript.Fill(AgentScriptTemplate.Share, v);
+            byte[] bytes = AgentScript.FileBytes(script);
+            T.Check(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "ANSI: a filled script is written with the UTF-8 byte order mark");
+            // PowerShell with the mark reads UTF-8: each value stays one string.
+            string read = new UTF8Encoding(false).GetString(bytes, 3, bytes.Length - 3);
+            T.Eq(share, ValueOf(read, "Upload"), "ANSI: with the mark $Upload stays one string");
+            T.Eq(alert, ValueOf(read, "Alert"), "ANSI: with the mark $Alert stays one string");
+            Dictionary<string, object> body = IntuneScripts.ScriptBody("TrackVice agent", "Install-TrackViceAgent.ps1", script);
+            byte[] sent = Convert.FromBase64String((string)body["scriptContent"]);
+            T.Check(sent.Length == bytes.Length && sent[0] == 0xEF && sent[1] == 0xBB && sent[2] == 0xBF, "ANSI: the Intune platform script has the mark");
+            string dir = Path.Combine(Path.GetTempPath(), "tv-ansi-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string f = Path.Combine(dir, "a.ps1");
+                File.WriteAllText(f, script, AgentScript.FileEncoding);
+                byte[] saved = File.ReadAllBytes(f);
+                T.Check(saved.Length > 3 && saved[0] == 0xEF && saved[1] == 0xBB && saved[2] == 0xBF, "ANSI: a saved script has the mark");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+            string tool = File.Exists(Path.Combine("agent", "New-TrackViceCustomer.ps1")) ? File.ReadAllText(Path.Combine("agent", "New-TrackViceCustomer.ps1")) : "";
+            T.Check(tool.Contains("System.Text.UTF8Encoding -ArgumentList $true") && !tool.Contains("System.Text.UTF8Encoding -ArgumentList $false"), "ANSI: New-TrackViceCustomer.ps1 writes the script with the mark");
+        }
+
+        // /customer-file: the code from a file next to TrackVice.exe, so it is not in the command line of a task sequence step.
+        static void CustomerFile()
+        {
+            CustomerCode cc = new CustomerCode();
+            cc.Name = "Contoso";
+            cc.Upload = "https://contosostore.blob.core.windows.net/tv-contoso?sp=cw&sig=abc%2B";
+            cc.Agent = "https://contosostore.blob.core.windows.net/trackvice-agent?sp=r&sig=def";
+            using (RSACryptoServiceProvider rsa = UpdateKeys.Create()) cc.Key = UpdateKeys.PublicKey(rsa);
+            string code = cc.ToString();
+            string dir = Path.Combine(Path.GetTempPath(), "tv-cfile-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string name = TsAgentPackage.CodeFileName(code);
+                T.Check(CustomerInstall.FileNameOk(name), "Customer file: the name TrackVice gives is taken: " + name);
+                File.WriteAllText(Path.Combine(dir, name), "\uFEFF" + code + "\r\n", new UTF8Encoding(false));
+                T.Eq(code, CustomerInstall.FromFile(dir, name), "Customer file: the code is read");
+                AgentOptions o = new AgentOptions();
+                CustomerInstall.Apply(o, CustomerInstall.FromFile(dir, name));
+                T.Check(o.Upload != null && o.Upload.StartsWith("https://contosostore.blob.core.windows.net/", StringComparison.Ordinal), "Customer file: the code is applied");
+                string[] badNames = { null, "", "..\\x.customer", "../x.customer", "C:\\x.customer", "x.txt", "x.customer\n", ".customer", "a b.customer", "x.customer:ads", "\\\\srv\\s\\x.customer", "x/..\\y.customer" };
+                foreach (string b in badNames)
+                {
+                    T.Check(!CustomerInstall.FileNameOk(b), "Customer file: name refused: " + (b ?? "null").Replace("\n", "\\n"));
+                    bool threw = false;
+                    try { CustomerInstall.FromFile(dir, b); }
+                    catch (ArgumentException) { threw = true; }
+                    T.Check(threw, "Customer file: FromFile refuses the name: " + (b ?? "null").Replace("\n", "\\n"));
+                }
+                string[] badText = { "tv1:abc\" /update \"\\\\evil\\share", "not a code", "tv1:abc def", "" };
+                for (int i = 0; i < badText.Length; i++)
+                {
+                    string n = "Bad" + i + ".customer";
+                    File.WriteAllText(Path.Combine(dir, n), badText[i]);
+                    bool threw = false;
+                    try { CustomerInstall.FromFile(dir, n); }
+                    catch (ArgumentException) { threw = true; }
+                    T.Check(threw, "Customer file: a file without a clean code is refused: " + i);
+                }
+                File.WriteAllBytes(Path.Combine(dir, "Big.customer"), new byte[CustomerInstall.MaxFileBytes + 1]);
+                bool big = false;
+                try { CustomerInstall.FromFile(dir, "Big.customer"); }
+                catch (ArgumentException) { big = true; }
+                T.Check(big, "Customer file: a file above the limit is refused");
+            }
+            finally { Directory.Delete(dir, true); }
         }
 
         // Reads a single-quoted PowerShell string at the start of text, as PowerShell does: ' and the typographic quotes

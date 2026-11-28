@@ -427,6 +427,9 @@ TrackVice.exe /agent-remove            Remove the agent
 TrackVice.exe /agent-start /upload <location>
                                        In a task sequence: start the agent in the background and return at once.
                                        /customer <code> works here too, instead of /upload
+  /customer-file <name>                With /agent-install or /agent-start: the customer code from the file <name>
+                                       next to TrackVice.exe, such as Contoso.customer. Keeps the code out of the
+                                       command line, which a task sequence writes to smsts.log
   /id <id>                             The session ID, kept across restarts (default: from the device's hardware)
   /keep <hours>                        How long it runs at most (default 48)
 TrackVice.exe /agent-stop              Make the last upload and stop the agent started with /agent-start

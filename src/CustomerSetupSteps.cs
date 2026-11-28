@@ -24,6 +24,22 @@ namespace TrackVice
             return CustomerScript.Literal(s);
         }
 
+        // How a filled script is written: UTF-8 with a byte order mark. Windows PowerShell 5.1, which runs platform scripts,
+        // reads a script without one in the ANSI code page of the device. A character such as U+0102 or U+2011 is then read
+        // as two or three characters, one of which can be a typographic quote that ends a single-quoted string: the
+        // doubling in Quote would not help, and the rest of the value would run as SYSTEM. With the mark it is read as written.
+        public static readonly Encoding FileEncoding = new UTF8Encoding(true);
+
+        public static byte[] FileBytes(string script)
+        {
+            byte[] pre = FileEncoding.GetPreamble();
+            byte[] body = FileEncoding.GetBytes(script ?? "");
+            byte[] all = new byte[pre.Length + body.Length];
+            Buffer.BlockCopy(pre, 0, all, 0, pre.Length);
+            Buffer.BlockCopy(body, 0, all, pre.Length, body.Length);
+            return all;
+        }
+
         public static bool IsSingleQuote(char c)
         {
             return c == '\'' || c == '\u2018' || c == '\u2019' || c == '\u201A' || c == '\u201B';
@@ -135,7 +151,7 @@ namespace TrackVice
                 "@odata.type", "#microsoft.graph.deviceManagementScript",
                 "displayName", displayName,
                 "description", Description,
-                "scriptContent", Convert.ToBase64String(new UTF8Encoding(false).GetBytes(content)),
+                "scriptContent", Convert.ToBase64String(AgentScript.FileBytes(content)),
                 "runAsAccount", "system",
                 "enforceSignatureCheck", false,
                 "runAs32Bit", false,

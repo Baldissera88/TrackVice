@@ -191,7 +191,7 @@ namespace TrackVice
             string id = Chosen() != null ? Chosen().PackageId : null;
             Work("Working on the package...", delegate
             {
-                r = setup.MakePackage(st, src, g);
+                r = setup.MakePackage(st, src, g, code);
                 if (r.Done)
                 {
                     st = setup.Read(src);

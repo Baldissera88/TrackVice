@@ -264,6 +264,18 @@ namespace TrackVice
             Copied.Add(folder);
         }
 
+        // Folder\name to the text written there.
+        public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        public void WriteText(string folder, string name, string text)
+        {
+            if (FailCopy != null) throw new UnauthorizedAccessException(FailCopy);
+            List<string> l;
+            if (!Folders.TryGetValue(folder, out l)) throw new DirectoryNotFoundException(folder);
+            if (!l.Contains(name)) l.Add(name);
+            Texts[folder.TrimEnd('\\') + "\\" + name] = text;
+        }
+
         public string VersionOf(string exe)
         {
             string v;

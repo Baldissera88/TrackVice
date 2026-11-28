@@ -239,7 +239,9 @@ $scriptText = Set-ScriptValue -Text $scriptText -Name 'MaxAgeHours' -Literal ([s
 $scriptText = Set-ScriptValue -Text $scriptText -Name 'Alert' -Literal (ConvertTo-Literal $Alert)
 $scriptText = Set-ScriptValue -Text $scriptText -Name 'UpdateKey' -Literal (ConvertTo-Literal $UpdateKey)
 $scriptText = Set-ScriptValue -Text $scriptText -Name 'UpdateLink' -Literal (ConvertTo-Literal $updateLink)
-[IO.File]::WriteAllText($OutputPath, $scriptText, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false))
+# With a byte order mark: Windows PowerShell reads a script without one in the ANSI code page, where a character of a
+# value can turn into a quote that ends its string.
+[IO.File]::WriteAllText($OutputPath, $scriptText, (New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $true))
 
 [pscustomobject]@{
     Customer       = $CustomerName

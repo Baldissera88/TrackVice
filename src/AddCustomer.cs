@@ -1000,7 +1000,7 @@ namespace TrackVice
         {
             Directory.CreateDirectory(folder);
             ScriptPath = Path.Combine(folder, AgentScript.FileName(Customer));
-            File.WriteAllText(ScriptPath, Script, new UTF8Encoding(false));
+            File.WriteAllText(ScriptPath, Script, AgentScript.FileEncoding);
             return ScriptPath;
         }
     }
