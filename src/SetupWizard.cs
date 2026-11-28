@@ -378,16 +378,43 @@ namespace TrackVice
             return false;
         }
 
-        // Null, or why the sign-in does not fit a customer that is kept with another tenant: Intune would then be changed
-        // in the wrong tenant. Domains and tenant IDs are only compared with their own kind.
-        public static string TenantClash(Customer have, string signed)
+        public const string WrongTenant = "WrongTenant";
+
+        // Null, or why the sign-in, to the tenant with the ID signedTid, does not fit a customer that is kept with another
+        // tenant: Intune would then be changed in the wrong tenant. A domain that is kept is turned into its tenant ID with
+        // resolve, which may return null when it cannot tell; then nothing is compared.
+        public static string TenantClash(Customer have, string signedTid, Func<string, string> resolve)
         {
             if (have == null) return null;
-            string kept = (have.Tenant ?? "").Trim(), now = (signed ?? "").Trim();
-            if (kept.Length == 0 || now.Length == 0) return null;
-            if (GraphClient.IsGuid(kept) != GraphClient.IsGuid(now)) return null;
-            if (string.Equals(kept, now, StringComparison.OrdinalIgnoreCase)) return null;
-            return have.Name + " is in the tenant " + kept + ", but you signed in to " + now + ". Sign in again with an account of " + kept + ".";
+            string kept = (have.Tenant ?? "").Trim(), now = (signedTid ?? "").Trim();
+            if (kept.Length == 0 || !GraphClient.IsGuid(now)) return null;
+            string keptTid = GraphClient.IsGuid(kept) ? kept : null;
+            if (keptTid == null && resolve != null)
+            {
+                try { keptTid = resolve(kept); }
+                catch (Exception) { keptTid = null; }
+            }
+            if (!GraphClient.IsGuid(keptTid) || string.Equals(keptTid.Trim(), now, StringComparison.OrdinalIgnoreCase)) return null;
+            return have.Name + " is in the tenant " + kept + ", but you signed in to another tenant. Sign in again with an account of " + kept + ", or give another name.";
+        }
+
+        public const string OpenIdUrl = "https://login.microsoftonline.com/{0}/v2.0/.well-known/openid-configuration";
+
+        // The tenant ID of a verified domain, read from the public sign-in configuration of Microsoft Entra ID, or null.
+        public static string TenantIdOf(IWeb web, string domain)
+        {
+            string d = (domain ?? "").Trim().ToLowerInvariant();
+            if (d.Length == 0 || d.Length > 253 || d.IndexOf('.') < 0) return null;
+            foreach (char c in d) if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-')) return null;
+            WebReply r = web.Send(WebCall.Json("GET", string.Format(CultureInfo.InvariantCulture, OpenIdUrl, d), null, null));
+            if (r.Status != 200) return null;
+            string issuer = Http.Str(r.Json, "issuer") ?? "";
+            const string start = "https://login.microsoftonline.com/";
+            if (!issuer.StartsWith(start, StringComparison.OrdinalIgnoreCase)) return null;
+            string rest = issuer.Substring(start.Length);
+            int slash = rest.IndexOf('/');
+            string tid = slash > 0 ? rest.Substring(0, slash) : rest;
+            return GraphClient.IsGuid(tid) ? tid : null;
         }
 
         public static bool UsesIntune(string target)
@@ -787,6 +814,13 @@ namespace TrackVice
                 p.Do = "Check the internet connection and the proxy, then press Retry. " + RetrySafe;
                 return p;
             }
+            if (code == SetupWizard.WrongTenant)
+            {
+                p.Why = First(msg);
+                p.Do = Rest(msg);
+                p.SignInAgain = true;
+                return p;
+            }
             if (status == 401 || msg.IndexOf("Sign in again", StringComparison.OrdinalIgnoreCase) >= 0 || msg == "Not signed in.")
             {
                 p.Why = status == 401 || msg == "Not signed in." ? "The sign-in has expired or is not there." : First(msg);
@@ -1071,6 +1105,8 @@ namespace TrackVice
         // Kept between tries, so that a storage account made before a failure is not made again.
         OwnStorageRun storageRun;
         public string Script = "";
+        // The tenant ID of the Intune sign-in of this run, or empty. A customer kept with another tenant is refused.
+        public string SignedTenantId = "";
 
         public SetupWizardRun(SetupWizardState state, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, CustomerBook book)
         {
@@ -1252,6 +1288,13 @@ namespace TrackVice
             get { return State.Customer.Length == 0 ? null : CustomerCodes.Load(secrets, State.Customer); }
         }
 
+        // Refuses a customer that is kept with another tenant than the one of the Intune sign-in. May look up a domain.
+        public void CheckTenant(string name)
+        {
+            string clash = SetupWizard.TenantClash(book.Find((name ?? "").Trim()), SignedTenantId, delegate (string domain) { return SetupWizard.TenantIdOf(web, domain); });
+            if (clash != null) throw new SetupException(clash, 0, SetupWizard.WrongTenant);
+        }
+
         // Adds the customer. update says the person agreed to replace what a customer of this name has.
         // arm is needed only when Your storage keeps no account key.
         public void RunCustomer(string name, string tenant, Arm arm, bool update)
@@ -1259,6 +1302,7 @@ namespace TrackVice
             string n = (name ?? "").Trim();
             string problem = NameProblem(n);
             if (problem != null) throw new SetupException(problem);
+            CheckTenant(n);
             CustomerSituation sit = Situation(n);
             if (sit == CustomerSituation.Update && !update)
                 throw new SetupException(n + " already exists with other storage. Choose Update " + n + " to replace it, or give another name.");
@@ -1539,6 +1583,11 @@ namespace TrackVice
             }
             if (u.Contains("/providers/Microsoft.Authorization/permissions"))
                 return new WebReply(200, roles ? "{\"value\":[{\"actions\":[\"*/read\"],\"notActions\":[]}]}" : "{\"value\":[{\"actions\":[\"*\"],\"notActions\":[\"Microsoft.Authorization/*/Delete\",\"Microsoft.Authorization/*/Write\"]}]}");
+            if (u.EndsWith("/v2.0/.well-known/openid-configuration", StringComparison.Ordinal))
+            {
+                string tid = u.Contains("/contoso.onmicrosoft.com/") ? "0c7e1f3a-2b5d-4e8f-9a1c-3d5e7f9b1c2e" : TenantId;
+                return new WebReply(200, "{\"issuer\":\"https://login.microsoftonline.com/" + tid + "/v2.0\"}");
+            }
             if (u.StartsWith(SetupWizard.DevicesProbe, StringComparison.Ordinal))
                 return roles ? new WebReply(403, "{\"error\":{\"code\":\"Forbidden\",\"message\":\"The user is not authorized for this action.\"}}") : new WebReply(200, "{\"value\":[]}");
             if (roles && u.StartsWith(IntuneScripts.ScriptsUrl, StringComparison.Ordinal))

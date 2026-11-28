@@ -215,6 +215,8 @@ namespace TrackVice
         // A customer of that name with other storage waits for Update or Choose another name.
         bool asking;
         string confirmed = "";
+        // The name whose kept tenant was checked against the sign-in.
+        string tenantChecked = "";
         List<TenantGroup> found;
         TenantGroup chosen;
         string searchText = "";
@@ -728,6 +730,7 @@ namespace TrackVice
         {
             if (busy) return;
             SignIns.Clear();
+            tenantChecked = "";
             armIn = null;
             graphIn = null;
             armText = graphText = "";
@@ -915,14 +918,20 @@ namespace TrackVice
             }, delegate { graphText = ""; graphIn = null; signInFailed = true; });
         }
 
-        // The tenant of the Intune sign-in: the domain of the account, else the tenant ID of the token.
+        // The tenant of the Intune sign-in, as the customer keeps it: the tenant that was typed, else the tenant ID of the
+        // token. The domain of the account is used only when the token does not say: for a guest it is another tenant.
         string SignedTenant()
         {
             if (!IntuneReady) return "";
             string typed = tTenant.Text.Trim();
             if (typed.Length > 0) return typed;
-            string domain = SetupWizard.DomainOf(graphIn.Account);
-            if (domain.Length > 0) return domain;
+            string tid = SignedTenantId();
+            return tid.Length > 0 ? tid : SetupWizard.DomainOf(graphIn.Account);
+        }
+
+        string SignedTenantId()
+        {
+            if (!IntuneReady) return "";
             try { return AddCustomerRun.TenantOf(graphIn.Token()) ?? ""; }
             catch (Exception) { return ""; }
         }
@@ -1137,7 +1146,7 @@ namespace TrackVice
             string signed = SignedTenant();
             if (signed.Length > 0)
             {
-                SettingRow t = Row(Glyphs.Shield, "Tenant", "From your Intune sign-in.", null);
+                SettingRow t = Row(Glyphs.Shield, "Tenant", "The one you signed in to" + (string.IsNullOrEmpty(graphIn.Account) ? "." : ", as " + graphIn.Account + "."), null);
                 t.Value = signed;
                 l.Add(t);
             }
@@ -1190,15 +1199,17 @@ namespace TrackVice
             string p = run.NameProblem(name);
             if (p != null) { note.Say(p, true); return; }
             string tenant = SignedTenant();
-            string clash = SetupWizard.TenantClash(book.Find(name), tenant);
-            if (clash != null)
+            Customer kept = book.Find(name);
+            run.SignedTenantId = SignedTenantId();
+            if (kept != null && !Customer.Blank(kept.Tenant) && run.SignedTenantId.Length > 0 && !string.Equals(tenantChecked, name, StringComparison.OrdinalIgnoreCase))
             {
-                problem = SetupErrorMap.Explain(new SetupException(clash, 401, ""), "add " + name);
-                problem.Why = clash.Substring(0, clash.IndexOf(". Sign in", StringComparison.Ordinal) + 1);
-                problem.Do = "Sign in again with an account of the customer's tenant, or give another name.";
-                retry = null;
-                Rebuild();
-                note.Say(problem.What, true);
+                // Before any question: a customer of another tenant is refused at once.
+                Step("Checking the tenant of " + kept.Name + "...", "add " + kept.Name, delegate { run.CheckTenant(name); }, delegate
+                {
+                    tenantChecked = name;
+                    BeginInvokeSafe(TakeCustomer);
+                    if (!IsHandleCreated) TakeCustomer();
+                });
                 return;
             }
             if (run.Situation(name) == CustomerSituation.Update && !string.Equals(confirmed, name, StringComparison.OrdinalIgnoreCase))
@@ -1217,7 +1228,7 @@ namespace TrackVice
             OwnStorage own = run.Own;
             Arm arm = own != null && !own.KeyKept && AzureReady ? ArmApi() : null;
             beforeEdit = book.Current == null ? null : book.Current.Copy();
-            Step("Adding " + name + "...", "add the customer", delegate { run.RunCustomer(name, tenant, arm, update); }, delegate
+            Step("Adding " + name + "...", "add " + name, delegate { run.RunCustomer(name, tenant, arm, update); }, delegate
             {
                 tName.Text = state.Customer;
                 Go(SetupWizard.Next(Dest, SetupWizard.Customer));

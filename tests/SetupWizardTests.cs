@@ -409,13 +409,39 @@ namespace TrackVice.Tests
             Customer c = new Customer();
             c.Name = "Contoso";
             c.Tenant = "contoso.onmicrosoft.com";
-            T.Check(SetupWizard.TenantClash(c, "northwind.onmicrosoft.com").Contains("Sign in again"), "another tenant than the customer's is refused");
-            T.Eq(null, SetupWizard.TenantClash(c, "CONTOSO.onmicrosoft.com"), "the same tenant fits");
-            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId), "a domain and an ID are not compared");
-            T.Eq(null, SetupWizard.TenantClash(c, ""), "no sign-in: nothing to compare");
-            T.Eq(null, SetupWizard.TenantClash(null, "x"), "a new customer fits any tenant");
+            Web w = new Web();
+            Func<string, string> resolve = delegate (string d) { return SetupWizard.TenantIdOf(w, d); };
+            string contosoTid = SetupWizard.TenantIdOf(w, "contoso.onmicrosoft.com");
+            T.Check(GraphClient.IsGuid(contosoTid) && contosoTid != DemoWizardWeb.TenantId, "a domain is turned into its tenant ID");
+            T.Check(SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, resolve).Contains("Sign in again"), "another tenant than the customer's is refused");
+            T.Eq(null, SetupWizard.TenantClash(c, contosoTid, resolve), "the same tenant fits, kept as a domain");
+            c.Tenant = contosoTid.ToUpperInvariant();
+            T.Eq(null, SetupWizard.TenantClash(c, contosoTid, null), "the same tenant fits, kept as an ID");
+            T.Check(SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, null) != null, "two IDs are compared without a lookup");
+            c.Tenant = "contoso.onmicrosoft.com";
+            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { return null; }), "a domain that cannot be looked up blocks nothing");
+            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { throw new InvalidOperationException(); }), "a lookup that fails blocks nothing");
+            T.Eq(null, SetupWizard.TenantClash(c, "northwind.onmicrosoft.com", resolve), "a sign-in without a tenant ID compares nothing");
+            T.Eq(null, SetupWizard.TenantClash(null, DemoWizardWeb.TenantId, resolve), "a new customer fits any tenant");
             c.Tenant = "";
-            T.Eq(null, SetupWizard.TenantClash(c, "northwind.onmicrosoft.com"), "a customer without a tenant gets the one of the sign-in");
+            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, resolve), "a customer without a tenant gets the one of the sign-in");
+            int before = w.Calls.Count;
+            foreach (string bad in new string[] { "", "x", "a/b.com", "evil.com/../x", "a b.com", "ünï.com" })
+                T.Eq(null, SetupWizard.TenantIdOf(w, bad), "not a domain, not asked: " + bad);
+            T.Eq(before, w.Calls.Count, "nothing is sent for something that is not a domain");
+            T.Check(w.Calls[0].Url.StartsWith("https://login.microsoftonline.com/contoso.onmicrosoft.com/"), "the lookup goes to the sign-in service");
+            T.Check(!w.Calls[0].Headers.ContainsKey("Authorization"), "without a token");
+
+            Kit kc = new Kit("azure");
+            kc.Run.RunStorage(kc.Arm(), kc.Plan(), Exe, "2.2.0");
+            Customer kept = new Customer();
+            kept.Name = "Contoso";
+            kept.Tenant = "contoso.onmicrosoft.com";
+            kc.Book.Add(kept);
+            kc.Run.SignedTenantId = DemoWizardWeb.TenantId;
+            SetupProblem wrong = SetupErrorMap.Explain(Catch(delegate { kc.Run.RunCustomer("Contoso", DemoWizardWeb.TenantId, null, true); }), "add Contoso");
+            T.Check(wrong != null && wrong.SignInAgain && wrong.Do.StartsWith("Sign in again"), "the customer step refuses the wrong tenant, with Sign in again: " + (wrong == null ? "" : wrong.Text));
+            T.Check(!kc.Run.State.CustomerDone && kc.Book.Find("Contoso").Tenant == "contoso.onmicrosoft.com", "and changes nothing");
             T.Check(SetupWizard.UsesIntune("") && SetupWizard.UsesIntune("group") && !SetupWizard.UsesIntune("ts") && !SetupWizard.UsesIntune("none"), "which targets use Intune");
         }
 
