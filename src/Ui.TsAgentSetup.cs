@@ -16,6 +16,7 @@ namespace TrackVice
         readonly ComboBox cTs;
         readonly FlatButton bConnect, bPackage, bSteps, bUndo;
         readonly List<Toggle> gGroups = new List<Toggle>();
+        Toggle gCodeFile;
         TsAgentSetup setup;
         ISmsSite site;
         ITsFiles files;
@@ -74,10 +75,12 @@ namespace TrackVice
             f.RunningVersion = DemoVersion;
             f.Folders[DemoSource] = new List<string>(new string[] { FileSys.ExeName });
             if (made) f.Versions[FileSys.ExeIn(DemoSource)] = variant == "done" ? DemoVersion : "1.4.0";
+            // A package updated by this version holds the customer code, so the steps name its file.
+            if (variant == "done" && TsAgentPackage.SafeCode(code)) f.Folders[DemoSource].Add(TsAgentPackage.CodeFileName(code));
             site = s;
             files = f;
             copies = new MemoryCopies();
-            setup = new TsAgentSetup(site, files, copies, DemoVersion, Confirm);
+            setup = new TsAgentSetup(site, files, copies, DemoVersion, Confirm); setup.UseCodeFile = demo || Prefs.Get("TsAgentCodeFile", "1") != "0";
             if (variant == "done")
             {
                 TsResult r = setup.AddSteps("P0100231", "Windows 11 24H2 Standard", "P0100412", code);
@@ -107,7 +110,7 @@ namespace TrackVice
                     site = new SmsSiteWmi(w);
                     files = new FileSys(Program.Location);
                     copies = new FolderCopies(FolderCopies.DefaultFolder());
-                    setup = new TsAgentSetup(site, files, copies, Program.Version, Confirm);
+                    setup = new TsAgentSetup(site, files, copies, Program.Version, Confirm); setup.UseCodeFile = demo || Prefs.Get("TsAgentCodeFile", "1") != "0";
                 }
                 s = setup.Read(remembered);
             }, delegate
@@ -191,7 +194,7 @@ namespace TrackVice
             string id = Chosen() != null ? Chosen().PackageId : null;
             Work("Working on the package...", delegate
             {
-                r = setup.MakePackage(st, src, g);
+                r = setup.MakePackage(st, src, g, code);
                 if (r.Done)
                 {
                     st = setup.Read(src);
@@ -256,7 +259,20 @@ namespace TrackVice
             string state = st.Package == null
                 ? "The package " + TsAgentPackage.Name + " is not on the site yet."
                 : "The package " + st.Package.PackageId + " has TrackVice " + (st.PackageVersion ?? "(version unknown)") + (st.Older ? ". This PC runs " + st.RunningVersion + ", which is newer." : ".");
-            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups()), bPackage));
+            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups(), code), bPackage));
+            if (gCodeFile == null)
+            {
+                gCodeFile = Kept(new Toggle());
+                gCodeFile.On = demo || Prefs.Get("TsAgentCodeFile", "1") != "0";
+                gCodeFile.Changed += delegate
+                {
+                    if (setup != null) setup.UseCodeFile = gCodeFile.On;
+                    if (!demo) Prefs.Set("TsAgentCodeFile", gCodeFile.On ? "1" : "0");
+                    Pick(true);
+                };
+            }
+            if (setup != null) setup.UseCodeFile = gCodeFile.On;
+            l.Add(Row(Glyphs.Shield, "Customer code in the package", (gCodeFile.On ? "On: the steps read the code from a file in the package. " : "Off: the code is in the command line of the steps. ") + TsAgentPackage.ExposureText, gCodeFile));
             l.Add(Row(Glyphs2.Code, "Source folder", st.Package == null ? "A share the site server can read. TrackVice copies itself there as TrackVice.exe. It is remembered for next time." : "Where the package has its files. It is kept from the package.", tSource));
             tSource.Enabled = st.Package == null;
             for (int i = 0; i < st.Groups.Count && i < gGroups.Count; i++)

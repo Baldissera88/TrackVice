@@ -14,7 +14,7 @@ namespace TrackVice
     // Hides passwords, keys and tokens in command lines, script output and log lines before a session leaves the device.
     public static class Secrets
     {
-        const string Names = @"\w*passw(?:or)?d\w*|\w*passwd|\w*pwd|\w*secret\w*|\w*token|\w*api_?key|access_?key|account_?key|shared_?access_?key|license_?key|product_?key|pidkey|serial_?key|client_?secret|sig";
+        const string Names = @"\w*passw(?:or)?d\w*|\w*passwd|\w*pwd|\w*secret\w*|\w*token|\w*api[_-]?key|access_?key|account_?key|shared_?access_?key|license_?key|product_?key|pidkey|serial_?key|client_?secret|sig|\w*passphrase|auth_?key|\w*secret_access_key";
         // Every pattern gives up after this. The text comes from logs and uploads, so it can be shaped to be slow.
         static readonly TimeSpan Limit = TimeSpan.FromSeconds(2);
         const RegexOptions Ci = RegexOptions.Compiled | RegexOptions.IgnoreCase;
@@ -46,22 +46,98 @@ namespace TrackVice
         // /customer "tv1:...". The prefix stays, so it is still clear what was there. ShareMask uses the same pattern.
         public const string CodePattern = @"(?<![A-Za-z0-9])(?<n>tv1:)(?<s>)(?<v>[A-Za-z0-9_\-]{16,})";
         static readonly Regex RxCode = new Regex(CodePattern, Ci, Limit);
-        static readonly Regex RxXml = new Regex(@"(?<n><(?<t>[\w.:-]{0,40}(?:passw(?:or)?d|pwd|secret|token|api_?key|access_?key|account_?key|license_?key|product_?key|pidkey)[\w.-]{0,40})>(?:\s*<(?:Value|Key)>)?)(?<s>)(?<v>[^<]{1,4096})(?=<)", Ci, Limit);
+        const string XmlNames = @"[\w.:-]{0,40}(?:passw(?:or)?d|pwd|secret|token|api_?key|access_?key|account_?key|license_?key|product_?key|pidkey|keyMaterial|passphrase)[\w.-]{0,40}";
+        static readonly Regex RxXml = new Regex(@"(?<n><(?<t>" + XmlNames + @")>(?:\s*<(?:Value|Key)>)?)(?<s>)(?<v>[^<]{1,4096})(?=<)", Ci, Limit);
+        // The same inside another XML value, as a policy in a SyncML <Data> has it: &lt;Password&gt;text&lt;/Password&gt;.
+        static readonly Regex RxXmlEscaped = new Regex(@"(?<n>&lt;(?<t>" + XmlNames + @")&gt;)(?<s>)(?<v>[^&<]{1,4096})(?=&lt;)", Ci, Limit);
+
+        // ---- what a name does not give away: the value itself, or the tool it is given to ----
+
+        // A JSON object in Base64 ("eyJ..."), which a JWT, an Entra token and many site and enrollment tokens are, with its other parts.
+        static readonly Regex RxJson64 = new Regex(@"(?<![A-Za-z0-9+/_\-])(?<n>eyJ)(?<s>)(?<v>[A-Za-z0-9+/_\-]{17,}={0,2}(?:\.[A-Za-z0-9+/_\-=]{1,8192}){0,4})", RegexOptions.Compiled, Limit);
+        // Tokens with a fixed start: GitHub, GitLab, Slack, Tailscale.
+        static readonly Regex RxKnownToken = new Regex(@"(?<![A-Za-z0-9])(?<n>gh[pousr]_|github_pat_|glpat-|xox[abprs]-|tskey-)(?<s>)(?<v>[A-Za-z0-9_\-]{10,})", RegexOptions.Compiled, Limit);
+        // A client secret of an Entra app registration (xxx8Q~ and 31 to 34 more) and a storage account key (86 Base64 and ==).
+        static readonly Regex RxAzureSecret = new Regex(@"(?<![A-Za-z0-9_~.\-])(?<n>)(?<s>)(?<v>[A-Za-z0-9_~.\-]{3}8Q~[A-Za-z0-9_~.\-]{31,40})", RegexOptions.Compiled, Limit);
+        static readonly Regex RxAccountKey = new Regex(@"(?<![A-Za-z0-9+/])(?<n>)(?<s>)(?<v>[A-Za-z0-9+/]{86}==)", RegexOptions.Compiled, Limit);
+        // A Windows or Office product key: the last five characters stay, as Windows itself shows them.
+        static readonly Regex RxProductKey = new Regex(@"(?<![A-Za-z0-9\-])[A-Z0-9]{5}(?:-[A-Z0-9]{5}){3}(?=-[A-Z0-9]{5}(?![A-Za-z0-9\-]))", RegexOptions.Compiled, Limit);
+        // A BitLocker recovery password: eight groups of six digits.
+        static readonly Regex RxRecovery = new Regex(@"(?<!\d)\d{6}(?:-\d{6}){7}(?!\d)", RegexOptions.Compiled, Limit);
+        // A private key in PEM form, to its end or to the end of the text.
+        static readonly Regex RxPem = new Regex(@"(?<n>-----BEGIN (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY-----)(?<v>(?:(?!-----)[\s\S]){0,8192})(?<e>-----END (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY-----|)", RegexOptions.Compiled, Limit);
+        // A webhook address: what follows the fixed part is the secret.
+        static readonly Regex RxWebhook = new Regex(@"(?<n>https://(?:hooks\.slack\.com/services|[\w.\-]{1,100}\.webhook\.office\.com/webhookb2|discord(?:app)?\.com/api/webhooks))(?<s>/)(?<v>[^\s""'<>\]]{1,2048})", Ci, Limit);
+        // The signature of a SAS link inside another, %-encoded link: ...%3Fsv%3D...%26sig%3D<signature>%26se%3D...
+        static readonly Regex RxSigEncoded = new Regex(@"(?<n>(?:(?<![A-Za-z0-9])|(?<=%26|%3F))sig%3D)(?<s>)(?<v>(?:(?!%26)[^&\s""'<>]){1,8192})", Ci, Limit);
+        // Cookie: and Set-Cookie: headers hold sessions.
+        static readonly Regex RxCookie = new Regex(@"(?<n>\b(?:Set-)?Cookie)(?<s>:\s*)(?<v>[^\r\n]{1,8192})", Ci, Limit);
+        // Passphrase: three words here, and "Key Content : text" of netsh wlan show profile key=clear: to the end of the line.
+        static readonly Regex RxToEnd = new Regex(@"(?<n>\b(?:\w*passphrase|Key Content))(?<s>\s*[=:]\s*)(?<v>[^\r\n""']{1,512})", Ci, Limit);
+        // Any other name that ends with "key": only a value that looks like a key is hidden, see HideKey.
+        static readonly Regex RxKey = new Regex(@"(?<n>(?<![A-Za-z0-9])[\w\-]{0,40}key)(?<s>""?\s*[=:]\s*)(?<v>""[^""]{0,8192}""|'[^']{0,8192}'|[^\s""'&;,]+)", Ci, Limit);
+        // pass=text, --sftp-pass=text. "pass" is also a plain word (pass=3 fail=0), so the value must look like a password.
+        static readonly Regex RxPass = new Regex(@"(?<n>(?<![A-Za-z])pass)(?<s>\s*[=:]\s*)(?<v>""[^""]{0,8192}""|'[^']{0,8192}'|[^\s""'&;,]+)", Ci, Limit);
+        static readonly Regex RxKeyNot = new Regex(@"(?:registry|reg|sub|root|parent|hot|primary|foreign|partition|row|sort|cache|public|policy)_?key$", Ci, Limit);
+        static readonly Regex RxGuid = new Regex(@"^\{?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}?$", Ci, Limit);
+        // CID=<32 hex>-<2 hex>: the customer ID a CrowdStrike sensor is registered with.
+        static readonly Regex RxCid = new Regex(@"(?<n>\bCID)(?<s>\s*=\s*)(?<v>[0-9A-F]{32}(?:-[0-9A-F]{2})?)(?![0-9A-Za-z])", Ci, Limit);
+        // _SMSTSReserved1 and 2 hold the network access account of a task sequence.
+        static readonly Regex RxReserved = new Regex(@"(?<n>_SMSTSReserved\d[\w\-]{0,20})(?<s>\s*=\s*)(?<v>[^\s""']+)", Ci, Limit);
+        // "variable OSDJoinPassword to value text", "Setting variable X to text".
+        static readonly Regex RxVariable = new Regex(@"(?<n>\bvariable\s+(?<t>" + Names + @"))(?<s>\s+(?:to(?:\s+value)?|with\s+value|is)\s+)(?<v>""[^""]{0,8192}""|'[^']{0,8192}'|[^\s""']+)", Ci, Limit);
+        // "password for account 'x' is 'text'": only a quoted text, so "password is required" stays.
+        static readonly Regex RxIs = new Regex(@"(?<n>\bpassw(?:or)?d\b[^\r\n=:]{0,80}?\bis)(?<s>\s+)(?<v>'[^'\r\n]{1,256}'|""[^""\r\n]{1,256}"")", Ci, Limit);
+        // aws configure set aws_secret_access_key text.
+        static readonly Regex RxSpaced = new Regex(@"(?<n>\b(?:aws_secret_access_key|aws_session_token))(?<s>\s+)(?<v>[^\s=:]\S*)", Ci, Limit);
+        // reg add ... /v DefaultPassword ... /d text, and the line reg query prints: DefaultPassword    REG_SZ    text.
+        static readonly Regex RxRegAdd = new Regex(@"(?<n>/v\s+""?(?<t>" + Names + @")""?\s(?:[^\r\n]{0,512}?\s)?/d)(?<s>\s+)(?<v>""[^""]{0,8192}""|[^\s""]+)", Ci, Limit);
+        static readonly Regex RxRegLine = new Regex(@"(?<n>(?:^|(?<=\[))[ \t]+(?<t>" + Names + @")[ \t]+REG_(?:SZ|EXPAND_SZ|MULTI_SZ|BINARY))(?<s>[ \t]+)(?<v>[^\r\n]{1,8192})", Ci | RegexOptions.Multiline, Limit);
+        // Switches that only mean a password after a certain tool. -P of sqlcmd and bcp is the capital letter, also as -Ptext.
+        // The tool, then at most 1024 characters of the same line, then the switch.
+        const string Then = @"(?:\.exe)?""?\s(?:[^\r\n]{0,1024}?\s)?";
+        const string Word = @"(?<v>""[^""]{0,8192}""|'[^']{0,8192}'|[^\s""'\-][^\s]*)";
+        static readonly Regex RxCurlUser = new Regex(@"(?<n>\b(?i:curl)" + Then + @"(?:-u|--user|--proxy-user|-U))(?<s>\s+)" + Word, RegexOptions.Compiled, Limit);
+        static readonly Regex RxSqlPass = new Regex(@"(?<n>\b(?i:sqlcmd|osql|isql|bcp)" + Then + @"-P)(?<s>\s*)" + Word, RegexOptions.Compiled, Limit);
+        static readonly Regex RxZipPass = new Regex(@"(?<n>\b7z[ar]?" + Then + @"-p)(?<s>)(?<v>""[^""]{0,8192}""|[^\s""]+)", Ci, Limit);
+        static readonly Regex RxCertPass = new Regex(@"(?<n>\bcertutil" + Then + @"-p)(?<s>\s+)" + Word, Ci, Limit);
+        static readonly Regex RxPw = new Regex(@"(?<n>(?<=\s)-pw)(?<s>\s+)" + Word, Ci, Limit);
+        // ldifde -b user domain password.
+        static readonly Regex RxLdifde = new Regex(@"(?<n>\b(?:ldifde|csvde)" + Then + @"-b\s+\S{1,256}\s+\S{1,256})(?<s>\s+)" + Word, Ci, Limit);
+        // A CMTrace line: <![LOG[message]LOG]!><time="..." date="..." component="..." context="..." type="1" thread="1" file="...">.
+        // Only the message is checked, so a hidden value at the end of it never takes the rest of the line with it.
+        const string CmEndMark = "]LOG]!>";
+        const string CmStartMark = "<![LOG[";
+        static readonly Regex RxCmEnd = new Regex(@"\G\]LOG\]!><time=""[^""<>]{0,40}""\s+date=""[^""<>]{0,40}""\s+component=""[^""<>]{0,256}""\s+context=""[^""<>]{0,256}""\s+type=""\d{0,3}""\s+thread=""\d{0,12}""(?:\s+file=""[^""<>]{0,512}"")?>", RegexOptions.Compiled, Limit);
         // Settings about passwords and keys, such as PasswordExpirationDays, are not secrets themselves.
         static readonly Regex RxSetting = new Regex(@"(?:Enabled|Disabled|Length|Complexity|History|Age|Expiration|Expiry|Expires|ExpirationDays|Required|Policy|Count|Type|Mode|Changed|Prompt|Hint|Lifetime|Url|Uri|Path|File|Name|Id)$", Ci, Limit);
         static readonly Regex RxPlain = new Regex(@"^(?:\$\w[\w:]*|%\w+%|\$\{[^}]+\}|true|false|\$true|\$false|\$null|null|none|yes|no|\*+|<[^>]*>)$", Ci, Limit);
+        static readonly Regex RxExpression = new Regex(@"^\((?:\$|\[|(?:ConvertTo-SecureString|Read-Host|New-Object|Get-[A-Za-z]+)\b)", Ci, Limit);
         public const string Hidden = "***";
         // What a text too complex to check in time becomes: it may hold a secret, so none of it is kept.
         public const string Unchecked = "*** (hidden: too long or complex to check for passwords)";
 
         static string Hide(Match m)
         {
+            return Hide(m, true);
+        }
+
+        // After a tool's own switch (curl -u, sqlcmd -P): the words before it say nothing about the value.
+        static string HideValue(Match m)
+        {
+            return Hide(m, false);
+        }
+
+        static string Hide(Match m, bool settings)
+        {
             string n = m.Groups["n"].Value, v = m.Groups["v"].Value;
             string bare = v.Trim('"', '\'');
             // Only white space, such as between an element and the one inside it, is nothing to hide.
             if (bare.Trim().Length == 0 || bare == Hidden || RxPlain.IsMatch(bare)) return m.Value;
+            // -Password (ConvertTo-SecureString ...), -Password (Get-Secret x): an expression, not the password itself.
+            if (bare.Length > 2 && bare[0] == '(' && RxExpression.IsMatch(bare)) return m.Value;
             string word = m.Groups["t"].Success ? m.Groups["t"].Value : n.TrimStart('-', '/');
-            if (RxSetting.IsMatch(word)) return m.Value;
+            if (settings && RxSetting.IsMatch(word)) return m.Value;
             string q = v.Length > 1 && (v[0] == '"' || v[0] == '\'') && v[v.Length - 1] == v[0] ? v.Substring(0, 1) : "";
             return n + m.Groups["s"].Value + q + Hidden + q;
         }
@@ -75,29 +151,237 @@ namespace TrackVice
             return v.Substring(0, 1) + Hidden + v.Substring(0, 1) + m.Groups["s"].Value + m.Groups["n"].Value;
         }
 
+        // A name that ends with "key" says little: RegistryKey=HKLM\..., SortKey=Name. The value is hidden when it looks
+        // like a key: eight characters or more, with letters and digits, and not a path, a GUID or a setting.
+        static string HideKey(Match m)
+        {
+            return HideMixed(m, 8);
+        }
+
+        static string HidePass(Match m)
+        {
+            return HideMixed(m, 6);
+        }
+
+        static string HideMixed(Match m, int min)
+        {
+            string n = m.Groups["n"].Value, v = m.Groups["v"].Value;
+            string bare = v.Trim('"', '\'');
+            if (bare.Length < min || bare == Hidden || bare.IndexOf(Hidden, StringComparison.Ordinal) >= 0 || RxPlain.IsMatch(bare)) return m.Value;
+            if (RxKeyNot.IsMatch(n) || RxGuid.IsMatch(bare)) return m.Value;
+            if (bare.IndexOf('\\') >= 0 || bare.StartsWith("HK", StringComparison.OrdinalIgnoreCase)) return m.Value;
+            bool letter = false, digit = false;
+            foreach (char c in bare)
+            {
+                if (c >= '0' && c <= '9') digit = true;
+                else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) letter = true;
+            }
+            if (!letter || !digit) return m.Value;
+            string q = v.Length > 1 && (v[0] == '"' || v[0] == '\'') && v[v.Length - 1] == v[0] ? v.Substring(0, 1) : "";
+            return n + m.Groups["s"].Value + q + Hidden + q;
+        }
+
+        static string HideAlways(Match m)
+        {
+            return m.Groups["n"].Value + m.Groups["s"].Value + Hidden;
+        }
+
+        static string HideProductKey(Match m)
+        {
+            return Hidden;
+        }
+
+        static string HidePem(Match m)
+        {
+            if (m.Groups["v"].Value.Trim().Length == 0) return m.Value;
+            return m.Groups["n"].Value + " " + Hidden + " " + m.Groups["e"].Value;
+        }
+
+        // A line that ends with the name of a secret and = or :, as pretty-printed JSON puts "password": on one line and its
+        // value on the next. Settings such as PasswordExpirationDays: are not.
+        static readonly Regex RxNameAtEnd = new Regex(@"(?<![A-Za-z0-9])[""']?(?<t>" + Names + @")[""']?\s*[=:]\s*$", Ci, Limit);
+        static readonly Regex RxLeadValue = new Regex(@"^(?<n>\s*)(?<s>)(?<v>""[^""]{0,8192}""|'[^']{0,8192}'|[^\s,;}\]]+)", RegexOptions.Compiled, Limit);
+
+        public static bool EndsWithName(string line)
+        {
+            if (string.IsNullOrEmpty(line) || line.Length > 1024 * 1024) return false;
+            string low = line.ToLowerInvariant();
+            if (!(Has(low, "pass") || Has(low, "pwd") || Has(low, "secret") || Has(low, "token") || Has(low, "key") || Has(low, "sig"))) return false;
+            try
+            {
+                Match m = RxNameAtEnd.Match(line);
+                return m.Success && !RxSetting.IsMatch(m.Groups["t"].Value);
+            }
+            catch (RegexMatchTimeoutException) { return false; }
+        }
+
+        // The line after one that ended with a secret's name: its first value is hidden, the rest is masked as any line.
+        // A line that opens an object or a list, or starts a new CMTrace record, holds no such value.
+        public static string MaskLeadingValue(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return line;
+            string t = line.TrimStart();
+            if (t.Length == 0 || t[0] == '{' || t[0] == '[' || t.StartsWith(CmStartMark, StringComparison.Ordinal)) return Mask(line);
+            Match m;
+            try { m = RxLeadValue.Match(line); }
+            catch (RegexMatchTimeoutException) { return Unchecked; }
+            if (!m.Success) return Mask(line);
+            string v = m.Groups["v"].Value, bare = v.Trim('"', '\'');
+            string rest = line.Substring(m.Length);
+            if (bare.Length == 0 || bare == Hidden || RxPlain.IsMatch(bare)) return Mask(line);
+            string q = v.Length > 1 && (v[0] == '"' || v[0] == '\'') && v[v.Length - 1] == v[0] ? v.Substring(0, 1) : "";
+            return m.Groups["n"].Value + q + Hidden + q + Mask(rest);
+        }
+
+        // The first and the last line of a private key in PEM form, for a log that is read line by line.
+        public static bool PemBegins(string line)
+        {
+            return line != null && line.IndexOf("-----BEGIN ", StringComparison.Ordinal) >= 0 && line.IndexOf("PRIVATE KEY-----", StringComparison.Ordinal) >= 0
+                && line.IndexOf("-----END ", StringComparison.Ordinal) < 0;
+        }
+
+        public static bool PemEnds(string line)
+        {
+            return line != null && line.IndexOf("-----END ", StringComparison.Ordinal) >= 0;
+        }
+
+        // Hides the secrets in a text. A CMTrace line keeps its shape: only its message is changed. A text that is too
+        // complex to check in time is replaced as a whole, a message of a CMTrace line as that message.
         public static string Mask(string s)
         {
             if (string.IsNullOrEmpty(s) || s.Length < 6) return s;
-            MatchEvaluator h = Hide;
-            string r;
-            try
+            int end = s.IndexOf(CmEndMark, StringComparison.Ordinal);
+            if (end < 0) return MaskPart(s);
+            // message, end of line, message, end of line... Each end that is a real one is kept as it is.
+            StringBuilder b = new StringBuilder(s.Length);
+            int from = 0, ends = 0;
+            bool changed = false;
+            while (end >= 0)
             {
-                r = RxPair.Replace(s, h);
-                r = RxSwitch.Replace(r, h);
-                r = RxBearer.Replace(r, h);
-                r = RxUserInfo.Replace(r, h);
+                Match m;
+                // Each try reads at most the length of one end of a line; a text with very many of them is not a log line.
+                try { m = ++ends > 4096 ? null : RxCmEnd.Match(s, end); }
+                catch (RegexMatchTimeoutException) { m = null; }
+                if (m == null) return Unchecked;
+                if (m.Success)
+                {
+                    string part = s.Substring(from, end - from);
+                    string masked = MaskPart(part);
+                    if (masked != part) changed = true;
+                    b.Append(masked).Append(m.Value);
+                    from = end + m.Length;
+                    end = s.IndexOf(CmEndMark, from, StringComparison.Ordinal);
+                }
+                else end = s.IndexOf(CmEndMark, end + CmEndMark.Length, StringComparison.Ordinal);
+            }
+            if (from < s.Length)
+            {
+                string rest = s.Substring(from);
+                string masked = MaskPart(rest);
+                if (masked != rest) changed = true;
+                b.Append(masked);
+            }
+            return changed ? b.ToString() : s;
+        }
+
+        static string MaskPart(string s)
+        {
+            try { return MaskText(s); }
+            catch (RegexMatchTimeoutException)
+            {
+                // The start of a CMTrace line stays, so the line is still one.
+                return s.StartsWith(CmStartMark, StringComparison.Ordinal) ? CmStartMark + Unchecked : Unchecked;
+            }
+        }
+
+        // Whether the text has two groups of n letters or digits (digits only) joined by a hyphen, as a product key and a
+        // BitLocker recovery password have: a quick look before the patterns run.
+        static bool DashGroups(string s, int n, bool digits)
+        {
+            for (int i = n; i + n < s.Length; i++)
+            {
+                if (s[i] != '-') continue;
+                bool ok = true;
+                for (int k = 1; k <= n && ok; k++) ok = Unit(s[i - k], digits) && Unit(s[i + k], digits);
+                if (ok) return true;
+            }
+            return false;
+        }
+
+        static bool Unit(char c, bool digits)
+        {
+            if (c >= '0' && c <= '9') return true;
+            return !digits && c >= 'A' && c <= 'Z';
+        }
+
+        // Whether a lower-case word is in the lower-case text. Without such a text (it is not plain ASCII), always.
+        static bool Has(string low, string word)
+        {
+            return low == null || low.IndexOf(word, StringComparison.Ordinal) >= 0;
+        }
+
+        static string MaskText(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length < 6) return s;
+            MatchEvaluator h = Hide;
+            // Most log lines hold none of the words a pattern needs: looking for the words first is many times faster than
+            // running every pattern. ToLowerInvariant folds the same letters to ASCII as the case-blind patterns do (the
+            // Kelvin sign to k, for example), also in a line with other letters.
+            string low = s.ToLowerInvariant();
+            bool names = Has(low, "pass") || Has(low, "pwd") || Has(low, "secret") || Has(low, "token") || Has(low, "key") || Has(low, "sig");
+            string r = s;
+            // ConvertTo-SecureString first: -Password (ConvertTo-SecureString 'text' ...) is otherwise taken as -Password
+            // with the value "(ConvertTo-SecureString", and the text stays.
+            if (Has(low, "securestring"))
+            {
                 r = RxSecure.Replace(r, h);
                 r = RxSecurePipe.Replace(r, HideBefore);
+            }
+            if (Has(low, "-----begin ")) r = RxPem.Replace(r, HidePem);
+            if (Has(low, "passphrase") || Has(low, "key content")) r = RxToEnd.Replace(r, h);
+            if (names)
+            {
+                r = RxPair.Replace(r, h);
+                r = RxSwitch.Replace(r, h);
+            }
+            if (Has(low, "bearer") || Has(low, "basic")) r = RxBearer.Replace(r, h);
+            if (Has(low, "://") && Has(low, "@")) r = RxUserInfo.Replace(r, h);
+            if (Has(low, "net"))
+            {
                 r = RxNetUser.Replace(r, h);
                 r = RxNetUse.Replace(r, h);
-                r = RxTaskPass.Replace(r, h);
-                r = RxPsexecPass.Replace(r, h);
-                r = RxCmdkeyPass.Replace(r, h);
-                r = RxEncoded.Replace(r, h);
-                r = RxXml.Replace(r, h);
-                if (r.IndexOf("tv1:", StringComparison.OrdinalIgnoreCase) >= 0) r = RxCode.Replace(r, h);
             }
-            catch (RegexMatchTimeoutException) { return Unchecked; }
+            if (Has(low, "schtasks")) r = RxTaskPass.Replace(r, h);
+            if (Has(low, "psexec")) r = RxPsexecPass.Replace(r, h);
+            if (Has(low, "cmdkey")) r = RxCmdkeyPass.Replace(r, h);
+            if (Has(low, "-e") || Has(low, "/e")) r = RxEncoded.Replace(r, h);
+            if (names && Has(low, "<")) r = RxXml.Replace(r, h);
+            if (names && Has(low, "&lt;")) r = RxXmlEscaped.Replace(r, h);
+            if (Has(low, "tv1:")) r = RxCode.Replace(r, h);
+            if (Has(low, "eyj")) r = RxJson64.Replace(r, h);
+            if (Has(low, "ghp_") || Has(low, "gho_") || Has(low, "ghu_") || Has(low, "ghs_") || Has(low, "ghr_") || Has(low, "github_pat_") || Has(low, "glpat-") || Has(low, "xox") || Has(low, "tskey-")) r = RxKnownToken.Replace(r, h);
+            if (Has(low, "8q~")) r = RxAzureSecret.Replace(r, h);
+            if (Has(low, "==")) r = RxAccountKey.Replace(r, h);
+            if (DashGroups(s, 5, false)) r = RxProductKey.Replace(r, HideProductKey);
+            if (DashGroups(s, 6, true)) r = RxRecovery.Replace(r, HideProductKey);
+            if (Has(low, "https://")) r = RxWebhook.Replace(r, h);
+            if (Has(low, "cookie")) r = RxCookie.Replace(r, h);
+            if (Has(low, "sig%3d")) r = RxSigEncoded.Replace(r, h);
+            if (Has(low, "key")) r = RxKey.Replace(r, HideKey);
+            if (Has(low, "pass")) r = RxPass.Replace(r, HidePass);
+            if (Has(low, "cid")) r = RxCid.Replace(r, HideAlways);
+            if (Has(low, "_smstsreserved")) r = RxReserved.Replace(r, h);
+            if (names && Has(low, "variable")) r = RxVariable.Replace(r, h);
+            if (Has(low, "passw") && Has(low, "is")) r = RxIs.Replace(r, h);
+            if (Has(low, "aws_")) r = RxSpaced.Replace(r, h);
+            if (names && Has(low, "/d")) r = RxRegAdd.Replace(r, h);
+            if (names && Has(low, "reg_")) r = RxRegLine.Replace(r, h);
+            if (Has(low, "curl")) r = RxCurlUser.Replace(r, HideValue);
+            if (Has(low, "-p") && (Has(low, "sqlcmd") || Has(low, "osql") || Has(low, "isql") || Has(low, "bcp"))) r = RxSqlPass.Replace(r, HideValue);
+            if (Has(low, "7z")) r = RxZipPass.Replace(r, HideValue);
+            if (Has(low, "certutil")) r = RxCertPass.Replace(r, HideValue);
+            if (Has(low, "-pw")) r = RxPw.Replace(r, HideValue);
+            if (Has(low, "ldifde") || Has(low, "csvde")) r = RxLdifde.Replace(r, HideValue);
             return r == s ? s : r;
         }
 
@@ -131,8 +415,13 @@ namespace TrackVice
                 string m = Mask(s.Notes[k]);
                 if (m != s.Notes[k]) { s.Notes[k] = m; n++; }
             }
+            n += MaskPairs(s.Names);
             foreach (Item i in s.Items)
             {
+                // The name of a step or an app can be made from its command line ("Run: tool.exe /password=x"). The key,
+                // which links events to the item, stays.
+                string name = Mask(i.Name);
+                if (name != i.Name) { i.Name = name; n++; }
                 n += MaskPairs(i.Info);
                 foreach (Attempt a in i.Attempts)
                 {
@@ -157,6 +446,14 @@ namespace TrackVice
                 if (h != f.Hint) { f.Hint = h; n++; }
                 n += MaskEvidence(f.Evidence);
             }
+            // The reason of a network outage is the error of the upload, which can name the link.
+            if (s.Outages != null)
+                foreach (NetOutage o in s.Outages)
+                {
+                    if (o == null) continue;
+                    string r = Mask(o.Reason);
+                    if (r != o.Reason) { o.Reason = r; n++; }
+                }
             return n;
         }
 
@@ -616,10 +913,16 @@ namespace TrackVice
         // The session and every log it read, as one zip. Null when there is nothing to send or it is too large.
         public static byte[] Make(Session s)
         {
+            return Make(s, true);
+        }
+
+        // maskLogs: see Report.Bundle.
+        public static byte[] Make(Session s, bool maskLogs)
+        {
             string zip = Path.Combine(Path.GetTempPath(), "TrackVice-logs-" + Guid.NewGuid().ToString("N") + ".zip");
             try
             {
-                Report.Bundle(s, zip);
+                Report.Bundle(s, zip, Report.ExtraLogs, maskLogs, true);
                 FileInfo f = new FileInfo(zip);
                 if (!f.Exists || f.Length > MaxBytes) return null;
                 return File.ReadAllBytes(zip);

@@ -362,8 +362,9 @@ namespace TrackVice
         public static List<Control> SettingRows(Theme theme, MethodInvoker relayout)
         {
             List<Control> l = new List<Control>();
-            SettingRow main = null, version = null, remove = null, security = null, days = null, keyRow = null;
-            Collapsible versionBox = null, removeBox = null, securityBox = null, daysBox = null, keyBox = null;
+            SettingRow main = null, version = null, remove = null, security = null, days = null, keyRow = null, agentLinks = null;
+            Collapsible versionBox = null, removeBox = null, securityBox = null, daysBox = null, keyBox = null, agentLinksBox = null;
+            FlatButton bAgentLinks = null;
             Segmented sDays = null;
             Toggle gAsk = null;
             bool filling = false;
@@ -381,7 +382,7 @@ namespace TrackVice
                 main.Desc = o == null
                     ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Devices > Add customer uses it."
                     : o.Account + (o.Subscription.Length > 0 ? " in " + o.Subscription : "") + ". The links to " + Arm.AgentFiles + " are valid until " + Expires(o) + ". " + (o.KeyKept ? "The account key and the links are kept on this PC, encrypted for your Windows account." : "The read link is kept on this PC, encrypted for your Windows account; the account key is not.");
-                versionBox.Shown = removeBox.Shown = securityBox.Shown = daysBox.Shown = keyBox.Shown = o != null;
+                versionBox.Shown = removeBox.Shown = securityBox.Shown = daysBox.Shown = keyBox.Shown = agentLinksBox.Shown = o != null;
                 if (o != null)
                 {
                     filling = true;
@@ -399,6 +400,9 @@ namespace TrackVice
                     version.Desc = (o.PublishedVersion.Length > 0 ? "Published: " + o.PublishedVersion + "." : "Nothing is published yet.") + " This is TrackVice " + running + "."
                         + (need ? " Publish uploads it with a signed agent/latest.json, and the agents install it within 6 hours." : "");
                     bPublish.Enabled = need;
+                    agentLinks.Desc = (o.AgentLinksRevocable ? "The read and publish links of " + Arm.AgentFiles + " are signed with access policies, so they can be stopped." : "The read and publish links of " + Arm.AgentFiles + " were made without an access policy: they work until they expire and cannot be stopped.")
+                        + " New agent links makes links that can be stopped and stops the ones signed with a policy before. Devices then need the new customer code to find updates." + (o.KeyKept ? "" : " Needs the account key on this PC: turn off the sign-in setting above first.");
+                    bAgentLinks.Enabled = o.KeyKept;
                 }
                 main.Invalidate();
                 version.Invalidate();
@@ -428,6 +432,34 @@ namespace TrackVice
                 if (MessageBox.Show(bRemove.FindForm(), "Forget your storage on this PC? The account key and the links are deleted here. Nothing in Azure is deleted, and devices keep working.", "Your storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 OwnStorage.Forget(Secrets);
                 show();
+            });
+            bAgentLinks = Small(theme, "New agent links", delegate
+            {
+                OwnStorage o = Load();
+                if (o == null || !o.KeyKept) return;
+                if (Demo)
+                {
+                    agentLinks.Desc = "In the demo nothing is changed. " + AgentLinksRenewal.Explain;
+                    agentLinks.Invalidate();
+                    relayout();
+                    return;
+                }
+                if (MessageBox.Show(bAgentLinks.FindForm(), AgentLinksRenewal.Explain + "\n\nMake new agent links?", "New agent links", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                List<string> names = new List<string>();
+                foreach (Customer c in CustomerUi.Book.All) names.Add(c.Name);
+                string msg;
+                try
+                {
+                    AgentLinksRenewal r = AgentLinksRenewal.Make(Web, o, Secrets, names, DateTime.UtcNow);
+                    msg = "New agent links signed with " + r.Links.ReadPolicy + " and " + r.Links.WritePolicy + ". They work within 30 seconds."
+                        + (r.OldWithoutPolicy ? " The old links had no policy, so they keep working until they expire." : " The old ones stop.")
+                        + (r.Changed.Count > 0 ? " Update the script in Intune for: " + string.Join(", ", r.Changed.ToArray()) + "." : "") + " " + r.VaultText();
+                }
+                catch (Exception ex) { msg = "No new agent links: " + ex.Message; }
+                show();
+                agentLinks.Desc = msg;
+                agentLinks.Invalidate();
+                relayout();
             });
             FlatButton bCheck = Small(theme, "Check security", delegate
             {
@@ -472,6 +504,8 @@ namespace TrackVice
             remove = new SettingRow(Glyphs.Shield, "Remove", "Forgets the account key and the links on this PC. Nothing in Azure is deleted.", bRemove);
             security = new SettingRow(Glyphs.Shield, "Security", "", bCheck);
             days = new SettingRow(Glyphs2.Calendar, "Delete uploads after", "", sDays);
+            agentLinks = new SettingRow(Glyphs2.Sync, "Agent links", "", bAgentLinks);
+            agentLinksBox = new Collapsible(agentLinks);
             keyRow = new SettingRow(Glyphs.Shield, "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC", "", gAsk);
             securityBox = new Collapsible(security);
             daysBox = new Collapsible(days);
@@ -484,6 +518,7 @@ namespace TrackVice
             l.Add(securityBox);
             l.Add(daysBox);
             l.Add(keyBox);
+            l.Add(agentLinksBox);
             l.Add(removeBox);
             show();
             return l;

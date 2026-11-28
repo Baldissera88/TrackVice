@@ -78,7 +78,7 @@ TrackVice reads only. The exceptions are the agent's own folder, task and regist
 
 Every source is mapped to one set of states: waiting, downloading, installing, detecting, restart needed, done, failed, skipped and not applicable. The original code stays on the event. Win32 app names come from the IME logs, the same way PolicyVice finds them. A Win32 app also shows its download size, time and speed from `AppWorkload.log`. Platform scripts, remediations and configuration profiles have no names on the device, only IDs, so a script shows as "Platform script" with the start of its ID, and policies show by policy area and setting. [Names from Intune](#names-from-intune) reads the names from Intune.
 
-**Pre-provisioning.** When the technician phase of pre-provisioning finished, the time the device was resealed and boxed is not counted as running time, and does not give a **No progress** finding. The Session tab says when the technician phase finished and when the user phase started.
+**Pre-provisioning.** When the technician phase of pre-provisioning finished, the time the device was resealed and boxed is not counted as running time, and does not give a **No progress** finding. The Session tab says when the technician phase finished and when the user phase started. A finished technician phase that is logged after a user's account setup started is not taken as pre-provisioning, since a program of the signed-in user may have written that event; the Session tab says so.
 
 **Autopilot device preparation** does not use the ESP. When its events are there and no ESP items are, the Session tab says it is probably in use. Its setup page keeps its progress in no documented place, so TrackVice shows its events, apps, scripts and policies, but not the page's own progress.
 
@@ -427,6 +427,9 @@ TrackVice.exe /agent-remove            Remove the agent
 TrackVice.exe /agent-start /upload <location>
                                        In a task sequence: start the agent in the background and return at once.
                                        /customer <code> works here too, instead of /upload
+  /customer-file <name>                With /agent-install or /agent-start: the customer code from the file <name>
+                                       next to TrackVice.exe, such as Contoso.customer. Keeps the code out of the
+                                       command line, which a task sequence writes to smsts.log
   /id <id>                             The session ID, kept across restarts (default: from the device's hardware)
   /keep <hours>                        How long it runs at most (default 48)
 TrackVice.exe /agent-stop              Make the last upload and stop the agent started with /agent-start
@@ -437,6 +440,8 @@ TrackVice.exe /agent /upload <location>
                                        of a deployment to a Teams workflow or other webhook
   /no-mask                             With /agent, /agent-install or /agent-start: upload passwords, keys and
                                        tokens as they are, without hiding them
+  /raw-logs                            With /agent, /agent-install or /agent-start: upload the log files in the
+                                       log zip as they are on the device. The session and the alerts stay masked
 TrackVice.exe /agent /alert <link> /alert-test
                                        Send one test alert and exit
 TrackVice.exe /publish-agent /to <location> [/exe <path>]
@@ -481,9 +486,9 @@ What the agent sends:
 
 | | |
 |---|---|
-| Masking | Before a session or an alert leaves the device, passwords, keys and tokens in command lines, script output and log lines are replaced by `***`. It finds them by name (such as password, secret, token, key and `sig`), by switches such as `-Password`, and in `Bearer` headers, `user:password@` in links, `ConvertTo-SecureString` and `net user`. It is on by default; `/no-mask` turns it off. It cannot catch every secret, so treat the uploads like the logs themselves |
+| Masking | Before a session, a log zip or an alert leaves the device, passwords, keys and tokens in command lines, script output and log lines are replaced by `***`. It finds them by name (such as password, secret, token, key and `sig`), by switches such as `-Password`, by the tool they are given to (such as `net use`, `curl -u` and `sqlcmd -P`), and by their own shape (such as a JWT, a product key, a BitLocker recovery password and a private key). It is on by default; `/no-mask` turns it off, and `/raw-logs` turns it off for the log files only. It cannot catch every secret, so treat the uploads like the logs themselves |
 | Alerts | With `/alert`, the device name, the deployment, the progress, the title, text and advice of each failure, and how long the deployment took when it finished go to the webhook address you gave, and from there into Teams. Nothing else is sent there |
-| Log zips | The zip of logs holds the session and the log files as they are on the device: every log the session read, the Intune Management Extension logs and the task sequence logs. Masking covers the session in it, not the log files. A log over 20 MB goes in as its last 20 MB, and a zip over 60 MB is not uploaded |
+| Log zips | The zip of logs holds the session and the log files of the device: every log the session read, the Intune Management Extension logs and the task sequence logs. The log files are masked line by line like the session; a line without a secret is byte for byte as on the device, and a log viewer reads the copy as it reads the log. With `/raw-logs` they go in as they are. A log over 20 MB goes in as its last 20 MB, and a zip over 60 MB is not uploaded |
 
 ## Limitations
 

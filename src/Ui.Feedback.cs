@@ -545,7 +545,7 @@ namespace TrackVice
             FlatButton bSave = SmallButton("Save a log bundle", delegate { SaveBundle(); });
             bSave.Enabled = session != null;
             bundleRow = new SettingRow(Glyphs2.Folder, "A zip of the session and the logs it read", session != null
-                ? "Passwords, keys and tokens in the session are masked as the agent masks them; the log files are as they are on the device. Look it through, and attach it to the issue or e-mail yourself. It is never attached for you."
+                ? "Passwords, keys and tokens in the session and the log files are masked as the agent masks them. Masking cannot know every secret: look it through, and attach it to the issue or e-mail yourself. It is never attached for you."
                 : "There is no session to save for what is open now.", bSave);
             Add(bundleRow);
             AddResultRow();
@@ -593,7 +593,7 @@ namespace TrackVice
                         else
                         {
                             File.WriteAllBytes(path, zip);
-                            msg = "Saved " + path + ". Look it through before you attach it: the log files are as they are on the device.";
+                            msg = "Saved " + path + ". Look it through before you attach it: masking cannot know every secret in the log files.";
                             try { Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + path + "\""); } catch (Exception) { }
                         }
                     }

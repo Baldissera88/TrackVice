@@ -332,7 +332,7 @@ namespace TrackVice
         public static int StillOpen(Session s)
         {
             Item pp = s.Find(AutopilotEvents.PreProvKey);
-            bool technicianDone = pp != null && pp.State == State.Succeeded;
+            bool technicianDone = pp != null && pp.State == State.Succeeded && AutopilotFlow.Believed(s, pp);
             int n = 0;
             foreach (Item i in s.Items)
             {

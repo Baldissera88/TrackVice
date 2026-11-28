@@ -26,7 +26,7 @@ The agent is TrackVice.exe itself, installed where you choose to install it, by 
 
 - It copies itself to `C:\Program Files\TrackVice Agent` and registers the scheduled task **TrackVice Agent**, which runs it as SYSTEM.
 - It reads the device: the ConfigMgr and Intune Management Extension logs, the Enrollment Status Page registry keys, the Autopilot and MDM event logs and WMI. It does not start, retry or cancel anything.
-- It uploads the session, and a zip of the logs, to the one place it was given: a customer's storage container, with a link that can only add files, or a share. Passwords, keys and tokens it recognises are masked in the session and in alerts. The log files in the zip are uploaded as they are.
+- It uploads the session, and a zip of the logs, to the one place it was given: a customer's storage container, with a link that can only add files, or a share. Passwords, keys and tokens it recognises are masked in the session, in alerts and in the log files in the zip. The MDM diagnostics cab of Collect diagnostics is uploaded as Windows made it.
 - It replaces itself only with a TrackVice.exe that is named in an `agent/latest.json` signed with the update key it was installed with, and that has the signed size and SHA-256.
 - It collects extra diagnostics only for a request signed with the same key, for that one device and once. A request holds no commands: the agent runs only the fixed Windows tools that [Collect diagnostics](docs/AGENT.md#collect-diagnostics) lists.
 - It removes its task, its saved links and its registry key when its time is up: by default 48 hours after the deployment is done, and at the latest 30 days after it was installed.

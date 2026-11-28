@@ -18,7 +18,7 @@ namespace TrackVice
             from = DateTime.MinValue;
             to = null;
             Item pp = s.Find(AutopilotEvents.PreProvKey);
-            if (pp == null || pp.State != State.Succeeded) return false;
+            if (pp == null || pp.State != State.Succeeded || !Believed(s, pp)) return false;
             DateTime last = pp.StateUtc;
             foreach (TEvent e in s.Events)
             {
@@ -53,10 +53,33 @@ namespace TrackVice
             DevicePreparation(s);
         }
 
+        public const string NotBelieved = "A finished technician phase was logged after a user had started account setup, which pre-provisioning never does. It is not taken as pre-provisioning.";
+
+        // The technician phase of pre-provisioning ends before anyone signs in. The event that says so (Shell-Core 62407)
+        // is in an event log that programs of the signed-in user may be able to write to, so a success that comes after
+        // the user's own account setup started cannot be the technician phase, and is not believed: it would keep the
+        // agent waiting for a user phase, and the report would call the device ready to reseal.
+        public static bool Believed(Session s, Item pp)
+        {
+            if (pp == null) return false;
+            DateTime done = pp.StateUtc;
+            foreach (Item i in s.Items)
+            {
+                if (i == pp || i.PhaseKey != Phases.AccountSetup) continue;
+                if (i.FirstUtc > DateTime.MinValue && i.FirstUtc < done) return false;
+            }
+            return true;
+        }
+
         static void PreProvisioning(Session s, List<Finding> list, DateTime nowUtc)
         {
             Item pp = s.Find(AutopilotEvents.PreProvKey);
             if (pp == null || pp.State != State.Succeeded) return;
+            if (!Believed(s, pp))
+            {
+                s.SetInfo(PreProvInfo, NotBelieved);
+                return;
+            }
             DateTime from;
             DateTime? to;
             bool boxed = Boxed(s, nowUtc, out from, out to);

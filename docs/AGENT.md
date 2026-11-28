@@ -491,6 +491,8 @@ You publish a version once, to your storage. Every customer gets it from there.
 
 **Installed agents** check `agent/latest.json` at start, every 30 minutes while the deployment runs and every 6 hours after it, and install a newer version signed with the key in their customer code. A version that is the same or older is not installed. How the replacement works is in [Agent updates](#agent-updates).
 
+**An update location that was changed.** Someone who can write to `trackvice-agent` but does not have the update key cannot make devices run anything, but could put an older signed `agent/latest.json` back to keep agents on an old version, or put one there that is not signed. The agent keeps the highest version it found signed there in `update-seen.txt` in its folder. An older one later, or one that is not signed with its key, is not used; the device's self-update state in the viewer says so ("Held back" or "The signature check failed"), and with an [alert link](#alerts-in-teams) the agent sends one alert about it. Publish agent update puts the right version back. An agent that never saw a newer version cannot tell an old one from the newest, so keep write access to the update location as narrow as the update key.
+
 If publishing makes a new update key, because this PC had none, TrackVice says so. Codes made before have the old key, so their devices refuse the new version. See [Maintenance](#maintenance).
 
 ### What does Publish do?
@@ -590,6 +592,10 @@ The customer code, the script and the Intune part are the same as for your stora
 
 Each customer container has two stored access policies, `upload` (Create and Write) and `viewer` (Read and List). The customer's links refer to them, so one customer's links can be stopped without touching anyone else. A new policy can take up to 30 seconds before Azure uses it.
 
+**The agent links.** The read link to `trackvice-agent` that is in every customer code (updates and Collect diagnostics requests) and the publish link this PC keeps are signed with the stored access policies `agent-read` and `agent-publish` when Your storage is set up with this version. Links made before have no policy and work until they expire (5 years). **Settings > Your storage and agents > New agent links** makes new policies and links: the links signed with a policy before stop within 30 seconds, and TrackVice puts the new read link in the customer codes it keeps. Devices keep uploading with their old code, but do not find new versions or diagnostics requests until they get the new code: update the script in Intune of each customer it names, and the task sequence package. It needs the account key on this PC. Copies of the customers and of your setup in a Key Vault keep the old read link: save them again (Settings > Customers > Save customers…, and Save my setup to the vault), as the result line says.
+
+With **a customer's own storage account** (the setup with links), the upload, viewer, download, read and publish links are also signed with stored access policies (`upload`, `viewer`, `agent-read`, `agent-publish`), so they can be stopped by removing the policies in the Azure portal. If the policies cannot be set, the links are signed without them, as before, and the setup says so.
+
 Devices that run the script from then on get the new code. Editing a script in Intune makes it run again on the devices that already ran it, but on a device enrolled more than 24 hours ago it installs nothing. Agents already installed keep the alert link they were installed with.
 
 ## Assigning it to all devices
@@ -637,13 +643,18 @@ Alerts go over https. The texts are masked like the session, see below.
 
 Before a session, a log zip or an alert leaves the device, the agent replaces passwords, keys and tokens with `***`. It finds them:
 
-- by name, in `name=value`, `name: value` and JSON: names with password, pwd, secret, token, api key, access key, account key, license key, product key, client secret and `sig`
+- by name, in `name=value`, `name: value`, JSON and XML: names with password, pwd, passphrase, secret, token, api key, access key, account key, license key, product key, client secret and `sig`. For any other name that ends with `key`, and for `pass`, only a value that looks like a key: letters and digits, not a path or a GUID
 - after switches such as `-Password`, `--token` and `/password`
-- in `Bearer` and `Basic` headers, `https://user:password@host`, `ConvertTo-SecureString "..." -AsPlainText` and `net user <name> <password>`
+- by the tool they are given to: `net user`, `net use`, `schtasks /RP`, `psexec -p`, `cmdkey /pass:`, `curl -u`, `sqlcmd -P`, `bcp -P`, `7z -p`, `certutil -p`, `plink -pw`, `reg add /v <name with password> /d`, `ConvertTo-SecureString "..." -AsPlainText` and PowerShell's `-EncodedCommand`
+- by their own shape: `Bearer` and `Basic` headers, `Cookie:` headers, `https://user:password@host`, a JWT or another JSON object in Base64 (`eyJ...`), a Windows product key (the last five characters stay), a BitLocker recovery password, a private key in PEM form, a storage account key, a client secret of an app registration, GitHub, GitLab, Slack and Tailscale tokens, Teams, Slack and Discord webhook addresses, a CrowdStrike `CID`, and a TrackVice customer code (`tv1:`)
 
 Settings about passwords, such as `PasswordExpirationDays`, and values that are only a variable, such as `-Password $pw`, are left as they are.
 
-Masking is on by default. Add `/no-mask` to `/agent-install`, `/agent-start` or `/agent` to upload everything as it is. Masking covers the session and the alerts. The log files in the log zip are uploaded as they are on the device; only the session in the zip is masked. It cannot know every secret, so treat the container like the logs themselves.
+Masking is on by default, and covers the session, the alerts and the log files in the log zip. Add `/no-mask` to `/agent-install`, `/agent-start` or `/agent` to upload everything as it is.
+
+The log files are masked while they are copied into the zip, one line at a time. A line without a secret is byte for byte as on the device, and a line with one keeps its place and its shape, so LogVice and CMTrace read the copy as they read the log, with the same line numbers. A line that is longer than 1 MB, or too complex to check in 2 seconds, is replaced by a note. If the logs of one zip take more than 4 minutes, the rest of the log that was being copied is left out with a note. Add `/raw-logs` to upload the log files as they are on the device and still mask the session and the alerts.
+
+Masking cannot know every secret: a password that stands alone on a line, or after a name of your own, stays. Treat the container like the logs themselves.
 
 ## Logs from the device
 
@@ -679,7 +690,7 @@ How it works, and why it is safe:
 - The request is signed with the update key of this PC, the same key that signs `agent/latest.json`. The agent checks it with the update key it was installed with. A request that is not signed, is signed with another key or was changed is ignored and written once to `agent.log`. Someone who can write to the container but does not have the key cannot make a device do anything.
 - A request is for one device (its session id), is valid for 2 hours, and is followed once: the agent keeps the ids of the requests it followed in `diagnostics.txt` in its folder, also over a restart. A request that is put back later, or copied to another device, is ignored. If the agent cannot save the id, it does not follow the request.
 - The request holds no commands. It only says which of the four parts above to collect, and the agent runs exactly the programs in the table, from the Windows system folder, with these arguments. MdmDiagnosticsTool gets 120 seconds; if it is missing, fails or takes longer, it is skipped with a note.
-- Secrets are masked in the session and in the two text files, as described in [Masking of secrets](#masking-of-secrets). The log files and the cab are uploaded as they are on the device, as in the log zip. `/no-mask` turns the masking off here too.
+- Secrets are masked in the session, in the two text files and in the log files, as described in [Masking of secrets](#masking-of-secrets). The cab is uploaded as Windows made it: nothing in it is masked. `/no-mask` turns the masking off here too, and `/raw-logs` for the log files.
 - The zip goes up with the agent's upload link as `logs/<id>-diagnostics-<request id>.zip`, and is at most 60 MB like the logs. If it would be larger, the cab is left out first, then the log files, and the notes say so.
 - An agent only follows a request while it runs: until the hours after the deployment are over (see [The settings in the code](#the-settings-in-the-code)).
 
@@ -715,19 +726,25 @@ The agent can also follow an SCCM task sequence, from Windows PE to the end, as 
 
 **Let TrackVice do it.** In **Add the agent to a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**). TrackVice then:
 
-- Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
-- Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and the customer code of the customer in use. A step that is there already is set again, not added twice.
+- Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there with the customer code of the customer in use in a file next to it, `TrackVice-<8 characters>.customer`, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
+- Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and `TrackVice.exe /agent-start /customer-file TrackVice-<8 characters>.customer`, which reads the code from the package. A step that is there already is set again, not added twice.
+- When the package holds no code file yet, or an older TrackVice, the steps get the code itself, `/customer "<customer code>"`, and the page says so. Update the package, then add the steps again: they then name the file.
+- Says whether the boot image has WinPE-NetFx. It does not change boot images.
+
+**Why the file, and where it can still be read.** The task sequence writes the command line of every step to `smsts.log`, and every user of the device can read `C:\Windows\CCM\Logs\smsts.log`; a code in the command line gives them the upload link and the alert link. In the package, the device reads the code from its task sequence cache, which only SYSTEM and administrators can open, and only the file name is in the log. The agent reads the file only when it is the file at its path (no junction or hard link) and, on the device, owned by SYSTEM or the administrators. But the package is on the distribution points: anyone who may download package content there can read the code, which includes the network access account and, when a distribution point allows clients to connect anonymously, anyone on the network. Keep the code in the package when the distribution points use HTTPS or Enhanced HTTP and do not allow anonymous connections (the properties of each distribution point in the console). Otherwise **Customer code in the package** on the page can be turned off: the steps then get the code in the command line, and every user of a device can read it in smsts.log. It is on by default, since most sites do not allow anonymous connections.
 - Says whether the boot image has WinPE-NetFx. It does not change boot images.
 
 <img src="images/trackvice-ts-agent-setup.png" width="620" alt="Add the agent to a task sequence: the package">
 
 It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**.
 
-**The steps by hand.** Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
+**The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
 
 ```text
-TrackVice.exe /agent-start /customer "<customer code>"
+TrackVice.exe /agent-start /customer-file Contoso.customer
 ```
+
+The agent reads the file only from the folder of TrackVice.exe itself. `/customer "<customer code>"` still works, and TrackVice 2.1.1 and older only know that one, but the code is then in smsts.log.
 
 With links, use `/upload "<upload link>"` instead of `/customer "<customer code>"`. From the code, the agent in a task sequence uses the upload link and the alert link. It does not update itself, so the package decides the version.
 
@@ -828,7 +845,7 @@ The agent writes as the device's computer account, so the share has to allow tha
 | Links | Skipped. The steps bar shows it as not needed, and Next and Back go past it |
 | Upload | Copies TrackVice.exe to `<share>\agent\TrackVice.exe` for the script, and publishes the same version there as a signed agent update, `agent\latest.json` and `agent\TrackVice-<version>.exe`, signed with the update key of this PC. A key is made when there is none. It refuses a share whose `latest.json` is signed with another key |
 | Alerts | The same as for Azure storage |
-| Script | `Install-TrackViceAgent-Share.ps1` (`agent/Install-TrackViceAgent-Share.ps1`) is filled in: `$Download` is `<share>\agent\TrackVice.exe`, `$Upload` is the share and, with an update key, `$UpdateLink` is the share. The script copies TrackVice.exe from the share and checks its SHA-256. Adding it to Intune works as before. The page also shows the command line for a task sequence step: `TrackVice.exe /agent-start /upload "\\server\TrackVice\Contoso"` |
+| Script | `Install-TrackViceAgent-Share.ps1` (`agent/Install-TrackViceAgent-Share.ps1`) is filled in: `$Download` is `<share>\agent\TrackVice.exe`, `$Upload` is the share and, with an update key, `$UpdateLink` is the share. The script copies TrackVice.exe from the share and checks its SHA-256. Adding it to Intune works as before. The page also shows the command line for a task sequence step: `TrackVice.exe /agent-start /upload "\\server\TrackVice\Contoso"`. The script is saved as UTF-8 with a byte order mark, and the values in it (share path, links, alert link) may only hold plain ASCII letters, digits and punctuation, so Windows PowerShell cannot read a character of a value as a quote |
 | Saved | The customer has the share as its upload location, so **Devices with the TrackVice agent** lists the sessions from it. The share is also saved for Publish agent update |
 | Customer code | None is made for a share. The code (`tv1:`) holds Azure links, so the script and the command line carry the values instead |
 
@@ -1130,7 +1147,7 @@ Remove-Item 'C:\Program Files\TrackVice Agent' -Recurse
 
 ## What is uploaded, and security
 
-One file per device session, `sessions/<id>.json.gz`, in the same format as a saved session, and the device's logs as `logs/<id>.zip`. It holds the computer name, the Autopilot profile and tenant, app and policy names, install command lines, exit codes and the log lines about them, the policy settings the MDM client set, and the output and error text of platform scripts. Install command lines and script output can hold secrets when a package passes them that way. The agent [masks](#masking-of-secrets) the ones it recognises, but the log files in the zip are as they are on the device. Treat the container like the logs themselves.
+One file per device session, `sessions/<id>.json.gz`, in the same format as a saved session, and the device's logs as `logs/<id>.zip`. It holds the computer name, the Autopilot profile and tenant, app and policy names, install command lines, exit codes and the log lines about them, the policy settings the MDM client set, and the output and error text of platform scripts. Install command lines and script output can hold secrets when a package passes them that way. The agent [masks](#masking-of-secrets) the ones it recognises, in the session and in the log files in the zip. Treat the container like the logs themselves.
 
 | | |
 |---|---|

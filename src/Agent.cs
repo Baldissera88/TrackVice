@@ -781,6 +781,8 @@ namespace TrackVice
         public string Alert;
         public bool AlertTest;
         public bool Mask = true;
+        // /raw-logs: the log files in the log zip go up as they are on the device. The session and the alerts stay masked.
+        public bool RawLogs;
         // Set by /agent-start for the agent in a task sequence: the session ID from /id or the device, and the end with the task sequence.
         public string Id;
         public bool TaskSequence;
@@ -931,6 +933,7 @@ namespace TrackVice
                 else if (installed) SetReg("StartedUtc", started.ToString("o", CultureInfo.InvariantCulture));
                 if (installed && o.Alert == null) o.Alert = Reg("Alert");
                 if (installed && Reg("Mask") == "0") o.Mask = false;
+                if (installed && Reg("RawLogs") == "1") o.RawLogs = true;
                 if (installed && !string.IsNullOrEmpty(Reg("Version")) && Reg("Version") != Program.Version) SetReg("UpdatedUtc", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
                 if (installed && Reg("Version") != Program.Version) SetReg("Version", Program.Version);
                 AgentLifetime life = installed ? AgentLifetime.FromSettings(Reg, started) : new AgentLifetime(started, o.KeepHours, o.MaxDays);
@@ -956,8 +959,8 @@ namespace TrackVice
                         alerts.Mask = o.Mask;
                     }
                 }
-                bool mask = o.Mask;
-                LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x); }, Log);
+                bool mask = o.Mask, maskLogs = o.Mask && !o.RawLogs;
+                LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, Log);
                 string shownError = null;
                 string ending = null;
                 bool updating = false;
@@ -966,7 +969,7 @@ namespace TrackVice
                 DateTime? updatedAt = installed ? AgentVersions.Time(Reg("UpdatedUtc")) : null;
                 string offState = installed && self == null && !o.Once ? AgentVersions.OffState(Reg("UpdateKey"), Reg("UpdateLink")) : null;
                 // Collect diagnostics: requests the viewer signed with the update key are read from the place updates come from.
-                AgentDiagnostics diag = installed && !o.Once ? AgentDiagnostics.For(Reg("UpdateKey"), Reg("UpdateLink"), store, sid, delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x); }, mask, InstallDir, Log) : null;
+                AgentDiagnostics diag = installed && !o.Once ? AgentDiagnostics.For(Reg("UpdateKey"), Reg("UpdateLink"), store, sid, delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, mask, InstallDir, Log) : null;
                 // Everything since Windows was installed: after a restart the session is read again in full.
                 using (Engine e = Engine.ForLive(0, true, true, 2000))
                 {
@@ -990,6 +993,13 @@ namespace TrackVice
                             Log(shownError != null ? "Upload failed: " + shownError : "Upload works again.");
                         }
                         bool idle = a.Idle(e.S, now, o.IdleMinutes);
+                        if (self != null && self.Warning != null)
+                        {
+                            Alert w = self.Warning;
+                            self.Warning = null;
+                            w.Facts.Insert(0, new Pair("Device", e.S.Computer ?? Environment.MachineName));
+                            if (alerts != null) alerts.Raise(w, now);
+                        }
                         if (alerts != null) alerts.Cycle(e.S, idle, now);
                         logs.Cycle(e.S, idle, last, now);
                         if (diag != null && !last && diag.Cycle(e.S, !life.DoneUtc.HasValue, now))
@@ -1081,6 +1091,8 @@ namespace TrackVice
                 else k.DeleteValue("Alert", false);
                 if (!o.Mask) k.SetValue("Mask", "0");
                 else k.DeleteValue("Mask", false);
+                if (o.RawLogs) k.SetValue("RawLogs", "1");
+                else k.DeleteValue("RawLogs", false);
                 if (!string.IsNullOrWhiteSpace(o.UpdateKey)) k.SetValue("UpdateKey", o.UpdateKey.Trim());
                 else k.DeleteValue("UpdateKey", false);
                 if (!string.IsNullOrWhiteSpace(o.UpdateLink)) k.SetValue("UpdateLink", o.UpdateLink.Trim());

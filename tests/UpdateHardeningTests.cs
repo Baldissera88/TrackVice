@@ -63,10 +63,102 @@ namespace TrackVice.Tests
                 ExeSize(key, pub);
                 Capped();
                 Viewer(key, pub);
+                Rollback(key, pub);
             }
             Mutex();
             WriteLinks();
             WebPages();
+        }
+
+        sealed class Launcher : IUpdateLauncher
+        {
+            public string Started;
+            public void CopySelf(string to) { }
+            public void StartDetached(string exe, string arguments) { Started = arguments; }
+        }
+
+        // Someone who can write to the update location but has no update key puts an old signed agent/latest.json back, so
+        // agents stay on the old version. The agent keeps the highest version it found signed there, and says so.
+        static void Rollback(RSACryptoServiceProvider key, string pub)
+        {
+            string install = Path.Combine(Path.GetTempPath(), "tv-rollback-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(install);
+            try
+            {
+                Mem store = new Mem();
+                DateTime t = new DateTime(2026, 11, 28, 8, 0, 0, DateTimeKind.Utc);
+                byte[] exe20 = Encoding.ASCII.GetBytes("MZ agent 2.0.0"), exe21 = Encoding.ASCII.GetBytes("MZ agent 2.1.0");
+                UpdatePublisher.Publish(store, exe20, "2.0.0", key, t);
+                byte[] old = store.Files[UpdateManifest.Name];
+                UpdatePublisher.Publish(store, exe21, "2.1.0", key, t.AddDays(1));
+
+                // The check itself.
+                UpdateCheck c = AgentUpdate.Check(store, pub, "2.1.0", Path.Combine(install, "stage"), "2.1.0");
+                T.Eq(AgentVersions.On, c.Why, "rollback: the version seen before is fine");
+                store.Files[UpdateManifest.Name] = old;
+                c = AgentUpdate.Check(store, pub, "2.1.0", Path.Combine(install, "stage"), "2.1.0");
+                T.Eq(AgentVersions.Rollback, c.Why, "rollback: an older signed manifest than one seen before is told");
+                T.Check(c.Kind == UpdateKind.Refused && c.Path == null && c.Message.Contains("put an old one back"), "rollback: not used, and the log says why");
+                c = AgentUpdate.Check(store, pub, "2.1.0", Path.Combine(install, "stage"), null);
+                T.Eq(AgentVersions.On, c.Why, "rollback: without a version seen before an older one is only older");
+                c = AgentUpdate.Check(store, pub, "2.1.0", Path.Combine(install, "stage"), "not a version");
+                T.Eq(AgentVersions.On, c.Why, "rollback: a seen value that is not a version is ignored");
+
+                // The agent: 2.0.0 runs, 2.1.0 is published and seen, the old manifest is put back.
+                UpdatePublisher.Publish(store, exe21, "2.1.0", key, t.AddDays(1));
+                Launcher la = new Launcher();
+                List<string> log = new List<string>();
+                AgentSelfUpdate u = new AgentSelfUpdate(store, pub, "2.0.0", install, la, delegate (string x) { log.Add(x); });
+                T.Check(u.Seen == null, "rollback: nothing seen at first");
+                T.Check(u.Cycle(t.AddDays(1)), "rollback: the newer version is installed");
+                T.Eq("2.1.0", File.ReadAllText(Path.Combine(install, AgentUpdate.SeenFile)).Trim(), "rollback: the version found is kept");
+                T.Check(u.Warning == null, "rollback: no warning for a good update");
+                // The update did not finish (or the new agent starts): the same folder, the old manifest back.
+                store.Files[UpdateManifest.Name] = old;
+                AgentSelfUpdate v = new AgentSelfUpdate(store, pub, "2.0.0", install, la, delegate (string x) { log.Add(x); });
+                T.Eq("2.1.0", v.Seen, "rollback: the version seen is read again after a restart");
+                la.Started = null;
+                T.Check(!v.Cycle(t.AddDays(2)) && la.Started == null, "rollback: the old manifest installs nothing");
+                T.Eq(AgentVersions.Rollback, v.State, "rollback: the state the agent uploads says so");
+                T.Check(v.Warning != null && v.Warning.Key == "update|" + AgentVersions.Rollback && v.Warning.Text.Contains("older signed version"), "rollback: an alert is offered");
+                v.Warning = null;
+                v.Cycle(t.AddDays(3));
+                T.Check(v.Warning == null, "rollback: the alert is offered once");
+                T.Eq("2.1.0", v.Seen, "rollback: the version seen is not lowered");
+                T.Check(AgentVersions.StateText(AgentVersions.Rollback) != null && AgentVersions.Reason(AgentVersions.Rollback).Contains("changed"), "rollback: the viewer explains the state");
+
+                // A manifest not signed with the key: also an alert.
+                UpdateManifest forged = UpdateManifest.Parse(store.Files[UpdateManifest.Name]);
+                forged.Version = "9.0.0";
+                forged.Blob = UpdateManifest.BlobFor("9.0.0");
+                store.Files[UpdateManifest.Name] = forged.ToJson();
+                AgentSelfUpdate w = new AgentSelfUpdate(store, pub, "2.0.0", install, la, null);
+                w.Cycle(t.AddDays(4));
+                T.Check(w.State == AgentVersions.Signature && w.Warning != null && w.Warning.Key == "update|" + AgentVersions.Signature, "unsigned: an alert is offered");
+                // A seen file that is not small, or not a version, is ignored.
+                File.WriteAllText(Path.Combine(install, AgentUpdate.SeenFile), new string('9', 1000));
+                T.Check(new AgentSelfUpdate(store, pub, "2.0.0", install, la, null).Seen == null, "rollback: a seen file that is too large is ignored");
+
+                // The alert goes out once, also when raised again.
+                List<Alert> sent = new List<Alert>();
+                AgentAlerts alerts = new AgentAlerts(Path.Combine(install, AgentAlerts.FileName), "s1", t, delegate (Alert a) { sent.Add(a); }, null);
+                Alert x1 = new Alert();
+                x1.Key = "update|rollback";
+                x1.Title = "t";
+                x1.Text = "The update location https://a.blob.core.windows.net/c?sv=1&sig=AbCdEfGhIjKlMnOpQrSt0123 was changed";
+                alerts.Raise(x1, t);
+                alerts.Raise(x1, t);
+                alerts.Cycle(new Session(), false, t);
+                alerts.Raise(x1, t.AddMinutes(1));
+                alerts.Cycle(new Session(), false, t.AddMinutes(1));
+                T.Eq(1, sent.Count, "agent alert: sent once");
+                T.Check(sent.Count == 1 && sent[0].Text.IndexOf("AbCdEfGhIjKl", StringComparison.Ordinal) < 0, "agent alert: masked");
+                AgentAlerts again = new AgentAlerts(Path.Combine(install, AgentAlerts.FileName), "s1", t, delegate (Alert a) { sent.Add(a); }, null);
+                again.Raise(x1, t.AddHours(1));
+                again.Cycle(new Session(), false, t.AddHours(1));
+                T.Eq(1, sent.Count, "agent alert: not sent again after a restart");
+            }
+            finally { Directory.Delete(install, true); }
         }
 
         static UpdateManifest Signed(RSACryptoServiceProvider key, string version, byte[] exe)

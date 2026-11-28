@@ -424,7 +424,9 @@ namespace TrackVice.Tests
             T.Eq(false, ImeJson.Get(body, "runAs32Bit"), "Intune: 64-bit");
             T.Eq("Install-TrackViceAgent.ps1", Http.Str(body, "fileName"), "Intune: file name");
             T.Eq("TrackVice agent", Http.Str(body, "displayName"), "Intune: name");
-            string content = Encoding.UTF8.GetString(Convert.FromBase64String(Http.Str(body, "scriptContent")));
+            byte[] raw = Convert.FromBase64String(Http.Str(body, "scriptContent"));
+            T.Check(raw.Length > 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF, "Intune: content starts with the UTF-8 byte order mark");
+            string content = new UTF8Encoding(false).GetString(raw, 3, raw.Length - 3);
             T.Check(content == run.Script(), "Intune: content is the filled script");
             WebCall assign = w.Last("POST", "/assign");
             T.Eq("{\"deviceManagementScriptAssignments\":[{\"target\":{\"@odata.type\":\"#microsoft.graph.groupAssignmentTarget\",\"groupId\":\"g1\"}}]}", assign.Text, "Intune: assignment body");

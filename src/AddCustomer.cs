@@ -109,6 +109,23 @@ namespace TrackVice
             return o;
         }
 
+        // Signs the agent links with the stored access policies agent-read and agent-publish instead, so they can be
+        // stopped. Throws when the policies cannot be set; the links without a policy are then kept.
+        public AgentAccessLinks UsePolicies(IWeb web, DateTime nowUtc)
+        {
+            AgentAccessLinks l = AgentAccess.Grant(web, this, Arm.AgentFiles, nowUtc, AgentLinkDays);
+            AgentRead = l.Read;
+            AgentWrite = l.Write;
+            ExpiresUtc = l.ExpiresUtc;
+            return l;
+        }
+
+        // True when the agent links can be stopped: they are signed with a stored access policy.
+        public bool AgentLinksRevocable
+        {
+            get { return CustomerAccess.UsesPolicy(AgentRead) && (string.IsNullOrEmpty(AgentWrite) || CustomerAccess.UsesPolicy(AgentWrite)); }
+        }
+
         public void SignAgentLinks(DateTime nowUtc)
         {
             DateTime st = nowUtc.AddMinutes(-15), se = nowUtc.AddDays(AgentLinkDays);
@@ -453,6 +470,13 @@ namespace TrackVice
             }
             progress("Reading the account key...");
             Result = OwnStorage.Make(Account, arm.Key(Account), Subscription.Name, nowUtc);
+            // New agent links are signed with stored access policies, so they can be stopped later.
+            try
+            {
+                AgentAccessLinks al = Result.UsePolicies(web, nowUtc);
+                Done.Add("Access policies " + al.ReadPolicy + " and " + al.WritePolicy + " on " + Arm.AgentFiles + ": the agent links can be stopped with New agent links");
+            }
+            catch (SetupException ex) { Done.Add("The agent links are signed without an access policy, so they cannot be stopped before they expire: " + ex.Message); }
             Result.Tenant = Subscription.Tenant ?? "";
             Result.RetentionDays = RetentionDays;
             Result.RuleDays = ruleSet ? RetentionDays : 0;
@@ -671,7 +695,7 @@ namespace TrackVice
 
         public void UpdateScript(string id, string name, string fileName, string content)
         {
-            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + GraphLinks.Segment(id), IntuneScripts.ScriptBody(name, fileName, content));
+            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id), IntuneScripts.ScriptBody(name, fileName, content));
             if (r.Status != 200 && r.Status != 204) throw Fail(r, "change the platform script " + name);
         }
 
@@ -687,7 +711,7 @@ namespace TrackVice
         // Every assignment of the script with its kind, so a change can send exclusions and All devices back as they are.
         public List<ScriptAssignment> Assignments(string id)
         {
-            WebReply r = Send("GET", IntuneScripts.ScriptsUrl + "/" + GraphLinks.Segment(id) + "/assignments", null);
+            WebReply r = Send("GET", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id) + "/assignments", null);
             if (r.Status != 200) throw Fail(r, "read the assignments of the platform script");
             List<ScriptAssignment> l = new List<ScriptAssignment>();
             foreach (Dictionary<string, object> d in Values(r))
@@ -713,7 +737,7 @@ namespace TrackVice
 
         public void Assign(string id, List<ScriptAssignment> assignments)
         {
-            WebReply r = Send("POST", IntuneScripts.ScriptsUrl + "/" + GraphLinks.Segment(id) + "/assign", ScriptChecker.AssignBody(assignments));
+            WebReply r = Send("POST", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id) + "/assign", ScriptChecker.AssignBody(assignments));
             if (r.Status != 204 && r.Status != 200) throw Fail(r, "assign the platform script");
         }
     }
@@ -1000,7 +1024,7 @@ namespace TrackVice
         {
             Directory.CreateDirectory(folder);
             ScriptPath = Path.Combine(folder, AgentScript.FileName(Customer));
-            File.WriteAllText(ScriptPath, Script, new UTF8Encoding(false));
+            AgentScript.Save(ScriptPath, Script);
             return ScriptPath;
         }
     }

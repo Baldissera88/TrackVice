@@ -28,7 +28,7 @@ namespace TrackVice
         {
             ShipVerdict v = new ShipVerdict();
             Item pp = s.Find(AutopilotEvents.PreProvKey);
-            bool technicianDone = pp != null && pp.State == State.Succeeded;
+            bool technicianDone = pp != null && pp.State == State.Succeeded && AutopilotFlow.Believed(s, pp);
             foreach (Item i in s.Items)
             {
                 if (i.State == State.Failed) v.Failed++;

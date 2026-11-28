@@ -130,6 +130,8 @@ namespace TrackVice
         // The attributes after "]LOG]!>", from at most MaxAttrs characters. Null when they cannot be read in time.
         static Match Attrs(string raw, int from)
         {
+            // A record cut short (no closing '>' and a line end before its "]LOG]!>") can leave nothing after from.
+            if (raw == null || from < 0 || from > raw.Length) return null;
             try { return RxAttrs.Match(raw, from, Math.Min(raw.Length - from, MaxAttrs)); }
             catch (RegexMatchTimeoutException) { return null; }
         }
@@ -389,6 +391,13 @@ namespace TrackVice
         public static bool IsAdminSid(string sid)
         {
             return sid == "S-1-5-18" || sid == "S-1-5-32-544" || sid == TrustedInstaller;
+        }
+
+        // The task sequence's own smsts.log: owned by SYSTEM or the administrators, and the file at the path itself, not one a
+        // junction or hard link of a user leads to.
+        public static bool Smsts(FileStream fs)
+        {
+            return AdminOwned(fs) && FileIdentity.IsPlain(fs, fs.Name);
         }
 
         public static bool AdminOwned(FileStream fs)

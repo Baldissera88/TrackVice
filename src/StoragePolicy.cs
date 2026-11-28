@@ -201,6 +201,144 @@ namespace TrackVice
             string sig = SasLinks.Sign(StringToSign("/blob/" + account + "/" + container, identifier, "https", SasLinks.Version, "c"), key);
             return blobEndpoint.TrimEnd('/') + "/" + container + "?si=" + Uri.EscapeDataString(identifier) + "&spr=https&sv=" + SasLinks.Version + "&sr=c&sig=" + Uri.EscapeDataString(sig);
         }
+
+        // One blob, such as TrackVice.exe for the install script, signed with a policy of its container.
+        public static string Blob(string blobEndpoint, string account, string container, string blob, string identifier, string key)
+        {
+            string sig = SasLinks.Sign(StringToSign("/blob/" + account + "/" + container + "/" + blob, identifier, "https", SasLinks.Version, "b"), key);
+            return blobEndpoint.TrimEnd('/') + "/" + container + "/" + Uri.EscapeDataString(blob) + "?si=" + Uri.EscapeDataString(identifier) + "&spr=https&sv=" + SasLinks.Version + "&sr=b&sig=" + Uri.EscapeDataString(sig);
+        }
+    }
+
+    // The two stored access policies on trackvice-agent: agent-read (Read) for the agents' updates and diagnostics
+    // requests, which goes into every customer code, and agent-publish (Create, Write) for Publish agent update on this
+    // PC. As with the customers' containers, new links get new names (agent-read-2 ...), and the old names are removed,
+    // so the old links stop. Links made before, without a policy, keep working until they expire: a policy cannot stop them.
+    public sealed class AgentAccessLinks
+    {
+        public string Read = "", Write = "", Download = "", ReadPolicy = "", WritePolicy = "";
+        public DateTime ExpiresUtc;
+    }
+
+    public static class AgentAccess
+    {
+        const int MaxGeneration = CustomerAccess.MaxGeneration;
+        public const string Read = "agent-read", Publish = "agent-publish";
+        public const string ReadPerms = "r", PublishPerms = "cw";
+
+        public static int Generation(string id)
+        {
+            foreach (string b in new string[] { Read, Publish })
+            {
+                if (id == b) return 1;
+                long n;
+                // A number above MaxGeneration (put there by hand) still counts as TrackVice's, so it is removed, and gen++ cannot overflow.
+                if (id.StartsWith(b + "-", StringComparison.Ordinal) && id.Length - b.Length - 1 <= 12 && long.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return (int)Math.Min(n, MaxGeneration);
+            }
+            return 0;
+        }
+
+        // The policies with TrackVice's agent policies replaced by a new pair. Others are kept as they are.
+        public static List<AccessPolicy> Replace(List<AccessPolicy> have, DateTime nowUtc, int days, out string read, out string publish)
+        {
+            List<AccessPolicy> l = new List<AccessPolicy>();
+            int gen = 0;
+            foreach (AccessPolicy p in have)
+            {
+                int g = Generation(p.Id);
+                if (g > 0) gen = Math.Max(gen, g);
+                else l.Add(p);
+            }
+            gen = CustomerAccess.Next(gen);
+            read = CustomerAccess.Name(Read, gen);
+            publish = CustomerAccess.Name(Publish, gen);
+            string st = SasLinks.Time(nowUtc.AddMinutes(-15)), se = SasLinks.Time(nowUtc.AddDays(days));
+            AccessPolicy r = new AccessPolicy();
+            r.Id = read; r.Start = st; r.Expiry = se; r.Permission = ReadPerms;
+            AccessPolicy w = new AccessPolicy();
+            w.Id = publish; w.Start = st; w.Expiry = se; w.Permission = PublishPerms;
+            l.Add(r);
+            l.Add(w);
+            return l;
+        }
+
+        // Sets a new pair of policies on the agent container and signs the links with them. The links signed with the
+        // earlier pair stop within 30 seconds.
+        public static AgentAccessLinks Grant(IWeb web, OwnStorage own, string container, DateTime nowUtc, int days)
+        {
+            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of the storage is needed to sign the links.");
+            List<AccessPolicy> have = ContainerAcl.Get(web, own, container, nowUtc);
+            string read, publish;
+            List<AccessPolicy> next = Replace(have, nowUtc, days, out read, out publish);
+            if (next.Count > ContainerAcl.Max)
+                throw new SetupException("The container " + container + " has " + (next.Count - 2) + " access policies that TrackVice did not make. Azure allows " + ContainerAcl.Max + " in all, and TrackVice needs 2. Remove some in the Azure portal.");
+            ContainerAcl.Set(web, own, container, next, nowUtc);
+            AgentAccessLinks l = new AgentAccessLinks();
+            l.ReadPolicy = read;
+            l.WritePolicy = publish;
+            l.Read = PolicySas.Container(own.BlobEndpoint, own.Account, container, read, own.Key);
+            l.Write = PolicySas.Container(own.BlobEndpoint, own.Account, container, publish, own.Key);
+            l.Download = PolicySas.Blob(own.BlobEndpoint, own.Account, container, FileSys.ExeName, read, own.Key);
+            l.ExpiresUtc = nowUtc.AddDays(days);
+            return l;
+        }
+
+        // The account and key of a storage account as the access policy calls need them.
+        public static OwnStorage Account(AzureAccount a, string key)
+        {
+            OwnStorage o = new OwnStorage();
+            o.Account = a.Name;
+            o.BlobEndpoint = string.IsNullOrEmpty(a.BlobEndpoint) ? "https://" + a.Name + ".blob.core.windows.net/" : a.BlobEndpoint;
+            o.Key = key;
+            return o;
+        }
+    }
+
+    // New agent links for your storage: new policies on trackvice-agent, so the read and publish links signed before stop,
+    // and every saved customer code that held the old read link gets the new one. Devices keep uploading with their old
+    // code; they only stop finding updates and diagnostics requests until they get the new code (Update the script in
+    // Intune, or the task sequence package).
+    public sealed class AgentLinksRenewal
+    {
+        public AgentAccessLinks Links;
+        // The customers whose saved code was changed: their script must be given to the devices again.
+        public readonly List<string> Changed = new List<string>();
+        // The read link before had no policy, so it keeps working until it expires.
+        public bool OldWithoutPolicy;
+
+        // The copies in a Key Vault still hold the old read link: other PCs that get them would hand out codes that
+        // cannot find updates. Says what to save again.
+        public string VaultText()
+        {
+            return "If you keep your setup and customers in a Key Vault, save them again so other PCs get the new links: Settings > Customers > Save customers… for "
+                + (Changed.Count > 0 ? string.Join(", ", Changed.ToArray()) : "the customers") + ", and Save my setup to the vault.";
+        }
+
+        public const string Explain = "Makes new access policies on " + Arm.AgentFiles + " and signs a new read link and publish link with them. The old ones stop within 30 seconds, also on devices: "
+            + "until a device gets the new customer code it uploads as before but does not find new versions or Collect diagnostics requests. TrackVice puts the new read link in the customer codes it keeps; then update the script in Intune of each customer, and the task sequence package.";
+
+        public static AgentLinksRenewal Make(IWeb web, OwnStorage own, ISecretStore secrets, IEnumerable<string> customers, DateTime nowUtc)
+        {
+            AgentLinksRenewal r = new AgentLinksRenewal();
+            string oldRead = own.AgentRead;
+            r.OldWithoutPolicy = !CustomerAccess.UsesPolicy(oldRead);
+            r.Links = own.UsePolicies(web, nowUtc);
+            own.Save(secrets);
+            foreach (string name in customers ?? new string[0])
+            {
+                string code = CustomerCodes.Load(secrets, name);
+                if (string.IsNullOrEmpty(code)) continue;
+                CustomerCode c;
+                try { c = CustomerCode.Parse(code); }
+                catch (ArgumentException) { continue; }
+                if (!string.Equals(c.Agent, oldRead, StringComparison.Ordinal)) continue;
+                c.Agent = r.Links.Read;
+                if (c.Problem() != null) continue;
+                CustomerCodes.Save(secrets, name, c.ToString());
+                r.Changed.Add(name);
+            }
+            return r;
+        }
     }
 
     // The upload and viewer links of one customer of your storage.
@@ -215,6 +353,16 @@ namespace TrackVice
     // follows the name of its policy: the old names are removed, so the old links stop.
     public static class CustomerAccess
     {
+        // The highest number in a policy name. New links after that are refused: the names would come back, and a name
+        // that comes back would make links signed with it long ago work again.
+        public const int MaxGeneration = 1000000;
+
+        public static int Next(int gen)
+        {
+            if (gen >= MaxGeneration) throw new SetupException("The access policies have been renewed " + MaxGeneration + " times. Remove TrackVice's policies of the container in the Azure portal, then make new links.");
+            return gen + 1;
+        }
+
         public const string Upload = "upload", Viewer = "viewer";
         public const string UploadPerms = "cw", ViewerPerms = "rl";
         // Azure takes up to 30 seconds to put a new policy in force.
@@ -226,8 +374,9 @@ namespace TrackVice
             foreach (string b in new string[] { Upload, Viewer })
             {
                 if (id == b) return 1;
-                int n;
-                if (id.StartsWith(b + "-", StringComparison.Ordinal) && int.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return n;
+                long n;
+                // A number above MaxGeneration (put there by hand) still counts as TrackVice's, so it is removed, and gen++ cannot overflow.
+                if (id.StartsWith(b + "-", StringComparison.Ordinal) && id.Length - b.Length - 1 <= 12 && long.TryParse(id.Substring(b.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 1) return (int)Math.Min(n, MaxGeneration);
             }
             return 0;
         }
@@ -248,7 +397,7 @@ namespace TrackVice
                 if (g > 0) gen = Math.Max(gen, g);
                 else l.Add(p);
             }
-            gen++;
+            gen = CustomerAccess.Next(gen);
             upload = Name(Upload, gen);
             viewer = Name(Viewer, gen);
             string st = SasLinks.Time(nowUtc.AddMinutes(-15)), se = SasLinks.Time(nowUtc.AddDays(days));

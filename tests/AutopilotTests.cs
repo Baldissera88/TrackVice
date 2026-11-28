@@ -171,6 +171,29 @@ namespace TrackVice.Tests
             Finder.Run(plain, boxed, true);
             T.Check(HasStuck(plain) && plain.GetInfo("Pre-provisioning") == null, "without pre-provisioning the silence is reported");
 
+            // A success logged after the user's own account setup started is not the technician phase: a program of the user
+            // may have written it. The agent does not wait for a user phase, and the device is not called ready to reseal.
+            List<Obs> forged = Technician();
+            Obs early = new Obs();
+            early.TimeUtc = T0.AddMinutes(20);
+            early.Source = "ESP";
+            early.ItemKey = "esp:esp:account:x";
+            early.ItemName = "Account setup policy";
+            early.PhaseKey = Phases.AccountSetup;
+            early.State = State.Installing;
+            forged.Add(early);
+            forged.AddRange(M(AutopilotEvents.ShellCore, 62407, msg, 40, "CommercialOOBE_ESPProgress_WhiteGlove_Success", "true"));
+            Session fs = Build(forged);
+            Finder.Run(fs, boxed, true);
+            Item fpp = fs.Find(AutopilotEvents.PreProvKey);
+            T.Check(fpp != null && !AutopilotFlow.Believed(fs, fpp), "forged pre-provisioning: not believed after account setup started");
+            T.Eq(AutopilotFlow.NotBelieved, fs.GetInfo("Pre-provisioning"), "forged pre-provisioning: the session says so");
+            T.Eq(TimeSpan.Zero, AutopilotFlow.BoxedTime(fs, boxed), "forged pre-provisioning: no boxed time");
+            AgentLifetime life = new AgentLifetime(T0, 48, 30);
+            life.Check(fs, true, boxed);
+            T.Check(!life.Waiting, "forged pre-provisioning: the agent does not wait for a user phase");
+            T.Check(AutopilotFlow.Believed(s, s.Find(AutopilotEvents.PreProvKey)), "real pre-provisioning: believed");
+
             Session failed = Build(M(AutopilotEvents.ShellCore, 62407, null, 40, "CommercialOOBE_ESPProgress_WhiteGlove_Failed", "true"));
             Item pp = failed.Find(AutopilotEvents.PreProvKey);
             T.Check(pp != null && pp.State == State.Failed && failed.GetInfo("Pre-provisioning") == "Technician phase failed", "a failed technician phase");

@@ -277,7 +277,7 @@ namespace TrackVice
         }
 
         // What the agent really uploads: the session (src/Model.cs Session, masked by Secrets.MaskedCopy) and the log zip.
-        public const string WhatIsUploaded = "The device name and Windows version, the Autopilot profile and tenant, the apps, scripts, policies and task sequence steps with their states, error codes, command lines and script output, and the log lines and events behind them, which can hold user names. When something fails, when the device goes idle and at the end, also a zip of the device's logs. Passwords, keys and tokens in the session are masked; the log files in the zip are uploaded as they are. No serial number is uploaded.";
+        public const string WhatIsUploaded = "The device name and Windows version, the Autopilot profile and tenant, the apps, scripts, policies and task sequence steps with their states, error codes, command lines and script output, and the log lines and events behind them, which can hold user names. When something fails, when the device goes idle and at the end, also a zip of the device's logs. Passwords, keys and tokens that are recognised are masked, in the session and in the log files in the zip. No serial number is uploaded.";
 
         static string YourChoiceText(OwnStorage own)
         {

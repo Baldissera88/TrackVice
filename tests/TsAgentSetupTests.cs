@@ -40,6 +40,45 @@ namespace TrackVice.Tests
             Banner();
             PackageLine();
             Store();
+            CodeFile();
+        }
+
+        // The customer code in a file of the package, so smsts.log shows the name of the file, not the code.
+        static void CodeFile()
+        {
+            Rig r = new Rig();
+            string file = TsAgentPackage.CodeFileName(Code);
+            TsResult res = r.Setup.MakePackage(r.Setup.Read(null), Share, Pick(r, 0), Code);
+            T.Check(res.Done && r.LastQuestion.Contains(file), "Code file: the question says the code goes to " + file);
+            string text;
+            T.Check(r.Files.Texts.TryGetValue(Share + "\\" + file, out text) && text.Trim() == Code, "Code file: the package holds the code");
+            T.Check(r.Setup.CodeInPackage(res.PackageId, Code), "Code file: the setup sees the code in the package");
+            T.Check(!r.Setup.CodeInPackage(res.PackageId, "tv1:another-made-up-code"), "Code file: another code is not in the package");
+            res = r.Setup.AddSteps(Ts, "Windows 11 24H2 Standard", r.Site.Packages[0].PackageId, Code);
+            string xml = r.Site.Xml[Ts];
+            T.Check(res.Done && xml.Contains("TrackVice.exe /agent-start /customer-file " + file) && !xml.Contains(Code), "Code file: the steps name the file and hold no code");
+            T.Check(!res.Text.Contains(TsAgentPlan.CodeInCommandLine), "Code file: no warning about the code in the command line");
+            // An older TrackVice.exe in the package does not know /customer-file: the steps are not changed back, and not set to it.
+            r.Files.Versions[FileSys.ExeIn(Share)] = "1.4.0";
+            T.Check(!r.Setup.CodeInPackage(r.Site.Packages[0].PackageId, Code), "Code file: an older exe in the package does not count");
+            int writes = r.Site.Writes.Count;
+            res = r.Setup.AddSteps(Ts, "Windows 11 24H2 Standard", r.Site.Packages[0].PackageId, Code);
+            T.Check(res.Done && r.Site.Writes.Count == writes && r.Site.Xml[Ts].Contains("/customer-file " + file), "Code file: steps that read the file are never put back to the code in the command line");
+
+            // A package made before: the code is in the command line with a warning, until the package is updated with it.
+            Rig o = new Rig();
+            string pkg = o.Setup.MakePackage(o.Setup.Read(null), Share, Pick(o, 0)).PackageId;
+            res = o.Setup.AddSteps(Ts, "Windows 11 24H2 Standard", pkg, Code);
+            T.Check(res.Done && o.Site.Xml[Ts].Contains("/customer \"" + Code + "\"") && res.Text.Contains(TsAgentPlan.CodeInCommandLine), "Code file: without it the code is in the command line, with a warning");
+            o.Setup.MakePackage(o.Setup.Read(null), Share, Pick(o), Code);
+            res = o.Setup.AddSteps(Ts, "Windows 11 24H2 Standard", pkg, Code);
+            T.Check(res.Done && o.Site.Xml[Ts].Contains("/customer-file " + file) && !o.Site.Xml[Ts].Contains(Code), "Code file: after the package update the steps name the file");
+            T.Eq(2, AgentSteps(o.Site.Xml[Ts]), "Code file: still two steps");
+            // A code with characters a code never has is not written.
+            Rig b = new Rig();
+            b.Setup.MakePackage(b.Setup.Read(null), Share, Pick(b, 0), "tv1:abc\" /x");
+            T.Eq(0, b.Files.Texts.Count, "Code file: a bad code is not written to the package");
+            T.Check(TsAgentPackage.CodeFileName(Code) == TsAgentPackage.CodeFileName(Code) && TsAgentPackage.CodeFileName(Code) != TsAgentPackage.CodeFileName("tv1:another-made-up-code"), "Code file: one name per code");
         }
 
         static List<SmsDpGroup> Pick(Rig r, params int[] i)

@@ -24,6 +24,56 @@ namespace TrackVice
             return CustomerScript.Literal(s);
         }
 
+        // How a filled script is written: UTF-8 with a byte order mark. Windows PowerShell 5.1, which runs platform scripts,
+        // reads a script without one in the ANSI code page of the device. A character such as U+0102 or U+2011 is then read
+        // as two or three characters, one of which can be a typographic quote that ends a single-quoted string: the
+        // doubling in Quote would not help, and the rest of the value would run as SYSTEM. With the mark it is read as written.
+        public static readonly Encoding FileEncoding = new UTF8Encoding(true);
+
+        public static byte[] FileBytes(string script)
+        {
+            byte[] pre = FileEncoding.GetPreamble();
+            byte[] body = FileEncoding.GetBytes(Bare(script));
+            byte[] all = new byte[pre.Length + body.Length];
+            Buffer.BlockCopy(pre, 0, all, 0, pre.Length);
+            Buffer.BlockCopy(body, 0, all, pre.Length, body.Length);
+            return all;
+        }
+
+        // The text without a byte order mark of its own at the start, so the file never gets two.
+        public static string Bare(string script)
+        {
+            string t = script ?? "";
+            while (t.Length > 0 && t[0] == '\uFEFF') t = t.Substring(1);
+            return t;
+        }
+
+        // Writes a filled script to a file, with one byte order mark.
+        public static void Save(string path, string script)
+        {
+            File.WriteAllBytes(path, FileBytes(script));
+        }
+
+        // A value that goes into a script that runs as SYSTEM: printable ASCII only. Links and keys are ASCII; a share path
+        // with other letters never worked, since a script read in the ANSI code page turns them into other characters,
+        // and some of those end a string. With the byte order mark that cannot happen; this check holds also when
+        // a script loses the mark on its way (copied, edited and saved again). Null when the value is fine.
+        public static string ValueProblem(string name, string value)
+        {
+            foreach (char c in value ?? "")
+                if (c < 0x20 || c > 0x7E)
+                    return "The " + name + " has the character U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture) + ", which is not allowed in the install script. Use only plain letters, digits and punctuation"
+                        + (name.IndexOf("link", StringComparison.Ordinal) >= 0 ? ", and %-encode the rest of a link." : ", and rename the folder if it has other letters.");
+            return null;
+        }
+
+        static string Checked(string name, string value)
+        {
+            string p = ValueProblem(name, value);
+            if (p != null) throw new SetupException(p);
+            return value;
+        }
+
         public static bool IsSingleQuote(char c)
         {
             return c == '\'' || c == '\u2018' || c == '\u2019' || c == '\u201A' || c == '\u201B';
@@ -43,15 +93,15 @@ namespace TrackVice
         public static string Fill(string template, ScriptValues v)
         {
             string s = template;
-            s = Set(s, "Download", Quote(v.Download));
-            s = Set(s, "Sha256", Quote(v.Sha256));
-            s = Set(s, "Upload", Quote(v.Upload));
+            s = Set(s, "Download", Quote(Checked("download link or path", v.Download)));
+            s = Set(s, "Sha256", Quote(Checked("SHA-256", v.Sha256)));
+            s = Set(s, "Upload", Quote(Checked("upload link or share path", v.Upload)));
             s = Set(s, "KeepHours", v.KeepHours.ToString(CultureInfo.InvariantCulture));
             s = Set(s, "MaxDays", v.MaxDays.ToString(CultureInfo.InvariantCulture));
             s = Set(s, "MaxAgeHours", v.MaxAgeHours.ToString(CultureInfo.InvariantCulture));
-            s = Set(s, "Alert", Quote(v.Alert));
-            s = Set(s, "UpdateKey", Quote(v.UpdateKey));
-            s = Set(s, "UpdateLink", Quote(v.UpdateLink));
+            s = Set(s, "Alert", Quote(Checked("alert link", v.Alert)));
+            s = Set(s, "UpdateKey", Quote(Checked("update key", v.UpdateKey)));
+            s = Set(s, "UpdateLink", Quote(Checked("update link or path", v.UpdateLink)));
             return s;
         }
 
@@ -135,7 +185,7 @@ namespace TrackVice
                 "@odata.type", "#microsoft.graph.deviceManagementScript",
                 "displayName", displayName,
                 "description", Description,
-                "scriptContent", Convert.ToBase64String(new UTF8Encoding(false).GetBytes(content)),
+                "scriptContent", Convert.ToBase64String(AgentScript.FileBytes(content)),
                 "runAsAccount", "system",
                 "enforceSignatureCheck", false,
                 "runAs32Bit", false,
@@ -158,9 +208,19 @@ namespace TrackVice
                 SetupJson.Obj("target", SetupJson.Obj("@odata.type", "#microsoft.graph.groupAssignmentTarget", "groupId", groupId))));
         }
 
+        // One ID as one segment of a Graph address. EscapeDataString leaves "." and ".." as they are, which would move the
+        // request up the path, and throws on half a surrogate pair: such a value is not an ID, so the call is refused.
+        public static string Segment(string id)
+        {
+            string v = id ?? "";
+            if (v.Trim().Trim('.').Length == 0 || v.Length > 1024) throw new SetupException("The ID \"" + v + "\" is not one of Intune.");
+            try { return Uri.EscapeDataString(v); }
+            catch (UriFormatException) { throw new SetupException("The ID is not one of Intune."); }
+        }
+
         public void Assign(string scriptId, string groupId)
         {
-            WebReply r = web.Send(WebCall.Json("POST", ScriptsUrl + "/" + Uri.EscapeDataString(scriptId) + "/assign", token(), SetupJson.Write(AssignBody(groupId))));
+            WebReply r = web.Send(WebCall.Json("POST", ScriptsUrl + "/" + Segment(scriptId) + "/assign", token(), SetupJson.Write(AssignBody(groupId))));
             if (r.Status != 204 && r.Status != 200) throw Fail(r, "assign the platform script");
         }
     }
@@ -281,9 +341,15 @@ namespace TrackVice
         {
             if (Account == null) throw new SetupException("Set up the storage first.");
             string key = arm.Key(Account);
-            Links = AgentLinks.Make(Account, key, nowUtc, LinkDays);
+            string why = null;
+            // Signed with stored access policies, so the links can be stopped later. Without them (the policies could not be
+            // set) the links are signed as before and work until they expire.
+            try { Links = arm.Web == null ? null : AgentLinks.MakeWithPolicies(arm.Web, Account, key, nowUtc, LinkDays, AgentContainer); }
+            catch (SetupException ex) { Links = null; why = ex.Message; }
+            if (Links == null) Links = AgentLinks.Make(Account, key, nowUtc, LinkDays);
             key = null;
-            Done.Add("Links valid until " + Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            Done.Add("Links valid until " + Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                + (Links.Revocable ? ", signed with access policies, so they can be stopped" : ", signed without an access policy, so they cannot be stopped before then" + (why != null ? " (" + why + ")" : "")));
         }
 
         public void Upload(IWeb web, byte[] exe)

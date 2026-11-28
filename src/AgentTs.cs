@@ -265,6 +265,7 @@ namespace TrackVice
             if (!string.IsNullOrWhiteSpace(o.Id)) b.Append(" /id ").Append(Quote(o.Id));
             if (o.KeepHours != new AgentOptions().KeepHours) b.Append(" /keep ").Append(o.KeepHours.ToString(CultureInfo.InvariantCulture));
             if (!o.Mask) b.Append(" /no-mask");
+            if (o.RawLogs) b.Append(" /raw-logs");
             if (!string.IsNullOrWhiteSpace(o.Alert)) b.Append(" /alert ").Append(Quote(o.Alert));
             return b.ToString();
         }
@@ -461,8 +462,8 @@ namespace TrackVice
             Log("Agent " + Program.Version + " started " + (pe ? "in WinPE" : "in Windows") + ", session " + sid + ", uploading to " + store.Title);
 
             Agent a = new Agent(store, sid, started);
-            bool mask = o.Mask;
-            LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x); }, Log);
+            bool mask = o.Mask, maskLogs = o.Mask && !o.RawLogs;
+            LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, Log);
             AgentAlerts alerts = null;
             if (!string.IsNullOrWhiteSpace(o.Alert))
             {
@@ -579,7 +580,11 @@ namespace TrackVice
     public interface IFolderAcl
     {
         bool Trusted(string path);
-        void Restrict(string folder);
+        // Only SYSTEM and the administrators have access to the folder, and it takes nothing from the folder above it.
+        bool Restricted(string folder);
+        // Makes the folder with only SYSTEM and the administrators in its access list from the start, so there is no moment
+        // in which a user can open it or add to it. A folder that is there already is left as it is.
+        void Create(string folder);
     }
 
     public sealed class WinFolderAcl : IFolderAcl
@@ -590,18 +595,32 @@ namespace TrackVice
             return AgentGuard.TrustedOwner(sec.GetOwner(typeof(SecurityIdentifier)));
         }
 
-        public void Restrict(string folder)
+        public bool Restricted(string folder)
+        {
+            DirectorySecurity sec = Directory.GetAccessControl(folder, AccessControlSections.Access);
+            if (!sec.AreAccessRulesProtected) return false;
+            foreach (FileSystemAccessRule r in sec.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                if (r.AccessControlType == AccessControlType.Allow && !AgentGuard.TrustedOwner(r.IdentityReference)) return false;
+            return true;
+        }
+
+        public static DirectorySecurity Only()
         {
             DirectorySecurity sec = new DirectorySecurity();
             sec.SetAccessRuleProtection(true, false);
             foreach (WellKnownSidType w in new WellKnownSidType[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
                 sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(w, null), FileSystemRights.FullControl,
                     InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-            Directory.SetAccessControl(folder, sec);
+            return sec;
+        }
+
+        public void Create(string folder)
+        {
+            Directory.CreateDirectory(folder, Only());
         }
     }
 
-    // A folder the agent writes to and deletes in as SYSTEM, in a place where users can add files and folders (Windows\Temp).
+    // A folder the agent writes to as SYSTEM, in a place where users can add files and folders (Windows\Temp).
     public static class AgentFolder
     {
         public static bool IsLink(string path)
@@ -616,50 +635,50 @@ namespace TrackVice
             return File.Exists(path) || Directory.Exists(path) || IsLink(path);
         }
 
-        // Removes a file or folder without following a link: a link is removed itself, never what it points at.
-        public static void Remove(string path)
+        // The name a folder that is not the agent's is moved to, next to it.
+        public static string Aside(string folder)
         {
-            FileAttributes a = File.GetAttributes(path);
-            bool dir = (a & FileAttributes.Directory) != 0;
-            if ((a & FileAttributes.ReparsePoint) != 0)
-            {
-                if (dir) Directory.Delete(path);
-                else File.Delete(path);
-                return;
-            }
-            if (!dir)
-            {
-                File.SetAttributes(path, FileAttributes.Normal);
-                File.Delete(path);
-                return;
-            }
-            foreach (string e in Directory.GetFileSystemEntries(path)) Remove(e);
-            Directory.Delete(path);
+            return folder.TrimEnd('\\', '/') + "-moved-" + Guid.NewGuid().ToString("N");
         }
 
-        // Makes the folder, or keeps it when SYSTEM or the administrators made it, and leaves only SYSTEM and the
-        // administrators access to it. A folder a user made or a link is removed first, and so is anything in it a user made
-        // or that is a link, so that nothing the agent writes or deletes there can be pointed elsewhere. False when the
-        // folder cannot be made safe: then the agent writes nothing there.
+        // Moves what is at path out of the way, by name only: a link is moved itself, and nothing in a folder is opened.
+        // Deleting a folder a user made, one entry after the other, can be turned into deleting other files as SYSTEM:
+        // the user can swap a folder in it for a link between the moment it is read and the moment its files are deleted.
+        static void MoveAside(string path, string to)
+        {
+            FileAttributes a = File.GetAttributes(path);
+            if ((a & FileAttributes.Directory) != 0) Directory.Move(path, to);
+            else File.Move(path, to);
+        }
+
+        // Whether the folder is the agent's as it left it: a real folder, owned by SYSTEM or the administrators, only they
+        // have access, and nothing in it is a link or was made by someone else.
+        static bool Ours(string folder, IFolderAcl acl)
+        {
+            if (IsLink(folder) || !Directory.Exists(folder) || !acl.Trusted(folder) || !acl.Restricted(folder)) return false;
+            foreach (string e in Directory.GetFileSystemEntries(folder))
+                if (IsLink(e) || !acl.Trusted(e)) return false;
+            return true;
+        }
+
+        // Keeps the agent's own folder, or makes a new one that only SYSTEM and the administrators can open. Anything else
+        // at that name (a folder or file a user made, a link, or an older folder that users could add to) is moved aside
+        // under another name and left as it is: never deleted and never read. False when the folder cannot be made safe:
+        // then the agent writes nothing there.
         public static bool Secure(string folder, IFolderAcl acl, Action<string> log)
         {
             try
             {
-                if (There(folder) && (IsLink(folder) || !Directory.Exists(folder) || !acl.Trusted(folder)))
+                if (There(folder))
                 {
-                    Remove(folder);
-                    if (log != null) log("Removed " + folder + ": it was not made by the agent.");
+                    if (Ours(folder, acl)) return true;
+                    string to = Aside(folder);
+                    MoveAside(folder, to);
+                    if (log != null) log("Moved " + folder + " to " + to + ": it was not the agent's own folder.");
                 }
-                Directory.CreateDirectory(folder);
-                if (IsLink(folder)) return false;
-                acl.Restrict(folder);
-                foreach (string e in Directory.GetFileSystemEntries(folder))
-                    if (IsLink(e) || !acl.Trusted(e))
-                    {
-                        Remove(e);
-                        if (log != null) log("Removed " + Path.GetFileName(e) + " from the agent's folder: it was not made by the agent.");
-                    }
-                return true;
+                acl.Create(folder);
+                // Someone may have made the name again in between: then it is not used.
+                return Ours(folder, acl);
             }
             catch (Exception ex)
             {

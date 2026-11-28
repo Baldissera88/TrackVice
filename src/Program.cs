@@ -266,6 +266,7 @@ namespace TrackVice
                         case "alert": ao.Alert = Next(args, ref i); break;
                         case "alert-test": ao.AlertTest = true; break;
                         case "no-mask": ao.Mask = false; break;
+                        case "raw-logs": ao.RawLogs = true; break;
                         case "auto-timezone": ao.AutoTimeZone = true; break;
                         case "title": title = Next(args, ref i); break;
                         case "fleet-report": fleet = Next(args, ref i); break;
@@ -279,6 +280,7 @@ namespace TrackVice
                         case "update": ao.UpdateLink = Next(args, ref i); break;
                         case "update-key": ao.UpdateKey = Next(args, ref i); break;
                         case "customer": CustomerInstall.Apply(ao, Next(args, ref i)); break;
+                        case "customer-file": CustomerInstall.Apply(ao, CustomerInstall.FromFile(System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), Next(args, ref i))); break;
                         case "agent-update-apply": agent = "update-apply"; applyExe = Next(args, ref i); break;
                         case "sha256": applySha = Next(args, ref i); break;
                         case "publish-agent": publish = true; break;
