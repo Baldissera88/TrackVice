@@ -53,7 +53,7 @@ namespace TrackVice
             SetupException e = IntuneSetup.Fail(r, doing);
             string low = (e.Message ?? "").ToLowerInvariant();
             if (low.Contains("licens") || low.Contains("proactive") || low.Contains("endpoint analytics"))
-                return new SetupException(e.Message + " Remediations need Windows Enterprise E3 or E5, Education A3 or A5, or Windows VDA for the users of the devices, and an Intune administrator must have confirmed the licence once under Devices > Scripts and remediations.", r.Status, "");
+                return new SetupException(e.Message + " Remediations need Windows Enterprise E3 or E5 (also in Microsoft 365 F3, E3 and E5), Education A3 or A5, or Windows VDA for the users of the devices, and an Intune administrator must have confirmed the licence once under Devices > Scripts and remediations.", r.Status, "");
             return e;
         }
 
@@ -319,7 +319,7 @@ namespace TrackVice
         // What happens next, in the words of the result page.
         public static string Next
         {
-            get { return "Devices pick the remediation up at their next restart or within 8 hours, and during Autopilot a few minutes into device setup. Then they report every hour. Open Devices > Autopilot in Intune in TrackVice to see them."; }
+            get { return "Devices pick the remediation up at their next restart or within 8 hours, and during Autopilot a few minutes into device setup. Then the script runs every hour. Open Devices > Autopilot in Intune and check the first devices: Intune may pass a new status on later than that."; }
         }
     }
 }

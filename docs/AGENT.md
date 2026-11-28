@@ -83,6 +83,7 @@ Setups made before customer codes, with a storage account and links per customer
 - [Statistics and Compare](#statistics-and-compare)
 - [SCCM task sequences](#sccm-task-sequences)
 - [Alternative: a Win32 app](#alternative-a-win32-app)
+- [Alternative: no Azure at all](#alternative-no-azure-at-all)
 - [Alternative: a folder instead of a storage account](#alternative-a-folder-instead-of-a-storage-account)
 - [Time zone and clock](#time-zone-and-clock)
 
@@ -807,6 +808,10 @@ Use this when you want the Enrollment Status Page to track the agent, or when sc
 | Detection rule | File `%ProgramFiles%\TrackVice Agent\TrackVice.exe` exists |
 
 No download and no hash check are needed, because the exe is in the package. With a customer code the agent then updates itself from your storage. The install command holds the code, so it is readable by Intune administrators like the script. The 24-hour check is in the script only, so assign the app to new devices only.
+
+## Alternative: no Azure at all
+
+For a customer without an Azure subscription, **Status through Intune** shows how far each device is without any storage and without the agent: a small Intune remediation reports each device's apps, platform scripts and Enrollment Status Page once an hour, and the Intune list reads it. It needs the Intune Remediations licence and gives far less than the agent. [Following devices without Azure storage](WITHOUT-AZURE.md) compares the choices.
 
 ## Alternative: a folder instead of a storage account
 

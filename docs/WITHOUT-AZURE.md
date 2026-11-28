@@ -1,0 +1,96 @@
+# Following devices without Azure storage
+
+The TrackVice agent uploads to an Azure storage account, or to a network share. Some customers have no Azure subscription, may not make one, or have no one to pay for it. A network share does not help Autopilot devices that install at home. This page explains what TrackVice offers then, and why some other places were looked at and left out.
+
+## The short answer
+
+| | Azure Blob storage | Network share | **Status through Intune** |
+|---|---|---|---|
+| The customer needs | An Azure subscription | A file share the devices can reach | Intune Remediations (licence below) |
+| Works for Autopilot at home | Yes | No | Yes |
+| Something secret on the device | An upload link for one container (add and overwrite only) | No | **No** |
+| How fresh | A few seconds | A few seconds | **Once an hour** |
+| What you see | Everything: log lines, timings, downloads, restarts | Everything | Which apps and platform scripts are done, running, waiting or failed, with error codes, and the parts of the Enrollment Status Page |
+| Agent updates, diagnostics requests | Yes | Yes | No: there is no agent |
+| Cost | A few euros a month | None | None |
+
+**Status through Intune** is for the customer with no Azure. It is less than the agent, but it needs no storage, no link and no key, and nothing of TrackVice is installed on the devices.
+
+## Status through Intune
+
+A small Intune **remediation** named **TrackVice status** runs on each device every hour. Its detection script reads a few registry keys and writes one line, at most 2048 characters, which is what Intune keeps of a detection script's output. TrackVice reads those lines from Intune through Microsoft Graph and shows them in **Devices > Intune / cloud > Autopilot in Intune**:
+
+- A device that Intune also lists as an Autopilot deployment gets the device's own status added to its row, such as *Account setup · 4 of 5 apps done, 1 running*.
+- A device with a status but no Autopilot deployment in the list (for example after a Windows reset by a technician) gets a row of its own. Its **Profile** column says *Status from the device, hourly*.
+- Opening a device shows its apps, platform scripts and the three parts of the Enrollment Status Page, each marked *Device status*, with the error code and what it means.
+
+![The Autopilot list with device statuses](images/trackvice-intune-status-list.png)
+
+### What it needs
+
+- **Licence.** Remediations need one of these for the users of the devices: Windows Enterprise E3 or E5 (also in Microsoft 365 F3, E3 and E5), Windows Education A3 or A5 (also in Microsoft 365 A3 and A5), or Windows Virtual Desktop Access (VDA) per user. An Intune administrator must have confirmed the licence once under **Devices > Scripts and remediations**. Without it Intune refuses the remediation, and TrackVice says which licence is missing.
+- **To set it up:** an Intune administrator who can add remediations (DeviceManagementScripts.ReadWrite.All) and, for the default group, make a group (Group.ReadWrite.All).
+- **To read it:** the Intune list asks for DeviceManagementScripts.Read.All. Setting it up turns on **Names from Intune > Remediations** on your PC, which makes the next sign-in to the list ask for it. Without it the list is what Intune itself reports, as before, and says nothing about statuses.
+
+### Set it up
+
+1. **Settings > Customers**, the customer's row, **Intune status...**
+2. **Sign in** to the customer's tenant.
+3. Choose where it is assigned: the group **TrackVice - Autopilot devices** (the dynamic group the agent uses; made when it is not there), a group you pick, such as a few test devices, or no assignment.
+4. **Add to Intune.** TrackVice adds the remediation (detection script only, system context, 64-bit, no signature check) and assigns it to run **every hour**.
+
+When a remediation with that name is there already, TrackVice asks before it replaces the script, and keeps every assignment it has: groups, exclusions, *All devices*, filters and schedules. An assignment it cannot send back as it is stops the setup with a message, so nothing is lost.
+
+To set it up by hand instead: in Intune, **Devices > Scripts and remediations > Create**, name it `TrackVice status`, use the detection script `Get-TrackViceStatus.ps1` (the text is in `src/IntuneStatusScript.cs`), no remediation script, run it in system context, 64-bit, and assign it with the schedule **Hourly, every 1 hour**. TrackVice finds it by its name.
+
+### When the statuses come
+
+The Intune Management Extension picks the remediation up at its next check-in. During Autopilot, an **hourly** remediation has been seen to run about 5 minutes after the device part of the Enrollment Status Page starts; a **daily** one does not run during Autopilot. Remediations are not tracked by the Enrollment Status Page, so a short device setup can end before the first run. After that the script runs every hour while the device is on.
+
+**Test this on one device before you rely on it.** Microsoft documents that a recurring remediation reports to Intune *only if a change occurs*, and at least every 7 days. The line changes at every run (it holds the time it ran), but Microsoft does not say whether a new output counts as a change or only a new result. If only a new result counts, Intune would keep the first line for up to a week, and the statuses would not move. TrackVice shows the time Intune got each line, not the time in it, and a busy device with no new status for 3 hours is shown as *not known* instead of *running*, so an old status is never shown as live.
+
+### What the script reads, and what it writes
+
+It only reads, under `HKLM`:
+
+- `SOFTWARE\Microsoft\Provisioning\AutopilotSettings`: the state of the three parts of the Enrollment Status Page.
+- `SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking`: the apps the Enrollment Status Page waits for, for the device and for the user, and whether provisioning is complete.
+- `SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps` and `...\Policies`: the state and error code of each Win32 app and platform script.
+
+It writes nothing, downloads nothing, starts nothing and always ends with exit code 0, so Intune never reports an issue and never runs a remediation. TrackVice checks the script before it sends it: it must be plain ASCII, have no double quote or backtick, and use none of a list of commands that write, run or fetch something. The same text is used for every customer: it holds no value of a customer at all.
+
+The line holds the IDs of apps and scripts, a state letter and error codes, and nothing else: no names, no user, no serial number. Intune knows which device it came from. An example:
+
+```text
+TV1 t=202611282106 v=1 c=SSR h=1 dn=1.0.0.1 d=kn7EoTsNXk-KbCudHk96AgF80070643,HiyKP21bfkqcIX1OX2qLAQS un=0.1.0.0 u=cV8-m0wqjk228Bx6Pl2fBAR on=0.0.0.1 o=1qLoxUsfnEqNPmsPKnxOBgF643 sn=1.0.0.1 s=YF-cXoJxnk2foCs8TV5vcQF1,YF-cToJxnk2foCs8TV5vcAS x=0
+```
+
+| Field | Means |
+|---|---|
+| `TV1` | The format, version 1 |
+| `t` | When the script ran, UTC, `yyyyMMddHHmm` |
+| `v` | The version of the script |
+| `c` | Device preparation, device setup, account setup: `N` not started, `R` running, `S` succeeded, `F` failed, `X` not known |
+| `h` | `1` when the Enrollment Status Page says provisioning is complete |
+| `dn` `un` `on` `sn` | Counts done.running.waiting.failed of: apps the device setup waits for, apps the account setup waits for, other apps, platform scripts |
+| `d` `u` `o` `s` | The items of each: the ID in 22 characters, a state letter (`S` `R` `P` `F`), and for a failed one its error code in hexadecimal |
+| `x` | Items counted but left out to stay inside 2048 characters |
+
+Failed items come first, then running, waiting and done, so a long list loses done items first. The counts are always complete. With about 65 items the line is full.
+
+Everything TrackVice reads back is checked: a line that is not exactly this format, is longer than 2048 characters, or has any other character, is not shown. Names of devices and users come from Intune, not from the line.
+
+### What a device could fake
+
+The line is written by the device. Someone with administrator rights on a device can make it report any state for **that device**, as they could with the agent. They cannot change what other devices report, and nothing they write is run or opened by TrackVice.
+
+## Other places that were looked at
+
+| Place | Why it is not offered |
+|---|---|
+| **SharePoint or OneDrive** through Microsoft Graph | A device would need an app secret or certificate. Even with Sites.Selected (or a permission for one list), the smallest permission that can upload to a site is *write*, which can also read, change and delete every file in that site: every device's sessions, from every device. A stolen secret works from anywhere until it is removed. That is far more than the add-only link the agent has today. |
+| **Amazon S3, Cloudflare R2, Backblaze B2, Google Cloud Storage** with pre-signed links | A pre-signed upload link names one file and works for 7 days at most. Every device would need a service that hands out new links, and reading the list back needs a key of its own. It also needs an account at a cloud provider, which is what the customer did not have. |
+| **Azure Log Analytics, Azure Files, Table storage, Service Bus** | They all need an Azure subscription, so they do not help a customer without one, and Blob storage already does the job there. |
+| **E-mail or a Teams workflow** | Fine for an alert, which the agent already sends. Not a place to keep and read sessions. |
+| **Storage run by the maker of TrackVice** | Device data of every customer, with user names and device names, would sit with one person. That makes the maker a data processor under GDPR for every customer, with contracts, security and deletion duties, and a target. Not without a company behind it. |
+| **Custom compliance, device notes, extension attributes** | Custom compliance scripts run with the compliance check, about every 8 hours. Notes and attributes would need a secret on the device to write them. Remediations are the only one that runs hourly without a secret. |

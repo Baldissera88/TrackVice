@@ -61,7 +61,7 @@ namespace TrackVice
 
             Destination i = D(IntuneStatus, "Status through Intune", "A small Intune remediation reports each device's progress once an hour, and TrackVice reads it from Intune.", false,
                 "Nothing: the script holds no key, no link and no customer value.");
-            i.Needs.Add("Intune Remediations: Windows Enterprise E3 or E5, Education A3 or A5, or Windows VDA");
+            i.Needs.Add("Intune Remediations: Windows Enterprise E3/E5 (M365 F3, E3, E5), Education A3/A5, or VDA");
             i.Needs.Add("An Intune administrator to add the remediation once");
             i.Gives.Add("Which apps and platform scripts are done, running or failed, with error codes");
             i.Gives.Add("The parts of the Enrollment Status Page, for every device, over the internet");
