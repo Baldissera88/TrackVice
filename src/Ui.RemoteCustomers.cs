@@ -112,7 +112,7 @@ namespace TrackVice
             }
             else if (keep && Graph != null && Graph.SignedIn)
             {
-                Catalog = new IntuneCatalog(Graph);
+                Catalog = IntuneStatusCatalog.For(Graph);
                 Connected();
             }
             else

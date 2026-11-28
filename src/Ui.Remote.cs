@@ -237,7 +237,7 @@ namespace TrackVice
         public static IRemoteCatalog DemoCatalog(string kind)
         {
             if (kind == Agents) return new AgentCatalog(new DemoAgentStore());
-            return kind == Intune ? (IRemoteCatalog)new IntuneCatalog(new DemoGraph(DateTime.UtcNow)) : DemoSccmCatalog();
+            return kind == Intune ? (IRemoteCatalog)IntuneStatusCatalog.For(new DemoGraph(DateTime.UtcNow)) : DemoSccmCatalog();
         }
 
         void BuildIntune()
@@ -405,7 +405,7 @@ namespace TrackVice
                     Ui(delegate
                     {
                         if (attempt != mine) return;
-                        Catalog = new IntuneCatalog(g);
+                        Catalog = IntuneStatusCatalog.For(g);
                         CustomerUi.Remember(delegate (Customer cu) { cu.Tenant = Prefs.Get("GraphTenant", ""); cu.GraphClientId = Prefs.Get("GraphClientId", ""); });
                         codeText.Text = string.IsNullOrEmpty(g.Account) ? "Signed in to Intune, read-only." : "Signed in as " + g.Account + ", read-only.";
                         ShowSignIn(false);
@@ -623,6 +623,8 @@ namespace TrackVice
                     int running = 0, failed = 0;
                     foreach (RemoteDeployment d in l) { if (States.IsActive(d.State)) running++; if (d.State == State.Failed) failed++; }
                     Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + ", " + running + " running, " + failed + " failed · updated " + DateTime.Now.ToString("HH:mm:ss") + ", again in " + (auto.Interval / 1000) + " s");
+                    IntuneStatusCatalog sc = c as IntuneStatusCatalog;
+                    if (sc != null && sc.Warning != null) Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + " · " + sc.Warning);
                     NoteEarlierRuns(c);
                 });
             });

@@ -129,6 +129,8 @@ namespace TrackVice.Tests
             BuildSecurityTests.Run();
             CrossFileSecurityTests.Run();
             SetupWizardTests.Run();
+            IntuneStatusTests.Run();
+            ReceiverStoreTests.Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
             return T.Failed == 0 ? 0 : 1;
         }
