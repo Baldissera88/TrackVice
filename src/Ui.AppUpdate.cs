@@ -130,7 +130,7 @@ namespace TrackVice
                 else if (r.Newer)
                 {
                     bool can = Demo != null || r.CanInstall;
-                    desc = "TrackVice " + r.Latest + " is out. You have " + Program.Version + "." + when + " " + (can ? "Install downloads it from GitHub, checks it against the release's checksum and installs it. TrackVice then opens again." : "Download opens the release page.");
+                    desc = "TrackVice " + r.Latest + " is out. You have " + Program.Version + "." + when + " " + (can ? "Install downloads it from GitHub, checks it against the release's " + (ReleaseSignature.Configured ? "signature and checksum" : "checksum") + " and installs it. TrackVice then opens again." : "Download opens the release page.");
                     text = (can ? "Install " : "Download ") + r.Latest;
                 }
                 else { desc = "You have the latest version, " + Program.Version + "." + when; text = "Check now"; }

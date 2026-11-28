@@ -226,6 +226,7 @@ namespace TrackVice.Tests
             int[] done = new int[1];
             long[] slowest = new long[1];
             int total = iterations * Scale;
+            Stopwatch all = Stopwatch.StartNew();
             Thread th = new Thread(delegate ()
             {
                 for (int i = 0; i < total; i++)
@@ -258,7 +259,7 @@ namespace TrackVice.Tests
                 if (!ended) bad.Add("#" + done[0] + " never ended");
                 T.Check(bad.Count == 0, "fuzz " + name + " (seed " + Seed + "): " + string.Join(" | ", bad.ToArray()));
             }
-            if (Verbose) Console.WriteLine("  fuzz " + name + ": " + done[0] + " runs, slowest " + slowest[0] + " ms");
+            if (Verbose) Console.WriteLine("  fuzz " + name + ": " + done[0] + " runs in " + all.ElapsedMilliseconds + " ms, slowest " + slowest[0] + " ms");
         }
 
         public static bool Verbose, Trace = Environment.GetEnvironmentVariable("TV_FUZZ_TRACE") == "1";

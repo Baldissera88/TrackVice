@@ -11,6 +11,177 @@ namespace TrackVice.Tests
         public static void Run()
         {
             VaultSecretReadTwice();
+            ReleaseSigned();
+            ReleaseUpdateFlow();
+            ObservationsCleaned();
+            TrackerFull();
+            ShownFromGraph();
+            ReleaseScript();
+        }
+
+        // release.ps1 and the app agree on the signature: the file it signs, the line with the version, the name of the
+        // signature, and the password never on a command line.
+        static void ReleaseScript()
+        {
+            if (!File.Exists("release.ps1") || !File.Exists("src/ReleaseSignature.cs")) { T.Check(false, "the tests run from the root of the repository"); return; }
+            string ps = File.ReadAllText("release.ps1"), cs = File.ReadAllText("src/ReleaseSignature.cs");
+            T.Check(ps.Contains("$sums += \"" + ReleaseSignature.VersionLine("$version") + "\""), "release.ps1 writes the version line the app asks for");
+            T.Check(ps.Contains("'SHA256SUMS.txt.sig'") && ReleaseSignature.SigName == "SHA256SUMS.txt.sig", "the same name for the signature");
+            T.Check(ps.Contains("$ghArgs += $sigPath"), "the signature is uploaded with the release");
+            T.Check(ps.Contains("'dgst', '-sha256', '-sign', $ReleaseKey"), "SHA256 with the key, as the app checks it");
+            T.Check(!ps.Contains("pass:") && ps.Contains("'-passin', 'env:TV_RELEASE_KEY_PASS'"), "the password goes to openssl in the environment, never on its command line");
+            T.Check(ps.Contains("Remove-Item -Path Env:\\TV_RELEASE_KEY_PASS"), "and is removed again");
+            T.Check(ps.Contains("public const string PublicKeyHex = ([^;]+);") && cs.Contains("public const string PublicKeyHex = "), "release.ps1 reads the key where the app keeps it");
+            T.Check(ps.Contains("must be signed with it. Give the private key with -ReleaseKey"), "a version with the key is not released unsigned");
+        }
+
+        // A log in a folder someone sent, Intune and SCCM build a session through the tracker, not through FromJson: what
+        // they say is cleaned on the way in the same way, so a name cannot reverse itself or hide in the list.
+        static void ObservationsCleaned()
+        {
+            Session s = new Session();
+            Tracker t = new Tracker(s);
+            Obs o = new Obs();
+            o.TimeUtc = new DateTime(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc);
+            o.ItemKey = "win32:a\u200B";
+            o.ItemName = "Contoso \u202Eexe.txt\u0000 VPN";
+            o.Text = "Installing \u2066x\u2069" + new string('a', Session.MaxText + 10);
+            o.Source = "IME\u0007";
+            o.State = State.Installing;
+            o.Command = "cmd /c \u202Erun";
+            o.Evidence = new Evidence(EvidenceKinds.LogLine, "C:\\x\u200F.log", 3, "line\u0001");
+            o.AddInfo("Path\u202E", "C:\\a\u202Eb");
+            o.AddSessionInfo("Device\u2067", "PC1\u202E");
+            t.Apply(o);
+            Item i = s.Find("win32:a");
+            T.Check(i != null, "the key without its unseen space");
+            T.Eq("Contoso exe.txt  VPN", i == null ? null : i.Name, "the name without the reversal and the control character");
+            T.Check(s.Events.Count == 1 && s.Events[0].Text.Length <= Session.MaxText && s.Events[0].Text.IndexOf('\u2066') < 0, "the event text is cleaned and cut");
+            T.Eq("IME ", s.Events[0].Source, "the source");
+            T.Eq("line ", s.Events[0].Evidence.Text, "the evidence");
+            T.Eq("C:\\x.log", s.Events[0].Evidence.Path, "the evidence path");
+            string path = null;
+            if (i != null) foreach (Pair p in i.Info) if (p.Key == "Path") path = p.Value;
+            T.Eq("C:\\ab", path, "item info");
+            T.Eq("PC1", s.GetInfo("Device"), "session info");
+            s.SetInfo("Note\u0000", "a\u202Eb");
+            T.Eq("ab", s.GetInfo("Note "), "SetInfo cleans too");
+            Dictionary<string, string> names = new Dictionary<string, string>();
+            names["win32:a"] = "Contoso\u202E VPN";
+            t.AddNames(names);
+            bool named = false;
+            foreach (Pair p in s.Names) if (p.Key == "win32:a" && p.Value == "Contoso VPN") named = true;
+            T.Check(named, "a name from the names list is cleaned");
+        }
+
+        // A log can name a million items or hold a million lines; a session stays as large as a saved one may be.
+        static void TrackerFull()
+        {
+            Session s = new Session();
+            Tracker t = new Tracker(s);
+            List<Obs> l = new List<Obs>();
+            DateTime at = new DateTime(2026, 11, 28, 10, 0, 0, DateTimeKind.Utc);
+            for (int k = 0; k < Session.MaxItems + 50; k++)
+            {
+                Obs o = new Obs();
+                o.TimeUtc = at;
+                o.ItemKey = "k" + k;
+                o.ItemName = "Item " + k;
+                o.Quiet = true;
+                l.Add(o);
+            }
+            t.ApplyAll(l);
+            T.Eq(Session.MaxItems, s.Items.Count, "the items stop at the most a session holds");
+            int notes = 0;
+            foreach (string n in s.Notes) if (n.Contains("leaves out the rest")) notes++;
+            T.Eq(1, notes, "and the notes say so once");
+        }
+
+        // Names in Intune are chosen by whoever may name an app, a group or a profile.
+        static void ShownFromGraph()
+        {
+            PfFinding f = new PfFinding(PfLevel.Fail, "Apps\u202E", "Dependencies", "Contoso\u202Eexe.msi needs \u0007x", "Fix\u2066 it");
+            T.Eq("Apps", f.Group, "the group of a pre-flight line");
+            T.Eq("Contosoexe.msi needs  x", f.Text, "the text of a pre-flight line");
+            T.Eq("Fix it", f.Fix, "its fix");
+            AppUpdateInfo u = new AppUpdateInfo();
+            AppUpdate.Parse("{\"tag_name\":\"v9.0.0\",\"html_url\":\"https://github.com/Baldissera88/TrackVice/releases/tag/v9\\u0007.0\",\"body\":\"Fixes \\u202Eexe.txt\\u0000.\"}", "2.1.1", u);
+            T.Eq(AppUpdate.ReleasesUrl, u.Url, "a release page with a control character is not taken");
+            T.Eq("Fixes exe.txt .", u.Notes, "the release notes are cleaned");
+        }
+
+        // A key and a signature made with openssl 3 (genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072, then
+        // dgst -sha256 -sign), the way docs/RELEASE.md makes the release key: the check reads what openssl writes.
+        // A key for this test only; it signs nothing else.
+        const string OpensslModulus = "Modulus=AD4E6B446C1761ABC67AE82B34D189DB46EAB58BC8A7A3177A9B6460D69367D7E26B881E072A38661C4326220B78715FF0D67EEFC86E10E34A69E3FA44BFC6B4FE0F4D4B89987EEB137DC03EAA9B4A47A2A5CCDD0A81896E9265CF47B8F78368982338DCEFE146CB7FCFCC7B1F173ED2B8F2A3C007D67AEBF8092D95C021BD935DF5589265F192BB4BF35D9148B772481A792CC369787A0F83CF087F078E3A27567590E6D002F1E2585D6BA3F8F8BCBD124FF8C476FE2721BA57B575EEAC2006FA98DB15B56E148288B77637B619493B426B440AD9DBD92944B20F6979301801340D5637283BA50F9213B44F0E368342575A52810181D9DA54AEC9366C4AE6AF57720E8783F21F768B8869F219D761CA44B0B66F83913B658B049C9F45C2A7C9984C75BDC3204DEA9EFA7CD65F149EB7AEEA483A0E422B5F4FDD8E09CC78DFFA3E631FBB97F21F2809353AEA6880BD1A86D8F5559E67C4AB736809EBB52373991CA42B2096E06B6CE0808B25EA6DFD2143290188B6FEBBFCA8D26977DB5C4179";
+        const string OpensslSig = "Q1jmL8xC87D7RUsAmxjtraotm49wHQUeVPofVN1k4OPEtQoLq6J6yyPkM+b9lKkd9uIHqWW8W5kJm4OdPrFIWnCQrk2MFPo+FSHzTc4RnxKFJfQv+hYwSmQLiMvHb6ApUmzntuMVHQ2dkyGlHb/rAlz8QBk8CXr5m80v9M5K5p/fxhjYLAHkVqryIBB5U/LkXcJDlN2LnIEOlii45Ds8FeyTDy22j1FIGLmdGbDP07Z1ztplzYMBAyEa5ljBlE+t2lbSEGTJdcSEtBagcQA0HHfkCC1BuesM5bS1JBkdK1kMwtqoY8A+eqOUAiVc2RGoSrwf03USVZ8Oq7XKRWL2/q23fiTYp1DHxTekg29cohQozEquDQ/bh31geHFfllEr4nmjsXCfb9LaRoloZMuAvgxqpNA7GVqCrf6mDYE43aN8NYKxTPD4yDXN+4TUhlYxvSaPl/Xwp0mnNQ+ZdiorX+2tkTDhvvFOnx8fCtAr0TpPJolOYPxaAF2aHyEAtnKb";
+        const string OpensslSums = "aaaa  TrackVice.msi\nbbbb  TrackVice.exe\n# TrackVice 9.0.0\n";
+
+        static void ReleaseSigned()
+        {
+            byte[] sums = Encoding.UTF8.GetBytes(OpensslSums), sig = Convert.FromBase64String(OpensslSig);
+            T.Check(ReleaseSignature.Modulus(OpensslModulus) != null, "the modulus as openssl prints it is a key");
+            T.Check(ReleaseSignature.Modulus(OpensslModulus.Substring("Modulus=".Length).ToLowerInvariant()) != null, "and without Modulus= in lower case");
+            T.Check(ReleaseSignature.Verify(sums, sig, OpensslModulus), "a signature openssl made is valid");
+            byte[] changed = Encoding.UTF8.GetBytes(OpensslSums.Replace("aaaa", "aaab"));
+            T.Check(!ReleaseSignature.Verify(changed, sig, OpensslModulus), "a changed list of hashes is refused");
+            byte[] flipped = (byte[])sig.Clone();
+            flipped[10] ^= 1;
+            T.Check(!ReleaseSignature.Verify(sums, flipped, OpensslModulus), "a changed signature is refused");
+            using (System.Security.Cryptography.RSACryptoServiceProvider other = new System.Security.Cryptography.RSACryptoServiceProvider(3072))
+            {
+                T.Check(!ReleaseSignature.Verify(sums, ReleaseSignature.Sign(sums, other), OpensslModulus), "a signature with another key is refused");
+                T.Check(ReleaseSignature.Verify(sums, ReleaseSignature.Sign(sums, other), ReleaseSignature.PublicKeyText(other)), "a key made with .NET works the same way");
+            }
+            T.Check(!ReleaseSignature.Verify(sums, new byte[0], OpensslModulus) && !ReleaseSignature.Verify(sums, null, OpensslModulus), "no signature is refused");
+
+            // The placeholder is no key, so the check is not configured, and nothing is refused for it.
+            T.Eq(ReleaseSignature.Placeholder, ReleaseSignature.PublicKeyHex, "the release key is still the placeholder in this build: the owner puts it in");
+            T.Check(ReleaseSignature.Modulus(ReleaseSignature.Placeholder) == null, "the placeholder is not a key");
+            T.Eq(null, ReleaseSignature.Problem(sums, null, "9.0.0", ReleaseSignature.Placeholder), "without a key an unsigned release installs as in 2.1.1");
+            T.Check(ReleaseSignature.Problem(sums, null, "9.0.0", OpensslModulus) != null, "with a key an unsigned release is refused");
+            T.Check(ReleaseSignature.Problem(changed, sig, "9.0.0", OpensslModulus) != null, "with a key a changed release is refused");
+            T.Eq(null, ReleaseSignature.Problem(sums, sig, "9.0.0", OpensslModulus), "with a key a signed release installs");
+            T.Check(ReleaseSignature.Problem(sums, sig, "9.0.1", OpensslModulus) != null, "a signed list of another version is refused: an old release published again as a new one");
+            T.Check(ReleaseSignature.Problem(sums, sig, "9.0", OpensslModulus) != null && ReleaseSignature.Problem(sums, sig, null, OpensslModulus) != null, "the version must be the whole line");
+
+            // What is not a key of a size TrackVice takes.
+            foreach (string bad in new string[] { "", "Modulus=", "00", new string('F', 255), new string('F', 1026), "X" + OpensslModulus.Substring(9), OpensslModulus.Substring(0, OpensslModulus.Length - 1) + "0" })
+                T.Check(ReleaseSignature.Modulus(bad) == null, "not a key: " + (bad.Length > 20 ? bad.Substring(0, 20) + "..." : bad));
+        }
+
+        // The update itself: a release key in the exe makes a signature a condition to install, without one nothing changes.
+        static void ReleaseUpdateFlow()
+        {
+            string dl = "https://github.com/Baldissera88/TrackVice/releases/download/v9.0.0/";
+            string json = "{\"tag_name\":\"v9.0.0\",\"html_url\":\"https://github.com/Baldissera88/TrackVice/releases/tag/v9.0.0\",\"assets\":["
+                + "{\"name\":\"TrackVice.msi\",\"browser_download_url\":\"" + dl + "TrackVice.msi\"},{\"name\":\"TrackVice.exe\",\"browser_download_url\":\"" + dl + "TrackVice.exe\"},"
+                + "{\"name\":\"SHA256SUMS.txt\",\"browser_download_url\":\"" + dl + "SHA256SUMS.txt\"}]}";
+            AppUpdateInfo unsigned = new AppUpdateInfo();
+            AppUpdate.Parse(json, "2.1.1", unsigned);
+            AppUpdateInfo signed = new AppUpdateInfo();
+            AppUpdate.Parse(json.Replace("]}", ",{\"name\":\"SHA256SUMS.txt.sig\",\"browser_download_url\":\"" + dl + "SHA256SUMS.txt.sig\"}]}"), "2.1.1", signed);
+            T.Eq(null, unsigned.SigUrl, "a release without a signature has none");
+            T.Eq(dl + "SHA256SUMS.txt.sig", signed.SigUrl, "the signature of a release is found");
+            T.Check(unsigned.CanInstallWith(true) && signed.CanInstallWith(true), "without a release key both install, as in 2.1.1");
+            byte[] sums = Encoding.UTF8.GetBytes(OpensslSums), sig = Convert.FromBase64String(OpensslSig);
+            T.Eq(OpensslSums, AppUpdate.SignedSums(sums, null, "9.0.0"), "without a key the list is read as it is");
+            try
+            {
+                ReleaseSignature.KeyForTests = OpensslModulus;
+                T.Check(ReleaseSignature.Configured, "a key is configured");
+                T.Check(!unsigned.CanInstallWith(true) && !unsigned.CanInstallWith(false), "with a key a release without a signature is only offered as a download");
+                T.Check(signed.CanInstallWith(true), "with a key a signed release can be installed");
+                T.Eq(OpensslSums, AppUpdate.SignedSums(sums, sig, "9.0.0"), "a signed list is read");
+                Throws<InvalidOperationException>(delegate { AppUpdate.SignedSums(sums, null, "9.0.0"); }, "an unsigned list is refused");
+                Throws<InvalidOperationException>(delegate { AppUpdate.SignedSums(Encoding.UTF8.GetBytes(OpensslSums + " "), sig, "9.0.0"); }, "a changed list is refused");
+                byte[] bom = new byte[sums.Length + 3];
+                bom[0] = 0xEF; bom[1] = 0xBB; bom[2] = 0xBF;
+                Array.Copy(sums, 0, bom, 3, sums.Length);
+                Throws<InvalidOperationException>(delegate { AppUpdate.SignedSums(bom, sig, "9.0.0"); }, "the bytes are signed, not the text: a mark in front is a change");
+            }
+            finally { ReleaseSignature.KeyForTests = null; }
+            T.Check(!ReleaseSignature.Configured, "and the key is gone again");
         }
 
         // A secret of the vault may change only the customer it is named for. Its check read the JSON with another reader
@@ -51,6 +222,14 @@ namespace TrackVice.Tests
             ok.Value = VaultCustomers.ToValue(c, null);
             T.Eq(null, VaultCustomers.Problem(ok), "a secret Save wrote is fine");
             T.Eq("Contoso", VaultCustomers.NameIn(ok.Value), "its name");
+        }
+
+        static void Throws<TE>(Action a, string what) where TE : Exception
+        {
+            try { a(); }
+            catch (TE) { T.Check(true, what); return; }
+            catch (Exception ex) { T.Check(false, what + " (threw " + ex.GetType().Name + ")"); return; }
+            T.Check(false, what + " (did not throw)");
         }
 
         sealed class PlainProtect : ICustomerProtector

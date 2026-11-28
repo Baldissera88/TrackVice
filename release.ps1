@@ -17,6 +17,11 @@
     Signing is optional. Give a certificate with -Thumbprint or -PfxPath, or Azure Trusted Signing
     with -TrustedSigningMetadata. Without any of them the files are not signed.
 
+    The release key is separate from that: with -ReleaseKey, SHA256SUMS.txt is signed with openssl and
+    SHA256SUMS.txt.sig is published next to it. Once src/ReleaseSignature.cs holds the public release key,
+    -ReleaseKey is required, because every TrackVice built with that key refuses an update without it.
+    See "The release key" in docs/RELEASE.md.
+
     -WhatIf runs the checks and says what would be done, and changes nothing.
 
 .PARAMETER Thumbprint
@@ -45,6 +50,13 @@
 .PARAMETER MsiPath
     Take this TrackVice.msi instead of building one with WiX, for example one built with package.sh on
     Linux or WSL. Its version and product code must match TrackVice.wxs.
+
+.PARAMETER ReleaseKey
+    The private release key, a PEM file made with openssl as docs/RELEASE.md describes. Its password is asked
+    once and given to openssl in an environment variable of this process only, never on a command line.
+
+.PARAMETER OpenSsl
+    The path of openssl.exe. When it is left out, openssl on the PATH is used, then the one of Git for Windows.
 
 .PARAMETER Publish
     Create the GitHub release v<version> with gh, with TrackVice.exe, TrackVice.msi, SHA256SUMS.txt and
@@ -83,6 +95,10 @@ param(
 
     [string]$MsiPath,
 
+    [string]$ReleaseKey,
+
+    [string]$OpenSsl,
+
     [switch]$Publish,
 
     [switch]$Prerelease
@@ -90,6 +106,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
+
+# The password of the release key is in the environment of this PowerShell while the script runs, and taken out again
+# however it ends.
+trap {
+    Remove-Item -Path Env:\TV_RELEASE_KEY_PASS -ErrorAction SilentlyContinue
+    break
+}
 
 $repoUrl = 'https://github.com/Baldissera88/TrackVice'
 $script:signMode = $PSCmdlet.ParameterSetName
@@ -245,6 +268,59 @@ function Invoke-Sign {
     Write-Output "Signed $Path by $($signature.SignerCertificate.Subject)"
 }
 
+# The public release key built into this version, or $null while src/ReleaseSignature.cs holds the placeholder.
+function Get-EmbeddedReleaseKey {
+    $source = Get-Content -Path src\ReleaseSignature.cs -Raw
+    if ($source -notmatch 'public const string PublicKeyHex = ([^;]+);') {
+        throw 'src/ReleaseSignature.cs has no PublicKeyHex.'
+    }
+    $value = $Matches[1].Trim()
+    if ($value -eq 'Placeholder') {
+        return $null
+    }
+    if ($value -notmatch '^"(?:Modulus=)?([0-9A-Fa-f]+)"$') {
+        throw "PublicKeyHex in src/ReleaseSignature.cs is not the placeholder and not a modulus in hexadecimal: $value"
+    }
+    return $Matches[1].TrimStart('0').ToUpperInvariant()
+}
+
+function Find-OpenSsl {
+    if ($OpenSsl) {
+        if (-not (Test-Path -Path $OpenSsl -PathType Leaf)) {
+            throw "$OpenSsl was not found."
+        }
+        return (Resolve-Path -Path $OpenSsl).Path
+    }
+    $command = Get-Command -Name openssl.exe -ErrorAction SilentlyContinue
+    if ($command) {
+        return $command.Source
+    }
+    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if (-not $root) {
+            continue
+        }
+        $candidate = Join-Path -Path $root -ChildPath 'Git\usr\bin\openssl.exe'
+        if (Test-Path -Path $candidate -PathType Leaf) {
+            return $candidate
+        }
+    }
+    throw 'openssl.exe was not found. Install Git for Windows, or give its path with -OpenSsl.'
+}
+
+# Runs openssl with the password of the release key in TV_RELEASE_KEY_PASS, which only this process and its
+# children can read. Returns the output lines.
+function Invoke-OpenSsl {
+    param([string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    $output = & $script:openssl @Arguments 2>&1
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -ne 0) {
+        throw ("openssl {0} failed with exit code {1}: {2}" -f $Arguments[0], $code, (($output | ForEach-Object { "$_" }) -join ' '))
+    }
+    return $output
+}
+
 # Checks. These change nothing, so they also run with -WhatIf.
 
 $git = Get-Command -Name git -ErrorAction SilentlyContinue
@@ -286,6 +362,44 @@ elseif ($remoteTag.Count -gt 0) {
 }
 
 $commit = (git rev-parse HEAD).Trim()
+
+# The release key. A version with the public key built in refuses every update that is not signed with it, so such a
+# version cannot be released without the key, and the key must be the one built in.
+$embeddedKey = Get-EmbeddedReleaseKey
+$script:openssl = $null
+if ($embeddedKey -and -not $ReleaseKey) {
+    throw 'src/ReleaseSignature.cs holds the public release key, so the release must be signed with it. Give the private key with -ReleaseKey.'
+}
+if ($ReleaseKey) {
+    if (-not (Test-Path -Path $ReleaseKey -PathType Leaf)) {
+        throw "$ReleaseKey was not found."
+    }
+    $ReleaseKey = (Resolve-Path -Path $ReleaseKey).Path
+    $repoRoot = $PSScriptRoot.TrimEnd('\') + '\'
+    if ($ReleaseKey.StartsWith($repoRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The release key is inside the repository folder. Keep it outside, as docs/RELEASE.md describes.'
+    }
+    $script:openssl = Find-OpenSsl
+    $password = Read-Host -Prompt 'Password of the release key' -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
+    try {
+        $env:TV_RELEASE_KEY_PASS = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    }
+    finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
+    $modulusLine = @(Invoke-OpenSsl -Arguments @('rsa', '-in', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-noout', '-modulus')) | Where-Object { "$_" -like 'Modulus=*' } | Select-Object -First 1
+    if (-not $modulusLine) {
+        throw "openssl gave no modulus for $ReleaseKey."
+    }
+    $keyModulus = ("$modulusLine".Substring('Modulus='.Length)).Trim().TrimStart('0').ToUpperInvariant()
+    if ($embeddedKey -and $keyModulus -ne $embeddedKey) {
+        throw 'The release key is not the one in src/ReleaseSignature.cs. Every TrackVice of this version would refuse the updates it signs.'
+    }
+    if (-not $embeddedKey) {
+        Write-Warning 'src/ReleaseSignature.cs still holds the placeholder. The release is signed, but this version does not check signatures. Put the public key in first (docs/RELEASE.md, The release key).'
+    }
+}
 
 if ($PSCmdlet.ParameterSetName -ne 'Unsigned') {
     $script:signTool = Find-SignTool
@@ -382,6 +496,7 @@ $linksScript = Join-Path -Path $PSScriptRoot -ChildPath 'agent\Install-TrackVice
 $shareScript = Join-Path -Path $PSScriptRoot -ChildPath 'agent\Install-TrackViceAgent-Share.ps1'
 $customerScript = Join-Path -Path $PSScriptRoot -ChildPath 'agent\New-TrackViceCustomer.ps1'
 $sumsPath = Join-Path -Path $outDir -ChildPath 'SHA256SUMS.txt'
+$sigPath = Join-Path -Path $outDir -ChildPath 'SHA256SUMS.txt.sig'
 
 if ($PSCmdlet.ShouldProcess('TrackVice.exe', 'Build with build.ps1')) {
     & (Join-Path -Path $PSScriptRoot -ChildPath 'build.ps1')
@@ -454,6 +569,9 @@ if ($PSCmdlet.ShouldProcess($outDir, 'Write SHA256SUMS.txt and release-notes.md'
         ('| Uninstall | `msiexec /x {0} /qn` |' -f $info.ProductCode)
     )
 
+    # The version, signed with the hashes when there is a release key: TrackVice installs a signed list only for the
+    # version it names (src/ReleaseSignature.cs, VersionLine). sha256sum -c skips the line with a warning.
+    $sums += "# TrackVice $version"
     $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList $false
     [System.IO.File]::WriteAllText($sumsPath, (($sums -join "`n") + "`n"), $utf8)
     [System.IO.File]::WriteAllText((Join-Path -Path $outDir -ChildPath 'release-notes.md'), (($notes -join "`n") + "`n"), $utf8)
@@ -461,14 +579,36 @@ if ($PSCmdlet.ShouldProcess($outDir, 'Write SHA256SUMS.txt and release-notes.md'
     foreach ($file in $files) {
         Write-Output ('{0}  {1}' -f $file.Hash, $file.Name)
     }
+
+    # The signature over the exact bytes of SHA256SUMS.txt, checked with the public half before it is kept.
+    Remove-Item -Path $sigPath -ErrorAction SilentlyContinue
+    if ($ReleaseKey) {
+        $publicPem = Join-Path -Path $outDir -ChildPath 'release-key.public.pem'
+        Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-sign', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-out', $sigPath, $sumsPath) | Out-Null
+        Invoke-OpenSsl -Arguments @('rsa', '-in', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-pubout', '-out', $publicPem) | Out-Null
+        $verified = @(Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-verify', $publicPem, '-signature', $sigPath, $sumsPath))
+        Remove-Item -Path $publicPem -ErrorAction SilentlyContinue
+        if (-not ($verified -match 'Verified OK')) {
+            throw 'The signature of SHA256SUMS.txt did not verify.'
+        }
+        Write-Output "Signed SHA256SUMS.txt with the release key: $sigPath"
+    }
     Write-Output "Wrote $outDir"
 }
+Remove-Item -Path Env:\TV_RELEASE_KEY_PASS -ErrorAction SilentlyContinue
 
 # Publish.
 
 if ($Publish) {
     $notesPath = Join-Path -Path $outDir -ChildPath 'release-notes.md'
     $ghArgs = @('release', 'create', $tag, $exe, $msi, $sumsPath, $agentScript, $linksScript, $shareScript, $customerScript, '--title', "TrackVice $version", '--notes-file', $notesPath, '--target', $commit)
+    if ($ReleaseKey) {
+        # The signature of SHA256SUMS.txt. gh takes files after the options too.
+        if (-not (Test-Path -Path $sigPath -PathType Leaf)) {
+            throw "$sigPath was not found."
+        }
+        $ghArgs += $sigPath
+    }
     if ($Prerelease) {
         $ghArgs += '--prerelease'
     }

@@ -332,7 +332,11 @@ namespace TrackVice
             T.ApplyAll(b.Obs);
             foreach (Pair a in b.Aliases) T.Alias(a.Key, a.Value);
             if (b.Names != null) T.AddNames(b.Names);
-            foreach (string n in b.Notes) if (notes.Add(n)) S.Notes.Add(n);
+            foreach (string raw in b.Notes)
+            {
+                string n = Txt.Clean(raw, Session.MaxText, true);
+                if (!string.IsNullOrEmpty(n) && notes.Add(n)) S.Notes.Add(n);
+            }
             foreach (string src in b.Sources) sources.Add(src);
             if (Mode == Modes.Agent)
             {

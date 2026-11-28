@@ -332,10 +332,5 @@ namespace TrackVice.Tests
             byte[] b = CustomerFile.Seal("{\"Kind\":\"TrackVice customers\"}", "correct horse");
             return b;
         }
-        static void Updates() { }
-        static void Logs() { }
-        static void Graph() { }
-        static void Links() { }
-        static void Local() { }
     }
 }

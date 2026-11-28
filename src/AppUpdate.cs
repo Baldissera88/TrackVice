@@ -21,13 +21,16 @@ namespace TrackVice
         public string MsiUrl;
         public string ExeUrl;
         public string SumsUrl;
+        // SHA256SUMS.txt.sig, the signature of SHA256SUMS.txt with the release key, when the release has one.
+        public string SigUrl;
         public string Notes;
         public DateTime CheckedUtc;
 
-        // An MSI install takes the MSI, a copy run from a folder the exe. Both need SHA256SUMS.txt.
+        // An MSI install takes the MSI, a copy run from a folder the exe. Both need SHA256SUMS.txt, and its signature
+        // when this TrackVice has a release key.
         public bool CanInstallWith(bool installed)
         {
-            return Newer && SumsUrl != null && (installed ? MsiUrl != null : ExeUrl != null);
+            return Newer && SumsUrl != null && (SigUrl != null || !ReleaseSignature.Configured) && (installed ? MsiUrl != null : ExeUrl != null);
         }
 
         public bool CanInstall
@@ -282,20 +285,20 @@ namespace TrackVice
             if (!tag.Success) { r.Error = "GitHub returned no version."; return; }
             r.Latest = tag.Groups[1].Value.Trim().TrimStart('v', 'V');
             Match url = RxUrl.Match(json);
-            r.Url = url.Success ? url.Groups[1].Value : ReleasesUrl;
+            r.Url = url.Success ? LaunchGuard.WebLinkOr(url.Groups[1].Value, ReleasesUrl) : ReleasesUrl;
             // releases/latest skips pre-releases and drafts; a tag like 1.3.0-beta is not offered either.
             r.Prerelease = RxPre.IsMatch(json) || RxDraft.IsMatch(json) || r.Latest.IndexOf('-') >= 0;
             r.Newer = !r.Prerelease && IsNewer(r.Latest, current);
-            Dictionary<string, GitHubAsset> assets = GitHubFiles.Assets(json, Repo, new string[] { MsiName, ExeName, SumsName });
+            Dictionary<string, GitHubAsset> assets = GitHubFiles.Assets(json, Repo, new string[] { MsiName, ExeName, SumsName, ReleaseSignature.SigName });
             GitHubAsset a;
             if (assets.TryGetValue(MsiName, out a)) r.MsiUrl = a.Url;
             if (assets.TryGetValue(ExeName, out a)) r.ExeUrl = a.Url;
             if (assets.TryGetValue(SumsName, out a)) r.SumsUrl = a.Url;
+            if (assets.TryGetValue(ReleaseSignature.SigName, out a)) r.SigUrl = a.Url;
             Match body = RxBody.Match(json);
             if (body.Success)
             {
-                string notes = NotesText(JsonString(body.Groups[1].Value));
-                if (notes.Length > MaxNotes) notes = notes.Substring(0, MaxNotes).TrimEnd() + "\u2026";
+                string notes = Txt.Clean(NotesText(JsonString(body.Groups[1].Value)), MaxNotes + 1, true);
                 r.Notes = notes;
             }
         }
@@ -503,7 +506,7 @@ namespace TrackVice
             string sumsPath = Path.Combine(dir, SumsName);
             string file = Path.Combine(dir, name);
             Download(r.SumsUrl, sumsPath, null);
-            string sums = ReadSums(sumsPath);
+            string sums = SignedSums(ReadCapped(sumsPath, MaxSums, SumsName), SignatureOf(r, dir), r.Latest);
             if (ExpectedHash(sums, name) == null) throw new InvalidOperationException(SumsName + " in the release does not list " + name + ".");
             Download(url, file, progress);
             if (!Matches(sums, name, file))
@@ -513,6 +516,41 @@ namespace TrackVice
             }
             hash = ExpectedHash(sums, name);
             return file;
+        }
+
+        // The signature of the release, downloaded to dir, or null when this TrackVice has no release key or the release
+        // has no signature.
+        static byte[] SignatureOf(AppUpdateInfo r, string dir)
+        {
+            if (!ReleaseSignature.Configured || r.SigUrl == null) return null;
+            string sigPath = Path.Combine(dir, ReleaseSignature.SigName);
+            Download(r.SigUrl, sigPath, null);
+            return ReadCapped(sigPath, ReleaseSignature.MaxSigBytes, ReleaseSignature.SigName);
+        }
+
+        static byte[] ReadCapped(string path, long max, string name)
+        {
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                if (fs.Length > max) throw new InvalidOperationException(name + " in the release is larger than expected, so nothing was installed.");
+                byte[] b = new byte[fs.Length];
+                int at = 0, n;
+                while (at < b.Length && (n = fs.Read(b, at, b.Length - at)) > 0) at += n;
+                if (at != b.Length) throw new InvalidOperationException(name + " in the release could not be read, so nothing was installed.");
+                return b;
+            }
+        }
+
+        // The text of SHA256SUMS.txt, read once: the bytes that are checked against the signature are the bytes the
+        // hashes are taken from. With a release key in this TrackVice the list must carry its signature and name the
+        // version that is installed, since the hashes are only as good as the list, and the list only as good as the
+        // GitHub account that uploaded it. Without a key nothing is asked, as before. Throws with the reason for the user.
+        public static string SignedSums(byte[] sums, byte[] sig, string version)
+        {
+            if (sums == null) throw new InvalidOperationException(SumsName + " in the release could not be read, so nothing was installed.");
+            string problem = ReleaseSignature.Problem(sums, sig, version);
+            if (problem != null) throw new InvalidOperationException(problem);
+            using (StreamReader r = new StreamReader(new MemoryStream(sums), new UTF8Encoding(false), true)) return r.ReadToEnd();
         }
 
         // The arguments for the helper: --apply-update msi|exe[:<sha256>] "<file>" "<target>" <pid> ["<path to open>"].

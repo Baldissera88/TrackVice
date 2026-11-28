@@ -9,6 +9,7 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 - For the MSI: [WiX Toolset 3](https://github.com/wixtoolset/wix3/releases) (3.14), or Linux/WSL with Mono and msitools for `package.sh`. See step 6.
 - For signing: `signtool.exe` from the Windows SDK, and a code signing certificate or an Azure Trusted Signing account. See step 5.
 - For winget: `winget` and `wingetcreate` (`winget install wingetcreate`).
+- For the release key: `openssl.exe`, which comes with Git for Windows (`C:\Program Files\Git\usr\bin\openssl.exe`), and the key itself. See [The release key](#the-release-key).
 
 ## Steps
 
@@ -90,9 +91,9 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 
 7. **Hashes.** `release.ps1` writes `out\release\<version>\SHA256SUMS.txt` and `out\release\<version>\release-notes.md`: the changelog section, a table of the files with their SHA-256, the product code and the install and uninstall commands. Read the notes before publishing.
 
-   `SHA256SUMS.txt` has one `<hash>  <file>` line, as `sha256sum` writes it, for `TrackVice.msi`, `TrackVice.exe`, `Install-TrackViceAgent.ps1`, `Install-TrackViceAgent-Links.ps1`, `Install-TrackViceAgent-Share.ps1` and `New-TrackViceCustomer.ps1`. Every release must have it: TrackVice installs an update from Settings > Updates or the status bar only when the downloaded MSI or exe has the hash this file gives. A release without it is only offered as a download.
+   `SHA256SUMS.txt` has one `<hash>  <file>` line, as `sha256sum` writes it, for `TrackVice.msi`, `TrackVice.exe`, `Install-TrackViceAgent.ps1`, `Install-TrackViceAgent-Links.ps1`, `Install-TrackViceAgent-Share.ps1` and `New-TrackViceCustomer.ps1`, and a last line `# TrackVice <version>` (`sha256sum -c` skips it with a warning). With `-ReleaseKey`, `release.ps1` also writes `SHA256SUMS.txt.sig`, see [The release key](#the-release-key). Every release must have it: TrackVice installs an update from Settings > Updates or the status bar only when the downloaded MSI or exe has the hash this file gives. A release without it is only offered as a download.
 
-8. **The GitHub release.** Run `release.ps1` again with `-Publish` (and `-Prerelease` for a pre-release). It builds and signs again, so the hashes in the notes are those of the uploaded files. It creates the tag `v<version>` on the pushed commit and the release "TrackVice &lt;version&gt;" with `TrackVice.exe`, `TrackVice.msi`, `SHA256SUMS.txt` and the scripts `agent/Install-TrackViceAgent.ps1`, `agent/Install-TrackViceAgent-Links.ps1`, `agent/Install-TrackViceAgent-Share.ps1` and `agent/New-TrackViceCustomer.ps1`. Check that all seven files are attached. When you make or change a release by hand, attach `SHA256SUMS.txt` and all four agent scripts yourself: without `SHA256SUMS.txt`, TrackVice offers the release only as a download. Then download the files from the release and compare them with `Get-FileHash` and `SHA256SUMS.txt`, as [SECURITY.md](../SECURITY.md#checking-a-download) describes for users. Do not mark a normal release as a pre-release: TrackVice asks GitHub for the latest release, which leaves pre-releases out.
+8. **The GitHub release.** Run `release.ps1` again with `-Publish` (and `-Prerelease` for a pre-release). It builds and signs again, so the hashes in the notes are those of the uploaded files. It creates the tag `v<version>` on the pushed commit and the release "TrackVice &lt;version&gt;" with `TrackVice.exe`, `TrackVice.msi`, `SHA256SUMS.txt` (and `SHA256SUMS.txt.sig` with `-ReleaseKey`) and the scripts `agent/Install-TrackViceAgent.ps1`, `agent/Install-TrackViceAgent-Links.ps1`, `agent/Install-TrackViceAgent-Share.ps1` and `agent/New-TrackViceCustomer.ps1`. Check that all seven files are attached. When you make or change a release by hand, attach `SHA256SUMS.txt` and all four agent scripts yourself: without `SHA256SUMS.txt`, TrackVice offers the release only as a download. Then download the files from the release and compare them with `Get-FileHash` and `SHA256SUMS.txt`, as [SECURITY.md](../SECURITY.md#checking-a-download) describes for users. Do not mark a normal release as a pre-release: TrackVice asks GitHub for the latest release, which leaves pre-releases out.
 
 9. **The agent.** Start the new TrackVice on your PC and click **Publish** in the status bar, or **Settings > Your storage > Publish**. New devices get it from the script at once, and installed agents within 6 hours. The script with the customer code needs no change. See [New TrackVice versions](AGENT.md#new-trackvice-versions) in docs/AGENT.md.
 
@@ -108,6 +109,73 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
     ```
 
     It writes the version, installer and en-US locale manifests (schema 1.12.0) for `DanielBaldissera.TrackVice`, with the MSI's SHA-256 and the product code from `TrackVice.wxs`, and validates them with `winget validate`. Install from the manifest on a test device before submitting. `-Submit` opens a pull request to microsoft/winget-pkgs with `wingetcreate submit`; store a token once with `wingetcreate token --store`, or give `-Token`, which is passed in the `WINGET_CREATE_GITHUB_TOKEN` environment variable and not on the command line. On Linux, `winget/manifests.sh <version> TrackVice.msi <notes file> out/winget` writes the same files. Do not submit pre-releases.
+
+## The release key
+
+`SHA256SUMS.txt` protects an update against a broken download, not against someone who can change the GitHub release: whoever can upload a new `TrackVice.msi` can upload a matching `SHA256SUMS.txt` too. The release key closes that. It is an RSA key that only you hold. `release.ps1 -ReleaseKey` signs `SHA256SUMS.txt` with it and publishes the signature as `SHA256SUMS.txt.sig`, and the public half is built into `TrackVice.exe` (`PublicKeyHex` in `src/ReleaseSignature.cs`). A TrackVice with the key installs an update only when `SHA256SUMS.txt.sig` is a valid signature of `SHA256SUMS.txt` and the list names the version it installs; otherwise it offers the release only as a download. It needs no code signing certificate: it is a plain openssl key.
+
+Until you put your public key in, `PublicKeyHex` holds the placeholder `NOT-CONFIGURED`. The check is then off and updates work exactly as in 2.1.1. There is no "trust the first signed release": a TrackVice either has your key built in or it does not check.
+
+### Make the key (once)
+
+On your own PC, in PowerShell, outside the repository folder (for example on an encrypted USB stick, here `E:`):
+
+```powershell
+$openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+& $openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -aes-256-cbc -out E:\trackvice-release.key
+& $openssl rsa -in E:\trackvice-release.key -noout -modulus
+& $openssl rsa -in E:\trackvice-release.key -pubout -out E:\trackvice-release.pub.pem
+```
+
+The first command asks for a password: choose a long one and keep it in your password manager. The key file is encrypted with it. The second prints `Modulus=` and 768 hexadecimal characters. The third writes the public key for people who want to check a release by hand.
+
+### Build the key into TrackVice
+
+In `src/ReleaseSignature.cs`, replace
+
+```csharp
+public const string PublicKeyHex = Placeholder;
+```
+
+with the hexadecimal characters after `Modulus=`:
+
+```csharp
+public const string PublicKeyHex = "C3A1...";
+```
+
+Build and run the tests. Put the text of `trackvice-release.pub.pem` in `SECURITY.md` under "Checking a download", so users can check a release with it. Release that version with the key (below). From then on, every release must be signed with this key.
+
+### Release with the key
+
+```powershell
+.\release.ps1 -Thumbprint <thumbprint> -ReleaseKey E:\trackvice-release.key -WhatIf
+.\release.ps1 -Thumbprint <thumbprint> -ReleaseKey E:\trackvice-release.key -Publish
+```
+
+`release.ps1` asks for the password once and gives it to openssl in an environment variable of its own process, never on a command line, and removes it at the end. It refuses a key inside the repository folder, refuses a key whose modulus is not the one in `src/ReleaseSignature.cs`, and checks the signature with the public half before it publishes. Once `src/ReleaseSignature.cs` holds a key, it refuses to release without `-ReleaseKey`.
+
+Without `-OpenSsl` it uses `openssl.exe` from the PATH or from Git for Windows.
+
+### Keeping the key
+
+- Keep the key file only on two encrypted USB sticks (BitLocker To Go) in two places, and the password in your password manager. Not in the repository, not in OneDrive or another synced folder, not on a build server, not in a GitHub secret: the point is that a stolen GitHub account cannot sign.
+- Plug the stick in only to release. The release PC should be one only you use.
+- Test the backup once: run the `-modulus` command against the second copy and compare.
+
+### Upgrades, and when something goes wrong
+
+- **From 2.1.x.** Versions without the key do not read `SHA256SUMS.txt.sig`; they update to the first version with the key by the checksum alone, as before. That version and every later one require the signature.
+- **A new key (rotation).** Put the new modulus in `src/ReleaseSignature.cs` and sign that release with the old key: devices check it with the key they have, then get the new one with the update. Sign every later release with the new key.
+- **The key is lost.** Versions with the key can no longer update themselves. Release a version with a new key; users install it by hand from the release page (or winget), after which updates work again.
+- **The key is stolen.** Make a new key, release a version with it signed with the old key at once (so devices move off the old key), say so in the release notes and SECURITY.md, and revoke what you can (GitHub tokens, the release PC).
+
+### Checking a release by hand
+
+```sh
+openssl dgst -sha256 -verify trackvice-release.pub.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt
+```
+
+It prints `Verified OK`. Then compare the files with `SHA256SUMS.txt` as before.
 
 ## Screenshots for the documentation
 

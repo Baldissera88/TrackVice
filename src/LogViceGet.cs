@@ -180,7 +180,7 @@ namespace TrackVice
             if (!tag.Success) { r.Error = "GitHub returned no version of LogVice."; return; }
             r.Version = tag.Groups[1].Value.Trim().TrimStart('v', 'V');
             Match url = RxUrl.Match(json);
-            r.Url = url.Success ? url.Groups[1].Value : ReleasesUrl;
+            r.Url = url.Success ? LaunchGuard.WebLinkOr(url.Groups[1].Value, ReleasesUrl) : ReleasesUrl;
             Dictionary<string, GitHubAsset> a = GitHubFiles.Assets(json, Repo, new string[] { MsiName, ExeName, AppUpdate.SumsName });
             a.TryGetValue(MsiName, out r.Msi);
             a.TryGetValue(ExeName, out r.Exe);

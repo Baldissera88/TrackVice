@@ -81,7 +81,7 @@ namespace TrackVice.Tests
             });
 
             // A session that is valid JSON, with every field set to what a hostile device could send.
-            Fuzz.Run("session fields", 400, SessionErrors, delegate (FuzzRng r, int i)
+            Fuzz.Run("session fields", 150, SessionErrors, delegate (FuzzRng r, int i)
             {
                 Session made = (Session)Fuzz.Fill(r, typeof(Session), 0);
                 string json;

@@ -58,4 +58,8 @@ On Linux or macOS, in the folder with the downloads:
 sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
+The last line of `SHA256SUMS.txt`, `# TrackVice <version>`, is not a hash; `sha256sum` warns that it is improperly formatted and checks the files anyway.
+
+A release made with the release key also has `SHA256SUMS.txt.sig`, a signature of `SHA256SUMS.txt` with a key that is not on GitHub. Check it with the public key from this file (once the author has published it here) before you compare the hashes: `openssl dgst -sha256 -verify trackvice-release.pub.pem -signature SHA256SUMS.txt.sig SHA256SUMS.txt` prints `Verified OK`. A TrackVice built with that key checks it by itself before it installs an update, see [The release key](docs/RELEASE.md#the-release-key).
+
 The hashes are also in the release notes. For an agent setup with links, the hash of `TrackVice.exe` is the `$Sha256` the platform script needs. When a release is code signed, the file properties and the UAC prompt also show the publisher.

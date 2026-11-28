@@ -54,6 +54,43 @@ namespace TrackVice
             return this;
         }
 
+        // What an observation says, as a session read from a file keeps it: without control characters and the characters
+        // that change how text reads, and not longer than a session holds. A log in a folder someone sent, an answer of
+        // Intune or SCCM and a line of a log on this device all come in here, so what the viewer shows from them is
+        // cleaned once, as Session.FromJson cleans an upload.
+        public void Clean()
+        {
+            Source = Txt.Clean(Source, Session.MaxName, false);
+            Text = Txt.Clean(Text, Session.MaxText, true);
+            ItemKey = Txt.Clean(ItemKey, Session.MaxKey, false);
+            ItemName = Txt.Clean(ItemName, Session.MaxName, false);
+            ItemKind = Txt.Clean(ItemKind, Session.MaxName, false);
+            Origin = Txt.Clean(Origin, Session.MaxName, false);
+            PhaseKey = Txt.Clean(PhaseKey, Session.MaxKey, false);
+            PhaseName = Txt.Clean(PhaseName, Session.MaxName, false);
+            Command = Txt.Clean(Command, Session.MaxText, true);
+            if (Percent.HasValue) Percent = Math.Max(0, Math.Min(100, Percent.Value));
+            if (Evidence != null)
+            {
+                Evidence.Kind = Txt.Clean(Evidence.Kind, Session.MaxName, false);
+                Evidence.Path = Txt.Clean(Evidence.Path, Session.MaxKey, false);
+                Evidence.Text = Txt.Clean(Evidence.Text, Session.MaxText, true);
+            }
+            CleanPairs(Info);
+            CleanPairs(SessionInfo);
+        }
+
+        static void CleanPairs(List<Pair> l)
+        {
+            if (l == null) return;
+            l.RemoveAll(delegate (Pair p) { return p == null; });
+            foreach (Pair p in l)
+            {
+                p.Key = Txt.Clean(p.Key, Session.MaxName, false);
+                p.Value = Txt.Clean(p.Value, Session.MaxText, true);
+            }
+        }
+
         public static Obs Log(LogLine l, string source)
         {
             Obs o = new Obs();
@@ -110,9 +147,10 @@ namespace TrackVice
         public void AddNames(Dictionary<string, string> found)
         {
             if (found == null) return;
-            foreach (KeyValuePair<string, string> kv in found)
+            foreach (KeyValuePair<string, string> raw in found)
             {
-                if (string.IsNullOrEmpty(kv.Value)) continue;
+                KeyValuePair<string, string> kv = new KeyValuePair<string, string>(Txt.Clean(raw.Key, Session.MaxKey, false), Txt.Clean(raw.Value, Session.MaxKey, false));
+                if (string.IsNullOrEmpty(kv.Key) || string.IsNullOrEmpty(kv.Value)) continue;
                 string old;
                 if (names.TryGetValue(kv.Key, out old) && old == kv.Value) continue;
                 names[kv.Key] = kv.Value;
@@ -152,6 +190,8 @@ namespace TrackVice
         // Treats an item key as another: an SCCM deployment type that belongs to an application, for example.
         public void Alias(string from, string to)
         {
+            from = Txt.Clean(from, Session.MaxKey, false);
+            to = Txt.Clean(to, Session.MaxKey, false);
             if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to) || string.Equals(from, to, StringComparison.OrdinalIgnoreCase)) return;
             string cur;
             if (aliases.TryGetValue(from, out cur) && string.Equals(cur, to, StringComparison.OrdinalIgnoreCase)) return;
@@ -216,6 +256,7 @@ namespace TrackVice
         public void Apply(Obs o)
         {
             if (o == null) return;
+            o.Clean();
             if (o.SessionInfo != null) foreach (Pair p in o.SessionInfo) S.SetInfo(p.Key, p.Value);
             Item item = null;
             if (!string.IsNullOrEmpty(o.ItemKey))
@@ -226,6 +267,8 @@ namespace TrackVice
                 if (item == null)
                 {
                     if (o.OnlyIfExists) return;
+                    // A log can name any number of items; a session holds as many as a saved one can.
+                    if (S.Items.Count >= Session.MaxItems) { Full("items", Session.MaxItems); return; }
                     item = NewItem(key, o);
                 }
                 Update(item, o);
@@ -233,6 +276,7 @@ namespace TrackVice
             if (o.Text == null && o.State == null) return;
             if (o.Text == null && item == null) return;
             if (o.Quiet) return;
+            if (S.Events.Count >= Session.MaxEvents) { Full("events", Session.MaxEvents); return; }
             TEvent e = new TEvent();
             e.TimeUtc = o.TimeUtc;
             e.Source = o.Source;
@@ -245,6 +289,16 @@ namespace TrackVice
             Insert(S.Events, e);
             if (item != null) Insert(item.Events, e);
             Changes++;
+        }
+
+        bool full;
+
+        // Says once in the notes that the session is full and what was left out.
+        void Full(string what, int max)
+        {
+            if (full) return;
+            full = true;
+            S.Notes.Add("This deployment has more than " + max.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " " + what + ". TrackVice shows the first ones and leaves out the rest.");
         }
 
         static void Insert(List<TEvent> list, TEvent e)

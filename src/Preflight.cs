@@ -21,11 +21,12 @@ namespace TrackVice
 
         public PfFinding(PfLevel level, string group, string check, string text, string fix)
         {
+            // The texts hold names from Intune and Entra (apps, groups, profiles), which anyone who may name them chooses.
             Level = level;
-            Group = group;
-            Check = check;
-            Text = text;
-            Fix = fix;
+            Group = Txt.Clean(group, Session.MaxName, false);
+            Check = Txt.Clean(check, Session.MaxName, false);
+            Text = Txt.Clean(text, Session.MaxText, true);
+            Fix = Txt.Clean(fix, Session.MaxText, true);
         }
     }
 
@@ -340,6 +341,7 @@ namespace TrackVice
 
         static void Fact(PfResult r, string label, string value)
         {
+            value = Txt.Clean(value, Session.MaxName, false);
             if (!string.IsNullOrEmpty(value)) r.Facts.Add(new string[] { label, value });
         }
 

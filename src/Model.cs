@@ -586,6 +586,9 @@ namespace TrackVice
 
         public void SetInfo(string key, string value)
         {
+            // What a device, a log or Intune says about the session is shown as it is cleaned here.
+            key = Txt.Clean(key, MaxName, false);
+            value = Txt.Clean(value, MaxText, true);
             if (string.IsNullOrEmpty(key) || value == null) return;
             foreach (Pair p in Info)
             {
