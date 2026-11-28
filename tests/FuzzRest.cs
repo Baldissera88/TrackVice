@@ -396,6 +396,57 @@ namespace TrackVice.Tests
             });
         }
 
+        static bool SameList(List<string> a, List<string> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        static string Arg(FuzzRng r)
+        {
+            string s = r.Chance(50) ? Fuzz.NastyText(r) : Fuzz.Mutate(r, r.Pick(new string[] { "C:\\Windows\\CCM\\Logs\\AppEnforce.log", "--theme", "-x", "a b\\", "\\\\server\\share\\x.log", "a\"b", "evt:Microsoft-Windows-AAD/Operational", "x\\\\\"" }));
+            s = (s ?? "").Replace("\0", "");
+            return s.Length == 0 ? "x" : s;
+        }
+
+        // A command line TrackVice writes is read back by Windows as the arguments it meant, whatever is in them: a path
+        // or a search text from a session never becomes a second argument or an option.
+        static void CommandLines()
+        {
+            Fuzz.Run("command lines", 3000, null, delegate (FuzzRng r, int i)
+            {
+                List<string> targets = new List<string>();
+                int n = r.Range(1, 3);
+                for (int k = 0; k < n; k++) targets.Add(Arg(r));
+                LogViceJump j = new LogViceJump();
+                j.Find = Arg(r);
+                if (r.Chance(50)) j.Line = r.Range(1, 99999);
+                string line = LogViceLink.BuildArguments(targets.ToArray(), j, "2.1.0");
+                List<string> want = new List<string>();
+                int files = 0;
+                bool channel = false;
+                foreach (string t in targets) { want.Add(LogViceLink.Target(t)); if (t.StartsWith("evt:", StringComparison.Ordinal)) channel = true; else files++; }
+                if (j.Line > 0 && files == 1 && !channel) { want.Add("--line"); want.Add(j.Line.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                want.Add("--find");
+                want.Add(j.Find);
+                List<string> got = Fuzz.SplitArgs(line);
+                if (!SameList(want, got)) return "LogVice gets " + got.Count + " arguments for " + want.Count + ": " + Fuzz.Show(line) + " want " + Fuzz.Show(string.Join("|", want.ToArray()));
+                for (int k = 0; k < targets.Count; k++) if (got[k].StartsWith("-", StringComparison.Ordinal)) return "a path read as an option: " + Fuzz.Show(got[k]);
+
+                string file = "C:\\Users\\a\\AppData\\Local\\TrackVice\\Updates\\" + Arg(r) + (r.Chance(50) ? ".msi" : ".exe");
+                string target = Arg(r), reopen = Arg(r);
+                string hash = new string('a', 64);
+                string helper = AppUpdate.HelperArgs(file, hash, target, 1234, new string[] { reopen });
+                List<string> h = Fuzz.SplitArgs(helper);
+                string trimmed = reopen.TrimEnd('\\');
+                if (trimmed.Length == 0 || trimmed.EndsWith(":", StringComparison.Ordinal)) trimmed = reopen;
+                List<string> hw = new List<string>(new string[] { "--apply-update", (file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? "msi" : "exe") + ":" + hash, file, target, "1234", trimmed });
+                if (!SameList(hw, h)) return "the update helper gets " + h.Count + " arguments: " + Fuzz.Show(helper);
+                return null;
+            });
+        }
+
         static void Local()
         {
             // history.json, recent.txt and the saved references are in the user's folder; whatever is in them may not

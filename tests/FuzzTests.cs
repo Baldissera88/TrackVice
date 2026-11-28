@@ -25,6 +25,7 @@ namespace TrackVice.Tests
             Logs();
             Graph();
             Links();
+            CommandLines();
             Local();
         }
 
