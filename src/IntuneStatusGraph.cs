@@ -324,6 +324,13 @@ namespace TrackVice
             {
                 res.Problem = IntuneLookup.Problem("The device statuses", GraphClient.ScriptScope, ex);
             }
+            catch (Exception ex)
+            {
+                // The statuses are an addition to the list: whatever goes wrong reading them, the list itself is still shown.
+                if (ex is System.Threading.ThreadAbortException || ex is OutOfMemoryException) throw;
+                res.Records.Clear();
+                res.Problem = "The device statuses could not be read: " + Txt.Short(ex.Message, 200);
+            }
             return res;
         }
 

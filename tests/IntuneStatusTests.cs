@@ -442,11 +442,13 @@ namespace TrackVice.Tests
             public readonly Dictionary<string, string> Answers = new Dictionary<string, string>();
             public readonly List<string> Asked = new List<string>();
             public string Refuse400;
+            public bool Explode;
 
             public Dictionary<string, object> Get(string url)
             {
                 Asked.Add(url);
                 if (Refuse400 != null && url == Refuse400) throw new GraphException("Invalid $select in $expand.", 400);
+                if (Explode && url.Contains("/deviceRunStates")) throw new InvalidOperationException("odd answer");
                 string best = null;
                 foreach (string k in Answers.Keys) if (url.StartsWith(k, StringComparison.Ordinal) && (best == null || k.Length > best.Length)) best = k;
                 if (best == null) throw new GraphException("Access denied.", 403);
@@ -547,6 +549,10 @@ namespace TrackVice.Tests
             denied.Answers.Remove(sel);
             StatusReadResult dr = IntuneStatusReader.Read(denied, Now);
             T.Check(dr.Problem != null && !denied.Asked.Contains(IntuneStatusReader.PlainStatesUrl(RemId)), "status reader: a refusal is not retried");
+            FakeGraph boom = Tenant(out line);
+            boom.Explode = true;
+            StatusReadResult br = IntuneStatusReader.Read(boom, Now);
+            T.Check(br.Problem != null && br.Records.Count == 0, "status reader: any error is a problem, not an exception that stops the list");
             // A remediation whose ID is not a GUID is not used in a URL.
             FakeGraph odd = new FakeGraph();
             odd.Answers[IntuneLookup.RemediationsUrl] = "{\"value\":[{\"id\":\"../../users\",\"displayName\":\"TrackVice status\"}]}";
