@@ -200,13 +200,18 @@ namespace TrackVice
         static DateTime Updated(StoreEntry e)
         {
             DateTime? t = Time(Meta(e, "updated"));
-            return t ?? e.ModifiedUtc;
+            // A device clock ahead, or a time made up, does not make a device the last one for ever: the store's time caps it.
+            DateTime u = t ?? e.ModifiedUtc;
+            return e.ModifiedUtc > DateTime.MinValue && u > e.ModifiedUtc.AddHours(1) ? e.ModifiedUtc : u;
         }
 
         static string Meta(StoreEntry e, string key)
         {
             string v;
-            return e.Meta.TryGetValue(key, out v) && !string.IsNullOrEmpty(v) ? v : null;
+            // Metadata is written by the devices: shown only cleaned and cut, as in the device list.
+            if (!e.Meta.TryGetValue(key, out v)) return null;
+            v = Txt.Clean(v, Session.MaxName, false);
+            return string.IsNullOrEmpty(v) ? null : v;
         }
 
         static DateTime? Time(string s)
@@ -241,7 +246,7 @@ namespace TrackVice
         // A message for a line: no link or token from it is shown.
         public static string Plain(string message)
         {
-            string m = (message ?? "").Trim();
+            string m = ShareMask.Text(Txt.Clean(message, 1000, false) ?? "").Trim();
             int i = m.IndexOf("https://", StringComparison.OrdinalIgnoreCase);
             while (i >= 0)
             {

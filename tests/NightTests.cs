@@ -15,6 +15,65 @@ namespace TrackVice.Tests
             Segments();
             Tenants();
             ScriptWrites();
+            AsciiScripts();
+            CheckInputs();
+        }
+
+        // Check my setup shows what devices wrote: cleaned, cut, and with a made-up time held to the store's.
+        static void CheckInputs()
+        {
+            DateTime now = new DateTime(2026, 11, 29, 12, 0, 0, DateTimeKind.Utc);
+            StoreEntry a = new StoreEntry();
+            a.Name = "sessions/a.json.gz";
+            a.ModifiedUtc = now.AddDays(-40);
+            a.Meta["computer"] = "PC\u202Egpj.exe" + new string('x', 2000);
+            a.Meta["updated"] = "2099-01-01T00:00:00Z";
+            StoreEntry b = new StoreEntry();
+            b.Name = "sessions/b.json.gz";
+            b.ModifiedUtc = now.AddDays(-2);
+            b.Meta["computer"] = "PC-B";
+            List<StoreEntry> l = new List<StoreEntry>(new StoreEntry[] { a, b });
+            CheckLine last = SetupCheck.LastLine(l, now);
+            T.Check(last.Detail.StartsWith("PC-B", StringComparison.Ordinal), "night: a time in the future does not make a device the last one: " + last.Detail);
+            l.Remove(b);
+            last = SetupCheck.LastLine(l, now);
+            T.Check(last.Detail.IndexOf('\u202E') < 0 && last.Detail.Length < Session.MaxName + 200, "night: a device name is cleaned and cut in Check my setup");
+            string e = SetupCheck.Plain("Failed: https://x.blob.core.windows.net/c?sv=1&sig=SECRET1234567890abcdef \u202E and AccountKey=" + new string('A', 86) + "==");
+            T.Check(e.IndexOf("SECRET", StringComparison.Ordinal) < 0 && e.IndexOf('\u202E') < 0 && e.IndexOf(new string('A', 86), StringComparison.Ordinal) < 0, "night: an error in Check my setup shows no secret: " + e);
+        }
+
+        static string NonAscii(string text)
+        {
+            for (int i = 0; i < (text ?? "").Length; i++)
+            {
+                char c = text[i];
+                if (c > 0x7E || (c < 0x20 && c != '\t' && c != '\r' && c != '\n')) return "U+" + ((int)c).ToString("X4") + " at " + i;
+            }
+            return null;
+        }
+
+        // The Status through Intune detection script is uploaded without a byte order mark. That is right only while it
+        // is plain ASCII: then Windows PowerShell 5.1 reads the same characters in any ANSI code page. It holds no customer
+        // value, so nothing can make it otherwise; these checks keep it so. The agent scripts carry the mark and are ASCII too.
+        static void AsciiScripts()
+        {
+            T.Eq(null, NonAscii(StatusScript.Text), "night: the status script is plain ASCII");
+            T.Eq(null, StatusScript.Problem(StatusScript.Text), "night: and passes its own check");
+            T.Check(StatusScript.Problem(StatusScript.Text + "\n# \u2019") != null, "night: the check refuses a typographic quote");
+            T.Eq(null, NonAscii(AgentScriptTemplate.Text), "night: the customer-code script template is plain ASCII");
+            foreach (string f in new string[] { "Install-TrackViceAgent.ps1", "Install-TrackViceAgent-Links.ps1", "Install-TrackViceAgent-Share.ps1", "New-TrackViceCustomer.ps1" })
+            {
+                string path = Path.Combine("agent", f);
+                if (!File.Exists(path)) { T.Check(false, "night: missing " + path); continue; }
+                string t = File.ReadAllText(path);
+                T.Eq(null, NonAscii(t.TrimStart('\uFEFF')), "night: agent/" + f + " is plain ASCII");
+            }
+            string code = CustomerScript.For("TV1.abc");
+            T.Eq(null, NonAscii(code), "night: a filled customer script is plain ASCII");
+            bool refused = false;
+            try { CustomerScript.For("TV1.ab\u00e9"); }
+            catch (SetupException) { refused = true; }
+            T.Check(refused, "night: a customer code with other letters is refused");
         }
 
         sealed class Plain : ICustomerProtector
