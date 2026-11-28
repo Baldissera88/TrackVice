@@ -88,6 +88,15 @@ namespace TrackVice
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
         }
 
+        // Kept inputs that are not on the page when it closes are disposed with it.
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                foreach (Control c in new List<Control>(Keep))
+                    if (c.Parent == null && !c.IsDisposed) c.Dispose();
+            base.Dispose(disposing);
+        }
+
         public void SetItems(List<Control> list)
         {
             SuspendLayout();
@@ -104,6 +113,8 @@ namespace TrackVice
             {
                 if (list.Contains(c)) continue;
                 Controls.Remove(c);
+                // A kept input shown as a row of its own, such as a choice card, comes back on an earlier step.
+                if (Keep.Contains(c)) continue;
                 Detach(c);
                 c.Dispose();
             }

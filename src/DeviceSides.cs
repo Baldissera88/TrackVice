@@ -170,7 +170,7 @@ namespace TrackVice
             Watch = "watch",
             DemoIntune = "demo-intune", DemoAgents = "demo-agents", DemoSccm = "demo-sccm", DemoStats = "demo-stats",
             DemoWall = "demo-wall", DemoCompare = "demo-compare", DemoReadiness = "demo-readiness", DemoPreflight = "demo-preflight",
-            DemoNewCustomer = "demo-newcustomer", DemoAddCustomer = "demo-addcustomer";
+            DemoNewCustomer = "demo-newcustomer", DemoAddCustomer = "demo-addcustomer", SetupWizard = "setupwizard";
 
         // Every entry the Devices menu had before it was split, so a test can check that none went missing.
         public static readonly string[] Before =
@@ -189,6 +189,7 @@ namespace TrackVice
                 l.Add(DeviceMenuEntry.Line());
                 l.Add(new DeviceMenuEntry(SmsProvider, "SMS Provider connection…"));
                 l.Add(new DeviceMenuEntry(TsAgent, "Add the agent to a task sequence…"));
+                l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
             }
             else
             {
@@ -198,8 +199,9 @@ namespace TrackVice
                 l.Add(new DeviceMenuEntry(Preflight, "Pre-flight check…"));
                 l.Add(new DeviceMenuEntry(Names, "Names from Intune…"));
                 l.Add(DeviceMenuEntry.Line());
-                l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
+                l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
                 l.Add(new DeviceMenuEntry(Customers, "Customers…"));
+                l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
                 l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
             }
             l.Add(DeviceMenuEntry.Line());
@@ -247,8 +249,8 @@ namespace TrackVice
             return new string[]
             {
                 "Nothing set up for Intune yet",
-                "Autopilot in Intune needs only a sign-in to the tenant. To see everything a device sees, set up Your storage once and add a customer or your own tenant.",
-                AddCustomer, "Add customer…"
+                "Autopilot in Intune needs only a sign-in to the tenant. To see everything a device sees, set up a customer: one window from storage to the first device.",
+                SetupWizard, "Set up a customer…"
             };
         }
     }

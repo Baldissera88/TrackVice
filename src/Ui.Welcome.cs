@@ -11,6 +11,9 @@ namespace TrackVice
     {
         public string Glyph, Title, Desc;
 
+        // The one card to start with: drawn with the accent.
+        public bool Primary;
+
         public WelcomeCard(string glyph, string title, string desc)
         {
             Glyph = glyph;
@@ -36,8 +39,8 @@ namespace TrackVice
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : T.Bg);
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Shapes.Fill(g, r, Dpi.S(8), down ? T.Pressed : hover ? Theme.Mix(T.Card, T.Accent, T.IsDark ? 0.08f : 0.05f) : T.Card);
-            Shapes.Stroke(g, r, Dpi.S(8), hover || (Focused && ShowFocusCues) ? T.Accent : T.Divider, 1f);
+            Shapes.Fill(g, r, Dpi.S(8), down ? T.Pressed : hover || Primary ? Theme.Mix(T.Card, T.Accent, (T.IsDark ? 0.08f : 0.05f) * (Primary && hover ? 2 : 1)) : T.Card);
+            Shapes.Stroke(g, r, Dpi.S(8), Primary || hover || (Focused && ShowFocusCues) ? T.Accent : T.Divider, Primary ? Math.Max(1f, Dpi.S(1.5f)) : 1f);
             Draw.Glyph(g, Glyph, new Rectangle(Dpi.S(20), Dpi.S(20), Dpi.S(28), Dpi.S(28)), T.Accent);
             int x = TextX, tw = Math.Max(0, Width - x - Dpi.S(20));
             int y = Dpi.S(20);
@@ -174,7 +177,7 @@ namespace TrackVice
     // The welcome page in the main window: four ways to start, the question who the setup is for, and Getting started.
     public sealed class WelcomePage : Panel, IThemed
     {
-        public const string Choices = "choices", Audience = "audience", Checklist = "checklist";
+        public const string Choices = "choices", Audience = "audience", Checklist = "checklist", First = "first";
         public event Action<string> Chosen;
         public event Action<string> StepClicked;
         public event Action<string> AudienceChosen;
@@ -219,6 +222,24 @@ namespace TrackVice
             Done();
         }
 
+        // The first start on a PC with nothing set up: one main button, and this PC as the other way.
+        public void ShowFirst()
+        {
+            mode = First;
+            Clear();
+            Add(new WelcomeHead("Welcome to TrackVice", FirstRun.Promise));
+            WelcomeCard go = Card(Glyphs2.Device, "Set up a customer", "One window: where devices send their progress, sign in, storage, the customer and its devices, until the first device shows up. Your own organization counts as a customer.", "wizard");
+            go.Primary = true;
+            Add(go);
+            FlowLayoutPanel foot = Foot();
+            foot.Controls.Add(Small("I just want to follow this PC", delegate { if (Chosen != null) Chosen("device"); }));
+            foot.Controls.Add(Small("More choices", delegate { ShowChoices(); }));
+            foot.Controls.Add(Quiet("Help > Welcome shows this page again."));
+            Add(foot);
+            Done();
+            go.Focus();
+        }
+
         public void ShowAudience()
         {
             mode = Audience;
@@ -242,6 +263,10 @@ namespace TrackVice
             string desc = (who == GettingStarted.Own ? "To follow the devices of your organization from this PC." : "To follow the devices of your customers from this PC.")
                 + " " + done + " of " + list.Count + " done. Each step ticks itself off when TrackVice sees it is done.";
             Add(new WelcomeHead("Getting started", desc));
+            WelcomeCard wizard = Card(Glyphs2.Device, who == GettingStarted.Own ? "Set up your organization" : "Set up a customer",
+                "One window walks you through it: where devices send their progress, sign in, storage, the customer and its devices, until the first device shows up. About 10 minutes.", "wizard");
+            wizard.Primary = true;
+            Add(wizard);
             for (int i = 0; i < list.Count; i++)
             {
                 StepRow r = new StepRow(i + 1, list[i]);
@@ -515,7 +540,7 @@ namespace TrackVice
             bool forSomething = start.Demo != null || start.File != null || start.Folder != null || start.Remote != null || start.Wall || start.Compact || start.Page != null || start.Shot != null;
             UpdateContext c = StartContext();
             string why = WelcomeGate.Reason(c, forSomething, Prefs.GetBool(WelcomeGate.SeenPref, false));
-            if (why == null) ShowWelcome(WelcomePage.Choices);
+            if (why == null) ShowWelcome(FirstStart() ? WelcomePage.First : WelcomePage.Choices);
             MaybeGetStarted(forSomething, why);
             UpdateSetupBar();
         }
@@ -589,6 +614,7 @@ namespace TrackVice
                 else ShowChecklist(a);
             }
             else if (mode == WelcomePage.Audience) welcome.ShowAudience();
+            else if (mode == WelcomePage.First) welcome.ShowFirst();
             else welcome.ShowChoices();
             foreach (Control c in new Control[] { chips, rail, tabs, content, banner }) c.Visible = false;
             if (setupBar != null) setupBar.Visible = false;
@@ -644,6 +670,12 @@ namespace TrackVice
                     Menus.Add(m, "Open a saved session…", delegate { OpenSession(); });
                     Menus.Add(m, "Open a folder of logs…", delegate { OpenFolder(); });
                     m.Show(Cursor.Position);
+                    break;
+                case "wizard":
+                    bool first = WelcomeVisible && welcome.Mode == WelcomePage.First;
+                    OpenSetupWizard();
+                    if (first && CustomerUi.Book.All.Count > 0) { HideWelcome(); AfterWelcome(); }
+                    else if (WelcomeVisible && welcome.Mode == WelcomePage.Checklist) ShowChecklist(welcome.ChecklistAudience ?? SetupAudience ?? GettingStarted.Customers);
                     break;
                 case "demo":
                     Begin(Engine.ForDemo("autopilot"), true);
@@ -711,6 +743,7 @@ namespace TrackVice
             string a = SetupAudience;
             List<SetupStep> steps = GettingStarted.Steps(a ?? GettingStarted.Customers, SetupFacts);
             bool show = !WelcomeVisible && GettingStarted.ShowBar(a, shotAudience == null && Prefs.GetBool(GettingStarted.HiddenPref, false), steps);
+            UpdateWhatNext(show);
             if (!show) { if (setupBar != null) setupBar.Visible = false; return; }
             if (setupBar == null)
             {
@@ -766,13 +799,15 @@ namespace TrackVice
         }
 
         // --page welcome, welcome-setup, gettingstarted (--select done for every step done), testvm.
-        public static readonly string[] WelcomePages = { "welcome", "welcome-setup", "gettingstarted", "gettingstarted-own", "setupbar", "testvm" };
+        public static readonly string[] WelcomePages = { "welcome", "welcome-setup", "welcome-first", "gettingstarted", "gettingstarted-own", "setupbar", "testvm", "whatnext" };
 
         Form ShotWelcome()
         {
             switch (start.Page)
             {
                 case "welcome": ShowWelcome(WelcomePage.Choices); return null;
+                case "welcome-first": ShowWelcome(WelcomePage.First); return null;
+                case "whatnext": ShotWhatNext(); return null;
                 case "welcome-setup": ShowWelcome(WelcomePage.Audience); return null;
                 case "gettingstarted":
                 case "gettingstarted-own":

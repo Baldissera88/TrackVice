@@ -318,6 +318,10 @@ namespace TrackVice
     {
         readonly CustomerBook book;
         readonly bool live;
+        // Set up a customer was chosen: the main window opens the guided setup when this page has closed.
+        public bool SetupChosen;
+        // Check my setup was chosen for this customer: the main window opens it when this page has closed.
+        public Customer CheckChosen;
         readonly CustomerRows rows = new CustomerRows();
         readonly Toggle links = new Toggle();
         readonly FooterNote note = new FooterNote();
@@ -332,13 +336,15 @@ namespace TrackVice
             note.BringToFront();
             note.ApplyTheme(t);
 
-            FlatButton bAdd = SmallButton("Add a customer", delegate { Edit(null); });
+            FlatButton bSetup = SmallButton("Set up a customer", delegate { SetupChosen = true; Close(); });
+            bSetup.Primary = true;
+            FlatButton bAdd = SmallButton("Add by hand", delegate { Edit(null); });
             FlatButton bOwnServer = SmallButton("Own web server\u2026", delegate { ReceiverDialog.Open(this, theme); Fill(); });
             FlatButton bImport = SmallButton("Import", delegate { Import(); });
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
 
             Add(new SectionTitle("Customers"));
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list to connect to it. The storage links are encrypted for your Windows account.", new ButtonStrip(bAdd, bOwnServer)));
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add by hand only saves the details.", new ButtonStrip(bSetup, bAdd, bOwnServer)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));
@@ -358,6 +364,7 @@ namespace TrackVice
                 bool inUse = cur == c;
                 List<Control> buttons = new List<Control>();
                 if (!inUse) buttons.Add(SmallButton("Use", delegate { Use(one); }));
+                buttons.Add(SmallButton("Check", delegate { CheckChosen = one; Close(); }));
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));

@@ -1,0 +1,1741 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Drawing;
+    using System.Drawing.Drawing2D;
+    using System.Globalization;
+    using System.IO;
+    using System.Text;
+    using System.Threading;
+    using System.Windows.Forms;
+
+    // The steps at the top of Set up a customer: a tick for a step that is done, the number for one that is not.
+    sealed class WizardRail : FlatControl, IMeasured
+    {
+        List<string> names = new List<string>();
+        List<bool> done = new List<bool>();
+        int current;
+
+        public WizardRail()
+        {
+            TabStop = false;
+            SetStyle(ControlStyles.Selectable, false);
+            Height = Dpi.S(58);
+        }
+
+        public void Set(List<string> names, List<bool> done, int current)
+        {
+            this.names = names;
+            this.done = done;
+            this.current = current;
+            Invalidate();
+        }
+
+        public int Measure(int width)
+        {
+            return Height;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(T.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int n = names.Count;
+            if (n == 0) return;
+            float slot = Width / (float)n;
+            int d = Dpi.S(26);
+            int cy = Dpi.S(4) + d / 2;
+            using (Pen line = new Pen(T.Divider, Math.Max(1f, Dpi.S(1.5f))))
+                for (int i = 0; i + 1 < n; i++)
+                    g.DrawLine(line, slot * i + slot / 2 + d / 2 + Dpi.S(4), cy, slot * (i + 1) + slot / 2 - d / 2 - Dpi.S(4), cy);
+            for (int i = 0; i < n; i++)
+            {
+                float cx = slot * i + slot / 2;
+                RectangleF c = new RectangleF(cx - d / 2f, cy - d / 2f, d, d);
+                bool ok = i < done.Count && done[i] && i != current;
+                Color fill = i == current ? T.Accent : ok ? T.AccentSoft : T.Field;
+                Color fg = i == current ? T.OnAccent : ok ? T.Accent : T.Text3;
+                using (SolidBrush b = new SolidBrush(fill)) g.FillEllipse(b, c);
+                if (i != current && !ok) using (Pen p = new Pen(T.FieldStroke, 1f)) g.DrawEllipse(p, c);
+                if (ok)
+                {
+                    // A tick drawn with lines, so it shows without the icon font.
+                    using (Pen p = new Pen(fg, Math.Max(1.5f, Dpi.S(2f))))
+                    {
+                        p.StartCap = p.EndCap = LineCap.Round;
+                        g.DrawLines(p, new PointF[] { new PointF(cx - d * 0.22f, cy + d * 0.02f), new PointF(cx - d * 0.05f, cy + d * 0.18f), new PointF(cx + d * 0.24f, cy - d * 0.16f) });
+                    }
+                }
+                else Draw.Text(g, (i + 1).ToString(CultureInfo.InvariantCulture), Fonts.SmallSemibold, Rectangle.Round(c), fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                Rectangle lr = new Rectangle((int)(slot * i), cy + d / 2 + Dpi.S(4), (int)slot, Fonts.Small.Height + 2);
+                Draw.Text(g, names[i], i == current ? Fonts.SmallSemibold : Fonts.Small, lr, i == current ? T.Text : T.Text2, Draw.Line | TextFormatFlags.HorizontalCenter);
+            }
+        }
+    }
+
+    // A card that stands out: a failure with what to do, a wait, or a success. Its buttons sit under the text.
+    sealed class StatusCard : Panel, IThemed, IMeasured
+    {
+        public enum Kinds { Problem, Waiting, Good, Note }
+        Theme theme = Theme.Light();
+        public Kinds Kind;
+        public string Title, Desc;
+        readonly ButtonStrip buttons;
+
+        public StatusCard(Kinds kind, string title, string desc, params Control[] actions)
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Kind = kind;
+            Title = title ?? "";
+            Desc = desc ?? "";
+            AccessibleRole = kind == Kinds.Problem ? AccessibleRole.Alert : AccessibleRole.StaticText;
+            AccessibleName = Title;
+            AccessibleDescription = Desc;
+            if (actions != null && actions.Length > 0)
+            {
+                foreach (Control c in actions) { FlatButton b = c as FlatButton; if (b != null && !b.Primary) b.Outline = true; }
+                buttons = new ButtonStrip(actions);
+                Controls.Add(buttons);
+            }
+        }
+
+        int TextW(int width)
+        {
+            return Math.Max(Dpi.S(80), width - Dpi.S(40) - Dpi.S(20));
+        }
+
+        public int Measure(int width)
+        {
+            int h = Dpi.S(14) + Fonts.UiSemibold.Height + Dpi.S(4) + Draw.WrapHeight(Desc, Fonts.Ui, TextW(width)) + Dpi.S(14);
+            if (buttons != null) h += buttons.Height + Dpi.S(6);
+            return h;
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (buttons == null) return;
+            buttons.Location = new Point(Dpi.S(40), Height - Dpi.S(14) - buttons.Height);
+        }
+
+        Color Tone
+        {
+            get { return Kind == Kinds.Problem ? theme.ErrFg : Kind == Kinds.Good ? theme.OkFg : Kind == Kinds.Waiting ? theme.Accent : theme.Text2; }
+        }
+
+        Color Fill
+        {
+            get { return Kind == Kinds.Problem ? theme.ErrBg : Theme.Mix(theme.Card, Tone, theme.IsDark ? 0.10f : 0.06f); }
+        }
+
+        public void ApplyTheme(Theme t)
+        {
+            theme = t;
+            BackColor = t.Bg;
+            if (buttons != null)
+            {
+                buttons.ApplyTheme(t);
+                buttons.BackColor = Fill;
+            }
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(theme.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath p = Round(r, Dpi.S(7)))
+            {
+                using (SolidBrush b = new SolidBrush(Fill)) g.FillPath(b, p);
+                using (Pen pen = new Pen(Theme.Mix(theme.Divider, Tone, 0.55f), 1f)) g.DrawPath(pen, p);
+            }
+            int d = Dpi.S(12);
+            int cy = Dpi.S(14) + Fonts.UiSemibold.Height / 2;
+            using (SolidBrush b = new SolidBrush(Tone)) g.FillEllipse(b, Dpi.S(16), cy - d / 2, d, d);
+            int x = Dpi.S(40), w = TextW(Width);
+            Draw.Text(g, Title, Fonts.UiSemibold, new Rectangle(x, Dpi.S(14), w, Fonts.UiSemibold.Height + 2), theme.Text, Draw.Line);
+            int y = Dpi.S(14) + Fonts.UiSemibold.Height + Dpi.S(4);
+            Draw.Text(g, Desc, Fonts.Ui, new Rectangle(x, y, w, Draw.WrapHeight(Desc, Fonts.Ui, w) + 2), theme.Text2, Draw.Wrap);
+        }
+
+        static GraphicsPath Round(RectangleF r, float rad)
+        {
+            GraphicsPath p = new GraphicsPath();
+            float d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+    }
+
+    // Set up a customer: one guided window from "where do devices send their progress" to the first device. The work is
+    // done by SetupWizardRun with the logic the separate windows use; this window shows one step at a time.
+    sealed class SetupWizardDialog : GuideForm
+    {
+        // What the main window opens after this one closed: a window under Advanced, or the device list.
+        public const string OpenAgents = "agents", OpenIntune = "intune";
+        public string After;
+
+        // The customer of this setup, for the device list that opens after it.
+        public string CustomerName
+        {
+            get { return state.Customer; }
+        }
+
+        readonly CustomerBook book;
+        readonly ISecretStore secrets;
+        readonly bool live;
+        readonly SetupWizardState state;
+        readonly SetupWizardRun run;
+        readonly WizardRail rail = new WizardRail();
+        readonly FlatButton bBack = new FlatButton("Back", null);
+        readonly FlatButton bNext = new FlatButton("Next", null);
+        // The cards are made anew for each page: the page throws away the cards it no longer shows.
+        string where = SetupDestinations.Azure;
+        static readonly string[][] Targets =
+        {
+            new string[] { SetupWizard.TargetAutopilot, "All Autopilot devices", "TrackVice makes the group " + AddCustomerRun.GroupName + " with every Autopilot device in it, or uses it when it is there. New enrollments get the agent." },
+            new string[] { SetupWizard.TargetGroup, "A group I pick", "Such as a few test devices. Search for it by a word of its name." },
+            new string[] { SetupWizard.TargetTaskSequence, "I use a task sequence (SCCM)", "Add one step to the task sequence. Nothing is changed in Intune." },
+            new string[] { SetupWizard.TargetNone, "I add the script myself", "Copy the script, or save it to a file, and add it to Intune yourself or run it on a test PC." },
+        };
+        readonly TextBox tName, tTenant, tShare, tAccount, tSearch;
+        readonly ComboBox cSub, cRegion, cGroup;
+        readonly FlatButton bArm, bGraph, bSkipIntune, bChange, bSearch, bAdvanced, bTenant;
+        WebSignIn armIn, graphIn;
+        string armText = "", graphText = "";
+        List<AzureSubscription> subs;
+        List<PreflightLine> azureLines, intuneLines;
+        StoragePlan plan;
+        bool changing, tenantOpen;
+        // A customer of that name with other storage waits for Update or Choose another name.
+        bool asking;
+        string confirmed = "";
+        // The name whose kept tenant was checked against the sign-in.
+        string tenantChecked = "";
+        List<TenantGroup> found;
+        TenantGroup chosen;
+        string searchText = "";
+        SetupProblem problem;
+        Action retry;
+        bool signInFailed;
+        string signInDoing = "";
+        // Done: the first device, polled while the page shows.
+        readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
+        bool polling;
+        string pollText = "";
+        // The step of the last Rebuild, to scroll to the top when it changes.
+        string shown = "";
+        // True when the window opened on a setup that was started before.
+        bool resumed;
+        bool closeAsked;
+
+        public SetupWizardDialog(Theme t, SetupWizardState state, CustomerBook book, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, string folder, bool isDemo)
+            : base("Set up a customer", t, web, isDemo)
+        {
+            this.book = book;
+            this.secrets = secrets;
+            this.state = state;
+            live = !isDemo && book == CustomerUi.Book;
+            run = new SetupWizardRun(state, web, secrets, keys, book);
+            run.ScriptFolder = isDemo ? null : folder;
+            // The script for a share pins the SHA-256 of this TrackVice.exe, the one the wizard copies there.
+            run.RunningExe = Exe;
+            run.SaveBook = delegate { SaveBook(); };
+            run.Progress = delegate (string p) { Ui(delegate { note.Say(p, false); }); };
+            Size = new Size(Dpi.S(860), Dpi.S(720));
+
+            tName = Field(300, false);
+            tTenant = Field(300, false);
+            tShare = Field(360, false);
+            tAccount = Field(220, true);
+            tAccount.MaxLength = 24;
+            tAccount.CharacterCasing = CharacterCasing.Lower;
+            tSearch = Field(220, false);
+            cSub = Combo(320, true);
+            cRegion = Combo(200, false);
+            foreach (string r in Arm.Regions) cRegion.Items.Add(r);
+            cGroup = Combo(220, false);
+            bArm = Button("Sign in", delegate { SignInAzure(); });
+            bGraph = Button("Sign in", delegate { SignInIntune(); });
+            bSkipIntune = Button("Skip: I use a task sequence", delegate { SkipIntune(); });
+            bChange = Button("Change", delegate { changing = !changing; if (!changing) TakeChanges(); Rebuild(); Nav(); });
+            bSearch = Button("Search", delegate { SearchGroups(); });
+            bTenant = Button("Other tenant", delegate { tenantOpen = true; Rebuild(); tTenant.Focus(); });
+            bAdvanced = Button("Advanced ▾", delegate { AdvancedMenu(); });
+            tName.AccessibleName = "Customer name";
+            tTenant.AccessibleName = "Customer's tenant";
+            tShare.AccessibleName = "Path of the file share";
+            tSearch.AccessibleName = "Search for a group";
+            cSub.AccessibleName = "Subscription";
+            cRegion.AccessibleName = "Region";
+            cGroup.AccessibleName = "Resource group";
+            rail.AccessibleRole = AccessibleRole.StaticText;
+            // Enter in a box does what the main button does.
+            foreach (TextBox box in new TextBox[] { tName, tTenant, tShare, tAccount })
+                box.KeyDown += delegate (object s, KeyEventArgs e)
+                {
+                    if (e.KeyCode != Keys.Enter) return;
+                    e.Handled = e.SuppressKeyPress = true;
+                    if (bNext.Enabled && !busy) Next();
+                };
+            tSearch.KeyDown += delegate (object s, KeyEventArgs e)
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.Handled = e.SuppressKeyPress = true;
+                SearchGroups();
+            };
+            tName.TextChanged += delegate { if (asking) { asking = false; Rebuild(); } Nav(); };
+            tShare.TextChanged += delegate { Nav(); };
+            cSub.SelectedIndexChanged += delegate { if (!filling) SubscriptionChanged(); };
+
+            Add(rail);
+            Add(body);
+
+            bClose.Text = "Close";
+            bClose.Primary = false;
+            bClose.ApplyTheme(t);
+            bNext.Primary = true;
+            bNext.Dock = DockStyle.Right;
+            bNext.Click += Safe.Wrap(delegate { Next(); });
+            bBack.Width = Math.Max(bBack.Width, Dpi.S(96));
+            bBack.Dock = DockStyle.Right;
+            bBack.Click += Safe.Wrap(delegate { Back(); });
+            Panel gap1 = new Panel(), gap2 = new Panel();
+            gap1.Dock = gap2.Dock = DockStyle.Right;
+            gap1.Width = gap2.Width = Dpi.S(8);
+            footer.Controls.Add(gap1);
+            footer.Controls.Add(bBack);
+            footer.Controls.Add(gap2);
+            footer.Controls.Add(bNext);
+            note.BringToFront();
+            foreach (Control c in footer.Controls) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
+
+            poll.Interval = 15000;
+            poll.Tick += delegate { Poll(); };
+            FormClosed += delegate { poll.Stop(); poll.Dispose(); SaveState(); };
+            FormClosing += delegate (object sender, FormClosingEventArgs e)
+            {
+                if (!busy || demo) return;
+                // The first time, it says to wait; asked again, it closes and the step finishes on its own.
+                if (!closeAsked)
+                {
+                    closeAsked = true;
+                    e.Cancel = true;
+                    note.Say("Still working. Close again to leave anyway: the step finishes on its own, and the next time this window checks what was made.", true);
+                    return;
+                }
+                e.Cancel = MessageBox.Show(this, "Close while TrackVice is still working? The step finishes on its own. Nothing is made twice when you open Set up a customer again.", "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
+            };
+
+            // Sign-ins made earlier in this run of TrackVice are used again.
+            if (SignIns.Has(web, Arm.ClientId, "", Arm.Scope))
+            {
+                WebSignIn a = SignIns.Get(web, Arm.ClientId, "", Arm.Scope);
+                if (a.SignedIn) armIn = a;
+            }
+            string gs = state.Destination == SetupDestinations.Intune ? GraphClient.Scope : IntuneSetup.Scopes;
+            if (SignIns.Has(web, null, "", gs))
+            {
+                WebSignIn g = SignIns.Get(web, null, "", gs);
+                if (g.SignedIn) { graphIn = g; graphText = "Signed in" + (string.IsNullOrEmpty(g.Account) ? "." : " as " + g.Account + "."); }
+            }
+            if (armIn != null) armText = "Signed in" + (string.IsNullOrEmpty(armIn.Account) ? "." : " as " + armIn.Account + ".");
+            string open = SetupWizard.Resume(state, Facts());
+            resumed = state.HasStarted && open != SetupWizard.Where;
+            if (state.Customer.Length > 0) tName.Text = state.Customer;
+            if (state.Share.Length > 0) tShare.Text = state.Share;
+            if (state.Destination.Length > 0) where = state.Destination;
+            Go(open);
+        }
+
+        bool filling;
+
+        // ---------- opening ----------
+
+        // One Set up a customer at a time, also across TrackVice windows: two would write the same place and make the
+        // same things at once.
+        static Mutex one;
+        static bool openHere;
+
+        // Null when one is open already.
+        public static SetupWizardDialog ForLive(Theme t)
+        {
+            if (openHere) return null;
+            bool mine = false;
+            try
+            {
+                if (one == null) one = new Mutex(false, @"Local\TrackVice.SetupWizard");
+                mine = one.WaitOne(0);
+            }
+            catch (AbandonedMutexException) { mine = true; }
+            catch (Exception) { mine = true; }
+            if (!mine) return null;
+            openHere = true;
+            SetupWizardDialog d;
+            try { d = OpenWith(t); }
+            catch (Exception)
+            {
+                openHere = false;
+                try { one.ReleaseMutex(); }
+                catch (Exception) { }
+                throw;
+            }
+            d.FormClosed += delegate
+            {
+                openHere = false;
+                try { one.ReleaseMutex(); }
+                catch (Exception) { }
+            };
+            return d;
+        }
+
+        static SetupWizardDialog OpenWith(Theme t)
+        {
+            SetupWizardState s = SetupWizardState.Parse(Prefs.Get(SetupWizard.StatePref, ""));
+            // A setup that is finished is not shown again: the next one starts. Your storage and the customers stay.
+            if (SetupWizard.Finished(s)) s = new SetupWizardState();
+            return new SetupWizardDialog(t, s, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, AddCustomerUi.ScriptFolder, false);
+        }
+
+        // The wizard with made-up answers: --page setup-wizard --select <step>. Nothing on this PC or online is used.
+        public static SetupWizardDialog ForDemo(Theme t, string select)
+        {
+            string sel = select ?? "where";
+            DemoWizardWeb w = new DemoWizardWeb();
+            if (sel == "error") w.Fail = "storage";
+            if (sel == "roles") w.Fail = "roles";
+            MemorySecrets sec = new MemorySecrets();
+            MemoryKeyStore k = new MemoryKeyStore();
+            SignIns.Clear();
+            SetupWizardState s = new SetupWizardState();
+            SetupWizardDialog d = new SetupWizardDialog(t, s, CustomerBook.Demo(), w, sec, k, AddCustomerUi.ScriptFolder, true);
+            string dest = sel == "share" || sel.StartsWith("share-", StringComparison.Ordinal) ? SetupDestinations.Share
+                : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune
+                : sel == "status" || sel.StartsWith("status-", StringComparison.Ordinal) ? SetupDestinations.Status : SetupDestinations.Azure;
+            if (sel == "where") return d;
+            if (sel == "resume")
+            {
+                // Closed at Devices and opened again: a new window on the state that was kept.
+                d.DemoTo(SetupDestinations.Azure, SetupWizard.Devices);
+                SetupWizardState kept = SetupWizardState.Parse(d.state.Text());
+                SetupWizardDialog again = new SetupWizardDialog(t, kept, d.book, w, sec, k, AddCustomerUi.ScriptFolder, true);
+                d.Dispose();
+                again.note.Say("", false);
+                return again;
+            }
+            d.DemoTo(dest, Steps(sel));
+            d.note.Say("", false);
+            return d;
+        }
+
+        static string Steps(string sel)
+        {
+            switch (sel)
+            {
+                case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
+                case "storage": case "storage-change": case "error": case "share": return SetupWizard.Storage;
+                case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "intune-customer": return SetupWizard.Customer;
+                case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices": return SetupWizard.Devices;
+                default: return SetupWizard.Done;
+            }
+        }
+
+        // Walks the demo to a step, pressing the buttons a person would.
+        void DemoTo(string dest, string step)
+        {
+            where = dest;
+            Next();
+            if (step == SetupWizard.Where) return;
+            // The screenshot of the share step shows a UNC path; the later steps need a folder that this PC can write to.
+            if (dest == SetupDestinations.Share) tShare.Text = step == SetupWizard.Storage ? @"\\fs01\TrackVice\Northwind" : DemoShare();
+            if (state.Step == SetupWizard.SignIn)
+            {
+                if (SetupWizard.SignIns(dest, run.Own != null, run.Own != null && run.Own.KeyKept).Contains("azure")) SignInAzure();
+                SignInIntune();
+                if (step == SetupWizard.SignIn) return;
+                Next();
+            }
+            if (state.Step == SetupWizard.Storage)
+            {
+                if (step == SetupWizard.Storage)
+                {
+                    if (startSelect == "storage-change") { changing = true; Rebuild(); Nav(); }
+                    if (startSelect == "error") Next();
+                    return;
+                }
+                Next();
+            }
+            if (state.Step == SetupWizard.Customer)
+            {
+                bool exists = startSelect == "exists" || startSelect == "clash";
+                if (startSelect == "exists") { Customer c = book.Find("Contoso").Copy(); c.Tenant = ""; book.Update("Contoso", c); }
+                tName.Text = exists ? "Contoso" : "Northwind Traders";
+                if (step == SetupWizard.Customer)
+                {
+                    if (exists) Next();
+                    if (startSelect == "confirm") Next();
+                    return;
+                }
+                Next();
+                DemoConfirm();
+            }
+            if (state.Step == SetupWizard.Devices)
+            {
+                if (startSelect == "group") { Choose(SetupWizard.TargetGroup); tSearch.Text = "Autopilot"; SearchGroups(); if (found != null && found.Count > 1) chosen = found[1]; Rebuild(); Nav(); }
+                if (startSelect == "ts") Choose(SetupWizard.TargetTaskSequence);
+                if (startSelect == "none") Choose(SetupWizard.TargetNone);
+                if (step == SetupWizard.Devices) return;
+                Next();
+                DemoConfirm();
+            }
+            if (startSelect == "done-seen") { state.FirstDeviceSeen = true; state.FirstDevice = "NORTHWIND-PC01"; Rebuild(); Nav(); }
+        }
+
+        static string startSelect = "";
+
+        // The demo answers the tenant question with Yes, as a person who checked it would.
+        void DemoConfirm()
+        {
+            if (confirmFor.Length == 0) return;
+            run.ConfirmTenant(run.SignedTenantId);
+            Action then = confirmThen;
+            confirmFor = "";
+            confirmThen = null;
+            if (then != null) then();
+        }
+
+        // A new folder for each demo, so a key of an earlier demo is not in it. It goes when the window closes.
+        string DemoShare()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "TrackVice-demo-share-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            FormClosed += delegate { try { Directory.Delete(dir, true); } catch (Exception) { } };
+            return dir;
+        }
+
+        public static SetupWizardDialog ForShot(Theme t, string select)
+        {
+            startSelect = select ?? "";
+            try { return ForDemo(t, select); }
+            finally { startSelect = ""; }
+        }
+
+        void Choose(string target)
+        {
+            state.Target = target;
+            Rebuild();
+            Nav();
+        }
+
+        // ---------- state ----------
+
+        SetupWizard.Facts Facts()
+        {
+            SetupWizard.Facts f = new SetupWizard.Facts();
+            OwnStorage own = run.Own;
+            f.StorageSaved = own != null;
+            f.KeyKept = own != null && own.KeyKept;
+            f.ShareThere = state.Share.Length > 0;
+            Customer c = state.Customer.Length > 0 ? book.Find(state.Customer) : null;
+            if (c != null)
+            {
+                if (state.Destination == SetupDestinations.Azure) f.CustomerSaved = CustomerCodes.Load(secrets, c.Name) != null;
+                else if (state.Destination == SetupDestinations.Share) f.CustomerSaved = string.Equals(ShareStorage.Normalize(c.AgentLocation), state.Share, StringComparison.OrdinalIgnoreCase);
+                else f.CustomerSaved = true;
+            }
+            f.AzureSignedIn = AzureReady;
+            f.IntuneSignedIn = IntuneReady;
+            return f;
+        }
+
+        void SaveState()
+        {
+            if (!live) return;
+            try { Prefs.Set(SetupWizard.StatePref, state.HasStarted ? state.Text() : null); }
+            catch (Exception) { }
+        }
+
+        Customer beforeEdit;
+
+        // Called from a running step: the list is saved, and the main window told, on the window's thread.
+        void SaveBook()
+        {
+            if (!live) return;
+            if (InvokeRequired && !IsDisposed)
+            {
+                try { Invoke((MethodInvoker)delegate { SaveBook(); }); return; }
+                catch (Exception) { }
+            }
+            book.Save();
+            if (!InvokeRequired) CustomerUi.Edited(beforeEdit);
+        }
+
+        bool AzureReady
+        {
+            get { return armIn != null && armIn.SignedIn; }
+        }
+
+        bool IntuneReady
+        {
+            get { return graphIn != null && graphIn.SignedIn; }
+        }
+
+        string Dest
+        {
+            get { return state.Destination; }
+        }
+
+        // ---------- navigation ----------
+
+        void Go(string step)
+        {
+            if (step != state.Step) { resumed = false; confirmFor = ""; confirmThen = null; }
+            state.Step = step;
+            problem = null;
+            retry = null;
+            if (step != SetupWizard.Done) poll.Stop();
+            Rebuild();
+            Nav();
+            SaveState();
+            if (step == SetupWizard.Storage && Dest == SetupDestinations.Azure && run.Own == null && plan == null && AzureReady) FindStorage();
+            if (step == SetupWizard.Done) StartPolling();
+            if (step == SetupWizard.Customer && tName.Text.Trim().Length == 0) tName.Text = SuggestedName();
+            BeginInvokeSafe(FocusStep);
+        }
+
+        // The keyboard starts where the step needs it: in the box to fill in, else on the main button.
+        void FocusStep()
+        {
+            if (IsDisposed || busy) return;
+            if (state.Step == SetupWizard.Customer && tName.CanFocus) { tName.Focus(); tName.SelectAll(); return; }
+            if (state.Step == SetupWizard.Storage && Dest == SetupDestinations.Share && tShare.CanFocus) { tShare.Focus(); return; }
+            if (bNext.Enabled && bNext.CanFocus) bNext.Focus();
+        }
+
+        void Back()
+        {
+            if (busy) return;
+            string b = SetupWizard.Back(Dest, state.Step);
+            if (b == null) return;
+            note.Say("", false);
+            asking = false;
+            Go(b);
+        }
+
+        protected override void Nav()
+        {
+            string step = state.Step;
+            List<string> steps = SetupWizard.Steps(Dest.Length > 0 ? Dest : ChosenWhere());
+            List<string> names = new List<string>();
+            List<bool> ok = new List<bool>();
+            foreach (string s in steps)
+            {
+                names.Add(SetupWizard.Title(s, Dest.Length > 0 ? Dest : ChosenWhere()));
+                ok.Add(s == SetupWizard.SignIn ? steps.IndexOf(step) > steps.IndexOf(s) : SetupWizard.IsDone(state, s));
+            }
+            rail.Set(names, ok, Math.Max(0, steps.IndexOf(step)));
+            int at = Math.Max(0, steps.IndexOf(step));
+            rail.AccessibleName = "Step " + (at + 1) + " of " + steps.Count + ": " + names[at];
+            bBack.Visible = SetupWizard.Back(Dest, step) != null && !(step == SetupWizard.Done && state.FirstDeviceSeen);
+            bBack.Enabled = !busy;
+            bNext.Text = step == SetupWizard.Done ? "Close" : SetupWizard.NextButton(state, step, run.Own != null);
+            bNext.AutoWidth();
+            bNext.Width = Math.Max(bNext.Width, Dpi.S(96));
+            bNext.Enabled = !busy && CanLeave();
+            bClose.Visible = step != SetupWizard.Done;
+            bNext.Invalidate();
+            bBack.Invalidate();
+        }
+
+        string ChosenWhere()
+        {
+            return SetupDestinations.Find(where) != null ? where : SetupDestinations.Azure;
+        }
+
+        List<string> NeededSignIns()
+        {
+            OwnStorage own = run.Own;
+            List<string> l = SetupWizard.SignIns(Dest, own != null, own != null && own.KeyKept);
+            return l;
+        }
+
+        bool CanLeave()
+        {
+            switch (state.Step)
+            {
+                case SetupWizard.SignIn:
+                    foreach (string s in NeededSignIns())
+                    {
+                        if (s == "azure" && !AzureReady) return false;
+                        if (s == "intune" && !IntuneReady && (Dest == SetupDestinations.Intune || SetupWizard.UsesIntune(state.Target))) return false;
+                    }
+                    return true;
+                case SetupWizard.Storage:
+                    if (Dest == SetupDestinations.Share) return tShare.Text.Trim().Length > 0;
+                    return run.Own != null || (plan != null && plan.Subscription != null);
+                case SetupWizard.Customer:
+                    return !asking && confirmFor.Length == 0 && tName.Text.Trim().Length > 0;
+                case SetupWizard.Devices:
+                    if (state.DevicesDone && !SetupWizard.UsesIntune(state.Target)) return true;
+                    if (state.Target == SetupWizard.TargetGroup && chosen == null) return false;
+                    if (SetupWizard.UsesIntune(state.Target) && !IntuneReady) return false;
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        void Next()
+        {
+            if (busy) return;
+            note.Say("", false);
+            switch (state.Step)
+            {
+                case SetupWizard.Where:
+                    {
+                        string id = ChosenWhere();
+                        bool other = state.Destination.Length > 0 && state.Destination != id;
+                        run.Choose(id);
+                        if (other) { plan = null; asking = false; }
+                        resumed = false;
+                        string to = SetupWizard.Resume(state, Facts());
+                        Go(to == SetupWizard.Where ? SetupWizard.Next(Dest, SetupWizard.Where) : to);
+                        return;
+                    }
+                case SetupWizard.SignIn:
+                    if (!CanLeave()) { note.Say("Sign in first. Each Sign in button shows a code to enter in the browser.", true); return; }
+                    if (Dest == SetupDestinations.Intune && IntuneReady && state.Tenant.Length == 0) state.Tenant = SignedTenant();
+                    Go(SetupWizard.Next(Dest, SetupWizard.SignIn));
+                    return;
+                case SetupWizard.Storage:
+                    if (Dest == SetupDestinations.Share) TakeShare();
+                    else TakeStorage();
+                    return;
+                case SetupWizard.Customer:
+                    TakeCustomer();
+                    return;
+                case SetupWizard.Devices:
+                    TakeDevices();
+                    return;
+                default:
+                    DialogResult = DialogResult.OK;
+                    Close();
+                    return;
+            }
+        }
+
+        // Runs the work of a step away from the window. A failure becomes a card with what happened, why, what to do and Retry.
+        void Step(string doing, string what, Action job, Action done)
+        {
+            Exception caught = null;
+            Action again = null;
+            again = delegate { Step(doing, what, job, done); };
+            retry = again;
+            Work(doing, delegate
+            {
+                try { job(); }
+                catch (Exception ex) { caught = ex; throw; }
+            }, delegate
+            {
+                problem = null;
+                retry = null;
+                if (done != null) done();
+                SaveState();
+            }, delegate
+            {
+                problem = SetupErrorMap.Explain(caught, what);
+                retry = again;
+                SaveState();
+            });
+        }
+
+        protected override void AfterFinish()
+        {
+            closeAsked = false;
+            if (signInFailed)
+            {
+                signInFailed = false;
+                string msg = note.Text;
+                problem = msg.Length > 0 ? SetupErrorMap.Explain(new SetupException(msg), signInDoing) : null;
+                retry = null;
+                Rebuild();
+            }
+            if (problem != null) note.Say(problem.What, true);
+            if (shown != state.Step) { shown = state.Step; ScrollToTop(); }
+        }
+
+        void ScrollToTop()
+        {
+            foreach (Control c in Controls) { Panel p = c as Panel; if (p != null && p.AutoScroll) p.AutoScrollPosition = new Point(0, 0); }
+        }
+
+        // ---------- pages ----------
+
+        protected override void Build(List<Control> l)
+        {
+            string step = state.Step;
+            if (problem != null) l.Add(ProblemCard());
+            if (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices)) l.Add(TenantCard());
+            if (resumed)
+            {
+                FlatButton over = SmallButton("Start over", delegate { StartOver(); });
+                l.Add(new StatusCard(StatusCard.Kinds.Note, "Welcome back", (state.Customer.Length > 0 ? "You were setting up " + state.Customer + ". " : "") + "This continues where you stopped. What was made is kept, and each step shows it.", over));
+            }
+            switch (step)
+            {
+                case SetupWizard.Where: BuildWhere(l); break;
+                case SetupWizard.SignIn: BuildSignIn(l); break;
+                case SetupWizard.Storage: if (Dest == SetupDestinations.Share) BuildShare(l); else BuildStorage(l); break;
+                case SetupWizard.Customer: BuildCustomer(l); break;
+                case SetupWizard.Devices: BuildDevices(l); break;
+                default: BuildDone(l); break;
+            }
+            if (shown != step && !busy) { shown = step; BeginInvokeSafe(ScrollToTop); }
+        }
+
+        // Rebuilds after the click that asked for it, since the page throws away the card that was clicked.
+        void Later()
+        {
+            if (!IsHandleCreated) { Rebuild(); Nav(); return; }
+            BeginInvokeSafe(delegate { Rebuild(); Nav(); });
+        }
+
+        void BeginInvokeSafe(Action a)
+        {
+            if (!IsHandleCreated) return;
+            try { BeginInvoke((MethodInvoker)delegate { a(); }); }
+            catch (Exception) { }
+        }
+
+        StatusCard ProblemCard()
+        {
+            List<Control> b = new List<Control>();
+            if (problem.SignInAgain)
+            {
+                FlatButton again = SmallButton("Sign in again", delegate { SignInAgain(); });
+                again.Primary = true;
+                b.Add(again);
+            }
+            else if (retry != null)
+            {
+                FlatButton r = SmallButton("Retry", delegate { Action a = retry; if (a != null && !busy) a(); });
+                r.Primary = true;
+                b.Add(r);
+            }
+            return new StatusCard(StatusCard.Kinds.Problem, problem.What, (problem.Why + "\n" + problem.Do).Trim(), b.ToArray());
+        }
+
+        void SignInAgain()
+        {
+            if (busy) return;
+            SignIns.Clear();
+            tenantChecked = "";
+            armIn = null;
+            graphIn = null;
+            armText = graphText = "";
+            azureLines = intuneLines = null;
+            Go(SetupWizard.SignIn);
+        }
+
+        // 1. Where
+        void BuildWhere(List<Control> l)
+        {
+            l.Add(new SectionTitle("Where should devices send their progress?"));
+            l.Add(Row(Glyphs.Info, "One choice per customer", "A small program, the TrackVice agent, runs on each new device and sends every step of its setup. You can add other customers later with other choices.", null));
+            List<ChoiceCard> group = new List<ChoiceCard>();
+            foreach (ISetupDestination d in SetupDestinations.All)
+            {
+                ChoiceCard c = new ChoiceCard(d.Title + (d.Recommended ? " (recommended)" : ""), "Needs: " + d.Needs + "\nYou get: " + d.Gives);
+                string id = d.Id;
+                c.IsChosen = ChosenWhere() == id;
+                c.Group = group;
+                c.Chosen += delegate { where = id; Nav(); };
+                group.Add(c);
+                l.Add(c);
+            }
+            l.Add(new SectionTitle("Advanced"));
+            l.Add(Row(Glyphs2.Settings, "The separate windows", "Your storage, Add customer, New customer with links, the task sequence step and Publish, one by one.", bAdvanced));
+        }
+
+        void StartOver()
+        {
+            if (busy) return;
+            run.StartOver();
+            resumed = false;
+            plan = null;
+            asking = false;
+            confirmed = "";
+            chosen = null;
+            found = null;
+            tName.Text = "";
+            pollText = "";
+            where = SetupDestinations.Azure;
+            Go(SetupWizard.Where);
+        }
+
+        void AdvancedMenu()
+        {
+            ContextMenuStrip m = Menus.New(theme);
+            Menus.Add(m, "Your storage…", delegate { Advanced("yourstorage"); });
+            Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
+            Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
+            Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
+            Menus.Add(m, "Publish TrackVice to the devices…", delegate { Advanced("publish"); });
+            m.Show(bAdvanced, new Point(0, bAdvanced.Height));
+        }
+
+        void Advanced(string id)
+        {
+            After = id;
+            Close();
+        }
+
+        // 2. Sign in
+        void BuildSignIn(List<Control> l)
+        {
+            l.Add(new SectionTitle("Sign in"));
+            List<string> need = NeededSignIns();
+            l.Add(Row(Glyphs.Info, "Signing in changes nothing", need.Count > 1
+                ? "Microsoft asks twice, once for Azure and once for Intune: two apps, two codes. Each button shows a code to enter in the browser."
+                : "The button shows a code to enter in the browser. TrackVice keeps the sign-in until it closes.", null));
+            if (need.Contains("azure"))
+            {
+                bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? "Copy code and open" : "Sign in";
+                bArm.AutoWidth();
+                bArm.Width += Dpi.S(8);
+                bArm.Primary = !AzureReady;
+                l.Add(Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription.", bArm));
+            }
+            if (need.Contains("intune"))
+            {
+                bool azureFirst = need.Contains("azure") && !AzureReady;
+                bGraph.Text = IntuneReady ? "Sign in again" : pending != null && graphIn != null && !graphIn.SignedIn ? "Copy code and open" : "Sign in";
+                bGraph.AutoWidth();
+                bGraph.Width += Dpi.S(8);
+                bGraph.Primary = !IntuneReady && !azureFirst;
+                string who = Dest == SetupDestinations.Intune ? "To read the customer's Autopilot devices."
+                    : "To add the " + (run.HasAgent ? "agent" : "remediation") + " to the customer's Intune. An Intune Administrator, in the customer's tenant.";
+                string tenant = tTenant.Text.Trim();
+                string desc = graphText.Length > 0 ? graphText : who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "");
+                ButtonStrip strip = IntuneReady || tenantOpen ? new ButtonStrip(bGraph) : new ButtonStrip(bGraph, bTenant);
+                l.Add(Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip));
+                if (tenantOpen && !IntuneReady) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there. Empty: the tenant of your account.", tTenant));
+                if (Dest == SetupDestinations.Azure && !IntuneReady)
+                    l.Add(Row(Glyphs2.Help, "No Intune here?", "For task sequences in SCCM, skip this. Nothing is changed in Intune then.", bSkipIntune));
+            }
+            if (azureLines != null || intuneLines != null)
+            {
+                l.Add(new SectionTitle("What your account can do"));
+                List<PreflightLine> all = new List<PreflightLine>();
+                if (azureLines != null) all.AddRange(azureLines);
+                if (intuneLines != null) all.AddRange(intuneLines);
+                foreach (PreflightLine p in all) l.Add(PreflightRow(p));
+                if (SetupPreflight.AnyMissing(all))
+                {
+                    string account = intuneLines != null && graphIn != null ? graphIn.Account : armIn != null ? armIn.Account : "";
+                    string req = SetupPreflight.Request(account, all);
+                    l.Add(new StatusCard(StatusCard.Kinds.Problem, "Something is missing", "Ask for what is marked Missing, then choose Sign in again. Copy request puts a short message with the exact roles on the clipboard.",
+                        CopyButtonText("Copy request", "request", req)));
+                }
+            }
+        }
+
+        FlatButton CopyButtonText(string label, string what, string text)
+        {
+            FlatButton b = CopyButton(what, delegate { return text; });
+            b.Text = label;
+            b.AutoWidth();
+            b.Width += Dpi.S(8);
+            return b;
+        }
+
+        SettingRow PreflightRow(PreflightLine p)
+        {
+            string desc = p.Detail;
+            if (p.State == PreflightState.Missing && p.Ask.Length > 0) desc += "\nAsk for " + p.Ask + "." + (p.Who.Length > 0 ? " " + p.Who + (p.Who.EndsWith(".", StringComparison.Ordinal) ? "" : " can give it.") : "");
+            SettingRow r = Row(p.State == PreflightState.Ok ? Glyphs.Shield : Glyphs.Info, p.Title, desc, null);
+            r.Value = SetupPreflight.StateText(p.State);
+            r.Marked = p.State == PreflightState.Missing;
+            return r;
+        }
+
+        void SkipIntune()
+        {
+            state.Target = SetupWizard.TargetTaskSequence;
+            intuneLines = null;
+            Rebuild();
+            Nav();
+            if (CanLeave()) Next();
+        }
+
+        void SignInAzure()
+        {
+            if (busy && pending != null && armIn != null && !armIn.SignedIn) { ShowCode(pending); return; }
+            if (busy) return;
+            WebSignIn s = SignIns.Get(web, Arm.ClientId, "", Arm.Scope);
+            armIn = s;
+            problem = null;
+            List<AzureSubscription> got = null;
+            List<PreflightLine> lines = null;
+            signInDoing = "sign in to Azure";
+            SignIn(s, delegate (string text) { armText = text; }, delegate
+            {
+                Arm a = ArmApi();
+                got = a.Subscriptions();
+                lines = SetupPreflight.Azure(a, got, got.Count > 0 ? got[0] : null);
+            }, delegate
+            {
+                subs = got;
+                azureLines = lines;
+                plan = null;
+            }, delegate { armText = ""; armIn = null; signInFailed = true; });
+        }
+
+        void SignInIntune()
+        {
+            if (busy && pending != null && graphIn != null && !graphIn.SignedIn) { ShowCode(pending); return; }
+            if (busy) return;
+            bool read = Dest == SetupDestinations.Intune;
+            WebSignIn s = SignIns.Get(web, null, tTenant.Text.Trim(), read ? GraphClient.Scope : IntuneSetup.Scopes);
+            graphIn = s;
+            problem = null;
+            found = null;
+            chosen = null;
+            List<PreflightLine> lines = null;
+            bool makesGroup = state.Target == SetupWizard.TargetAutopilot || state.Target.Length == 0;
+            signInDoing = "sign in to Intune";
+            SignIn(s, delegate (string text) { graphText = text; }, delegate
+            {
+                string token = s.Token();
+                Func<int> probe = delegate { return web.Send(WebCall.Json("GET", read ? SetupWizard.DevicesProbe : SetupWizard.ScriptsProbe, token, null)).Status; };
+                lines = read ? SetupPreflight.IntuneRead(token, probe) : SetupPreflight.Intune(token, probe, makesGroup);
+            }, delegate
+            {
+                intuneLines = lines;
+                string t = SignedTenant();
+                if (t.Length > 0) graphText = "Signed in" + (string.IsNullOrEmpty(s.Account) ? "" : " as " + s.Account) + ".";
+            }, delegate { graphText = ""; graphIn = null; signInFailed = true; });
+        }
+
+        // The tenant of the Intune sign-in, as the customer keeps it: the tenant that was typed, else the tenant ID of the
+        // token. The domain of the account is used only when the token does not say: for a guest it is another tenant.
+        string SignedTenant()
+        {
+            if (!IntuneReady) return "";
+            string typed = tTenant.Text.Trim();
+            if (typed.Length > 0) return typed;
+            string tid = SignedTenantId();
+            return tid.Length > 0 ? tid : SetupWizard.DomainOf(graphIn.Account);
+        }
+
+        string SignedTenantId()
+        {
+            if (!IntuneReady) return "";
+            try { return AddCustomerRun.TenantOf(graphIn.Token()) ?? ""; }
+            catch (Exception) { return ""; }
+        }
+
+        Arm ArmApi()
+        {
+            Arm a = new Arm(web, armIn.Token);
+            if (demo) a.Pause = delegate { };
+            return a;
+        }
+
+        // 3. Storage
+        void BuildStorage(List<Control> l)
+        {
+            l.Add(new SectionTitle("Storage"));
+            OwnStorage own = run.Own;
+            if (own != null)
+            {
+                l.Add(Row(Glyphs2.Folder, "Your storage is set up", "Storage account " + own.Account + (own.Region.Length > 0 ? " in " + own.Region : "") + ". Every customer uses it, each with a private space of its own.", null));
+                AddMadeRows(l, SetupWizard.Storage);
+                return;
+            }
+            l.Add(Row(Glyphs.Info, "What this is", "One storage account in your Azure, for all customers. Devices upload to it and download TrackVice from it. For files this small, Azure usually bills very little.", null));
+            if (plan == null)
+            {
+                if (!AzureReady) l.Add(Row(Glyphs2.Sync, "Sign in to Azure first", "Go Back to Sign in.", null));
+                else l.Add(Row(Glyphs2.Sync, "Looking for your storage", busy ? "Reading your subscriptions..." : "Not read yet.", busy ? null : SmallButton("Look again", delegate { FindStorage(); })));
+                return;
+            }
+            if (plan.Subscription == null)
+            {
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, "No Azure subscription", plan.Problem()));
+                return;
+            }
+            bChange.Text = changing ? "Done" : "Change";
+            bChange.AutoWidth();
+            bChange.Width += Dpi.S(8);
+            l.Add(Row(Glyphs2.Folder, plan.Headline, string.Join("\n", plan.Lines().ToArray()) + (plan.FoundWhy.Length > 0 ? "\n" + plan.FoundWhy : ""), bChange));
+            if (changing)
+            {
+                FillChange();
+                l.Add(Row(Glyphs2.Settings, "Subscription", "Where the storage account is.", cSub));
+                l.Add(Row(Glyphs2.Apps, "Storage account", "Pick one that is there, or type a new name: 3 to 24 lowercase letters and digits.", cAccountBox()));
+                if (plan.Existing == null)
+                {
+                    l.Add(Row(Glyphs2.Folder, "Resource group", "Pick one, or type a new name.", cGroup));
+                    l.Add(Row(Glyphs.Info, "Region", "Where the data is kept.", cRegion));
+                }
+            }
+            AddMadeRows(l, SetupWizard.Storage);
+        }
+
+        ComboBox accountBox;
+
+        ComboBox cAccountBox()
+        {
+            if (accountBox == null)
+            {
+                accountBox = Combo(220, false);
+                accountBox.SelectedIndexChanged += delegate { if (!filling) TakeChanges(); };
+                accountBox.Leave += delegate { if (!filling) TakeChanges(); };
+            }
+            return accountBox;
+        }
+
+        void FillChange()
+        {
+            if (plan == null) return;
+            filling = true;
+            cSub.Items.Clear();
+            foreach (AzureSubscription s in plan.Subscriptions) cSub.Items.Add(s);
+            if (plan.Subscription != null) cSub.SelectedItem = plan.Subscription;
+            ComboBox a = cAccountBox();
+            a.Items.Clear();
+            foreach (AzureAccount x in plan.Accounts) a.Items.Add(x.Name);
+            a.Text = plan.Existing != null ? plan.Existing.Name : plan.AccountName;
+            cGroup.Items.Clear();
+            foreach (string g in plan.Groups) cGroup.Items.Add(g);
+            cGroup.Text = plan.ResourceGroup;
+            cRegion.Text = plan.Region;
+            filling = false;
+        }
+
+        // Reads the boxes of Change into the plan.
+        void TakeChanges()
+        {
+            if (plan == null || plan.Ready || accountBox == null) return;
+            string name = (accountBox.Text ?? "").Trim().ToLowerInvariant();
+            AzureAccount there = null;
+            foreach (AzureAccount x in plan.Accounts) if (string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) there = x;
+            if (there != null)
+            {
+                plan.Existing = there;
+                plan.ResourceGroup = there.ResourceGroup ?? "";
+                plan.NewGroup = false;
+                plan.FoundWhy = "";
+            }
+            else
+            {
+                plan.Existing = null;
+                plan.AccountName = name;
+                string g = (cGroup.Text ?? "").Trim();
+                if (g.Length > 0) plan.ResourceGroup = g;
+                bool known = false;
+                foreach (string x in plan.Groups) if (string.Equals(x, plan.ResourceGroup, StringComparison.OrdinalIgnoreCase)) known = true;
+                plan.NewGroup = !known;
+                string region = (cRegion.Text ?? "").Trim().ToLowerInvariant().Replace(" ", "");
+                if (region.Length > 0) plan.Region = region;
+            }
+        }
+
+        void SubscriptionChanged()
+        {
+            AzureSubscription s = cSub.SelectedItem as AzureSubscription;
+            if (s == null || plan == null || plan.Subscription == s || busy) return;
+            plan.Subscription = s;
+            StoragePlan p = plan;
+            string account = armIn != null ? armIn.Account : "";
+            Step("Reading " + s.Name + "...", "read the subscription", delegate
+            {
+                Arm a = ArmApi();
+                p.Accounts = a.StorageAccounts(s.Id);
+                SetupStorage.Names(a, p, account);
+            }, delegate { FillChange(); });
+        }
+
+        void FindStorage()
+        {
+            if (busy || !AzureReady) return;
+            StoragePlan got = null;
+            List<AzureSubscription> have = subs;
+            string account = armIn.Account;
+            OwnStorage own = run.Own;
+            Step("Looking for your storage...", "look for your storage", delegate
+            {
+                Arm a = ArmApi();
+                List<AzureSubscription> s = have ?? a.Subscriptions();
+                got = SetupStorage.Plan(a, s, own, book.All, account);
+            }, delegate { plan = got; changing = false; });
+        }
+
+        void TakeStorage()
+        {
+            OwnStorage own = run.Own;
+            if (own != null)
+            {
+                run.RunStorage(null, null, null, null);
+                Go(SetupWizard.Next(Dest, SetupWizard.Storage));
+                return;
+            }
+            if (plan == null) { FindStorage(); return; }
+            if (changing) { TakeChanges(); changing = false; }
+            string p = plan.Problem();
+            if (p != null) { problem = SetupErrorMap.Explain(new SetupException(p), "set up the storage"); retry = null; Rebuild(); note.Say(problem.What, true); return; }
+            Arm arm = ArmApi();
+            StoragePlan pl = plan;
+            byte[] exe = Exe();
+            string version = Version();
+            Step("Setting up the storage. This takes about a minute...", "set up the storage", delegate { run.RunStorage(arm, pl, exe, version); }, delegate
+            {
+                Go(SetupWizard.Next(Dest, SetupWizard.Storage));
+            });
+        }
+
+        byte[] Exe()
+        {
+            if (demo) return Encoding.ASCII.GetBytes("MZ TrackVice demo");
+            try { return File.ReadAllBytes(Program.Location); }
+            catch (Exception) { return null; }
+        }
+
+        string Version()
+        {
+            return demo ? Program.Version : YourStorageUi.RunningVersion;
+        }
+
+        // 3. File share
+        void BuildShare(List<Control> l)
+        {
+            l.Add(new SectionTitle("File share"));
+            l.Add(Row(Glyphs.Info, "What this is", "A folder on a file server. Devices copy TrackVice from it and write their progress to it, as their computer account. They must reach it during setup.", null));
+            l.Add(Row(Glyphs2.Folder, "Path", "Such as " + ShareStorage.Example + ". TrackVice writes a test file to check it.", tShare));
+            FlatButton perms = CopyButton("commands for the path above", delegate
+            {
+                string path = tShare.Text.Trim();
+                return ShareStorage.PathProblem(path) == null ? ShareStorage.IcaclsText(ShareStorage.Normalize(path)) : "";
+            });
+            perms.Text = "Copy commands";
+            perms.AutoWidth();
+            perms.Width += Dpi.S(8);
+            l.Add(Row(Glyphs.Shield, "Permissions", "Devices may add files there, not read them. Copy the commands for this path and run them on the file server as an administrator.", perms));
+            AddMadeRows(l, SetupWizard.Storage);
+        }
+
+        void TakeShare()
+        {
+            string path = tShare.Text.Trim();
+            byte[] exe = Exe();
+            string version = Version();
+            Step("Checking the share...", "use the share", delegate { run.RunShare(path, exe, version); }, delegate
+            {
+                tShare.Text = state.Share;
+                Go(SetupWizard.Next(Dest, SetupWizard.Storage));
+            });
+        }
+
+        // 4. Customer
+        void BuildCustomer(List<Control> l)
+        {
+            l.Add(new SectionTitle("Customer"));
+            l.Add(Row(Glyphs2.Device, "Name", "Shown at the top of the device lists. For your own organization, use its name.", tName));
+            string signed = SignedTenant();
+            if (signed.Length > 0)
+            {
+                SettingRow t = Row(Glyphs.Shield, "Tenant", "The one you signed in to" + (string.IsNullOrEmpty(graphIn.Account) ? "." : ", as " + graphIn.Account + "."), null);
+                t.Value = signed;
+                l.Add(t);
+            }
+            else if (state.Tenant.Length > 0)
+            {
+                SettingRow t = Row(Glyphs.Shield, "Tenant", "From the earlier sign-in.", null);
+                t.Value = state.Tenant;
+                l.Add(t);
+            }
+            else l.Add(Row(Glyphs.Shield, "Tenant (optional)", "The customer's domain, such as contoso.onmicrosoft.com. TrackVice fills it in when you sign in to Intune.", tTenant));
+            if (asking)
+            {
+                Customer have = book.Find(tName.Text.Trim());
+                string name = have != null ? have.Name : tName.Text.Trim();
+                FlatButton update = SmallButton("Update " + name, delegate { confirmed = name; asking = false; Next(); });
+                update.Primary = true;
+                FlatButton another = SmallButton("Choose another name", delegate { asking = false; Rebuild(); Nav(); tName.Focus(); tName.SelectAll(); });
+                l.Add(new StatusCard(StatusCard.Kinds.Note, name + " is in your list already", "Its devices send their progress somewhere else. Update moves it here: devices with the old script stop sending until they get the new one.", update, another));
+            }
+            else
+            {
+                string n = tName.Text.Trim();
+                if (n.Length > 0 && book.Find(n) != null && run.Situation(n) == CustomerSituation.Reuse)
+                    l.Add(new StatusCard(StatusCard.Kinds.Note, book.Find(n).Name + " is in your list", Dest == SetupDestinations.Azure && state.CustomerDone ? "Its customer code is kept. Nothing new is made." : "TrackVice uses it and fills in what is missing."));
+            }
+            l.Add(Row(Glyphs.Info, "What this makes", CustomerPlan(), null));
+            AddMadeRows(l, SetupWizard.Customer);
+        }
+
+        string CustomerPlan()
+        {
+            if (Dest == SetupDestinations.Intune) return "The customer in your list, with its tenant. Nothing is installed and nothing is changed in Intune.";
+            if (!run.HasAgent) return "The customer in your list, with its tenant.";
+            if (Dest == SetupDestinations.Share) return "The customer in your list, reading the share, and the script for its devices, saved on this PC.";
+            OwnStorage own = run.Own;
+            return "A private space for this customer in " + (own != null ? own.Account : "your storage") + ", and the customer code: one line that tells the devices where to send their progress. It is kept on this PC, encrypted.";
+        }
+
+        string SuggestedName()
+        {
+            if (state.Customer.Length > 0) return state.Customer;
+            if (!IntuneReady) return "";
+            string org = SetupWizard.OrganizationOf(graphIn.Account);
+            return org.Length == 0 ? "" : char.ToUpperInvariant(org[0]) + org.Substring(1);
+        }
+
+        void TakeCustomer()
+        {
+            string name = tName.Text.Trim();
+            string p = run.NameProblem(name);
+            if (p != null) { note.Say(p, true); return; }
+            string tenant = SignedTenant();
+            Customer kept = book.Find(name);
+            run.SignedTenantId = SignedTenantId();
+            if (run.NeedsTenantConfirm(name)) { AskTenant(name, TakeCustomer); return; }
+            if (kept != null && !Customer.Blank(kept.Tenant) && run.SignedTenantId.Length > 0 && !string.Equals(tenantChecked, name, StringComparison.OrdinalIgnoreCase))
+            {
+                // Before any question: a customer of another tenant is refused at once.
+                Step("Checking the tenant of " + kept.Name + "...", "add " + kept.Name, delegate { run.CheckTenant(name); }, delegate
+                {
+                    tenantChecked = name;
+                    BeginInvokeSafe(TakeCustomer);
+                    if (!IsHandleCreated) TakeCustomer();
+                });
+                return;
+            }
+            if (run.Situation(name) == CustomerSituation.Update && !string.Equals(confirmed, name, StringComparison.OrdinalIgnoreCase))
+            {
+                Customer have = book.Find(name);
+                if (!(state.CustomerDone && have != null && string.Equals(state.Customer, have.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    asking = true;
+                    Rebuild();
+                    Nav();
+                    return;
+                }
+            }
+            if (tenant.Length == 0) tenant = state.Tenant.Length > 0 ? state.Tenant : tTenant.Text.Trim();
+            bool update = string.Equals(confirmed, name, StringComparison.OrdinalIgnoreCase);
+            OwnStorage own = run.Own;
+            Arm arm = own != null && !own.KeyKept && AzureReady ? ArmApi() : null;
+            beforeEdit = book.Current == null ? null : book.Current.Copy();
+            Step("Adding " + name + "...", "add " + name, delegate { run.RunCustomer(name, tenant, arm, update); }, delegate
+            {
+                tName.Text = state.Customer;
+                Go(SetupWizard.Next(Dest, SetupWizard.Customer));
+            });
+        }
+
+        // ---------- the tenant of a customer that has none ----------
+
+        // The question shown above the step: the signed-in tenant by name and ID, before anything is written for it.
+        string confirmFor = "", confirmName = "";
+        Action confirmThen;
+
+        void AskTenant(string name, Action then)
+        {
+            string token = graphIn.Token();
+            string got = null;
+            Step("Reading the tenant you signed in to...", "read the tenant", delegate { got = SetupWizard.TenantName(web, token); }, delegate
+            {
+                confirmFor = name;
+                confirmName = got ?? "";
+                confirmThen = then;
+                problem = null;
+                Rebuild();
+                Nav();
+            });
+        }
+
+        StatusCard TenantCard()
+        {
+            string tid = run.SignedTenantId;
+            string who = confirmName.Length > 0 ? confirmName : "a tenant whose name your account may not read";
+            FlatButton yes = SmallButton("Yes, this is " + confirmFor + "'s tenant", delegate
+            {
+                run.ConfirmTenant(tid);
+                Action then = confirmThen;
+                confirmFor = "";
+                confirmThen = null;
+                SaveState();
+                Rebuild();
+                if (then != null) then();
+            });
+            yes.Primary = true;
+            FlatButton again = SmallButton("Sign in again", delegate { confirmFor = ""; SignInAgain(); });
+            return new StatusCard(StatusCard.Kinds.Waiting, "Is this " + confirmFor + "'s tenant?",
+                "You signed in to " + who + ", tenant ID " + tid + (graphIn != null && !string.IsNullOrEmpty(graphIn.Account) ? ", as " + graphIn.Account : "") + ". "
+                + confirmFor + " has no tenant yet. Its script, with its customer code, goes to this tenant, and its admins can read it.", yes, again);
+        }
+
+        // 5. Devices
+        void BuildDevices(List<Control> l)
+        {
+            l.Add(new SectionTitle(run.HasAgent ? "Which devices get the agent?" : "Which devices report their status?"));
+            List<ChoiceCard> group = new List<ChoiceCard>();
+            foreach (string[] x in Targets)
+            {
+                string id = x[0];
+                if (Dest == SetupDestinations.Share && SetupWizard.UsesIntune(id)) continue;
+                if (run.Work != null && !SetupWizard.UsesIntune(id)) continue;
+                ChoiceCard c = new ChoiceCard(x[1], run.HasAgent ? x[2] : x[2].Replace("New enrollments get the agent.", "Each of them reports its status."));
+                c.IsChosen = state.Target == id;
+                c.Group = group;
+                c.Chosen += delegate { state.Target = id; Later(); };
+                group.Add(c);
+                l.Add(c);
+            }
+            string t = state.Target;
+            if (SetupWizard.UsesIntune(t))
+            {
+                if (!IntuneReady)
+                {
+                    bGraph.Text = pending != null && graphIn != null ? "Copy code and open" : "Sign in";
+                    bGraph.AutoWidth();
+                    bGraph.Width += Dpi.S(8);
+                    bGraph.Primary = true;
+                    l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Intune", graphText.Length > 0 ? graphText : (run.HasAgent ? "To add the script." : "To add the remediation.") + " Signing in changes nothing.", bGraph));
+                }
+                else if (t == SetupWizard.TargetGroup)
+                {
+                    l.Add(Row(Glyphs.Search, "Find the group", searchText.Length > 0 ? searchText : "A word of the group's name, or empty for the first groups.", new ButtonStrip(tSearch, bSearch)));
+                    if (found != null)
+                        foreach (TenantGroup g in found)
+                        {
+                            if (l.Count > 40) break;
+                            TenantGroup pick = g;
+                            ChoiceCard c = new ChoiceCard(g.Name, g.Members);
+                            c.IsChosen = chosen != null && chosen.Id == g.Id;
+                            c.Chosen += delegate { chosen = pick; Later(); };
+                            l.Add(c);
+                        }
+                }
+                l.Add(Row(Glyphs.Info, "What this makes in Intune", run.Work != null ? run.Work.Plan(state) : IntunePlan(), null));
+            }
+            else if (t == SetupWizard.TargetTaskSequence)
+            {
+                string cmd = run.TaskSequenceCommand();
+                if (cmd != null)
+                {
+                    string code = Dest == SetupDestinations.Azure ? run.Code : null;
+                    string shownCmd = code != null && code.Length > 0 ? cmd.Replace(code, CustomerCodes.Masked(code)) : cmd;
+                    SettingRow r = Row(Glyphs2.Code, "Run Command Line step", shownCmd + (code != null && Dest == SetupDestinations.Azure ? "\nCopy puts the whole command, with the customer code, on the clipboard." : ""), CopyButton("command", delegate { return cmd; }));
+                    r.MonoDesc = true;
+                    l.Add(r);
+                    l.Add(Row(Glyphs.Info, "Where", "After Partition Disk, and again after Setup Windows and ConfigMgr. Under Advanced, Add the agent to a task sequence makes a package for Windows PE.", null));
+                }
+            }
+            else
+            {
+                ScriptRow(l, "The script", "In Intune: a platform script, system context, no signature check, 64-bit PowerShell.");
+            }
+            AddMadeRows(l, SetupWizard.Devices);
+        }
+
+        // The script with Copy, and Save the script only when asked: the file holds the customer code.
+        void ScriptRow(List<Control> l, string title, string what)
+        {
+            string script = run.LoadScript();
+            if (script.Length == 0)
+            {
+                if (run.ScriptProblem.Length > 0)
+                {
+                    FlatButton back = SmallButton(Dest == SetupDestinations.Share ? "Use this share again" : "Back to Customer", delegate { run.ScriptProblem = ""; Go(Dest == SetupDestinations.Share ? SetupWizard.Storage : SetupWizard.Customer); });
+                    back.Primary = true;
+                    l.Add(new StatusCard(StatusCard.Kinds.Problem, "The script cannot be made", run.ScriptProblem, back));
+                }
+                return;
+            }
+            bool hasCode = Dest != SetupDestinations.Share;
+            FlatButton save = SmallButton(hasCode ? "Save the script (holds the code)\u2026" : "Save the script\u2026", delegate { SaveScript(); });
+            save.AccessibleDescription = hasCode ? "The file holds the customer code. Delete it after you have added it to Intune." : "The file holds the share path and no secret.";
+            List<Control> buttons = new List<Control>();
+            buttons.Add(CopyButton("script", delegate { return script; }));
+            buttons.Add(save);
+            if (state.ScriptPath.Length > 0 && File.Exists(state.ScriptPath)) buttons.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); }));
+            string where = state.ScriptPath.Length > 0 ? "Saved as " + state.ScriptPath + "." : "Not saved on this PC.";
+            string warn = hasCode ? " Save the script writes a file that holds the customer code: delete it after you have added it to Intune." : "";
+            l.Add(Row(Glyphs2.Code, title, what + "\n" + where + warn, new ButtonStrip(buttons.ToArray())));
+        }
+
+        void SaveScript()
+        {
+            if (demo) { note.Say("Save the script asks where to save the file, which holds the customer code.", false); return; }
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                try { Directory.CreateDirectory(AddCustomerUi.ScriptFolder); d.InitialDirectory = AddCustomerUi.ScriptFolder; }
+                catch (Exception) { }
+                d.FileName = AgentScript.FileName(state.Customer);
+                d.Filter = "PowerShell script (*.ps1)|*.ps1";
+                d.Title = "Save the script (it holds the customer code)";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    run.SaveScriptTo(d.FileName);
+                    note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false);
+                }
+                catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
+            }
+            SaveState();
+            Rebuild();
+        }
+
+        string IntunePlan()
+        {
+            string script = "The platform script " + AddCustomerRun.ScriptName + ", which installs the agent";
+            if (state.Target == SetupWizard.TargetGroup)
+                return script + ", assigned to " + (chosen != null ? chosen.Name : "the group you pick") + ". A script of that name that is there gets this customer's content after a question.";
+            return "The group " + AddCustomerRun.GroupName + ", or the one that is there.\n" + script + ", assigned to that group. A script of that name that is there gets this customer's content after a question.";
+        }
+
+        void SearchGroups()
+        {
+            if (busy || !IntuneReady) return;
+            string q = tSearch.Text.Trim();
+            List<TenantGroup> got = null;
+            WebSignIn g = graphIn;
+            Step("Searching the groups...", "search the groups", delegate { got = GroupSearch.Find(web, g.Token, q); }, delegate
+            {
+                found = got;
+                if (got.Count == 0) searchText = q.Length > 0 ? "No security group has " + q + " in its name." : "The tenant has no security groups.";
+                else if (got.Count >= GroupSearch.Max) searchText = "The first " + GroupSearch.Max + " groups. Type a word of the name to find others.";
+                else searchText = got.Count + (got.Count == 1 ? " group" : " groups") + (q.Length > 0 ? " with " + q : "") + ". Pick one.";
+            });
+        }
+
+        void TakeDevices()
+        {
+            string t = state.Target;
+            if (!SetupWizard.UsesIntune(t))
+            {
+                try { run.RunDevices(t, null, null, null, null); }
+                catch (Exception ex) { problem = SetupErrorMap.Explain(ex, "save the devices step"); retry = null; Rebuild(); note.Say(problem.What, true); return; }
+                SaveState();
+                Go(SetupWizard.Done);
+                return;
+            }
+            if (!IntuneReady) { note.Say("Sign in to the customer's Intune first.", true); return; }
+            run.SignedTenantId = SignedTenantId();
+            if (run.NeedsTenantConfirm(state.Customer)) { AskTenant(state.Customer, TakeDevices); return; }
+            IntuneSetup api = new IntuneSetup(web, graphIn.Token);
+            TenantGroup pick = chosen;
+            beforeEdit = book.Current == null ? null : book.Current.Copy();
+            Func<string> token = graphIn.Token;
+            bool status = Dest == SetupDestinations.Status;
+            Step(status ? "Adding the remediation to Intune..." : "Adding the agent to Intune...", status ? "add the remediation to Intune" : "add the agent to Intune",
+                delegate { run.RunDevices(t, pick, api, token, AskReplace, AskOtherTenant); }, delegate
+                {
+                    // The device list then asks Intune for the remediation's reports, as Intune status... does.
+                    if (status && live) { LookupChoice c = NamesDialog.Saved(); c.Remediations = true; NamesDialog.Save(c); }
+                    Go(SetupWizard.Done);
+                });
+        }
+
+        bool AskReplace()
+        {
+            if (demo) return true;
+            bool yes = false;
+            string q = Dest == SetupDestinations.Status
+                ? "Intune has a remediation called " + StatusScript.Name + " already.\n\nReplace its script with this version of TrackVice's? No keeps it. Its other assignments are kept either way."
+                : "Intune has a platform script called " + AddCustomerRun.ScriptName + " already.\n\nReplace its content with the script for " + state.Customer + "? No keeps its content. Either way it is assigned.";
+            Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; });
+            return yes;
+        }
+
+        bool AskOtherTenant(Customer other)
+        {
+            if (demo) return false;
+            bool yes = false;
+            string q = "The Intune sign-in is to the tenant of the customer " + other.Name + ".\n\nAdd the script for " + state.Customer + " to that tenant? Its devices would then upload to " + state.Customer + ".";
+            Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes; });
+            return yes;
+        }
+
+        // 6. Done
+        void BuildDone(List<Control> l)
+        {
+            bool intuneOnly = !run.HasAgent;
+            if (intuneOnly)
+            {
+                FlatButton list = SmallButton("Open Autopilot in Intune", delegate { After = OpenIntune; Close(); });
+                list.Primary = true;
+                string next = run.Work != null ? run.Work.Next + " " : "";
+                l.Add(new StatusCard(StatusCard.Kinds.Good, state.Customer + " is set up", next + "Choose " + state.Customer + " at the top, then open Autopilot in Intune to see its devices.", list));
+            }
+            else if (state.FirstDeviceSeen)
+            {
+                FlatButton list = SmallButton("Open the device list", delegate { After = OpenAgents; Close(); });
+                list.Primary = true;
+                l.Add(new StatusCard(StatusCard.Kinds.Good, "The first device is here" + (state.FirstDevice.Length > 0 ? ": " + state.FirstDevice : ""), state.Customer + " is set up. Every new device shows up in the device list during its setup.", list));
+            }
+            else
+            {
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Waiting for the first device…", pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress. You can close this window: the device list shows it too.",
+                    SmallButton("Check now", delegate { Poll(); })));
+            }
+            List<string> steps = SetupWizard.TestSteps(state);
+            const string first = "Test on one device first";
+            if (steps.Count > 0 && steps[0].StartsWith(first, StringComparison.Ordinal))
+            {
+                string why = steps[0].Substring(first.Length).TrimStart(':', ' ');
+                if (why.Length > 0) why = char.ToUpperInvariant(why[0]) + why.Substring(1);
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, first, why));
+                steps.RemoveAt(0);
+            }
+            l.Add(new SectionTitle("Test with one device"));
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < steps.Count; i++) b.Append(i > 0 ? "\n" : "").Append((i + 1).ToString(CultureInfo.InvariantCulture) + ". " + steps[i]);
+            l.Add(Row(Glyphs2.Device, "Steps", b.ToString(), null));
+
+            if (!intuneOnly)
+            {
+                l.Add(new SectionTitle("Keep"));
+                string code = run.Code;
+                if (Dest == SetupDestinations.Azure && code != null)
+                    l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(code) + "\nOne line that tells the devices where to upload. Keep it like a password.", CopyButton("customer code", delegate { return code; })));
+                if (state.Target == SetupWizard.TargetTaskSequence)
+                {
+                    string cmd = run.TaskSequenceCommand();
+                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr.", CopyButton("command", delegate { return cmd; })));
+                }
+                ScriptRow(l, "Script for the devices", "Copy it into Intune, or find it again in Customers > Customer code.");
+            }
+            l.Add(new SectionTitle("What was made"));
+            AddMadeRows(l, null);
+            FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? " Your storage is used again." : ""), another));
+        }
+
+        // The checklist of what a step made, or of all steps.
+        void AddMadeRows(List<Control> l, string step)
+        {
+            foreach (SetupMade m in state.Made)
+            {
+                if (step != null && m.Step != step) continue;
+                string link = m.Link;
+                FlatButton open = null;
+                if (link.Length > 0) open = SmallButton("Open", delegate { Open(link); });
+                SettingRow r = Row(m.WasThere ? Glyphs.Info : Glyphs.Save, m.Title, m.Detail, open);
+                if (open == null) r.Value = m.WasThere ? "Was there" : "Made";
+                l.Add(r);
+            }
+        }
+
+        void StartPolling()
+        {
+            if (!run.HasAgent || state.FirstDeviceSeen) return;
+            if (demo) return;
+            poll.Start();
+            Poll();
+        }
+
+        // Looks once for the first upload of the customer, away from the window.
+        void Poll()
+        {
+            if (polling || state.FirstDeviceSeen || state.Step != SetupWizard.Done) return;
+            if (demo) { pollText = "Nothing yet. Checked " + DateTime.Now.ToString("HH:mm", CultureInfo.CurrentCulture) + "."; Rebuild(); return; }
+            ISessionStore store = Store();
+            if (store == null) { pollText = "TrackVice cannot read the uploads of " + state.Customer + " from this PC. Open the device list instead."; Rebuild(); return; }
+            polling = true;
+            DateTime since = state.StartedUtc;
+            Thread th = new Thread(delegate ()
+            {
+                StoreEntry first = null;
+                string name = "", err = "";
+                try
+                {
+                    first = SetupWizard.FirstDevice(store, since);
+                    if (first != null) name = SetupWizard.DeviceName(first);
+                }
+                catch (Exception ex) { err = ex.Message; }
+                Ui(delegate
+                {
+                    polling = false;
+                    if (IsDisposed) return;
+                    if (first != null)
+                    {
+                        state.FirstDeviceSeen = true;
+                        state.FirstDevice = name;
+                        poll.Stop();
+                        if (live) Prefs.Set(GettingStarted.UploadPref, "1");
+                        SaveState();
+                    }
+                    else pollText = err.Length > 0 ? "Could not look: " + err + " TrackVice tries again in 15 seconds." : "Nothing yet. Checked at " + DateTime.Now.ToString("HH:mm", CultureInfo.CurrentCulture) + ", again every 15 seconds.";
+                    Rebuild();
+                    Nav();
+                });
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        ISessionStore Store()
+        {
+            Customer c = book.Find(state.Customer);
+            if (c == null || Customer.Blank(c.AgentLocation)) return null;
+            try
+            {
+                if (Dest == SetupDestinations.Share) return new FolderStore(state.Share);
+                return new WebContainer(web, c.AgentLocation);
+            }
+            catch (Exception) { return null; }
+        }
+    }
+
+    public sealed partial class MainForm
+    {
+        // Set up a customer: the guided window. Afterwards the window it asked for opens: an Advanced one or a device list.
+        void OpenSetupWizard()
+        {
+            string after, name;
+            SetupWizardDialog open = SetupWizardDialog.ForLive(theme);
+            if (open == null) { Status("Set up a customer is open already, in this or another TrackVice window."); return; }
+            using (SetupWizardDialog d = open)
+            {
+                d.ShowDialog(this);
+                after = d.After;
+                name = d.CustomerName;
+            }
+            if (after == SetupWizardDialog.OpenAgents || after == SetupWizardDialog.OpenIntune)
+            {
+                // The device list shows the customer that was just set up.
+                Customer c = CustomerUi.Book.Find(name ?? "");
+                if (c != null && CustomerUi.Book.Current != c) CustomerUi.Switch(c);
+            }
+            UpdateSetupBar();
+            switch (after)
+            {
+                case "yourstorage":
+                    if (YourStorageUi.Load() != null) OpenSettings(SettingsCatalog.Storage, null);
+                    else using (YourStorageDialog s = YourStorageDialog.ForLive(theme)) s.ShowDialog(this);
+                    break;
+                case "addcustomer": OpenAddCustomer(false); break;
+                case "newcustomer": OpenNewCustomer(false); break;
+                case "tsagent": OpenTsAgent(); break;
+                case "publish":
+                    if (YourStorageUi.Load() == null) { Status("Set up a customer with Azure first: it sets up Your storage and publishes TrackVice."); break; }
+                    Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to your storage...");
+                    YourStorageUi.PublishRunning(this, delegate (string msg, bool ok) { Status(msg); });
+                    break;
+                case SetupWizardDialog.OpenAgents: OpenRemote(RemoteDialog.Agents); break;
+                case SetupWizardDialog.OpenIntune: OpenRemote(RemoteDialog.Intune); break;
+            }
+        }
+    }
+}

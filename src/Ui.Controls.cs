@@ -235,6 +235,8 @@ namespace TrackVice
         public FlatButton(string text, string glyph)
         {
             fade = new Tween(delegate { Invalidate(); }, 140);
+            // A screen reader announces it as a button with its text.
+            AccessibleRole = AccessibleRole.PushButton;
             Text = text;
             Glyph = glyph;
             Cursor = Cursors.Hand;
@@ -264,6 +266,7 @@ namespace TrackVice
         protected override void OnTextChanged(EventArgs e)
         {
             base.OnTextChanged(e);
+            AccessibleName = string.IsNullOrEmpty(Text) ? Glyph : Text;
             AutoWidth();
             Invalidate();
         }

@@ -51,6 +51,10 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 
 ## Quick start
 
+**New: Set up a customer.** One window takes you from download to the first device in about 10 minutes: where devices send their progress, sign in, storage, customer and devices.
+It checks what your account may do first, continues where you stopped, and every step is safe to run twice.
+Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time.
+
 Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
@@ -107,7 +111,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
    <img src="docs/images/trackvice-add-customer-create.png" width="620" alt="Add customer, step 3: what Create makes and who gets the script">
 
-4. **Press Create.** TrackVice makes a private container `tv-<customer>`, two links, the **customer code**, and the script `Install-TrackViceAgent-<customer>.ps1` in `Documents\TrackVice\Scripts`. If you signed in to Intune, it also adds the platform script **TrackVice agent**. If you skipped that, add the saved script to Intune yourself: system context, no signature check, 64-bit PowerShell, assigned to a device group.
+4. **Press Create.** TrackVice makes a private container `tv-<customer>`, two links, the **customer code**, and the script `Install-TrackViceAgent-<customer>.ps1` to copy, or to save with **Save the script** (the file holds the code: delete it after use). If you signed in to Intune, it also adds the platform script **TrackVice agent**. If you skipped that, add the script to Intune yourself: system context, no signature check, 64-bit PowerShell, assigned to a device group.
 5. **Test on one device.** On a test PC, in PowerShell as administrator, run `.\TrackVice.exe /agent-install /customer "<customer code>"`. Check that it appears in the list (next step), then run `TrackVice.exe /agent-remove` to take it off again.
 6. **Follow the devices.** Choose **Devices > Intune / cloud > Devices with the TrackVice agent**, with the customer chosen at the top. A device shows up during device setup. Select it and choose **Watch this device** to see it as if you sat at it.
 

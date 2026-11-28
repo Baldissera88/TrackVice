@@ -45,13 +45,13 @@ namespace TrackVice
             Add(new SectionTitle("1. Install the agent on one test PC or VM"));
             FlatButton copy = SmallButton("Copy", delegate
             {
-                if (code == null) { Safe.Say("Add " + (own ? "your tenant" : "a customer") + " first: Devices > Add customer makes the code."); return; }
+                if (code == null) { Safe.Say("Add " + (own ? "your tenant" : "a customer") + " first: Devices > Set up a customer makes the code."); return; }
                 string line = AgentCommand.Line(".\\TrackVice.exe /agent-install", code);
-                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Devices > Add customer."); return; }
+                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Devices > Set up a customer."); return; }
                 Menus.Copy(line);
             });
             Add(new SettingRow(Glyphs2.Code, "In PowerShell as administrator, in the folder with TrackVice.exe",
-                (code != null ? "With the " + (own ? "code" : "customer code") + " of " + who + ". Copy puts the whole command on the clipboard." : "Devices > Add customer makes the " + (own ? "code" : "customer code") + ". It is not made yet.")
+                (code != null ? "With the " + (own ? "code" : "customer code") + " of " + who + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the " + (own ? "code" : "customer code") + ". It is not made yet.")
                 + " This skips the 24-hour check of the platform script, so it also works on a PC enrolled long ago.", copy));
             Add(new KeyTable(true,
                 new string[] { cmd, "Installs the agent and starts it. It prints when it removes itself." },
@@ -128,13 +128,13 @@ namespace TrackVice
                 "Everything the device sees, from Windows PE to the end, as one session in Devices with the TrackVice agent. Nothing is installed on the device. It needs WinPE-NetFx on the boot image for the part in Windows PE, and a package with TrackVice.exe.", null));
             FlatButton copy = SmallButton("Copy", delegate
             {
-                if (code == null) { Safe.Say("Devices > Intune / cloud > Add customer makes the customer code."); return; }
+                if (code == null) { Safe.Say("Devices > Set up a customer makes the customer code."); return; }
                 string line = AgentCommand.Line("TrackVice.exe /agent-start", code);
-                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Devices > Add customer."); return; }
+                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Devices > Set up a customer."); return; }
                 Menus.Copy(line);
             });
             Add(new SettingRow(Glyphs2.Code, "Run Command Line, with the TrackVice package",
-                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Intune / cloud > Add customer makes the customer code, also for a site without Intune.", copy));
+                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code, also for a site without Intune: choose I use a task sequence.", copy));
             Add(new KeyTable(true,
                 new string[] { "TrackVice.exe /agent-start /customer \"<code>\"", "Starts the agent in the background and returns at once." },
                 new string[] { "TrackVice.exe /agent-stop", "Optional, last step: the last upload, and the agent stops at once." }));
@@ -353,7 +353,14 @@ namespace TrackVice
             switch (id)
             {
                 case DeviceMenu.AddCustomer: OpenAddCustomer(false); UpdateSetupBar(); break;
-                case DeviceMenu.Customers: using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) p.ShowDialog(this); break;
+                case DeviceMenu.Customers:
+                    bool setup;
+                    Customer check;
+                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; }
+                    if (setup) OpenSetupWizard();
+                    else if (check != null) OpenSetupCheck(check);
+                    break;
+                case DeviceMenu.SetupWizard: OpenSetupWizard(); break;
                 case DeviceMenu.Intune: OpenRemote(RemoteDialog.Intune); break;
                 case DeviceMenu.Agents: OpenRemote(RemoteDialog.Agents); break;
                 case DeviceMenu.TsAgents: OpenAgents(DeviceSides.Sccm); break;

@@ -291,7 +291,7 @@ Press **Create**. The result page lists what was made, with **Copy** for the cus
 | Your storage | A private container `tv-<customer>`, such as `tv-contoso` or `tv-northwind-traders`: lowercase letters, digits and single hyphens. A container that is there is used |
 | Links | An upload link with Create and Write, for the devices, and a viewer link with Read and List, for you. Both on that container, valid 2 years |
 | The customer code | See [The customer code](#the-customer-code) |
-| The script | `Install-TrackViceAgent-<customer>.ps1` in `Documents\TrackVice\Scripts`: `agent/Install-TrackViceAgent.ps1` with `$Customer` filled in |
+| The script | `agent/Install-TrackViceAgent.ps1` with `$Customer` filled in. **Copy** puts it on the clipboard; **Save the script** writes `Install-TrackViceAgent-<customer>.ps1` where you choose (default `Documents\TrackVice\Scripts`). The file holds the customer code: delete it after you have added it to Intune. Nothing is saved unless you choose it |
 | Intune, if signed in | The platform script, and the group or the assignment you chose |
 | TrackVice on this PC | The customer with its tenant and the viewer link, and the customer code. Both encrypted for your Windows account |
 
@@ -585,7 +585,7 @@ The customer code, the script and the Intune part are the same as for your stora
 | | |
 |---|---|
 | Customer code | Masked, with **Copy** |
-| Alert link | Change or clear it, then **Save the alert link**. That makes a new customer code and saves the script again in `Documents\TrackVice\Scripts` |
+| Alert link | Change or clear it, then **Save the alert link**. That makes a new customer code. **Save the script** writes the new script to a file, only when you choose it |
 | Update the script in Intune | Sign in to the customer's tenant, then **Update**. It puts the script for the code in the platform script **TrackVice agent**, after you confirm. Its assignments are kept |
 
 | New links | Replaces the customer's two access policies and makes new links. Every old upload and viewer link of the customer stops working at once; then update the script in Intune |

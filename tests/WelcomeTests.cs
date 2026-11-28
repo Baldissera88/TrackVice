@@ -212,6 +212,7 @@ namespace TrackVice.Tests
             T.Check(!intune.Contains(DeviceMenu.Sccm), "no task sequences on the Intune side");
             T.Check(!sccm.Contains(DeviceMenu.Intune), "no Autopilot on the SCCM side");
             T.Check(!sccm.Contains(DeviceMenu.AddCustomer), "Add customer is on the Intune side");
+            T.Check(intune.Contains(DeviceMenu.SetupWizard) && sccm.Contains(DeviceMenu.SetupWizard), "Set up a customer is on both sides: the agent works in task sequences too");
             T.Check(sccm.Contains(DeviceMenu.SmsProvider) && sccm.Contains(DeviceMenu.TsAgent), "SMS Provider and the task sequence agent on the SCCM side");
             T.Check(intune.Contains(DeviceMenu.Customers), "Customers on the Intune side");
             T.Eq(DeviceMenu.Intune, intune[0], "Intune side starts with Autopilot");
@@ -223,7 +224,7 @@ namespace TrackVice.Tests
             SideFacts none = new SideFacts();
             string[] e = DeviceMenu.Empty(DeviceSides.Intune, none);
             T.Check(e != null && e.Length == 4, "Intune empty state");
-            T.Eq(DeviceMenu.AddCustomer, e[2], "Intune empty state starts with Add customer");
+            T.Eq(DeviceMenu.SetupWizard, e[2], "Intune empty state starts with Set up a customer");
             e = DeviceMenu.Empty(DeviceSides.Sccm, none);
             T.Check(e != null, "SCCM empty state");
             T.Eq(DeviceMenu.SmsProvider, e[2], "SCCM empty state asks for the SMS Provider");
