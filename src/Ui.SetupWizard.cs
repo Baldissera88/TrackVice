@@ -1434,11 +1434,18 @@ namespace TrackVice
                 if (cmd != null)
                 {
                     string code = Dest == SetupDestinations.Azure ? run.Code : null;
-                    string shownCmd = code != null && code.Length > 0 ? cmd.Replace(code, CustomerCodes.Masked(code)) : cmd;
-                    SettingRow r = Row(Glyphs2.Code, "Run Command Line step", shownCmd + (code != null && Dest == SetupDestinations.Azure ? "\nCopy puts the whole command, with the customer code, on the clipboard." : ""), CopyButton("command", delegate { return cmd; }));
+                    bool hasCode = code != null && code.Length > 0;
+                    if (hasCode)
+                    {
+                        // The choice of the task sequence window: the code in a file in the package, or in the command line.
+                        FlatButton pkg = SmallButton("Add to a task sequence\u2026", delegate { Advanced("tsagent"); });
+                        l.Add(Row(Glyphs.Shield, "Customer code in the package (recommended)", "Add to a task sequence puts the code in a file in a package for Windows PE and adds the steps, so it is not in smsts.log. " + TsAgentPackage.ExposureText, pkg));
+                    }
+                    string shownCmd = hasCode ? cmd.Replace(code, CustomerCodes.Masked(code)) : cmd;
+                    SettingRow r = Row(Glyphs2.Code, hasCode ? "Or: the code in the command line" : "Run Command Line step", shownCmd + (hasCode ? "\nThe customer code is then in smsts.log, which users of the device can read. Copy puts the whole command, with the code, on the clipboard." : ""), CopyButton("command", delegate { return cmd; }));
                     r.MonoDesc = true;
                     l.Add(r);
-                    l.Add(Row(Glyphs.Info, "Where", "After Partition Disk, and again after Setup Windows and ConfigMgr. Under Advanced, Add the agent to a task sequence makes a package for Windows PE.", null));
+                    l.Add(Row(Glyphs.Info, "Where", "After Partition Disk, and again after Setup Windows and ConfigMgr.", null));
                 }
             }
             else
@@ -1613,7 +1620,7 @@ namespace TrackVice
                 if (state.Target == SetupWizard.TargetTaskSequence)
                 {
                     string cmd = run.TaskSequenceCommand();
-                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr.", CopyButton("command", delegate { return cmd; })));
+                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", "Copy it into Intune, or find it again in Customers > Customer code.");
             }
