@@ -437,6 +437,8 @@ TrackVice.exe /agent /upload <location>
                                        of a deployment to a Teams workflow or other webhook
   /no-mask                             With /agent, /agent-install or /agent-start: upload passwords, keys and
                                        tokens as they are, without hiding them
+  /raw-logs                            With /agent, /agent-install or /agent-start: upload the log files in the
+                                       log zip as they are on the device. The session and the alerts stay masked
 TrackVice.exe /agent /alert <link> /alert-test
                                        Send one test alert and exit
 TrackVice.exe /publish-agent /to <location> [/exe <path>]
@@ -481,9 +483,9 @@ What the agent sends:
 
 | | |
 |---|---|
-| Masking | Before a session or an alert leaves the device, passwords, keys and tokens in command lines, script output and log lines are replaced by `***`. It finds them by name (such as password, secret, token, key and `sig`), by switches such as `-Password`, and in `Bearer` headers, `user:password@` in links, `ConvertTo-SecureString` and `net user`. It is on by default; `/no-mask` turns it off. It cannot catch every secret, so treat the uploads like the logs themselves |
+| Masking | Before a session, a log zip or an alert leaves the device, passwords, keys and tokens in command lines, script output and log lines are replaced by `***`. It finds them by name (such as password, secret, token, key and `sig`), by switches such as `-Password`, by the tool they are given to (such as `net use`, `curl -u` and `sqlcmd -P`), and by their own shape (such as a JWT, a product key, a BitLocker recovery password and a private key). It is on by default; `/no-mask` turns it off, and `/raw-logs` turns it off for the log files only. It cannot catch every secret, so treat the uploads like the logs themselves |
 | Alerts | With `/alert`, the device name, the deployment, the progress, the title, text and advice of each failure, and how long the deployment took when it finished go to the webhook address you gave, and from there into Teams. Nothing else is sent there |
-| Log zips | The zip of logs holds the session and the log files as they are on the device: every log the session read, the Intune Management Extension logs and the task sequence logs. Masking covers the session in it, not the log files. A log over 20 MB goes in as its last 20 MB, and a zip over 60 MB is not uploaded |
+| Log zips | The zip of logs holds the session and the log files of the device: every log the session read, the Intune Management Extension logs and the task sequence logs. The log files are masked line by line like the session; a line without a secret is byte for byte as on the device, and a log viewer reads the copy as it reads the log. With `/raw-logs` they go in as they are. A log over 20 MB goes in as its last 20 MB, and a zip over 60 MB is not uploaded |
 
 ## Limitations
 

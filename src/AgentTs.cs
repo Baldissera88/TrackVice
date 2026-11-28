@@ -265,6 +265,7 @@ namespace TrackVice
             if (!string.IsNullOrWhiteSpace(o.Id)) b.Append(" /id ").Append(Quote(o.Id));
             if (o.KeepHours != new AgentOptions().KeepHours) b.Append(" /keep ").Append(o.KeepHours.ToString(CultureInfo.InvariantCulture));
             if (!o.Mask) b.Append(" /no-mask");
+            if (o.RawLogs) b.Append(" /raw-logs");
             if (!string.IsNullOrWhiteSpace(o.Alert)) b.Append(" /alert ").Append(Quote(o.Alert));
             return b.ToString();
         }
@@ -461,8 +462,8 @@ namespace TrackVice
             Log("Agent " + Program.Version + " started " + (pe ? "in WinPE" : "in Windows") + ", session " + sid + ", uploading to " + store.Title);
 
             Agent a = new Agent(store, sid, started);
-            bool mask = o.Mask;
-            LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x); }, Log);
+            bool mask = o.Mask, maskLogs = o.Mask && !o.RawLogs;
+            LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, Log);
             AgentAlerts alerts = null;
             if (!string.IsNullOrWhiteSpace(o.Alert))
             {

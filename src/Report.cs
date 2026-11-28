@@ -512,6 +512,13 @@ namespace TrackVice
 
         public static int Bundle(Session s, string zipPath, string[][] extra)
         {
+            return Bundle(s, zipPath, extra, true);
+        }
+
+        // maskLogs: passwords, keys and tokens in the log files are hidden as in the session (LogMask). Without it the
+        // logs go in as they are on the device.
+        public static int Bundle(Session s, string zipPath, string[][] extra, bool maskLogs)
+        {
             string tmp = Path.Combine(Path.GetTempPath(), "TrackVice-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmp);
             int files = 0;
@@ -537,6 +544,7 @@ namespace TrackVice
                         }
                         catch (Exception) { }
                     }
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                 foreach (string log in logs)
                 {
                     try
@@ -546,12 +554,17 @@ namespace TrackVice
                         string dest = Path.Combine(tmp, name);
                         int k = 2;
                         while (File.Exists(dest)) dest = Path.Combine(tmp, Path.GetFileNameWithoutExtension(name) + " (" + k++ + ")" + Path.GetExtension(name));
-                        using (FileStream src = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                        using (FileStream dst = File.Create(dest))
+                        if (maskLogs)
                         {
-                            if (src.Length > MaxLogBytes) src.Seek(-MaxLogBytes, SeekOrigin.End);
-                            src.CopyTo(dst);
+                            using (FileStream dst = File.Create(dest)) LogMask.CopyFile(log, dst, MaxLogBytes, clock);
                         }
+                        else
+                            using (FileStream src = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            using (FileStream dst = File.Create(dest))
+                            {
+                                if (src.Length > MaxLogBytes) src.Seek(-MaxLogBytes, SeekOrigin.End);
+                                src.CopyTo(dst);
+                            }
                         index.Append(Path.GetFileName(dest)).Append('\t').Append(log).Append("\r\n");
                         files++;
                     }

@@ -637,13 +637,18 @@ Alerts go over https. The texts are masked like the session, see below.
 
 Before a session, a log zip or an alert leaves the device, the agent replaces passwords, keys and tokens with `***`. It finds them:
 
-- by name, in `name=value`, `name: value` and JSON: names with password, pwd, secret, token, api key, access key, account key, license key, product key, client secret and `sig`
+- by name, in `name=value`, `name: value`, JSON and XML: names with password, pwd, passphrase, secret, token, api key, access key, account key, license key, product key, client secret and `sig`. For any other name that ends with `key`, and for `pass`, only a value that looks like a key: letters and digits, not a path or a GUID
 - after switches such as `-Password`, `--token` and `/password`
-- in `Bearer` and `Basic` headers, `https://user:password@host`, `ConvertTo-SecureString "..." -AsPlainText` and `net user <name> <password>`
+- by the tool they are given to: `net user`, `net use`, `schtasks /RP`, `psexec -p`, `cmdkey /pass:`, `curl -u`, `sqlcmd -P`, `bcp -P`, `7z -p`, `certutil -p`, `plink -pw`, `reg add /v <name with password> /d`, `ConvertTo-SecureString "..." -AsPlainText` and PowerShell's `-EncodedCommand`
+- by their own shape: `Bearer` and `Basic` headers, `Cookie:` headers, `https://user:password@host`, a JWT or another JSON object in Base64 (`eyJ...`), a Windows product key (the last five characters stay), a BitLocker recovery password, a private key in PEM form, a storage account key, a client secret of an app registration, GitHub, GitLab, Slack and Tailscale tokens, Teams, Slack and Discord webhook addresses, a CrowdStrike `CID`, and a TrackVice customer code (`tv1:`)
 
 Settings about passwords, such as `PasswordExpirationDays`, and values that are only a variable, such as `-Password $pw`, are left as they are.
 
-Masking is on by default. Add `/no-mask` to `/agent-install`, `/agent-start` or `/agent` to upload everything as it is. Masking covers the session and the alerts. The log files in the log zip are uploaded as they are on the device; only the session in the zip is masked. It cannot know every secret, so treat the container like the logs themselves.
+Masking is on by default, and covers the session, the alerts and the log files in the log zip. Add `/no-mask` to `/agent-install`, `/agent-start` or `/agent` to upload everything as it is.
+
+The log files are masked while they are copied into the zip, one line at a time. A line without a secret is byte for byte as on the device, and a line with one keeps its place and its shape, so LogVice and CMTrace read the copy as they read the log, with the same line numbers. A line that is longer than 1 MB, or too complex to check in 2 seconds, is replaced by a note. If the logs of one zip take more than 4 minutes, the rest of the log that was being copied is left out with a note. Add `/raw-logs` to upload the log files as they are on the device and still mask the session and the alerts.
+
+Masking cannot know every secret: a password that stands alone on a line, or after a name of your own, stays. Treat the container like the logs themselves.
 
 ## Logs from the device
 
@@ -679,7 +684,7 @@ How it works, and why it is safe:
 - The request is signed with the update key of this PC, the same key that signs `agent/latest.json`. The agent checks it with the update key it was installed with. A request that is not signed, is signed with another key or was changed is ignored and written once to `agent.log`. Someone who can write to the container but does not have the key cannot make a device do anything.
 - A request is for one device (its session id), is valid for 2 hours, and is followed once: the agent keeps the ids of the requests it followed in `diagnostics.txt` in its folder, also over a restart. A request that is put back later, or copied to another device, is ignored. If the agent cannot save the id, it does not follow the request.
 - The request holds no commands. It only says which of the four parts above to collect, and the agent runs exactly the programs in the table, from the Windows system folder, with these arguments. MdmDiagnosticsTool gets 120 seconds; if it is missing, fails or takes longer, it is skipped with a note.
-- Secrets are masked in the session and in the two text files, as described in [Masking of secrets](#masking-of-secrets). The log files and the cab are uploaded as they are on the device, as in the log zip. `/no-mask` turns the masking off here too.
+- Secrets are masked in the session, in the two text files and in the log files, as described in [Masking of secrets](#masking-of-secrets). The cab is uploaded as Windows made it: nothing in it is masked. `/no-mask` turns the masking off here too, and `/raw-logs` for the log files.
 - The zip goes up with the agent's upload link as `logs/<id>-diagnostics-<request id>.zip`, and is at most 60 MB like the logs. If it would be larger, the cab is left out first, then the log files, and the notes say so.
 - An agent only follows a request while it runs: until the hours after the deployment are over (see [The settings in the code](#the-settings-in-the-code)).
 
@@ -1130,7 +1135,7 @@ Remove-Item 'C:\Program Files\TrackVice Agent' -Recurse
 
 ## What is uploaded, and security
 
-One file per device session, `sessions/<id>.json.gz`, in the same format as a saved session, and the device's logs as `logs/<id>.zip`. It holds the computer name, the Autopilot profile and tenant, app and policy names, install command lines, exit codes and the log lines about them, the policy settings the MDM client set, and the output and error text of platform scripts. Install command lines and script output can hold secrets when a package passes them that way. The agent [masks](#masking-of-secrets) the ones it recognises, but the log files in the zip are as they are on the device. Treat the container like the logs themselves.
+One file per device session, `sessions/<id>.json.gz`, in the same format as a saved session, and the device's logs as `logs/<id>.zip`. It holds the computer name, the Autopilot profile and tenant, app and policy names, install command lines, exit codes and the log lines about them, the policy settings the MDM client set, and the output and error text of platform scripts. Install command lines and script output can hold secrets when a package passes them that way. The agent [masks](#masking-of-secrets) the ones it recognises, in the session and in the log files in the zip. Treat the container like the logs themselves.
 
 | | |
 |---|---|
