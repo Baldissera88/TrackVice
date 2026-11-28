@@ -62,7 +62,8 @@ namespace TrackVice
                 src.Seek(from, SeekOrigin.Begin);
                 // The part of a log starts in the middle of a line: what stands before the first line break is not known to
                 // be the whole of anything, and is checked as a line of its own all the same.
-                return Copy(src, dst, kind, clock);
+                // A log that grows while it is read: only what was there when the copy started, so the copy has an end.
+                return Copy(src, dst, kind, clock, Budget, Math.Max(0, src.Length - from));
             }
         }
 
@@ -74,6 +75,13 @@ namespace TrackVice
 
         public static int Copy(Stream src, Stream dst, Text kind, Stopwatch clock, TimeSpan budget)
         {
+            return Copy(src, dst, kind, clock, budget, long.MaxValue);
+        }
+
+        // maxRead: at most this many bytes are read from src.
+        public static int Copy(Stream src, Stream dst, Text kind, Stopwatch clock, TimeSpan budget, long maxRead)
+        {
+            long left = maxRead;
             int unit = kind == Text.Bytes ? 1 : 2;
             byte[] buf = new byte[64 * 1024];
             StringBuilder line = new StringBuilder(512);
@@ -82,9 +90,10 @@ namespace TrackVice
             bool skipping = false, inKey = false;
             int keyLines = 0;
             Out o = new Out(dst, kind);
-            while ((read = src.Read(buf, have, buf.Length - have)) > 0)
+            while (left > 0 && (read = src.Read(buf, have, (int)Math.Min(buf.Length - have, left))) > 0)
             {
                 have += read;
+                left -= read;
                 int whole = have - have % unit;
                 for (int i = 0; i < whole; i += unit)
                 {

@@ -256,6 +256,26 @@ namespace TrackVice
             }
         }
 
+        // Whether the text has two groups of n letters or digits (digits only) joined by a hyphen, as a product key and a
+        // BitLocker recovery password have: a quick look before the patterns run.
+        static bool DashGroups(string s, int n, bool digits)
+        {
+            for (int i = n; i + n < s.Length; i++)
+            {
+                if (s[i] != '-') continue;
+                bool ok = true;
+                for (int k = 1; k <= n && ok; k++) ok = Unit(s[i - k], digits) && Unit(s[i + k], digits);
+                if (ok) return true;
+            }
+            return false;
+        }
+
+        static bool Unit(char c, bool digits)
+        {
+            if (c >= '0' && c <= '9') return true;
+            return !digits && c >= 'A' && c <= 'Z';
+        }
+
         // Whether a lower-case word is in the lower-case text. Without such a text (it is not plain ASCII), always.
         static bool Has(string low, string word)
         {
@@ -267,11 +287,9 @@ namespace TrackVice
             if (string.IsNullOrEmpty(s) || s.Length < 6) return s;
             MatchEvaluator h = Hide;
             // Most log lines hold none of the words a pattern needs: looking for the words first is many times faster than
-            // running every pattern. Only for plain ASCII, where lower case is the same for this and for the patterns.
-            string low = null;
-            bool ascii = true;
-            for (int i = 0; i < s.Length; i++) if (s[i] > 127) { ascii = false; break; }
-            if (ascii) low = s.ToLowerInvariant();
+            // running every pattern. ToLowerInvariant folds the same letters to ASCII as the case-blind patterns do (the
+            // Kelvin sign to k, for example), also in a line with other letters.
+            string low = s.ToLowerInvariant();
             bool names = Has(low, "pass") || Has(low, "pwd") || Has(low, "secret") || Has(low, "token") || Has(low, "key") || Has(low, "sig");
             string r = s;
             // ConvertTo-SecureString first: -Password (ConvertTo-SecureString 'text' ...) is otherwise taken as -Password
@@ -303,14 +321,11 @@ namespace TrackVice
             if (names && Has(low, "&lt;")) r = RxXmlEscaped.Replace(r, h);
             if (Has(low, "tv1:")) r = RxCode.Replace(r, h);
             if (Has(low, "eyj")) r = RxJson64.Replace(r, h);
-            if (Has(low, "gh") || Has(low, "glpat-") || Has(low, "xox") || Has(low, "tskey-")) r = RxKnownToken.Replace(r, h);
+            if (Has(low, "ghp_") || Has(low, "gho_") || Has(low, "ghu_") || Has(low, "ghs_") || Has(low, "ghr_") || Has(low, "github_pat_") || Has(low, "glpat-") || Has(low, "xox") || Has(low, "tskey-")) r = RxKnownToken.Replace(r, h);
             if (Has(low, "8q~")) r = RxAzureSecret.Replace(r, h);
             if (Has(low, "==")) r = RxAccountKey.Replace(r, h);
-            if (Has(low, "-"))
-            {
-                r = RxProductKey.Replace(r, HideProductKey);
-                r = RxRecovery.Replace(r, HideProductKey);
-            }
+            if (DashGroups(s, 5, false)) r = RxProductKey.Replace(r, HideProductKey);
+            if (DashGroups(s, 6, true)) r = RxRecovery.Replace(r, HideProductKey);
             if (Has(low, "https://")) r = RxWebhook.Replace(r, h);
             if (Has(low, "cookie")) r = RxCookie.Replace(r, h);
             if (Has(low, "key")) r = RxKey.Replace(r, HideKey);
@@ -323,7 +338,7 @@ namespace TrackVice
             if (names && Has(low, "/d")) r = RxRegAdd.Replace(r, h);
             if (names && Has(low, "reg_")) r = RxRegLine.Replace(r, h);
             if (Has(low, "curl")) r = RxCurlUser.Replace(r, HideValue);
-            if (Has(low, "-p")) r = RxSqlPass.Replace(r, HideValue);
+            if (Has(low, "-p") && (Has(low, "sqlcmd") || Has(low, "osql") || Has(low, "isql") || Has(low, "bcp"))) r = RxSqlPass.Replace(r, HideValue);
             if (Has(low, "7z")) r = RxZipPass.Replace(r, HideValue);
             if (Has(low, "certutil")) r = RxCertPass.Replace(r, HideValue);
             if (Has(low, "-pw")) r = RxPw.Replace(r, HideValue);

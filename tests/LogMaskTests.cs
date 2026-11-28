@@ -25,6 +25,42 @@ namespace TrackVice.Tests
             BundleMasks();
             CorpusAsLog();
             Identity();
+            Growing();
+        }
+
+        // A stream that never ends, as a log that is written faster than it is read.
+        sealed class Endless : Stream
+        {
+            public long Served;
+            public override bool CanRead { get { return true; } }
+            public override bool CanSeek { get { return false; } }
+            public override bool CanWrite { get { return false; } }
+            public override long Length { get { throw new NotSupportedException(); } }
+            public override long Position { get { return Served; } set { throw new NotSupportedException(); } }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin w) { throw new NotSupportedException(); }
+            public override void SetLength(long v) { throw new NotSupportedException(); }
+            public override void Write(byte[] b, int o, int c) { throw new NotSupportedException(); }
+            public override int Read(byte[] b, int o, int c)
+            {
+                for (int i = 0; i < c; i++) b[o + i] = (byte)(i % 50 == 49 ? '\n' : 'a');
+                Served += c;
+                return c;
+            }
+        }
+
+        static void Growing()
+        {
+            Endless e = new Endless();
+            using (MemoryStream dst = new MemoryStream())
+            {
+                LogMask.Copy(e, dst, LogMask.Text.Bytes, null, LogMask.Budget, 1000000);
+                T.Check(e.Served <= 1000000 && dst.Length <= 1000000, "log mask: a log that keeps growing is read only as far as it was long at the start");
+            }
+            // Letters outside ASCII that fold to ASCII (the Kelvin sign) are seen as the patterns see them.
+            string k = "Line \u00C6 \u212Aey=Abc12345678";
+            string m = Secrets.Mask(k);
+            T.Eq(System.Text.RegularExpressions.Regex.IsMatch(k, "key=", System.Text.RegularExpressions.RegexOptions.IgnoreCase), m != k, "log mask: the quick look and the patterns agree on folded letters: " + m);
         }
 
         // The agent copies a log only when the open file is the one at its path: not through a junction or a hard link.
