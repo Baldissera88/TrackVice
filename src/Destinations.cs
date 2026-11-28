@@ -16,6 +16,12 @@ namespace TrackVice
         public string SecretOnDevice = "";
         // True when the TrackVice agent runs on the devices. False when nothing of TrackVice is installed.
         public bool Agent;
+        // The agent updates itself from a signed agent/latest.json, and Collect diagnostics works. UpdatesFrom says
+        // where the new versions and the requests come from.
+        public bool SelfUpdate, Diagnostics;
+        public string UpdatesFrom = "";
+        // A customer code goes into the platform script (Add customer). False: nothing of TrackVice is on the devices.
+        public bool CustomerCode;
         // False for a place that was looked at and not built. Why says why, in one sentence.
         public bool Available = true;
         public string Why = "";
@@ -30,6 +36,8 @@ namespace TrackVice
         static Destination D(string id, string name, string summary, bool agent, string secret)
         {
             Destination d = new Destination();
+            d.SelfUpdate = d.Diagnostics = d.CustomerCode = agent;
+            d.UpdatesFrom = agent ? "Your storage" : "";
             d.Id = id;
             d.Name = name;
             d.Summary = summary;
@@ -47,7 +55,7 @@ namespace TrackVice
             a.Needs.Add("An Azure subscription where a storage account can be made");
             a.Needs.Add("Intune, to deploy the agent as a platform script");
             a.Gives.Add("Live progress, log lines and timings, over the internet");
-            a.Gives.Add("Agent updates and diagnostics requests");
+            a.Gives.Add("Agent updates and Collect diagnostics");
             l.Add(a);
 
             Destination s = D(Share, "Network share", "The agent writes to a folder on a server in your network, for devices that are on the network while they install.", true,
@@ -55,8 +63,9 @@ namespace TrackVice
             s.Needs.Add("A file share the computer accounts of the devices can write to");
             s.Needs.Add("Devices on the company network or VPN while they install");
             s.Gives.Add("Live progress, log lines and timings");
-            s.Gives.Add("Agent updates and diagnostics requests");
+            s.Gives.Add("Agent updates and Collect diagnostics");
             s.Missing.Add("Nothing for devices on the internet, such as Autopilot at home");
+            s.UpdatesFrom = "Your storage, or a share";
             l.Add(s);
 
             Destination i = D(IntuneStatus, "Status through Intune", "A small Intune remediation reports each device's progress once an hour, and TrackVice reads it from Intune.", false,
@@ -75,7 +84,7 @@ namespace TrackVice
             r.Needs.Add("A server on the internet with https and a certificate, such as nginx");
             r.Needs.Add("Someone who runs it: updates, disk space, backups");
             r.Gives.Add("Live progress, log lines and timings, as with Azure");
-            r.Gives.Add("Agent updates and diagnostics from your storage, as before");
+            r.Gives.Add("Agent updates and Collect diagnostics, through Your storage as before");
             r.Missing.Add("Agents before 2.2 upload without the summary, so the list reads their sessions");
             l.Add(r);
 
@@ -85,6 +94,8 @@ namespace TrackVice
             sp.Gives.Add("What Azure Blob storage gives");
             sp.Missing.Add("Not built");
             sp.Available = false;
+            sp.SelfUpdate = sp.Diagnostics = sp.CustomerCode = false;
+            sp.UpdatesFrom = "";
             sp.Why = "Write access to a site includes reading and deleting every device's files, and the secret would be on every device, so it is not safe enough.";
             l.Add(sp);
 
@@ -94,6 +105,8 @@ namespace TrackVice
             p.Gives.Add("Progress over the internet");
             p.Missing.Add("Not built");
             p.Available = false;
+            p.SelfUpdate = p.Diagnostics = p.CustomerCode = false;
+            p.UpdatesFrom = "";
             p.Why = "A pre-signed link names one file and lasts 7 days at most, so every device needs a service that hands out new links, and listing needs a key of its own.";
             l.Add(p);
             return l;

@@ -153,6 +153,7 @@ namespace TrackVice
         StoreException Refused(int status, string what)
         {
             if (status == 401 || status == 403) return new StoreException("The receiver " + Host + " refused the link (HTTP " + status + "). The token may be the one for the other use, or it was changed on the server.");
+            if (status == 429) return new StoreException("The receiver " + Host + " is busy: too many requests from this address. TrackVice tries again later; raise rate= in the nginx configuration for many devices behind one address.");
             if (status >= 300 && status < 400) return new StoreException("The receiver " + Host + " answered with a redirect (HTTP " + status + "). TrackVice does not follow it with the token.");
             return new StoreException("The receiver " + Host + " answered HTTP " + status + " to " + what + ".");
         }

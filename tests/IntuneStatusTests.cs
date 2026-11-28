@@ -903,6 +903,15 @@ namespace TrackVice.Tests
             T.Check(intune != null && intune.Missing.Count > 0, "destinations: Intune status says what you do not get");
             T.Check(DeviceDestinations.Find("sharepoint") != null && !DeviceDestinations.Find("sharepoint").Available, "destinations: SharePoint is listed as not built, with why");
             T.Check(DeviceDestinations.Find("nope") == null, "destinations: unknown id");
+            foreach (Destination d in all)
+            {
+                T.Check(d.SelfUpdate == d.Diagnostics, "destinations: updates and diagnostics go together (" + d.Id + ")");
+                T.Check(!d.SelfUpdate || (d.Agent && d.UpdatesFrom.Length > 0), "destinations: self-update needs the agent and says where from (" + d.Id + ")");
+                T.Check(d.CustomerCode == (d.Agent && d.Available), "destinations: a customer code exactly for the agent ones that are built (" + d.Id + ")");
+            }
+            T.Check(!intune.SelfUpdate && !intune.Diagnostics && !intune.CustomerCode, "destinations: Intune status has no updates, diagnostics or code");
+            Destination recv = DeviceDestinations.Find(DeviceDestinations.Receiver);
+            T.Check(recv.SelfUpdate && recv.Diagnostics && recv.UpdatesFrom == "Your storage", "destinations: the receiver updates and collects through Your storage");
             List<Destination> offered = DeviceDestinations.Offered();
             foreach (Destination d in offered) T.Check(d.Available, "destinations: only built ones are offered");
             T.Eq(DeviceDestinations.Azure, offered[0].Id, "destinations: Azure first, as today");
