@@ -92,6 +92,11 @@ namespace TrackVice.Tests
                 return a;
             }
 
+            public string Token()
+            {
+                return DemoWizardWeb.Token("DeviceManagementScripts.ReadWrite.All Group.ReadWrite.All", SetupPreflight.IntuneAdmin);
+            }
+
             public IntuneSetup Intune()
             {
                 return new IntuneSetup(Web, delegate { return DemoWizardWeb.Token("DeviceManagementScripts.ReadWrite.All Group.ReadWrite.All", SetupPreflight.IntuneAdmin); });
@@ -131,6 +136,40 @@ namespace TrackVice.Tests
             TestSteps();
             DemoFailures();
             OwnDevicesWork();
+            StatusThroughIntune();
+        }
+
+        static void StatusThroughIntune()
+        {
+            ISetupDestination d = SetupDestinations.Find(SetupDestinations.Status);
+            T.Check(d != null && !d.HasAgent && d is ISetupDevicesWork, "Status through Intune is a built-in destination without an agent");
+            T.Eq(SetupDestinations.Intune, SetupDestinations.All[2].Id, "it sits next to Intune only");
+            T.Eq(SetupDestinations.Status, SetupDestinations.All[3].Id, "as the fourth choice");
+            T.Check(d.Needs.Contains("Remediations") && d.Needs.Contains("E3"), "it names the licence");
+            T.Check(d.Gives.Contains("hour") && d.Gives.Contains("No storage") && d.Gives.Contains("nothing secret"), "it says what you get, honestly");
+            T.Eq("where signin customer devices done", string.Join(" ", SetupWizard.Steps(d.Id).ToArray()), "its steps");
+            T.Eq(d.Title, DeviceDestinations.Find(DeviceDestinations.IntuneStatus).Name, "its name comes from the destinations list");
+            SetupDestinations.Remove(d.Id);
+            T.Check(SetupDestinations.Find(d.Id) != null, "it cannot be removed");
+
+            Kit k = new Kit(d.Id);
+            T.Check(((ISetupDevicesWork)d).Plan(k.Run.State).Contains(StatusScript.Name), "the plan names the remediation");
+            k.Run.RunCustomer("Northwind Traders", "northwind.onmicrosoft.com", null, false);
+            T.Eq(0, k.Web.Calls.Count, "the customer step sends nothing");
+            k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), k.Token, delegate { return false; }, null);
+            T.Check(k.Run.State.DevicesDone, "devices done");
+            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Remediation " + StatusScript.Name && !m.WasThere && m.Link.StartsWith("https://intune.microsoft.com/"); }), "the remediation is added, with a link");
+            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title.StartsWith("Device group "); }), "and the group");
+            T.Eq(1, k.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST" && c.Url == StatusSetup.Url; }).Count, "one remediation is made");
+            T.Eq(0, k.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST" && c.Url == IntuneScripts.ScriptsUrl; }).Count, "no agent script");
+            bool asked = false;
+            k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), k.Token, delegate { asked = true; return false; }, null);
+            T.Eq(1, k.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST" && c.Url == StatusSetup.Url; }).Count, "again: the remediation is found, not made twice");
+            T.Check(asked, "its script is replaced only after a question");
+            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Remediation " + StatusScript.Name && m.WasThere; }), "and the checklist says it was there");
+            List<string> test = SetupWizard.TestSteps(k.Run.State);
+            T.Check(test[0].StartsWith("Test on one device first"), "the last page says to test on one device first");
+            T.Check(SetupWizard.Finished(k.Run.State), "finished once the remediation is there");
         }
 
         // A fourth destination as a colleague would add it: no agent, its own work in the Devices step.
@@ -146,7 +185,8 @@ namespace TrackVice.Tests
             public string[] Steps { get { return new string[] { SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done }; } }
             public string Plan(SetupWizardState s) { return "A remediation."; }
             public string Next { get { return "Updates once an hour."; } }
-            public void Run(SetupWizardState s, IntuneSetup api, TenantGroup chosen, Func<bool> replace)
+            public List<string> TestSteps(SetupWizardState s) { return new List<string>(new string[] { "One device." }); }
+            public void Run(SetupWizardState s, IntuneSetup api, IWeb web, Func<string> token, TenantGroup chosen, Func<bool> replace)
             {
                 Runs++;
                 s.Note(SetupWizard.Devices, "Remediation", "Made.", "", Runs > 1);
@@ -167,12 +207,14 @@ namespace TrackVice.Tests
                 T.Check(k.Run.State.CustomerDone && k.Run.Code == null && k.Web.Calls.Count == 0, "no agent: the customer only, no code, nothing sent");
                 T.Eq(CustomerSituation.Reuse, k.Run.Situation("Northwind Traders"), "again: reused");
                 T.Eq("signin", SetupWizard.Resume(k.Run.State, Facts(false, false, true, false, false)), "Devices needs the Intune sign-in");
-                k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), null, null);
-                k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), null, null);
+                T.Check(Throws(delegate { k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), null, null); }), "its work needs the token");
+                k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), k.Token, null, null);
+                k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), k.Token, null, null);
+                T.Eq("One device.", SetupWizard.TestSteps(k.Run.State)[0], "its own test steps");
                 T.Eq(2, d.Runs, "the destination does its own work, each time it is asked");
                 T.Check(k.Run.State.DevicesDone && k.Run.State.Made.FindAll(delegate (SetupMade m) { return m.Title == "Remediation"; }).Count == 1, "its line is in the checklist once");
                 T.Eq(0, k.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST"; }).Count, "the agent script is not added");
-                T.Check(Throws(delegate { k.Run.RunDevices(SetupWizard.TargetGroup, null, k.Intune(), null, null); }), "a group must be picked");
+                T.Check(Throws(delegate { k.Run.RunDevices(SetupWizard.TargetGroup, null, k.Intune(), k.Token, null, null); }), "a group must be picked");
                 T.Eq("done", SetupWizard.Resume(k.Run.State, Facts(false, false, true, false, false)), "resumes at Done");
             }
             finally { SetupDestinations.Remove(d.Id); }
@@ -181,7 +223,7 @@ namespace TrackVice.Tests
         static void Destinations()
         {
             List<ISetupDestination> all = SetupDestinations.All;
-            T.Eq(3, all.Count, "three destinations are built in");
+            T.Eq(4, all.Count, "four destinations are built in");
             T.Eq(SetupDestinations.Azure, all[0].Id, "Azure comes first");
             T.Check(all[0].Recommended && !all[1].Recommended && !all[2].Recommended, "only Azure is recommended");
             T.Check(!SetupDestinations.Find("intune").HasAgent, "Intune only installs nothing");
@@ -195,10 +237,10 @@ namespace TrackVice.Tests
             // A fourth one, as a colleague would add it, and the ones the wizard refuses.
             SetupDestination extra = new SetupDestination("test-extra", "Somewhere else", "Something.", "Something.", false, true, SetupWizard.Where, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done);
             SetupDestinations.Register(extra);
-            T.Eq(4, SetupDestinations.All.Count, "a destination can be added");
+            T.Eq(5, SetupDestinations.All.Count, "a destination can be added");
             T.Eq("customer", SetupWizard.Next("test-extra", SetupWizard.Where), "its own steps are used");
             SetupDestinations.Register(new SetupDestination("TEST-EXTRA", "Again", "", "", false, true, SetupWizard.Where, SetupWizard.Done));
-            T.Eq(4, SetupDestinations.All.Count, "adding one with the same ID replaces it");
+            T.Eq(5, SetupDestinations.All.Count, "adding one with the same ID replaces it");
             T.Eq("Again", SetupDestinations.Find("test-extra").Title, "the new one is used");
             T.Check(Throws(delegate { SetupDestinations.Register(new SetupDestination("x", "x", "", "", false, true, SetupWizard.Customer, SetupWizard.Done)); }), "steps must start with Where");
             T.Check(Throws(delegate { SetupDestinations.Register(new SetupDestination("x", "x", "", "", false, true, SetupWizard.Where, "billing", SetupWizard.Done)); }), "an unknown step is refused");
@@ -206,11 +248,11 @@ namespace TrackVice.Tests
             T.Check(Throws(delegate { SetupDestinations.Register(null); }), "null is refused");
             SetupDestinations.Remove("test-extra");
             SetupDestinations.Remove(SetupDestinations.Azure);
-            T.Eq(3, SetupDestinations.All.Count, "the added one goes, the built-in ones stay");
+            T.Eq(4, SetupDestinations.All.Count, "the added one goes, the built-in ones stay");
 
             // The list handed out is a copy.
             SetupDestinations.All.Clear();
-            T.Eq(3, SetupDestinations.All.Count, "the list is a copy");
+            T.Eq(4, SetupDestinations.All.Count, "the list is a copy");
             string[] st = SetupDestinations.Find("azure").Steps;
             st[1] = "x";
             T.Eq(SetupWizard.SignIn, SetupDestinations.Find("azure").Steps[1], "the steps are a copy");

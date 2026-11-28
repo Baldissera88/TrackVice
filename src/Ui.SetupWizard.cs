@@ -343,7 +343,9 @@ namespace TrackVice
             SignIns.Clear();
             SetupWizardState s = new SetupWizardState();
             SetupWizardDialog d = new SetupWizardDialog(t, s, CustomerBook.Demo(), w, sec, k, AddCustomerUi.ScriptFolder, true);
-            string dest = sel == "share" || sel.StartsWith("share-", StringComparison.Ordinal) ? SetupDestinations.Share : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune : SetupDestinations.Azure;
+            string dest = sel == "share" || sel.StartsWith("share-", StringComparison.Ordinal) ? SetupDestinations.Share
+                : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune
+                : sel == "status" || sel.StartsWith("status-", StringComparison.Ordinal) ? SetupDestinations.Status : SetupDestinations.Azure;
             if (sel == "where") return d;
             if (sel == "resume")
             {
@@ -364,10 +366,10 @@ namespace TrackVice
         {
             switch (sel)
             {
-                case "signin": case "roles": case "intune": return SetupWizard.SignIn;
+                case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
                 case "storage": case "storage-change": case "error": case "share": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "share-customer": case "intune-customer": return SetupWizard.Customer;
-                case "devices": case "group": case "ts": case "none": case "share-devices": return SetupWizard.Devices;
+                case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices": return SetupWizard.Devices;
                 default: return SetupWizard.Done;
             }
         }
@@ -809,7 +811,8 @@ namespace TrackVice
                 bGraph.AutoWidth();
                 bGraph.Width += Dpi.S(8);
                 bGraph.Primary = !IntuneReady && !azureFirst;
-                string who = Dest == SetupDestinations.Intune ? "To read the customer's Autopilot devices." : "To add the agent to the customer's Intune. An Intune Administrator, in the customer's tenant.";
+                string who = Dest == SetupDestinations.Intune ? "To read the customer's Autopilot devices."
+                    : "To add the " + (run.HasAgent ? "agent" : "remediation") + " to the customer's Intune. An Intune Administrator, in the customer's tenant.";
                 string tenant = tTenant.Text.Trim();
                 string desc = graphText.Length > 0 ? graphText : who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "");
                 ButtonStrip strip = IntuneReady || tenantOpen ? new ButtonStrip(bGraph) : new ButtonStrip(bGraph, bTenant);
@@ -1224,14 +1227,14 @@ namespace TrackVice
         // 5. Devices
         void BuildDevices(List<Control> l)
         {
-            l.Add(new SectionTitle("Which devices get the agent?"));
+            l.Add(new SectionTitle(run.HasAgent ? "Which devices get the agent?" : "Which devices report their status?"));
             List<ChoiceCard> group = new List<ChoiceCard>();
             foreach (string[] x in Targets)
             {
                 string id = x[0];
                 if (Dest == SetupDestinations.Share && SetupWizard.UsesIntune(id)) continue;
                 if (run.Work != null && !SetupWizard.UsesIntune(id)) continue;
-                ChoiceCard c = new ChoiceCard(x[1], x[2]);
+                ChoiceCard c = new ChoiceCard(x[1], run.HasAgent ? x[2] : x[2].Replace("New enrollments get the agent.", "Each of them reports its status."));
                 c.IsChosen = state.Target == id;
                 c.Group = group;
                 c.Chosen += delegate { state.Target = id; Later(); };
@@ -1247,7 +1250,7 @@ namespace TrackVice
                     bGraph.AutoWidth();
                     bGraph.Width += Dpi.S(8);
                     bGraph.Primary = true;
-                    l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Intune", graphText.Length > 0 ? graphText : "To add the script. Signing in changes nothing.", bGraph));
+                    l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Intune", graphText.Length > 0 ? graphText : (run.HasAgent ? "To add the script." : "To add the remediation.") + " Signing in changes nothing.", bGraph));
                 }
                 else if (t == SetupWizard.TargetGroup)
                 {
@@ -1326,14 +1329,24 @@ namespace TrackVice
             IntuneSetup api = new IntuneSetup(web, graphIn.Token);
             TenantGroup pick = chosen;
             beforeEdit = book.Current == null ? null : book.Current.Copy();
-            Step("Adding the agent to Intune...", "add the agent to Intune", delegate { run.RunDevices(t, pick, api, AskReplace, AskOtherTenant); }, delegate { Go(SetupWizard.Done); });
+            Func<string> token = graphIn.Token;
+            bool status = Dest == SetupDestinations.Status;
+            Step(status ? "Adding the remediation to Intune..." : "Adding the agent to Intune...", status ? "add the remediation to Intune" : "add the agent to Intune",
+                delegate { run.RunDevices(t, pick, api, token, AskReplace, AskOtherTenant); }, delegate
+                {
+                    // The device list then asks Intune for the remediation's reports, as Intune status... does.
+                    if (status && live) { LookupChoice c = NamesDialog.Saved(); c.Remediations = true; NamesDialog.Save(c); }
+                    Go(SetupWizard.Done);
+                });
         }
 
         bool AskReplace()
         {
             if (demo) return true;
             bool yes = false;
-            string q = "Intune has a platform script called " + AddCustomerRun.ScriptName + " already.\n\nReplace its content with the script for " + state.Customer + "? No keeps its content. Either way it is assigned.";
+            string q = Dest == SetupDestinations.Status
+                ? "Intune has a remediation called " + StatusScript.Name + " already.\n\nReplace its script with this version of TrackVice's? No keeps it. Its other assignments are kept either way."
+                : "Intune has a platform script called " + AddCustomerRun.ScriptName + " already.\n\nReplace its content with the script for " + state.Customer + "? No keeps its content. Either way it is assigned.";
             Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; });
             return yes;
         }
@@ -1369,8 +1382,16 @@ namespace TrackVice
                 l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Waiting for the first device…", pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress. You can close this window: the device list shows it too.",
                     SmallButton("Check now", delegate { Poll(); })));
             }
-            l.Add(new SectionTitle("Test with one device"));
             List<string> steps = SetupWizard.TestSteps(state);
+            const string first = "Test on one device first";
+            if (steps.Count > 0 && steps[0].StartsWith(first, StringComparison.Ordinal))
+            {
+                string why = steps[0].Substring(first.Length).TrimStart(':', ' ');
+                if (why.Length > 0) why = char.ToUpperInvariant(why[0]) + why.Substring(1);
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, first, why));
+                steps.RemoveAt(0);
+            }
+            l.Add(new SectionTitle("Test with one device"));
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < steps.Count; i++) b.Append(i > 0 ? "\n" : "").Append((i + 1).ToString(CultureInfo.InvariantCulture) + ". " + steps[i]);
             l.Add(Row(Glyphs2.Device, "Steps", b.ToString(), null));

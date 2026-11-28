@@ -34,10 +34,12 @@ namespace TrackVice
         // What the Devices step makes, in a sentence or two.
         string Plan(SetupWizardState s);
         // Makes it, and notes each thing with s.Note(SetupWizard.Devices, ...). Must find and use what is there when it
-        // runs again. replace is asked before content that is there is replaced.
-        void Run(SetupWizardState s, IntuneSetup api, TenantGroup chosen, Func<bool> replace);
+        // runs again. replace is asked before content that is there is replaced. web and token are those of api.
+        void Run(SetupWizardState s, IntuneSetup api, IWeb web, Func<string> token, TenantGroup chosen, Func<bool> replace);
         // One sentence for the last page: what happens next and when.
         string Next { get; }
+        // How to test with one device, as short lines.
+        List<string> TestSteps(SetupWizardState s);
     }
 
     public sealed class SetupDestination : ISetupDestination
@@ -68,7 +70,7 @@ namespace TrackVice
 
     public static class SetupDestinations
     {
-        public const string Azure = "azure", Share = "share", Intune = "intune";
+        public const string Azure = "azure", Share = "share", Intune = "intune", Status = StatusDestination.Id;
 
         static readonly List<ISetupDestination> list = new List<ISetupDestination>(new ISetupDestination[]
         {
@@ -84,6 +86,7 @@ namespace TrackVice
                 "An account that can read devices in Intune.",
                 "What Intune reports about each Autopilot device. Nothing is installed, and there are no log lines.",
                 false, false, SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Customer, SetupWizard.Done),
+            new StatusDestination(),
         });
 
         public static List<ISetupDestination> All
@@ -114,10 +117,10 @@ namespace TrackVice
             }
         }
 
-        // Takes a destination out again. The three built in stay.
+        // Takes a destination out again. The four built in stay.
         public static void Remove(string id)
         {
-            if (id == Azure || id == Share || id == Intune) return;
+            if (id == Azure || id == Share || id == Intune || id == Status) return;
             lock (list) list.RemoveAll(delegate (ISetupDestination d) { return string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase); });
         }
     }
@@ -370,6 +373,8 @@ namespace TrackVice
             if (s.Destination == SetupDestinations.Intune) return step == Customer && !f.IntuneSignedIn && s.Tenant.Length == 0;
             ISetupDestination d = SetupDestinations.Find(s.Destination);
             if (d != null && Array.IndexOf(d.Steps, SignIn) >= 0 && step == Devices) return UsesIntune(s.Target) && !f.IntuneSignedIn;
+            // Without an agent the tenant of the customer comes from the sign-in.
+            if (d != null && !d.HasAgent && Array.IndexOf(d.Steps, SignIn) >= 0 && step == Customer) return !f.IntuneSignedIn && s.Tenant.Length == 0;
             return false;
         }
 
@@ -463,6 +468,8 @@ namespace TrackVice
         // How to test with one device, as short lines.
         public static List<string> TestSteps(SetupWizardState s)
         {
+            ISetupDevicesWork w = SetupDestinations.Find(s.Destination) as ISetupDevicesWork;
+            if (w != null) return w.TestSteps(s);
             List<string> l = new List<string>();
             if (s.Destination == SetupDestinations.Intune)
             {
@@ -1382,6 +1389,7 @@ namespace TrackVice
         }
 
         public const string ScriptsLink = "https://intune.microsoft.com/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/powershell";
+        public const string RemediationsLink = "https://intune.microsoft.com/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/remediations";
 
         public static string GroupLink(string id)
         {
@@ -1392,6 +1400,12 @@ namespace TrackVice
         // script and assigns it. replace is asked only for a script this wizard did not add; otherTenant is asked when
         // the sign-in is to the tenant of another customer. A task sequence and "myself" change nothing.
         public void RunDevices(string target, TenantGroup chosen, IntuneSetup api, Func<bool> replace, Func<Customer, bool> otherTenant)
+        {
+            RunDevices(target, chosen, api, null, replace, otherTenant);
+        }
+
+        // token is the one api signs in with; a destination that does its own work needs it for its own requests.
+        public void RunDevices(string target, TenantGroup chosen, IntuneSetup api, Func<string> token, Func<bool> replace, Func<Customer, bool> otherTenant)
         {
             if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Add the customer first.");
             string t = string.IsNullOrEmpty(target) ? SetupWizard.TargetAutopilot : target;
@@ -1416,7 +1430,8 @@ namespace TrackVice
                 if (other != null && (otherTenant == null || !otherTenant(other)))
                     throw new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of " + other.Name + ". Sign in again to the tenant of " + State.Customer + ".");
                 Progress("Adding to Intune...");
-                Work.Run(State, api, chosen, replace ?? delegate { return false; });
+                if (token == null) throw new SetupException("Not signed in.");
+                Work.Run(State, api, web, token, chosen, replace ?? delegate { return false; });
             }
             else
             {
@@ -1496,7 +1511,7 @@ namespace TrackVice
     {
         public const string TenantId = "6b1d3a5e-2f48-4c97-a0be-5d7e9f1c3a24";
         public const string Account = "admin@northwind.onmicrosoft.com";
-        readonly IWeb inner = new DemoAddCustomerWeb();
+        readonly IWeb inner = new DemoStatusWeb();
         public readonly List<WebCall> Calls = new List<WebCall>();
         // "storage": creating the storage account is refused. "roles": the account has no role in Azure or Intune.
         // "busy": Microsoft Graph answers 503.
