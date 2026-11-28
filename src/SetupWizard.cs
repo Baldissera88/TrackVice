@@ -1,0 +1,1441 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.IO;
+    using System.Runtime.Serialization;
+    using System.Runtime.Serialization.Json;
+    using System.Security.Cryptography;
+    using System.Text;
+
+    // ---------- where the devices send their progress ----------
+
+    // One place the devices of a customer can send their progress to. The wizard asks nothing else of a destination:
+    // its words for the first page and the steps it needs, in order. A new one is added with SetupDestinations.Register.
+    public interface ISetupDestination
+    {
+        string Id { get; }
+        string Title { get; }
+        // One sentence each: what it needs, and what you get.
+        string Needs { get; }
+        string Gives { get; }
+        bool Recommended { get; }
+        // The steps of the wizard for this destination, from SetupWizard.Where to SetupWizard.Done.
+        string[] Steps { get; }
+        // True when the devices get the agent. False reads from Intune only, and nothing is installed.
+        bool HasAgent { get; }
+    }
+
+    public sealed class SetupDestination : ISetupDestination
+    {
+        readonly string id, title, needs, gives;
+        readonly bool recommended, agent;
+        readonly string[] steps;
+
+        public SetupDestination(string id, string title, string needs, string gives, bool recommended, bool agent, params string[] steps)
+        {
+            this.id = id;
+            this.title = title;
+            this.needs = needs;
+            this.gives = gives;
+            this.recommended = recommended;
+            this.agent = agent;
+            this.steps = steps;
+        }
+
+        public string Id { get { return id; } }
+        public string Title { get { return title; } }
+        public string Needs { get { return needs; } }
+        public string Gives { get { return gives; } }
+        public bool Recommended { get { return recommended; } }
+        public bool HasAgent { get { return agent; } }
+        public string[] Steps { get { return (string[])steps.Clone(); } }
+    }
+
+    public static class SetupDestinations
+    {
+        public const string Azure = "azure", Share = "share", Intune = "intune";
+
+        static readonly List<ISetupDestination> list = new List<ISetupDestination>(new ISetupDestination[]
+        {
+            new SetupDestination(Azure, "Azure",
+                "An Azure subscription where you may create a storage account.",
+                "Every step and log line from each device, wherever it is, also during Autopilot at home.",
+                true, true, SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Storage, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done),
+            new SetupDestination(Share, "A file share in your network",
+                "A folder on a file server that the devices can write to.",
+                "The same detail as Azure, for devices on the company network: task sequences and Hybrid Autopilot.",
+                false, true, SetupWizard.Where, SetupWizard.Storage, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done),
+            new SetupDestination(Intune, "No agent: Intune only",
+                "An account that can read devices in Intune.",
+                "What Intune reports about each Autopilot device. Nothing is installed, and there are no log lines.",
+                false, false, SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Customer, SetupWizard.Done),
+        });
+
+        public static List<ISetupDestination> All
+        {
+            get { lock (list) return new List<ISetupDestination>(list); }
+        }
+
+        public static ISetupDestination Find(string id)
+        {
+            lock (list) foreach (ISetupDestination d in list) if (string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)) return d;
+            return null;
+        }
+
+        // Adds a destination, or replaces the one with the same ID. A destination whose steps the wizard does not know
+        // is refused, since the window could not show them.
+        public static void Register(ISetupDestination d)
+        {
+            if (d == null || string.IsNullOrEmpty(d.Id)) throw new ArgumentException("A destination needs an ID.");
+            string[] steps = d.Steps ?? new string[0];
+            if (steps.Length < 2 || steps[0] != SetupWizard.Where || steps[steps.Length - 1] != SetupWizard.Done)
+                throw new ArgumentException("The steps of a destination start with " + SetupWizard.Where + " and end with " + SetupWizard.Done + ".");
+            foreach (string s in steps) if (SetupWizard.Title(s, d.Id) == null) throw new ArgumentException("The wizard has no step called " + s + ".");
+            lock (list)
+            {
+                for (int i = 0; i < list.Count; i++)
+                    if (string.Equals(list[i].Id, d.Id, StringComparison.OrdinalIgnoreCase)) { list[i] = d; return; }
+                list.Add(d);
+            }
+        }
+
+        // Takes a destination out again. The three built in stay.
+        public static void Remove(string id)
+        {
+            if (id == Azure || id == Share || id == Intune) return;
+            lock (list) list.RemoveAll(delegate (ISetupDestination d) { return string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase); });
+        }
+    }
+
+    // ---------- what the wizard remembers ----------
+
+    // One line of the checklist on the last page: what was made, and where to see it.
+    [DataContract(Namespace = "")]
+    public sealed class SetupMade
+    {
+        [DataMember(Order = 1)] public string Step = "";
+        [DataMember(Order = 2)] public string Title = "";
+        [DataMember(Order = 3, EmitDefaultValue = false)] public string Detail = "";
+        // A page in the Azure portal or the Intune admin center, or empty.
+        [DataMember(Order = 4, EmitDefaultValue = false)] public string Link = "";
+        // True when it was there already and was used as it is.
+        [DataMember(Order = 5, EmitDefaultValue = false)] public bool WasThere;
+    }
+
+    // Where the wizard is and what it has made, kept on this PC so that closing it and opening it again continues.
+    // It holds names only: the account key, the links and the customer code stay where TrackVice keeps secrets.
+    [DataContract(Namespace = "")]
+    public sealed class SetupWizardState
+    {
+        [DataMember(Order = 1)] public string Destination = "";
+        [DataMember(Order = 2)] public string Step = SetupWizard.Where;
+        [DataMember(Order = 3, EmitDefaultValue = false)] public string Customer = "";
+        [DataMember(Order = 4, EmitDefaultValue = false)] public string Tenant = "";
+        [DataMember(Order = 5, EmitDefaultValue = false)] public string Share = "";
+        [DataMember(Order = 6, EmitDefaultValue = false)] public string Target = "";
+        [DataMember(Order = 7, EmitDefaultValue = false)] public string GroupId = "";
+        [DataMember(Order = 8, EmitDefaultValue = false)] public string GroupName = "";
+        [DataMember(Order = 9, EmitDefaultValue = false)] public bool StorageDone;
+        [DataMember(Order = 10, EmitDefaultValue = false)] public bool CustomerDone;
+        [DataMember(Order = 11, EmitDefaultValue = false)] public bool DevicesDone;
+        [DataMember(Order = 12, EmitDefaultValue = false)] public bool FirstDeviceSeen;
+        [DataMember(Order = 13, EmitDefaultValue = false)] public string FirstDevice = "";
+        [DataMember(Order = 14, EmitDefaultValue = false)] public string ScriptId = "";
+        [DataMember(Order = 15, EmitDefaultValue = false)] public string ScriptPath = "";
+        [DataMember(Order = 16, EmitDefaultValue = false)] public string Started = "";
+        [DataMember(Order = 17, EmitDefaultValue = false)] public List<SetupMade> Made = new List<SetupMade>();
+        [DataMember(Order = 18, EmitDefaultValue = false)] public string Account = "";
+
+        public DateTime StartedUtc
+        {
+            get
+            {
+                DateTime t;
+                return DateTime.TryParse(Started, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t) ? t : DateTime.MinValue;
+            }
+            set { Started = value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture); }
+        }
+
+        public string Text()
+        {
+            using (MemoryStream ms = new MemoryStream())
+            {
+                new DataContractJsonSerializer(typeof(SetupWizardState)).WriteObject(ms, this);
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
+
+        // The state in the text, or a new one when the text is empty, damaged or of a destination that is gone.
+        public static SetupWizardState Parse(string text)
+        {
+            SetupWizardState s = null;
+            if (!string.IsNullOrEmpty(text) && text.Length < 256 * 1024)
+            {
+                try
+                {
+                    using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(text))) s = (SetupWizardState)new DataContractJsonSerializer(typeof(SetupWizardState)).ReadObject(ms);
+                }
+                catch (Exception) { s = null; }
+            }
+            if (s == null) return new SetupWizardState();
+            s.Destination = s.Destination ?? "";
+            s.Step = s.Step ?? SetupWizard.Where;
+            s.Customer = s.Customer ?? "";
+            s.Tenant = s.Tenant ?? "";
+            s.Share = s.Share ?? "";
+            s.Target = s.Target ?? "";
+            s.GroupId = s.GroupId ?? "";
+            s.GroupName = s.GroupName ?? "";
+            s.FirstDevice = s.FirstDevice ?? "";
+            s.ScriptId = s.ScriptId ?? "";
+            s.ScriptPath = s.ScriptPath ?? "";
+            s.Started = s.Started ?? "";
+            s.Account = s.Account ?? "";
+            if (s.Made == null) s.Made = new List<SetupMade>();
+            s.Made.RemoveAll(delegate (SetupMade m) { return m == null; });
+            foreach (SetupMade m in s.Made)
+            {
+                m.Step = m.Step ?? "";
+                m.Title = m.Title ?? "";
+                m.Detail = m.Detail ?? "";
+                // A link is opened in the browser, so only one TrackVice itself would open is kept.
+                m.Link = LaunchGuard.IsWebLink(m.Link) ? m.Link : "";
+            }
+            if (SetupDestinations.Find(s.Destination) == null) return new SetupWizardState();
+            return s;
+        }
+
+        // True when something was chosen or made, so that opening the wizard again offers to continue.
+        public bool HasStarted
+        {
+            get { return Destination.Length > 0; }
+        }
+
+        public void Note(string step, string title, string detail, string link, bool wasThere)
+        {
+            // Running a step again replaces its line of the same title.
+            Made.RemoveAll(delegate (SetupMade m) { return m.Step == step && m.Title == title; });
+            SetupMade made = new SetupMade();
+            made.Step = step;
+            made.Title = title;
+            made.Detail = detail ?? "";
+            made.Link = LaunchGuard.IsWebLink(link) ? link : "";
+            made.WasThere = wasThere;
+            Made.Add(made);
+        }
+
+        public void Forget(string step)
+        {
+            Made.RemoveAll(delegate (SetupMade m) { return m.Step == step; });
+        }
+    }
+
+    // ---------- the steps ----------
+
+    public static class SetupWizard
+    {
+        public const string Where = "where", SignIn = "signin", Storage = "storage", Customer = "customer", Devices = "devices", Done = "done";
+        // Which devices get the agent.
+        public const string TargetAutopilot = "autopilot", TargetGroup = "group", TargetTaskSequence = "ts", TargetNone = "none";
+        public const string StatePref = "SetupWizard";
+
+        public static readonly string[] AllSteps = { Where, SignIn, Storage, Customer, Devices, Done };
+
+        // The name of a step on the rail, or null for a step the wizard does not have.
+        public static string Title(string step, string destination)
+        {
+            switch (step)
+            {
+                case Where: return "Where";
+                case SignIn: return "Sign in";
+                case Storage: return destination == SetupDestinations.Share ? "File share" : "Storage";
+                case Customer: return "Customer";
+                case Devices: return "Devices";
+                case Done: return "Done";
+                default: return null;
+            }
+        }
+
+        // The steps for a destination. Before one is chosen: the steps of the recommended one, so the rail shows the way.
+        public static List<string> Steps(string destination)
+        {
+            ISetupDestination d = SetupDestinations.Find(destination);
+            if (d == null) foreach (ISetupDestination x in SetupDestinations.All) if (x.Recommended) { d = x; break; }
+            return d == null ? new List<string>(new string[] { Where, Done }) : new List<string>(d.Steps);
+        }
+
+        public static string Next(string destination, string step)
+        {
+            List<string> l = Steps(destination);
+            int i = l.IndexOf(step);
+            return i < 0 ? l[0] : i + 1 < l.Count ? l[i + 1] : l[l.Count - 1];
+        }
+
+        // The step before, or null on the first page. Back is always allowed: a step that is done shows what it made.
+        public static string Back(string destination, string step)
+        {
+            List<string> l = Steps(destination);
+            int i = l.IndexOf(step);
+            return i <= 0 ? null : l[i - 1];
+        }
+
+        // True when the step has made what it makes. Where and Sign in make nothing.
+        public static bool IsDone(SetupWizardState s, string step)
+        {
+            switch (step)
+            {
+                case Where: return s.Destination.Length > 0;
+                case Storage: return s.StorageDone;
+                case Customer: return s.CustomerDone;
+                case Devices: return s.DevicesDone;
+                case Done: return s.FirstDeviceSeen;
+                default: return false;
+            }
+        }
+
+        // What is true on this PC now, to check the remembered state against.
+        public sealed class Facts
+        {
+            // Your storage is saved on this PC. KeyKept: with its account key.
+            public bool StorageSaved, KeyKept;
+            // The share of the state can be reached.
+            public bool ShareThere;
+            // The customer of the state is in the list, and has what its destination gives it.
+            public bool CustomerSaved;
+            // The sign-ins of this run. They are never kept between runs.
+            public bool AzureSignedIn, IntuneSignedIn;
+        }
+
+        // Puts the remembered state in line with what is really there, and returns the step to open: the first one whose
+        // work is not done. Sign in is opened only when the step after it needs a sign-in that is not there.
+        public static string Resume(SetupWizardState s, Facts f)
+        {
+            ISetupDestination d = SetupDestinations.Find(s.Destination);
+            if (d == null) { s.Step = Where; return Where; }
+            if (d.Id == SetupDestinations.Azure && !f.StorageSaved) s.StorageDone = false;
+            if (d.Id == SetupDestinations.Azure && f.StorageSaved) s.StorageDone = true;
+            if (d.Id == SetupDestinations.Share && (!f.ShareThere || s.Share.Length == 0)) s.StorageDone = false;
+            if (!f.CustomerSaved) s.CustomerDone = false;
+            if (!s.CustomerDone) s.DevicesDone = false;
+            List<string> steps = new List<string>(d.Steps);
+            string open = Done;
+            foreach (string step in steps)
+            {
+                if (step == Where || step == SignIn || step == Done) continue;
+                if (!IsDone(s, step)) { open = step; break; }
+            }
+            if (steps.Contains(SignIn) && open != Done && NeedsSignIn(s, open, f)) open = SignIn;
+            s.Step = open;
+            return open;
+        }
+
+        // True when the step cannot do its work without a sign-in that is not there.
+        public static bool NeedsSignIn(SetupWizardState s, string step, Facts f)
+        {
+            if (s.Destination == SetupDestinations.Azure)
+            {
+                bool azure = !f.StorageSaved || !f.KeyKept;
+                if (step == Storage) return !f.StorageSaved && !f.AzureSignedIn;
+                if (step == Customer) return azure && !f.AzureSignedIn;
+                if (step == Devices) return UsesIntune(s.Target) && !f.IntuneSignedIn;
+            }
+            if (s.Destination == SetupDestinations.Intune) return step == Customer && !f.IntuneSignedIn && s.Tenant.Length == 0;
+            return false;
+        }
+
+        public static bool UsesIntune(string target)
+        {
+            return target == TargetAutopilot || target == TargetGroup || string.IsNullOrEmpty(target);
+        }
+
+        // The sign-ins the Sign in page asks for. Azure is left out when Your storage is saved with its key, since
+        // nothing in Azure Resource Manager is needed then.
+        public static List<string> SignIns(string destination, bool storageSaved, bool keyKept)
+        {
+            List<string> l = new List<string>();
+            if (destination == SetupDestinations.Azure && (!storageSaved || !keyKept)) l.Add("azure");
+            if (destination == SetupDestinations.Azure || destination == SetupDestinations.Intune) l.Add("intune");
+            return l;
+        }
+
+        // The text on the button that leaves a step: it says what pressing it does.
+        public static string NextButton(SetupWizardState s, string step, bool storageSaved)
+        {
+            switch (step)
+            {
+                case Where: return "Next";
+                case SignIn: return "Next";
+                case Storage:
+                    if (s.StorageDone || storageSaved) return "Next";
+                    return s.Destination == SetupDestinations.Share ? "Use this share" : "Set up storage";
+                case Customer: return s.CustomerDone ? "Next" : "Add the customer";
+                case Devices:
+                    if (s.DevicesDone) return "Next";
+                    return UsesIntune(s.Target) ? "Add to Intune" : "Next";
+                default: return "Close";
+            }
+        }
+
+        // The device that uploaded first since the wizard started, or null. Any device counts when since is not known.
+        public static StoreEntry FirstDevice(ISessionStore store, DateTime sinceUtc)
+        {
+            StoreEntry first = null;
+            foreach (StoreEntry e in store.List(AgentData.Prefix))
+            {
+                if (e == null || string.IsNullOrEmpty(e.Name) || e.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) continue;
+                if (sinceUtc > DateTime.MinValue && e.ModifiedUtc < sinceUtc.AddMinutes(-5)) continue;
+                if (first == null || e.ModifiedUtc < first.ModifiedUtc) first = e;
+            }
+            return first;
+        }
+
+        public static string DeviceName(StoreEntry e)
+        {
+            if (e == null) return "";
+            try { return AgentData.ToDeployment(e, DateTime.UtcNow).Device ?? ""; }
+            catch (Exception) { return ""; }
+        }
+
+        // The first label of the domain of an account, for names made from it: admin@northwind.onmicrosoft.com gives northwind.
+        public static string OrganizationOf(string account)
+        {
+            string a = account ?? "";
+            int at = a.IndexOf('@');
+            if (at < 0 || at + 1 >= a.Length) return "";
+            string domain = a.Substring(at + 1);
+            int dot = domain.IndexOf('.');
+            string label = dot > 0 ? domain.Substring(0, dot) : domain;
+            StringBuilder b = new StringBuilder();
+            foreach (char c in label.ToLowerInvariant()) if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) b.Append(c);
+            return b.ToString();
+        }
+
+        public static string DomainOf(string account)
+        {
+            string a = account ?? "";
+            int at = a.IndexOf('@');
+            return at >= 0 && at + 1 < a.Length ? a.Substring(at + 1) : "";
+        }
+
+        // How to test with one device, as short lines.
+        public static List<string> TestSteps(SetupWizardState s)
+        {
+            List<string> l = new List<string>();
+            if (s.Destination == SetupDestinations.Intune)
+            {
+                l.Add("Open Devices > Intune / cloud > Autopilot devices in Intune, with " + s.Customer + " chosen at the top.");
+                l.Add("Enroll or reset one device with Autopilot. It shows up when Intune knows it.");
+                return l;
+            }
+            if (s.Target == TargetTaskSequence)
+            {
+                l.Add("Add the step to the task sequence, after Partition Disk and again after Setup Windows and ConfigMgr.");
+                l.Add("Run the task sequence on one test device.");
+            }
+            else if (s.Target == TargetNone)
+            {
+                l.Add("On a test PC, in PowerShell as administrator, run the saved script.");
+                l.Add("Or add it to Intune as a platform script: system context, no signature check, 64-bit PowerShell.");
+            }
+            else
+            {
+                string group = s.Target == TargetGroup && s.GroupName.Length > 0 ? " that is in the group " + s.GroupName : "";
+                l.Add("Enroll or reset one device" + group + " with Autopilot.");
+                l.Add("The script runs during device setup. Intune can take a few minutes to hand it out.");
+            }
+            l.Add("This page turns green when the device has uploaded. Then choose Open the device list.");
+            return l;
+        }
+    }
+
+    // ---------- pre-flight: what the account can do ----------
+
+    public enum PreflightState { Ok, Missing, Unknown }
+
+    // One line of "what your account can do": what was checked, how it went, and for a missing right the exact role
+    // to ask for and who can give it.
+    public sealed class PreflightLine
+    {
+        public string Id = "", Title = "", Detail = "", Ask = "", Who = "";
+        public PreflightState State;
+    }
+
+    public static class SetupPreflight
+    {
+        public const string PermissionsApi = "2022-04-01";
+        // The Microsoft Entra roles, by the ID of their template, that the wizard knows to be enough.
+        public const string GlobalAdmin = "62e90394-69f5-4237-9190-012177145e10";
+        public const string IntuneAdmin = "3a2c62db-5318-420d-8d74-23affee5d9d5";
+        public const string GroupsAdmin = "fdd7a751-b60b-444a-984c-02652fe8fa1c";
+        public const string UserAdmin = "fe930be7-5e62-47db-91af-98c3a49a38b1";
+
+        public const string StorageWrite = "Microsoft.Storage/storageAccounts/write";
+        public const string StorageKeys = "Microsoft.Storage/storageAccounts/listKeys/action";
+        public const string GroupWrite = "Microsoft.Resources/subscriptions/resourceGroups/write";
+
+        static PreflightLine Line(string id, PreflightState state, string title, string detail, string ask, string who)
+        {
+            PreflightLine l = new PreflightLine();
+            l.Id = id;
+            l.State = state;
+            l.Title = title;
+            l.Detail = detail ?? "";
+            l.Ask = ask ?? "";
+            l.Who = who ?? "";
+            return l;
+        }
+
+        // True when action matches the pattern of a role, where * stands for any text. Case is ignored, as Azure does.
+        public static bool Matches(string pattern, string action)
+        {
+            string p = (pattern ?? "").ToLowerInvariant(), a = (action ?? "").ToLowerInvariant();
+            int pi = 0, ai = 0, star = -1, mark = 0;
+            while (ai < a.Length)
+            {
+                if (pi < p.Length && p[pi] == '*') { star = pi++; mark = ai; }
+                else if (pi < p.Length && p[pi] == a[ai]) { pi++; ai++; }
+                else if (star >= 0) { pi = star + 1; ai = ++mark; }
+                else return false;
+            }
+            while (pi < p.Length && p[pi] == '*') pi++;
+            return pi == p.Length;
+        }
+
+        // True when one of the permission sets allows the action: it is in actions and not in notActions.
+        public static bool Allowed(List<Dictionary<string, object>> permissions, string action)
+        {
+            foreach (Dictionary<string, object> set in permissions)
+            {
+                bool yes = false, no = false;
+                foreach (string p in Strings(ImeJson.Get(set, "actions"))) if (Matches(p, action)) yes = true;
+                foreach (string p in Strings(ImeJson.Get(set, "notActions"))) if (Matches(p, action)) no = true;
+                if (yes && !no) return true;
+            }
+            return false;
+        }
+
+        static List<string> Strings(object o)
+        {
+            List<string> l = new List<string>();
+            List<object> v = o as List<object>;
+            if (v != null) foreach (object x in v) { string s = x as string; if (s != null) l.Add(s); }
+            return l;
+        }
+
+        // What the Azure account may do on the subscription, read with one request. Nothing is changed.
+        public static List<PreflightLine> Azure(Arm arm, List<AzureSubscription> subs, AzureSubscription sub)
+        {
+            List<PreflightLine> l = new List<PreflightLine>();
+            if (subs == null || subs.Count == 0 || sub == null)
+            {
+                l.Add(Line("subscription", PreflightState.Missing, "No Azure subscription",
+                    "Your account sees no enabled subscription in this tenant.",
+                    "the Azure role Contributor on a subscription", SetupNeeds.AzureWho));
+                return l;
+            }
+            l.Add(Line("subscription", PreflightState.Ok, "Azure subscription", subs.Count == 1 ? sub.Name : sub.Name + " (" + subs.Count + " to choose from)", "", ""));
+            List<Dictionary<string, object>> perms = null;
+            try
+            {
+                WebReply r = arm.Send("GET", "/subscriptions/" + Uri.EscapeDataString(sub.Id) + "/providers/Microsoft.Authorization/permissions?api-version=" + PermissionsApi, null);
+                if (r.Status == 200)
+                {
+                    perms = new List<Dictionary<string, object>>();
+                    List<object> v = ImeJson.Get(r.Json, "value") as List<object>;
+                    if (v != null) foreach (object o in v) { Dictionary<string, object> d = o as Dictionary<string, object>; if (d != null) perms.Add(d); }
+                }
+            }
+            catch (Exception) { perms = null; }
+            if (perms == null)
+            {
+                l.Add(Line("storage", PreflightState.Unknown, "Create the storage account",
+                    "Azure did not say what your account may do. TrackVice finds out when it sets up the storage.", "", ""));
+                return l;
+            }
+            bool account = Allowed(perms, StorageWrite) && Allowed(perms, StorageKeys);
+            bool group = Allowed(perms, GroupWrite);
+            if (account && group)
+                l.Add(Line("storage", PreflightState.Ok, "Create the storage account", "Your account may create a resource group and a storage account in " + sub.Name + ".", "", ""));
+            else if (account)
+                l.Add(Line("storage", PreflightState.Unknown, "Create the storage account",
+                    "Your account may create storage accounts in " + sub.Name + ", but not a new resource group. Under Change, pick a resource group that exists.",
+                    "the Azure role Contributor on the subscription " + sub.Name, SetupNeeds.AzureWho));
+            else
+                l.Add(Line("storage", PreflightState.Missing, "Create the storage account",
+                    "Your account may not create a storage account in " + sub.Name + ".",
+                    "the Azure role Contributor on the subscription " + sub.Name + " (" + sub.Id + ")", SetupNeeds.AzureWho));
+            return l;
+        }
+
+        // The claims of an access token as a dictionary, or null. The token is not checked here; the service checks it.
+        public static Dictionary<string, object> Claims(string jwt)
+        {
+            try
+            {
+                string[] parts = (jwt ?? "").Split('.');
+                if (parts.Length < 2) return null;
+                string p = parts[1].Replace('-', '+').Replace('_', '/');
+                while (p.Length % 4 != 0) p += "=";
+                return ImeJson.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(p))) as Dictionary<string, object>;
+            }
+            catch (Exception) { return null; }
+        }
+
+        static bool HasScope(Dictionary<string, object> claims, string scope)
+        {
+            string scp = Http.Str(claims, "scp") ?? "";
+            foreach (string s in scp.Split(' ')) if (string.Equals(s, scope, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static bool HasRole(Dictionary<string, object> claims, params string[] templates)
+        {
+            foreach (string w in Strings(ImeJson.Get(claims, "wids")))
+                foreach (string t in templates) if (string.Equals(w, t, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        // What the Intune account may do: the consent and the roles in its token, and one read of the platform scripts.
+        // probe reads the platform scripts and returns the HTTP status, or 0 when it could not ask. Nothing is changed.
+        public static List<PreflightLine> Intune(string token, Func<int> probe, bool makesGroup)
+        {
+            List<PreflightLine> l = new List<PreflightLine>();
+            Dictionary<string, object> claims = Claims(token);
+            bool knowsScopes = claims != null && Http.Str(claims, "scp") != null;
+            if (knowsScopes && !HasScope(claims, "DeviceManagementScripts.ReadWrite.All"))
+                l.Add(Line("consent", PreflightState.Missing, "Consent to add platform scripts",
+                    "The sign-in came back without the permission DeviceManagementScripts.ReadWrite.All.",
+                    "admin consent for DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All for the app Microsoft Graph Command Line Tools", SetupNeeds.ConsentWho));
+            else
+                l.Add(Line("consent", knowsScopes ? PreflightState.Ok : PreflightState.Unknown, "Consent to add platform scripts",
+                    knowsScopes ? "The tenant has given consent." : "The sign-in does not say which permissions it has. TrackVice finds out when it adds the script.", "", ""));
+
+            bool admin = claims != null && HasRole(claims, GlobalAdmin, IntuneAdmin);
+            int status = 0;
+            if (probe != null)
+            {
+                try { status = probe(); }
+                catch (Exception) { status = 0; }
+            }
+            const string askRole = "the role Intune Administrator, or an Intune role that can add and assign platform scripts";
+            if (status == 403)
+                l.Add(Line("role", PreflightState.Missing, "Add the platform script", "Intune refused to show the platform scripts to your account.", askRole, SetupNeeds.IntuneRoleWho));
+            else if (admin)
+                l.Add(Line("role", PreflightState.Ok, "Add the platform script", "Your account is an Intune Administrator or a Global Administrator.", "", ""));
+            else if (status == 200)
+                l.Add(Line("role", PreflightState.Unknown, "Add the platform script",
+                    "Your account can read the platform scripts. Whether it may add one shows when TrackVice adds it.", askRole, SetupNeeds.IntuneRoleWho));
+            else
+                l.Add(Line("role", PreflightState.Unknown, "Add the platform script", "Could not be checked now. TrackVice finds out when it adds the script.", askRole, SetupNeeds.IntuneRoleWho));
+
+            if (makesGroup)
+            {
+                bool groups = claims != null && HasRole(claims, GlobalAdmin, IntuneAdmin, GroupsAdmin, UserAdmin);
+                l.Add(Line("group", groups ? PreflightState.Ok : PreflightState.Unknown, "Make the device group",
+                    groups ? "Your account may make groups." : "Most tenants let every user make groups. If this one does not, pick a group that exists in the Devices step.",
+                    groups ? "" : "the role Groups Administrator, or pick a group that exists", groups ? "" : "A Global Administrator or Privileged Role Administrator"));
+            }
+            return l;
+        }
+
+        public static bool AnyMissing(List<PreflightLine> lines)
+        {
+            if (lines != null) foreach (PreflightLine l in lines) if (l.State == PreflightState.Missing) return true;
+            return false;
+        }
+
+        // A short message to send to whoever gives the roles: what to give, to which account, and why.
+        public static string Request(string account, List<PreflightLine> lines)
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("To set up TrackVice I need the following for " + (string.IsNullOrEmpty(account) ? "my account" : account) + ":\r\n");
+            int n = 0;
+            if (lines != null)
+                foreach (PreflightLine l in lines)
+                {
+                    if (l.State != PreflightState.Missing || l.Ask.Length == 0) continue;
+                    b.Append("- " + char.ToUpperInvariant(l.Ask[0]) + l.Ask.Substring(1) + ".");
+                    if (l.Who.Length > 0) b.Append(" " + l.Who + (l.Who.EndsWith(".", StringComparison.Ordinal) ? "" : " can give it."));
+                    b.Append("\r\n");
+                    n++;
+                }
+            if (n == 0) return "";
+            b.Append("TrackVice follows Windows deployments. It adds one platform script to Intune and keeps its data in our own Azure storage.");
+            return b.ToString();
+        }
+
+        public static string StateText(PreflightState s)
+        {
+            return s == PreflightState.Ok ? "Ready" : s == PreflightState.Missing ? "Missing" : "Checked later";
+        }
+    }
+
+    // ---------- errors ----------
+
+    // A failure in three parts, so the window can always say what happened, why, and the one thing to do.
+    public sealed class SetupProblem
+    {
+        public string What = "", Why = "", Do = "";
+        // The one thing to do is to sign in again: the window offers that instead of Retry.
+        public bool SignInAgain;
+
+        public string Text
+        {
+            get { return What + " " + Why + " " + Do; }
+        }
+    }
+
+    public static class SetupErrorMap
+    {
+        public const string RetrySafe = "Nothing is made twice.";
+
+        // doing completes "Could not ...", such as "set up the storage".
+        public static SetupProblem Explain(Exception ex, string doing)
+        {
+            if (ex == null || ex is OperationCanceledException) return null;
+            SetupProblem p = new SetupProblem();
+            p.What = "Could not " + doing + ".";
+            string msg = (ex.Message ?? "").Trim();
+            SetupException se = ex as SetupException;
+            int status = se != null ? se.Status : 0;
+            string code = se != null ? se.Code ?? "" : "";
+            if (msg.StartsWith("Could not reach ", StringComparison.Ordinal) || ex is System.Net.WebException || ex is System.Net.Sockets.SocketException || ex is TimeoutException)
+            {
+                p.Why = msg.Length > 0 ? Sentence(msg) : "This PC could not reach Microsoft.";
+                p.Do = "Check the internet connection and the proxy, then press Retry. " + RetrySafe;
+                return p;
+            }
+            if (status == 401 || msg.IndexOf("Sign in again", StringComparison.OrdinalIgnoreCase) >= 0 || msg == "Not signed in.")
+            {
+                p.Why = status == 401 || msg == "Not signed in." ? "The sign-in has expired or is not there." : First(msg);
+                p.Do = "Sign in again, then press Retry. " + RetrySafe;
+                p.SignInAgain = true;
+                return p;
+            }
+            if (status == 429 || status >= 500)
+            {
+                p.Why = "Microsoft's service is busy or not answering (HTTP " + status.ToString(CultureInfo.InvariantCulture) + ").";
+                p.Do = "Wait a minute, then press Retry. " + RetrySafe;
+                return p;
+            }
+            if (status == 403 || code == "AuthorizationFailed" || msg.StartsWith("Access denied", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Your account may not", StringComparison.OrdinalIgnoreCase))
+            {
+                p.Why = First(msg);
+                string rest = Rest(msg);
+                p.Do = (rest.Length > 0 ? rest + " " : "Ask for the role that is missing. ") + "Then press Retry.";
+                return p;
+            }
+            if (status == 409 || msg.IndexOf("already taken", StringComparison.OrdinalIgnoreCase) >= 0 || msg.IndexOf("already in use", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                p.Why = Sentence(msg);
+                p.Do = "Choose Change and give another name, then press Retry.";
+                return p;
+            }
+            if (ex is UnauthorizedAccessException || ex is IOException)
+            {
+                p.Why = Sentence(msg);
+                p.Do = "Check the path and that your account may write there, then press Retry.";
+                return p;
+            }
+            if (se != null || ex is ArgumentException)
+            {
+                p.Why = First(msg);
+                string rest = Rest(msg);
+                p.Do = rest.Length > 0 ? rest : "Correct this, then press Retry.";
+                return p;
+            }
+            p.Why = msg.Length > 0 ? Sentence(msg) : ex.GetType().Name + ".";
+            p.Do = "Press Retry. If it happens again, choose Help > Report a problem. " + RetrySafe;
+            return p;
+        }
+
+        static string Sentence(string s)
+        {
+            string t = (s ?? "").Trim();
+            if (t.Length == 0) return "";
+            char end = t[t.Length - 1];
+            return end == '.' || end == '!' || end == '?' || end == ')' ? t : t + ".";
+        }
+
+        // Where the first sentence ends: a full stop followed by a space and a capital letter.
+        static int Cut(string s)
+        {
+            for (int i = 0; i + 2 < s.Length; i++)
+                if (s[i] == '.' && s[i + 1] == ' ' && char.IsUpper(s[i + 2])) return i + 1;
+            return -1;
+        }
+
+        static string First(string msg)
+        {
+            int c = Cut(msg);
+            return Sentence(c < 0 ? msg : msg.Substring(0, c));
+        }
+
+        static string Rest(string msg)
+        {
+            int c = Cut(msg);
+            return c < 0 ? "" : Sentence(msg.Substring(c).Trim());
+        }
+    }
+
+    // ---------- storage, found or made with defaults ----------
+
+    // What the Storage page shows before anything is made: Your storage as it is saved, an account that was found, or
+    // the names a new one gets. Change edits the names; the defaults are right for most.
+    public sealed class StoragePlan
+    {
+        public const string DefaultGroup = "rg-trackvice";
+
+        // Your storage is saved on this PC: nothing to make.
+        public OwnStorage Saved;
+        public List<AzureSubscription> Subscriptions = new List<AzureSubscription>();
+        public AzureSubscription Subscription;
+        // An account that is there and is used. Null makes a new one.
+        public AzureAccount Existing;
+        // Why the account that is there was picked, as a sentence.
+        public string FoundWhy = "";
+        public string AccountName = "", ResourceGroup = DefaultGroup, Region = Arm.DefaultRegion;
+        public bool NewGroup = true;
+        public int RetentionDays = StorageSecurity.DefaultDays;
+        public List<string> Groups = new List<string>();
+        public List<AzureAccount> Accounts = new List<AzureAccount>();
+
+        public bool Ready
+        {
+            get { return Saved != null; }
+        }
+
+        public bool NewAccount
+        {
+            get { return Saved == null && Existing == null; }
+        }
+
+        // One sentence for the top of the page.
+        public string Headline
+        {
+            get
+            {
+                if (Saved != null) return "Your storage is set up: " + Saved.Account + ".";
+                if (Existing != null) return "Found the storage account " + Existing.Name + ". TrackVice uses it.";
+                return "TrackVice makes the storage account " + AccountName + ".";
+            }
+        }
+
+        // What pressing the button makes, in the words of the glossary. Nothing here is an Azure internal.
+        public List<string> Lines()
+        {
+            List<string> l = new List<string>();
+            if (Saved != null)
+            {
+                l.Add("Storage account " + Saved.Account + (Saved.Region.Length > 0 ? " in " + Saved.Region : "") + ", set up on this PC already.");
+                if (Saved.PublishedVersion.Length > 0) l.Add("TrackVice " + Saved.PublishedVersion + " is published for the devices.");
+                return l;
+            }
+            string sub = Subscription != null ? Subscription.Name : "";
+            if (Existing != null)
+                l.Add("Storage account " + Existing.Name + " in " + sub + ", which is there. Its settings are kept.");
+            else
+            {
+                l.Add("Storage account " + AccountName + " in " + sub + ", region " + Region + ".");
+                l.Add("Resource group " + ResourceGroup + (NewGroup ? ", new." : ", which is there."));
+            }
+            l.Add("Uploads are deleted after " + RetentionDays + " days.");
+            l.Add("This version of TrackVice is published there for the devices, signed with an update key made on this PC.");
+            return l;
+        }
+
+        // What is wrong with the names of a new account, or null.
+        public string Problem()
+        {
+            if (Saved != null || Existing != null) return null;
+            if (Subscription == null) return "Your account sees no Azure subscription. Ask for Contributor on a subscription, then sign in again.";
+            string rule = Arm.NameRule(AccountName);
+            if (rule != null) return rule;
+            if ((ResourceGroup ?? "").Trim().Length == 0) return "Enter a resource group.";
+            return null;
+        }
+    }
+
+    public static class SetupStorage
+    {
+        // How many subscriptions are read to find an account that is there.
+        public const int MaxSubscriptions = 10;
+
+        // True for an account TrackVice most likely made: it is in rg-trackvice, or its name ends in trackvice.
+        public static bool LooksOurs(AzureAccount a)
+        {
+            if (a == null) return false;
+            if (string.Equals(a.ResourceGroup, StoragePlan.DefaultGroup, StringComparison.OrdinalIgnoreCase)) return true;
+            string n = (a.Name ?? "").ToLowerInvariant();
+            return n.EndsWith("trackvice", StringComparison.Ordinal) && n.Length > "trackvice".Length;
+        }
+
+        // Finds the storage or the names for a new one. Reads only: the subscriptions, their storage accounts and
+        // resource groups, and whether the name is free. saved is Your storage on this PC, or null.
+        public static StoragePlan Plan(Arm arm, List<AzureSubscription> subs, OwnStorage saved, IEnumerable<Customer> customers, string account)
+        {
+            StoragePlan p = new StoragePlan();
+            if (saved != null) { p.Saved = saved; p.RetentionDays = saved.RetentionDays; return p; }
+            p.Subscriptions = subs ?? new List<AzureSubscription>();
+            if (p.Subscriptions.Count == 0) return p;
+            p.Subscription = p.Subscriptions[0];
+
+            // 1. The account the customers on this PC upload to.
+            List<UsedAccount> used = StorageFinder.Used(customers ?? new List<Customer>());
+            Dictionary<string, List<AzureAccount>> bySub = new Dictionary<string, List<AzureAccount>>();
+            int read = 0;
+            foreach (AzureSubscription s in p.Subscriptions)
+            {
+                if (read++ >= MaxSubscriptions) break;
+                try { bySub[s.Id] = arm.StorageAccounts(s.Id); }
+                catch (SetupException) { }
+            }
+            foreach (UsedAccount u in used)
+                foreach (AzureSubscription s in p.Subscriptions)
+                {
+                    List<AzureAccount> accts;
+                    if (!bySub.TryGetValue(s.Id, out accts)) continue;
+                    foreach (AzureAccount a in accts)
+                        if (string.Equals(a.Name, u.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            Take(p, s, a, accts, StorageFinder.UsedLine(u.Customers));
+                            return p;
+                        }
+                }
+            // 2. An account that looks like one TrackVice made, such as after a setup that stopped half way.
+            foreach (AzureSubscription s in p.Subscriptions)
+            {
+                List<AzureAccount> accts;
+                if (!bySub.TryGetValue(s.Id, out accts)) continue;
+                foreach (AzureAccount a in accts)
+                    if (LooksOurs(a))
+                    {
+                        Take(p, s, a, accts, "It is in the resource group " + a.ResourceGroup + ".");
+                        return p;
+                    }
+            }
+            // 3. A new one, with names that are free.
+            List<AzureAccount> have;
+            if (bySub.TryGetValue(p.Subscription.Id, out have)) p.Accounts = have;
+            Names(arm, p, account);
+            return p;
+        }
+
+        static void Take(StoragePlan p, AzureSubscription s, AzureAccount a, List<AzureAccount> accts, string why)
+        {
+            p.Subscription = s;
+            p.Existing = a;
+            p.Accounts = accts;
+            p.FoundWhy = why;
+            p.ResourceGroup = a.ResourceGroup ?? "";
+            p.Region = string.IsNullOrEmpty(a.Location) ? p.Region : a.Location;
+            p.NewGroup = false;
+        }
+
+        // The names of a new account in the plan's subscription: the resource group rg-trackvice, used when it is there,
+        // and an account name made from the organization of the sign-in, with a number when the name is taken.
+        public static void Names(Arm arm, StoragePlan p, string account)
+        {
+            p.Existing = null;
+            p.FoundWhy = "";
+            p.ResourceGroup = StoragePlan.DefaultGroup;
+            p.NewGroup = true;
+            p.Groups = new List<string>();
+            try
+            {
+                foreach (KeyValuePair<string, string> g in arm.ResourceGroups(p.Subscription.Id))
+                {
+                    p.Groups.Add(g.Key);
+                    if (string.Equals(g.Key, StoragePlan.DefaultGroup, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.NewGroup = false;
+                        p.ResourceGroup = g.Key;
+                        if (!string.IsNullOrEmpty(g.Value)) p.Region = g.Value;
+                    }
+                }
+            }
+            catch (SetupException) { }
+            string org = SetupWizard.OrganizationOf(account);
+            p.AccountName = Arm.Suggest(org, 0);
+            for (int n = 0; n < 5; n++)
+            {
+                string name = Arm.Suggest(org, n);
+                try
+                {
+                    if (arm.NameProblem(p.Subscription.Id, name) == null) { p.AccountName = name; break; }
+                }
+                catch (SetupException) { p.AccountName = name; break; }
+            }
+        }
+    }
+
+    // ---------- the work of each step ----------
+
+    // What the customer step finds for a name.
+    public enum CustomerSituation { New, Reuse, Update }
+
+    // Does the work of the steps with the logic TrackVice already has, and writes what it made into the state. Every
+    // method can run twice: what is there is found and used, and the state says so.
+    public sealed class SetupWizardRun
+    {
+        public readonly SetupWizardState State;
+        readonly IWeb web;
+        readonly ISecretStore secrets;
+        readonly IUpdateKeyStore keys;
+        readonly CustomerBook book;
+        // Saves the customer list after a change. The window gives one; tests count the calls.
+        public Action SaveBook = delegate { };
+        public Func<DateTime> Now = delegate { return DateTime.UtcNow; };
+        public Action<string> Progress = delegate { };
+        // The folder the platform scripts are saved in, or null to save none.
+        public string ScriptFolder;
+        // Kept between tries, so that a storage account made before a failure is not made again.
+        OwnStorageRun storageRun;
+        public string Script = "";
+
+        public SetupWizardRun(SetupWizardState state, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, CustomerBook book)
+        {
+            State = state ?? new SetupWizardState();
+            this.web = web;
+            this.secrets = secrets;
+            this.keys = keys;
+            this.book = book;
+        }
+
+        public OwnStorage Own
+        {
+            get { return OwnStorage.Load(secrets); }
+        }
+
+        string PublicKey()
+        {
+            try
+            {
+                using (RSACryptoServiceProvider k = UpdateKeys.Load(keys)) return k == null ? "" : UpdateKeys.PublicKey(k);
+            }
+            catch (Exception) { return ""; }
+        }
+
+        public void Choose(string destination)
+        {
+            ISetupDestination d = SetupDestinations.Find(destination);
+            if (d == null) throw new SetupException("Choose where the devices send their progress.");
+            if (State.Destination != d.Id)
+            {
+                // Another destination: what the earlier one made stays where it is, but is no longer part of this setup.
+                State.Destination = d.Id;
+                State.StorageDone = State.CustomerDone = State.DevicesDone = State.FirstDeviceSeen = false;
+                State.Made.Clear();
+                State.Target = d.Id == SetupDestinations.Share ? SetupWizard.TargetTaskSequence : SetupWizard.TargetAutopilot;
+            }
+            if (State.Target.Length == 0) State.Target = d.Id == SetupDestinations.Share ? SetupWizard.TargetTaskSequence : SetupWizard.TargetAutopilot;
+            if (State.StartedUtc == DateTime.MinValue) State.StartedUtc = Now();
+        }
+
+        // ---------- storage ----------
+
+        public static string PortalLink(string resourceId)
+        {
+            return string.IsNullOrEmpty(resourceId) ? "" : "https://portal.azure.com/#resource" + resourceId;
+        }
+
+        // Sets up Your storage as the plan says. With Your storage saved already it changes nothing.
+        public void RunStorage(Arm arm, StoragePlan plan, byte[] exe, string version)
+        {
+            OwnStorage own = Own;
+            if (own != null)
+            {
+                State.Forget(SetupWizard.Storage);
+                State.Note(SetupWizard.Storage, "Storage account " + own.Account, "Set up on this PC already.", PortalLink(own.Id), true);
+                State.StorageDone = true;
+                return;
+            }
+            if (plan == null || arm == null) throw new SetupException("Not signed in.");
+            string problem = plan.Problem();
+            if (problem != null) throw new SetupException(problem);
+            if (storageRun == null || storageRun.Result != null || !SamePlan(storageRun, plan))
+            {
+                storageRun = new OwnStorageRun();
+                storageRun.Subscription = plan.Subscription;
+                storageRun.RetentionDays = plan.RetentionDays;
+                if (plan.Existing != null)
+                {
+                    storageRun.NewAccount = false;
+                    storageRun.Account = plan.Existing;
+                }
+                else
+                {
+                    storageRun.NewAccount = true;
+                    storageRun.AccountName = plan.AccountName.Trim();
+                    storageRun.ResourceGroup = plan.ResourceGroup.Trim();
+                    storageRun.NewGroup = plan.NewGroup;
+                    storageRun.Region = plan.Region;
+                }
+            }
+            OwnStorageRun r = storageRun;
+            r.Run(arm, web, keys, secrets, exe, version, Now(), Progress);
+            State.Forget(SetupWizard.Storage);
+            State.Note(SetupWizard.Storage, "Storage account " + r.Account.Name,
+                (plan.Existing != null ? "Was there. " : "") + "In " + plan.Subscription.Name + ". Uploads are deleted after " + r.RetentionDays + " days.", PortalLink(r.Account.Id), plan.Existing != null);
+            if (r.KeyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
+            if (r.PublishedNow) State.Note(SetupWizard.Storage, "TrackVice " + version + " published", "The devices download it from your storage.", "", false);
+            else if (r.Result != null && r.Result.PublishedVersion.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + r.Result.PublishedVersion + " published", "It was there already.", "", true);
+            if (r.RuleError.Length > 0) State.Note(SetupWizard.Storage, "Uploads are not deleted by themselves", r.RuleError, "", false);
+            State.StorageDone = true;
+        }
+
+        static bool SamePlan(OwnStorageRun r, StoragePlan p)
+        {
+            if (r.Subscription == null || p.Subscription == null || r.Subscription.Id != p.Subscription.Id) return false;
+            if (p.Existing != null) return r.Account != null && string.Equals(r.Account.Name, p.Existing.Name, StringComparison.OrdinalIgnoreCase);
+            return r.NewAccount && string.Equals(r.AccountName, p.AccountName.Trim(), StringComparison.OrdinalIgnoreCase) && string.Equals(r.ResourceGroup, p.ResourceGroup.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Checks the share from this PC and puts TrackVice there for the devices. Running it again writes the same files.
+        public ShareCheck RunShare(string path, byte[] exe, string version)
+        {
+            NewCustomerRun r = new NewCustomerRun();
+            r.UseShare = true;
+            ShareCheck c = r.CheckShare(path);
+            if (!c.Ok) throw new SetupException(c.Message);
+            string keyProblem = PublicKey().Length > 0 ? ShareStorage.KeyProblem(r.Share, PublicKey()) : null;
+            if (keyProblem != null) throw new SetupException(keyProblem);
+            Progress("Copying TrackVice to " + ShareStorage.AgentDir(r.Share) + "...");
+            r.UploadToShare(exe, version, keys, Now());
+            State.Share = r.Share;
+            State.Forget(SetupWizard.Storage);
+            State.Note(SetupWizard.Storage, "File share " + r.Share, "This PC can write to it." + (c.Warning.Length > 0 ? " " + c.Warning : ""), "", false);
+            State.Note(SetupWizard.Storage, "TrackVice " + r.PublishedVersion + " in the folder agent", "The devices copy it from the share.", "", false);
+            State.StorageDone = true;
+            return c;
+        }
+
+        // ---------- customer ----------
+
+        // What is wrong with the name, or null.
+        public string NameProblem(string name)
+        {
+            string n = (name ?? "").Trim();
+            if (book.Find(n) == null)
+            {
+                string p = book.NameProblem(n, null);
+                if (p != null) return p;
+            }
+            if (!CustomerRules.NameOk(n)) return "The name has a character that cannot be shown. Type it again.";
+            if (State.Destination == SetupDestinations.Azure) return AddCustomerRun.ContainerClash(book, n, null);
+            return null;
+        }
+
+        // New: nothing is there. Reuse: the customer is there with what this destination gives it, so nothing is made.
+        // Update: the customer is there with something else, and going on replaces it.
+        public CustomerSituation Situation(string name)
+        {
+            Customer have = book.Find((name ?? "").Trim());
+            if (have == null) return CustomerSituation.New;
+            if (State.Destination == SetupDestinations.Intune) return CustomerSituation.Reuse;
+            if (State.Destination == SetupDestinations.Share)
+                return string.Equals(ShareStorage.Normalize(have.AgentLocation), State.Share, StringComparison.OrdinalIgnoreCase) || Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
+            return KeptCode(have) != null ? CustomerSituation.Reuse : Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
+        }
+
+        // The customer code kept for a customer whose data is in Your storage, or null.
+        CustomerCode KeptCode(Customer have)
+        {
+            OwnStorage own = Own;
+            if (have == null || own == null) return null;
+            string text = CustomerCodes.Load(secrets, have.Name);
+            if (text == null) return null;
+            try
+            {
+                CustomerCode c = CustomerCode.Parse(CustomerCodes.Checked(text));
+                if (CustomerAccess.ContainerOf(own, c.Upload) == null) return null;
+                if (StorageFinder.AccountOf(have.AgentLocation) != own.Account.ToLowerInvariant()) return null;
+                return c;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // The customer code of the state's customer, or null when it has none on this PC.
+        public string Code
+        {
+            get { return State.Customer.Length == 0 ? null : CustomerCodes.Load(secrets, State.Customer); }
+        }
+
+        // Adds the customer. update says the person agreed to replace what a customer of this name has.
+        // arm is needed only when Your storage keeps no account key.
+        public void RunCustomer(string name, string tenant, Arm arm, bool update)
+        {
+            string n = (name ?? "").Trim();
+            string problem = NameProblem(n);
+            if (problem != null) throw new SetupException(problem);
+            CustomerSituation sit = Situation(n);
+            if (sit == CustomerSituation.Update && !update)
+                throw new SetupException(n + " already exists with other storage. Choose Update " + n + " to replace it, or give another name.");
+            Customer have = book.Find(n);
+            if (have != null) n = have.Name;
+            string t = (tenant ?? "").Trim();
+            if (t.Length > 0 && !CustomerRules.TenantOk(t)) throw new SetupException("The tenant is not a tenant ID or a domain.");
+            State.Forget(SetupWizard.Customer);
+            if (State.Destination == SetupDestinations.Intune || State.Destination == SetupDestinations.Share)
+            {
+                Customer d = have != null ? have.Copy() : new Customer();
+                d.Name = n;
+                if (t.Length > 0) d.Tenant = t;
+                if (State.Destination == SetupDestinations.Share)
+                {
+                    if (State.Share.Length == 0) throw new SetupException("Choose the file share first.");
+                    d.AgentLocation = State.Share;
+                }
+                if (have != null) book.Update(have.Name, d); else book.Add(d);
+                SaveBook();
+                if (State.Destination == SetupDestinations.Share)
+                {
+                    Script = ShareScript();
+                    SaveScript(n);
+                }
+                State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Was in your list. " : "Added to your list. ") + (State.Destination == SetupDestinations.Share ? "Its devices upload to " + State.Share + "." : "TrackVice reads its devices from Intune."), "", have != null);
+            }
+            else
+            {
+                OwnStorage own = Own;
+                if (own == null) throw new SetupException("Your storage is not set up. Go back to Storage and set it up.");
+                string key = PublicKey();
+                CustomerCode kept = sit == CustomerSituation.Reuse ? KeptCode(have) : null;
+                if (kept != null)
+                {
+                    // The customer and its code are there: no new links, so devices that have the code keep uploading.
+                    Script = CustomerScript.For(kept.ToString());
+                    if (t.Length > 0 && Customer.Blank(have.Tenant))
+                    {
+                        Customer d = have.Copy();
+                        d.Tenant = t;
+                        book.Update(have.Name, d);
+                        SaveBook();
+                    }
+                    SaveScript(n);
+                    State.Note(SetupWizard.Customer, "Customer " + n, "Was in your list, with its customer code. Nothing was changed.", "", true);
+                }
+                else
+                {
+                    Progress("Checking the update key...");
+                    string keyProblem = OwnPublish.KeyProblem(web, own, key);
+                    if (keyProblem != null) throw new SetupException(keyProblem);
+                    OwnStorage withKey = own;
+                    if (!own.KeyKept)
+                    {
+                        if (arm == null) throw new SetupException("Sign in again to Azure. The account key of your storage is not kept on this PC.");
+                        withKey = StorageFinder.WithKey(arm, own, Now());
+                    }
+                    AddCustomerRun r = new AddCustomerRun();
+                    r.Customer = n;
+                    r.Tenant = t;
+                    Progress("Making the container " + r.ContainerName + "...");
+                    r.MakeStorage(web, withKey, Now());
+                    r.MakeCode(own, key);
+                    r.SaveTo(book);
+                    SaveBook();
+                    CustomerCodes.Save(secrets, n, r.Code.ToString());
+                    Script = r.Script;
+                    SaveScript(n);
+                    State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices upload to the private container " + r.Container + ".", "", false);
+                    State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. Links valid until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".", "", false);
+                    // New links: a script that is in Intune must get them.
+                    State.DevicesDone = false;
+                }
+            }
+            if (!string.Equals(State.Customer, n, StringComparison.OrdinalIgnoreCase)) { State.DevicesDone = false; State.FirstDeviceSeen = false; State.FirstDevice = ""; State.Forget(SetupWizard.Devices); }
+            State.Customer = n;
+            if (t.Length > 0) State.Tenant = t;
+            State.CustomerDone = true;
+        }
+
+        string ShareScript()
+        {
+            NewCustomerRun r = new NewCustomerRun();
+            r.UseShare = true;
+            r.Share = State.Share;
+            r.ShareChecked = true;
+            r.UpdateKey = PublicKey();
+            try { r.ExeSha256 = AgentUpdate.Sha256OfFile(ShareStorage.ExePath(State.Share)).ToUpperInvariant(); }
+            catch (Exception) { throw new SetupException("TrackVice.exe is not in " + ShareStorage.AgentDir(State.Share) + ". Go back to File share and choose Use this share."); }
+            return r.Script();
+        }
+
+        void SaveScript(string customer)
+        {
+            if (string.IsNullOrEmpty(ScriptFolder) || Script.Length == 0) return;
+            try
+            {
+                AddCustomerRun r = new AddCustomerRun();
+                r.Customer = customer;
+                r.Script = Script;
+                State.ScriptPath = r.SaveScript(ScriptFolder);
+            }
+            catch (Exception ex) { State.Note(SetupWizard.Customer, "The script was not saved", ex.Message, "", false); }
+        }
+
+        // The script for the state's customer, made again from what is kept, for a wizard that was opened again.
+        public string LoadScript()
+        {
+            if (Script.Length > 0) return Script;
+            try
+            {
+                if (State.Destination == SetupDestinations.Share && State.Share.Length > 0) Script = ShareScript();
+                else if (Code != null) Script = CustomerScript.For(CustomerCodes.Checked(Code));
+            }
+            catch (Exception) { Script = ""; }
+            return Script;
+        }
+
+        // ---------- devices ----------
+
+        // The step for a task sequence, to copy. Null when the customer has no code or share yet.
+        public string TaskSequenceCommand()
+        {
+            if (State.Destination == SetupDestinations.Share) return State.Share.Length > 0 ? ShareStorage.TaskSequenceCommand(State.Share, "") : null;
+            string code = Code;
+            return code == null || !TsAgentPackage.SafeCode(code) ? null : TsAgentPackage.CommandLine(code);
+        }
+
+        public const string ScriptsLink = "https://intune.microsoft.com/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/powershell";
+
+        public static string GroupLink(string id)
+        {
+            return GraphClient.IsGuid(id) ? "https://intune.microsoft.com/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/" + id.Trim() : "";
+        }
+
+        // Puts the script where the devices get it. For Intune: finds or makes the group, adds or updates the platform
+        // script and assigns it. replace is asked only for a script this wizard did not add; otherTenant is asked when
+        // the sign-in is to the tenant of another customer. A task sequence and "myself" change nothing.
+        public void RunDevices(string target, TenantGroup chosen, IntuneSetup api, Func<bool> replace, Func<Customer, bool> otherTenant)
+        {
+            if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Add the customer first.");
+            string t = string.IsNullOrEmpty(target) ? SetupWizard.TargetAutopilot : target;
+            State.Forget(SetupWizard.Devices);
+            if (t == SetupWizard.TargetTaskSequence)
+            {
+                if (TaskSequenceCommand() == null) throw new SetupException("The customer has no customer code on this PC. Go back to Customer.");
+                State.Note(SetupWizard.Devices, "Task sequence step", "You add it to the task sequence. The command is on this page.", "", false);
+            }
+            else if (t == SetupWizard.TargetNone)
+            {
+                State.Note(SetupWizard.Devices, "Script saved", State.ScriptPath.Length > 0 ? State.ScriptPath + ". You add it to Intune or run it." : "You add it to Intune or run it.", "", false);
+            }
+            else
+            {
+                if (api == null) throw new SetupException("Not signed in.");
+                if (LoadScript().Length == 0) throw new SetupException("The customer has no customer code on this PC. Go back to Customer.");
+                if (t == SetupWizard.TargetGroup && (chosen == null || string.IsNullOrEmpty(chosen.Id))) throw new SetupException("Search for the group and pick it.");
+                string tid = api.Tenant();
+                string tp = AddCustomerRun.TenantProblem(book, State.Customer, tid);
+                if (tp != null) throw new SetupException(tp);
+                Customer other = AddCustomerRun.OtherInTenant(book, State.Customer, tid);
+                if (other != null && (otherTenant == null || !otherTenant(other)))
+                    throw new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of " + other.Name + ". Sign in again to the tenant of " + State.Customer + ".");
+                AddCustomerRun r = new AddCustomerRun();
+                r.Customer = State.Customer;
+                r.Script = Script;
+                r.AddScript = true;
+                r.Target = t == SetupWizard.TargetGroup ? ScriptTarget.ChosenGroup : ScriptTarget.NewGroup;
+                r.Chosen = chosen;
+                string mine = State.ScriptId;
+                Progress("Adding the platform script to Intune...");
+                r.ToIntune(api, delegate
+                {
+                    // The script this wizard added for this customer gets the new content without a question.
+                    string found = api.FindScript(AddCustomerRun.ScriptName) ?? "";
+                    if (mine.Length > 0 && string.Equals(found, mine, StringComparison.OrdinalIgnoreCase)) return true;
+                    return replace != null && replace();
+                });
+                State.ScriptId = r.ScriptId;
+                if (r.Group != null)
+                {
+                    State.GroupId = r.Group.Id ?? "";
+                    State.GroupName = r.Group.Name ?? "";
+                    State.Note(SetupWizard.Devices, "Device group " + r.Group.Name,
+                        t == SetupWizard.TargetGroup ? "The group you picked." : r.GroupReused ? "Was there. Every Autopilot device is in it." : "Made. Every Autopilot device is in it.",
+                        GroupLink(r.Group.Id), t == SetupWizard.TargetGroup || r.GroupReused);
+                }
+                State.Note(SetupWizard.Devices, "Platform script " + AddCustomerRun.ScriptName,
+                    (!r.ScriptExisted ? "Added to Intune" : r.ScriptReplaced ? "Was there, and got this customer's script" : "Was there, and its content was kept") + (r.Group != null ? ", assigned to " + r.Group.Name + "." : "."),
+                    ScriptsLink, r.ScriptExisted);
+                if (GraphClient.IsGuid(tid) && State.Tenant.Length == 0)
+                {
+                    State.Tenant = tid;
+                    Customer have = book.Find(State.Customer);
+                    if (have != null && Customer.Blank(have.Tenant))
+                    {
+                        Customer d = have.Copy();
+                        d.Tenant = tid;
+                        book.Update(have.Name, d);
+                        SaveBook();
+                    }
+                }
+            }
+            State.Target = t;
+            State.DevicesDone = true;
+        }
+
+        // Starts again for another customer. Your storage and the customers that were made stay.
+        public void StartOver()
+        {
+            SetupWizardState fresh = new SetupWizardState();
+            State.Destination = fresh.Destination;
+            State.Step = fresh.Step;
+            State.Customer = State.Tenant = State.Share = State.Target = State.GroupId = State.GroupName = State.FirstDevice = State.ScriptId = State.ScriptPath = State.Started = State.Account = "";
+            State.StorageDone = State.CustomerDone = State.DevicesDone = State.FirstDeviceSeen = false;
+            State.Made.Clear();
+            Script = "";
+            storageRun = null;
+        }
+    }
+
+    // ---------- demo ----------
+
+    // Answers the requests of the wizard with made-up data, so it can be shown and tried without an account. The
+    // account is an Intune Administrator of Northwind with Contributor on one subscription. Fail makes one kind of
+    // request fail, to show what an error looks like.
+    public sealed class DemoWizardWeb : IWeb
+    {
+        public const string TenantId = "6b1d3a5e-2f48-4c97-a0be-5d7e9f1c3a24";
+        public const string Account = "admin@northwind.onmicrosoft.com";
+        readonly IWeb inner = new DemoAddCustomerWeb();
+        public readonly List<WebCall> Calls = new List<WebCall>();
+        // "storage": creating the storage account is refused. "roles": the account has no role in Azure or Intune.
+        // "busy": Microsoft Graph answers 503.
+        public string Fail = "";
+
+        public static string Token(string scp, params string[] wids)
+        {
+            StringBuilder w = new StringBuilder();
+            foreach (string x in wids) w.Append(w.Length > 0 ? "," : "").Append("\"" + x + "\"");
+            string json = "{\"upn\":\"" + Account + "\",\"tid\":\"" + TenantId + "\",\"scp\":\"" + scp + "\",\"wids\":[" + w + "]}";
+            string p = Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return "eyJhbGciOiJub25lIn0." + p + ".demo";
+        }
+
+        public WebReply Send(WebCall c)
+        {
+            Calls.Add(c);
+            string u = c.Url;
+            bool roles = Fail == "roles";
+            if (u.Contains("/oauth2/v2.0/token"))
+            {
+                bool graph = c.Text.IndexOf("graph.microsoft.com", StringComparison.OrdinalIgnoreCase) >= 0 || c.Text.IndexOf("device_code", StringComparison.OrdinalIgnoreCase) >= 0;
+                string token = roles ? Token("DeviceManagementScripts.ReadWrite.All Group.ReadWrite.All") : Token(graph ? "DeviceManagementScripts.ReadWrite.All Group.ReadWrite.All DeviceManagementManagedDevices.Read.All user_impersonation" : "user_impersonation", SetupPreflight.IntuneAdmin);
+                return new WebReply(200, "{\"access_token\":\"" + token + "\",\"refresh_token\":\"demo\",\"expires_in\":3600}");
+            }
+            if (u.Contains("/providers/Microsoft.Authorization/permissions"))
+                return new WebReply(200, roles ? "{\"value\":[{\"actions\":[\"*/read\"],\"notActions\":[]}]}" : "{\"value\":[{\"actions\":[\"*\"],\"notActions\":[\"Microsoft.Authorization/*/Delete\",\"Microsoft.Authorization/*/Write\"]}]}");
+            if (roles && u.StartsWith(IntuneScripts.ScriptsUrl, StringComparison.Ordinal))
+                return new WebReply(403, "{\"error\":{\"code\":\"Forbidden\",\"message\":\"The user is not authorized for this action.\"}}");
+            if (Fail == "storage" && c.Method == "PUT" && u.Contains("/providers/Microsoft.Storage/storageAccounts/") && !u.Contains("/blobServices/"))
+                return new WebReply(403, "{\"error\":{\"code\":\"AuthorizationFailed\",\"message\":\"The client does not have authorization to perform action Microsoft.Storage/storageAccounts/write.\"}}");
+            if (Fail == "busy" && u.StartsWith("https://graph.microsoft.com/", StringComparison.Ordinal))
+                return new WebReply(503, "{\"error\":{\"code\":\"serviceNotAvailable\",\"message\":\"The service is temporarily unavailable.\"}}");
+            return inner.Send(c);
+        }
+    }
+}
