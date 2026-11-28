@@ -25,7 +25,7 @@ namespace TrackVice
     // steps of the one picked by its Id.
     public static class DeviceDestinations
     {
-        public const string Azure = "azure-blob", Share = "share", IntuneStatus = "intune-status", SharePoint = "sharepoint", PresignedHttps = "presigned-https";
+        public const string Azure = "azure-blob", Share = "share", IntuneStatus = "intune-status", Receiver = "receiver", SharePoint = "sharepoint", PresignedHttps = "presigned-https";
 
         static Destination D(string id, string name, string summary, bool agent, string secret)
         {
@@ -69,6 +69,15 @@ namespace TrackVice
             i.Missing.Add("No log lines, timings, downloads or restarts");
             i.Missing.Add("No agent, so no agent updates and no diagnostics requests");
             l.Add(i);
+
+            Destination r = D(Receiver, "Your own web server", "The agent uploads over https to a web server the customer runs, such as nginx with the configuration TrackVice writes.", true,
+                "An upload token that can only add and overwrite files in two folders. It cannot read, list or delete.");
+            r.Needs.Add("A server on the internet with https and a certificate, such as nginx");
+            r.Needs.Add("Someone who runs it: updates, disk space, backups");
+            r.Gives.Add("Live progress, log lines and timings, as with Azure");
+            r.Gives.Add("Agent updates and diagnostics from your storage, as before");
+            r.Missing.Add("Agents before 2.2 upload without the summary, so the list reads their sessions");
+            l.Add(r);
 
             Destination sp = D(SharePoint, "SharePoint or OneDrive", "The agent would upload to a document library through Microsoft Graph.", true,
                 "An app secret or certificate that can read, change and delete every file in the site, from every device.");
