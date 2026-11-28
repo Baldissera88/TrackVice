@@ -107,6 +107,14 @@ namespace TrackVice
         static readonly System.Text.RegularExpressions.Regex RxCode = new System.Text.RegularExpressions.Regex(
             Secrets.CodePattern, System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
 
+        // A token of Microsoft Entra on its own, without "Bearer" or a name before it: three parts in base64url, the first
+        // two JSON that start with {" (eyJ). An access token is a key to the tenant for an hour.
+        static readonly System.Text.RegularExpressions.Regex RxJwt = new System.Text.RegularExpressions.Regex(
+            @"(?<![A-Za-z0-9_\-])eyJ[A-Za-z0-9_\-]{8,8192}\.eyJ[A-Za-z0-9_\-]{8,16384}\.[A-Za-z0-9_\-]{0,8192}", System.Text.RegularExpressions.RegexOptions.Compiled, TimeSpan.FromSeconds(2));
+        // The signature of a storage link inside another link, where = and & are written %3D and %26.
+        static readonly System.Text.RegularExpressions.Regex RxEncodedSig = new System.Text.RegularExpressions.Regex(
+            @"(?<n>(?:(?<![A-Za-z0-9])|(?<=%26|%3F))sig%3D)(?<v>(?:(?!%26)[^&\s""'<>]){1,8192})", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+
         public static string Text(string s)
         {
             if (string.IsNullOrEmpty(s) || s.Length < 6) return s;
@@ -115,6 +123,8 @@ namespace TrackVice
             try
             {
                 if (r.IndexOf("tv1:", StringComparison.OrdinalIgnoreCase) >= 0) r = RxCode.Replace(r, "${n}" + Secrets.Hidden);
+                if (r.IndexOf("eyJ", StringComparison.Ordinal) >= 0) r = RxJwt.Replace(r, "eyJ" + Secrets.Hidden);
+                if (r.IndexOf("sig%3", StringComparison.OrdinalIgnoreCase) >= 0) r = RxEncodedSig.Replace(r, "${n}" + Secrets.Hidden);
             }
             catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return Secrets.Unchecked; }
             return r;

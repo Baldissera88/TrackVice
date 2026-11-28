@@ -343,9 +343,8 @@ namespace TrackVice
 
         static string Clean(string s)
         {
-            System.Text.StringBuilder b = new System.Text.StringBuilder();
-            foreach (char ch in s ?? "") b.Append(char.IsLetterOrDigit(ch) || ch == '-' || ch == '_' ? ch : '_');
-            return b.Length > 0 ? b.ToString() : "device";
+            // Letters, digits, - and _ only, and at most 64 of them: a device name can be as long as a session allows.
+            return LaunchGuard.FileNamePart(s);
         }
 
         // Made-up device, for screenshots. page: diagnostics, diagnostics-requested, diagnostics-running, diagnostics-done,

@@ -347,10 +347,12 @@ namespace TrackVice
             }
         }
 
+        // A name from a session as part of the proposed file name: no path characters, nothing unseen, not too long.
         static string Stem(string s)
         {
+            s = Txt.Clean(s ?? "", 40, false);
             foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
-            return s;
+            return s.Replace('\u2026', '_');
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

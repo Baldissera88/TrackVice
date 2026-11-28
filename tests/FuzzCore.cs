@@ -347,6 +347,9 @@ namespace TrackVice.Tests
         {
             if (html == null) return "no HTML";
             if (html.Length > maxChars) return "HTML of " + html.Length + " characters";
+            // The policy that stops scripts and fetches, whatever got through, before any of the content.
+            int csp = html.IndexOf(Report.CspMeta, StringComparison.Ordinal), body = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+            if (csp < 0 || (body >= 0 && csp > body)) return "no Content-Security-Policy in the head";
             string low = html.ToLowerInvariant();
             if (low.IndexOf("<" + Mark, StringComparison.Ordinal) >= 0) return "a tag from the input: " + Around(html, low.IndexOf("<" + Mark, StringComparison.Ordinal));
             if (low.IndexOf("\"" + Mark + "=", StringComparison.Ordinal) >= 0) return "a double quote from the input: " + Around(html, low.IndexOf("\"" + Mark + "=", StringComparison.Ordinal));
@@ -363,7 +366,9 @@ namespace TrackVice.Tests
                     int open = low.LastIndexOf('<', p), close = low.LastIndexOf('>', p);
                     if (open < close) continue;
                     string v = low.Substring(p, Math.Min(24, low.Length - p)).TrimStart();
-                    if (!(v.StartsWith("#", StringComparison.Ordinal) || v.StartsWith("https://", StringComparison.Ordinal) || v.StartsWith("data:image/png;base64,", StringComparison.Ordinal)))
+                    bool fetch = attr.StartsWith("src", StringComparison.Ordinal);
+                    // A link may go to an https page when it is clicked; nothing may be fetched when the report is opened.
+                    if (!((!fetch && (v.StartsWith("#", StringComparison.Ordinal) || v.StartsWith("https://", StringComparison.Ordinal))) || v.StartsWith("data:image/png;base64,", StringComparison.Ordinal)))
                         return "a link to " + Around(html, p);
                 }
             }

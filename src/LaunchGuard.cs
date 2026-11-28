@@ -181,7 +181,7 @@ namespace TrackVice
 
         public static string Hide(string text)
         {
-            try { return Secrets.Mask(text ?? "") ?? ""; }
+            try { return ShareMask.Text(text ?? "") ?? ""; }
             catch (Exception) { return "The text of the error could not be shown."; }
         }
     }

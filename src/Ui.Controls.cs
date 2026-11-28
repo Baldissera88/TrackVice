@@ -544,7 +544,8 @@ namespace TrackVice
                     e.Handled = true;
                     e.SuppressKeyPress = true;
                     T r = Current;
-                    if (r != null) Menus.Copy(RowText(r));
+                    // What a list copies has passwords, keys and tokens hidden, as the details copy it.
+                    if (r != null) Menus.Copy(LaunchGuard.Hide(RowText(r)));
                 }
             };
             Grid.CellMouseDown += delegate (object s, DataGridViewCellMouseEventArgs e)
@@ -705,10 +706,10 @@ namespace TrackVice
             if (row != null)
             {
                 string cell = Cell(rows.IndexOf(row), col);
-                Menus.Add(m, "Copy cell", delegate { Menus.Copy(cell); }).Enabled = cell.Length > 0;
-                Menus.Add(m, "Copy row  (Ctrl+C)", delegate { Menus.Copy(RowText(row)); });
+                Menus.Add(m, "Copy cell", delegate { Menus.Copy(LaunchGuard.Hide(cell)); }).Enabled = cell.Length > 0;
+                Menus.Add(m, "Copy row  (Ctrl+C)", delegate { Menus.Copy(LaunchGuard.Hide(RowText(row))); });
             }
-            if (rows.Count > 0) Menus.Add(m, "Copy all rows", delegate { Menus.Copy(AllText()); });
+            if (rows.Count > 0) Menus.Add(m, "Copy all rows", delegate { Menus.Copy(LaunchGuard.Hide(AllText())); });
             if (row != null && MenuExtras != null)
             {
                 Menus.Separator(m);

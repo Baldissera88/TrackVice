@@ -213,7 +213,8 @@ namespace TrackVice
                 if (it == null) { e.Cancel = true; return; }
                 Menus.Add(m, "Copy name", delegate { Menus.Copy(it.DisplayName); });
                 if (it.Get("ID") != null) Menus.Add(m, "Copy ID", delegate { Menus.Copy(it.Get("ID")); });
-                if (it.Get("Command line") != null) Menus.Add(m, "Copy command line", delegate { Menus.Copy(it.Get("Command line")); });
+                // A command line can hold a password: it is copied as the details copy it, with passwords and keys hidden.
+                if (it.Get("Command line") != null) Menus.Add(m, "Copy command line", delegate { Menus.Copy(LaunchGuard.Hide(it.Get("Command line"))); });
                 if (MenuExtras != null) { Menus.Separator(m); MenuExtras(m, it); }
             };
             ContextMenuStrip = m;

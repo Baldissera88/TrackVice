@@ -17,6 +17,21 @@ namespace TrackVice.Tests
             TrackerFull();
             ShownFromGraph();
             ReleaseScript();
+            TokensMasked();
+        }
+
+        // Tokens and signed links in what TrackVice writes out, shows in an error or puts on the clipboard.
+        static void TokensMasked()
+        {
+            string jwt = "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20ifQ.c2lnbmF0dXJlLXBhcnQtb2YtdGhlLXRva2Vu";
+            string t = ShareMask.Text("The call failed with " + jwt + " in it.");
+            T.Check(t.IndexOf("eyJhdWQ", StringComparison.Ordinal) < 0 && t.Contains("eyJ***"), "a bare token is hidden: " + t);
+            T.Check(LaunchGuard.Hide("Exception: " + jwt).IndexOf("c2lnbmF0dXJl", StringComparison.Ordinal) < 0, "and in an error or a copy");
+            string enc = "https://login.example/?next=https%3A%2F%2Fc.blob.core.windows.net%2Ftv%3Fsv%3D2022-11-02%26sig%3DAbCdEf123%252B%253D%26se%3D2027";
+            string m = ShareMask.Text(enc);
+            T.Check(m.IndexOf("AbCdEf123", StringComparison.Ordinal) < 0 && m.Contains("sig%3D***") && m.Contains("%26se%3D2027"), "a signature inside an encoded link is hidden, the rest stays: " + m);
+            T.Eq("eyJ is how JSON in base64 starts.", ShareMask.Text("eyJ is how JSON in base64 starts."), "text that only starts the same stays");
+            T.Eq("design%3Dx", ShareMask.Text("design%3Dx"), "a word that ends in sig is not a signature");
         }
 
         // release.ps1 and the app agree on the signature: the file it signs, the line with the version, the name of the
