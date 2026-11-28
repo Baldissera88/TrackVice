@@ -311,6 +311,16 @@ namespace TrackVice.Tests
             T.Eq("azure intune", string.Join(" ", SetupWizard.SignIns("azure", true, false).ToArray()), "storage without its key needs Azure");
             T.Eq("intune", string.Join(" ", SetupWizard.SignIns("intune", false, false).ToArray()), "Intune only signs in to Intune");
             T.Eq(0, SetupWizard.SignIns("share", false, false).Count, "a share needs no sign-in");
+            Customer c = new Customer();
+            c.Name = "Contoso";
+            c.Tenant = "contoso.onmicrosoft.com";
+            T.Check(SetupWizard.TenantClash(c, "northwind.onmicrosoft.com").Contains("Sign in again"), "another tenant than the customer's is refused");
+            T.Eq(null, SetupWizard.TenantClash(c, "CONTOSO.onmicrosoft.com"), "the same tenant fits");
+            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId), "a domain and an ID are not compared");
+            T.Eq(null, SetupWizard.TenantClash(c, ""), "no sign-in: nothing to compare");
+            T.Eq(null, SetupWizard.TenantClash(null, "x"), "a new customer fits any tenant");
+            c.Tenant = "";
+            T.Eq(null, SetupWizard.TenantClash(c, "northwind.onmicrosoft.com"), "a customer without a tenant gets the one of the sign-in");
             T.Check(SetupWizard.UsesIntune("") && SetupWizard.UsesIntune("group") && !SetupWizard.UsesIntune("ts") && !SetupWizard.UsesIntune("none"), "which targets use Intune");
         }
 

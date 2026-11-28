@@ -348,6 +348,18 @@ namespace TrackVice
             return false;
         }
 
+        // Null, or why the sign-in does not fit a customer that is kept with another tenant: Intune would then be changed
+        // in the wrong tenant. Domains and tenant IDs are only compared with their own kind.
+        public static string TenantClash(Customer have, string signed)
+        {
+            if (have == null) return null;
+            string kept = (have.Tenant ?? "").Trim(), now = (signed ?? "").Trim();
+            if (kept.Length == 0 || now.Length == 0) return null;
+            if (GraphClient.IsGuid(kept) != GraphClient.IsGuid(now)) return null;
+            if (string.Equals(kept, now, StringComparison.OrdinalIgnoreCase)) return null;
+            return have.Name + " is in the tenant " + kept + ", but you signed in to " + now + ". Sign in again with an account of " + kept + ".";
+        }
+
         public static bool UsesIntune(string target)
         {
             return target == TargetAutopilot || target == TargetGroup || string.IsNullOrEmpty(target);
@@ -870,14 +882,11 @@ namespace TrackVice
             }
             string sub = Subscription != null ? Subscription.Name : "";
             if (Existing != null)
-                l.Add("Storage account " + Existing.Name + " in " + sub + ", which is there. Its settings are kept.");
+                l.Add("In the subscription " + sub + ", resource group " + ResourceGroup + ". Its settings are kept.");
             else
-            {
-                l.Add("Storage account " + AccountName + " in " + sub + ", region " + Region + ".");
-                l.Add("Resource group " + ResourceGroup + (NewGroup ? ", new." : ", which is there."));
-            }
+                l.Add("In the subscription " + sub + ", region " + Region + ", resource group " + ResourceGroup + (NewGroup ? " (new)." : "."));
             l.Add("Uploads are deleted after " + RetentionDays + " days.");
-            l.Add("This version of TrackVice is published there for the devices, signed with an update key made on this PC.");
+            l.Add("TrackVice is published there for the devices, signed with the update key of this PC.");
             return l;
         }
 

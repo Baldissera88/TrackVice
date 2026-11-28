@@ -92,6 +92,7 @@ namespace TrackVice
             Desc = desc ?? "";
             if (actions != null && actions.Length > 0)
             {
+                foreach (Control c in actions) { FlatButton b = c as FlatButton; if (b != null && !b.Primary) b.Outline = true; }
                 buttons = new ButtonStrip(actions);
                 Controls.Add(buttons);
             }
@@ -353,7 +354,7 @@ namespace TrackVice
             {
                 case "signin": case "roles": case "intune": return SetupWizard.SignIn;
                 case "storage": case "storage-change": case "error": case "share": return SetupWizard.Storage;
-                case "customer": case "exists": case "share-customer": case "intune-customer": return SetupWizard.Customer;
+                case "customer": case "exists": case "clash": case "share-customer": case "intune-customer": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": return SetupWizard.Devices;
                 default: return SetupWizard.Done;
             }
@@ -385,10 +386,12 @@ namespace TrackVice
             }
             if (state.Step == SetupWizard.Customer)
             {
-                tName.Text = startSelect == "exists" ? "Contoso" : "Northwind Traders";
+                bool exists = startSelect == "exists" || startSelect == "clash";
+                if (startSelect == "exists") { Customer c = book.Find("Contoso").Copy(); c.Tenant = ""; book.Update("Contoso", c); }
+                tName.Text = exists ? "Contoso" : "Northwind Traders";
                 if (step == SetupWizard.Customer)
                 {
-                    if (startSelect == "exists") Next();
+                    if (exists) Next();
                     return;
                 }
                 Next();
@@ -1108,7 +1111,7 @@ namespace TrackVice
                 FlatButton update = SmallButton("Update " + name, delegate { confirmed = name; asking = false; Next(); });
                 update.Primary = true;
                 FlatButton another = SmallButton("Choose another name", delegate { asking = false; Rebuild(); Nav(); tName.Focus(); tName.SelectAll(); });
-                l.Add(new StatusCard(StatusCard.Kinds.Problem, name + " is in your list already", "It uploads to other storage. Update makes new links for it: devices with the old script stop uploading until they get the new one.", update, another));
+                l.Add(new StatusCard(StatusCard.Kinds.Note, name + " is in your list already", "It uploads to other storage. Update makes new links for it: devices with the old script stop uploading until they get the new one.", update, another));
             }
             else
             {
@@ -1141,6 +1144,18 @@ namespace TrackVice
             string name = tName.Text.Trim();
             string p = run.NameProblem(name);
             if (p != null) { note.Say(p, true); return; }
+            string tenant = SignedTenant();
+            string clash = SetupWizard.TenantClash(book.Find(name), tenant);
+            if (clash != null)
+            {
+                problem = SetupErrorMap.Explain(new SetupException(clash, 401, ""), "add " + name);
+                problem.Why = clash.Substring(0, clash.IndexOf(". Sign in", StringComparison.Ordinal) + 1);
+                problem.Do = "Sign in again with an account of the customer's tenant, or give another name.";
+                retry = null;
+                Rebuild();
+                note.Say(problem.What, true);
+                return;
+            }
             if (run.Situation(name) == CustomerSituation.Update && !string.Equals(confirmed, name, StringComparison.OrdinalIgnoreCase))
             {
                 Customer have = book.Find(name);
@@ -1152,7 +1167,6 @@ namespace TrackVice
                     return;
                 }
             }
-            string tenant = SignedTenant();
             if (tenant.Length == 0) tenant = state.Tenant.Length > 0 ? state.Tenant : tTenant.Text.Trim();
             bool update = string.Equals(confirmed, name, StringComparison.OrdinalIgnoreCase);
             OwnStorage own = run.Own;
