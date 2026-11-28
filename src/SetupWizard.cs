@@ -1258,7 +1258,7 @@ namespace TrackVice
             r.Share = State.Share;
             r.ShareChecked = true;
             r.UpdateKey = PublicKey();
-            try { r.ExeSha256 = AgentUpdate.Sha256OfFile(ShareStorage.ExePath(State.Share)).ToUpperInvariant(); }
+            try { r.ExeSha256 = AgentUpdate.Sha256OfFile(Path.Combine(Path.Combine(State.Share, ShareStorage.AgentFolder), ShareStorage.ExeName)).ToUpperInvariant(); }
             catch (Exception) { throw new SetupException("TrackVice.exe is not in " + ShareStorage.AgentDir(State.Share) + ". Go back to File share and choose Use this share."); }
             return r.Script();
         }
