@@ -366,10 +366,12 @@ namespace TrackVice.Tests
         {
             public readonly Dictionary<string, string> Answers = new Dictionary<string, string>();
             public readonly List<string> Asked = new List<string>();
+            public string Refuse400;
 
             public Dictionary<string, object> Get(string url)
             {
                 Asked.Add(url);
+                if (Refuse400 != null && url == Refuse400) throw new GraphException("Invalid $select in $expand.", 400);
                 string best = null;
                 foreach (string k in Answers.Keys) if (url.StartsWith(k, StringComparison.Ordinal) && (best == null || k.Length > best.Length)) best = k;
                 if (best == null) throw new GraphException("Access denied.", 403);
@@ -456,6 +458,20 @@ namespace TrackVice.Tests
             StatusReadResult r = IntuneStatusReader.Read(g, Now);
             T.Check(r.Problem != null, "status reader: a next link off Graph stops the read");
             foreach (string u in g.Asked) T.Check(GraphLinks.Trusted(u), "status reader: only Graph is asked (" + u + ")");
+            // A Graph that refuses $select inside $expand: read again with the plain $expand, once.
+            FakeGraph plain = Tenant(out line);
+            string sel = IntuneStatusReader.StatesUrl(RemId);
+            plain.Answers[IntuneStatusReader.PlainStatesUrl(RemId)] = plain.Answers[sel];
+            plain.Answers.Remove(sel);
+            plain.Refuse400 = sel;
+            StatusReadResult pr = IntuneStatusReader.Read(plain, Now);
+            T.Check(pr.Problem == null && pr.Records.Count == 2, "status reader: falls back to the plain $expand on 400 (" + pr.Problem + ")");
+            T.Check(plain.Asked.Contains(IntuneStatusReader.PlainStatesUrl(RemId)), "status reader: asked with the plain $expand");
+            // A 403 is not retried.
+            FakeGraph denied = Tenant(out line);
+            denied.Answers.Remove(sel);
+            StatusReadResult dr = IntuneStatusReader.Read(denied, Now);
+            T.Check(dr.Problem != null && !denied.Asked.Contains(IntuneStatusReader.PlainStatesUrl(RemId)), "status reader: a refusal is not retried");
             // A remediation whose ID is not a GUID is not used in a URL.
             FakeGraph odd = new FakeGraph();
             odd.Answers[IntuneLookup.RemediationsUrl] = "{\"value\":[{\"id\":\"../../users\",\"displayName\":\"TrackVice status\"}]}";

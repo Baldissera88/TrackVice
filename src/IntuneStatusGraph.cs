@@ -273,6 +273,13 @@ namespace TrackVice
             return ScriptsUrl + "/" + Uri.EscapeDataString(scriptId) + "/deviceRunStates?$expand=" + Uri.EscapeDataString("managedDevice($select=" + DeviceFields + ")");
         }
 
+        // The same without the $select inside $expand, for a Graph that refuses it. The device then comes with every field,
+        // and only the ones above are read.
+        public static string PlainStatesUrl(string scriptId)
+        {
+            return ScriptsUrl + "/" + Uri.EscapeDataString(scriptId) + "/deviceRunStates?$expand=managedDevice";
+        }
+
         public static StatusReadResult Read(IGraph g, DateTime nowUtc)
         {
             StatusReadResult res = new StatusReadResult();
@@ -285,7 +292,14 @@ namespace TrackVice
                 string url = StatesUrl(res.ScriptId);
                 for (int page = 0; page < MaxPages && url != null && res.Devices < MaxDevices; page++)
                 {
-                    Dictionary<string, object> r = g.Get(url);
+                    Dictionary<string, object> r;
+                    try { r = g.Get(url); }
+                    catch (GraphException ex)
+                    {
+                        if (page > 0 || ex.Status != 400) throw;
+                        url = PlainStatesUrl(res.ScriptId);
+                        r = g.Get(url);
+                    }
                     List<object> list = ImeJson.Get(r, "value") as List<object>;
                     if (list != null)
                         foreach (object o in list)
