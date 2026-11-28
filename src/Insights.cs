@@ -68,6 +68,8 @@ namespace TrackVice
         static readonly Regex RxPem = new Regex(@"(?<n>-----BEGIN (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY-----)(?<v>(?:(?!-----)[\s\S]){0,8192})(?<e>-----END (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY-----|)", RegexOptions.Compiled, Limit);
         // A webhook address: what follows the fixed part is the secret.
         static readonly Regex RxWebhook = new Regex(@"(?<n>https://(?:hooks\.slack\.com/services|[\w.\-]{1,100}\.webhook\.office\.com/webhookb2|discord(?:app)?\.com/api/webhooks))(?<s>/)(?<v>[^\s""'<>\]]{1,2048})", Ci, Limit);
+        // The signature of a SAS link inside another, %-encoded link: ...%3Fsv%3D...%26sig%3D<signature>%26se%3D...
+        static readonly Regex RxSigEncoded = new Regex(@"(?<n>(?:(?<![A-Za-z0-9])|(?<=%26|%3F))sig%3D)(?<s>)(?<v>(?:(?!%26)[^&\s""'<>]){1,8192})", Ci, Limit);
         // Cookie: and Set-Cookie: headers hold sessions.
         static readonly Regex RxCookie = new Regex(@"(?<n>\b(?:Set-)?Cookie)(?<s>:\s*)(?<v>[^\r\n]{1,8192})", Ci, Limit);
         // Passphrase: three words here, and "Key Content : text" of netsh wlan show profile key=clear: to the end of the line.
@@ -328,6 +330,7 @@ namespace TrackVice
             if (DashGroups(s, 6, true)) r = RxRecovery.Replace(r, HideProductKey);
             if (Has(low, "https://")) r = RxWebhook.Replace(r, h);
             if (Has(low, "cookie")) r = RxCookie.Replace(r, h);
+            if (Has(low, "sig%3d")) r = RxSigEncoded.Replace(r, h);
             if (Has(low, "key")) r = RxKey.Replace(r, HideKey);
             if (Has(low, "pass")) r = RxPass.Replace(r, HidePass);
             if (Has(low, "cid")) r = RxCid.Replace(r, HideAlways);

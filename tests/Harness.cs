@@ -50,6 +50,7 @@ namespace TrackVice.Tests
             AgentAlertTests.Run();
             MaskCorpusTests.Run();
             LogMaskTests.Run();
+            Round3Tests.Run();
             CompareTests.Run();
             DeviceLogTests.Run();
             ReportTests.Run();

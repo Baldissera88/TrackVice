@@ -695,7 +695,7 @@ namespace TrackVice
 
         public void UpdateScript(string id, string name, string fileName, string content)
         {
-            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + Uri.EscapeDataString(id), IntuneScripts.ScriptBody(name, fileName, content));
+            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id), IntuneScripts.ScriptBody(name, fileName, content));
             if (r.Status != 200 && r.Status != 204) throw Fail(r, "change the platform script " + name);
         }
 
@@ -711,7 +711,7 @@ namespace TrackVice
         // Every assignment of the script with its kind, so a change can send exclusions and All devices back as they are.
         public List<ScriptAssignment> Assignments(string id)
         {
-            WebReply r = Send("GET", IntuneScripts.ScriptsUrl + "/" + Uri.EscapeDataString(id) + "/assignments", null);
+            WebReply r = Send("GET", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id) + "/assignments", null);
             if (r.Status != 200) throw Fail(r, "read the assignments of the platform script");
             List<ScriptAssignment> l = new List<ScriptAssignment>();
             foreach (Dictionary<string, object> d in Values(r))
@@ -737,7 +737,7 @@ namespace TrackVice
 
         public void Assign(string id, List<ScriptAssignment> assignments)
         {
-            WebReply r = Send("POST", IntuneScripts.ScriptsUrl + "/" + Uri.EscapeDataString(id) + "/assign", ScriptChecker.AssignBody(assignments));
+            WebReply r = Send("POST", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id) + "/assign", ScriptChecker.AssignBody(assignments));
             if (r.Status != 204 && r.Status != 200) throw Fail(r, "assign the platform script");
         }
     }

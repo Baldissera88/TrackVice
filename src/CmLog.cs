@@ -130,6 +130,8 @@ namespace TrackVice
         // The attributes after "]LOG]!>", from at most MaxAttrs characters. Null when they cannot be read in time.
         static Match Attrs(string raw, int from)
         {
+            // A record cut short (no closing '>' and a line end before its "]LOG]!>") can leave nothing after from.
+            if (raw == null || from < 0 || from > raw.Length) return null;
             try { return RxAttrs.Match(raw, from, Math.Min(raw.Length - from, MaxAttrs)); }
             catch (RegexMatchTimeoutException) { return null; }
         }

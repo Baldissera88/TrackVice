@@ -208,9 +208,19 @@ namespace TrackVice
                 SetupJson.Obj("target", SetupJson.Obj("@odata.type", "#microsoft.graph.groupAssignmentTarget", "groupId", groupId))));
         }
 
+        // One ID as one segment of a Graph address. EscapeDataString leaves "." and ".." as they are, which would move the
+        // request up the path, and throws on half a surrogate pair: such a value is not an ID, so the call is refused.
+        public static string Segment(string id)
+        {
+            string v = id ?? "";
+            if (v.Trim().Trim('.').Length == 0 || v.Length > 1024) throw new SetupException("The ID \"" + v + "\" is not one of Intune.");
+            try { return Uri.EscapeDataString(v); }
+            catch (UriFormatException) { throw new SetupException("The ID is not one of Intune."); }
+        }
+
         public void Assign(string scriptId, string groupId)
         {
-            WebReply r = web.Send(WebCall.Json("POST", ScriptsUrl + "/" + Uri.EscapeDataString(scriptId) + "/assign", token(), SetupJson.Write(AssignBody(groupId))));
+            WebReply r = web.Send(WebCall.Json("POST", ScriptsUrl + "/" + Segment(scriptId) + "/assign", token(), SetupJson.Write(AssignBody(groupId))));
             if (r.Status != 204 && r.Status != 200) throw Fail(r, "assign the platform script");
         }
     }

@@ -235,7 +235,7 @@ namespace TrackVice
 
         public List<ScriptAssignment> Assignments(string id)
         {
-            string url = IntuneScripts.ScriptsUrl + "/" + Uri.EscapeDataString(id);
+            string url = IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id);
             WebReply r = Get(url + "/assignments", scriptToken, false);
             if (r.Status != 200) throw IntuneSetup.Fail(r, "read the assignments of the platform script");
             List<ScriptAssignment> l = new List<ScriptAssignment>();
@@ -273,7 +273,9 @@ namespace TrackVice
             string tok = GroupTokenOrNull();
             if (tok == null) { f.Problem = NoGroupPermission; return f; }
             Func<string> t = delegate { return tok; };
-            string url = GroupsUrl + Uri.EscapeDataString(id);
+            string url;
+            try { url = GroupsUrl + IntuneScripts.Segment(id); }
+            catch (SetupException) { f.Problem = "its ID is not one of Entra ID"; return f; }
             WebReply r = Get(url + "?$select=displayName,membershipRule,groupTypes", t, false);
             if (r.Status == 403 || r.Status == 401) { f.Problem = NoGroupPermission; return f; }
             if (r.Status == 404) { f.Problem = "the group no longer exists"; return f; }
@@ -320,7 +322,7 @@ namespace TrackVice
             foreach (ScriptAssignment a in c.Keep)
                 if ((a.Kind == TargetKind.Group || a.Kind == TargetKind.Exclusion) && a.GroupId.Length == 0)
                     throw new SetupException("The platform script has an assignment TrackVice cannot keep (" + (a.OdataType.Length > 0 ? a.OdataType : "no type") + "). Change the assignments in Intune.");
-            WebReply r = web.Send(WebCall.Json("POST", IntuneScripts.ScriptsUrl + "/" + Uri.EscapeDataString(c.ScriptId) + "/assign", scriptToken(), SetupJson.Write(ScriptChecker.AssignBody(c.Keep))));
+            WebReply r = web.Send(WebCall.Json("POST", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(c.ScriptId) + "/assign", scriptToken(), SetupJson.Write(ScriptChecker.AssignBody(c.Keep))));
             if (r.Status != 204 && r.Status != 200) throw IntuneSetup.Fail(r, "assign the platform script");
         }
     }
