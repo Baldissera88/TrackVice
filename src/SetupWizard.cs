@@ -240,6 +240,9 @@ namespace TrackVice
         // Which devices get the agent.
         public const string TargetAutopilot = "autopilot", TargetGroup = "group", TargetTaskSequence = "ts", TargetNone = "none";
         public const string StatePref = "SetupWizard";
+        // One read in each pre-flight: one platform script, and one managed device. Nothing is changed.
+        public const string ScriptsProbe = IntuneScripts.ScriptsUrl + "?$select=id&$top=1";
+        public const string DevicesProbe = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$select=id&$top=1";
 
         public static readonly string[] AllSteps = { Where, SignIn, Storage, Customer, Devices, Done };
 
@@ -1461,6 +1464,8 @@ namespace TrackVice
             }
             if (u.Contains("/providers/Microsoft.Authorization/permissions"))
                 return new WebReply(200, roles ? "{\"value\":[{\"actions\":[\"*/read\"],\"notActions\":[]}]}" : "{\"value\":[{\"actions\":[\"*\"],\"notActions\":[\"Microsoft.Authorization/*/Delete\",\"Microsoft.Authorization/*/Write\"]}]}");
+            if (u.StartsWith(SetupWizard.DevicesProbe, StringComparison.Ordinal))
+                return roles ? new WebReply(403, "{\"error\":{\"code\":\"Forbidden\",\"message\":\"The user is not authorized for this action.\"}}") : new WebReply(200, "{\"value\":[]}");
             if (roles && u.StartsWith(IntuneScripts.ScriptsUrl, StringComparison.Ordinal))
                 return new WebReply(403, "{\"error\":{\"code\":\"Forbidden\",\"message\":\"The user is not authorized for this action.\"}}");
             if (Fail == "storage" && c.Method == "PUT" && u.Contains("/providers/Microsoft.Storage/storageAccounts/") && !u.Contains("/blobServices/"))
