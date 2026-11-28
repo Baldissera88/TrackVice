@@ -166,7 +166,9 @@ namespace TrackVice
             Work("Adding the remediation to Intune...", delegate
             {
                 // The same check as Add customer: the sign-in must be to this customer's tenant.
-                string tp = AddCustomerRun.TenantProblem(b, name, api.Tenant());
+                string tid = api.Tenant();
+                AddCustomerUi.CheckTenant(this, b, name, tid, web, graphIn.Token, graphIn.Account, "Status through Intune", demo);
+                string tp = AddCustomerRun.TenantProblem(b, name, tid);
                 if (tp != null) throw new SetupException(tp);
                 run.Run(api, status, delegate
                 {

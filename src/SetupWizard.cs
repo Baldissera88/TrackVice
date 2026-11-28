@@ -259,6 +259,35 @@ namespace TrackVice
 
     // ---------- the steps ----------
 
+    // The tenant check of Set up a customer, for the windows that write a customer's script or remediation to Intune on
+    // their own (Add customer, Customer code, Status through Intune, Own web server): the sign-in must be to the
+    // customer's kept tenant (a kept domain is looked up and never passes unchecked), and a customer without a tenant
+    // is written only after the person confirmed the signed-in tenant by name and ID.
+    public static class TenantGate
+    {
+        public static void Check(CustomerBook book, string customer, string tid, IWeb web, Func<string, bool> confirm)
+        {
+            string t = (tid ?? "").Trim();
+            if (!GraphClient.IsGuid(t)) throw new SetupException("Nothing was changed in Intune: TrackVice could not read which tenant you signed in to. Sign in again.");
+            string n = (customer ?? "").Trim();
+            Customer have = book == null ? null : book.Find(n);
+            string clash = SetupWizard.TenantClash(have, t, delegate (string d) { return web == null ? null : SetupWizard.TenantIdOf(web, d); });
+            if (clash != null) throw new SetupException("Nothing was changed in Intune. " + clash);
+            if ((have == null || Customer.Blank(have.Tenant)) && (confirm == null || !confirm(t)))
+                throw new SetupException("Nothing was changed in Intune: the tenant you signed in to (" + t + ") was not confirmed as the tenant of " + n + ".");
+        }
+
+        // The question for a customer without a tenant. name is the tenant's name and domain, or null when it cannot be read.
+        public static string Question(string customer, string tid, string name, string account)
+        {
+            return "Is this " + Txt.Clean(customer, 100, false) + "'s tenant?\n\n"
+                + (string.IsNullOrEmpty(name) ? "" : Txt.Clean(name, 200, false) + "\n")
+                + "Tenant ID: " + tid + "\n"
+                + (string.IsNullOrEmpty(account) ? "" : "Signed in as: " + Txt.Clean(account, 200, false) + "\n")
+                + "\n" + Txt.Clean(customer, 100, false) + " has no tenant in TrackVice yet. Yes writes to this tenant; No changes nothing.";
+        }
+    }
+
     public static class SetupWizard
     {
         public const string Where = "where", SignIn = "signin", Storage = "storage", Customer = "customer", Devices = "devices", Done = "done";
@@ -1507,7 +1536,7 @@ namespace TrackVice
         public string SaveScriptTo(string path)
         {
             if (LoadScript().Length == 0) throw new SetupException(ScriptProblem.Length > 0 ? ScriptProblem : "There is no script for this customer yet.");
-            File.WriteAllText(path, Script, new UTF8Encoding(false));
+            AgentScript.Save(path, Script);
             State.ScriptPath = path;
             return path;
         }

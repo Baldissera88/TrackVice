@@ -17,7 +17,7 @@ namespace TrackVice
         readonly IReceiverHttp http;
         readonly ReceiverCustomerRun run = new ReceiverCustomerRun();
         readonly TextBox tName, tServer, tFolder, tRoot;
-        readonly FlatButton bMake, bCopy, bSave, bDocker, bQuota, bCheck, bGraph, bAdd;
+        readonly FlatButton bMake, bCopy, bSave, bDocker, bQuota, bCheck, bGraph, bAdd, bScriptCopy, bScriptSave;
         WebSignIn graphIn;
         List<ReceiverCheckLine> checks;
         string makeText = "", graphText = "", addText = "";
@@ -46,6 +46,8 @@ namespace TrackVice
             bGraph = Button("Sign in", delegate { SignInIntune(); });
             bAdd = Button("Add customer", delegate { AddCustomer(); });
             bAdd.Primary = true;
+            bScriptCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Run.Script) ? "Copied the script. It holds the customer code." : "The script could not be copied.", false); });
+            bScriptSave = Button("Save the script (holds the code)\u2026", delegate { SaveScript(); });
             Add(body);
             Rebuild();
         }
@@ -115,6 +117,18 @@ namespace TrackVice
             bAdd.Enabled = IntuneReady && !added && checks != null && ReceiverCheck.AllOk(checks);
             string addDesc = addText.Length > 0 ? addText : checks == null || !ReceiverCheck.AllOk(checks) ? "Check the server first: devices get the upload token only when it cannot read." : "Makes the customer code, adds the platform script " + AddCustomerRun.ScriptName + " and saves the customer with the viewer link.";
             l.Add(Row(Glyphs2.Apps, added ? "Added" : "Add customer", addDesc, bAdd));
+            if (added && run.Run.Script.Length > 0)
+                l.Add(Row(Glyphs2.Code, "Platform script", (run.Run.ScriptPath.Length > 0 ? "Saved as " + run.Run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: a saved file should be deleted after you have added it to Intune.", new ButtonStrip(bScriptCopy, bScriptSave)));
+        }
+
+        void SaveScript()
+        {
+            if (demo) { note.Say("Save the script asks where to save the file, which holds the customer code.", false); return; }
+            string path = AddCustomerUi.AskScriptPath(this, run.Run.Customer);
+            if (path == null) return;
+            try { AgentScript.Save(path, run.Run.Script); run.Run.ScriptPath = path; note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+            catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
+            Rebuild();
         }
 
         ChoiceCard Card(List<ChoiceCard> cards, ScriptTarget target, string title, string desc)
@@ -226,9 +240,15 @@ namespace TrackVice
             string publicKey = AddCustomerUi.PublicKey(keys);
             IntuneSetup api = new IntuneSetup(web, graphIn.Token);
             AddCustomerRun r = run.Run;
+            Func<string> token = graphIn.Token;
+            string account = graphIn.Account;
             Work("Adding the customer...", delegate
             {
                 r.Tenant = api.Tenant() ?? "";
+                // As Set up a customer: the sign-in must be to the customer's tenant, and a new one is confirmed by name and ID.
+                AddCustomerUi.CheckTenant(this, book, r.Customer, r.Tenant, web, token, account, "Your own web server", demo);
+                string tp = AddCustomerRun.TenantProblem(book, r.Customer, r.Tenant);
+                if (tp != null) throw new SetupException(tp);
                 r.MakeCode(own, publicKey);
                 r.ToIntune(api, delegate
                 {
@@ -244,7 +264,7 @@ namespace TrackVice
                     r.SaveTo(book);
                     book.Save();
                     CustomerCodes.Save(secrets, r.Customer, r.Code.ToString());
-                    try { r.SaveScript(AddCustomerUi.ScriptFolder); } catch (Exception) { }
+                    // The script holds the customer code: it is written to a file only on Save the script.
                 }
                 added = true;
                 addText = string.Join(".\n", r.Done.ToArray()) + ".\nSaved " + r.Customer + " with the viewer link. Follow its devices in Devices > Devices with the TrackVice agent.";

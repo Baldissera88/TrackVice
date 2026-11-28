@@ -13,6 +13,84 @@ namespace TrackVice.Tests
         {
             FuzzFinds();
             Segments();
+            Tenants();
+            ScriptWrites();
+        }
+
+        sealed class Plain : ICustomerProtector
+        {
+            public string Protect(string plain) { return "p:" + plain; }
+            public string Unprotect(string stored) { return stored.Substring(2); }
+        }
+
+        static CustomerBook TenantBook()
+        {
+            CustomerBook b = new CustomerBook(new MemoryCustomerStorage(), new Plain());
+            Customer a = new Customer(); a.Name = "Contoso"; a.Tenant = "11111111-1111-1111-1111-111111111111"; b.Add(a);
+            Customer f = new Customer(); f.Name = "Fabrikam"; f.Tenant = "fabrikam.onmicrosoft.com"; b.Add(f);
+            Customer w = new Customer(); w.Name = "Woodgrove"; b.Add(w);
+            return b;
+        }
+
+        static string Gate(CustomerBook b, string customer, string tid, Func<string, bool> confirm)
+        {
+            try { TenantGate.Check(b, customer, tid, null, confirm); return null; }
+            catch (SetupException ex) { return ex.Message; }
+        }
+
+        // The windows that write to Intune on their own (Add customer, Customer code, Status through Intune, Own web
+        // server) use the wizard's tenant check: IDs compared, a domain never passes unchecked, a first tenant confirmed.
+        static void Tenants()
+        {
+            CustomerBook b = TenantBook();
+            const string Same = "11111111-1111-1111-1111-111111111111", Other = "22222222-2222-2222-2222-222222222222";
+            int asked = 0;
+            Func<string, bool> yes = delegate (string t) { asked++; return true; };
+            Func<string, bool> no = delegate (string t) { asked++; return false; };
+            T.Check(Gate(b, "Contoso", Same, no) == null && asked == 0, "night: the kept tenant passes without a question");
+            string m = Gate(b, "Contoso", Other, yes);
+            T.Check(m != null && m.StartsWith("Nothing was changed in Intune", StringComparison.Ordinal) && asked == 0, "night: another tenant is refused, never asked: " + m);
+            m = Gate(b, "Fabrikam", Other, yes);
+            T.Check(m != null && m.Contains("could not check") && asked == 0, "night: a kept domain that cannot be looked up blocks: " + m);
+            T.Check(Gate(b, "Contoso", "not-a-guid", yes) != null && Gate(b, "Contoso", null, yes) != null, "night: an unread tenant blocks");
+            asked = 0;
+            T.Check(Gate(b, "Woodgrove", Other, no) != null && asked == 1, "night: a customer without a tenant is asked, and No stops");
+            T.Check(Gate(b, "Woodgrove", Other, yes) == null && asked == 2, "night: Yes goes on");
+            T.Check(Gate(b, "New customer", Other, null) != null, "night: no way to ask means no write");
+            string q = TenantGate.Question("Woodgrove", Other, "Woodgrove Bank (woodgrove.onmicrosoft.com)", "admin@woodgrove.com");
+            T.Check(q.Contains(Other) && q.Contains("Woodgrove Bank (woodgrove.onmicrosoft.com)") && q.Contains("admin@woodgrove.com") && q.Contains("No changes nothing"), "night: the question names the tenant, its ID and the account");
+            T.Check(!TenantGate.Question("A\u202Eevil", Other, null, null).Contains("\u202E"), "night: the question has no bidi characters");
+        }
+
+        // Every script that holds a customer value is written with one byte order mark, through AgentScript.Save, and
+        // only when the person asked for it.
+        static void ScriptWrites()
+        {
+            if (!Directory.Exists("src")) { T.Check(false, "night: the tests run from the root of the repository"); return; }
+            List<string> bad = new List<string>();
+            foreach (string f in Directory.GetFiles("src", "*.cs"))
+            {
+                string[] lines = File.ReadAllLines(f);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string l = lines[i];
+                    bool write = l.Contains("File.WriteAllText(") || l.Contains("File.WriteAllBytes(") || l.Contains("File.AppendAllText(");
+                    bool script = l.Contains("Script") || l.Contains(".ps1");
+                    if (write && script) bad.Add("written without AgentScript.Save at " + f + ":" + (i + 1));
+                    if (l.Contains("SaveScript(AddCustomerUi.ScriptFolder)")) bad.Add("saved without being asked at " + f + ":" + (i + 1));
+                }
+            }
+            T.Check(bad.Count == 0, "night: scripts: " + string.Join("; ", bad.ToArray()));
+            string dir = Path.Combine(Path.GetTempPath(), "tv-night-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string p = Path.Combine(dir, "a.ps1");
+                AgentScript.Save(p, "\uFEFF$x = 'a'");
+                byte[] b = File.ReadAllBytes(p);
+                T.Check(b.Length > 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF && b[3] == (byte)'$', "night: one byte order mark, never two");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }
 
         // One rule for every ID put into a Graph or ARM path, in the new code too.

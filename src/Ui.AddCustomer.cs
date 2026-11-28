@@ -44,6 +44,23 @@ namespace TrackVice
             }
         }
 
+        // The tenant check before a window writes to Intune for a customer (TenantGate). Runs on the worker thread; the
+        // question for a customer without a tenant is asked on the window's thread, after the tenant's name is read.
+        public static void CheckTenant(Control owner, CustomerBook book, string customer, string tid, IWeb web, Func<string> token, string account, string title, bool demo)
+        {
+            TenantGate.Check(book, customer, tid, web, delegate (string t)
+            {
+                if (demo) return true;
+                string name = SetupWizard.TenantName(web, token());
+                bool yes = false;
+                owner.Invoke((MethodInvoker)delegate
+                {
+                    yes = MessageBox.Show(owner, TenantGate.Question(customer, t, name, account), title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                });
+                return yes;
+            });
+        }
+
         public static void OpenScript(string path)
         {
             // Notepad, so the script is shown and never run.
@@ -557,6 +574,7 @@ namespace TrackVice
                     try
                     {
                         string tid = api.Tenant();
+                        AddCustomerUi.CheckTenant(this, book, run.Customer, tid, web, graphIn.Token, graphIn.Account, "Add customer", demo);
                         string tp = AddCustomerRun.TenantProblem(book, run.Customer, tid);
                         if (tp != null) throw new SetupException(tp);
                         Customer other = AddCustomerRun.OtherInTenant(book, run.Customer, tid);
@@ -625,7 +643,7 @@ namespace TrackVice
             {
                 string path = AddCustomerUi.AskScriptPath(this, run.Customer);
                 if (path == null) return;
-                try { run.ScriptPath = path; System.IO.File.WriteAllText(path, run.Script, new UTF8Encoding(false)); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+                try { run.ScriptPath = path; AgentScript.Save(path, run.Script); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
                 catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
                 Rebuild();
             });
@@ -742,7 +760,7 @@ namespace TrackVice
             {
                 string path = AddCustomerUi.AskScriptPath(this, customer.Name);
                 if (path == null) return;
-                try { File.WriteAllText(path, CustomerScript.For(code), new UTF8Encoding(false)); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+                try { AgentScript.Save(path, CustomerScript.For(code)); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
                 catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
             });
             l.Add(Row(Glyphs2.Code, "Script for the devices", "Copy it, or save it to a file. A saved file holds the customer code: delete it after you have added it to Intune.", new ButtonStrip(CopyButton("script", delegate { return CustomerScript.For(code); }), bScript)));
@@ -874,6 +892,7 @@ namespace TrackVice
             Work("Updating the script in Intune...", delegate
             {
                 string tid = api.Tenant();
+                AddCustomerUi.CheckTenant(this, b, name, tid, web, graphIn.Token, graphIn.Account, "Customer code", demo);
                 string tp = AddCustomerRun.TenantProblem(b, name, tid);
                 if (tp != null) throw new SetupException(tp);
                 Customer other = AddCustomerRun.OtherInTenant(b, name, tid);
