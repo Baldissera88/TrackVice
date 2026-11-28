@@ -600,6 +600,9 @@ namespace TrackVice
             p = Entry(CommandGroups.Pages, "Devices", "Recent devices, and a search over them", "recent find search", delegate { OpenRecentList(""); });
             p.Glyph = Glyphs2.Apps;
             l.Add(p);
+            p = Entry(CommandGroups.Pages, "Check my setup", "Storage, customer code, published version, script and the last device of " + (CustomerUi.CurrentName ?? "the customer in use"), "check health status setup verify expire links script assigned version", delegate { OpenSetupCheck(CustomerUi.Book.Current); });
+            p.Glyph = Glyphs.Shield;
+            l.Add(p);
             p = Entry(CommandGroups.Pages, "Set up a customer", "From storage to the first device, in one window", "add new customer tenant onboard storage agent intune script task sequence wizard get started", delegate { OpenSetupWizard(); });
             p.Glyph = Glyphs2.Device;
             l.Add(p);

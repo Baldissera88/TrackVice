@@ -355,8 +355,10 @@ namespace TrackVice
                 case DeviceMenu.AddCustomer: OpenAddCustomer(false); UpdateSetupBar(); break;
                 case DeviceMenu.Customers:
                     bool setup;
-                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; }
+                    Customer check;
+                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; }
                     if (setup) OpenSetupWizard();
+                    else if (check != null) OpenSetupCheck(check);
                     break;
                 case DeviceMenu.SetupWizard: OpenSetupWizard(); break;
                 case DeviceMenu.Intune: OpenRemote(RemoteDialog.Intune); break;

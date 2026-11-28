@@ -320,6 +320,8 @@ namespace TrackVice
         readonly bool live;
         // Set up a customer was chosen: the main window opens the guided setup when this page has closed.
         public bool SetupChosen;
+        // Check my setup was chosen for this customer: the main window opens it when this page has closed.
+        public Customer CheckChosen;
         readonly CustomerRows rows = new CustomerRows();
         readonly Toggle links = new Toggle();
         readonly FooterNote note = new FooterNote();
@@ -362,6 +364,7 @@ namespace TrackVice
                 bool inUse = cur == c;
                 List<Control> buttons = new List<Control>();
                 if (!inUse) buttons.Add(SmallButton("Use", delegate { Use(one); }));
+                buttons.Add(SmallButton("Check", delegate { CheckChosen = one; Close(); }));
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
