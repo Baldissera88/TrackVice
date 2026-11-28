@@ -491,6 +491,8 @@ You publish a version once, to your storage. Every customer gets it from there.
 
 **Installed agents** check `agent/latest.json` at start, every 30 minutes while the deployment runs and every 6 hours after it, and install a newer version signed with the key in their customer code. A version that is the same or older is not installed. How the replacement works is in [Agent updates](#agent-updates).
 
+**An update location that was changed.** Someone who can write to `trackvice-agent` but does not have the update key cannot make devices run anything, but could put an older signed `agent/latest.json` back to keep agents on an old version, or put one there that is not signed. The agent keeps the highest version it found signed there in `update-seen.txt` in its folder. An older one later, or one that is not signed with its key, is not used; the device's self-update state in the viewer says so ("Held back" or "The signature check failed"), and with an [alert link](#alerts-in-teams) the agent sends one alert about it. Publish agent update puts the right version back. An agent that never saw a newer version cannot tell an old one from the newest, so keep write access to the update location as narrow as the update key.
+
 If publishing makes a new update key, because this PC had none, TrackVice says so. Codes made before have the old key, so their devices refuse the new version. See [Maintenance](#maintenance).
 
 ### What does Publish do?

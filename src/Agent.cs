@@ -993,6 +993,13 @@ namespace TrackVice
                             Log(shownError != null ? "Upload failed: " + shownError : "Upload works again.");
                         }
                         bool idle = a.Idle(e.S, now, o.IdleMinutes);
+                        if (self != null && self.Warning != null)
+                        {
+                            Alert w = self.Warning;
+                            self.Warning = null;
+                            w.Facts.Insert(0, new Pair("Device", e.S.Computer ?? Environment.MachineName));
+                            if (alerts != null) alerts.Raise(w, now);
+                        }
                         if (alerts != null) alerts.Cycle(e.S, idle, now);
                         logs.Cycle(e.S, idle, last, now);
                         if (diag != null && !last && diag.Cycle(e.S, !life.DoneUtc.HasValue, now))

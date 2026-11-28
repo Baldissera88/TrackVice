@@ -383,6 +383,8 @@ namespace TrackVice
         // Written before the helper starts: the version it installs. Still there and not the running version at the
         // next start means the update failed, and the next check waits its 6 hours instead of trying again at once.
         public const string TriedFile = "update-tried.txt";
+        // The highest version the agent found signed in the update location, kept over restarts and its own updates.
+        public const string SeenFile = "update-seen.txt";
 
         public static UpdateDecision Decide(string current, string key, string link, string published)
         {
@@ -455,6 +457,13 @@ namespace TrackVice
         // Nothing is written unless every check passes.
         public static UpdateCheck Check(ISessionStore store, string publicKey, string current, string stageDir)
         {
+            return Check(store, publicKey, current, stageDir, null);
+        }
+
+        // seen: the highest version this agent found signed in the update location before, or null. A signed
+        // agent/latest.json with an older version is an old one put back, which holds every agent at that version.
+        public static UpdateCheck Check(ISessionStore store, string publicKey, string current, string stageDir, string seen)
+        {
             UpdateCheck r = new UpdateCheck();
             r.Decision = UpdateDecision.Invalid;
             UpdateManifest m;
@@ -507,6 +516,14 @@ namespace TrackVice
             if (problem != null)
             {
                 r.Message = "agent/latest.json is signed but not valid: " + problem;
+                return r;
+            }
+            if (SemVer.IsValid(seen) && SemVer.Compare(m.Version, seen) < 0)
+            {
+                r.Kind = UpdateKind.Refused;
+                r.Why = AgentVersions.Rollback;
+                r.Message = "agent/latest.json in " + store.Title + " names version " + m.Version + ", older than version " + seen + " that this agent found there before. "
+                    + "If it was not published on purpose, someone who can write to the update location put an old one back. It is not used.";
                 return r;
             }
             r.Decision = Decide(current, publicKey, store.Title, m.Version);
@@ -762,6 +779,12 @@ namespace TrackVice
         // The result of the last check as an AgentVersions code, and when it ran.
         public string State = AgentVersions.On;
         public DateTime? CheckedUtc;
+        // The highest signed version seen in the update location (SeenFile), or null.
+        string seen;
+        // Set when a check finds the update location changed by someone without the update key: an alert for the admin.
+        // Read and cleared by the agent; each kind is offered once per run.
+        public Alert Warning;
+        readonly HashSet<string> warned = new HashSet<string>();
 
         public AgentSelfUpdate(ISessionStore store, string publicKey, string current, string installDir, IUpdateLauncher launcher, Action<string> log)
         {
@@ -771,6 +794,51 @@ namespace TrackVice
             dir = installDir;
             this.launcher = launcher;
             this.log = log ?? delegate (string s) { };
+            seen = ReadSeen(installDir);
+        }
+
+        public string Seen
+        {
+            get { return seen; }
+        }
+
+        static string ReadSeen(string installDir)
+        {
+            try
+            {
+                string f = Path.Combine(installDir ?? "", AgentUpdate.SeenFile);
+                if (string.IsNullOrEmpty(installDir) || !File.Exists(f) || new FileInfo(f).Length > 256) return null;
+                string v = File.ReadAllText(f).Trim();
+                return SemVer.IsValid(v) ? v : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        void SaveSeen(string v)
+        {
+            seen = v;
+            try { File.WriteAllText(Path.Combine(dir, AgentUpdate.SeenFile), v); }
+            catch (Exception ex) { log("Could not keep the published version " + v + ": " + ex.Message); }
+        }
+
+        // The alert for a check that says the update location was changed, once for each kind.
+        void Warn(UpdateCheck r)
+        {
+            if (r.Why != AgentVersions.Rollback && r.Why != AgentVersions.Signature) return;
+            if (!warned.Add(r.Why)) return;
+            Alert a = new Alert();
+            a.Key = "update|" + r.Why;
+            a.Level = "warning";
+            a.Title = r.Why == AgentVersions.Rollback ? "The agent update location may have been changed" : "The agent update is not signed with the update key";
+            a.Text = (r.Why == AgentVersions.Rollback
+                ? "The update location has an older signed version than one this agent found there before, so agents stay on the old version. "
+                : "agent/latest.json in the update location is not signed with the update key of this agent. Either it was published from a PC with another update key, or someone who can write there changed it. ")
+                + "Agents do not install it. Check the update location, and publish again with Publish agent update.";
+            a.Facts.Add(new Pair("Update location", store.Title));
+            if (r.Manifest != null && !string.IsNullOrEmpty(r.Manifest.Version)) a.Facts.Add(new Pair("Version there", r.Manifest.Version));
+            if (seen != null) a.Facts.Add(new Pair("Seen before", seen));
+            a.Facts.Add(new Pair("Agent", current));
+            Warning = a;
         }
 
         public DateTime NextUtc
@@ -864,7 +932,7 @@ namespace TrackVice
             UpdateCheck r;
             CheckedUtc = nowUtc;
             lastCheckUtc = nowUtc;
-            try { r = AgentUpdate.Check(store, key, current, Path.Combine(dir, AgentUpdate.StageFolder)); }
+            try { r = AgentUpdate.Check(store, key, current, Path.Combine(dir, AgentUpdate.StageFolder), seen); }
             catch (Exception ex)
             {
                 r = new UpdateCheck();
@@ -873,6 +941,10 @@ namespace TrackVice
                 r.Message = "Could not check: " + ex.Message;
             }
             State = r.Why;
+            // A signed, valid version: the highest one is kept, so an older one put back later is told apart.
+            if (r.Why == AgentVersions.On && r.Manifest != null && SemVer.IsValid(r.Manifest.Version) && (seen == null || SemVer.Compare(r.Manifest.Version, seen) > 0))
+                SaveSeen(r.Manifest.Version);
+            Warn(r);
             attempt = r.Kind == lastKind && r.Kind != UpdateKind.Ok ? attempt + 1 : 1;
             lastKind = r.Kind;
             TimeSpan wait = AgentUpdate.NextDelay(r.Kind, attempt, deploying);

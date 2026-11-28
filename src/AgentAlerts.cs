@@ -100,6 +100,18 @@ namespace TrackVice
             return m;
         }
 
+        // An alert of the agent itself, such as a changed update location. Sent once: its key is remembered as the others.
+        public void Raise(Alert a, DateTime nowUtc)
+        {
+            if (a == null || string.IsNullOrEmpty(a.Key) || done.Contains(a.Key)) return;
+            foreach (Pending q in queue) if (q.Alert.Key == a.Key) return;
+            done.Add(a.Key);
+            Pending p = new Pending();
+            p.Alert = Mask ? Masked(a) : a;
+            p.NextUtc = nowUtc;
+            queue.Add(p);
+        }
+
         // Called at every cycle of the agent. Never throws: a failed send is logged and tried again later.
         public void Cycle(Session s, bool idle, DateTime nowUtc)
         {
