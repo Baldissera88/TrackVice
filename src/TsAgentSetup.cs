@@ -489,6 +489,19 @@ namespace TrackVice
         // The text of what making or updating the package does, for the question and for the page.
         public string PackageText(TsAgentState st, string source, List<SmsDpGroup> groups)
         {
+            return PackageText(st, source, groups, null);
+        }
+
+        // With code: also the file of the customer code that goes next to TrackVice.exe.
+        public string PackageText(TsAgentState st, string source, List<SmsDpGroup> groups, string code)
+        {
+            string t = PackageTextCore(st, source, groups);
+            if (code == null || !TsAgentPackage.SafeCode(code)) return t;
+            return t + "\nWrite the customer code to " + TsAgentPackage.CodeFileName(code) + " next to it, so the steps name that file instead of showing the code in smsts.log.";
+        }
+
+        string PackageTextCore(TsAgentState st, string source, List<SmsDpGroup> groups)
+        {
             StringBuilder b = new StringBuilder();
             string exe = files.RunningExe;
             if (st.Package == null)
@@ -527,8 +540,7 @@ namespace TrackVice
             if (!files.FolderExists(folder)) return new TsResult(false, "TrackVice cannot open " + folder + " from this PC.");
             string exe = files.RunningExe;
             if (string.IsNullOrEmpty(exe)) return new TsResult(false, "TrackVice cannot find its own file to copy.");
-            StringBuilder q = new StringBuilder(PackageText(st, folder, groups));
-            if (code != null) q.Append("\nWrite the customer code to ").Append(TsAgentPackage.CodeFileName(code)).Append(" next to it, so the steps name that file instead of showing the code in smsts.log.");
+            StringBuilder q = new StringBuilder(PackageText(st, folder, groups, code));
             try
             {
                 List<string> others = files.FilesIn(folder);

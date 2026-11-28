@@ -74,6 +74,8 @@ namespace TrackVice
             f.RunningVersion = DemoVersion;
             f.Folders[DemoSource] = new List<string>(new string[] { FileSys.ExeName });
             if (made) f.Versions[FileSys.ExeIn(DemoSource)] = variant == "done" ? DemoVersion : "1.4.0";
+            // A package updated by this version holds the customer code, so the steps name its file.
+            if (variant == "done" && TsAgentPackage.SafeCode(code)) f.Folders[DemoSource].Add(TsAgentPackage.CodeFileName(code));
             site = s;
             files = f;
             copies = new MemoryCopies();
@@ -256,7 +258,7 @@ namespace TrackVice
             string state = st.Package == null
                 ? "The package " + TsAgentPackage.Name + " is not on the site yet."
                 : "The package " + st.Package.PackageId + " has TrackVice " + (st.PackageVersion ?? "(version unknown)") + (st.Older ? ". This PC runs " + st.RunningVersion + ", which is newer." : ".");
-            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups()), bPackage));
+            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups(), code), bPackage));
             l.Add(Row(Glyphs2.Code, "Source folder", st.Package == null ? "A share the site server can read. TrackVice copies itself there as TrackVice.exe. It is remembered for next time." : "Where the package has its files. It is kept from the package.", tSource));
             tSource.Enabled = st.Package == null;
             for (int i = 0; i < st.Groups.Count && i < gGroups.Count; i++)
