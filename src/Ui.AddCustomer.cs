@@ -183,6 +183,8 @@ namespace TrackVice
             if (tab >= 2 && select == "group") { d.Choose(ScriptTarget.ChosenGroup); d.Pick("Autopilot test devices"); }
             if (tab >= 2 && select == "none") d.Choose(ScriptTarget.None);
             if (tab >= 3) d.Next();
+            // "back": step 2, then Back to step 1, to show that its cards come back.
+            if (select == "back") { d.Next(); d.Go(0); }
             d.note.Say("", false);
             return d;
         }
