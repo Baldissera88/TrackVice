@@ -119,6 +119,24 @@ namespace TrackVice
             if (r.Status != 200 && r.Status != 204) throw Fail(r, "change the remediation " + name);
         }
 
+        // The detection script of a remediation that is there, or null when Intune does not return it.
+        public string DetectionScript(string id)
+        {
+            WebReply r = Send("GET", Url + "/" + Uri.EscapeDataString(id), null);
+            if (r.Status != 200) throw Fail(r, "read the remediation");
+            string b64 = Http.Str(r.Json, "detectionScriptContent");
+            if (string.IsNullOrEmpty(b64) || b64.Length > StatusScript.MaxBytes * 2) return null;
+            try { return new UTF8Encoding(false).GetString(Convert.FromBase64String(b64)).TrimStart('\uFEFF'); }
+            catch (FormatException) { return null; }
+        }
+
+        // True when the text is the script of this TrackVice, whatever the line ends.
+        public static bool IsOurs(string script)
+        {
+            if (script == null) return false;
+            return script.Replace("\r\n", "\n").TrimEnd() == StatusScript.Text.Replace("\r\n", "\n").TrimEnd();
+        }
+
         // Every assignment the remediation has. One that TrackVice does not know how to send back as it is gives an
         // error, because the assign action replaces them all.
         public List<HealthAssignment> Assignments(string id)
@@ -296,6 +314,15 @@ namespace TrackVice
             }
             else Done.Add("Remediation " + StatusScript.Name + ", there already, script kept");
 
+            if (Group != null && Existed && !Replaced)
+            {
+                // A remediation with this name that someone else made can hold any script, and it would run as System on
+                // every device of the group. It is assigned only when its script is this one.
+                string theirs = status.DetectionScript(ScriptId);
+                if (theirs == null) Done.Add("Intune did not return the script of the remediation, so TrackVice could not check that it is its own");
+                else if (!StatusSetup.IsOurs(theirs))
+                    throw new SetupException("The remediation " + StatusScript.Name + " in Intune has another script: an older TrackVice, or one changed by someone. Nothing was assigned. Run again and choose to replace the script, or check it in Intune.");
+            }
             if (Group != null)
             {
                 if (!GraphClient.IsGuid(Group.Id)) throw new SetupException("The group has no ID Intune can be given.");
@@ -349,6 +376,8 @@ namespace TrackVice
                 if (c.Method == "POST" && u.EndsWith("/assign", System.StringComparison.Ordinal)) return new WebReply(204, "");
                 if (c.Method == "POST" && u == StatusSetup.Url) { made = true; return new WebReply(201, "{\"id\":\"" + MadeId + "\"}"); }
                 if (c.Method == "PATCH") return new WebReply(204, "");
+                if (c.Method == "GET" && u.EndsWith("/" + MadeId, System.StringComparison.Ordinal))
+                    return new WebReply(200, "{\"id\":\"" + MadeId + "\",\"detectionScriptContent\":\"" + System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(StatusScript.Text)) + "\"}");
             }
             return inner.Send(c);
         }

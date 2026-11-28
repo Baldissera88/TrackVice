@@ -231,6 +231,8 @@ namespace TrackVice
                 if (i.State == State.Failed) o.Severity = 2;
                 b.Obs.Add(o);
             }
+            if (s.Short && diff.Changed("short", "1"))
+                b.Notes.Add("The script on the device stopped early, because the registry had more keys than it reads or it ran too long. Some apps or scripts may be missing.");
             if (s.Omitted > 0 && diff.Changed("omitted", s.Omitted.ToString(CultureInfo.InvariantCulture)))
                 b.Notes.Add("The device has " + N(s.Omitted, "more item") + " than fit in the status Intune keeps (" + StatusFormat.MaxChars.ToString(CultureInfo.InvariantCulture) + " characters). Failed and running items are listed first; the counts in the header are complete.");
             if (IsStale(r, nowUtc) && States.IsActive(Overall(s)) && diff.Changed("stale", r.WhenUtc.Ticks.ToString(CultureInfo.InvariantCulture)))

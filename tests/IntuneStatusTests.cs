@@ -20,6 +20,7 @@ namespace TrackVice.Tests
             Budget();
             Rejects();
             Codes();
+            Fuzz();
             FromScript();
             ScriptText();
             ScriptChecks();
@@ -205,6 +206,10 @@ namespace TrackVice.Tests
             DeviceStatus low = StatusFormat.Decode("TV1 t=202611282130 v=1 dn=0.0.0.0 d=" + id + "S");
             T.Check(low != null && low.DeviceApps.Done == 1, "status: a list that names more than its count is believed");
             // A minimal line, as the script writes when something goes wrong.
+            DeviceStatus cut = StatusFormat.Decode("TV1 t=202611282130 v=1 c=XXX h=0 k=1 x=0");
+            T.Check(cut != null && cut.Short, "status: k=1 says the script stopped early");
+            T.Check(StatusFormat.Decode("TV1 t=202611282130 v=1 k=2") == null, "status refuse: k is 0 or 1");
+            T.Check(StatusFormat.Encode(cut).Contains(" k=1 x=0"), "status: k is written before x");
             DeviceStatus min = StatusFormat.Decode("TV1 t=202611282130 v=1 c=XXX h=0 x=0");
             T.Check(min != null && min.Items.Count == 0 && min.Parts == "XXX", "status: the line of a script that hit an error");
         }
@@ -248,9 +253,71 @@ namespace TrackVice.Tests
             T.Eq(ScriptLine, StatusFormat.Encode(st), "status from script: the encoder writes what the script writes");
         }
 
+
+        // A device administrator can write anything into the output. Nothing may throw, and what is taken stays in bounds.
+        static void Fuzz()
+        {
+            Random rnd = new Random(4242);
+            string good = StatusFormat.Encode(Sample());
+            string alphabet = "TV1 tvcdhuosnxk=.,-_0123456789ABCDEFSRPFNX\r\n\t\"'<>&%;:/\\{}[]()$`\u0000\u00e6\u0661\u202e\uffff";
+            int taken = 0, thrown = 0, bad = 0;
+            for (int n = 0; n < 40000; n++)
+            {
+                StringBuilder b;
+                int kind = n % 4;
+                if (kind == 3)
+                {
+                    b = new StringBuilder("TV1 ");
+                    int len = rnd.Next(0, 3000);
+                    for (int i = 0; i < len; i++) b.Append(alphabet[rnd.Next(alphabet.Length)]);
+                }
+                else
+                {
+                    b = new StringBuilder(good);
+                    int edits = 1 + rnd.Next(6);
+                    for (int e = 0; e < edits && b.Length > 0; e++)
+                    {
+                        int at = rnd.Next(b.Length);
+                        if (kind == 0) b[at] = alphabet[rnd.Next(alphabet.Length)];
+                        else if (kind == 1) b.Insert(at, alphabet[rnd.Next(alphabet.Length)]);
+                        else b.Insert(at, " " + good.Substring(rnd.Next(good.Length / 2), rnd.Next(1, 40)));
+                    }
+                }
+                DeviceStatus st = null;
+                try { st = StatusFormat.Decode(b.ToString()); }
+                catch (Exception) { thrown++; continue; }
+                if (st == null) continue;
+                taken++;
+                bool ok = st.Items.Count <= StatusFormat.MaxItems && st.Parts.Length == 3 && st.TimeUtc.Year >= 2020 && st.TimeUtc.Year <= 2100
+                    && st.Omitted >= 0 && st.Omitted <= StatusFormat.MaxCount && st.FailedTotal >= 0;
+                foreach (char sc in new char[] { 'd', 'u', 'o', 's' })
+                {
+                    StatusCounts c = st.Counts(sc);
+                    if (c.Done < 0 || c.Running < 0 || c.Waiting < 0 || c.Failed < 0) ok = false;
+                }
+                // What was taken can be written again and read back the same.
+                DeviceStatus again = null;
+                try { again = StatusFormat.Decode(StatusFormat.Encode(st)); } catch (Exception) { }
+                if (again == null || again.Items.Count + again.Omitted < st.Items.Count) ok = false;
+                if (!ok) bad++;
+            }
+            T.Eq(0, thrown, "status fuzz: no input throws");
+            T.Eq(0, bad, "status fuzz: everything taken is in bounds and can be written again");
+            T.Check(taken > 100, "status fuzz: small changes to a good line are still taken (" + taken + ")");
+        }
+
         static void ScriptText()
         {
             string s = StatusScript.Text;
+            Dictionary<string, string> seenNames = new Dictionary<string, string>();
+            bool clash = false;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(s, @"\$(?:script:)?([A-Za-z_]\w*)"))
+            {
+                string n = m.Groups[1].Value, have;
+                if (seenNames.TryGetValue(n.ToLowerInvariant(), out have) && have != n) clash = true;
+                seenNames[n.ToLowerInvariant()] = n;
+            }
+            T.Check(!clash, "status script: no two variables differ only in case (PowerShell treats them as one)");
             T.Eq(null, StatusScript.Problem(s), "status script: passes its own checks");
             T.Check(s.IndexOf("@VERSION@", StringComparison.Ordinal) < 0 && s.IndexOf("@BUDGET@", StringComparison.Ordinal) < 0, "status script: every placeholder filled");
             T.Check(s.Contains("$Budget = " + StatusFormat.Budget + "\r\n"), "status script: the same budget as the format");
@@ -262,7 +329,13 @@ namespace TrackVice.Tests
             // The rank order and the separators match the encoder.
             T.Check(s.Contains("foreach ($rank in 'F', 'R', 'P', 'S')"), "status script: failed first, then running, waiting, done");
             T.Check(s.Contains("' ' + $table[0] + 'n='") && s.Contains("' ' + $table[0] + '='"), "status script: the same field names as the format");
-            T.Check(s.Contains("$reserved = 8"), "status script: room for x at the end, as the encoder keeps");
+            T.Check(s.Contains("$reserved = 12"), "status script: room for k and x at the end, as the encoder keeps");
+            T.Check(s.Contains("$MaxKeys = " + StatusScript.MaxKeys + "\r\n") && s.Contains("$MaxValue = " + StatusScript.MaxValue + "\r\n") && s.Contains("$Seconds = " + StatusScript.Seconds + "\r\n"), "status script: its bounds");
+            T.Check(s.IndexOf("Get-ChildItem", StringComparison.Ordinal) == s.LastIndexOf("Get-ChildItem", StringComparison.Ordinal), "status script: every key list goes through Keys, which is bounded");
+            T.Check(s.Contains("Select-Object -First ($MaxKeys + 1)"), "status script: Keys stops reading at the bound");
+            // PowerShell names are not case sensitive: a $cut anywhere would overwrite the flag.
+            T.Eq(s.Split(new string[] { "$script:Cut" }, StringSplitOptions.None).Length - 1, System.Text.RegularExpressions.Regex.Matches(s, @"\$(script:)?cut\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count, "status script: no other variable is named like the cut-short flag");
+            T.Check(!s.Contains("[string]$key.GetValue") && !s.Contains("[string](Get-ItemProperty"), "status script: every value goes through Text, which is bounded");
             T.Check(s.Contains("[Math]::Min(9999"), "status script: counts capped as the reader takes them");
             T.Check(s.ToLowerInvariant().IndexOf("hkcu:", StringComparison.Ordinal) < 0, "status script: reads no user hive");
         }
@@ -279,6 +352,8 @@ namespace TrackVice.Tests
             T.Check(StatusScript.Problem(s.Replace("exit 0", "`r\r\nexit 0")) != null, "status script check: a backtick is refused");
             T.Check(StatusScript.Problem(new string('#', StatusScript.MaxBytes + 1)) != null, "status script check: larger than Intune takes");
             T.Check(StatusScript.Problem("") != null, "status script check: empty");
+            string[] ps7 = { "$a = $b ?? 1", "$a = $b ? 1 : 2", "Get-Thing && Get-Other", "Get-Thing || Get-Other", "$a?.B", "1..3 | ForEach-Object -Parallel { $_ }", "ConvertFrom-Json -AsHashtable", "Get-Error" };
+            foreach (string bad in ps7) T.Check(StatusScript.Problem(s.Replace("exit 0", bad + "\r\nexit 0")) != null, "status script check: PowerShell 7 only is refused (" + bad + ")");
         }
 
         static void Views()
@@ -678,6 +753,7 @@ namespace TrackVice.Tests
                 + "]}");
             w.On("PATCH", "/deviceHealthScripts/" + RemId, 204, "");
             w.On("POST", "/assign", 204, "");
+            w.On("GET", "/deviceHealthScripts/" + RemId, 200, "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(StatusScript.Text.Replace("\r\n", "\n"))) + "\"}");
             StatusSetupRun run = new StatusSetupRun();
             bool asked = false;
             run.Run(new IntuneSetup(w, delegate { return "token"; }), new StatusSetup(w, delegate { return "token"; }), delegate { asked = true; return false; });
@@ -705,6 +781,31 @@ namespace TrackVice.Tests
 
         static void SetupRefuses()
         {
+            // Kept, but its script is not ours: nothing is assigned.
+            foreach (string other in new string[] { "Write-Output 'hello'", null })
+            {
+                FakeWeb wo = Web();
+                wo.On("GET", "/deviceHealthScripts?$select", 200, "{\"value\":[{\"id\":\"" + RemId + "\",\"displayName\":\"TrackVice status\"}]}");
+                wo.On("GET", "/assignments", 200, "{\"value\":[]}");
+                wo.On("POST", "/assign", 204, "");
+                wo.On("GET", "/deviceHealthScripts/" + RemId, 200, other == null ? "{\"id\":\"" + RemId + "\"}" : "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(other)) + "\"}");
+                StatusSetupRun ro = new StatusSetupRun();
+                bool threw = false;
+                try { ro.Run(new IntuneSetup(wo, delegate { return "t"; }), new StatusSetup(wo, delegate { return "t"; }), delegate { return false; }); }
+                catch (SetupException) { threw = true; }
+                if (other != null)
+                {
+                    T.Check(threw && wo.Last("POST", "/assign") == null, "status setup: a kept remediation with another script is not assigned");
+                }
+                else
+                {
+                    T.Check(!threw && wo.Last("POST", "/assign") != null, "status setup: without the script from Intune it is assigned, and says it could not check");
+                    T.Check(ro.Done.Exists(delegate (string d) { return d.Contains("could not check"); }), "status setup: says so");
+                }
+            }
+            T.Check(StatusSetup.IsOurs(StatusScript.Text.Replace("\r\n", "\n") + "\n"), "status setup: line ends do not matter");
+            T.Check(!StatusSetup.IsOurs(StatusScript.Text.Replace("exit 0", "exit 0 ")+"x"), "status setup: any other change does");
+
             string[] targets =
             {
                 "{\"@odata.type\":\"#microsoft.graph.someNewAssignmentTarget\"}",
@@ -717,11 +818,12 @@ namespace TrackVice.Tests
                 w.On("GET", "/deviceHealthScripts?$select", 200, "{\"value\":[{\"id\":\"" + RemId + "\",\"displayName\":\"TrackVice status\"}]}");
                 w.On("GET", "/assignments", 200, "{\"value\":[{\"id\":\"a1\",\"target\":" + t + "}]}");
                 w.On("POST", "/assign", 204, "");
+                w.On("GET", "/deviceHealthScripts/" + RemId, 200, "{\"detectionScriptContent\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(StatusScript.Text)) + "\"}");
                 StatusSetupRun run = new StatusSetupRun();
                 bool threw = false;
                 try { run.Run(new IntuneSetup(w, delegate { return "token"; }), new StatusSetup(w, delegate { return "token"; }), delegate { return false; }); }
                 catch (SetupException) { threw = true; }
-                T.Check(threw, "status setup: an assignment it cannot send back stops it (" + t + ")");
+                T.Check(threw && run.Done.Count > 0 && w.Calls.Exists(delegate (WebCall c) { return c.Url.EndsWith("/assignments"); }), "status setup: an assignment it cannot send back stops it (" + t + ")");
                 T.Check(w.Last("POST", "/assign") == null, "status setup: and nothing is assigned");
             }
             HealthAssignment schedule = null;

@@ -16,6 +16,8 @@ namespace TrackVice
         public const string Description = "Writes one line that says how far the device is with its deployment: the parts of the Enrollment Status Page, and which apps and platform scripts are done, running, waiting or failed. TrackVice reads the line back from Intune. The script only reads the registry. It changes nothing, sends nothing and never reports an issue, so no remediation runs.";
         // Intune takes a script of at most 200 KB.
         public const int MaxBytes = 200 * 1024;
+        // The bounds of one run: subkeys read per list, characters read per value, and seconds in all.
+        public const int MaxKeys = 5000, MaxValue = 8192, Seconds = 60;
 
         // The script. It has no double quote and no character outside ASCII, so it reads the same in every code page,
         // and the two numbers it is filled with are numbers of this program, not text from anyone.
@@ -25,7 +27,10 @@ namespace TrackVice
             {
                 return Body.Replace("\r\n", "\n").Replace("\n", "\r\n")
                     .Replace("@VERSION@", Version.ToString(CultureInfo.InvariantCulture))
-                    .Replace("@BUDGET@", StatusFormat.Budget.ToString(CultureInfo.InvariantCulture));
+                    .Replace("@BUDGET@", StatusFormat.Budget.ToString(CultureInfo.InvariantCulture))
+                    .Replace("@MAXKEYS@", MaxKeys.ToString(CultureInfo.InvariantCulture))
+                    .Replace("@MAXVALUE@", MaxValue.ToString(CultureInfo.InvariantCulture))
+                    .Replace("@SECONDS@", Seconds.ToString(CultureInfo.InvariantCulture));
             }
         }
 
@@ -43,8 +48,18 @@ namespace TrackVice
             foreach (string word in Forbidden)
                 if (low.IndexOf(word, StringComparison.Ordinal) >= 0) return "The script uses " + word.Trim() + ".";
             if (!low.TrimEnd().EndsWith("exit 0", StringComparison.Ordinal)) return "The script does not end with exit 0.";
+            // Intune runs it with Windows PowerShell 5.1: nothing that only PowerShell 7 knows.
+            foreach (string word in Ps7Only)
+                if (low.IndexOf(word, StringComparison.Ordinal) >= 0) return "The script uses " + word.Trim() + ", which Windows PowerShell 5.1 does not know.";
+            if (System.Text.RegularExpressions.Regex.IsMatch(script, @"\s\?\s")) return "The script uses the ? : operator, which Windows PowerShell 5.1 does not know.";
             return null;
         }
+
+        static readonly string[] Ps7Only =
+        {
+            "??", "?.", "?[", "&&", "||", "-parallel", "-ashashtable", "-asbytestream", "-skiperror", "get-error", "join-string", "test-json",
+            "$psstyle", "clean {", "[semver]", "convertto-json -enumsasstrings", "-throttlelimit",
+        };
 
         static readonly string[] Forbidden =
         {
@@ -70,6 +85,32 @@ $Guid = '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]
 $OwnerKey = '^(?:' + $Guid + '|S-1-\d+(?:-\d+)+)$'
 $Order = @{ F = 0; R = 1; P = 2; S = 3 }
 $head = 'TV1 t=' + [DateTime]::UtcNow.ToString('yyyyMMddHHmm', $Inv) + ' v=' + $Version
+# Bounds, so a device with an odd or huge registry still answers quickly: keys read per list, characters read per
+# value, and seconds in all. What is cut short is said with k=1.
+$MaxKeys = @MAXKEYS@
+$MaxValue = @MAXVALUE@
+$Seconds = @SECONDS@
+$Clock = [Diagnostics.Stopwatch]::StartNew()
+$script:Cut = 0
+
+function Late {
+    if ($Clock.Elapsed.TotalSeconds -gt $Seconds) { $script:Cut = 1; return $true }
+    return $false
+}
+
+# The subkeys of a key, at most MaxKeys of them.
+function Keys([string]$path, [switch]$Recurse) {
+    $all = @(Get-ChildItem -Path $path -Recurse:$Recurse | Select-Object -First ($MaxKeys + 1))
+    if ($all.Count -gt $MaxKeys) { $script:Cut = 1; return @($all[0..($MaxKeys - 1)]) }
+    return $all
+}
+
+# A value as text, at most MaxValue characters of it.
+function Text($value) {
+    $s = [string]$value
+    if ($s.Length -gt $MaxValue) { return $s.Substring(0, $MaxValue) }
+    return $s
+}
 
 # The 16 bytes of an ID as 22 characters.
 function Id22([string]$id) {
@@ -90,7 +131,7 @@ function Hex($code) {
 
 # The state of one part of the Enrollment Status Page.
 function Part([string]$name) {
-    $raw = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Provisioning\AutopilotSettings' -Name $name).$name
+    $raw = Text (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Provisioning\AutopilotSettings' -Name $name).$name
     if ($raw -match '\x22categoryState\x22\s*:\s*\x22(\w+)\x22') {
         $state = $Matches[1].ToLowerInvariant()
         if ($state -eq 'succeeded') { return 'S' }
@@ -110,7 +151,7 @@ function Keep($table, [string]$id, [string]$state, $code) {
 function Message($key, [string]$name) {
     $value = (Get-ItemProperty -Path ($key.PSPath + '\' + $name) -Name $name).$name
     if (-not $value) { $value = $key.GetValue($name) }
-    return [string]$value
+    return Text $value
 }
 
 function Counts($table) {
@@ -122,16 +163,18 @@ function Counts($table) {
 try {
     # Win32 apps as the Intune Management Extension keeps them: the newest revision of every app.
     $apps = @{}
-    foreach ($owner in @(Get-ChildItem -Path ($Ime + '\Win32Apps'))) {
+    foreach ($owner in (Keys ($Ime + '\Win32Apps'))) {
+        if (Late) { break }
         if ($owner.PSChildName -notmatch $OwnerKey) { continue }
         $newest = @{}
-        foreach ($key in @(Get-ChildItem -Path $owner.PSPath)) {
+        foreach ($key in (Keys $owner.PSPath)) {
             if ($key.PSChildName -notmatch ('^(' + $Guid + ')_(\d{1,6})$')) { continue }
             $id = $Matches[1].ToLowerInvariant()
             $revision = [int]$Matches[2]
             if (-not $newest.ContainsKey($id) -or $newest[$id].Revision -lt $revision) { $newest[$id] = @{ Revision = $revision; Key = $key } }
         }
         foreach ($id in @($newest.Keys)) {
+            if (Late) { break }
             $enforcement = Message $newest[$id].Key 'EnforcementStateMessage'
             $compliance = Message $newest[$id].Key 'ComplianceStateMessage'
             $applicable = Field $compliance 'Applicability'
@@ -156,14 +199,15 @@ try {
     $userApps = @{}
     $tracked = @{}
     $roots = @(, @(($Esp + '\Device'), $deviceApps))
-    foreach ($key in @(Get-ChildItem -Path $Esp)) {
+    foreach ($key in (Keys $Esp)) {
         if ($key.PSChildName -match '^S-1-\d+(?:-\d+)+$') { $roots += , @($key.PSPath, $userApps) }
     }
     foreach ($root in $roots) {
-        foreach ($key in @(Get-ChildItem -Path $root[0] -Recurse)) {
+        if (Late) { break }
+        foreach ($key in (Keys $root[0] -Recurse)) {
             if ($key.PSChildName -notmatch ('^(?:Win32App|MSI|ModernApp|Store\w*)_\{?(' + $Guid + ')\}?(?:_\d+)?$')) { continue }
             $id = $Matches[1].ToLowerInvariant()
-            $raw = [string]$key.GetValue('InstallationState')
+            $raw = Text $key.GetValue('InstallationState')
             if ($raw -eq '') { continue }
             $state = 'P'
             if ($raw -eq '2') { $state = 'R' } elseif ($raw -eq '3') { $state = 'S' } elseif ($raw -eq '4') { $state = 'F' }
@@ -180,16 +224,17 @@ try {
 
     # Platform scripts.
     $scripts = @{}
-    foreach ($owner in @(Get-ChildItem -Path ($Ime + '\Policies'))) {
+    foreach ($owner in (Keys ($Ime + '\Policies'))) {
+        if (Late) { break }
         if ($owner.PSChildName -notmatch $OwnerKey) { continue }
-        foreach ($key in @(Get-ChildItem -Path $owner.PSPath)) {
+        foreach ($key in (Keys $owner.PSPath)) {
             if ($key.PSChildName -notmatch ('^(' + $Guid + ')(?:_\d+)?$')) { continue }
             $id = $Matches[1].ToLowerInvariant()
-            $result = [string]$key.GetValue('Result')
+            $result = Text $key.GetValue('Result')
             $state = 'P'
             if ($result -eq 'Success' -or $result -eq 'Succeeded') { $state = 'S' } elseif ($result -match 'fail|error') { $state = 'F' }
             $code = $null
-            $rawCode = [string]$key.GetValue('ErrorCode')
+            $rawCode = Text $key.GetValue('ErrorCode')
             if ($rawCode -match '^-?\d{1,18}$') { $code = [long]$rawCode }
             Keep $scripts $id $state $code
         }
@@ -202,7 +247,7 @@ try {
 
     # The counts always fit. The lists are filled, the most serious states first, until the line is full.
     $tables = @(@('d', $deviceApps), @('u', $userApps), @('o', $otherApps), @('s', $scripts))
-    $reserved = 8
+    $reserved = 12
     foreach ($table in $tables) { $reserved += 4 + (Counts $table[1]).Length }
     $body = ''
     $omitted = 0
@@ -227,7 +272,9 @@ try {
             }
         }
     }
-    Write-Output ($head + $body + ' x=' + [Math]::Min(9999, $omitted))
+    $tail = ''
+    if ($script:Cut -eq 1) { $tail = ' k=1' }
+    Write-Output ($head + $body + $tail + ' x=' + [Math]::Min(9999, $omitted))
 }
 catch {
     # Something on this device is not as expected. The line still says when the script ran.

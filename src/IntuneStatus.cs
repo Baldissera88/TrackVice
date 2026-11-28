@@ -58,6 +58,8 @@ namespace TrackVice
         public readonly List<StatusItem> Items = new List<StatusItem>();
         // Items the script counted but left out of the lists to stay inside the size Intune keeps.
         public int Omitted;
+        // The script stopped early: too many keys or too long a run. The lists and counts may be short.
+        public bool Short;
 
         public List<StatusItem> Of(char scope)
         {
@@ -102,6 +104,7 @@ namespace TrackVice
     // dn, un, on, sn   counts done.running.waiting.failed of device ESP apps, account ESP apps, other apps, platform scripts
     // d, u, o, s       the items: 22 characters of the ID (its 16 bytes in base64url), a state letter S R P F, and for a
     //                  failed item its error code in hexadecimal. Failed items come first, then running, waiting, done.
+    // k   1 when the script stopped early (too many keys, or too long a run): lists and counts may be short
     // x   items counted but left out of the lists
     //
     // It holds no names, no user and no serial number: Intune already knows which device the output came from.
@@ -193,7 +196,7 @@ namespace TrackVice
             for (int k = 0; k < Scopes.Length; k++) counts[k] = " " + Scopes[k] + "n=" + Counts(st.Counts(Scopes[k]));
             int reserved = 0;
             foreach (string c in counts) reserved += c.Length;
-            reserved += " x=".Length + 5;
+            reserved += " k=1".Length + " x=".Length + 5;
             StringBuilder lists = new StringBuilder();
             for (int k = 0; k < Scopes.Length; k++)
             {
@@ -214,6 +217,7 @@ namespace TrackVice
                 }
             }
             b.Append(lists);
+            if (st.Short) b.Append(" k=1");
             b.Append(" x=").Append(Num(omitted));
             return b.ToString();
         }
@@ -264,6 +268,11 @@ namespace TrackVice
             {
                 if (v != "0" && v != "1") { problem = "the field h"; return null; }
                 st.Completed = v == "1";
+            }
+            if (f.TryGetValue("k", out v))
+            {
+                if (v != "0" && v != "1") { problem = "the field k"; return null; }
+                st.Short = v == "1";
             }
             if (f.TryGetValue("x", out v))
             {
