@@ -43,6 +43,14 @@ namespace TrackVice
         // A run that has not finished after this long is not running any more.
         public static readonly TimeSpan Stale = TimeSpan.FromHours(12);
 
+        // A time in seconds as a span that can be shown: a number that is not one, or longer than ten years, as read from
+        // a run or a session, is cut rather than stopping the whole report.
+        static TimeSpan Span(double seconds)
+        {
+            if (double.IsNaN(seconds) || seconds <= 0) return TimeSpan.Zero;
+            return TimeSpan.FromSeconds(Math.Min(seconds, 3650.0 * 86400));
+        }
+
         static string E(string s)
         {
             return CustomerReport.H(s);
@@ -181,8 +189,8 @@ namespace TrackVice
             Kpi(b, Int(n.Done), "Done", n.WithFailures > 0 ? Int(n.WithFailures) + " more done with failures" : null, n.Done > 0 ? "ok" : null);
             Kpi(b, Int(n.Failed), "Failed", null, n.Failed > 0 ? "bad" : null);
             Kpi(b, n.Rate < 0 ? "–" : Math.Round(n.Rate).ToString("0", Inv) + " %", "Success rate", "Done with no failed item", null);
-            Kpi(b, n.Median > 0 ? Txt.DurationShort(TimeSpan.FromSeconds(n.Median)) : "–", "Median time", null, null);
-            Kpi(b, n.P90 > 0 ? Txt.DurationShort(TimeSpan.FromSeconds(n.P90)) : "–", "90 % finished within", null, null);
+            Kpi(b, n.Median > 0 ? Txt.DurationShort(Span(n.Median)) : "–", "Median time", null, null);
+            Kpi(b, n.P90 > 0 ? Txt.DurationShort(Span(n.P90)) : "–", "90 % finished within", null, null);
             b.Append("</div>");
 
             if (rows.Count == 0) b.Append("<p class=\"lead\">No deployments were found for this period.</p>");
@@ -293,7 +301,7 @@ namespace TrackVice
                 if (pages && HasPage(r)) b.Append("<a href=\"#d").Append(Int(n)).Append("\">").Append(E(r.Device)).Append("</a>");
                 else b.Append(E(r.Device));
                 b.Append("</td><td>").Append(E(r.User)).Append("</td><td>").Append(E(r.Profile)).Append("</td><td class=\"tm\" style=\"width:auto\">")
-                 .Append(CustomerReport.H(CustomerReport.When(r.StartUtc))).Append("</td><td class=\"num\">").Append(r.Seconds > 0 && r.Finished ? CustomerReport.H(Txt.DurationShort(TimeSpan.FromSeconds(r.Seconds))) : "")
+                 .Append(CustomerReport.H(CustomerReport.When(r.StartUtc))).Append("</td><td class=\"num\">").Append(r.Seconds > 0 && r.Finished ? CustomerReport.H(Txt.DurationShort(Span(r.Seconds))) : "")
                  .Append("</td><td class=\"st ").Append(ReportResult.Css(r.Result)).Append("\">").Append(CustomerReport.H(r.Result)).Append("</td></tr>");
             }
             b.Append("</tbody></table>");
@@ -334,8 +342,8 @@ namespace TrackVice
             {
                 b.Append("<table><thead><tr><th>Item</th><th>Type</th><th class=\"num\">Average</th><th class=\"num\">Longest</th><th>Longest on</th></tr></thead><tbody>");
                 for (int k = 0; k < slow.Count && k < TopItems; k++)
-                    b.Append("<tr><td>").Append(E(slow[k].Name)).Append("</td><td>").Append(E(slow[k].Kind)).Append("</td><td class=\"num\">").Append(E(Txt.Duration(TimeSpan.FromSeconds(slow[k].AvgSeconds)))).Append("</td><td class=\"num\">")
-                     .Append(E(Txt.Duration(TimeSpan.FromSeconds(slow[k].MaxSeconds)))).Append("</td><td>").Append(E(slow[k].SlowestOn)).Append("</td></tr>");
+                    b.Append("<tr><td>").Append(E(slow[k].Name)).Append("</td><td>").Append(E(slow[k].Kind)).Append("</td><td class=\"num\">").Append(E(Txt.Duration(Span(slow[k].AvgSeconds)))).Append("</td><td class=\"num\">")
+                     .Append(E(Txt.Duration(Span(slow[k].MaxSeconds)))).Append("</td><td>").Append(E(slow[k].SlowestOn)).Append("</td></tr>");
                 b.Append("</tbody></table>");
             }
             if (sessions.Count < rows.Count) b.Append("<p class=\"note\">Items are counted over the ").Append(Int(sessions.Count)).Append(" of ").Append(Int(rows.Count)).Append(" devices whose details were read.</p>");

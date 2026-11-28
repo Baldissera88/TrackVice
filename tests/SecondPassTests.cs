@@ -19,6 +19,30 @@ namespace TrackVice.Tests
             ReleaseScript();
             TokensMasked();
             LocalFilesKept();
+            BatchReportTimes();
+        }
+
+        // A run with a time no TimeSpan holds does not stop the report of every device.
+        static void BatchReportTimes()
+        {
+            List<BatchRow> rows = new List<BatchRow>();
+            foreach (double secs in new double[] { 1e13, double.MaxValue, double.NaN, -5, 1800 })
+            {
+                BatchRow r = new BatchRow();
+                r.Device = "LT-" + rows.Count;
+                r.Result = ReportResult.Done;
+                r.StartUtc = new DateTime(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+                r.EndUtc = r.StartUtc.Value.AddHours(1);
+                r.Seconds = secs;
+                rows.Add(r);
+            }
+            BatchOptions o = new BatchOptions();
+            o.FromDay = new DateTime(2026, 11, 21);
+            o.ToDay = new DateTime(2026, 11, 28);
+            string html = null;
+            try { html = CustomerReportBatch.Html(rows, o, new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc)); }
+            catch (Exception ex) { T.Check(false, "the batch report with huge times threw " + ex.GetType().Name); }
+            T.Check(html != null && html.Contains("LT-4"), "the batch report is made with huge times");
         }
 
         // history.json and the other files of this user: replaced in one step, found again after a stop between writing

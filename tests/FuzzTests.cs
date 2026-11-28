@@ -170,6 +170,27 @@ namespace TrackVice.Tests
             o.PreparedBy = Fuzz.NastyText(r);
             why = Fuzz.HtmlProblem(CustomerReport.Html(s, Now, o), MaxHtml);
             if (why != null) return "customer report: " + why;
+            BatchRow row = new BatchRow();
+            row.Device = s.Computer ?? Fuzz.NastyText(r);
+            row.User = Fuzz.NastyText(r);
+            row.Profile = Fuzz.NastyText(r);
+            row.Result = r.Pick(new string[] { ReportResult.Done, ReportResult.Failed, ReportResult.DoneWithFailures, ReportResult.Running, Fuzz.NastyText(r) ?? "" });
+            row.StartUtc = s.FirstUtc;
+            row.EndUtc = Now;
+            row.Seconds = r.Chance(80) ? 1800 : r.Pick(new double[] { -1, double.NaN, double.MaxValue, 1e12 });
+            row.S = s;
+            BatchOptions bo = new BatchOptions();
+            bo.Customer = Fuzz.NastyText(r);
+            bo.PreparedBy = Fuzz.NastyText(r);
+            bo.PeriodText = Fuzz.NastyText(r);
+            bo.FilterText = Fuzz.NastyText(r);
+            bo.FromDay = Now.Date.AddDays(-7);
+            bo.ToDay = Now.Date;
+            bo.PerDevice = true;
+            List<BatchRow> rows = new List<BatchRow>();
+            rows.Add(row);
+            why = Fuzz.HtmlProblem(CustomerReportBatch.Html(rows, bo, Now), MaxHtml);
+            if (why != null) return "batch report: " + why;
 
             List<Session> one = new List<Session>();
             one.Add(s);
