@@ -861,7 +861,7 @@ namespace TrackVice
                 l.Add(c);
             }
             l.Add(new SectionTitle("Advanced"));
-            l.Add(Row(Glyphs2.Settings, "The separate windows", "Your storage, Add customer, New customer with links, the task sequence step and Publish, one by one.", bAdvanced));
+            l.Add(Row(Glyphs2.Settings, "The separate windows", "Your storage, Add customer, New customer with links, the task sequence step, your own web server and Publish, one by one.", bAdvanced));
         }
 
         void StartOver()
@@ -887,6 +887,7 @@ namespace TrackVice
             Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
             Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
+            Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
             Menus.Add(m, "Publish TrackVice to the devices…", delegate { Advanced("publish"); });
             m.Show(bAdvanced, new Point(0, bAdvanced.Height));
         }
@@ -1736,6 +1737,7 @@ namespace TrackVice
                 case "addcustomer": OpenAddCustomer(false); break;
                 case "newcustomer": OpenNewCustomer(false); break;
                 case "tsagent": OpenTsAgent(); break;
+                case "receiver": ReceiverDialog.Open(this, theme); break;
                 case "publish":
                     if (YourStorageUi.Load() == null) { Status("Set up a customer with Azure first: it sets up Your storage and publishes TrackVice."); break; }
                     Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to your storage...");

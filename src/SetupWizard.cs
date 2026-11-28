@@ -1293,6 +1293,11 @@ namespace TrackVice
             if (r.PublishedNow) State.Note(SetupWizard.Storage, "TrackVice " + version + " published", "The devices download it from your storage.", "", false);
             else if (r.Result != null && r.Result.PublishedVersion.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + r.Result.PublishedVersion + " published", "It was there already.", "", true);
             if (r.RuleError.Length > 0) State.Note(SetupWizard.Storage, "Uploads are not deleted by themselves", r.RuleError, "", false);
+            // The agent links are signed with access policies, so New agent links can stop them; say so when that failed.
+            if (r.Result != null)
+                State.Note(SetupWizard.Storage, "Agent links", r.Result.AgentLinksRevocable
+                    ? "Signed with access policies: New agent links in Settings can stop them."
+                    : "Signed without an access policy, so they cannot be stopped before they expire. Settings > Your storage and agents > New agent links makes ones that can.", "", false);
             State.StorageDone = true;
         }
 
