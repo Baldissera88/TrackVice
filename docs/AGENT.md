@@ -592,6 +592,10 @@ The customer code, the script and the Intune part are the same as for your stora
 
 Each customer container has two stored access policies, `upload` (Create and Write) and `viewer` (Read and List). The customer's links refer to them, so one customer's links can be stopped without touching anyone else. A new policy can take up to 30 seconds before Azure uses it.
 
+**The agent links.** The read link to `trackvice-agent` that is in every customer code (updates and Collect diagnostics requests) and the publish link this PC keeps are signed with the stored access policies `agent-read` and `agent-publish` when Your storage is set up with this version. Links made before have no policy and work until they expire (5 years). **Settings > Your storage and agents > New agent links** makes new policies and links: the links signed with a policy before stop within 30 seconds, and TrackVice puts the new read link in the customer codes it keeps. Devices keep uploading with their old code, but do not find new versions or diagnostics requests until they get the new code: update the script in Intune of each customer it names, and the task sequence package. It needs the account key on this PC.
+
+With **a customer's own storage account** (the setup with links), the upload, viewer, download, read and publish links are also signed with stored access policies (`upload`, `viewer`, `agent-read`, `agent-publish`), so they can be stopped by removing the policies in the Azure portal. If the policies cannot be set, the links are signed without them, as before, and the setup says so.
+
 Devices that run the script from then on get the new code. Editing a script in Intune makes it run again on the devices that already ran it, but on a device enrolled more than 24 hours ago it installs nothing. Agents already installed keep the alert link they were installed with.
 
 ## Assigning it to all devices

@@ -500,6 +500,11 @@ namespace TrackVice
             this.token = token;
         }
 
+        public IWeb Web
+        {
+            get { return web; }
+        }
+
         WebReply Call(string method, string path, object body)
         {
             string url = Absolute(path);
@@ -852,6 +857,8 @@ namespace TrackVice
     {
         public string Upload, Viewer, Download, UpdateRead, Publish;
         public DateTime ExpiresUtc;
+        // Signed with stored access policies (MakeWithPolicies).
+        public bool Revocable;
 
         public static AgentLinks Make(AzureAccount a, string key, DateTime nowUtc, int days)
         {
@@ -864,6 +871,36 @@ namespace TrackVice
             l.Download = SasLinks.Blob(a.BlobEndpoint, a.Name, Arm.AgentFiles, "TrackVice.exe", "r", st, se, key);
             l.UpdateRead = SasLinks.Container(a.BlobEndpoint, a.Name, Arm.AgentFiles, "r", st, se, key);
             l.Publish = SasLinks.Container(a.BlobEndpoint, a.Name, Arm.AgentFiles, "cw", st, se, key);
+            return l;
+        }
+
+        // The same links signed with stored access policies, so they can be stopped: upload-N and viewer-N on the sessions
+        // container, and with agentContainer agent-read-N and agent-publish-N on the agent container. Throws when the
+        // policies cannot be set.
+        public static AgentLinks MakeWithPolicies(IWeb web, AzureAccount a, string key, DateTime nowUtc, int days, bool agentContainer)
+        {
+            OwnStorage o = AgentAccess.Account(a, key);
+            CustomerLinks c = CustomerAccess.Grant(web, o, Arm.Sessions, false, nowUtc, days);
+            AgentLinks l = new AgentLinks();
+            l.Upload = c.Upload;
+            l.Viewer = c.Viewer;
+            l.ExpiresUtc = c.ExpiresUtc;
+            if (agentContainer)
+            {
+                AgentAccessLinks g = AgentAccess.Grant(web, o, Arm.AgentFiles, nowUtc, days);
+                l.Download = g.Download;
+                l.UpdateRead = g.Read;
+                l.Publish = g.Write;
+            }
+            else
+            {
+                // No agent container in this account: the plain links of Make are not used for anything that devices get.
+                AgentLinks plain = Make(a, key, nowUtc, days);
+                l.Download = plain.Download;
+                l.UpdateRead = plain.UpdateRead;
+                l.Publish = plain.Publish;
+            }
+            l.Revocable = true;
             return l;
         }
     }

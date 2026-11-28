@@ -331,9 +331,15 @@ namespace TrackVice
         {
             if (Account == null) throw new SetupException("Set up the storage first.");
             string key = arm.Key(Account);
-            Links = AgentLinks.Make(Account, key, nowUtc, LinkDays);
+            string why = null;
+            // Signed with stored access policies, so the links can be stopped later. Without them (the policies could not be
+            // set) the links are signed as before and work until they expire.
+            try { Links = arm.Web == null ? null : AgentLinks.MakeWithPolicies(arm.Web, Account, key, nowUtc, LinkDays, AgentContainer); }
+            catch (SetupException ex) { Links = null; why = ex.Message; }
+            if (Links == null) Links = AgentLinks.Make(Account, key, nowUtc, LinkDays);
             key = null;
-            Done.Add("Links valid until " + Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            Done.Add("Links valid until " + Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                + (Links.Revocable ? ", signed with access policies, so they can be stopped" : ", signed without an access policy, so they cannot be stopped before then" + (why != null ? " (" + why + ")" : "")));
         }
 
         public void Upload(IWeb web, byte[] exe)

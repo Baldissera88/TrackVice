@@ -104,6 +104,96 @@ namespace TrackVice.Tests
             Preselect();
             KeyNotKept();
             OwnAzureContainers();
+            AgentPolicies();
+            AgentRenewal();
+        }
+
+        static void AgentRenewal()
+        {
+            OwnStorage own = Own();
+            MemorySecrets secrets = new MemorySecrets();
+            own.Save(secrets);
+            string oldRead = own.AgentRead;
+            CustomerCode a = new CustomerCode();
+            a.Name = "Contoso";
+            a.Upload = "https://contosotrackvice.blob.core.windows.net/tv-contoso?si=upload&spr=https&sv=2022-11-02&sr=c&sig=x";
+            a.Agent = oldRead;
+            using (RSACryptoServiceProvider k = UpdateKeys.Create()) a.Key = UpdateKeys.PublicKey(k);
+            CustomerCode b = CustomerCode.Parse(a.ToString());
+            b.Name = "Fabrikam";
+            b.Agent = "https://fabrikamagents.blob.core.windows.net/trackvice-agent?sp=r&sig=y";
+            CustomerCodes.Save(secrets, "Contoso", a.ToString());
+            CustomerCodes.Save(secrets, "Fabrikam", b.ToString());
+            FakeWeb w = new FakeWeb();
+            w.On("GET", "/trackvice-agent?restype=container&comp=acl", 200, NoPolicies);
+            w.On("PUT", "/trackvice-agent?restype=container&comp=acl", 200, "");
+            AgentLinksRenewal r = AgentLinksRenewal.Make(w, own, secrets, new string[] { "Contoso", "Fabrikam", "Nobody" }, Now);
+            T.Check(r.OldWithoutPolicy && r.Changed.Count == 1 && r.Changed[0] == "Contoso", "agent renewal: only the customer with the old read link is changed");
+            T.Eq(r.Links.Read, CustomerCode.Parse(CustomerCodes.Load(secrets, "Contoso")).Agent, "agent renewal: the saved code has the new read link");
+            T.Eq(b.Agent, CustomerCode.Parse(CustomerCodes.Load(secrets, "Fabrikam")).Agent, "agent renewal: a code with its own agent place is not touched");
+            T.Eq(r.Links.Read, OwnStorage.Load(secrets).AgentRead, "agent renewal: the new links are kept on this PC");
+            T.Check(AgentLinksRenewal.Explain.Contains("uploads as before") && AgentLinksRenewal.Explain.Contains("update the script in Intune"), "agent renewal: the text says what devices need");
+        }
+
+        const string NoPolicies = "<?xml version=\"1.0\" encoding=\"utf-8\"?><SignedIdentifiers />";
+
+        // The agent links (read and publish on trackvice-agent) and the links of a customer's own account are signed with
+        // stored access policies for new setups, so they can be stopped; old links without a policy keep working.
+        static void AgentPolicies()
+        {
+            OwnStorage own = Own();
+            string oldRead = own.AgentRead;
+            T.Check(!own.AgentLinksRevocable, "agent policy: links made before have no policy");
+            FakeWeb w = new FakeWeb();
+            w.On("GET", "/trackvice-agent?restype=container&comp=acl", 200, "<?xml version=\"1.0\" encoding=\"utf-8\"?><SignedIdentifiers><SignedIdentifier><Id>mine</Id><AccessPolicy><Start>2026-01-01T00:00:00Z</Start><Expiry>2027-01-01T00:00:00Z</Expiry><Permission>r</Permission></AccessPolicy></SignedIdentifier></SignedIdentifiers>");
+            w.On("PUT", "/trackvice-agent?restype=container&comp=acl", 200, "");
+            AgentAccessLinks l = own.UsePolicies(w, Now);
+            T.Check(own.AgentLinksRevocable && l.ReadPolicy == "agent-read" && l.WritePolicy == "agent-publish", "agent policy: new links name agent-read and agent-publish");
+            Dictionary<string, string> q = QueryOf(own.AgentRead);
+            T.Check(q["si"] == "agent-read" && q["sr"] == "c" && !q.ContainsKey("sp") && !q.ContainsKey("se"), "agent policy: the read link takes its rights and end from the policy");
+            T.Eq(Hmac(PolicySas.StringToSign("/blob/contosotrackvice/trackvice-agent", "agent-read", "https", SasLinks.Version, "c")), q["sig"], "agent policy: the read link is signed for the policy");
+            Dictionary<string, string> d = QueryOf(l.Download);
+            T.Check(l.Download.StartsWith("https://contosotrackvice.blob.core.windows.net/trackvice-agent/TrackVice.exe?", StringComparison.Ordinal) && d["sr"] == "b" && d["si"] == "agent-read", "agent policy: the download link is a blob link of the read policy");
+            T.Eq(Hmac(PolicySas.StringToSign("/blob/contosotrackvice/trackvice-agent/TrackVice.exe", "agent-read", "https", SasLinks.Version, "b")), d["sig"], "agent policy: the download link is signed for the blob");
+            string body = Encoding.UTF8.GetString(w.All("PUT", "comp=acl")[0].Body);
+            T.Check(body.Contains("<Id>mine</Id>") && body.Contains("<Id>agent-read</Id>") && body.Contains("<Permission>r</Permission>") && body.Contains("<Id>agent-publish</Id>") && body.Contains("<Permission>cw</Permission>"), "agent policy: other policies are kept, the two are added: " + body);
+            T.Check(own.AgentRead != oldRead && UpdateSource.Open(own.AgentRead) != null, "agent policy: agents can open the new link");
+            T.Check(StorageTrust.Problem(own) == null, "agent policy: the settings check takes the policy links");
+
+            // New agent links: the next generation, the earlier policies are removed, so links signed with them stop.
+            FakeWeb w2 = new FakeWeb();
+            w2.On("GET", "/trackvice-agent?restype=container&comp=acl", 200, "<?xml version=\"1.0\" encoding=\"utf-8\"?><SignedIdentifiers><SignedIdentifier><Id>agent-read</Id><AccessPolicy><Start>x</Start><Expiry>y</Expiry><Permission>r</Permission></AccessPolicy></SignedIdentifier><SignedIdentifier><Id>agent-publish</Id><AccessPolicy><Start>x</Start><Expiry>y</Expiry><Permission>cw</Permission></AccessPolicy></SignedIdentifier></SignedIdentifiers>");
+            w2.On("PUT", "/trackvice-agent?restype=container&comp=acl", 200, "");
+            AgentAccessLinks l2 = own.UsePolicies(w2, Now.AddDays(1));
+            string body2 = Encoding.UTF8.GetString(w2.All("PUT", "comp=acl")[0].Body);
+            T.Check(l2.ReadPolicy == "agent-read-2" && body2.Contains("<Id>agent-read-2</Id>") && !body2.Contains("<Id>agent-read</Id>") && !body2.Contains("<Id>agent-publish</Id>"), "agent policy: new links remove the old policies: " + body2);
+            T.Eq(2, AgentAccess.Generation("agent-publish-2"), "agent policy: generation");
+            T.Eq(0, AgentAccess.Generation("agent-reader"), "agent policy: another name is not TrackVice's");
+
+            // A refused Set Container ACL: the error is told, and nothing is half changed.
+            OwnStorage plain = Own();
+            string before = plain.AgentRead;
+            FakeWeb denied = new FakeWeb();
+            denied.On("GET", "comp=acl", 200, NoPolicies);
+            denied.On("PUT", "comp=acl", 403, "");
+            bool threw = false;
+            try { plain.UsePolicies(denied, Now); }
+            catch (SetupException) { threw = true; }
+            T.Check(threw && plain.AgentRead == before, "agent policy: a refused change keeps the links as they were");
+
+            // A customer's own account (setup with links): the sessions and agent containers get policies.
+            AzureAccount a = new AzureAccount();
+            a.Name = "contosoagents";
+            a.BlobEndpoint = "https://contosoagents.blob.core.windows.net/";
+            FakeWeb w3 = new FakeWeb();
+            w3.On("GET", "comp=acl", 200, NoPolicies);
+            w3.On("PUT", "comp=acl", 200, "");
+            AgentLinks al = AgentLinks.MakeWithPolicies(w3, a, Key, Now, 365, true);
+            T.Check(al.Revocable && QueryOf(al.Upload)["si"] == "upload" && QueryOf(al.Viewer)["si"] == "viewer" && QueryOf(al.UpdateRead)["si"] == "agent-read" && QueryOf(al.Publish)["si"] == "agent-publish" && QueryOf(al.Download)["sr"] == "b", "own account: every link is signed with a policy");
+            T.Check(al.Upload.StartsWith("https://contosoagents.blob.core.windows.net/trackvice?", StringComparison.Ordinal), "own account: the upload link is of the sessions container");
+            T.Eq(2, w3.All("PUT", "comp=acl").Count, "own account: two containers get policies");
+            AgentLinks noAgent = AgentLinks.MakeWithPolicies(w3, a, Key, Now, 365, false);
+            T.Check(QueryOf(noAgent.Upload).ContainsKey("si") && w3.All("PUT", "trackvice-agent?restype=container&comp=acl").Count == 1, "own account without an agent container: only the sessions container");
         }
 
         static void PolicyLinks()

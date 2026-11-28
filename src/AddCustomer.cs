@@ -109,6 +109,23 @@ namespace TrackVice
             return o;
         }
 
+        // Signs the agent links with the stored access policies agent-read and agent-publish instead, so they can be
+        // stopped. Throws when the policies cannot be set; the links without a policy are then kept.
+        public AgentAccessLinks UsePolicies(IWeb web, DateTime nowUtc)
+        {
+            AgentAccessLinks l = AgentAccess.Grant(web, this, Arm.AgentFiles, nowUtc, AgentLinkDays);
+            AgentRead = l.Read;
+            AgentWrite = l.Write;
+            ExpiresUtc = l.ExpiresUtc;
+            return l;
+        }
+
+        // True when the agent links can be stopped: they are signed with a stored access policy.
+        public bool AgentLinksRevocable
+        {
+            get { return CustomerAccess.UsesPolicy(AgentRead) && (string.IsNullOrEmpty(AgentWrite) || CustomerAccess.UsesPolicy(AgentWrite)); }
+        }
+
         public void SignAgentLinks(DateTime nowUtc)
         {
             DateTime st = nowUtc.AddMinutes(-15), se = nowUtc.AddDays(AgentLinkDays);
@@ -453,6 +470,13 @@ namespace TrackVice
             }
             progress("Reading the account key...");
             Result = OwnStorage.Make(Account, arm.Key(Account), Subscription.Name, nowUtc);
+            // New agent links are signed with stored access policies, so they can be stopped later.
+            try
+            {
+                AgentAccessLinks al = Result.UsePolicies(web, nowUtc);
+                Done.Add("Access policies " + al.ReadPolicy + " and " + al.WritePolicy + " on " + Arm.AgentFiles + ": the agent links can be stopped with New agent links");
+            }
+            catch (SetupException ex) { Done.Add("The agent links are signed without an access policy, so they cannot be stopped before they expire: " + ex.Message); }
             Result.Tenant = Subscription.Tenant ?? "";
             Result.RetentionDays = RetentionDays;
             Result.RuleDays = ruleSet ? RetentionDays : 0;

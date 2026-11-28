@@ -322,7 +322,7 @@ namespace TrackVice.Tests
             T.Check(puts[0].Url.Contains("/" + Arm.AgentFiles + "/agent/TrackVice-1.1.4.exe?") && puts[1].Url.Contains("/" + Arm.AgentFiles + "/agent/latest.json?"), "Flow: the exe is uploaded before latest.json");
             foreach (WebCall c in puts)
             {
-                T.Eq("cw", Query(c.Url)["sp"], "Flow: publishing uses the Create and Write link");
+                T.Eq(AgentAccess.Publish, Query(c.Url)["si"], "Flow: publishing uses the link of the Create and Write policy");
                 T.Check(c.Url.EndsWith(own.AgentWrite.Substring(own.AgentWrite.IndexOf('?'))), "Flow: publishing uses the kept publish link");
             }
 
@@ -355,7 +355,8 @@ namespace TrackVice.Tests
             string a = Http.Str(d, "a"), u = Http.Str(d, "u"), k = Http.Str(d, "k");
             T.Eq(own.AgentRead, a, "Flow: the code's agent link is the kept read link");
             Dictionary<string, string> qa = Query(a), qu = Query(u), qv = Query(r.Viewer);
-            T.Check(a.StartsWith(Endpoint + Arm.AgentFiles + "?") && qa["sp"] == "r" && qa["sr"] == "c", "Flow: the agent link is the container link with Read only");
+            T.Check(a.StartsWith(Endpoint + Arm.AgentFiles + "?") && qa["si"] == AgentAccess.Read && !qa.ContainsKey("sp") && qa["sr"] == "c", "Flow: the agent link is the container link of the read policy");
+            T.Check(svc.Policies.ContainsKey(Arm.AgentFiles) && svc.Policies[Arm.AgentFiles].Exists(delegate (AccessPolicy p) { return p.Id == AgentAccess.Read && p.Permission == "r"; }), "Flow: the read policy has Read only");
             T.Check(u.StartsWith(Endpoint + "tv-northwind-traders?") && qu["si"] == "upload" && qu["sr"] == "c" && qu["spr"] == "https", "Flow: the upload link uses the upload policy on the customer's container");
             T.Check(r.Viewer.StartsWith(Endpoint + "tv-northwind-traders?") && qv["si"] == "viewer" && qv["sr"] == "c", "Flow: the viewer link uses the viewer policy on the customer's container");
             T.Check(svc.CanPut(BlobLink(u, "sessions/x.json.gz")), "Flow: the upload link can upload to the customer's container");
