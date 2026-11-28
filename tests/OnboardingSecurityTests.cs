@@ -120,8 +120,14 @@ namespace TrackVice.Tests
             ScriptValues sv = new ScriptValues();
             sv.Alert = "https://hooks.example/a\u2019; iex x #";
             sv.Upload = @"\\fs01\Track\u2018Vice";
+            bool refused = false;
+            try { AgentScript.Fill(AgentScriptTemplate.Links, sv); }
+            catch (SetupException) { refused = true; }
+            T.Check(refused, "script: a typographic quote in the alert link or share path keeps it out of the script");
+            sv.Alert = "https://hooks.example/a'; iex x #";
+            sv.Upload = @"\\fs01\Track'Vice";
             string s = AgentScript.Fill(AgentScriptTemplate.Links, sv);
-            T.Check(s.Contains("'https://hooks.example/a\u2019\u2019; iex x #'"), "script: a typographic quote in the alert link is doubled in the filled script");
+            T.Check(s.Contains("'https://hooks.example/a''; iex x #'"), "script: an apostrophe in the alert link is doubled in the filled script");
         }
 
         // A customer code read from a shared key vault goes into a script that runs as System: only a real code is used.

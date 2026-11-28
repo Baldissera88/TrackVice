@@ -27,39 +27,49 @@ namespace TrackVice.Tests
         static void AnsiReading()
         {
             string share = "\\\\fs01\\Kunder\\Sh\u0102; Start-Process calc; #";
-            string alert = "https://contoso.example/hook\u2011; Start-Process calc; #";
             System.Text.Encoding ansi = System.Text.Encoding.GetEncoding(1252);
-            // Without the mark: the doubling does not help, the value ends early. This is what the mark prevents.
+            // Without the mark the doubling does not help: the value ends early. The reason for the mark and the ASCII rule.
             string misread = ansi.GetString(new UTF8Encoding(false).GetBytes(AgentScript.Quote(share)));
             string rest;
             string early = ReadLiteral(misread, out rest);
-            T.Check(early != null && rest.IndexOf("Start-Process", StringComparison.Ordinal) >= 0, "ANSI: without a byte order mark the value would end early (the reason for the mark)");
+            T.Check(early != null && rest.IndexOf("Start-Process", StringComparison.Ordinal) >= 0, "ANSI: without a byte order mark such a value would end early");
+            ScriptValues bad = new ScriptValues();
+            bad.Upload = share;
+            bool refused = false;
+            try { AgentScript.Fill(AgentScriptTemplate.Share, bad); }
+            catch (SetupException) { refused = true; }
+            T.Check(refused, "ANSI: such a value does not get into a script");
+            T.Check(ShareStorage.PathProblem(share) != null && ShareStorage.PathProblem("\\\\fs01\\Kunder") == null, "ANSI: New customer refuses such a share path at once");
+
             ScriptValues v = new ScriptValues();
-            v.Download = share + "\\agent\\TrackVice.exe";
-            v.Upload = share;
-            v.Alert = alert;
+            v.Download = "\\\\fs01\\Kunder\\agent\\TrackVice.exe";
+            v.Upload = "\\\\fs01\\Kunder";
+            v.Alert = "https://contoso.example/hook";
             string script = AgentScript.Fill(AgentScriptTemplate.Share, v);
             byte[] bytes = AgentScript.FileBytes(script);
             T.Check(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "ANSI: a filled script is written with the UTF-8 byte order mark");
-            // PowerShell with the mark reads UTF-8: each value stays one string.
+            T.Check(!(bytes[3] == 0xEF && bytes[4] == 0xBB), "ANSI: one mark only");
+            byte[] twice = AgentScript.FileBytes("\uFEFF" + script);
+            T.Eq(bytes.Length, twice.Length, "ANSI: a text that has a mark already does not get a second one");
             string read = new UTF8Encoding(false).GetString(bytes, 3, bytes.Length - 3);
-            T.Eq(share, ValueOf(read, "Upload"), "ANSI: with the mark $Upload stays one string");
-            T.Eq(alert, ValueOf(read, "Alert"), "ANSI: with the mark $Alert stays one string");
+            T.Eq(v.Upload, ValueOf(read, "Upload"), "ANSI: $Upload stays one string");
             Dictionary<string, object> body = IntuneScripts.ScriptBody("TrackVice agent", "Install-TrackViceAgent.ps1", script);
             byte[] sent = Convert.FromBase64String((string)body["scriptContent"]);
-            T.Check(sent.Length == bytes.Length && sent[0] == 0xEF && sent[1] == 0xBB && sent[2] == 0xBF, "ANSI: the Intune platform script has the mark");
+            T.Check(sent.Length == bytes.Length && sent[0] == 0xEF && sent[1] == 0xBB && sent[2] == 0xBF, "ANSI: the Intune platform script has one mark");
+            T.Eq(script, DownloadReader.Decode((string)body["scriptContent"]), "ANSI: reading the script back from Intune gives the text without the mark");
             string dir = Path.Combine(Path.GetTempPath(), "tv-ansi-" + Guid.NewGuid().ToString("N"));
             try
             {
                 Directory.CreateDirectory(dir);
                 string f = Path.Combine(dir, "a.ps1");
-                File.WriteAllText(f, script, AgentScript.FileEncoding);
+                AgentScript.Save(f, "\uFEFF" + script);
                 byte[] saved = File.ReadAllBytes(f);
-                T.Check(saved.Length > 3 && saved[0] == 0xEF && saved[1] == 0xBB && saved[2] == 0xBF, "ANSI: a saved script has the mark");
+                T.Check(saved.Length == bytes.Length && saved[0] == 0xEF && saved[1] == 0xBB && saved[2] == 0xBF, "ANSI: a saved script has one mark");
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
             string tool = File.Exists(Path.Combine("agent", "New-TrackViceCustomer.ps1")) ? File.ReadAllText(Path.Combine("agent", "New-TrackViceCustomer.ps1")) : "";
             T.Check(tool.Contains("System.Text.UTF8Encoding -ArgumentList $true") && !tool.Contains("System.Text.UTF8Encoding -ArgumentList $false"), "ANSI: New-TrackViceCustomer.ps1 writes the script with the mark");
+            T.Check(tool.Contains("$Value -cmatch '[^\\x20-\\x7E]'"), "ANSI: New-TrackViceCustomer.ps1 refuses values outside printable ASCII");
         }
 
         // /customer-file: the code from a file next to TrackVice.exe, so it is not in the command line of a task sequence step.
@@ -178,21 +188,29 @@ namespace TrackVice.Tests
 
         static void CustomerScriptLine()
         {
-            string code = "tv1:abc\u2019; Start-Process calc; #";
-            string s = CustomerScript.For(code);
-            T.Eq(code, ValueOf(s, "Customer"), "Customer script: a typographic quote in the code stays in $Customer");
-            T.Check(s.IndexOf("\u2019\u2019", StringComparison.Ordinal) > 0, "Customer script: the typographic quote is doubled");
+            // A code with a quote of any kind, or any character outside printable ASCII, does not get into a script at all.
+            foreach (string code in new string[] { "tv1:abc\u2019; Start-Process calc; #", "tv1:abc'; calc; #", "tv1:abc\u0102x", "tv1:abc\nx" })
+            {
+                bool refused = false;
+                try { CustomerScript.For(code); }
+                catch (SetupException) { refused = true; }
+                T.Check(refused || ValueOf(CustomerScript.For(code), "Customer") == code, "Customer script: a hostile code is refused or stays one string: " + code.Replace("\n", "\\n"));
+                T.Check(refused || code.IndexOf('\'') >= 0, "Customer script: non-ASCII is refused: " + code.Replace("\n", "\\n"));
+            }
+            string ok = "tv1:abc'; Start-Process calc; #";
+            string sc = CustomerScript.For(ok);
+            T.Eq(ok, ValueOf(sc, "Customer"), "Customer script: an apostrophe stays in $Customer");
         }
 
         static void FilledLinksScript()
         {
             ScriptValues v = new ScriptValues();
-            v.Download = "https://a.blob.core.windows.net/trackvice-agent/TrackVice.exe?sig=\u2018x";
+            v.Download = "https://a.blob.core.windows.net/trackvice-agent/TrackVice.exe?sig='x";
             v.Sha256 = "ABCD";
-            v.Upload = "https://a.blob.core.windows.net/trackvice?sig=y\u2019; Start-Process calc; \u2019";
-            v.Alert = "https://contoso.example/hook\u201B + (calc) + \u201A";
+            v.Upload = "https://a.blob.core.windows.net/trackvice?sig=y'; Start-Process calc; '";
+            v.Alert = "https://contoso.example/hook' + (calc) + '";
             v.UpdateKey = "KEY'";
-            v.UpdateLink = "\\\\fs01\\it\u2019s";
+            v.UpdateLink = "\\\\fs01\\it's";
             string s = AgentScript.Fill(AgentScriptTemplate.Links, v);
             T.Eq(v.Download, ValueOf(s, "Download"), "Links script: $Download stays one string");
             T.Eq(v.Upload, ValueOf(s, "Upload"), "Links script: $Upload stays one string");
@@ -201,6 +219,18 @@ namespace TrackVice.Tests
             T.Eq(v.UpdateLink, ValueOf(s, "UpdateLink"), "Links script: $UpdateLink stays one string");
             string sh = AgentScript.Fill(AgentScriptTemplate.Share, v);
             T.Eq(v.Upload, ValueOf(sh, "Upload"), "Share script: $Upload stays one string");
+            // Typographic quotes and every other character outside printable ASCII are refused in every value.
+            string[] names = { "Download", "Sha256", "Upload", "Alert", "UpdateKey", "UpdateLink" };
+            foreach (string n in names)
+                foreach (string bad in new string[] { "x\u2019; calc; \u2018", "\\\\fs01\\Kunder\\Sh\u0102", "x\u200By", "x\ny", "x\u00A0y" })
+                {
+                    ScriptValues w = new ScriptValues();
+                    typeof(ScriptValues).GetField(n).SetValue(w, bad);
+                    bool refused = false;
+                    try { AgentScript.Fill(AgentScriptTemplate.Links, w); }
+                    catch (SetupException) { refused = true; }
+                    T.Check(refused, "Script values: " + n + " refuses U+" + ((int)bad[bad.Length > 1 ? Array.FindIndex(bad.ToCharArray(), delegate (char c) { return c < 0x20 || c > 0x7E; }) : 0]).ToString("X4"));
+                }
         }
 
         static string RealCode()

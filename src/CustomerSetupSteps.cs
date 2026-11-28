@@ -33,11 +33,45 @@ namespace TrackVice
         public static byte[] FileBytes(string script)
         {
             byte[] pre = FileEncoding.GetPreamble();
-            byte[] body = FileEncoding.GetBytes(script ?? "");
+            byte[] body = FileEncoding.GetBytes(Bare(script));
             byte[] all = new byte[pre.Length + body.Length];
             Buffer.BlockCopy(pre, 0, all, 0, pre.Length);
             Buffer.BlockCopy(body, 0, all, pre.Length, body.Length);
             return all;
+        }
+
+        // The text without a byte order mark of its own at the start, so the file never gets two.
+        public static string Bare(string script)
+        {
+            string t = script ?? "";
+            while (t.Length > 0 && t[0] == '\uFEFF') t = t.Substring(1);
+            return t;
+        }
+
+        // Writes a filled script to a file, with one byte order mark.
+        public static void Save(string path, string script)
+        {
+            File.WriteAllBytes(path, FileBytes(script));
+        }
+
+        // A value that goes into a script that runs as SYSTEM: printable ASCII only. Links and keys are ASCII; a share path
+        // with other letters never worked, since a script read in the ANSI code page turns them into other characters,
+        // and some of those end a string. With the byte order mark that cannot happen; this check holds also when
+        // a script loses the mark on its way (copied, edited and saved again). Null when the value is fine.
+        public static string ValueProblem(string name, string value)
+        {
+            foreach (char c in value ?? "")
+                if (c < 0x20 || c > 0x7E)
+                    return "The " + name + " has the character U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture) + ", which is not allowed in the install script. Use only plain letters, digits and punctuation"
+                        + (name.IndexOf("link", StringComparison.Ordinal) >= 0 ? ", and %-encode the rest of a link." : ", and rename the folder if it has other letters.");
+            return null;
+        }
+
+        static string Checked(string name, string value)
+        {
+            string p = ValueProblem(name, value);
+            if (p != null) throw new SetupException(p);
+            return value;
         }
 
         public static bool IsSingleQuote(char c)
@@ -59,15 +93,15 @@ namespace TrackVice
         public static string Fill(string template, ScriptValues v)
         {
             string s = template;
-            s = Set(s, "Download", Quote(v.Download));
-            s = Set(s, "Sha256", Quote(v.Sha256));
-            s = Set(s, "Upload", Quote(v.Upload));
+            s = Set(s, "Download", Quote(Checked("download link or path", v.Download)));
+            s = Set(s, "Sha256", Quote(Checked("SHA-256", v.Sha256)));
+            s = Set(s, "Upload", Quote(Checked("upload link or share path", v.Upload)));
             s = Set(s, "KeepHours", v.KeepHours.ToString(CultureInfo.InvariantCulture));
             s = Set(s, "MaxDays", v.MaxDays.ToString(CultureInfo.InvariantCulture));
             s = Set(s, "MaxAgeHours", v.MaxAgeHours.ToString(CultureInfo.InvariantCulture));
-            s = Set(s, "Alert", Quote(v.Alert));
-            s = Set(s, "UpdateKey", Quote(v.UpdateKey));
-            s = Set(s, "UpdateLink", Quote(v.UpdateLink));
+            s = Set(s, "Alert", Quote(Checked("alert link", v.Alert)));
+            s = Set(s, "UpdateKey", Quote(Checked("update key", v.UpdateKey)));
+            s = Set(s, "UpdateLink", Quote(Checked("update link or path", v.UpdateLink)));
             return s;
         }
 

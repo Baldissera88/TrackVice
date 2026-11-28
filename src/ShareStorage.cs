@@ -53,6 +53,8 @@ namespace TrackVice
             string s = Normalize(path);
             if (s.Length == 0) return "Enter the path of the share, such as " + Example + ".";
             if (s.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return "A share path starts with \\\\ and the server name. Links to Azure storage belong to the Azure storage choice.";
+            // The path goes into the install script, which takes printable ASCII only (AgentScript.ValueProblem).
+            foreach (char c in s) if (c < 0x20 || c > 0x7E) return "The path has a character other than plain letters, digits and punctuation (" + c + "). The install script cannot hold it safely: use a share and folder names without it.";
             if (KindOf(s) != SharePathKind.Invalid) return null;
             if (s.StartsWith("\\\\", StringComparison.Ordinal)) return "The path needs a server and a share name after \\\\, such as " + Example + ". The characters / : * ? \" < > | are not allowed in a name.";
             return "Enter a UNC path: \\\\server\\share\\folder, such as " + Example + ".";

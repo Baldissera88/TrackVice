@@ -117,6 +117,9 @@ function Get-SuggestedName {
 
 function ConvertTo-Literal {
     param([string]$Value)
+    # Only printable ASCII goes into the script: a script read without its byte order mark turns other characters into
+    # ones that can end the string.
+    if ($Value -cmatch '[^\x20-\x7E]') { throw "A value for the script has a character other than printable ASCII: $Value" }
     # PowerShell also ends a single-quoted string at the typographic quotes, so each of them is doubled as well.
     return "'" + ($Value -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'"
 }

@@ -1145,7 +1145,7 @@ namespace TrackVice
                 d.FileName = AgentScript.FileName(run.Customer);
                 d.Title = "Save the platform script";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                File.WriteAllText(d.FileName, text, AgentScript.FileEncoding);
+                AgentScript.Save(d.FileName, text);
                 run.ScriptPath = d.FileName;
             }
             scriptText = "Saved to " + run.ScriptPath + (run.UseShare ? ". It holds the share path and no secret." : ". It holds the upload and download links: keep it like a password.");

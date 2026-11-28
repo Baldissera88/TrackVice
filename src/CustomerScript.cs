@@ -9,7 +9,10 @@ namespace TrackVice
 
         public static string For(string customerCode)
         {
-            return AgentScript.Set(AgentScriptTemplate.Text, Variable, Literal((customerCode ?? "").Trim()));
+            string code = (customerCode ?? "").Trim();
+            string problem = AgentScript.ValueProblem("customer code", code);
+            if (problem != null) throw new SetupException(problem);
+            return AgentScript.Set(AgentScriptTemplate.Text, Variable, Literal(code));
         }
 
         // PowerShell ends a single-quoted string at ' and also at the typographic quotes U+2018, U+2019, U+201A and U+201B.
