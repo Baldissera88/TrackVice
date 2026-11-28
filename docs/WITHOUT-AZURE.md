@@ -116,27 +116,88 @@ TrackVice itself, its updates and diagnostics requests still come from **Your st
 
 1. **Settings > Customers > Own web server...**
 2. Enter the customer, the server (its name on the certificate, with `:port` if not 443) and a folder name. **Make** makes the two tokens and the configuration.
-3. **Copy** or **Save...** the configuration, put it in `/etc/nginx/conf.d/` on the server, set the paths of the certificate, then `nginx -t` and reload nginx. It needs only modules of the standard nginx packages (dav, autoindex, map). It holds both tokens: keep it like a password and delete the copy when it is on the server.
+3. Either **Copy** or **Save...** the configuration for an nginx you run: put it in `/etc/nginx/conf.d/`, set the paths of the certificate, then `nginx -t` and reload nginx. It needs only modules of the standard nginx packages (dav, autoindex, map, limit_req). Or **Save for Docker...**: see [In Docker, in five commands](#in-docker-in-five-commands). Both hold the two tokens: keep them like a password and delete your copy when they are on the server.
 4. **Check** writes one small file with the upload token, reads it with the viewer token, and checks that the upload token cannot read or list and the viewer token cannot write. **Add customer** stays off until every check passes.
-5. **Sign in** to the customer's Intune and **Add customer**: the customer code, the platform script **TrackVice agent** and its group, as in Add customer, and the customer is saved with the viewer link.
+5. **Sign in** to the customer's Intune and **Add customer**: the customer code### In Docker, in five commands
+
+**Save for Docker...** writes `docker-compose.yml`, `nginx.conf` and an empty `certs` folder. The container is the pinned image `nginxinc/nginx-unprivileged:1.26.2-alpine`, runs as user 101 with a read-only system and no capabilities, and keeps the files in the volume `trackvice-data`. A first short-lived container, with no network and only the right to change owners, gives the new volume to user 101. On a Linux server with Docker and a certificate for the server's name:
+
+```sh
+scp -r trackvice/ admin@trackvice.northwind.com:~/          # 1. the folder TrackVice saved, from your PC
+cp fullchain.pem privkey.pem ~/trackvice/certs/              # 2. the certificate, on the server
+sudo chown 101:101 ~/trackvice/nginx.conf ~/trackvice/certs/*.pem && sudo chmod 600 ~/trackvice/nginx.conf ~/trackvice/certs/*.pem   # 3. only nginx reads them
+cd ~/trackvice && docker compose up -d                       # 4. start
+docker compose ps                                            # 5. "healthy" after half a minute
+```
+
+Then press **Check** in TrackVice. To delete files older than 30 days, once a day from cron:
+
+```sh
+docker compose -f ~/trackvice/docker-compose.yml exec -T trackvice find /srv/trackvice -type f -mtime +30 -delete
+```
+
+The compose file and the nginx configuration were checked with `docker compose config` and with nginx 1.24 using the same paths; the image itself could not be pulled where they were made, so run **Check** before devices get the code. nginx is the server TrackVice supports: other servers need to meet [what the server must do](#what-the-server-must-do) exactly, and are not tested.
 
 ### What the server must do
 
 The configuration is tested with nginx 1.24. Any other server will do if it does exactly this:
 
-- `PUT /<folder>/(sessions|logs)/<name>?tvr=1&sig=<upload token>` stores the file (201 or 204), up to 64 MB. `<name>` is letters, digits, `.`, `-` and `_`.
+- `PUT /<folder>/(sessions|logs)/<name>?tvr=1&sig=<upload token>` stores the file (201 or 204), up to 64 MB. `<name>` starts with a letter, digit or `_`, then up to 200 letters, digits, `.`, `-` and `_`.
 - `GET /<folder>/(sessions|logs)/<name>?tvr=1&sig=<viewer token>` returns it (200), or 404.
-- `GET /<folder>/(sessions|logs)/?tvr=1&sig=<viewer token>` returns the list as nginx writes it with `autoindex_format json`: `[{"name":"...","type":"file","mtime":"Sat, 28 Nov 2026 21:35:51 GMT","size":6}]`.
-- Everything else is 403: any other method, any other path, and each token for the other's use. No redirects: TrackVice does not follow them, so the token never goes to another address.
+- `GET /<folder>/(sessions|logs)/?tvr=1&sig=<viewer token>` returns the list as nginx writes it with `autoindex_format json`: `[{"name":"...","type":"file","mtime":"Sat, 28 Nov 2026 21:35:51 GMT","size":6}]`. TrackVice takes only a whole, well-formed list.
+- The token matches exactly, upper and lower case included. Everything else is 403 (TRACE 405): any other method, any other path, and each token for the other's use. No redirects: TrackVice does not follow them, so the token never goes to another address.
 - https only, TLS 1.2 or later, with a certificate the devices trust.
-- The token is in the address, so leave it out of the access log (the configuration does).
+- The token is in the address, so leave it out of the logs. The configuration writes no query string to the access log, and keeps the error log at `crit`, because nginx writes the whole request line in error lines.
+
+### Test the server yourself
+
+**Check** in TrackVice does the first six lines below. The rest is what an attacker with the upload token, or anyone on the internet, would try. Set `UP`, `RD` (the two tokens, from the configuration) and `B=https://<server>/<folder>`; `c` prints only the status:
+
+```sh
+c(){ curl -s -o /dev/null -w '%{http_code}\n' "$@"; }
+c -X PUT --data-binary @f.txt "$B/sessions/test.json.gz?tvr=1&sig=$UP"        # 201 or 204
+c "$B/sessions/test.json.gz?tvr=1&sig=$RD"                                     # 200
+c "$B/sessions/?tvr=1&sig=$RD"                                                 # 200, a JSON list
+c "$B/sessions/test.json.gz?tvr=1&sig=$UP"                                     # 403: the upload token cannot read
+c "$B/sessions/?tvr=1&sig=$UP"                                                 # 403: nor list
+c -X PUT --data-binary @f.txt "$B/sessions/v?tvr=1&sig=$RD"                    # 403: the viewer token cannot write
+c "$B/sessions/"                                                               # 403: no token, no list
+c -X PUT --data-binary @f.txt "$B/sessions/u?tvr=1&sig=$(echo $UP | tr a-z A-Z)"  # 403: case matters
+for m in DELETE MOVE COPY MKCOL PROPFIND PROPPATCH LOCK OPTIONS POST; do c -X $m "$B/sessions/test.json.gz?tvr=1&sig=$UP"; done   # 403 each
+c -X TRACE "$B/sessions/test.json.gz?tvr=1&sig=$UP"                            # 405
+c -X PUT --data-binary @f.txt "$B/agent/latest.json?tvr=1&sig=$UP"             # 403: only sessions/ and logs/
+c -X PUT --data-binary @f.txt "$B/sessions/a%2Fb?tvr=1&sig=$UP"                # 403: no encoded /
+c -X PUT --data-binary @f.txt "$B/sessions/%2e%2e/%2e%2e/x?tvr=1&sig=$UP"      # 403: no way out of the folder
+c -X PUT --data-binary @f.txt "$B/sessions/.htaccess?tvr=1&sig=$UP"            # 403: no hidden names
+c -X PUT --data-binary @f.txt "$B/sessions/$(head -c 300 /dev/zero | tr '\0' a)?tvr=1&sig=$UP"   # 403: name too long
+head -c 70000000 /dev/zero > big.bin; c -X PUT --data-binary @big.bin "$B/logs/big.zip?tvr=1&sig=$UP"   # 413
+c --tlsv1.1 --tls-max 1.1 "https://<server>/healthz"                           # 000: no TLS 1.1
+grep -c "$UP" /var/log/nginx/trackvice*.log                                    # 0 (0 0)
+```
+
+All of these give the status shown against nginx 1.24 with the configuration TrackVice writes.
+
+### The test on one Windows device
+
+Before a customer relies on it, once:
+
+1. Set up the customer as above, with **Do not assign** in the Intune part, and assign the platform script **TrackVice agent** to a group with one test device.
+2. Reset or enroll the test device with Autopilot. During device setup, on the device (Shift+F10 at the ESP, or later as administrator): `Get-Content "$env:ProgramFiles\TrackVice Agent\agent.log" -Tail 20` should say *First upload done*. An error there names the server, never the token.
+3. In TrackVice, **Devices > Devices with the TrackVice agent** with the customer: the device is listed within a minute and follows live while it deploys.
+4. On the server, the access log shows `PUT /<folder>/sessions/<id>.json.gz` and `.meta` with 201 or 204, and no `sig=`.
+5. **Collect diagnostics** for the device: the bundle arrives under `<folder>/logs/` and opens from TrackVice. Requests go through Your storage, as for every customer.
+6. Turn the device off for a while: the list says it has not uploaded since then.
 
 ### Limits to know
 
-- Like the Azure upload link, the upload token can overwrite any file in the two folders, including another device's session. It cannot read them.
+- Like the Azure upload link, the upload token can overwrite any file in the two folders, including another device's session. It cannot read or list them, so it has to guess the name. For Autopilot the name is a random 128-bit ID. For a task sequence it is a hash of the device's hardware ID (SMBIOS UUID or MAC address), so someone with the upload token and that ID could overwrite it. This is the same as with Azure, and TrackVice keeps it so that the session goes on from Windows PE to Windows.
+- The token is compared by nginx as a regular expression on the address. That is not a constant-time comparison, but the token is 256 random bits and nginx gives no partial answer, so it cannot be guessed piece by piece.
 - Anyone with the upload token can fill the disk up to the space it has: give the folder its own volume or a quota, and delete files older than 30 days (`find <root>/<folder> -type f -mtime +30 -delete` once a day).
+- Requests are limited per address: 30 a second with bursts of 200, and 50 connections. That is about 75 devices behind one office address; raise `rate=` for more. Refused requests are answered at once and are not counted.
 - To stop a token: change the configuration and reload nginx. Devices with the old customer code can then no longer upload; make the customer again and update the script in Intune.
-- **IIS** cannot do this without extras: it checks a user name and password, not a token in the address, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here.
+- **IIS** cannot do this without extras: it checks a user name and password, not a token in the address, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here. **Caddy** has no PUT without plugins; it is not supported.
+
+ess, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here.
 
 ## Other places that were looked at
 
