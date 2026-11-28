@@ -897,18 +897,16 @@ namespace TrackVice
             CleanPairs(Info, false);
             CleanPairs(Names, true);
             CleanPairs(Aliases, true);
+            // A key is cleaned before it is asked whether it is empty: one of only unseen characters is no key.
+            foreach (Phase p in Phases) if (p != null) p.Key = Txt.Clean(p.Key, MaxKey, false);
             Phases.RemoveAll(delegate (Phase p) { return p == null || string.IsNullOrEmpty(p.Key); });
             Cap(Phases, MaxEntries, false);
-            foreach (Phase p in Phases)
-            {
-                p.Key = Txt.Clean(p.Key, MaxKey, false);
-                p.Name = Txt.Clean(p.Name, MaxName, false);
-            }
+            foreach (Phase p in Phases) p.Name = Txt.Clean(p.Name, MaxName, false);
+            foreach (Item i in Items) if (i != null) i.Key = Txt.Clean(i.Key, MaxKey, false);
             Items.RemoveAll(delegate (Item i) { return i == null || string.IsNullOrEmpty(i.Key); });
             Cap(Items, MaxItems, false);
             foreach (Item i in Items)
             {
-                i.Key = Txt.Clean(i.Key, MaxKey, false);
                 i.Name = Txt.Clean(i.Name, MaxName, false);
                 i.Kind = Txt.Clean(i.Kind, MaxName, false);
                 i.Origin = Txt.Clean(i.Origin, MaxName, false);
@@ -1002,12 +1000,15 @@ namespace TrackVice
 
     public static class Txt
     {
-        // Characters that change how the text around them reads: the marks and overrides for text direction, and the
-        // spaces without width that make two names look the same.
+        // Characters that change how the text around them reads or that are not seen at all: the marks and overrides for
+        // text direction, the spaces and joiners without width, the soft hyphen, the unseen operators and format marks,
+        // the blank Hangul fillers and the variation selectors. With them two names look the same and are not.
         static bool Hidden(char c)
         {
-            return c == '\u061C' || c == '\u200B' || c == '\u200E' || c == '\u200F' || (c >= '\u202A' && c <= '\u202E') || c == '\u2060'
-                || (c >= '\u2066' && c <= '\u2069') || c == '\uFEFF' || c == '\uFFFE' || c == '\uFFFF';
+            if (c < '\u00AD') return false;
+            if (c < '\u2000') return c == '\u00AD' || c == '\u034F' || c == '\u061C' || c == '\u115F' || c == '\u1160' || c == '\u17B4' || c == '\u17B5' || (c >= '\u180B' && c <= '\u180F');
+            if (c <= '\u206F') return (c >= '\u200B' && c <= '\u200F') || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2060' && c <= '\u206F');
+            return c == '\u3164' || (c >= '\uFE00' && c <= '\uFE0F') || c == '\uFEFF' || c == '\uFFA0' || (c >= '\uFFF9' && c <= '\uFFFB') || c == '\uFFFE' || c == '\uFFFF';
         }
 
         static bool Control(char c)
@@ -1015,33 +1016,75 @@ namespace TrackVice
             return c < ' ' || (c >= '\u007F' && c <= '\u009F') || c == '\u2028' || c == '\u2029';
         }
 
+        // A mark that is drawn on the letter before it. A few belong to a letter; hundreds are drawn over the rows around it.
+        static bool Mark(char c)
+        {
+            if (c < '\u0300') return false;
+            System.Globalization.UnicodeCategory u = char.GetUnicodeCategory(c);
+            return u == System.Globalization.UnicodeCategory.NonSpacingMark || u == System.Globalization.UnicodeCategory.EnclosingMark;
+        }
+
+        // The most marks kept on one letter.
+        public const int MaxMarks = 4;
+
+        // The characters outside the basic plane that are not seen: the tags (U+E0000 to U+E007F) and the variation
+        // selectors (U+E0100 to U+E01EF). All of them start with the same first half.
+        static bool HiddenPair(char high, char low)
+        {
+            return high == '\uDB40' && ((low >= '\uDC00' && low <= '\uDC7F') || (low >= '\uDD00' && low <= '\uDDEF'));
+        }
+
         // Text that came from a device, a log or a storage account, safe to show in a list: without control characters
         // and without the marks that reverse or reorder text, and no longer than max. lines keeps tabs and line breaks,
-        // for text that is shown over several lines. Null stays null.
+        // for text that is shown over several lines. Half of a character outside the basic plane, which some writers of
+        // XML, JSON and links refuse, becomes the replacement character. Null stays null.
         public static string Clean(string s, int max, bool lines)
         {
             if (s == null) return null;
             bool bad = s.Length > max;
+            int marks = 0;
             for (int i = 0; i < s.Length && !bad; i++)
             {
                 char c = s[i];
-                if (Hidden(c)) bad = true;
-                else if (Control(c) && !(lines && (c == '\t' || c == '\r' || c == '\n'))) bad = true;
+                if (c < '\u007F') { if (c < ' ' && !(lines && (c == '\t' || c == '\r' || c == '\n'))) bad = true; marks = 0; continue; }
+                if (Hidden(c) || Control(c)) bad = true;
+                else if (char.IsSurrogate(c))
+                {
+                    if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) && !HiddenPair(c, s[i + 1])) i++;
+                    else bad = true;
+                    marks = 0;
+                }
+                else if (Mark(c)) { if (++marks > MaxMarks) bad = true; }
+                else marks = 0;
             }
             if (!bad) return s;
             StringBuilder b = new StringBuilder(Math.Min(s.Length, max));
             bool cut = false;
+            marks = 0;
             for (int i = 0; i < s.Length; i++)
             {
-                char c = s[i];
+                char c = s[i], low = '\0';
                 if (Hidden(c)) continue;
                 if (Control(c) && !(lines && (c == '\t' || c == '\r' || c == '\n'))) c = ' ';
-                if (b.Length >= max) { cut = true; break; }
+                if (char.IsSurrogate(c))
+                {
+                    if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                    {
+                        low = s[++i];
+                        if (HiddenPair(c, low)) continue;
+                    }
+                    else c = '\uFFFD';
+                    marks = 0;
+                }
+                else if (Mark(c)) { if (++marks > MaxMarks) continue; }
+                else marks = 0;
+                if (b.Length + (low != '\0' ? 2 : 1) > max) { cut = true; break; }
                 b.Append(c);
+                if (low != '\0') b.Append(low);
             }
             if (cut)
             {
-                b.Length = Math.Max(0, max - 1);
+                b.Length = Math.Max(0, Math.Min(b.Length, max - 1));
                 // Half of a character outside the basic plane is not left at the end.
                 if (b.Length > 0 && char.IsHighSurrogate(b[b.Length - 1])) b.Length--;
                 b.Append('\u2026');
@@ -1094,7 +1137,11 @@ namespace TrackVice
         {
             if (s == null) return "";
             s = s.Replace("\r", " ").Replace("\n", " ");
-            return s.Length <= max ? s : s.Substring(0, Math.Max(0, max - 1)) + "…";
+            if (s.Length <= max) return s;
+            int keep = Math.Max(0, max - 1);
+            // Half of a character outside the basic plane is not left at the end.
+            if (keep > 0 && char.IsHighSurrogate(s[keep - 1])) keep--;
+            return s.Substring(0, keep) + "\u2026";
         }
 
         // 45 s, 3 min 12 s, 1 h 04 min.

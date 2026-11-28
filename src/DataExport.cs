@@ -245,14 +245,19 @@ namespace TrackVice
             b.Append("\r\n");
         }
 
+        // The characters a spreadsheet takes as the start of a formula: = + - @, a tab or a line break before them, and
+        // the wide forms of the four, which Excel reads the same way in East Asian languages.
+        public const string FormulaStarts = "=+-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20";
+
         // A text cell: always quoted, quotes doubled, line breaks made spaces so each record is one line, and a ' before
-        // a leading = + - @ tab or carriage return so spreadsheets do not run it as a formula. Passwords, keys, tokens and
-        // customer codes are masked, as in the reports.
+        // a character that starts a formula so spreadsheets do not run it. Passwords, keys, tokens and customer codes
+        // are masked, as in the reports.
         public static string Text(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
             s = ShareMask.Text(s);
-            if ("=+-@\t\r".IndexOf(s[0]) >= 0) s = "'" + s;
+            if (string.IsNullOrEmpty(s)) return "";
+            if (FormulaStarts.IndexOf(s[0]) >= 0) s = "'" + s;
             return "\"" + s.Replace("\"", "\"\"").Replace("\r\n", " ").Replace("\r", " ").Replace("\n", " ") + "\"";
         }
 
