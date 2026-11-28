@@ -149,7 +149,8 @@ namespace TrackVice
         {
             try { job(); return null; }
             catch (OperationCanceledException) { return ""; }
-            catch (Exception ex) { return ex.Message; }
+            // A message can carry a link with its token (a web error names the address): shown masked.
+            catch (Exception ex) { return LaunchGuard.Hide(ex.Message) ?? ""; }
         }
 
         void Finish(string err, Action done, Action failed)

@@ -876,7 +876,8 @@ namespace TrackVice
             if (ex == null || ex is OperationCanceledException) return null;
             SetupProblem p = new SetupProblem();
             p.What = "Could not " + doing + ".";
-            string msg = (ex.Message ?? "").Trim();
+            // Shown on the page and copied with Copy details: never with a token or key in it.
+            string msg = (ShareMask.Text(Txt.Clean(ex.Message, 2000, false) ?? "") ?? "").Trim();
             SetupException se = ex as SetupException;
             int status = se != null ? se.Status : 0;
             string code = se != null ? se.Code ?? "" : "";

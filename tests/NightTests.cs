@@ -18,6 +18,17 @@ namespace TrackVice.Tests
             AsciiScripts();
             CheckInputs();
             AgentLinkChecks();
+            MaskedErrors();
+        }
+
+        // The wizard's error page shows and copies the message: never with a token.
+        static void MaskedErrors()
+        {
+            SetupProblem p = SetupErrorMap.Explain(new SetupException("Azure said 403 for https://contoso.blob.core.windows.net/tv-x?sv=2022-11-02&sp=cw&sig=SECRETSIG0123456789abcdef%3D."), "add the customer");
+            string all = p.What + " " + p.Why + " " + p.Do;
+            T.Check(all.IndexOf("SECRETSIG", StringComparison.Ordinal) < 0, "night: the wizard's error text hides a token: " + all);
+            p = SetupErrorMap.Explain(new System.Net.WebException("Could not reach https://receiver.example/x?tvr=1&sig=" + new string('T', 43)), "check");
+            T.Check((p.Why ?? "").IndexOf(new string('T', 43), StringComparison.Ordinal) < 0, "night: a receiver token in a web error is hidden: " + p.Why);
         }
 
         // Check my setup knows the revocable agent links of n1, New agent links, and the own web server of n4.
