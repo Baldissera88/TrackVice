@@ -77,6 +77,21 @@ namespace TrackVice
             return u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && u.UserInfo.Length == 0 && string.Equals(u.Host, Host, StringComparison.OrdinalIgnoreCase);
         }
 
+        // A value read from Graph or a device (an ID, a user name) as one part of the path of a Graph address. "." and ".."
+        // are not escaped by Uri.EscapeDataString, and the address would then go one level up, to another object of
+        // Graph, with the same token, for a read or a write. Such a value names no object, so it becomes one that is not
+        // there.
+        public const string NotAnId = "-not-an-id-";
+
+        public static string Segment(string value)
+        {
+            // Half a character outside the basic plane, or a very long text, makes EscapeDataString throw; neither is an ID.
+            string v = value ?? "";
+            if (v.Trim().Trim('.').Length == 0 || v.Length > 1024) return NotAnId;
+            try { return Uri.EscapeDataString(v); }
+            catch (UriFormatException) { return NotAnId; }
+        }
+
         // The link to the next page, or null when there is none. A link that leaves Microsoft Graph stops the read.
         public static string Next(Dictionary<string, object> r)
         {
@@ -235,7 +250,7 @@ namespace TrackVice
 
         public static string ProfilesUrl(string deviceId)
         {
-            return DevicesUrl + "/" + Uri.EscapeDataString(deviceId) + "/deviceConfigurationStates";
+            return DevicesUrl + "/" + GraphLinks.Segment(deviceId) + "/deviceConfigurationStates";
         }
 
         public static string ProfileKey(string id)

@@ -67,12 +67,12 @@ namespace TrackVice
 
         public static string UserGroupsUrl(string upn)
         {
-            return UsersUrl + Uri.EscapeDataString(upn) + "/transitiveMemberOf?$select=id,displayName";
+            return UsersUrl + GraphLinks.Segment(upn) + "/transitiveMemberOf?$select=id,displayName";
         }
 
         public static string RelationsUrl(string appId)
         {
-            return AppBase + Uri.EscapeDataString(appId) + "/relationships";
+            return AppBase + GraphLinks.Segment(appId) + "/relationships";
         }
 
         public PfResult Check(string serial)

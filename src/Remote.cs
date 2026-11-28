@@ -642,7 +642,7 @@ namespace TrackVice
             problem = null;
             try
             {
-                Dictionary<string, object> e = graph.Get(IntuneCatalog.EventsUrl + "/" + Uri.EscapeDataString(id));
+                Dictionary<string, object> e = graph.Get(IntuneCatalog.EventsUrl + "/" + GraphLinks.Segment(id));
                 if (!string.IsNullOrEmpty(Http.Str(e, "id"))) return e;
                 problem = "Intune returned no deployment for this ID.";
             }
@@ -692,7 +692,7 @@ namespace TrackVice
             string detailProblem = null;
             try
             {
-                string url = IntuneCatalog.EventsUrl + "/" + Uri.EscapeDataString(id) + "/policyStatusDetails";
+                string url = IntuneCatalog.EventsUrl + "/" + GraphLinks.Segment(id) + "/policyStatusDetails";
                 int pages = 0;
                 while (!string.IsNullOrEmpty(url) && pages++ < 20)
                 {

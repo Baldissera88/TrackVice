@@ -390,6 +390,11 @@ namespace TrackVice.Tests
                 }
                 string page = GraphClient.SafeVerificationUri(url);
                 if (page != GraphClient.DefaultVerificationUri && !LaunchGuard.IsWebLink(page)) return "a sign-in page TrackVice would not open: " + Fuzz.Show(page);
+                // A value from Graph or a device as a part of a Graph address stays that part.
+                string seg = PreflightRun.UserGroupsUrl(url);
+                Uri su;
+                if (!Uri.TryCreate(seg, UriKind.Absolute, out su) || !su.AbsolutePath.StartsWith("/v1.0/users/", StringComparison.Ordinal) || !su.AbsolutePath.EndsWith("/transitiveMemberOf", StringComparison.Ordinal) || su.Host != "graph.microsoft.com")
+                    return "a user name that moves the Graph address: " + Fuzz.Show(url) + " -> " + Fuzz.Show(su == null ? seg : su.AbsoluteUri);
                 string open = LaunchGuard.WebLinkOr(url, null);
                 if (open != null && open != url) return "a changed link";
                 return null;

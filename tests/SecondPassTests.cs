@@ -20,6 +20,25 @@ namespace TrackVice.Tests
             TokensMasked();
             LocalFilesKept();
             BatchReportTimes();
+            GraphSegments();
+        }
+
+        // An ID or a user name read from Graph is one part of the next address, never a step up to another object.
+        static void GraphSegments()
+        {
+            foreach (string v in new string[] { "..", ".", " .. ", "", null, "...", "a/../b", "%2e%2e" })
+            {
+                foreach (string url in new string[] { PreflightRun.UserGroupsUrl(v), PreflightRun.RelationsUrl(v), ReadinessCheck.ProfileUrl(v, false), IntuneScripts.ScriptsUrl + "/" + GraphLinks.Segment(v) + "/assign" })
+                {
+                    Uri u = new Uri(url);
+                    T.Check(u.AbsolutePath.EndsWith("/transitiveMemberOf") || u.AbsolutePath.EndsWith("/relationships") || u.AbsolutePath.EndsWith("/deploymentProfile") || u.AbsolutePath.EndsWith("/assign"), "the address keeps its end for " + (v ?? "null") + ": " + u.AbsolutePath);
+                    T.Check(u.AbsolutePath.Split('/').Length == new Uri(url.Replace(GraphLinks.Segment(v), "x")).AbsolutePath.Split('/').Length, "and its depth for " + (v ?? "null") + ": " + u.AbsolutePath);
+                }
+            }
+            T.Eq("abc-123", GraphLinks.Segment("abc-123"), "an ID stays as it is");
+            T.Eq(GraphLinks.NotAnId, GraphLinks.Segment("anna\uD800@contoso.com"), "half a character is no ID, and no exception");
+            T.Eq(GraphLinks.NotAnId, GraphLinks.Segment(new string('a', 40000)), "nor is a text longer than an address can be");
+            T.Eq("anna%40contoso.com", GraphLinks.Segment("anna@contoso.com"), "a user name is escaped");
         }
 
         // A run with a time no TimeSpan holds does not stop the report of every device.

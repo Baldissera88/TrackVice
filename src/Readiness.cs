@@ -225,12 +225,12 @@ namespace TrackVice
 
         public static string ProfileUrl(string identityId, bool intended)
         {
-            return IdentitiesUrl + "/" + Uri.EscapeDataString(identityId) + (intended ? "/intendedDeploymentProfile" : "/deploymentProfile");
+            return IdentitiesUrl + "/" + GraphLinks.Segment(identityId) + (intended ? "/intendedDeploymentProfile" : "/deploymentProfile");
         }
 
         public static string AssignmentsUrl(string configId)
         {
-            return ConfigsUrl + "/" + Uri.EscapeDataString(configId) + "/assignments";
+            return ConfigsUrl + "/" + GraphLinks.Segment(configId) + "/assignments";
         }
 
         public static string GroupsUrl(string entraDeviceId)
@@ -606,7 +606,7 @@ namespace TrackVice
             if (missingApps.Contains(id) || appProblem != null) return null;
             try
             {
-                Dictionary<string, object> r = graph.Get(AppUrl + Uri.EscapeDataString(id) + "?$select=id,displayName");
+                Dictionary<string, object> r = graph.Get(AppUrl + GraphLinks.Segment(id) + "?$select=id,displayName");
                 name = Http.Str(r, "displayName");
                 if (!string.IsNullOrEmpty(name)) appNames[id] = name;
                 return name;
