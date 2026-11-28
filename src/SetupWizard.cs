@@ -640,6 +640,38 @@ namespace TrackVice
             return l;
         }
 
+        public const string ReadScope = "DeviceManagementManagedDevices.Read.All";
+
+        // What the account may read for No agent: Intune only. probe reads one managed device and returns the HTTP status,
+        // or 0 when it could not ask. Nothing is changed.
+        public static List<PreflightLine> IntuneRead(string token, Func<int> probe)
+        {
+            List<PreflightLine> l = new List<PreflightLine>();
+            Dictionary<string, object> claims = Claims(token);
+            bool knowsScopes = claims != null && Http.Str(claims, "scp") != null;
+            if (knowsScopes && !HasScope(claims, ReadScope))
+                l.Add(Line("consent", PreflightState.Missing, "Consent to read devices",
+                    "The sign-in came back without the permission " + ReadScope + ".",
+                    "admin consent for " + ReadScope + " for the app Microsoft Graph Command Line Tools", SetupNeeds.ConsentWho));
+            else
+                l.Add(Line("consent", knowsScopes ? PreflightState.Ok : PreflightState.Unknown, "Consent to read devices",
+                    knowsScopes ? "The tenant has given consent." : "The sign-in does not say which permissions it has. The device list finds out.", "", ""));
+            int status = 0;
+            if (probe != null)
+            {
+                try { status = probe(); }
+                catch (Exception) { status = 0; }
+            }
+            const string askRole = "an Intune role that can read devices, such as Read Only Operator";
+            if (status == 403)
+                l.Add(Line("role", PreflightState.Missing, "Read devices in Intune", "Intune refused to show devices to your account.", askRole, SetupNeeds.IntuneRoleWho));
+            else if (status == 200)
+                l.Add(Line("role", PreflightState.Ok, "Read devices in Intune", "Your account can read devices in Intune.", "", ""));
+            else
+                l.Add(Line("role", PreflightState.Unknown, "Read devices in Intune", "Could not be checked now. The device list finds out.", askRole, SetupNeeds.IntuneRoleWho));
+            return l;
+        }
+
         public static bool AnyMissing(List<PreflightLine> lines)
         {
             if (lines != null) foreach (PreflightLine l in lines) if (l.State == PreflightState.Missing) return true;
@@ -662,7 +694,7 @@ namespace TrackVice
                     n++;
                 }
             if (n == 0) return "";
-            b.Append("TrackVice follows Windows deployments. It adds one platform script to Intune and keeps its data in our own Azure storage.");
+            b.Append("It is for TrackVice, which follows Windows deployments with Autopilot and task sequences.");
             return b.ToString();
         }
 

@@ -419,6 +419,13 @@ namespace TrackVice.Tests
             T.Eq(PreflightState.Unknown, l[1].State, "can read, role not known: checked later");
             T.Eq(PreflightState.Unknown, l[2].State, "groups: checked later, not missing");
 
+            l = SetupPreflight.IntuneRead(DemoWizardWeb.Token("DeviceManagementManagedDevices.Read.All"), delegate { return 200; });
+            T.Check(l.Count == 2 && !SetupPreflight.AnyMissing(l) && l[1].State == PreflightState.Ok, "Intune only: reading is ready");
+            l = SetupPreflight.IntuneRead(DemoWizardWeb.Token("User.Read"), delegate { return 403; });
+            T.Check(l[0].State == PreflightState.Missing && l[0].Ask.Contains(SetupPreflight.ReadScope), "Intune only: no consent to read");
+            T.Check(l[1].State == PreflightState.Missing && l[1].Ask.Contains("Read Only Operator"), "Intune only: the role to ask for");
+            T.Eq(PreflightState.Unknown, SetupPreflight.IntuneRead(null, null)[1].State, "Intune only: not checked blocks nothing");
+
             l = SetupPreflight.Intune("not a token", delegate { throw new InvalidOperationException(); }, false);
             T.Check(!SetupPreflight.AnyMissing(l), "a token that cannot be read blocks nothing");
             T.Check(SetupPreflight.Claims(null) == null && SetupPreflight.Claims("a.b") == null, "no claims from rubbish");
