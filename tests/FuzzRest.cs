@@ -164,15 +164,7 @@ namespace TrackVice.Tests
                     int at = r.Int(Math.Max(1, text.Length - 4000));
                     string part = Fuzz.Mutate(r, text.Substring(at, Math.Min(4000, text.Length - at)));
                     int line = 1, used;
-                    List<LogLine> l;
-                    try { l = CmLog.Parse(part, "x.log", ref line, r.Chance(50), TimeZoneInfo.Utc, out used); }
-                    catch (ArgumentOutOfRangeException ex)
-                    {
-                        // KNOWN-N1: CmLog.cs is another reviewer's file; the fix is in /root/wt/n1-INBOX.md. Remove this
-                        // catch once CmLog.Attrs checks that "from" lies inside the record.
-                        if (ex.StackTrace != null && ex.StackTrace.Contains("CmLog.Attrs")) return null;
-                        throw;
-                    }
+                    List<LogLine> l = CmLog.Parse(part, "x.log", ref line, r.Chance(50), TimeZoneInfo.Utc, out used);
                     if (used < 0 || used > part.Length) return "used " + used + " of " + part.Length;
                     foreach (LogLine x in l)
                         if (x.Text != null && x.Text.Length > part.Length + 16) return "a line longer than the text";

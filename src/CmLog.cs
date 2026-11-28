@@ -201,7 +201,7 @@ namespace TrackVice
             if (!int.TryParse(hms[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out mi)) return null;
             if (!double.TryParse(hms[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sec)) return null;
             // Out of range parts are not a time: added to the date they would throw and stop the reading of the whole log.
-            if (h < 0 || h > 24 || mi < 0 || mi > 59 || !(sec >= 0 && sec < 61) || (hasBias && Math.Abs(bias) > 24 * 60)) return null;
+            if (h < 0 || h > 24 || mi < 0 || mi > 59 || !(sec >= 0 && sec < 61) || (hasBias && (bias < -24 * 60 || bias > 24 * 60))) return null;
             DateTime local;
             try
             {

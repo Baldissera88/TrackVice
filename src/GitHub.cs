@@ -36,8 +36,18 @@ namespace TrackVice
             }
             Regex rx = new Regex("\"browser_download_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(repo) + "/releases/download/[^\"/]+/(" + alt + "))\"", RegexOptions.IgnoreCase);
             int after = 0;
+            string prefix = "https://github.com/" + repo + "/releases/download/";
             foreach (Match m in rx.Matches(json))
             {
+                // The address as GitHub writes it: this repository in its own spelling and a plain tag (no "..", "\\", "%" or
+                // spaces), so a changed answer cannot point an update at another path, even on github.com.
+                string tagPart = m.Groups[1].Value.Substring(prefix.Length);
+                tagPart = tagPart.Substring(0, tagPart.IndexOf('/'));
+                if (!m.Groups[1].Value.StartsWith(prefix, StringComparison.Ordinal) || !RxTagPart.IsMatch(tagPart) || tagPart.IndexOf("..", StringComparison.Ordinal) >= 0)
+                {
+                    after = m.Index + m.Length;
+                    continue;
+                }
                 GitHubAsset a = new GitHubAsset();
                 a.Url = m.Groups[1].Value;
                 a.Name = m.Groups[2].Value;
@@ -52,6 +62,8 @@ namespace TrackVice
             return found;
         }
 
+        static readonly Regex RxTagPart = new Regex("\\A[A-Za-z0-9][A-Za-z0-9._+-]{0,63}\\z", RegexOptions.CultureInvariant);
+
         // The largest reply read as text: the release lists are far smaller.
         public const long MaxText = 16L * 1024 * 1024;
         public const int MaxRedirects = 5;
@@ -61,8 +73,10 @@ namespace TrackVice
         public static bool AllowedUrl(string url)
         {
             Uri u;
-            if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out u)) return false;
-            if (u.Scheme != Uri.UriSchemeHttps || !u.IsDefaultPort || !string.IsNullOrEmpty(u.UserInfo)) return false;
+            // Some runtimes throw from TryCreate on odd text instead of saying no.
+            try { if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out u)) return false; }
+            catch (Exception) { return false; }
+            if (u.Scheme != Uri.UriSchemeHttps || !u.IsDefaultPort || !string.IsNullOrEmpty(u.UserInfo) || u.HostNameType != UriHostNameType.Dns) return false;
             string h = u.Host.ToLowerInvariant();
             return h == "github.com" || h == "api.github.com" || h.EndsWith(".githubusercontent.com", StringComparison.Ordinal);
         }

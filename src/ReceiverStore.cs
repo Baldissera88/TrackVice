@@ -95,14 +95,24 @@ namespace TrackVice
         {
             string u = (link ?? "").Trim();
             Uri uri;
-            if (!u.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || !Uri.TryCreate(u, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps)
-                return "The receiver link must be an https address.";
+            if (!u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return "The receiver link must be an https address.";
+            int q0 = u.IndexOfAny(new char[] { '?', '#' });
+            // The text before "?" is taken as it is written (it becomes the address of every file), so it must already be
+            // the plain form: https://server[:port]/folder with nothing a parser would rewrite (\, //, %, control characters).
+            if (q0 > 0 && !PlainBase.IsMatch(u.Substring(0, q0)))
+                return "The receiver link must point at one folder: https://<server>/<folder>?tvr=1&sig=<token>";
+            try
+            {
+                if (!Uri.TryCreate(u, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps) return "The receiver link must be an https address.";
+            }
+            catch (UriFormatException) { return "The receiver link must be an https address."; }
             if (uri.UserInfo.Length > 0) return "The receiver link must not hold a user name or password.";
             if (u.IndexOf('#') >= 0) return "The receiver link must not have a # part.";
             int q = u.IndexOf('?');
             if (q < 0) return "The receiver link has no token.";
             string path = uri.AbsolutePath.Trim('/');
-            if (path.Length == 0 || path.IndexOf('/') >= 0 || !FolderOk(path)) return "The receiver link must point at one folder: https://<server>/<folder>?tvr=1&sig=<token>";
+            if (path.Length == 0 || path.IndexOf('/') >= 0 || !FolderOk(path) || !PlainBase.IsMatch(u.Substring(0, q)))
+                return "The receiver link must point at one folder: https://<server>/<folder>?tvr=1&sig=<token>";
             string[] parts = u.Substring(q + 1).Split('&');
             int marker = 0, sig = 0;
             foreach (string p in parts)
@@ -115,6 +125,10 @@ namespace TrackVice
             if (!TokenOk(TokenOf(u))) return "The token of the receiver link is not one TrackVice made: 32 to 128 letters, digits, - and _.";
             return null;
         }
+
+        static readonly System.Text.RegularExpressions.Regex PlainBase = new System.Text.RegularExpressions.Regex(
+            @"\A[Hh][Tt][Tt][Pp][Ss]://(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?/[a-z0-9-]{3,63}/?\z",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         // A folder name: lower case letters, digits and -, 3 to 63 of them, as an Azure container.
         public static bool FolderOk(string f)

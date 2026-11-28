@@ -27,6 +27,9 @@ namespace TrackVice.Tests
             Links();
             CommandLines();
             Local();
+            // The parsers of branches n3/n4 (status line, receiver, wizard state) and n1 (log masking).
+            NewN3();
+            NewN1();
         }
 
         // "fuzz [seed] [scale]": only these tests, with other inputs or more of them.

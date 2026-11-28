@@ -228,9 +228,10 @@ namespace TrackVice
         public static string Where(string location)
         {
             string s = location ?? "";
-            if (!s.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return s;
-            int q = s.IndexOfAny(new char[] { '?', '#' });
-            return q >= 0 ? s.Substring(0, q) : s;
+            if (!s.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return ShareMask.Text(s);
+            int q = s.IndexOfAny(new char[] { '?', '#', '&' });
+            // A link written without its "?" still has no token shown: what is left is masked as any shared text.
+            return ShareMask.Text(q >= 0 ? s.Substring(0, q) : s);
         }
 
         // Notes are free text: line breaks stay, other control characters go, and a very long text is cut.

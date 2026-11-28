@@ -268,7 +268,10 @@ namespace TrackVice
                     string part = s.Substring(from, end - from);
                     string masked = MaskPart(part);
                     if (masked != part) changed = true;
-                    b.Append(masked).Append(m.Value);
+                    // The attributes are checked too (a context="..." can carry anything); a clean end stays as it was.
+                    string endPart = MaskPart(m.Value);
+                    if (endPart != m.Value) changed = true;
+                    b.Append(masked).Append(endPart);
                     from = end + m.Length;
                     end = s.IndexOf(CmEndMark, from, StringComparison.Ordinal);
                 }

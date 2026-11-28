@@ -327,7 +327,7 @@ namespace TrackVice
                 if (uploadsSeen == 1 || lag < clockLag) clockLag = lag;
             }
             foreach (Pair p in b.Info) S.SetInfo(p.Key, p.Value);
-            if (remote != null && Mode != Modes.Agent && S.GetInfo("Windows") != null) S.OsVersion = "Windows " + S.GetInfo("Windows");
+            if (remote != null && Mode != Modes.Agent && S.GetInfo("Windows") != null) S.OsVersion = Txt.Clean("Windows " + S.GetInfo("Windows"), Session.MaxName, false);
             if (b.Names != null) T.AddNames(b.Names);
             T.ApplyAll(b.Obs);
             foreach (Pair a in b.Aliases) T.Alias(a.Key, a.Value);
