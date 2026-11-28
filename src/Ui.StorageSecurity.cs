@@ -310,12 +310,15 @@ namespace TrackVice
             Desc = desc;
             TabStop = true;
             Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.RadioButton;
+            AccessibleName = title;
+            AccessibleDescription = desc;
         }
 
         public bool IsChosen
         {
             get { return chosen; }
-            set { chosen = value; Invalidate(); }
+            set { chosen = value; AccessibleName = Title + (value ? ", selected" : ""); Invalidate(); }
         }
 
         int TextW(int width)

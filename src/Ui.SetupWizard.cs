@@ -90,6 +90,9 @@ namespace TrackVice
             Kind = kind;
             Title = title ?? "";
             Desc = desc ?? "";
+            AccessibleRole = kind == Kinds.Problem ? AccessibleRole.Alert : AccessibleRole.StaticText;
+            AccessibleName = Title;
+            AccessibleDescription = Desc;
             if (actions != null && actions.Length > 0)
             {
                 foreach (Control c in actions) { FlatButton b = c as FlatButton; if (b != null && !b.Primary) b.Outline = true; }
@@ -232,6 +235,7 @@ namespace TrackVice
         string shown = "";
         // True when the window opened on a setup that was started before.
         bool resumed;
+        bool closeAsked;
 
         public SetupWizardDialog(Theme t, SetupWizardState state, CustomerBook book, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, string folder, bool isDemo)
             : base("Set up a customer", t, web, isDemo)
@@ -264,6 +268,22 @@ namespace TrackVice
             bSearch = Button("Search", delegate { SearchGroups(); });
             bTenant = Button("Other tenant", delegate { tenantOpen = true; Rebuild(); tTenant.Focus(); });
             bAdvanced = Button("Advanced ▾", delegate { AdvancedMenu(); });
+            tName.AccessibleName = "Customer name";
+            tTenant.AccessibleName = "Customer's tenant";
+            tShare.AccessibleName = "Path of the file share";
+            tSearch.AccessibleName = "Search for a group";
+            cSub.AccessibleName = "Subscription";
+            cRegion.AccessibleName = "Region";
+            cGroup.AccessibleName = "Resource group";
+            rail.AccessibleRole = AccessibleRole.StaticText;
+            // Enter in a box does what the main button does.
+            foreach (TextBox box in new TextBox[] { tName, tTenant, tShare, tAccount })
+                box.KeyDown += delegate (object s, KeyEventArgs e)
+                {
+                    if (e.KeyCode != Keys.Enter) return;
+                    e.Handled = e.SuppressKeyPress = true;
+                    if (bNext.Enabled && !busy) Next();
+                };
             tSearch.KeyDown += delegate (object s, KeyEventArgs e)
             {
                 if (e.KeyCode != Keys.Enter) return;
@@ -299,6 +319,19 @@ namespace TrackVice
             poll.Interval = 15000;
             poll.Tick += delegate { Poll(); };
             FormClosed += delegate { poll.Stop(); poll.Dispose(); SaveState(); };
+            FormClosing += delegate (object sender, FormClosingEventArgs e)
+            {
+                if (!busy || demo) return;
+                // The first time, it says to wait; asked again, it closes and the step finishes on its own.
+                if (!closeAsked)
+                {
+                    closeAsked = true;
+                    e.Cancel = true;
+                    note.Say("Still working. Close again to leave anyway: the step finishes on its own, and the next time this window checks what was made.", true);
+                    return;
+                }
+                e.Cancel = MessageBox.Show(this, "Close while TrackVice is still working? The step finishes on its own. Nothing is made twice when you open Set up a customer again.", "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
+            };
 
             // Sign-ins made earlier in this run of TrackVice are used again.
             if (SignIns.Has(web, Arm.ClientId, "", Arm.Scope))
@@ -325,7 +358,44 @@ namespace TrackVice
 
         // ---------- opening ----------
 
+        // One Set up a customer at a time, also across TrackVice windows: two would write the same place and make the
+        // same things at once.
+        static Mutex one;
+        static bool openHere;
+
+        // Null when one is open already.
         public static SetupWizardDialog ForLive(Theme t)
+        {
+            if (openHere) return null;
+            bool mine = false;
+            try
+            {
+                if (one == null) one = new Mutex(false, @"Local\TrackVice.SetupWizard");
+                mine = one.WaitOne(0);
+            }
+            catch (AbandonedMutexException) { mine = true; }
+            catch (Exception) { mine = true; }
+            if (!mine) return null;
+            openHere = true;
+            SetupWizardDialog d;
+            try { d = OpenWith(t); }
+            catch (Exception)
+            {
+                openHere = false;
+                try { one.ReleaseMutex(); }
+                catch (Exception) { }
+                throw;
+            }
+            d.FormClosed += delegate
+            {
+                openHere = false;
+                try { one.ReleaseMutex(); }
+                catch (Exception) { }
+            };
+            return d;
+        }
+
+        static SetupWizardDialog OpenWith(Theme t)
         {
             SetupWizardState s = SetupWizardState.Parse(Prefs.Get(SetupWizard.StatePref, ""));
             // A setup that is finished is not shown again: the next one starts. Your storage and the customers stay.
@@ -478,11 +548,17 @@ namespace TrackVice
 
         Customer beforeEdit;
 
+        // Called from a running step: the list is saved, and the main window told, on the window's thread.
         void SaveBook()
         {
             if (!live) return;
+            if (InvokeRequired && !IsDisposed)
+            {
+                try { Invoke((MethodInvoker)delegate { SaveBook(); }); return; }
+                catch (Exception) { }
+            }
             book.Save();
-            CustomerUi.Edited(beforeEdit);
+            if (!InvokeRequired) CustomerUi.Edited(beforeEdit);
         }
 
         bool AzureReady
@@ -515,6 +591,16 @@ namespace TrackVice
             if (step == SetupWizard.Storage && Dest == SetupDestinations.Azure && run.Own == null && plan == null && AzureReady) FindStorage();
             if (step == SetupWizard.Done) StartPolling();
             if (step == SetupWizard.Customer && tName.Text.Trim().Length == 0) tName.Text = SuggestedName();
+            BeginInvokeSafe(FocusStep);
+        }
+
+        // The keyboard starts where the step needs it: in the box to fill in, else on the main button.
+        void FocusStep()
+        {
+            if (IsDisposed || busy) return;
+            if (state.Step == SetupWizard.Customer && tName.CanFocus) { tName.Focus(); tName.SelectAll(); return; }
+            if (state.Step == SetupWizard.Storage && Dest == SetupDestinations.Share && tShare.CanFocus) { tShare.Focus(); return; }
+            if (bNext.Enabled && bNext.CanFocus) bNext.Focus();
         }
 
         void Back()
@@ -539,6 +625,8 @@ namespace TrackVice
                 ok.Add(s == SetupWizard.SignIn ? steps.IndexOf(step) > steps.IndexOf(s) : SetupWizard.IsDone(state, s));
             }
             rail.Set(names, ok, Math.Max(0, steps.IndexOf(step)));
+            int at = Math.Max(0, steps.IndexOf(step));
+            rail.AccessibleName = "Step " + (at + 1) + " of " + steps.Count + ": " + names[at];
             bBack.Visible = SetupWizard.Back(Dest, step) != null && !(step == SetupWizard.Done && state.FirstDeviceSeen);
             bBack.Enabled = !busy;
             bNext.Text = step == SetupWizard.Done ? "Close" : SetupWizard.NextButton(state, step, run.Own != null);
@@ -654,6 +742,7 @@ namespace TrackVice
 
         protected override void AfterFinish()
         {
+            closeAsked = false;
             if (signInFailed)
             {
                 signInFailed = false;
@@ -950,11 +1039,11 @@ namespace TrackVice
             OwnStorage own = run.Own;
             if (own != null)
             {
-                l.Add(Row(Glyphs2.Folder, "Your storage is set up", "Storage account " + own.Account + (own.Region.Length > 0 ? " in " + own.Region : "") + ". Every customer uses it, each in a private container of its own.", null));
+                l.Add(Row(Glyphs2.Folder, "Your storage is set up", "Storage account " + own.Account + (own.Region.Length > 0 ? " in " + own.Region : "") + ". Every customer uses it, each with a private space of its own.", null));
                 AddMadeRows(l, SetupWizard.Storage);
                 return;
             }
-            l.Add(Row(Glyphs.Info, "What this is", "One storage account in your Azure, for all customers. Devices upload to it and download TrackVice from it. It costs a few kroner a month.", null));
+            l.Add(Row(Glyphs.Info, "What this is", "One storage account in your Azure, for all customers. Devices upload to it and download TrackVice from it. For files this small, Azure usually bills very little.", null));
             if (plan == null)
             {
                 if (!AzureReady) l.Add(Row(Glyphs2.Sync, "Sign in to Azure first", "Go Back to Sign in.", null));
@@ -1164,7 +1253,7 @@ namespace TrackVice
                 FlatButton update = SmallButton("Update " + name, delegate { confirmed = name; asking = false; Next(); });
                 update.Primary = true;
                 FlatButton another = SmallButton("Choose another name", delegate { asking = false; Rebuild(); Nav(); tName.Focus(); tName.SelectAll(); });
-                l.Add(new StatusCard(StatusCard.Kinds.Note, name + " is in your list already", "It uploads to other storage. Update makes new links for it: devices with the old script stop uploading until they get the new one.", update, another));
+                l.Add(new StatusCard(StatusCard.Kinds.Note, name + " is in your list already", "Its devices send their progress somewhere else. Update moves it here: devices with the old script stop sending until they get the new one.", update, another));
             }
             else
             {
@@ -1182,7 +1271,7 @@ namespace TrackVice
             if (!run.HasAgent) return "The customer in your list, with its tenant.";
             if (Dest == SetupDestinations.Share) return "The customer in your list, reading the share, and the script for its devices, saved on this PC.";
             OwnStorage own = run.Own;
-            return "A private container for this customer in " + (own != null ? own.Account : "your storage") + ", and the customer code: one line that tells the devices where to upload. It is kept on this PC, encrypted, with the script for the devices.";
+            return "A private space for this customer in " + (own != null ? own.Account : "your storage") + ", and the customer code: one line that tells the devices where to send their progress. It is kept on this PC, encrypted.";
         }
 
         string SuggestedName()
@@ -1514,7 +1603,9 @@ namespace TrackVice
         void OpenSetupWizard()
         {
             string after, name;
-            using (SetupWizardDialog d = SetupWizardDialog.ForLive(theme))
+            SetupWizardDialog open = SetupWizardDialog.ForLive(theme);
+            if (open == null) { Status("Set up a customer is open already, in this or another TrackVice window."); return; }
+            using (SetupWizardDialog d = open)
             {
                 d.ShowDialog(this);
                 after = d.After;

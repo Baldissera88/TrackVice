@@ -742,6 +742,14 @@ namespace TrackVice.Tests
             T.Eq(DemoWizardWeb.TenantId, k.Run.State.Tenant, "the tenant from the sign-in");
             T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Link.StartsWith("https://intune.microsoft.com/"); }), "links to Intune");
             T.Eq("done", SetupWizard.Resume(k.Run.State, Facts(true, true, true, false, false)), "resumes at Done");
+
+            // What is kept between runs, in plain settings: names and IDs only.
+            string kept = k.Run.State.Text();
+            foreach (string secret in new string[] { "tv1:", "sig=", "sv=", "eyJ", "Bearer", "AccountKey", Convert.ToBase64String(Encoding.UTF8.GetBytes("made-up key for the TrackVice demo, not a real one")) })
+                T.Check(kept.IndexOf(secret, StringComparison.OrdinalIgnoreCase) < 0, "the kept state holds no secret: " + secret);
+            T.Check(kept.IndexOf(k.Run.Code.Substring(4, 20), StringComparison.Ordinal) < 0, "nor any part of the customer code");
+            foreach (SetupMade m in k.Run.State.Made)
+                T.Check(m.Detail.IndexOf("tv1:", StringComparison.Ordinal) < 0 && m.Detail.IndexOf("sig=", StringComparison.Ordinal) < 0, "a checklist line shows no code or link: " + m.Title);
         }
 
         static void AzureFlowTwice()

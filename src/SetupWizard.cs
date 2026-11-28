@@ -1364,7 +1364,7 @@ namespace TrackVice
                     AddCustomerRun r = new AddCustomerRun();
                     r.Customer = n;
                     r.Tenant = t;
-                    Progress("Making the container " + r.ContainerName + "...");
+                    Progress("Making a private space for " + n + "...");
                     r.MakeStorage(web, withKey, Now());
                     r.MakeCode(own, key);
                     r.SaveTo(book);
@@ -1372,8 +1372,8 @@ namespace TrackVice
                     CustomerCodes.Save(secrets, n, r.Code.ToString());
                     Script = r.Script;
                     SaveScript(n);
-                    State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices upload to the private container " + r.Container + ".", "", false);
-                    State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. Links valid until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".", "", false);
+                    State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to a private space in Your storage.", "", false);
+                    State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
                     // New links: a script that is in Intune must get them.
                     State.DevicesDone = false;
                 }
