@@ -255,6 +255,16 @@ namespace TrackVice.Tests
             for (int i = 0; i < ReceiverStore.MaxListed + 5; i++) { if (i > 0) big.Append(','); big.Append("{\"name\":\"f" + i + "\",\"type\":\"file\"}"); }
             big.Append(']');
             T.Eq(ReceiverStore.MaxListed, ReceiverStore.ParseListing(Encoding.UTF8.GetBytes(big.ToString()), "sessions").Count, "receiver list: capped");
+            FakeReceiver evil = new FakeReceiver();
+            evil.Listing = "[{\"name\":\"@evil.example\",\"type\":\"file\",\"size\":5},{\"name\":\"%2F%2Fevil.example\",\"type\":\"file\"},{\"name\":\"x?sig=1#\",\"type\":\"file\"},{\"name\":\"a.json.gz\",\"type\":\"file\",\"size\":5}]";
+            ReceiverStore ev = new ReceiverStore(Base + "?tvr=1&sig=" + Rd, evil);
+            foreach (StoreEntry e in ev.List(AgentData.Prefix)) { try { ev.Get(e.Name); } catch (StoreException) { } }
+            foreach (string asked in evil.Asked)
+            {
+                string url = asked.Substring(asked.IndexOf(' ') + 1);
+                Uri u = new Uri(url);
+                T.Check(u.Host == "tv.contoso.example" && u.AbsolutePath.StartsWith("/tv-contoso/sessions/") && u.Query == "?tvr=1&sig=" + Rd, "receiver: the viewer token goes only to the link's server and folder (" + url + ")");
+            }
             FakeReceiver srv = new FakeReceiver();
             srv.Listing = "[{\"name\":\"x.json.gz\",\"type\":\"file\",\"size\":99999999999}]";
             ReceiverStore viewer = new ReceiverStore(Base + "?tvr=1&sig=" + Rd, srv);
