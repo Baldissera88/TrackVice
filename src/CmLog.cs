@@ -391,6 +391,13 @@ namespace TrackVice
             return sid == "S-1-5-18" || sid == "S-1-5-32-544" || sid == TrustedInstaller;
         }
 
+        // The task sequence's own smsts.log: owned by SYSTEM or the administrators, and the file at the path itself, not one a
+        // junction or hard link of a user leads to.
+        public static bool Smsts(FileStream fs)
+        {
+            return AdminOwned(fs) && FileIdentity.IsPlain(fs, fs.Name);
+        }
+
         public static bool AdminOwned(FileStream fs)
         {
             // Other systems have no Windows owners; there is no SYSTEM agent to protect there.

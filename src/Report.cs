@@ -519,6 +519,13 @@ namespace TrackVice
         // logs go in as they are on the device.
         public static int Bundle(Session s, string zipPath, string[][] extra, bool maskLogs)
         {
+            return Bundle(s, zipPath, extra, maskLogs, false);
+        }
+
+        // plainOnly: a log is only copied when the open file is the file at its path (FileIdentity), not one a junction or a
+        // hard link leads to. The agent copies as SYSTEM, from folders a user may have made.
+        public static int Bundle(Session s, string zipPath, string[][] extra, bool maskLogs, bool plainOnly)
+        {
             string tmp = Path.Combine(Path.GetTempPath(), "TrackVice-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tmp);
             int files = 0;
@@ -554,17 +561,19 @@ namespace TrackVice
                         string dest = Path.Combine(tmp, name);
                         int k = 2;
                         while (File.Exists(dest)) dest = Path.Combine(tmp, Path.GetFileNameWithoutExtension(name) + " (" + k++ + ")" + Path.GetExtension(name));
-                        if (maskLogs)
+                        using (FileStream src = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                         {
-                            using (FileStream dst = File.Create(dest)) LogMask.CopyFile(log, dst, MaxLogBytes, clock);
-                        }
-                        else
-                            using (FileStream src = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                            if (plainOnly && !FileIdentity.IsPlain(src, log)) continue;
                             using (FileStream dst = File.Create(dest))
                             {
-                                if (src.Length > MaxLogBytes) src.Seek(-MaxLogBytes, SeekOrigin.End);
-                                src.CopyTo(dst);
+                                if (maskLogs) LogMask.CopyOpen(src, dst, MaxLogBytes, clock);
+                                else
+                                {
+                                    if (src.Length > MaxLogBytes) src.Seek(-MaxLogBytes, SeekOrigin.End);
+                                    src.CopyTo(dst);
+                                }
                             }
+                        }
                         index.Append(Path.GetFileName(dest)).Append('\t').Append(log).Append("\r\n");
                         files++;
                     }

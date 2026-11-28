@@ -24,6 +24,44 @@ namespace TrackVice.Tests
             TailOfFile();
             BundleMasks();
             CorpusAsLog();
+            Identity();
+        }
+
+        // The agent copies a log only when the open file is the one at its path: not through a junction or a hard link.
+        static void Identity()
+        {
+            T.Check(FileIdentity.SamePath(@"\\?\C:\Windows\CCM\Logs\smsts.log", @"C:\Windows\CCM\Logs\smsts.log"), "identity: the same path");
+            T.Check(FileIdentity.SamePath(@"\\?\c:\windows\ccm\logs\SMSTS.LOG", @"C:\Windows\CCM\Logs\smsts.log"), "identity: case does not matter");
+            T.Check(FileIdentity.SamePath(@"\\?\UNC\fs01\logs\a.log", @"\\fs01\logs\a.log"), "identity: a share");
+            T.Check(!FileIdentity.SamePath(@"\\?\C:\Windows\System32\config\SAM", @"C:\_SMSTaskSequence\Logs\Smstslog\smsts.log"), "identity: a junction on the way leads elsewhere");
+            T.Check(!FileIdentity.SamePath(null, "C:\\x"), "identity: no final path");
+            string dir = Path.Combine(Path.GetTempPath(), "tv-ident-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string ime = Path.Combine(dir, "ime");
+                Directory.CreateDirectory(ime);
+                File.WriteAllText(Path.Combine(ime, "a.log"), "a");
+                File.WriteAllText(Path.Combine(ime, "b.log"), "b");
+                Session s = new Session();
+                s.Computer = "CONTOSO-PC01";
+                string[][] extra = new string[][] { new string[] { ime, "*.log" } };
+                string zip = Path.Combine(dir, "b.zip");
+                List<string> asked = new List<string>();
+                FileIdentity.Test = delegate (FileStream fs, string path) { asked.Add(Path.GetFileName(path)); return Path.GetFileName(path) != "b.log"; };
+                try
+                {
+                    T.Eq(1, Report.Bundle(s, zip, extra, true, true), "identity: a log that is not the file at its path is left out");
+                    T.Check(Entry(zip, "a.log") == "a" && Entry(zip, "b.log") == null, "identity: only the plain log is in the zip");
+                    T.Eq(2, Report.Bundle(s, zip, extra, true, false), "identity: the viewer's own bundle does not ask");
+                    asked.Clear();
+                    using (FileStream fs = new FileStream(Path.Combine(ime, "b.log"), FileMode.Open, FileAccess.Read))
+                        T.Check(!LogTrust.Smsts(fs) && asked.Count == 1, "identity: smsts.log is read only when it is the file at its path");
+                }
+                finally { FileIdentity.Test = null; }
+                T.Check(Report.Bundle(s, zip, extra, true, true) == 2, "identity: without a hook on Linux every plain file goes in");
+            }
+            finally { Directory.Delete(dir, true); }
         }
 
         static byte[] Copy(byte[] input, LogMask.Text kind)

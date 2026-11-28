@@ -53,7 +53,7 @@ namespace TrackVice
         // Where smsts.log is looked for. Tests set it to folders of their own.
         public Func<List<string>> SmstsSource;
         // Which smsts.log files are believed. Some of its places can be created by a standard user, and the agent runs as SYSTEM.
-        public Func<FileStream, bool> SmstsTrust = LogTrust.AdminOwned;
+        public Func<FileStream, bool> SmstsTrust = LogTrust.Smsts;
 
         public LiveCollector(DateTime sinceUtc)
         {

@@ -43,7 +43,14 @@ namespace TrackVice
         public static int CopyFile(string path, Stream dst, long maxBytes, Stopwatch clock)
         {
             using (FileStream src = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                return CopyOpen(src, dst, maxBytes, clock);
+        }
+
+        // The same for a file that is open already, from its start.
+        public static int CopyOpen(Stream src, Stream dst, long maxBytes, Stopwatch clock)
+        {
             {
+                src.Seek(0, SeekOrigin.Begin);
                 byte[] head = new byte[512];
                 int n = 0, r;
                 while (n < head.Length && (r = src.Read(head, n, head.Length - n)) > 0) n += r;

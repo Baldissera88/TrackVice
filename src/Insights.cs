@@ -868,7 +868,7 @@ namespace TrackVice
             string zip = Path.Combine(Path.GetTempPath(), "TrackVice-logs-" + Guid.NewGuid().ToString("N") + ".zip");
             try
             {
-                Report.Bundle(s, zip, Report.ExtraLogs, maskLogs);
+                Report.Bundle(s, zip, Report.ExtraLogs, maskLogs, true);
                 FileInfo f = new FileInfo(zip);
                 if (!f.Exists || f.Length > MaxBytes) return null;
                 return File.ReadAllBytes(zip);
