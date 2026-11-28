@@ -286,12 +286,12 @@ namespace TrackVice
             l.Add(new SectionTitle("By hand"));
             FlatButton copy = Kept(SmallButton("Copy", delegate
             {
-                if (code == null) { note.Say("Devices > Intune / cloud > Add customer makes the customer code.", true); return; }
+                if (code == null) { note.Say("Devices > Set up a customer makes the customer code.", true); return; }
                 if (!demo && !TsAgentPackage.SafeCode(code)) { note.Say(TsAgentPackage.BadCode, true); return; }
                 note.Say(Menus.Copy(TsAgentPackage.CommandLine(code)) ? "Copied the command line." : "The command line could not be copied.", false);
             }));
             l.Add(Row(Glyphs2.Code, "Run Command Line, with the TrackVice package",
-                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Intune / cloud > Add customer makes the customer code.", copy));
+                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code.", copy));
             l.Add(new KeyTable(false,
                 new string[] { "After Partition Disk", "Starts the agent in Windows PE. The boot image needs WinPE-NetFx." },
                 new string[] { "After Setup Windows and ConfigMgr", "Starts the agent again in Windows." },

@@ -713,7 +713,7 @@ namespace TrackVice
             customersRow.Desc = SettingsCatalog.Find("customers").Summary + " " + (book.Count == 0 ? "None saved yet." : book.Count + " saved. In use: " + (cur ?? "none") + ".");
             bool has = false;
             try { has = cur != null && CustomerCodeDialog.Has(cur); } catch (Exception) { }
-            codeRow.Desc = SettingsCatalog.Find("customercode").Summary + " " + (has ? "" : cur == null ? "No customer is in use." : cur + " has no customer code. Devices > Add customer makes one.");
+            codeRow.Desc = SettingsCatalog.Find("customercode").Summary + " " + (has ? "" : cur == null ? "No customer is in use." : cur + " has no customer code. Devices > Set up a customer makes one.");
             codeRow.Accessory.Enabled = has;
             customersRow.Invalidate();
             codeRow.Invalidate();

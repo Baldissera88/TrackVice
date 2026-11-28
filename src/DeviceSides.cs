@@ -201,8 +201,8 @@ namespace TrackVice
                 l.Add(DeviceMenuEntry.Line());
                 l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
                 l.Add(new DeviceMenuEntry(Customers, "Customers…"));
-                l.Add(new DeviceMenuEntry(AddCustomer, "Advanced: Add customer…"));
-                l.Add(new DeviceMenuEntry(NewCustomer, "Advanced: New customer with links…"));
+                l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
+                l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
             }
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(Stats, "Statistics for devices with the agent…"));

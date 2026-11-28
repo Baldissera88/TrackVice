@@ -379,7 +379,7 @@ namespace TrackVice
                 bSetUp.Width += Dpi.S(8);
                 strip.Fit();
                 main.Desc = o == null
-                    ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Devices > Add customer uses it."
+                    ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Devices > Set up a customer uses it."
                     : o.Account + (o.Subscription.Length > 0 ? " in " + o.Subscription : "") + ". The links to " + Arm.AgentFiles + " are valid until " + Expires(o) + ". " + (o.KeyKept ? "The account key and the links are kept on this PC, encrypted for your Windows account." : "The read link is kept on this PC, encrypted for your Windows account; the account key is not.");
                 versionBox.Shown = removeBox.Shown = securityBox.Shown = daysBox.Shown = keyBox.Shown = o != null;
                 if (o != null)
@@ -681,7 +681,7 @@ namespace TrackVice
             {
                 l.Add(new SectionTitle("Done"));
                 l.Add(Row(Glyphs.Save, "Made", string.Join("\n", run.Done.ToArray()), null));
-                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Devices > Add customer. When you update TrackVice, it offers to publish the new version to your storage.", null));
+                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Devices > Set up a customer. When you update TrackVice, it offers to publish the new version to your storage.", null));
                 AddSecurityRows(l, run.Result, ArmApi, secrets);
                 return;
             }
