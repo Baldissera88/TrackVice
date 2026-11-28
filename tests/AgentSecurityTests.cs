@@ -213,14 +213,37 @@ namespace TrackVice.Tests
         sealed class FakeAcl : IFolderAcl
         {
             public readonly HashSet<string> Untrusted = new HashSet<string>();
-            public int Restricted;
+            // Folders made through Create: only these are restricted, unless Open says otherwise.
+            public readonly HashSet<string> Made = new HashSet<string>(StringComparer.Ordinal);
+            public readonly HashSet<string> Open = new HashSet<string>(StringComparer.Ordinal);
+            public int Created;
             public bool Fail;
+            // Someone makes the folder again right after the move, before Create.
+            public Action<string> Between;
             public bool Trusted(string path)
             {
                 if (Fail) throw new UnauthorizedAccessException("no");
                 return !Untrusted.Contains(Path.GetFileName(path));
             }
-            public void Restrict(string folder) { Restricted++; }
+            public bool Restricted(string folder)
+            {
+                if (Fail) throw new UnauthorizedAccessException("no");
+                return Made.Contains(folder) && !Open.Contains(folder);
+            }
+            public void Create(string folder)
+            {
+                if (Between != null) { Action<string> b = Between; Between = null; b(folder); }
+                bool there = Directory.Exists(folder) || File.Exists(folder);
+                Directory.CreateDirectory(folder);
+                if (!there) { Made.Add(folder); Created++; }
+            }
+        }
+
+        static List<string> MovedAside(string dir)
+        {
+            List<string> l = new List<string>();
+            foreach (string e in Directory.GetFileSystemEntries(dir)) if (Path.GetFileName(e).StartsWith("TrackVice-moved-", StringComparison.Ordinal)) l.Add(e);
+            return l;
         }
 
         static void SafeFolder()
@@ -230,20 +253,48 @@ namespace TrackVice.Tests
             {
                 string folder = Path.Combine(dir, "TrackVice");
                 FakeAcl acl = new FakeAcl();
-                T.Check(AgentFolder.Secure(folder, acl, null) && Directory.Exists(folder) && acl.Restricted == 1, "a new folder is made and restricted");
+                T.Check(AgentFolder.Secure(folder, acl, null) && Directory.Exists(folder) && acl.Created == 1, "a new folder is made with only SYSTEM and the administrators from the start");
 
                 File.WriteAllText(Path.Combine(folder, "state.txt"), "id=x");
+                T.Check(AgentFolder.Secure(folder, acl, null) && acl.Created == 1, "the agent's own folder is kept");
+                T.Check(File.Exists(Path.Combine(folder, "state.txt")), "with the agent's own files");
+
                 File.WriteAllText(Path.Combine(folder, "stop"), "stop");
                 acl.Untrusted.Add("stop");
-                T.Check(AgentFolder.Secure(folder, acl, null), "the agent's own folder is kept");
-                T.Check(File.Exists(Path.Combine(folder, "state.txt")), "with the agent's own files");
-                T.Check(!File.Exists(Path.Combine(folder, "stop")), "a file a user put there is removed");
+                List<string> log = new List<string>();
+                T.Check(AgentFolder.Secure(folder, acl, delegate (string x) { log.Add(x); }), "a folder with a file a user put there is replaced");
+                T.Check(!File.Exists(Path.Combine(folder, "stop")) && Directory.GetFileSystemEntries(folder).Length == 0, "the new folder is empty");
+                List<string> aside = MovedAside(dir);
+                T.Check(aside.Count == 1 && File.Exists(Path.Combine(aside[0], "stop")), "the old folder is moved aside as it was, not deleted");
+                T.Check(log.Count == 1 && log[0].StartsWith("Moved ", StringComparison.Ordinal), "the move is logged");
+                acl.Untrusted.Clear();
 
                 acl.Untrusted.Add("TrackVice");
                 File.WriteAllText(Path.Combine(folder, "agent.log"), "planted");
-                T.Check(AgentFolder.Secure(folder, acl, null), "a folder a user made is replaced");
-                T.Eq(0, Directory.GetFileSystemEntries(folder).Length, "and what the user put in it is gone");
+                T.Check(!AgentFolder.Secure(folder, acl, null), "a folder a user owns is moved aside, and the new one is not used while its owner is not trusted");
                 acl.Untrusted.Clear();
+                T.Check(AgentFolder.Secure(folder, acl, null) && Directory.GetFileSystemEntries(folder).Length == 0, "then a new one is made");
+
+                // An older folder that users could add to (made before the agent restricted it): replaced.
+                File.WriteAllText(Path.Combine(folder, "state.txt"), "id=x");
+                acl.Open.Add(folder);
+                acl.Between = delegate (string f) { acl.Open.Clear(); };
+                T.Check(AgentFolder.Secure(folder, acl, null) && !File.Exists(Path.Combine(folder, "state.txt")), "a folder that users can open is replaced");
+
+                // A file where the folder should be.
+                Directory.Delete(folder, true);
+                File.WriteAllText(folder, "a file");
+                T.Check(AgentFolder.Secure(folder, acl, null) && Directory.Exists(folder), "a file at the name is moved aside");
+
+                // Someone makes the name again between the move and the make.
+                acl.Open.Add(folder);
+                acl.Between = delegate (string f) { Directory.CreateDirectory(f); acl.Untrusted.Add("TrackVice"); };
+                string again = folder;
+                Directory.Move(folder, folder + "-x");
+                Directory.CreateDirectory(again);
+                T.Check(!AgentFolder.Secure(folder, acl, null), "a folder made again in between is not used");
+                acl.Untrusted.Clear();
+                acl.Open.Clear();
 
                 if (CanLink())
                 {
@@ -258,19 +309,21 @@ namespace TrackVice.Tests
                     File.WriteAllText(Path.Combine(victim, "agent.log"), "system file");
                     Ln(Path.Combine(victim, "agent.log"), Path.Combine(folder, "agent.log"));
                     Ln(victim, Path.Combine(folder, "sub"));
-                    T.Check(AgentFolder.Secure(folder, acl, null), "the folder with links in it is kept");
-                    T.Check(!File.Exists(Path.Combine(folder, "agent.log")) && !Directory.Exists(Path.Combine(folder, "sub")), "the links in it are removed");
-                    T.Check(File.Exists(Path.Combine(victim, "agent.log")) && File.Exists(Path.Combine(victim, "stop")), "not what they point at");
+                    T.Check(AgentFolder.Secure(folder, acl, null), "a folder with links in it is replaced");
+                    T.Check(!File.Exists(Path.Combine(folder, "agent.log")) && !Directory.Exists(Path.Combine(folder, "sub")), "the links are not in the new folder");
+                    T.Check(File.Exists(Path.Combine(victim, "agent.log")) && File.Exists(Path.Combine(victim, "stop")) && File.ReadAllText(Path.Combine(victim, "agent.log")) == "system file", "and what they point at is untouched");
 
+                    // A user's folder with a folder in it that becomes a link: nothing in it is opened or deleted.
                     acl.Untrusted.Add("TrackVice");
-                    Ln(victim, Path.Combine(folder, "deep"));
-                    T.Check(AgentFolder.Secure(folder, acl, null), "a user's folder with a link in it is removed");
-                    T.Check(File.Exists(Path.Combine(victim, "agent.log")) && File.Exists(Path.Combine(victim, "stop")), "without following the link");
+                    Directory.CreateDirectory(Path.Combine(folder, "deep"));
+                    File.WriteAllText(Path.Combine(folder, "deep", "stop"), "x");
+                    Ln(victim, Path.Combine(folder, "deep2"));
+                    AgentFolder.Secure(folder, acl, null);
+                    T.Check(File.Exists(Path.Combine(victim, "agent.log")) && File.Exists(Path.Combine(victim, "stop")), "a user's folder with a link in it is moved, without following the link");
                     acl.Untrusted.Clear();
                 }
 
                 acl.Fail = true;
-                File.WriteAllText(Path.Combine(folder, "x"), "x");
                 T.Check(!AgentFolder.Secure(folder, acl, null), "a folder whose owner cannot be read is not used");
             }
             finally { Directory.Delete(dir, true); }
