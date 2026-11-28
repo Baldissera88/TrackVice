@@ -8,9 +8,13 @@ About 10 minutes, in one window. You need an account that may make things in Azu
 
 ## 2. Open Set up a customer
 
-On the welcome page choose **Follow devices from my PC**, then **Customers** (or **My own organization**), then **Set up a customer**. Later it is in the **Devices** menu, on the **Customers** page, on **Get started**, and in **Ctrl+K** when you type "set up".
+The first time, on a PC with nothing set up, TrackVice opens on one choice: **Set up a customer**. If you only want to watch the PC you are on, choose **I just want to follow this PC**.
 
-Each step is one page. The button at the bottom right says what it does, such as **Set up storage**. You can close the window at any time: it opens again where you stopped, and every step can run twice without making anything twice.
+<img src="images/trackvice-setup-first-start.png" width="620" alt="The first start: Set up a customer">
+
+Later, on the welcome page, choose **Follow devices from my PC**, then **Customers** (or **My own organization**), then **Set up a customer**. Later it is in the **Devices** menu, on the **Customers** page, on **Get started**, and in **Ctrl+K** when you type "set up".
+
+Each step is one page. The button at the bottom right says what it does, such as **Set up storage**; Enter does the same. You can close the window at any time: it opens again where you stopped, and every step can run twice without making anything twice. Only names are kept for that, never a code, link or sign-in.
 
 ## 3. The steps
 
@@ -21,6 +25,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 | **Azure** (recommended) | An Azure subscription where you may make a storage account | Every step and log line from each device, wherever it is, also during Autopilot at home |
 | **A file share in your network** | A folder on a file server the devices can write to | The same, for devices on the company network: task sequences and Hybrid Autopilot |
 | **No agent: Intune only** | An account that can read devices in Intune | What Intune reports about each Autopilot device. Nothing is installed |
+| **Status through Intune** | Intune Remediations: Windows Enterprise E3 or E5, Microsoft 365 F3, E3 or E5, Education A3 or A5, or VDA | The status of each device's apps and setup steps, about once an hour. No storage, and nothing secret on the devices |
 
 <img src="images/trackvice-setup-where.png" width="620" alt="Where should devices send their progress?">
 
@@ -32,7 +37,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage, found or made with sensible names">
 
-**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in. **Add the customer** makes a private container for it and the customer code. For your own organization, use its name.
+**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in. **Add the customer** makes a private space for it in Your storage and the customer code. For your own organization, use its name. If a customer of that name is kept with another tenant, TrackVice stops and asks you to sign in again: it never puts a customer's script in another tenant.
 
 <img src="images/trackvice-setup-customer.png" width="620" alt="The customer">
 
@@ -49,9 +54,23 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-done.png" width="620" alt="Done: the first device is here">
 
+With **Status through Intune**, the Devices step adds the remediation **TrackVice status** instead of the agent, and the last page says to **test on one device first**: devices report about once an hour, and Intune may pass a new status on later than that.
+
+<img src="images/trackvice-setup-status-done.png" width="620" alt="Done with Status through Intune: test on one device first">
+
 ## 4. Test with one device
 
 Enroll or reset one device with Autopilot (in the group you picked), or run the task sequence on one test device. Intune can take a few minutes to hand out the script. The device shows up in **Devices > Devices with the TrackVice agent** during its setup.
+
+After the first device, a small **What next** bar offers the rest: publish updates, share the setup with a colleague through your Key Vault, collect diagnostics from a device, and the customer report. **Hide** puts it away for good.
+
+<img src="images/trackvice-setup-what-next.png" width="620" alt="What next, after the first device">
+
+## Check my setup
+
+For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether Your storage can be read, when the customer code stops working, the version published for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing.
+
+<img src="images/trackvice-setup-check.png" width="620" alt="Check my setup">
 
 ## When something fails
 
@@ -67,6 +86,7 @@ The page says what happened, why, and the one thing to do, with **Retry**. Retry
 | The platform script and the group | **Intune Administrator**, or an Intune role that can add and assign platform scripts | A Global Administrator or Privileged Role Administrator |
 | Consent, once per tenant | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` for Microsoft Graph Command Line Tools | A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator |
 | No agent: Intune only | An Intune role that can read devices, and `DeviceManagementManagedDevices.Read.All` | As above |
+| Status through Intune | The Remediations licence above, and the same Intune role and consent as the script | As above |
 
 The full table is in [Permissions](../README.md#permissions).
 
