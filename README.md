@@ -51,6 +51,10 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 
 ## Quick start
 
+**New: Set up a customer.** One window takes you from download to the first device in about 10 minutes: where devices send their progress, sign in, storage, customer and devices.
+It checks what your account may do first, continues where you stopped, and every step is safe to run twice.
+Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time.
+
 Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
