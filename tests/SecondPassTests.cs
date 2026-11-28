@@ -13,6 +13,7 @@ namespace TrackVice.Tests
             VaultSecretReadTwice();
             ReleaseSigned();
             ReleaseUpdateFlow();
+            ReleaseHardening();
             ObservationsCleaned();
             TrackerFull();
             ShownFromGraph();
@@ -276,6 +277,38 @@ namespace TrackVice.Tests
             // What is not a key of a size TrackVice takes.
             foreach (string bad in new string[] { "", "Modulus=", "00", new string('F', 255), new string('F', 1026), "X" + OpensslModulus.Substring(9), OpensslModulus.Substring(0, OpensslModulus.Length - 1) + "0" })
                 T.Check(ReleaseSignature.Modulus(bad) == null, "not a key: " + (bad.Length > 20 ? bad.Substring(0, 20) + "..." : bad));
+        }
+
+        // The second look at the signed list: what a signed list may hold and how it is read.
+        static void ReleaseHardening()
+        {
+            System.Security.Cryptography.RSACryptoServiceProvider key = FuzzTests.ReleaseKeyForTests();
+            string pub = ReleaseSignature.PublicKeyText(key);
+            Func<string, byte[]> b = delegate (string t) { return Encoding.UTF8.GetBytes(t); };
+            string list = "aaaa  TrackVice.msi\n# TrackVice 9.0.0\n";
+            T.Eq(null, ReleaseSignature.Problem(b(list), ReleaseSignature.Sign(b(list), key), "9.0.0", pub), "a list signed with a key made by .NET passes");
+            string two = "aaaa  TrackVice.msi\n# TrackVice 9.0.0\n# TrackVice 8.0.0\n";
+            T.Check(ReleaseSignature.Problem(b(two), ReleaseSignature.Sign(b(two), key), "8.0.0", pub) != null && ReleaseSignature.Problem(b(two), ReleaseSignature.Sign(b(two), key), "9.0.0", pub) != null, "a list with two version lines is for no version");
+            string none = "aaaa  TrackVice.msi\n";
+            T.Check(ReleaseSignature.Problem(b(none), ReleaseSignature.Sign(b(none), key), "9.0.0", pub) != null, "a signed list without a version line (an older one) is refused");
+            byte[] latin = new byte[] { 0x61, 0x20, 0xE6, 0x0A, 0x23, 0x20, 0x54, 0x72, 0x61, 0x63, 0x6B, 0x56, 0x69, 0x63, 0x65, 0x20, 0x39, 0x2E, 0x30, 0x2E, 0x30, 0x0A };
+            T.Check(ReleaseSignature.Problem(latin, ReleaseSignature.Sign(latin, key), "9.0.0", pub) != null, "a list that is not UTF-8 is refused");
+            byte[] trailing = b(list + "extra");
+            T.Check(ReleaseSignature.Problem(trailing, ReleaseSignature.Sign(b(list), key), "9.0.0", pub) != null, "data after the signed part is a change");
+            byte[] longSig = new byte[ReleaseSignature.Sign(b(list), key).Length + 1];
+            Array.Copy(ReleaseSignature.Sign(b(list), key), longSig, longSig.Length - 1);
+            T.Check(!ReleaseSignature.Verify(b(list), longSig, pub), "a signature with a byte more is refused");
+            using (System.Security.Cryptography.RSACryptoServiceProvider small = new System.Security.Cryptography.RSACryptoServiceProvider(2048))
+                T.Check(ReleaseSignature.Modulus(ReleaseSignature.PublicKeyText(small)) == null, "a 2048-bit key is not a release key");
+            // A key in the exe and no signature in the release: refused, never the checksum alone.
+            try
+            {
+                ReleaseSignature.KeyForTests = pub;
+                Throws<InvalidOperationException>(delegate { AppUpdate.SignedSums(b(list), null, "9.0.0"); }, "a key and no signature: refused");
+                Throws<InvalidOperationException>(delegate { AppUpdate.SignedSums(b(list), new byte[0], "9.0.0"); }, "a key and an empty signature: refused");
+                T.Eq(list, AppUpdate.SignedSums(b(list), ReleaseSignature.Sign(b(list), key), "9.0.0"), "and the text the hashes come from is the text that was checked");
+            }
+            finally { ReleaseSignature.KeyForTests = null; }
         }
 
         // The update itself: a release key in the exe makes a signature a condition to install, without one nothing changes.

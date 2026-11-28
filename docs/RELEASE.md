@@ -152,7 +152,7 @@ Build and run the tests. Put the text of `trackvice-release.pub.pem` in `SECURIT
 .\release.ps1 -Thumbprint <thumbprint> -ReleaseKey E:\trackvice-release.key -Publish
 ```
 
-`release.ps1` asks for the password once and gives it to openssl in an environment variable of its own process, never on a command line, and removes it at the end. It refuses a key inside the repository folder, refuses a key whose modulus is not the one in `src/ReleaseSignature.cs`, and checks the signature with the public half before it publishes. Once `src/ReleaseSignature.cs` holds a key, it refuses to release without `-ReleaseKey`.
+`release.ps1` asks for the password once and gives it to openssl in an environment variable of its own process, never on a command line, and removes it at the end. It refuses a key inside the repository folder, a key of less than 3072 or more than 4096 bits, an exponent other than 65537, a key whose modulus is not the one in `src/ReleaseSignature.cs`, and checks the signature with the public half before it publishes. Once `src/ReleaseSignature.cs` holds a key, it refuses to release without `-ReleaseKey`.
 
 Without `-OpenSsl` it uses `openssl.exe` from the PATH or from Git for Windows.
 
@@ -168,6 +168,10 @@ Without `-OpenSsl` it uses `openssl.exe` from the PATH or from Git for Windows.
 - **A new key (rotation).** Put the new modulus in `src/ReleaseSignature.cs` and sign that release with the old key: devices check it with the key they have, then get the new one with the update. Sign every later release with the new key.
 - **The key is lost.** Versions with the key can no longer update themselves. Release a version with a new key; users install it by hand from the release page (or winget), after which updates work again.
 - **The key is stolen.** Make a new key, release a version with it signed with the old key at once (so devices move off the old key), say so in the release notes and SECURITY.md, and revoke what you can (GitHub tokens, the release PC).
+
+### What exactly is signed
+
+The signature is RSA PKCS #1 v1.5 with SHA-256 (what .NET Framework 4.5 can check; it has no PSS) over the exact bytes of `SHA256SUMS.txt`, nothing more and nothing less. TrackVice reads the hashes and the version line from those same bytes, as strict UTF-8. The list must have exactly one `# TrackVice <version>` line, and it must name the version the release is tagged with, so a signed list of an older release cannot be published again as a newer one. A version that is older than the one installed is never offered. What the signature cannot stop: someone who controls the GitHub release can hide a newer release (devices then stay on the version they have), but cannot make them install anything you did not sign.
 
 ### Checking a release by hand
 

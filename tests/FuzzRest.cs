@@ -130,7 +130,7 @@ namespace TrackVice.Tests
 
         internal static System.Security.Cryptography.RSACryptoServiceProvider ReleaseKeyForTests()
         {
-            if (releaseKey == null) releaseKey = new System.Security.Cryptography.RSACryptoServiceProvider(2048);
+            if (releaseKey == null) releaseKey = new System.Security.Cryptography.RSACryptoServiceProvider(3072);
             return releaseKey;
         }
 

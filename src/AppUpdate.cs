@@ -550,7 +550,11 @@ namespace TrackVice
             if (sums == null) throw new InvalidOperationException(SumsName + " in the release could not be read, so nothing was installed.");
             string problem = ReleaseSignature.Problem(sums, sig, version);
             if (problem != null) throw new InvalidOperationException(problem);
-            using (StreamReader r = new StreamReader(new MemoryStream(sums), new UTF8Encoding(false), true)) return r.ReadToEnd();
+            // Without a key the list is read as before; with one, as the check read it.
+            if (!ReleaseSignature.Configured) using (StreamReader r = new StreamReader(new MemoryStream(sums), new UTF8Encoding(false), true)) return r.ReadToEnd();
+            string text = ReleaseSignature.Text(sums);
+            if (text == null) throw new InvalidOperationException(SumsName + " in the release is not UTF-8 text, so nothing was installed.");
+            return text;
         }
 
         // The arguments for the helper: --apply-update msi|exe[:<sha256>] "<file>" "<target>" <pid> ["<path to open>"].

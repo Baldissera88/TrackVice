@@ -28,8 +28,8 @@ namespace TrackVice
         // a signature.
         public const string Placeholder = "NOT-CONFIGURED";
 
-        // A release key is 3072 or 4096 bits; 2048 is taken too, for keys made earlier.
-        public const int MinBits = 2048, MaxBits = 4096;
+        // A release key is 3072 or 4096 bits. No key was ever made with less, so less is not taken.
+        public const int MinBits = 3072, MaxBits = 4096;
         // The signature file is the bare signature: as long as the modulus, at most 512 bytes.
         public const int MaxSigBytes = MaxBits / 8;
 
@@ -71,7 +71,10 @@ namespace TrackVice
             return m;
         }
 
-        // True when sig is the signature of data with the key whose modulus is keyHex.
+        // True when sig is the signature of data with the key whose modulus is keyHex. PKCS #1 v1.5 with SHA-256: what
+        // .NET Framework 4.5 can check (it has no PSS), and what "openssl dgst -sha256 -sign" makes. With the exponent
+        // 65537 and the strict check of Windows (CryptoAPI compares the whole padded block), no forgery of v1.5 is known.
+        // The exponent is not read from anywhere: a key with another one never verifies, and release.ps1 refuses it.
         public static bool Verify(byte[] data, byte[] sig, string keyHex)
         {
             byte[] modulus = Modulus(keyHex);
@@ -115,13 +118,32 @@ namespace TrackVice
             return null;
         }
 
+        // The text of a list of hashes, decoded one way for every reader: strict UTF-8, a byte order mark at the start left
+        // out, null when the bytes are not UTF-8. The signature covers the bytes; the hashes and the version line are both
+        // read from this one text, so two readers cannot see two different lists in the same signed bytes.
+        public static string Text(byte[] sums)
+        {
+            if (sums == null) return null;
+            int skip = sums.Length >= 3 && sums[0] == 0xEF && sums[1] == 0xBB && sums[2] == 0xBF ? 3 : 0;
+            try { return new UTF8Encoding(false, true).GetString(sums, skip, sums.Length - skip); }
+            catch (DecoderFallbackException) { return null; }
+        }
+
+        // Exactly one "# TrackVice ..." line, and it names this version.
         static bool HasLine(byte[] sums, string line)
         {
-            if (string.IsNullOrEmpty(line)) return false;
-            string text = new UTF8Encoding(false).GetString(sums);
+            string text = Text(sums);
+            if (string.IsNullOrEmpty(line) || text == null) return false;
+            int found = 0;
+            bool same = false;
             foreach (string raw in text.Split('\n'))
-                if (string.Equals(raw.TrimEnd('\r'), line, StringComparison.Ordinal)) return true;
-            return false;
+            {
+                string l = raw.TrimEnd('\r');
+                if (!l.StartsWith("# TrackVice ", StringComparison.Ordinal)) continue;
+                found++;
+                same = string.Equals(l, line, StringComparison.Ordinal);
+            }
+            return found == 1 && same;
         }
 
         // ---------- for the tests, and for a key made with .NET ----------

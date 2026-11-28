@@ -393,6 +393,15 @@ if ($ReleaseKey) {
         throw "openssl gave no modulus for $ReleaseKey."
     }
     $keyModulus = ("$modulusLine".Substring('Modulus='.Length)).Trim().TrimStart('0').ToUpperInvariant()
+    # TrackVice takes 3072 to 4096 bits and the exponent 65537 only (src/ReleaseSignature.cs). Only the public part is printed.
+    $publicText = @(Invoke-OpenSsl -Arguments @('pkey', '-in', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-text_pub', '-noout')) | ForEach-Object { "$_" }
+    if (-not ($publicText -match '^\s*Exponent: 65537 ')) {
+        throw 'The release key does not have the exponent 65537, which TrackVice expects. Make the key as docs/RELEASE.md describes.'
+    }
+    $keyBits = $keyModulus.Length * 4
+    if ($keyBits -lt 3072 -or $keyBits -gt 4096) {
+        throw "The release key has about $keyBits bits. TrackVice takes 3072 to 4096."
+    }
     if ($embeddedKey -and $keyModulus -ne $embeddedKey) {
         throw 'The release key is not the one in src/ReleaseSignature.cs. Every TrackVice of this version would refuse the updates it signs.'
     }
@@ -584,9 +593,9 @@ if ($PSCmdlet.ShouldProcess($outDir, 'Write SHA256SUMS.txt and release-notes.md'
     Remove-Item -Path $sigPath -ErrorAction SilentlyContinue
     if ($ReleaseKey) {
         $publicPem = Join-Path -Path $outDir -ChildPath 'release-key.public.pem'
-        Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-sign', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-out', $sigPath, $sumsPath) | Out-Null
+        Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-sign', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-sigopt', 'rsa_padding_mode:pkcs1', '-out', $sigPath, $sumsPath) | Out-Null
         Invoke-OpenSsl -Arguments @('rsa', '-in', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-pubout', '-out', $publicPem) | Out-Null
-        $verified = @(Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-verify', $publicPem, '-signature', $sigPath, $sumsPath))
+        $verified = @(Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-verify', $publicPem, '-sigopt', 'rsa_padding_mode:pkcs1', '-signature', $sigPath, $sumsPath))
         Remove-Item -Path $publicPem -ErrorAction SilentlyContinue
         if (-not ($verified -match 'Verified OK')) {
             throw 'The signature of SHA256SUMS.txt did not verify.'
