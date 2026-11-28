@@ -180,6 +180,12 @@ namespace TrackVice
         public const string OpenAgents = "agents", OpenIntune = "intune";
         public string After;
 
+        // The customer of this setup, for the device list that opens after it.
+        public string CustomerName
+        {
+            get { return state.Customer; }
+        }
+
         readonly CustomerBook book;
         readonly ISecretStore secrets;
         readonly bool live;
@@ -1473,11 +1479,18 @@ namespace TrackVice
         // Set up a customer: the guided window. Afterwards the window it asked for opens: an Advanced one or a device list.
         void OpenSetupWizard()
         {
-            string after;
+            string after, name;
             using (SetupWizardDialog d = SetupWizardDialog.ForLive(theme))
             {
                 d.ShowDialog(this);
                 after = d.After;
+                name = d.CustomerName;
+            }
+            if (after == SetupWizardDialog.OpenAgents || after == SetupWizardDialog.OpenIntune)
+            {
+                // The device list shows the customer that was just set up.
+                Customer c = CustomerUi.Book.Find(name ?? "");
+                if (c != null && CustomerUi.Book.Current != c) CustomerUi.Switch(c);
             }
             UpdateSetupBar();
             switch (after)
