@@ -130,6 +130,52 @@ namespace TrackVice.Tests
             StartOver();
             TestSteps();
             DemoFailures();
+            OwnDevicesWork();
+        }
+
+        // A fourth destination as a colleague would add it: no agent, its own work in the Devices step.
+        sealed class StatusDestination : ISetupDestination, ISetupDevicesWork
+        {
+            public int Runs;
+            public string Id { get { return "test-status"; } }
+            public string Title { get { return "Status through Intune"; } }
+            public string Needs { get { return "Intune."; } }
+            public string Gives { get { return "A status line."; } }
+            public bool Recommended { get { return false; } }
+            public bool HasAgent { get { return false; } }
+            public string[] Steps { get { return new string[] { SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done }; } }
+            public string Plan(SetupWizardState s) { return "A remediation."; }
+            public string Next { get { return "Updates once an hour."; } }
+            public void Run(SetupWizardState s, IntuneSetup api, TenantGroup chosen, Func<bool> replace)
+            {
+                Runs++;
+                s.Note(SetupWizard.Devices, "Remediation", "Made.", "", Runs > 1);
+            }
+        }
+
+        static void OwnDevicesWork()
+        {
+            StatusDestination d = new StatusDestination();
+            SetupDestinations.Register(d);
+            try
+            {
+                T.Eq("intune", string.Join(" ", SetupWizard.SignIns(d.Id, false, false).ToArray()), "a new destination with Sign in signs in to Intune");
+                Kit k = new Kit(d.Id);
+                T.Check(k.Run.Work == d && !k.Run.HasAgent, "its work is found");
+                T.Eq(SetupWizard.TargetAutopilot, k.Run.State.Target, "Autopilot devices by default");
+                k.Run.RunCustomer("Northwind Traders", "northwind.onmicrosoft.com", null, false);
+                T.Check(k.Run.State.CustomerDone && k.Run.Code == null && k.Web.Calls.Count == 0, "no agent: the customer only, no code, nothing sent");
+                T.Eq(CustomerSituation.Reuse, k.Run.Situation("Northwind Traders"), "again: reused");
+                T.Eq("signin", SetupWizard.Resume(k.Run.State, Facts(false, false, true, false, false)), "Devices needs the Intune sign-in");
+                k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), null, null);
+                k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), null, null);
+                T.Eq(2, d.Runs, "the destination does its own work, each time it is asked");
+                T.Check(k.Run.State.DevicesDone && k.Run.State.Made.FindAll(delegate (SetupMade m) { return m.Title == "Remediation"; }).Count == 1, "its line is in the checklist once");
+                T.Eq(0, k.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST"; }).Count, "the agent script is not added");
+                T.Check(Throws(delegate { k.Run.RunDevices(SetupWizard.TargetGroup, null, k.Intune(), null, null); }), "a group must be picked");
+                T.Eq("done", SetupWizard.Resume(k.Run.State, Facts(false, false, true, false, false)), "resumes at Done");
+            }
+            finally { SetupDestinations.Remove(d.Id); }
         }
 
         static void Destinations()

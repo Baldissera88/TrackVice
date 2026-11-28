@@ -1159,6 +1159,7 @@ namespace TrackVice
         string CustomerPlan()
         {
             if (Dest == SetupDestinations.Intune) return "The customer in your list, with its tenant. Nothing is installed and nothing is changed in Intune.";
+            if (!run.HasAgent) return "The customer in your list, with its tenant.";
             if (Dest == SetupDestinations.Share) return "The customer in your list, reading the share, and the script for its devices, saved on this PC.";
             OwnStorage own = run.Own;
             return "A private container for this customer in " + (own != null ? own.Account : "your storage") + ", and the customer code: one line that tells the devices where to upload. It is kept on this PC, encrypted, with the script for the devices.";
@@ -1221,6 +1222,7 @@ namespace TrackVice
             {
                 string id = x[0];
                 if (Dest == SetupDestinations.Share && SetupWizard.UsesIntune(id)) continue;
+                if (run.Work != null && !SetupWizard.UsesIntune(id)) continue;
                 ChoiceCard c = new ChoiceCard(x[1], x[2]);
                 c.IsChosen = state.Target == id;
                 c.Group = group;
@@ -1253,7 +1255,7 @@ namespace TrackVice
                             l.Add(c);
                         }
                 }
-                l.Add(Row(Glyphs.Info, "What this makes in Intune", IntunePlan(), null));
+                l.Add(Row(Glyphs.Info, "What this makes in Intune", run.Work != null ? run.Work.Plan(state) : IntunePlan(), null));
             }
             else if (t == SetupWizard.TargetTaskSequence)
             {
@@ -1340,12 +1342,13 @@ namespace TrackVice
         // 6. Done
         void BuildDone(List<Control> l)
         {
-            bool intuneOnly = Dest == SetupDestinations.Intune;
+            bool intuneOnly = !run.HasAgent;
             if (intuneOnly)
             {
                 FlatButton list = SmallButton("Open Autopilot in Intune", delegate { After = OpenIntune; Close(); });
                 list.Primary = true;
-                l.Add(new StatusCard(StatusCard.Kinds.Good, state.Customer + " is set up", "Choose " + state.Customer + " at the top, then open Autopilot in Intune to see its devices.", list));
+                string next = run.Work != null ? run.Work.Next + " " : "";
+                l.Add(new StatusCard(StatusCard.Kinds.Good, state.Customer + " is set up", next + "Choose " + state.Customer + " at the top, then open Autopilot in Intune to see its devices.", list));
             }
             else if (state.FirstDeviceSeen)
             {
@@ -1406,7 +1409,7 @@ namespace TrackVice
 
         void StartPolling()
         {
-            if (Dest == SetupDestinations.Intune || state.FirstDeviceSeen) return;
+            if (!run.HasAgent || state.FirstDeviceSeen) return;
             if (demo) return;
             poll.Start();
             Poll();

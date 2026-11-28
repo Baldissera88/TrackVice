@@ -27,6 +27,19 @@ namespace TrackVice
         bool HasAgent { get; }
     }
 
+    // A destination that puts something else in Intune than the agent script, such as a remediation, does that work
+    // itself in the Devices step. The wizard does the sign-in, the customer and the tenant checks before it.
+    public interface ISetupDevicesWork
+    {
+        // What the Devices step makes, in a sentence or two.
+        string Plan(SetupWizardState s);
+        // Makes it, and notes each thing with s.Note(SetupWizard.Devices, ...). Must find and use what is there when it
+        // runs again. replace is asked before content that is there is replaced.
+        void Run(SetupWizardState s, IntuneSetup api, TenantGroup chosen, Func<bool> replace);
+        // One sentence for the last page: what happens next and when.
+        string Next { get; }
+    }
+
     public sealed class SetupDestination : ISetupDestination
     {
         readonly string id, title, needs, gives;
@@ -345,6 +358,8 @@ namespace TrackVice
                 if (step == Devices) return UsesIntune(s.Target) && !f.IntuneSignedIn;
             }
             if (s.Destination == SetupDestinations.Intune) return step == Customer && !f.IntuneSignedIn && s.Tenant.Length == 0;
+            ISetupDestination d = SetupDestinations.Find(s.Destination);
+            if (d != null && Array.IndexOf(d.Steps, SignIn) >= 0 && step == Devices) return UsesIntune(s.Target) && !f.IntuneSignedIn;
             return false;
         }
 
@@ -371,7 +386,8 @@ namespace TrackVice
         {
             List<string> l = new List<string>();
             if (destination == SetupDestinations.Azure && (!storageSaved || !keyKept)) l.Add("azure");
-            if (destination == SetupDestinations.Azure || destination == SetupDestinations.Intune) l.Add("intune");
+            ISetupDestination d = SetupDestinations.Find(destination);
+            if (d != null && Array.IndexOf(d.Steps, SignIn) >= 0) l.Add("intune");
             return l;
         }
 
@@ -1048,6 +1064,18 @@ namespace TrackVice
             this.book = book;
         }
 
+        // True when the devices of this destination get the agent and its customer code or share.
+        public bool HasAgent
+        {
+            get { ISetupDestination d = SetupDestinations.Find(State.Destination); return d == null || d.HasAgent; }
+        }
+
+        // The Devices work of a destination that does its own, or null.
+        public ISetupDevicesWork Work
+        {
+            get { return SetupDestinations.Find(State.Destination) as ISetupDevicesWork; }
+        }
+
         public OwnStorage Own
         {
             get { return OwnStorage.Load(secrets); }
@@ -1178,7 +1206,7 @@ namespace TrackVice
         {
             Customer have = book.Find((name ?? "").Trim());
             if (have == null) return CustomerSituation.New;
-            if (State.Destination == SetupDestinations.Intune) return CustomerSituation.Reuse;
+            if (!HasAgent) return CustomerSituation.Reuse;
             if (State.Destination == SetupDestinations.Share)
                 return string.Equals(ShareStorage.Normalize(have.AgentLocation), State.Share, StringComparison.OrdinalIgnoreCase) || Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
             return KeptCode(have) != null ? CustomerSituation.Reuse : Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
@@ -1222,7 +1250,7 @@ namespace TrackVice
             string t = (tenant ?? "").Trim();
             if (t.Length > 0 && !CustomerRules.TenantOk(t)) throw new SetupException("The tenant is not a tenant ID or a domain.");
             State.Forget(SetupWizard.Customer);
-            if (State.Destination == SetupDestinations.Intune || State.Destination == SetupDestinations.Share)
+            if (!HasAgent || State.Destination == SetupDestinations.Share)
             {
                 Customer d = have != null ? have.Copy() : new Customer();
                 d.Name = n;
@@ -1239,7 +1267,7 @@ namespace TrackVice
                     Script = ShareScript();
                     SaveScript(n);
                 }
-                State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Was in your list. " : "Added to your list. ") + (State.Destination == SetupDestinations.Share ? "Its devices upload to " + State.Share + "." : "TrackVice reads its devices from Intune."), "", have != null);
+                State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Was in your list. " : "Added to your list. ") + (State.Destination == SetupDestinations.Share ? "Its devices upload to " + State.Share + "." : State.Destination == SetupDestinations.Intune ? "TrackVice reads its devices from Intune." : ""), "", have != null);
             }
             else
             {
@@ -1366,6 +1394,19 @@ namespace TrackVice
             else if (t == SetupWizard.TargetNone)
             {
                 State.Note(SetupWizard.Devices, "Script saved", State.ScriptPath.Length > 0 ? State.ScriptPath + ". You add it to Intune or run it." : "You add it to Intune or run it.", "", false);
+            }
+            else if (Work != null)
+            {
+                if (api == null) throw new SetupException("Not signed in.");
+                if (t == SetupWizard.TargetGroup && (chosen == null || string.IsNullOrEmpty(chosen.Id))) throw new SetupException("Search for the group and pick it.");
+                string tid = api.Tenant();
+                string tp = AddCustomerRun.TenantProblem(book, State.Customer, tid);
+                if (tp != null) throw new SetupException(tp);
+                Customer other = AddCustomerRun.OtherInTenant(book, State.Customer, tid);
+                if (other != null && (otherTenant == null || !otherTenant(other)))
+                    throw new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of " + other.Name + ". Sign in again to the tenant of " + State.Customer + ".");
+                Progress("Adding to Intune...");
+                Work.Run(State, api, chosen, replace ?? delegate { return false; });
             }
             else
             {
