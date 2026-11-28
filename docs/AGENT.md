@@ -811,7 +811,7 @@ No download and no hash check are needed, because the exe is in the package. Wit
 
 ## Alternative: no Azure at all
 
-For a customer without an Azure subscription, **Status through Intune** shows how far each device is without any storage and without the agent: a small Intune remediation reports each device's apps, platform scripts and Enrollment Status Page once an hour, and the Intune list reads it. It needs the Intune Remediations licence and gives far less than the agent. [Following devices without Azure storage](WITHOUT-AZURE.md) compares the choices.
+For a customer without an Azure subscription, **Status through Intune** shows how far each device is without any storage and without the agent: a small Intune remediation reports each device's apps, platform scripts and Enrollment Status Page once an hour, and the Intune list reads it. It needs the Intune Remediations licence and gives far less than the agent. A customer who can run a web server gets the full agent with **Your own web server** instead: the agent uploads to nginx with a token that can only write. [Following devices without Azure storage](WITHOUT-AZURE.md) compares the choices and has the setup of both.
 
 ## Alternative: a folder instead of a storage account
 

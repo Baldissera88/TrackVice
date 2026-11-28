@@ -4,17 +4,17 @@ The TrackVice agent uploads to an Azure storage account, or to a network share. 
 
 ## The short answer
 
-| | Azure Blob storage | Network share | **Status through Intune** |
-|---|---|---|---|
-| The customer needs | An Azure subscription | A file share the devices can reach | Intune Remediations (licence below) |
-| Works for Autopilot at home | Yes | No | Yes |
-| Something secret on the device | An upload link for one container (add and overwrite only) | No | **No** |
-| How fresh | A few seconds | A few seconds | **Once an hour** |
-| What you see | Everything: log lines, timings, downloads, restarts | Everything | Which apps and platform scripts are done, running, waiting or failed, with error codes, and the parts of the Enrollment Status Page |
-| Agent updates, diagnostics requests | Yes | Yes | No: there is no agent |
-| Cost | A few euros a month | None | None |
+| | Azure Blob storage | Network share | **Your own web server** | **Status through Intune** |
+|---|---|---|---|---|
+| The customer needs | An Azure subscription | A file share the devices can reach | A server on the internet with https, such as nginx | Intune Remediations (licence below) |
+| Works for Autopilot at home | Yes | No | Yes | Yes |
+| Something secret on the device | An upload link for one container (add and overwrite only) | No | An upload token (add and overwrite only, in two folders) | **No** |
+| How fresh | A few seconds | A few seconds | A few seconds | **Once an hour** |
+| What you see | Everything: log lines, timings, downloads, restarts | Everything | Everything | Which apps and platform scripts are done, running, waiting or failed, with error codes, and the parts of the Enrollment Status Page |
+| Agent updates, diagnostics requests | Yes | Yes | Yes, from Your storage | No: there is no agent |
+| Cost | A few euros a month | None | The server | None |
 
-**Status through Intune** is for the customer with no Azure. It is less than the agent, but it needs no storage, no link and no key, and nothing of TrackVice is installed on the devices.
+**Your own web server** gives everything the agent gives, for a customer who can run a small web server. **Status through Intune** is for the customer with no Azure and no server. It is less than the agent, but it needs no storage, no link and no key, and nothing of TrackVice is installed on the devices.
 
 ## Status through Intune
 
@@ -99,12 +99,51 @@ Everything TrackVice reads back is checked: a line that is not exactly this form
 
 The line is written by the device. Someone with administrator rights on a device can make it report any state for **that device**, as they could with the agent. They cannot change what other devices report, and nothing they write is run or opened by TrackVice.
 
+## Your own web server
+
+The agent uploads over https to a web server the customer runs. TrackVice writes the nginx configuration for it, with two tokens:
+
+| Token | Where it is | What it can do |
+|---|---|---|
+| Upload token | In the customer code, so on every device | PUT a file in `<folder>/sessions/` or `<folder>/logs/`. Nothing else: it cannot read, list, delete, move or make folders |
+| Viewer token | On your PC only, with the customer, encrypted | GET a file and list those two folders. It cannot write |
+
+The links look like a storage link: `https://trackvice.northwind.com/tv-northwind?tvr=1&sig=<token>`. That is on purpose: agents of 2.0 to 2.1.1 upload to them too. They send the summary of the session in a way only Azure keeps, so the list reads their sessions to show them (at most 25 per refresh, then only the ones that changed). Newer agents put the summary beside the session.
+
+TrackVice itself, its updates and diagnostics requests still come from **Your storage**: only the sessions and logs go to the customer's server.
+
+### Set it up
+
+1. **Settings > Customers > Own web server...**
+2. Enter the customer, the server (its name on the certificate, with `:port` if not 443) and a folder name. **Make** makes the two tokens and the configuration.
+3. **Copy** or **Save...** the configuration, put it in `/etc/nginx/conf.d/` on the server, set the paths of the certificate, then `nginx -t` and reload nginx. It needs only modules of the standard nginx packages (dav, autoindex, map). It holds both tokens: keep it like a password and delete the copy when it is on the server.
+4. **Check** writes one small file with the upload token, reads it with the viewer token, and checks that the upload token cannot read or list and the viewer token cannot write. **Add customer** stays off until every check passes.
+5. **Sign in** to the customer's Intune and **Add customer**: the customer code, the platform script **TrackVice agent** and its group, as in Add customer, and the customer is saved with the viewer link.
+
+### What the server must do
+
+The configuration is tested with nginx 1.24. Any other server will do if it does exactly this:
+
+- `PUT /<folder>/(sessions|logs)/<name>?tvr=1&sig=<upload token>` stores the file (201 or 204), up to 64 MB. `<name>` is letters, digits, `.`, `-` and `_`.
+- `GET /<folder>/(sessions|logs)/<name>?tvr=1&sig=<viewer token>` returns it (200), or 404.
+- `GET /<folder>/(sessions|logs)/?tvr=1&sig=<viewer token>` returns the list as nginx writes it with `autoindex_format json`: `[{"name":"...","type":"file","mtime":"Sat, 28 Nov 2026 21:35:51 GMT","size":6}]`.
+- Everything else is 403: any other method, any other path, and each token for the other's use. No redirects: TrackVice does not follow them, so the token never goes to another address.
+- https only, TLS 1.2 or later, with a certificate the devices trust.
+- The token is in the address, so leave it out of the access log (the configuration does).
+
+### Limits to know
+
+- Like the Azure upload link, the upload token can overwrite any file in the two folders, including another device's session. It cannot read them.
+- Anyone with the upload token can fill the disk up to the space it has: give the folder its own volume or a quota, and delete files older than 30 days (`find <root>/<folder> -type f -mtime +30 -delete` once a day).
+- To stop a token: change the configuration and reload nginx. Devices with the old customer code can then no longer upload; make the customer again and update the script in Intune.
+- **IIS** cannot do this without extras: it checks a user name and password, not a token in the address, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here.
+
 ## Other places that were looked at
 
 | Place | Why it is not offered |
 |---|---|
 | **SharePoint or OneDrive** through Microsoft Graph | A device would need an app secret or certificate. Even with Sites.Selected (or a permission for one list), the smallest permission that can upload to a site is *write*, which can also read, change and delete every file in that site: every device's sessions, from every device. A stolen secret works from anywhere until it is removed. That is far more than the add-only link the agent has today. |
-| **Amazon S3, Cloudflare R2, Backblaze B2, Google Cloud Storage** with pre-signed links | A pre-signed upload link names one file and works for 7 days at most. Every device would need a service that hands out new links, and reading the list back needs a key of its own. It also needs an account at a cloud provider, which is what the customer did not have. |
+| **Amazon S3, Cloudflare R2, Backblaze B2, Google Cloud Storage** with pre-signed links | A pre-signed upload link names one file and works for 7 days at most. Every device would need a service that hands out new links, and reading the list back needs a key of its own. It also needs an account at a cloud provider, which is what the customer did not have. A customer who wants their own place can use their own web server instead. |
 | **Azure Log Analytics, Azure Files, Table storage, Service Bus** | They all need an Azure subscription, so they do not help a customer without one, and Blob storage already does the job there. |
 | **E-mail or a Teams workflow** | Fine for an alert, which the agent already sends. Not a place to keep and read sessions. |
 | **Storage run by the maker of TrackVice** | Device data of every customer, with user names and device names, would sit with one person. That makes the maker a data processor under GDPR for every customer, with contracts, security and deletion duties, and a target. Not without a company behind it. |
