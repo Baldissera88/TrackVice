@@ -419,6 +419,25 @@ namespace TrackVice
 
         public const string DockerImage = "nginxinc/nginx-unprivileged:1.26.2-alpine";
         public const int DockerPort = 8443, HealthPort = 8081;
+        // The most one PUT may be: a packed session (128 MB of JSON at most, a few MB in practice), and a log bundle (60 MB).
+        public const string SessionsMax = "32m", LogsMax = "64m";
+        public const int DefaultQuotaGb = 20;
+
+        // Shell lines for the server: a filesystem of a fixed size for the files, so an upload token that was copied off
+        // a device can fill that and nothing else. nosuid, nodev and noexec: nothing in it runs.
+        public static string QuotaCommands(string dir, int gb)
+        {
+            string d = SafePath(dir, "/srv/trackvice");
+            int size = Math.Max(1, Math.Min(10000, gb));
+            StringBuilder b = new StringBuilder();
+            b.Append("# A filesystem of ").Append(size).Append(" GB for the TrackVice files, mounted at ").Append(d).Append(" (run as root, once).\n");
+            b.Append("fallocate -l ").Append(size).Append("G ").Append(d).Append(".img\n");
+            b.Append("mkfs.ext4 -q -F ").Append(d).Append(".img\n");
+            b.Append("mkdir -p ").Append(d).Append("\n");
+            b.Append("echo '").Append(d).Append(".img ").Append(d).Append(" ext4 loop,nosuid,nodev,noexec 0 2' >> /etc/fstab\n");
+            b.Append("mount ").Append(d).Append("\n");
+            return b.ToString();
+        }
 
         static string SafePath(string p, string fallback)
         {
@@ -447,7 +466,7 @@ namespace TrackVice
             b.Append("# TrackVice receiver in a container. Keep this file like a password: it holds both tokens.\n");
             b.Append("worker_processes 1;\n");
             b.Append("pid /tmp/nginx.pid;\n");
-            b.Append("error_log /dev/stderr crit;\n");
+            b.Append("error_log /dev/stderr emerg;\n");
             b.Append("events { worker_connections 1024; }\n\n");
             b.Append("http {\n");
             b.Append("    client_body_temp_path /tmp/client_body;\n");
@@ -473,15 +492,38 @@ namespace TrackVice
         // in a named volume, the certificate from ./certs, and a health check.
         public string DockerCompose()
         {
+            return DockerCompose(null);
+        }
+
+        // True for an image digest as Docker writes it: sha256: and 64 lower case hex digits.
+        public static bool DigestOk(string d)
+        {
+            if (d == null || d.Length != 71 || !d.StartsWith("sha256:", StringComparison.Ordinal)) return false;
+            for (int i = 7; i < d.Length; i++) if (!(d[i] >= '0' && d[i] <= '9' || d[i] >= 'a' && d[i] <= 'f')) return false;
+            return true;
+        }
+
+        // With a digest the image is pinned by it as well as by its tag, so the registry cannot change what runs.
+        public string DockerCompose(string digest)
+        {
+            if (digest != null && !DigestOk(digest)) throw new StoreException("That is not an image digest: sha256: and 64 hex digits.");
+            string image = DockerImage + (digest != null ? "@" + digest : "");
             int colon = Server.LastIndexOf(':');
             string port = colon > 0 ? Server.Substring(colon + 1) : "443";
             StringBuilder b = new StringBuilder();
             b.Append("# TrackVice receiver for ").Append(Folder).Append(". Put nginx.conf beside this file and the certificate in ./certs\n");
             b.Append("# (fullchain.pem and privkey.pem, readable by user 101), then: docker compose up -d\n");
+            if (digest == null)
+            {
+                b.Append("# Pin the image by its digest too, so the registry cannot change what runs. On the server, once:\n");
+                b.Append("#   docker pull ").Append(DockerImage).Append("\n");
+                b.Append("#   docker inspect --format '{{index .RepoDigests 0}}' ").Append(DockerImage).Append("\n");
+                b.Append("# and write the @sha256:... it prints after the tag in both image: lines below.\n");
+            }
             b.Append("services:\n");
             b.Append("  # Once, before nginx: a new volume belongs to root, and nginx runs as user 101.\n");
             b.Append("  trackvice-volume:\n");
-            b.Append("    image: ").Append(DockerImage).Append("\n");
+            b.Append("    image: ").Append(image).Append("\n");
             b.Append("    user: \"0:0\"\n");
             b.Append("    read_only: true\n");
             b.Append("    cap_drop: [ALL]\n");
@@ -491,7 +533,7 @@ namespace TrackVice
             b.Append("    volumes:\n");
             b.Append("      - trackvice-data:/srv/trackvice\n");
             b.Append("  trackvice:\n");
-            b.Append("    image: ").Append(DockerImage).Append("\n");
+            b.Append("    image: ").Append(image).Append("\n");
             b.Append("    restart: unless-stopped\n");
             b.Append("    depends_on:\n");
             b.Append("      trackvice-volume:\n");
@@ -513,6 +555,9 @@ namespace TrackVice
             b.Append("      retries: 3\n");
             b.Append("volumes:\n");
             b.Append("  trackvice-data:\n");
+            b.Append("    # A named volume can fill the whole disk of the host. To cap it, make a filesystem of a fixed size\n");
+            b.Append("    # (TrackVice shows the commands; mounted at /srv/trackvice-data) and use it here instead:\n");
+            b.Append("    # driver_opts: { type: none, o: bind, device: /srv/trackvice-data }\n");
             return b.ToString();
         }
 
@@ -539,8 +584,8 @@ namespace TrackVice
             b.Append("    \"PUT:upload\" upload;\n");
             b.Append("    \"GET:read\" read;\n");
             b.Append("}\n\n");
-            b.Append("# The token is in the address: it is left out of the access log, and the error log keeps only critical lines,\n");
-            b.Append("# because nginx writes the whole request line there.\n");
+            b.Append("# The token is in the address: it is left out of the access log, and the error log keeps only emergencies,\n");
+            b.Append("# because nginx writes the whole request line in error lines (a full disk is logged as alert). Watch the disk instead.\n");
             b.Append("log_format trackvice_").Append(Id).Append(" '$remote_addr [$time_local] \"$request_method $uri\" $status $body_bytes_sent';\n");
             b.Append("# Per address: many devices behind one office address upload every few seconds, so this is generous.\n");
             b.Append("limit_req_zone $binary_remote_addr zone=trackvice_req_").Append(Id).Append(":10m rate=30r/s;\n");
@@ -554,13 +599,13 @@ namespace TrackVice
             b.Append("    ssl_prefer_server_ciphers off;\n");
             b.Append("    ssl_session_tickets off;\n");
             b.Append("    access_log ").Append(accessLog).Append(" trackvice_").Append(Id).Append(";\n");
-            b.Append("    error_log ").Append(errorLog).Append(" crit;\n");
+            b.Append("    error_log ").Append(errorLog).Append(" emerg;\n");
             b.Append("    server_tokens off;\n");
             b.Append("    root ").Append(root).Append(";\n");
             b.Append("    disable_symlinks on;\n");
             b.Append("    autoindex off;\n");
-            b.Append("    # The largest file a device sends is a log bundle of 60 MB. Slow senders are cut off.\n");
-            b.Append("    client_max_body_size 64m;\n");
+            b.Append("    # A session is at most a few MB packed, a log bundle at most 60 MB. Slow senders are cut off.\n");
+            b.Append("    client_max_body_size 1k;\n");
             b.Append("    client_body_timeout 30s;\n");
             b.Append("    client_header_timeout 15s;\n");
             b.Append("    send_timeout 30s;\n");
@@ -573,13 +618,17 @@ namespace TrackVice
             b.Append("    add_header Cache-Control no-store always;\n");
             b.Append("    add_header X-Content-Type-Options nosniff always;\n\n");
             b.Append("    # A session, its summary or a log bundle: PUT with the upload token, GET with the viewer token.\n");
-            b.Append("    location ~ \"^/").Append(Folder).Append("/(sessions|logs)/[A-Za-z0-9_][A-Za-z0-9._-]{0,200}$\" {\n");
-            b.Append("        if (").Append(v).Append(" = deny) { return 403; }\n");
-            b.Append("        limit_except GET PUT { deny all; }\n");
-            b.Append("        dav_methods PUT;\n");
-            b.Append("        create_full_put_path on;\n");
-            b.Append("        dav_access user:rw;\n");
-            b.Append("    }\n\n");
+            foreach (string[] place in new string[][] { new string[] { "sessions", SessionsMax }, new string[] { "logs", LogsMax } })
+            {
+                b.Append("    location ~ \"^/").Append(Folder).Append("/").Append(place[0]).Append("/[A-Za-z0-9_][A-Za-z0-9._-]{0,200}$\" {\n");
+                b.Append("        if (").Append(v).Append(" = deny) { return 403; }\n");
+                b.Append("        limit_except GET PUT { deny all; }\n");
+                b.Append("        client_max_body_size ").Append(place[1]).Append(";\n");
+                b.Append("        dav_methods PUT;\n");
+                b.Append("        create_full_put_path on;\n");
+                b.Append("        dav_access user:rw;\n");
+                b.Append("    }\n\n");
+            }
             b.Append("    # The list of a folder, for the viewer only.\n");
             b.Append("    location ~ \"^/").Append(Folder).Append("/(sessions|logs)/$\" {\n");
             b.Append("        if (").Append(v).Append(" != read) { return 403; }\n");

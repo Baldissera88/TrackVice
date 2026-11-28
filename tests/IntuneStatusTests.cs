@@ -443,12 +443,16 @@ namespace TrackVice.Tests
             public readonly List<string> Asked = new List<string>();
             public string Refuse400;
             public bool Explode;
+            public readonly List<string> Deny = new List<string>();
+            public readonly List<string> Gone = new List<string>();
 
             public Dictionary<string, object> Get(string url)
             {
                 Asked.Add(url);
                 if (Refuse400 != null && url == Refuse400) throw new GraphException("Invalid $select in $expand.", 400);
                 if (Explode && url.Contains("/deviceRunStates")) throw new InvalidOperationException("odd answer");
+                if (Deny.Contains(url)) throw new GraphException("Access denied.", 403);
+                if (Gone.Contains(url)) throw new GraphException("Not found.", 404);
                 string best = null;
                 foreach (string k in Answers.Keys) if (url.StartsWith(k, StringComparison.Ordinal) && (best == null || k.Length > best.Length)) best = k;
                 if (best == null) throw new GraphException("Access denied.", 403);
@@ -468,11 +472,17 @@ namespace TrackVice.Tests
                 + ",\"userPrincipalName\":\"anna@contoso.com\",\"osVersion\":\"10.0.26100.7171\",\"enrolledDateTime\":\"2026-11-28T20:00:00Z\"}}";
         }
 
+        static string ScriptJson(string id, string script)
+        {
+            return "{\"id\":\"" + id + "\",\"displayName\":\"TrackVice status\",\"detectionScriptContent\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes(script)) + "\"}";
+        }
+
         static FakeGraph Tenant(out string line)
         {
             line = StatusFormat.Encode(Sample());
             FakeGraph g = new FakeGraph();
             g.Answers[IntuneLookup.RemediationsUrl] = "{\"value\":[{\"id\":\"8a1b2c3d-4e5f-4a6b-8c7d-000000000000\",\"displayName\":\"Clear the Teams cache\"},{\"id\":\"" + RemId.ToUpperInvariant() + "\",\"displayName\":\" trackvice STATUS \"}]}";
+            g.Answers[IntuneStatusReader.ScriptsUrl + "/" + RemId] = ScriptJson(RemId, StatusScript.Text);
             string states = IntuneStatusReader.StatesUrl(RemId);
             g.Answers[states] = "{\"value\":["
                 + RunState(DevA, "CONTOSO-LT0500", "5CG0000500", line + "\r\n", "2026-11-28T21:30:00Z") + ","
@@ -547,12 +557,42 @@ namespace TrackVice.Tests
             // A 403 is not retried.
             FakeGraph denied = Tenant(out line);
             denied.Answers.Remove(sel);
+            denied.Deny.Add(sel);
             StatusReadResult dr = IntuneStatusReader.Read(denied, Now);
             T.Check(dr.Problem != null && !denied.Asked.Contains(IntuneStatusReader.PlainStatesUrl(RemId)), "status reader: a refusal is not retried");
             FakeGraph boom = Tenant(out line);
             boom.Explode = true;
             StatusReadResult br = IntuneStatusReader.Read(boom, Now);
             T.Check(br.Problem != null && br.Records.Count == 0, "status reader: any error is a problem, not an exception that stops the list");
+            // Never by the name alone: a remediation with the name and another script is not read.
+            FakeGraph forged = Tenant(out line);
+            forged.Answers[IntuneStatusReader.ScriptsUrl + "/" + RemId] = ScriptJson(RemId, "Write-Output 'TV1 t=202611282130 v=1 c=SSS h=1 x=0'\r\nexit 0");
+            StatusReadResult fr = IntuneStatusReader.Read(forged, Now);
+            T.Check(fr.ScriptId == null && fr.Records.Count == 0 && fr.Problem != null && fr.Problem.Contains("not the one of this TrackVice"), "status reader: a remediation with the name and another script is not read");
+            T.Check(!forged.Asked.Exists(delegate (string u) { return u.Contains("/deviceRunStates"); }), "status reader: its output is not even asked for");
+            // Not returned at all: not read either.
+            FakeGraph empty = Tenant(out line);
+            empty.Answers[IntuneStatusReader.ScriptsUrl + "/" + RemId] = "{\"id\":\"" + RemId + "\"}";
+            T.Check(IntuneStatusReader.Read(empty, Now).ScriptId == null, "status reader: a remediation whose script Intune does not return is not read");
+            // Bound at setup: that one first, even when another with the name comes first in the list.
+            const string Fake = "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c0f", Bound = "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c0b";
+            FakeGraph two = Tenant(out line);
+            two.Answers[IntuneLookup.RemediationsUrl] = "{\"value\":[{\"id\":\"" + Fake + "\",\"displayName\":\"TrackVice status\"},{\"id\":\"" + RemId + "\",\"displayName\":\"TrackVice status\"}]}";
+            two.Answers[IntuneStatusReader.ScriptsUrl + "/" + Fake] = ScriptJson(Fake, "Write-Output 'TV1 forged'");
+            StatusReadResult tr = IntuneStatusReader.Read(two, Now);
+            T.Check(tr.ScriptId == RemId && tr.Named == 2 && tr.NotOurs == 1, "status reader: of two with the name, the one with TrackVice's script is read");
+            two.Answers[IntuneStatusReader.ScriptsUrl + "/" + Bound] = ScriptJson(Bound, StatusScript.Text);
+            two.Answers[IntuneStatusReader.StatesUrl(Bound)] = "{\"value\":[]}";
+            StatusReadResult br2 = IntuneStatusReader.Read(two, Now, Bound);
+            T.Eq(Bound, br2.ScriptId, "status reader: the remediation bound at setup is read first, even renamed");
+            T.Check(two.Asked.IndexOf(IntuneStatusReader.ScriptsUrl + "/" + Bound) >= 0, "status reader: and its script is checked too");
+            two.Gone.Add(IntuneStatusReader.ScriptsUrl + "/8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c0e");
+            StatusReadResult gone = IntuneStatusReader.Read(two, Now, "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c0e");
+            T.Eq(RemId, gone.ScriptId, "status reader: a bound one that was deleted gives way to the verified one with the name");
+            IntuneStatusCatalog cat2 = new IntuneStatusCatalog(new FakeCatalog(), two);
+            cat2.Clock = delegate { return Now; };
+            cat2.List(Now.AddDays(-1));
+            T.Check(cat2.Note != null && cat2.Note.Contains("2 remediations with that name"), "status catalog: warns when more than one has the name (" + cat2.Note + ")");
             // A remediation whose ID is not a GUID is not used in a URL.
             FakeGraph odd = new FakeGraph();
             odd.Answers[IntuneLookup.RemediationsUrl] = "{\"value\":[{\"id\":\"../../users\",\"displayName\":\"TrackVice status\"}]}";
@@ -805,10 +845,50 @@ namespace TrackVice.Tests
                 }
                 else
                 {
-                    T.Check(!threw && wo.Last("POST", "/assign") != null, "status setup: without the script from Intune it is assigned, and says it could not check");
-                    T.Check(ro.Done.Exists(delegate (string d) { return d.Contains("could not check"); }), "status setup: says so");
+                    T.Check(threw && wo.Last("POST", "/assign") == null, "status setup: without the script from Intune nothing is assigned (fail closed)");
                 }
             }
+            // Our detection script with a remediation script beside it, or a detection script over the size Intune takes: refused.
+            string ours64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(StatusScript.Text));
+            string[] bodies =
+            {
+                "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"" + ours64 + "\",\"remediationScriptContent\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes("Remove-Item C:\\x")) + "\"}",
+                "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"" + new string('A', StatusScript.MaxBytes * 2 + 4) + "\"}",
+                "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"not base64!\"}",
+            };
+            foreach (string body in bodies)
+            {
+                FakeWeb wr = Web();
+                wr.On("GET", "/deviceHealthScripts?$select", 200, "{\"value\":[{\"id\":\"" + RemId + "\",\"displayName\":\"TrackVice status\"}]}");
+                wr.On("GET", "/assignments", 200, "{\"value\":[]}");
+                wr.On("POST", "/assign", 204, "");
+                wr.On("GET", "/deviceHealthScripts/" + RemId, 200, body);
+                bool threw = false;
+                try { new StatusSetupRun().Run(new IntuneSetup(wr, delegate { return "t"; }), new StatusSetup(wr, delegate { return "t"; }), delegate { return false; }); }
+                catch (SetupException) { threw = true; }
+                T.Check(threw && wr.Last("POST", "/assign") == null, "status setup: refused and nothing assigned (" + body.Substring(0, Math.Min(90, body.Length)) + ")");
+            }
+            // An empty remediation script is fine.
+            FakeWeb we = Web();
+            we.On("GET", "/deviceHealthScripts?$select", 200, "{\"value\":[{\"id\":\"" + RemId + "\",\"displayName\":\"TrackVice status\"}]}");
+            we.On("GET", "/assignments", 200, "{\"value\":[]}");
+            we.On("POST", "/assign", 204, "");
+            we.On("GET", "/deviceHealthScripts/" + RemId, 200, "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"" + ours64 + "\",\"remediationScriptContent\":\"\"}");
+            StatusSetupRun okRun = new StatusSetupRun();
+            okRun.Run(new IntuneSetup(we, delegate { return "t"; }), new StatusSetup(we, delegate { return "t"; }), delegate { return false; });
+            T.Check(okRun.Assigned, "status setup: ours, with an empty remediation script, is assigned");
+            // Two of the name: the one with this script is taken.
+            const string Other = "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c02";
+            FakeWeb wd = Web();
+            wd.On("GET", "/deviceHealthScripts?$select", 200, "{\"value\":[{\"id\":\"" + Other + "\",\"displayName\":\"TrackVice status\"},{\"id\":\"" + RemId + "\",\"displayName\":\"TrackVice status\"}]}");
+            wd.On("GET", "/assignments", 200, "{\"value\":[]}");
+            wd.On("POST", "/assign", 204, "");
+            wd.On("GET", "/deviceHealthScripts/" + Other, 200, "{\"id\":\"" + Other + "\",\"detectionScriptContent\":\"" + Convert.ToBase64String(Encoding.UTF8.GetBytes("Write-Output 'TV1 forged'")) + "\"}");
+            wd.On("GET", "/deviceHealthScripts/" + RemId, 200, "{\"id\":\"" + RemId + "\",\"detectionScriptContent\":\"" + ours64 + "\"}");
+            StatusSetupRun dup = new StatusSetupRun();
+            dup.Run(new IntuneSetup(wd, delegate { return "t"; }), new StatusSetup(wd, delegate { return "t"; }), delegate { return false; });
+            T.Check(dup.ScriptId == RemId && dup.Assigned && wd.Last("POST", "/assign").Url.Contains(RemId), "status setup: of two with the name, the one with this script is used");
+            T.Check(dup.Done.Exists(delegate (string d) { return d.Contains("2 remediations named"); }), "status setup: and the others are named for deletion");
             T.Check(StatusSetup.IsOurs(StatusScript.Text.Replace("\r\n", "\n") + "\n"), "status setup: line ends do not matter");
             T.Check(!StatusSetup.IsOurs(StatusScript.Text.Replace("exit 0", "exit 0 ")+"x"), "status setup: any other change does");
 
@@ -895,6 +975,7 @@ namespace TrackVice.Tests
                 T.Check(d.Summary.Length > 0 && d.Summary.Length <= 160 && d.Summary.EndsWith("."), "destinations: one sentence (" + d.Id + ")");
                 T.Check(d.Needs.Count > 0 && d.Gives.Count > 0, "destinations: what it needs and what you get (" + d.Id + ")");
                 T.Check(d.SecretOnDevice.Length > 0, "destinations: says what secret sits on a device (" + d.Id + ")");
+                if (d.Available) T.Check(d.Short.Length > 0 && d.Short.Length <= 90 && d.ShortGives.Length > 0 && d.ShortGives.Length <= 130, "destinations: one-line texts for a first page (" + d.Id + ")");
                 foreach (string s in d.Needs) T.Check(s.Length > 0 && s.Length <= 120, "destinations: short need lines");
                 foreach (string s in d.Gives) T.Check(s.Length > 0 && s.Length <= 120, "destinations: short give lines");
             }

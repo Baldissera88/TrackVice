@@ -248,6 +248,8 @@ namespace TrackVice
         public string ScriptId;
         // Devices Intune returned, and those of them whose output was not a status.
         public int Devices, NotStatus;
+        // Remediations with the name, and those whose script was not TrackVice's (or was not returned).
+        public int Named, NotOurs;
         // Why nothing was read, or null.
         public string Problem;
         // The sign-in has no consent to read scripts, so nothing was asked. Not an error: most tenants do not use the remediation.
@@ -262,11 +264,40 @@ namespace TrackVice
         public const int MaxPages = 200;
         public const int MaxDevices = 50000;
 
-        // The remediation with the name TrackVice gives it. With more than one, the first Intune lists.
+        public const int MaxCandidates = 10;
+
+        // The remediation whose output is read: the one bound at setup when it is still there, else one with the name
+        // TrackVice gives it. Never by the name alone: its detection script is read, and only TrackVice's own is taken,
+        // so a remediation someone else named the same cannot put statuses in the list.
         public static string FindScript(IGraph g)
         {
+            return FindScript(g, null, new StatusReadResult());
+        }
+
+        public static string FindScript(IGraph g, string boundId, StatusReadResult res)
+        {
+            List<string> candidates = new List<string>();
+            if (GraphClient.IsGuid(boundId)) candidates.Add(boundId.Trim().ToLowerInvariant());
             foreach (KeyValuePair<string, string> kv in IntuneLookup.Names(g, IntuneLookup.RemediationsUrl))
-                if (string.Equals(kv.Value.Trim(), StatusScript.Name, StringComparison.OrdinalIgnoreCase) && GraphClient.IsGuid(kv.Key)) return kv.Key.ToLowerInvariant();
+                if (string.Equals(kv.Value.Trim(), StatusScript.Name, StringComparison.OrdinalIgnoreCase) && GraphClient.IsGuid(kv.Key))
+                {
+                    res.Named++;
+                    string id = kv.Key.ToLowerInvariant();
+                    if (!candidates.Contains(id)) candidates.Add(id);
+                }
+            for (int i = 0; i < candidates.Count && i < MaxCandidates; i++)
+            {
+                Dictionary<string, object> d;
+                try { d = g.Get(ScriptsUrl + "/" + Uri.EscapeDataString(candidates[i])); }
+                catch (GraphException ex)
+                {
+                    // The bound one was deleted: the others are tried. Any other refusal stops the read.
+                    if (ex.Status == 404) continue;
+                    throw;
+                }
+                if (StatusScript.IsKnown(StatusScript.Decode(Http.Str(d, "detectionScriptContent")))) return candidates[i];
+                res.NotOurs++;
+            }
             return null;
         }
 
@@ -284,11 +315,20 @@ namespace TrackVice
 
         public static StatusReadResult Read(IGraph g, DateTime nowUtc)
         {
+            return Read(g, nowUtc, null);
+        }
+
+        public static StatusReadResult Read(IGraph g, DateTime nowUtc, string boundId)
+        {
             StatusReadResult res = new StatusReadResult();
             try
             {
-                res.ScriptId = FindScript(g);
-                if (res.ScriptId == null) return res;
+                res.ScriptId = FindScript(g, boundId, res);
+                if (res.ScriptId == null)
+                {
+                    if (res.NotOurs > 0) res.Problem = "A remediation named " + StatusScript.Name + " is in the tenant, but its script is not the one of this TrackVice, or Intune did not return it, so its output is not read. Set it up again from TrackVice.";
+                    return res;
+                }
                 // The newest status of every device: a device that was enrolled again is in Intune twice for a while.
                 Dictionary<string, StatusRecord> newest = new Dictionary<string, StatusRecord>(StringComparer.OrdinalIgnoreCase);
                 string url = StatesUrl(res.ScriptId);
@@ -374,6 +414,8 @@ namespace TrackVice
         DateTime lastRead = DateTime.MinValue;
         // The statuses change once an hour at most, so they are read again no more often than this.
         public int CacheSeconds = 300;
+        // The ID of the remediation that setup made for this customer, when this PC knows it.
+        public string BoundId;
         public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
 
         public IntuneStatusCatalog(IRemoteCatalog inner, IGraph g)
@@ -436,8 +478,9 @@ namespace TrackVice
                 if (r == null) return null;
                 if (r.Problem != null) return r.Problem;
                 if (r.ScriptId == null) return "No remediation named " + StatusScript.Name + " in this tenant, so the list is what Intune itself reports.";
-                if (r.Records.Count == 0) return "The remediation " + StatusScript.Name + " is there, but no device has reported a status yet. Intune runs it every hour.";
-                return "Status from " + r.Records.Count.ToString(CultureInfo.InvariantCulture) + (r.Records.Count == 1 ? " device" : " devices") + ", written by the remediation " + StatusScript.Name + " and read from Intune. Updated every hour.";
+                string more = r.Named > 1 ? " Intune has " + r.Named.ToString(CultureInfo.InvariantCulture) + " remediations with that name: only the one with TrackVice's script is read; delete the others." : "";
+                if (r.Records.Count == 0) return "The remediation " + StatusScript.Name + " is there, but no device has reported a status yet. Intune runs it every hour." + more;
+                return "Status from " + r.Records.Count.ToString(CultureInfo.InvariantCulture) + (r.Records.Count == 1 ? " device" : " devices") + ", written by the remediation " + StatusScript.Name + " and read from Intune. Updated every hour." + more;
             }
         }
 
@@ -454,7 +497,7 @@ namespace TrackVice
                     r.NoConsent = true;
                     r.Problem = "The device statuses were not read: this sign-in has no consent for " + LookupChoice.Permission(GraphClient.ScriptScope) + ".";
                 }
-                else r = IntuneStatusReader.Read(graph, nowUtc);
+                else r = IntuneStatusReader.Read(graph, nowUtc, BoundId);
                 last = r;
                 lastRead = nowUtc;
                 return r;

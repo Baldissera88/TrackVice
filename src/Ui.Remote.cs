@@ -405,7 +405,7 @@ namespace TrackVice
                     Ui(delegate
                     {
                         if (attempt != mine) return;
-                        Catalog = IntuneStatusCatalog.For(g);
+                        Catalog = IntuneStatusUi.For(g);
                         CustomerUi.Remember(delegate (Customer cu) { cu.Tenant = Prefs.Get("GraphTenant", ""); cu.GraphClientId = Prefs.Get("GraphClientId", ""); });
                         codeText.Text = string.IsNullOrEmpty(g.Account) ? "Signed in to Intune, read-only." : "Signed in as " + g.Account + ", read-only.";
                         ShowSignIn(false);

@@ -34,6 +34,22 @@ namespace TrackVice
             }
         }
 
+        // A script as Intune returns it: base64 of UTF-8, perhaps with a byte order mark. Empty when it is not one.
+        public static string Decode(string b64)
+        {
+            if (string.IsNullOrEmpty(b64) || b64.Length > MaxBytes * 2) return "";
+            try { return new System.Text.UTF8Encoding(false).GetString(Convert.FromBase64String(b64)).TrimStart('\uFEFF'); }
+            catch (FormatException) { return ""; }
+        }
+
+        // True when the text is a script of TrackVice: this version's, whatever the line ends. A later version adds the
+        // texts of the versions before it here, so a remediation that was not replaced yet is still read.
+        public static bool IsKnown(string script)
+        {
+            if (string.IsNullOrEmpty(script)) return false;
+            return script.Replace("\r\n", "\n").TrimEnd() == Text.Replace("\r\n", "\n").TrimEnd();
+        }
+
         // What a script may not hold, checked by the tests and before the script is sent to Intune: anything that
         // writes, runs or fetches something. Null when the text is fine.
         public static string Problem(string script)

@@ -17,7 +17,7 @@ namespace TrackVice
         readonly IReceiverHttp http;
         readonly ReceiverCustomerRun run = new ReceiverCustomerRun();
         readonly TextBox tName, tServer, tFolder, tRoot;
-        readonly FlatButton bMake, bCopy, bSave, bDocker, bCheck, bGraph, bAdd;
+        readonly FlatButton bMake, bCopy, bSave, bDocker, bQuota, bCheck, bGraph, bAdd;
         WebSignIn graphIn;
         List<ReceiverCheckLine> checks;
         string makeText = "", graphText = "", addText = "";
@@ -41,6 +41,7 @@ namespace TrackVice
             bCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Nginx) ? "Copied the configuration. It holds both tokens." : "The configuration could not be copied.", false); });
             bSave = Button("Save…", delegate { SaveConfig(); });
             bDocker = Button("Save for Docker\u2026", delegate { SaveDocker(); });
+            bQuota = Button("Copy", delegate { note.Say(Menus.Copy(ReceiverLinks.QuotaCommands(run.Root, ReceiverLinks.DefaultQuotaGb)) ? "Copied the commands." : "The commands could not be copied.", false); });
             bCheck = Button("Check", delegate { Check(); });
             bGraph = Button("Sign in", delegate { SignInIntune(); });
             bAdd = Button("Add customer", delegate { AddCustomer(); });
@@ -102,6 +103,7 @@ namespace TrackVice
             l.Add(new SectionTitle("The server"));
             l.Add(Row(Glyphs.Save, "nginx configuration", "Put it in /etc/nginx/conf.d/, set the paths of the certificate, then nginx -t and reload. It holds both tokens: keep it like a password. Delete files older than 30 days with a cron job.", new ButtonStrip(bCopy, bSave)));
             l.Add(Row(Glyphs.Save, "Or in Docker", "docker-compose.yml and nginx.conf in one folder: a pinned nginx image that runs without root and with a read-only system, the files in a volume. Put the certificate in certs, then docker compose up -d.", bDocker));
+            l.Add(Row(Glyphs.Shield, "Disk space", "Anyone who copies the upload token from a device can fill the folder. Give it a filesystem of its own: Copy gives the commands for " + ReceiverLinks.DefaultQuotaGb + " GB at " + run.Root + ", before nginx starts (for Docker, see docker-compose.yml). Watch the free space: the server logs no token, and so no disk errors either.", bQuota));
             l.Add(Row(Glyphs.Search, "Check the server", CheckText(), bCheck));
 
             l.Add(new SectionTitle("Intune"));
@@ -159,11 +161,24 @@ namespace TrackVice
             using (SaveFileDialog d = new SaveFileDialog())
             {
                 d.FileName = "trackvice-" + run.Links.Folder + ".conf";
+                d.InitialDirectory = SecretFolder();
                 d.Filter = "nginx configuration (*.conf)|*.conf";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try { File.WriteAllText(d.FileName, run.Nginx.Replace("\n", "\r\n"), new UTF8Encoding(false)); note.Say("Saved. It holds both tokens: delete it when it is on the server.", false); }
                 catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
             }
+        }
+
+        // Under the user's own profile by default, not a shared folder: the files hold both tokens.
+        static string SecretFolder()
+        {
+            try
+            {
+                string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TrackVice", "receiver");
+                Directory.CreateDirectory(f);
+                return f;
+            }
+            catch (Exception) { return ""; }
         }
 
         void SaveDocker()
@@ -172,6 +187,7 @@ namespace TrackVice
             using (FolderBrowserDialog d = new FolderBrowserDialog())
             {
                 d.Description = "The folder for docker-compose.yml and nginx.conf. nginx.conf holds both tokens.";
+                d.SelectedPath = SecretFolder();
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {

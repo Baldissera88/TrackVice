@@ -194,6 +194,8 @@ namespace TrackVice
                 return D("value", new List<object> { D("id", StatusScriptId, "displayName", StatusScript.Name) });
             if (url.StartsWith(IntuneStatusReader.ScriptsUrl + "/" + StatusScriptId + "/deviceRunStates", StringComparison.Ordinal))
                 return D("value", RunStates());
+            if (url == IntuneStatusReader.ScriptsUrl + "/" + StatusScriptId)
+                return D("id", StatusScriptId, "displayName", StatusScript.Name, "detectionScriptContent", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(StatusScript.Text)));
             string events = IntuneCatalog.EventsUrl;
             if (url == events)
             {

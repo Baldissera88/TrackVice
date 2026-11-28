@@ -310,11 +310,18 @@ namespace TrackVice.Tests
             T.Check(cfg.Contains("default deny;") && cfg.Contains("location / { return 403; }"), "receiver nginx: everything else refused");
             T.Check(cfg.Contains("dav_methods PUT;") && !cfg.Contains("DELETE") && !cfg.Contains("MKCOL"), "receiver nginx: PUT only, no delete");
             T.Check(cfg.Contains("limit_except GET PUT { deny all; }"), "receiver nginx: only GET and PUT on files");
-            T.Check(cfg.Contains("ssl_protocols TLSv1.2 TLSv1.3;") && cfg.Contains("client_max_body_size 64m;"), "receiver nginx: TLS 1.2 or later, size cap above the largest log bundle");
+            T.Check(cfg.Contains("ssl_protocols TLSv1.2 TLSv1.3;") && cfg.Contains("client_max_body_size 64m;") && cfg.Contains("client_max_body_size 32m;") && cfg.Contains("client_max_body_size 1k;"), "receiver nginx: TLS 1.2 or later, 32 MB for sessions, 64 MB for logs, 1 KB elsewhere");
+            T.Check(cfg.IndexOf("/sessions/[A-Za-z0-9_]") < cfg.IndexOf("client_max_body_size 32m;") && cfg.IndexOf("client_max_body_size 32m;") < cfg.IndexOf("/logs/[A-Za-z0-9_]"), "receiver nginx: the 32 MB cap is in the sessions location");
+            string q = ReceiverLinks.QuotaCommands("/srv/trackvice-data", 20);
+            T.Check(q.Contains("fallocate -l 20G /srv/trackvice-data.img") && q.Contains("loop,nosuid,nodev,noexec") && q.Contains("mount /srv/trackvice-data"), "receiver quota: a fixed-size filesystem, nothing in it runs");
+            bool qbad = false;
+            try { ReceiverLinks.QuotaCommands("/srv/x; rm -rf /", 20); } catch (StoreException) { qbad = true; }
+            T.Check(qbad, "receiver quota: no odd characters in the commands");
+            T.Check(l.DockerCompose().Contains("driver_opts: { type: none, o: bind, device: /srv/trackvice-data }"), "receiver docker: says how to cap the volume");
             T.Check(LogBundle.MaxBytes < 64L * 1024 * 1024, "receiver nginx: 64 MB is above what an agent sends");
             T.Check(Regex.IsMatch(cfg, @"log_format trackvice_tv_contoso '"), "receiver nginx: its own log format");
             T.Check(!Regex.IsMatch(cfg, @"log_format trackvice_\w+ '[^']*\$(request|args|query_string|request_uri|arg_sig|http_referer)\b"), "receiver nginx: the token is not logged");
-            T.Check(cfg.Contains("error_log /var/log/nginx/trackvice-error.log crit;"), "receiver nginx: the error log, which writes the request line, keeps only critical lines");
+            T.Check(cfg.Contains("error_log /var/log/nginx/trackvice-error.log emerg;") && !cfg.Contains(" crit;") && !l.DockerNginx().Contains(" crit;"), "receiver nginx: the error log, which writes the request line (a full disk is an alert), keeps only emergencies");
             T.Check(cfg.Contains("Strict-Transport-Security") && cfg.Contains("ssl_session_tickets off;"), "receiver nginx: HSTS, no session tickets");
             T.Check(cfg.Contains("client_body_timeout 30s;") && cfg.Contains("client_header_timeout 15s;"), "receiver nginx: slow senders are cut off");
             T.Check(cfg.Contains("limit_req zone=trackvice_req_tv_contoso burst=200 nodelay;") && cfg.Contains("limit_conn trackvice_conn_tv_contoso 50;"), "receiver nginx: rate and connection limits");
@@ -332,6 +339,16 @@ namespace TrackVice.Tests
             T.Check(dc.Contains("entrypoint: [\"chown\", \"101:101\", \"/srv/trackvice\"]") && dc.Contains("cap_add: [CHOWN]") && dc.Contains("network_mode: none") && dc.Contains("condition: service_completed_successfully"), "receiver docker: the volume is given to user 101 once, with no network and only CHOWN");
             T.Check(l.DockerNginx().Contains("listen 127.0.0.1:8081;"), "receiver docker: the health port listens on the loopback only");
             T.Check(dc.Contains("\"443:8443\"") && !dc.Contains(l.UploadToken), "receiver docker: port 443 outside, no token in the compose file");
+            string dig = "sha256:" + new string('a', 64);
+            string pinned = l.DockerCompose(dig);
+            T.Eq(2, Regex.Matches(pinned, Regex.Escape("image: " + ReceiverLinks.DockerImage + "@" + dig)).Count, "receiver docker: pinned by tag and digest in both services");
+            T.Check(dc.Contains("docker inspect --format '{{index .RepoDigests 0}}'"), "receiver docker: without a digest, says how to pin one");
+            foreach (string bd in new string[] { "sha256:" + new string('A', 64), "sha256:" + new string('a', 63), "md5:" + new string('a', 64), "sha256:" + new string('a', 63) + "\n" })
+            {
+                bool bt = false;
+                try { l.DockerCompose(bd); } catch (StoreException) { bt = true; }
+                T.Check(bt, "receiver docker: a digest that is not one is refused");
+            }
             string dn = l.DockerNginx();
             T.Check(dn.Contains("pid /tmp/nginx.pid;") && dn.Contains("client_body_temp_path /tmp/client_body;") && dn.Contains("listen 8443 ssl;") && dn.Contains("root /srv/trackvice;") && dn.Contains("/etc/nginx/certs/fullchain.pem"), "receiver docker: nginx.conf for a read-only container");
             T.Check(dn.Contains("\"~^" + l.UploadToken + "$\" upload;") && !dn.Contains("\nuser "), "receiver docker: the same rules, no user line");

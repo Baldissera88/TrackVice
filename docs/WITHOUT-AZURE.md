@@ -39,7 +39,9 @@ A small Intune **remediation** named **TrackVice status** runs on each device ev
 3. Choose where it is assigned: the group **TrackVice - Autopilot devices** (the dynamic group the agent uses; made when it is not there), a group you pick, such as a few test devices, or no assignment.
 4. **Add to Intune.** TrackVice adds the remediation (detection script only, system context, 64-bit, no signature check) and assigns it to run **every hour**.
 
-When a remediation with that name is there already, TrackVice asks before it replaces the script, and keeps every assignment it has: groups, exclusions, *All devices*, filters and schedules. An assignment it cannot send back as it is stops the setup with a message, so nothing is lost.
+When a remediation with that name is there already, TrackVice asks before it replaces the script, and keeps every assignment it has: groups, exclusions, *All devices*, filters and schedules. An assignment it cannot send back as it is stops the setup with a message, so nothing is lost. If you keep the script, TrackVice assigns the remediation only when it could read its detection script, the script is exactly TrackVice's, and there is no remediation script; otherwise nothing is assigned.
+
+The list never trusts the name alone. It reads the remediation that was set up for the customer from this PC first, and any other with the name only when its detection script is TrackVice's own. A remediation someone else named the same cannot put statuses in the list, and the list says so when there is more than one.
 
 To set it up by hand instead: in Intune, **Devices > Scripts and remediations > Create**, name it `TrackVice status`, use the detection script `Get-TrackViceStatus.ps1` (the text is in `src/IntuneStatusScript.cs`), no remediation script, run it in system context, 64-bit, and assign it with the schedule **Hourly, every 1 hour**. TrackVice finds it by its name.
 
@@ -130,6 +132,8 @@ cd ~/trackvice && docker compose up -d                       # 4. start
 docker compose ps                                            # 5. "healthy" after half a minute
 ```
 
+The image is pinned by its tag. To pin it by its digest too, so the registry cannot change what runs, on the server: `docker pull nginxinc/nginx-unprivileged:1.26.2-alpine`, then `docker inspect --format '{{index .RepoDigests 0}}' nginxinc/nginx-unprivileged:1.26.2-alpine`, and put the `@sha256:...` it prints after the tag in both `image:` lines. The comments in `docker-compose.yml` say the same.
+
 Then press **Check** in TrackVice. To delete files older than 30 days, once a day from cron:
 
 ```sh
@@ -147,7 +151,7 @@ The configuration is tested with nginx 1.24. Any other server will do if it does
 - `GET /<folder>/(sessions|logs)/?tvr=1&sig=<viewer token>` returns the list as nginx writes it with `autoindex_format json`: `[{"name":"...","type":"file","mtime":"Sat, 28 Nov 2026 21:35:51 GMT","size":6}]`. TrackVice takes only a whole, well-formed list.
 - The token matches exactly, upper and lower case included. Everything else is 403 (TRACE 405): any other method, any other path, and each token for the other's use. No redirects: TrackVice does not follow them, so the token never goes to another address.
 - https only, TLS 1.2 or later, with a certificate the devices trust.
-- The token is in the address, so leave it out of the logs. The configuration writes no query string to the access log, and keeps the error log at `crit`, because nginx writes the whole request line in error lines.
+- The token is in the address, so leave it out of the logs. The configuration writes no query string to the access log, and keeps the error log at `emerg`, because nginx writes the whole request line in error lines; a full disk, for one, is logged as `alert` with the token in it. Watch the disk space with your own monitoring instead.
 
 ### Test the server yourself
 
@@ -192,7 +196,7 @@ Before a customer relies on it, once:
 
 - Like the Azure upload link, the upload token can overwrite any file in the two folders, including another device's session. It cannot read or list them, so it has to guess the name. For Autopilot the name is a random 128-bit ID. For a task sequence it is a hash of the device's hardware ID (SMBIOS UUID or MAC address), so someone with the upload token and that ID could overwrite it. This is the same as with Azure, and TrackVice keeps it so that the session goes on from Windows PE to Windows.
 - The token is compared by nginx as a regular expression on the address. That is not a constant-time comparison, but the token is 256 random bits and nginx gives no partial answer, so it cannot be guessed piece by piece.
-- Anyone with the upload token can fill the disk up to the space it has: give the folder its own volume or a quota, and delete files older than 30 days (`find <root>/<folder> -type f -mtime +30 -delete` once a day).
+- Anyone with the upload token can fill the disk up to the space it has. A PUT is at most 32 MB in `sessions/` and 64 MB in `logs/`, but many PUTs add up. Give the files a filesystem of a fixed size: **Disk space > Copy** in the setup gives the commands (a 20 GB file with an ext4 filesystem, mounted with nosuid, nodev and noexec, tested with nginx: when it is full, uploads get 500 and nothing else on the server is touched). For Docker, mount it at `/srv/trackvice-data` and use the `driver_opts` line in `docker-compose.yml`. Delete files older than 30 days (`find <root>/<folder> -type f -mtime +30 -delete` once a day), and watch the free space: the error log keeps no disk errors, because they would carry the token.
 - Requests are limited per address: 30 a second with bursts of 200, and 50 connections. That is about 75 devices behind one office address; raise `rate=` for more. Refused requests are answered at once and are not counted.
 - To stop a token: change the configuration and reload nginx. Devices with the old customer code can then no longer upload; make the customer again and update the script in Intune.
 - **IIS** cannot do this without extras: it checks a user name and password, not a token in the address, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here. **Caddy** has no PUT without plugins; it is not supported.

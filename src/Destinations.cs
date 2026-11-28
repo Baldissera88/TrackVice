@@ -22,6 +22,8 @@ namespace TrackVice
         public string UpdatesFrom = "";
         // A customer code goes into the platform script (Add customer). False: nothing of TrackVice is on the devices.
         public bool CustomerCode;
+        // One line each for a first page: what it needs (Short) and what you get (ShortGives).
+        public string Short = "", ShortGives = "";
         // False for a place that was looked at and not built. Why says why, in one sentence.
         public bool Available = true;
         public string Why = "";
@@ -56,6 +58,8 @@ namespace TrackVice
             a.Needs.Add("Intune, to deploy the agent as a platform script");
             a.Gives.Add("Live progress, log lines and timings, over the internet");
             a.Gives.Add("Agent updates and Collect diagnostics");
+            a.Short = "An Azure subscription for a storage account.";
+            a.ShortGives = "Live progress with log lines, over the internet.";
             l.Add(a);
 
             Destination s = D(Share, "Network share", "The agent writes to a folder on a server in your network, for devices that are on the network while they install.", true,
@@ -66,6 +70,8 @@ namespace TrackVice
             s.Gives.Add("Agent updates and Collect diagnostics");
             s.Missing.Add("Nothing for devices on the internet, such as Autopilot at home");
             s.UpdatesFrom = "Your storage, or a share";
+            s.Short = "A file share the devices reach while they install.";
+            s.ShortGives = "Live progress with log lines, on the company network.";
             l.Add(s);
 
             Destination i = D(IntuneStatus, "Status through Intune", "A small Intune remediation reports each device's progress once an hour, and TrackVice reads it from Intune.", false,
@@ -77,6 +83,8 @@ namespace TrackVice
             i.Missing.Add("Not live: once an hour, and nothing while the device is off");
             i.Missing.Add("No log lines, timings, downloads or restarts");
             i.Missing.Add("No agent, so no agent updates and no diagnostics requests");
+            i.Short = "Intune Remediations: Windows Enterprise E3/E5, Education A3/A5 or VDA.";
+            i.ShortGives = "The status of each device's apps and setup steps, about once an hour. No storage, and nothing secret on the devices.";
             l.Add(i);
 
             Destination r = D(Receiver, "Your own web server", "The agent uploads over https to a web server the customer runs, such as nginx with the configuration TrackVice writes.", true,
@@ -86,6 +94,8 @@ namespace TrackVice
             r.Gives.Add("Live progress, log lines and timings, as with Azure");
             r.Gives.Add("Agent updates and Collect diagnostics, through Your storage as before");
             r.Missing.Add("Agents before 2.2 upload without the summary, so the list reads their sessions");
+            r.Short = "A web server of the customer's own, such as nginx, with https.";
+            r.ShortGives = "Live progress with log lines, over the internet, without Azure.";
             l.Add(r);
 
             Destination sp = D(SharePoint, "SharePoint or OneDrive", "The agent would upload to a document library through Microsoft Graph.", true,

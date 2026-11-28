@@ -179,14 +179,41 @@ namespace TrackVice
             }, delegate
             {
                 // The device list reads the statuses with the permission of Names from Intune > Remediations.
-                if (!demo)
-                {
-                    LookupChoice c = NamesDialog.Saved();
-                    c.Remediations = true;
-                    NamesDialog.Save(c);
-                }
+                if (!demo) IntuneStatusUi.Enable(customer.Name, run.ScriptId);
                 resultText = string.Join(".\n", run.Done.ToArray()) + ".\n" + StatusSetupRun.Next + " The list asks for DeviceManagementScripts.Read.All at the next sign-in, to read them.";
             }, delegate { if (run.Done.Count > 0) resultText = "Done before the error: " + string.Join(". ", run.Done.ToArray()) + "."; });
+        }
+    }
+
+    // What the windows do around Status through Intune, in one place: the setup and the list stay in step.
+    public static class IntuneStatusUi
+    {
+        static string Key(string customer)
+        {
+            return "IntuneStatus.Id." + (customer ?? "").Trim().ToLowerInvariant();
+        }
+
+        // After a setup: the list binds to the remediation that was made or checked, and the next Intune sign-in of the
+        // list asks for the permission to read it (Names from Intune > Remediations).
+        public static void Enable(string customer, string scriptId)
+        {
+            if (GraphClient.IsGuid(scriptId) && !string.IsNullOrEmpty(customer)) Prefs.Set(Key(customer), scriptId.Trim().ToLowerInvariant());
+            LookupChoice c = NamesDialog.Saved();
+            c.Remediations = true;
+            NamesDialog.Save(c);
+        }
+
+        // The Autopilot list of a sign-in, bound to the remediation set up for the customer in use, when there is one.
+        public static IntuneStatusCatalog For(IGraph g)
+        {
+            IntuneStatusCatalog c = IntuneStatusCatalog.For(g);
+            Customer cur = CustomerUi.Book.Current;
+            if (cur != null)
+            {
+                string id = Prefs.Get(Key(cur.Name), "");
+                if (GraphClient.IsGuid(id)) c.BoundId = id;
+            }
+            return c;
         }
     }
 }
