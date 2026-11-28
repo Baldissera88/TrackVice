@@ -333,11 +333,12 @@ namespace TrackVice
             note.ApplyTheme(t);
 
             FlatButton bAdd = SmallButton("Add a customer", delegate { Edit(null); });
+            FlatButton bOwnServer = SmallButton("Own web server\u2026", delegate { ReceiverDialog.Open(this, theme); Fill(); });
             FlatButton bImport = SmallButton("Import", delegate { Import(); });
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
 
             Add(new SectionTitle("Customers"));
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list to connect to it. The storage links are encrypted for your Windows account.", new ButtonStrip(bAdd)));
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its agents upload to and its SCCM site. Choose one at the top of a device list to connect to it. The storage links are encrypted for your Windows account.", new ButtonStrip(bAdd, bOwnServer)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));

@@ -601,3 +601,54 @@ namespace TrackVice
         }
     }
 }
+
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Text;
+
+    // A receiver in memory that keeps the rules of the nginx configuration, for the demo and screenshots.
+    public sealed class DemoReceiver : IReceiverHttp
+    {
+        readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        public string UploadToken = "", ViewerToken = "";
+
+        public ReceiverReply Send(string method, string url, byte[] body, long maxBytes)
+        {
+            ReceiverReply r = new ReceiverReply();
+            Uri u = new Uri(url);
+            string sig = null;
+            foreach (string p in u.Query.TrimStart('?').Split('&')) if (p.StartsWith("sig=", StringComparison.Ordinal)) sig = p.Substring(4);
+            string path = u.AbsolutePath;
+            string[] parts = path.Trim('/').Split('/');
+            bool inFolders = parts.Length >= 2 && (parts[1] == "sessions" || parts[1] == "logs");
+            if (!inFolders) { r.Status = 403; return r; }
+            if (path.EndsWith("/", StringComparison.Ordinal))
+            {
+                if (method != "GET" || sig != ViewerToken) { r.Status = 403; return r; }
+                StringBuilder j = new StringBuilder("[");
+                foreach (KeyValuePair<string, byte[]> f in files)
+                {
+                    if (!f.Key.StartsWith(path, StringComparison.Ordinal)) continue;
+                    if (j.Length > 1) j.Append(',');
+                    j.Append("{\"name\":\"").Append(f.Key.Substring(path.Length)).Append("\",\"type\":\"file\",\"mtime\":\"").Append(DateTime.UtcNow.ToString("r")).Append("\",\"size\":").Append(f.Value.Length).Append('}');
+                }
+                r.Status = 200;
+                r.Body = Encoding.UTF8.GetBytes(j.Append(']').ToString());
+                return r;
+            }
+            if (method == "PUT" && sig == UploadToken) { files[path] = body ?? new byte[0]; r.Status = 201; return r; }
+            if (method == "GET" && sig == ViewerToken)
+            {
+                byte[] b;
+                if (!files.TryGetValue(path, out b)) { r.Status = 404; return r; }
+                r.Status = 200;
+                r.Body = b;
+                return r;
+            }
+            r.Status = 403;
+            return r;
+        }
+    }
+}
