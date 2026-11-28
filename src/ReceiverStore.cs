@@ -476,3 +476,128 @@ namespace TrackVice
         }
     }
 }
+
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Text;
+
+    // One check of a receiver, as the setup shows it.
+    public sealed class ReceiverCheckLine
+    {
+        public bool Ok;
+        public string Text = "";
+    }
+
+    // Checks a receiver with its two links: the viewer can list, the upload token can write and cannot read or list.
+    // It writes one small file, logs/trackvice-check.txt, and reads it back.
+    public static class ReceiverCheck
+    {
+        public const string ProbeName = "logs/trackvice-check.txt";
+
+        static ReceiverCheckLine L(bool ok, string text)
+        {
+            ReceiverCheckLine l = new ReceiverCheckLine();
+            l.Ok = ok;
+            l.Text = text;
+            return l;
+        }
+
+        public static List<ReceiverCheckLine> Run(ReceiverLinks links, IReceiverHttp http, DateTime nowUtc)
+        {
+            List<ReceiverCheckLine> l = new List<ReceiverCheckLine>();
+            ReceiverStore device = new ReceiverStore(links.Upload, http);
+            ReceiverStore viewer = new ReceiverStore(links.Viewer, http);
+            byte[] probe = Encoding.UTF8.GetBytes("TrackVice check " + nowUtc.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+            try { device.Put(ProbeName, probe, null); l.Add(L(true, "The upload token can write.")); }
+            catch (StoreException e) { l.Add(L(false, "The upload token cannot write: " + e.Message)); }
+            try
+            {
+                byte[] back = viewer.Get(ProbeName, 4096);
+                l.Add(L(Encoding.UTF8.GetString(back) == Encoding.UTF8.GetString(probe), "The viewer token reads what was written."));
+            }
+            catch (StoreException e) { l.Add(L(false, "The viewer token cannot read: " + e.Message)); }
+            try { viewer.List(LogBundle.Prefix); l.Add(L(true, "The viewer token can list.")); }
+            catch (StoreException e) { l.Add(L(false, "The viewer token cannot list: " + e.Message)); }
+            bool read = true, list = true, write = true;
+            try { device.Get(ProbeName, 4096); } catch (StoreException) { read = false; }
+            try { device.List(LogBundle.Prefix); } catch (StoreException) { list = false; }
+            try { viewer.Put(ProbeName, probe, null); } catch (StoreException) { write = false; }
+            l.Add(L(!read, read ? "The upload token can READ: fix the server before devices get it." : "The upload token cannot read."));
+            l.Add(L(!list, list ? "The upload token can LIST: fix the server before devices get it." : "The upload token cannot list."));
+            l.Add(L(!write, write ? "The viewer token can WRITE: fix the server." : "The viewer token cannot write."));
+            return l;
+        }
+
+        public static bool AllOk(List<ReceiverCheckLine> l)
+        {
+            foreach (ReceiverCheckLine x in l) if (!x.Ok) return false;
+            return l.Count > 0;
+        }
+    }
+
+    // A new customer whose devices upload to a receiver of their own. The customer code, the platform script in Intune and
+    // saving the customer are those of Add customer; only the links come from the receiver. TrackVice itself, its updates
+    // and diagnostics requests still come from Your storage.
+    public sealed class ReceiverCustomerRun
+    {
+        public string Server = "", Folder = "", Root = "/srv/trackvice";
+        public ReceiverLinks Links;
+        public readonly AddCustomerRun Run = new AddCustomerRun();
+
+        public ReceiverCustomerRun()
+        {
+            // No container in your storage is made or checked for it.
+            Run.OwnAzure = true;
+        }
+
+        public string Customer
+        {
+            get { return Run.Customer; }
+            set { Run.Customer = value ?? ""; }
+        }
+
+        // The folder name a customer gets unless one is typed: tv- and the name, as its container would be.
+        public static string FolderFor(string customer)
+        {
+            StringBuilder b = new StringBuilder("tv-");
+            foreach (char c in (customer ?? "").Trim().ToLowerInvariant())
+            {
+                if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') b.Append(c);
+                else if (b[b.Length - 1] != '-') b.Append('-');
+            }
+            string f = b.ToString().TrimEnd('-');
+            if (f.Length > 63) f = f.Substring(0, 63).TrimEnd('-');
+            return f.Length < 3 ? "tv-customer" : f;
+        }
+
+        public string Problem(CustomerBook book)
+        {
+            if ((Customer ?? "").Trim().Length == 0) return "Enter the name of the customer.";
+            string p = Run.Problem(book);
+            if (p != null) return p;
+            p = ReceiverLinks.ServerProblem(Server);
+            if (p != null) return p;
+            if (!ReceiverStore.FolderOk((Folder ?? "").Trim())) return "The folder name must be 3 to 63 lower case letters, digits and -.";
+            return null;
+        }
+
+        // The tokens, once: pressing again keeps them, so a configuration already on the server stays right.
+        public void MakeLinks(CustomerBook book)
+        {
+            string p = Problem(book);
+            if (p != null) throw new StoreException(p);
+            if (Links != null && Links.Server == Server.Trim().ToLowerInvariant() && Links.Folder == Folder.Trim()) return;
+            Links = ReceiverLinks.Make(Server, Folder);
+            Run.Upload = Links.Upload;
+            Run.Viewer = Links.Viewer;
+            Run.Container = Links.Folder;
+        }
+
+        public string Nginx
+        {
+            get { return Links == null ? "" : Links.Nginx(Root); }
+        }
+    }
+}

@@ -89,6 +89,8 @@ namespace TrackVice.Tests
             Hostile();
             Meta();
             Setup();
+            Check();
+            Customer();
             Destinations();
         }
 
@@ -300,6 +302,82 @@ namespace TrackVice.Tests
             try { l.Nginx("/srv; include /etc/passwd"); } catch (StoreException) { threw = true; }
             T.Check(threw, "receiver nginx: a root with odd characters is refused");
             T.Check(ReceiverLinks.NewToken() != ReceiverLinks.NewToken(), "receiver setup: tokens are random");
+        }
+
+        static ReceiverLinks LinksFor(FakeReceiver srv)
+        {
+            ReceiverLinks l = new ReceiverLinks();
+            l.Server = "tv.contoso.example";
+            l.Folder = "tv-contoso";
+            l.UploadToken = Up;
+            l.ViewerToken = Rd;
+            return l;
+        }
+
+        // A server where both tokens may do everything: the check must say so.
+        sealed class OpenReceiver : IReceiverHttp
+        {
+            readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>();
+            public ReceiverReply Send(string method, string url, byte[] body, long maxBytes)
+            {
+                ReceiverReply r = new ReceiverReply();
+                string path = new Uri(url).AbsolutePath;
+                if (method == "PUT") { files[path] = body; r.Status = 201; return r; }
+                if (path.EndsWith("/")) { r.Status = 200; r.Body = Encoding.UTF8.GetBytes("[]"); return r; }
+                byte[] b;
+                r.Status = files.TryGetValue(path, out b) ? 200 : 404;
+                if (b != null) r.Body = b;
+                return r;
+            }
+        }
+
+        static void Check()
+        {
+            FakeReceiver srv = new FakeReceiver();
+            List<ReceiverCheckLine> ok = ReceiverCheck.Run(LinksFor(srv), srv, Now);
+            T.Check(ReceiverCheck.AllOk(ok), "receiver check: a server set up as TrackVice writes it passes");
+            T.Eq(6, ok.Count, "receiver check: six lines");
+            List<ReceiverCheckLine> open = ReceiverCheck.Run(LinksFor(srv), new OpenReceiver(), Now);
+            T.Check(!ReceiverCheck.AllOk(open), "receiver check: a server where the upload token can read fails");
+            T.Check(open.Exists(delegate (ReceiverCheckLine x) { return !x.Ok && x.Text.Contains("can READ"); }), "receiver check: and says what is wrong");
+            srv.Redirect = 301;
+            T.Check(!ReceiverCheck.AllOk(ReceiverCheck.Run(LinksFor(srv), srv, Now)), "receiver check: a server that redirects fails");
+        }
+
+        static void Customer()
+        {
+            T.Eq("tv-contoso-a-s", ReceiverCustomerRun.FolderFor("Contoso A/S"), "receiver customer: folder from the name");
+            T.Eq("tv-customer", ReceiverCustomerRun.FolderFor("Æ"), "receiver customer: a name without letters a-z");
+            T.Check(ReceiverStore.FolderOk(ReceiverCustomerRun.FolderFor(new string('x', 200))), "receiver customer: a long name gives a valid folder");
+            CustomerBook book = CustomerBook.Demo();
+            ReceiverCustomerRun r = new ReceiverCustomerRun();
+            T.Check(r.Problem(book) != null, "receiver customer: a name is needed");
+            r.Customer = "Northwind Traders";
+            r.Server = "tv.northwind.example";
+            r.Folder = ReceiverCustomerRun.FolderFor(r.Customer);
+            T.Eq(null, r.Problem(book), "receiver customer: complete");
+            r.MakeLinks(book);
+            string first = r.Links.UploadToken;
+            r.MakeLinks(book);
+            T.Eq(first, r.Links.UploadToken, "receiver customer: pressing again keeps the tokens");
+            T.Eq(r.Links.Upload, r.Run.Upload, "receiver customer: the upload link goes into the customer code");
+            T.Eq(r.Links.Viewer, r.Run.Viewer, "receiver customer: the viewer link is what the customer keeps");
+            T.Check(r.Nginx.Contains(r.Links.UploadToken), "receiver customer: the configuration has the tokens");
+            using (System.Security.Cryptography.RSACryptoServiceProvider k = UpdateKeys.Create())
+            {
+                AzureAccount a = new AzureAccount();
+                a.Name = "contosotrackvice";
+                a.BlobEndpoint = "https://contosotrackvice.blob.core.windows.net/";
+                OwnStorage own = OwnStorage.Make(a, Convert.ToBase64String(new byte[64]), "Contoso Production", Now);
+                r.Run.MakeCode(own, UpdateKeys.PublicKey(k));
+            }
+            T.Eq(r.Links.Upload, r.Run.Code.Upload, "receiver customer: the code uploads to the receiver");
+            T.Check(r.Run.Code.Agent.StartsWith("https://contosotrackvice.blob.core.windows.net/"), "receiver customer: TrackVice and its updates still come from your storage");
+            T.Check(Stores.Open(r.Run.Code.Upload) is ReceiverStore, "receiver customer: a new agent opens it as a receiver");
+            Customer saved = r.Run.SaveTo(book);
+            T.Eq(r.Links.Viewer, saved.AgentLocation, "receiver customer: the customer keeps the viewer link");
+            r.Server = "bad server";
+            T.Check(r.Problem(book) != null, "receiver customer: a bad server is refused");
         }
 
         static void Destinations()
