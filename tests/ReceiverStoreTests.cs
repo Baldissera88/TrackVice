@@ -382,6 +382,11 @@ namespace TrackVice.Tests
 
         static void Destinations()
         {
+            List<UpdateCustomer> cs = new List<UpdateCustomer>();
+            cs.Add(new UpdateCustomer("Northwind", Base + "?tvr=1&sig=" + Rd, "", ""));
+            List<UpdateLocation> places = UpdateLocations.Derive(cs, null, Now);
+            foreach (UpdateLocation u in places) T.Check(u.Key.IndexOf("tv.contoso.example", StringComparison.OrdinalIgnoreCase) < 0, "receiver: a viewer link of a receiver is never taken for an update location");
+
             Destination d = DeviceDestinations.Find(DeviceDestinations.Receiver);
             T.Check(d != null && d.Available && d.Agent, "destinations: the receiver is offered and runs the agent");
             T.Check(d != null && d.SecretOnDevice.Contains("cannot read"), "destinations: says the device token cannot read");
