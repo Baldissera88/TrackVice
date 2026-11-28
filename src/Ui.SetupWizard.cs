@@ -188,8 +188,15 @@ namespace TrackVice
         readonly WizardRail rail = new WizardRail();
         readonly FlatButton bBack = new FlatButton("Back", null);
         readonly FlatButton bNext = new FlatButton("Next", null);
-        readonly Dictionary<string, ChoiceCard> whereCards = new Dictionary<string, ChoiceCard>();
-        readonly Dictionary<string, ChoiceCard> targetCards = new Dictionary<string, ChoiceCard>();
+        // The cards are made anew for each page: the page throws away the cards it no longer shows.
+        string where = SetupDestinations.Azure;
+        static readonly string[][] Targets =
+        {
+            new string[] { SetupWizard.TargetAutopilot, "All Autopilot devices", "TrackVice makes the group " + AddCustomerRun.GroupName + " with every Autopilot device in it, or uses it when it is there. New enrollments get the agent." },
+            new string[] { SetupWizard.TargetGroup, "A group I pick", "Such as a few test devices. Search for it by a word of its name." },
+            new string[] { SetupWizard.TargetTaskSequence, "I use a task sequence (SCCM)", "Add one step to the task sequence. Nothing is changed in Intune." },
+            new string[] { SetupWizard.TargetNone, "I add the script myself", "TrackVice saves the script on this PC. Add it to Intune yourself, or run it on a test PC." },
+        };
         readonly TextBox tName, tTenant, tShare, tAccount, tSearch;
         readonly ComboBox cSub, cRegion, cGroup;
         readonly FlatButton bArm, bGraph, bSkipIntune, bChange, bSearch, bAdvanced, bTenant;
@@ -230,21 +237,6 @@ namespace TrackVice
             run.SaveBook = delegate { SaveBook(); };
             run.Progress = delegate (string p) { Ui(delegate { note.Say(p, false); }); };
             Size = new Size(Dpi.S(860), Dpi.S(720));
-
-            foreach (ISetupDestination d in SetupDestinations.All)
-            {
-                ChoiceCard c = Kept(new ChoiceCard(d.Title + (d.Recommended ? " (recommended)" : ""), "Needs: " + d.Needs + "\nYou get: " + d.Gives));
-                string id = d.Id;
-                c.Chosen += delegate { Nav(); };
-                whereCards[id] = c;
-            }
-            List<ChoiceCard> wg = new List<ChoiceCard>(whereCards.Values);
-            foreach (ChoiceCard c in wg) c.Group = wg;
-
-            AddTarget(SetupWizard.TargetAutopilot, "All Autopilot devices", "TrackVice makes the group " + AddCustomerRun.GroupName + " with every Autopilot device in it, or uses it when it is there. New enrollments get the agent.");
-            AddTarget(SetupWizard.TargetGroup, "A group I pick", "Such as a few test devices. Search for it by a word of its name.");
-            AddTarget(SetupWizard.TargetTaskSequence, "I use a task sequence (SCCM)", "Add one step to the task sequence. Nothing is changed in Intune.");
-            AddTarget(SetupWizard.TargetNone, "I add the script myself", "TrackVice saves the script on this PC. Add it to Intune yourself, or run it on a test PC.");
 
             tName = Field(300, false);
             tTenant = Field(300, false);
@@ -300,22 +292,25 @@ namespace TrackVice
             poll.Tick += delegate { Poll(); };
             FormClosed += delegate { poll.Stop(); poll.Dispose(); SaveState(); };
 
+            // Sign-ins made earlier in this run of TrackVice are used again.
+            if (SignIns.Has(web, Arm.ClientId, "", Arm.Scope))
+            {
+                WebSignIn a = SignIns.Get(web, Arm.ClientId, "", Arm.Scope);
+                if (a.SignedIn) armIn = a;
+            }
+            string gs = state.Destination == SetupDestinations.Intune ? GraphClient.Scope : IntuneSetup.Scopes;
+            if (SignIns.Has(web, null, "", gs))
+            {
+                WebSignIn g = SignIns.Get(web, null, "", gs);
+                if (g.SignedIn) { graphIn = g; graphText = "Signed in" + (string.IsNullOrEmpty(g.Account) ? "." : " as " + g.Account + "."); }
+            }
+            if (armIn != null) armText = "Signed in" + (string.IsNullOrEmpty(armIn.Account) ? "." : " as " + armIn.Account + ".");
             string open = SetupWizard.Resume(state, Facts());
             resumed = state.HasStarted && open != SetupWizard.Where;
             if (state.Customer.Length > 0) tName.Text = state.Customer;
             if (state.Share.Length > 0) tShare.Text = state.Share;
-            if (state.Destination.Length > 0 && whereCards.ContainsKey(state.Destination)) whereCards[state.Destination].IsChosen = true;
-            else whereCards[SetupDestinations.Azure].IsChosen = true;
+            if (state.Destination.Length > 0) where = state.Destination;
             Go(open);
-        }
-
-        void AddTarget(string id, string title, string desc)
-        {
-            ChoiceCard c = Kept(new ChoiceCard(title, desc));
-            c.Chosen += delegate { state.Target = id; Rebuild(); Nav(); };
-            targetCards[id] = c;
-            List<ChoiceCard> g = new List<ChoiceCard>(targetCards.Values);
-            foreach (ChoiceCard x in targetCards.Values) x.Group = g;
         }
 
         bool filling;
@@ -342,7 +337,16 @@ namespace TrackVice
             SetupWizardDialog d = new SetupWizardDialog(t, s, CustomerBook.Demo(), w, sec, k, AddCustomerUi.ScriptFolder, true);
             string dest = sel == "share" || sel.StartsWith("share-", StringComparison.Ordinal) ? SetupDestinations.Share : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune : SetupDestinations.Azure;
             if (sel == "where") return d;
-            if (sel == "resume") { d.DemoTo(SetupDestinations.Azure, SetupWizard.Devices); d.resumed = true; d.Go(SetupWizard.Where); d.note.Say("", false); return d; }
+            if (sel == "resume")
+            {
+                // Closed at Devices and opened again: a new window on the state that was kept.
+                d.DemoTo(SetupDestinations.Azure, SetupWizard.Devices);
+                SetupWizardState kept = SetupWizardState.Parse(d.state.Text());
+                SetupWizardDialog again = new SetupWizardDialog(t, kept, d.book, w, sec, k, AddCustomerUi.ScriptFolder, true);
+                d.Dispose();
+                again.note.Say("", false);
+                return again;
+            }
             d.DemoTo(dest, Steps(sel));
             d.note.Say("", false);
             return d;
@@ -363,10 +367,11 @@ namespace TrackVice
         // Walks the demo to a step, pressing the buttons a person would.
         void DemoTo(string dest, string step)
         {
-            foreach (KeyValuePair<string, ChoiceCard> kv in whereCards) kv.Value.IsChosen = kv.Key == dest;
+            where = dest;
             Next();
             if (step == SetupWizard.Where) return;
-            if (dest == SetupDestinations.Share) tShare.Text = Path.Combine(Path.GetTempPath(), "TrackVice-demo-share");
+            // The screenshot of the share step shows a UNC path; the later steps need a folder that this PC can write to.
+            if (dest == SetupDestinations.Share) tShare.Text = step == SetupWizard.Storage ? @"\\fs01\TrackVice\Northwind" : DemoShare();
             if (state.Step == SetupWizard.SignIn)
             {
                 if (SetupWizard.SignIns(dest, run.Own != null, run.Own != null && run.Own.KeyKept).Contains("azure")) SignInAzure();
@@ -398,16 +403,24 @@ namespace TrackVice
             }
             if (state.Step == SetupWizard.Devices)
             {
-                if (startSelect == "group") { Choose(SetupWizard.TargetGroup); tSearch.Text = "Autopilot"; SearchGroups(); if (found != null && found.Count > 1) chosen = found[1]; Rebuild(); }
+                if (startSelect == "group") { Choose(SetupWizard.TargetGroup); tSearch.Text = "Autopilot"; SearchGroups(); if (found != null && found.Count > 1) chosen = found[1]; Rebuild(); Nav(); }
                 if (startSelect == "ts") Choose(SetupWizard.TargetTaskSequence);
                 if (startSelect == "none") Choose(SetupWizard.TargetNone);
                 if (step == SetupWizard.Devices) return;
                 Next();
             }
-            if (startSelect == "done-seen") { state.FirstDeviceSeen = true; state.FirstDevice = "NORTHWIND-PC01"; Rebuild(); }
+            if (startSelect == "done-seen") { state.FirstDeviceSeen = true; state.FirstDevice = "NORTHWIND-PC01"; Rebuild(); Nav(); }
         }
 
         static string startSelect = "";
+
+        // A new folder for each demo, so a key of an earlier demo is not in it. It goes when the window closes.
+        string DemoShare()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "TrackVice-demo-share-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            FormClosed += delegate { try { Directory.Delete(dir, true); } catch (Exception) { } };
+            return dir;
+        }
 
         public static SetupWizardDialog ForShot(Theme t, string select)
         {
@@ -419,7 +432,6 @@ namespace TrackVice
         void Choose(string target)
         {
             state.Target = target;
-            foreach (KeyValuePair<string, ChoiceCard> kv in targetCards) kv.Value.IsChosen = kv.Key == target;
             Rebuild();
             Nav();
         }
@@ -480,6 +492,7 @@ namespace TrackVice
 
         void Go(string step)
         {
+            if (step != state.Step) resumed = false;
             state.Step = step;
             problem = null;
             retry = null;
@@ -527,8 +540,7 @@ namespace TrackVice
 
         string ChosenWhere()
         {
-            foreach (KeyValuePair<string, ChoiceCard> kv in whereCards) if (kv.Value.IsChosen) return kv.Key;
-            return SetupDestinations.Azure;
+            return SetupDestinations.Find(where) != null ? where : SetupDestinations.Azure;
         }
 
         List<string> NeededSignIns()
@@ -576,7 +588,6 @@ namespace TrackVice
                         bool other = state.Destination.Length > 0 && state.Destination != id;
                         run.Choose(id);
                         if (other) { plan = null; asking = false; }
-                        foreach (KeyValuePair<string, ChoiceCard> kv in targetCards) kv.Value.IsChosen = kv.Key == state.Target;
                         resumed = false;
                         string to = SetupWizard.Resume(state, Facts());
                         Go(to == SetupWizard.Where ? SetupWizard.Next(Dest, SetupWizard.Where) : to);
@@ -654,6 +665,11 @@ namespace TrackVice
         {
             string step = state.Step;
             if (problem != null) l.Add(ProblemCard());
+            if (resumed)
+            {
+                FlatButton over = SmallButton("Start over", delegate { StartOver(); });
+                l.Add(new StatusCard(StatusCard.Kinds.Note, "Welcome back", (state.Customer.Length > 0 ? "You were setting up " + state.Customer + ". " : "") + "This continues where you stopped. What was made is kept, and each step shows it.", over));
+            }
             switch (step)
             {
                 case SetupWizard.Where: BuildWhere(l); break;
@@ -664,6 +680,13 @@ namespace TrackVice
                 default: BuildDone(l); break;
             }
             if (shown != step && !busy) { shown = step; BeginInvokeSafe(ScrollToTop); }
+        }
+
+        // Rebuilds after the click that asked for it, since the page throws away the card that was clicked.
+        void Later()
+        {
+            if (!IsHandleCreated) { Rebuild(); Nav(); return; }
+            BeginInvokeSafe(delegate { Rebuild(); Nav(); });
         }
 
         void BeginInvokeSafe(Action a)
@@ -705,14 +728,19 @@ namespace TrackVice
         // 1. Where
         void BuildWhere(List<Control> l)
         {
-            if (resumed)
-            {
-                FlatButton over = SmallButton("Start over", delegate { StartOver(); });
-                l.Add(new StatusCard(StatusCard.Kinds.Note, "You started this before", (state.Customer.Length > 0 ? "Customer " + state.Customer + ". " : "") + "Next continues where you stopped. What was made is kept.", over));
-            }
             l.Add(new SectionTitle("Where should devices send their progress?"));
             l.Add(Row(Glyphs.Info, "One choice per customer", "A small program, the TrackVice agent, runs on each new device and sends every step of its setup. You can add other customers later with other choices.", null));
-            foreach (ISetupDestination d in SetupDestinations.All) l.Add(whereCards[d.Id]);
+            List<ChoiceCard> group = new List<ChoiceCard>();
+            foreach (ISetupDestination d in SetupDestinations.All)
+            {
+                ChoiceCard c = new ChoiceCard(d.Title + (d.Recommended ? " (recommended)" : ""), "Needs: " + d.Needs + "\nYou get: " + d.Gives);
+                string id = d.Id;
+                c.IsChosen = ChosenWhere() == id;
+                c.Group = group;
+                c.Chosen += delegate { where = id; Nav(); };
+                group.Add(c);
+                l.Add(c);
+            }
             l.Add(new SectionTitle("Advanced"));
             l.Add(Row(Glyphs2.Settings, "The separate windows", "Your storage, Add customer, New customer with links, the task sequence step and Publish, one by one.", bAdvanced));
         }
@@ -729,7 +757,7 @@ namespace TrackVice
             found = null;
             tName.Text = "";
             pollText = "";
-            foreach (KeyValuePair<string, ChoiceCard> kv in whereCards) kv.Value.IsChosen = kv.Key == SetupDestinations.Azure;
+            where = SetupDestinations.Azure;
             Go(SetupWizard.Where);
         }
 
@@ -821,7 +849,6 @@ namespace TrackVice
         void SkipIntune()
         {
             state.Target = SetupWizard.TargetTaskSequence;
-            foreach (KeyValuePair<string, ChoiceCard> kv in targetCards) kv.Value.IsChosen = kv.Key == state.Target;
             intuneLines = null;
             Rebuild();
             Nav();
@@ -1067,9 +1094,15 @@ namespace TrackVice
             l.Add(new SectionTitle("File share"));
             l.Add(Row(Glyphs.Info, "What this is", "A folder on a file server. Devices copy TrackVice from it and write their progress to it, as their computer account. They must reach it during setup.", null));
             l.Add(Row(Glyphs2.Folder, "Path", "Such as " + ShareStorage.Example + ". TrackVice writes a test file to check it.", tShare));
-            string path = tShare.Text.Trim();
-            if (path.Length > 0 && ShareStorage.PathProblem(path) == null)
-                l.Add(Row(Glyphs.Shield, "Permissions", "Domain Computers may add files, not read them. Copy the commands and run them on the file server as an administrator.", CopyButtonText("Copy commands", "commands", ShareStorage.IcaclsText(ShareStorage.Normalize(path)))));
+            FlatButton perms = CopyButton("commands for the path above", delegate
+            {
+                string path = tShare.Text.Trim();
+                return ShareStorage.PathProblem(path) == null ? ShareStorage.IcaclsText(ShareStorage.Normalize(path)) : "";
+            });
+            perms.Text = "Copy commands";
+            perms.AutoWidth();
+            perms.Width += Dpi.S(8);
+            l.Add(Row(Glyphs.Shield, "Permissions", "Devices may add files there, not read them. Copy the commands for this path and run them on the file server as an administrator.", perms));
             AddMadeRows(l, SetupWizard.Storage);
         }
 
@@ -1183,13 +1216,18 @@ namespace TrackVice
         void BuildDevices(List<Control> l)
         {
             l.Add(new SectionTitle("Which devices get the agent?"));
-            foreach (KeyValuePair<string, ChoiceCard> kv in targetCards) kv.Value.IsChosen = kv.Key == state.Target;
-            if (Dest == SetupDestinations.Share)
+            List<ChoiceCard> group = new List<ChoiceCard>();
+            foreach (string[] x in Targets)
             {
-                l.Add(targetCards[SetupWizard.TargetTaskSequence]);
-                l.Add(targetCards[SetupWizard.TargetNone]);
+                string id = x[0];
+                if (Dest == SetupDestinations.Share && SetupWizard.UsesIntune(id)) continue;
+                ChoiceCard c = new ChoiceCard(x[1], x[2]);
+                c.IsChosen = state.Target == id;
+                c.Group = group;
+                c.Chosen += delegate { state.Target = id; Later(); };
+                group.Add(c);
+                l.Add(c);
             }
-            else foreach (ChoiceCard c in targetCards.Values) l.Add(c);
             string t = state.Target;
             if (SetupWizard.UsesIntune(t))
             {
@@ -1211,7 +1249,7 @@ namespace TrackVice
                             TenantGroup pick = g;
                             ChoiceCard c = new ChoiceCard(g.Name, g.Members);
                             c.IsChosen = chosen != null && chosen.Id == g.Id;
-                            c.Chosen += delegate { chosen = pick; Rebuild(); Nav(); };
+                            c.Chosen += delegate { chosen = pick; Later(); };
                             l.Add(c);
                         }
                 }
@@ -1222,7 +1260,9 @@ namespace TrackVice
                 string cmd = run.TaskSequenceCommand();
                 if (cmd != null)
                 {
-                    SettingRow r = Row(Glyphs2.Code, "Run Command Line step", cmd, CopyButton("command", delegate { return cmd; }));
+                    string code = Dest == SetupDestinations.Azure ? run.Code : null;
+                    string shownCmd = code != null && code.Length > 0 ? cmd.Replace(code, CustomerCodes.Masked(code)) : cmd;
+                    SettingRow r = Row(Glyphs2.Code, "Run Command Line step", shownCmd + (code != null && Dest == SetupDestinations.Azure ? "\nCopy puts the whole command, with the customer code, on the clipboard." : ""), CopyButton("command", delegate { return cmd; }));
                     r.MonoDesc = true;
                     l.Add(r);
                     l.Add(Row(Glyphs.Info, "Where", "After Partition Disk, and again after Setup Windows and ConfigMgr. Under Advanced, Add the agent to a task sequence makes a package for Windows PE.", null));
@@ -1346,7 +1386,7 @@ namespace TrackVice
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);
             FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
-            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step. Your storage is used again.", another));
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? " Your storage is used again." : ""), another));
         }
 
         // The checklist of what a step made, or of all steps.
