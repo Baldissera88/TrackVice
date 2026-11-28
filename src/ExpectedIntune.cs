@@ -49,7 +49,7 @@ namespace TrackVice
 
         public static string DeviceUrl(string intuneDeviceId)
         {
-            return Beta + "deviceManagement/managedDevices/" + Uri.EscapeDataString(intuneDeviceId) + "?$select=id,deviceName,userId,userPrincipalName,serialNumber,lastSyncDateTime";
+            return Beta + "deviceManagement/managedDevices/" + GraphLinks.Segment(intuneDeviceId) + "?$select=id,deviceName,userId,userPrincipalName,serialNumber,lastSyncDateTime";
         }
 
         public static string FindUrl(string property, string value)
@@ -60,17 +60,17 @@ namespace TrackVice
 
         public static string IntentsUrl(string userId, string managedDeviceId)
         {
-            return Beta + "users/" + Uri.EscapeDataString(userId) + "/mobileAppIntentAndStates/" + Uri.EscapeDataString(managedDeviceId);
+            return Beta + "users/" + GraphLinks.Segment(userId) + "/mobileAppIntentAndStates/" + GraphLinks.Segment(managedDeviceId);
         }
 
         public static string IntentsListUrl(string userId)
         {
-            return Beta + "users/" + Uri.EscapeDataString(userId) + "/mobileAppIntentAndStates";
+            return Beta + "users/" + GraphLinks.Segment(userId) + "/mobileAppIntentAndStates";
         }
 
         public static string UserUrl(string upn)
         {
-            return Beta + "users/" + Uri.EscapeDataString(upn) + "?$select=id";
+            return Beta + "users/" + GraphLinks.Segment(upn) + "?$select=id";
         }
 
         // The expected apps of the device, or null with a note that says why not. Throws GraphException for a refusal.

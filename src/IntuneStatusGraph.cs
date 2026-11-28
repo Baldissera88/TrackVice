@@ -288,7 +288,7 @@ namespace TrackVice
             for (int i = 0; i < candidates.Count && i < MaxCandidates; i++)
             {
                 Dictionary<string, object> d;
-                try { d = g.Get(ScriptsUrl + "/" + Uri.EscapeDataString(candidates[i])); }
+                try { d = g.Get(ScriptsUrl + "/" + GraphLinks.Segment(candidates[i])); }
                 catch (GraphException ex)
                 {
                     // The bound one was deleted: the others are tried. Any other refusal stops the read.
@@ -303,14 +303,14 @@ namespace TrackVice
 
         public static string StatesUrl(string scriptId)
         {
-            return ScriptsUrl + "/" + Uri.EscapeDataString(scriptId) + "/deviceRunStates?$expand=" + Uri.EscapeDataString("managedDevice($select=" + DeviceFields + ")");
+            return ScriptsUrl + "/" + GraphLinks.Segment(scriptId) + "/deviceRunStates?$expand=" + Uri.EscapeDataString("managedDevice($select=" + DeviceFields + ")");
         }
 
         // The same without the $select inside $expand, for a Graph that refuses it. The device then comes with every field,
         // and only the ones above are read.
         public static string PlainStatesUrl(string scriptId)
         {
-            return ScriptsUrl + "/" + Uri.EscapeDataString(scriptId) + "/deviceRunStates?$expand=managedDevice";
+            return ScriptsUrl + "/" + GraphLinks.Segment(scriptId) + "/deviceRunStates?$expand=managedDevice";
         }
 
         public static StatusReadResult Read(IGraph g, DateTime nowUtc)

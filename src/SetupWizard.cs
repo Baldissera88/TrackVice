@@ -657,7 +657,7 @@ namespace TrackVice
             List<Dictionary<string, object>> perms = null;
             try
             {
-                WebReply r = arm.Send("GET", "/subscriptions/" + Uri.EscapeDataString(sub.Id) + "/providers/Microsoft.Authorization/permissions?api-version=" + PermissionsApi, null);
+                WebReply r = arm.Send("GET", "/subscriptions/" + GraphLinks.Segment(sub.Id) + "/providers/Microsoft.Authorization/permissions?api-version=" + PermissionsApi, null);
                 if (r.Status == 200)
                 {
                     perms = new List<Dictionary<string, object>>();

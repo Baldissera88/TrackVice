@@ -12,6 +12,23 @@ namespace TrackVice.Tests
         public static void Run()
         {
             FuzzFinds();
+            Segments();
+        }
+
+        // One rule for every ID put into a Graph or ARM path, in the new code too.
+        static void Segments()
+        {
+            foreach (string bad in new string[] { "..", ".", "", " ", "\uD800x", new string('a', 1025) })
+            {
+                string v = bad;
+                T.Check(IntuneStatusReader.StatesUrl(v).IndexOf("/" + GraphLinks.NotAnId + "/", StringComparison.Ordinal) > 0, "night: a status ID that climbs or breaks the link is not put in it");
+                T.Check(ExpectedIntune.DeviceUrl(v).IndexOf("/managedDevices/" + GraphLinks.NotAnId, StringComparison.Ordinal) > 0, "night: a device ID from a session is checked as a segment");
+                bool threw = false;
+                try { IntuneScripts.Segment(v); }
+                catch (SetupException) { threw = true; }
+                T.Check(threw, "night: a write with such an ID stops");
+            }
+            T.Eq(GraphLinks.Segment("a/b c"), IntuneScripts.Segment("a/b c"), "night: both segment helpers give the same text");
         }
 
         // Found by running the fuzz targets with other seeds after the merge.

@@ -212,10 +212,10 @@ namespace TrackVice
         // request up the path, and throws on half a surrogate pair: such a value is not an ID, so the call is refused.
         public static string Segment(string id)
         {
-            string v = id ?? "";
-            if (v.Trim().Trim('.').Length == 0 || v.Length > 1024) throw new SetupException("The ID \"" + v + "\" is not one of Intune.");
-            try { return Uri.EscapeDataString(v); }
-            catch (UriFormatException) { throw new SetupException("The ID is not one of Intune."); }
+            // One rule for every Graph ID in a path (GraphLinks.Segment); a write stops instead of sending the placeholder.
+            string s = GraphLinks.Segment(id);
+            if (s == GraphLinks.NotAnId) throw new SetupException("Intune gave an ID TrackVice does not use in a link, so nothing was changed.");
+            return s;
         }
 
         public void Assign(string scriptId, string groupId)

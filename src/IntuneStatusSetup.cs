@@ -115,7 +115,7 @@ namespace TrackVice
         {
             Dictionary<string, object> body = Body(name, script);
             body.Remove("roleScopeTagIds");
-            WebReply r = Send("PATCH", Url + "/" + Uri.EscapeDataString(id), body);
+            WebReply r = Send("PATCH", Url + "/" + IntuneScripts.Segment(id), body);
             if (r.Status != 200 && r.Status != 204) throw Fail(r, "change the remediation " + name);
         }
 
@@ -129,7 +129,7 @@ namespace TrackVice
         // Its detection script, or null when Intune does not return it whole; remediation: it has a remediation script.
         public string Scripts(string id, out bool remediation)
         {
-            WebReply r = Send("GET", Url + "/" + Uri.EscapeDataString(id), null);
+            WebReply r = Send("GET", Url + "/" + IntuneScripts.Segment(id), null);
             if (r.Status != 200) throw Fail(r, "read the remediation");
             remediation = StatusScript.Decode(Http.Str(r.Json, "remediationScriptContent")).Trim().Length > 0
                 || (Http.Str(r.Json, "remediationScriptContent") ?? "").Length > StatusScript.MaxBytes * 2;
@@ -169,7 +169,7 @@ namespace TrackVice
         public List<HealthAssignment> Assignments(string id)
         {
             List<HealthAssignment> l = new List<HealthAssignment>();
-            string url = Url + "/" + Uri.EscapeDataString(id) + "/assignments";
+            string url = Url + "/" + IntuneScripts.Segment(id) + "/assignments";
             for (int page = 0; page < 20 && !string.IsNullOrEmpty(url); page++)
             {
                 WebReply r = Send("GET", url, null);
@@ -269,7 +269,7 @@ namespace TrackVice
 
         public void Assign(string id, List<HealthAssignment> assignments)
         {
-            WebReply r = Send("POST", Url + "/" + Uri.EscapeDataString(id) + "/assign", AssignBody(assignments));
+            WebReply r = Send("POST", Url + "/" + IntuneScripts.Segment(id) + "/assign", AssignBody(assignments));
             if (r.Status != 204 && r.Status != 200) throw Fail(r, "assign the remediation");
         }
     }
