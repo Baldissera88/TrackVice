@@ -117,6 +117,8 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
 **A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), **Devices > Intune / cloud > New customer with links** also offers **Share (UNC)** in step 2, such as `\\server\TrackVice\Contoso`. TrackVice checks the share from your PC, shows the permissions the devices need and copies the icacls commands. The Links step is skipped, TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
 
+**Without Azure storage.** **Customers > Own web server…** sets up a web server of the customer's own, such as nginx, that the agents upload to; **Intune status…** on a customer's row adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. Both are in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what each gives and leaves out.
+
 <img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
 
 The guide has every step, the customer code, the storage layout and what to do when something fails: [docs/AGENT.md](docs/AGENT.md).
@@ -268,6 +270,9 @@ TrackVice only reads, except where you press a button that creates something. Th
 | Add customer, in the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
 | Add customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
 | Customer code…, Update the script in Intune | None | `DeviceManagementScripts.ReadWrite.All` | The same Intune role |
+| Status through Intune, set up | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | An Intune role that can add remediations, and a Remediations licence (Windows Enterprise E3/E5, Education A3/A5 or VDA) |
+| Status through Intune, the list | None | `DeviceManagementScripts.Read.All` | Turned on in Names from Intune > Remediations by the setup |
+| Own web server | None | As Add customer, the Intune part | A server with https that you or the customer runs |
 | New customer with links, the Intune part | As Your storage | `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` | The same Intune role |
 | Make the app registration | None | `Application.ReadWrite.All` | Application Developer, Application Administrator or Cloud Application Administrator |
 | Key Vault: read customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets User** on the vault. Sign-in is Entra ID, with Azure Key Vault `user_impersonation` |
@@ -317,7 +322,9 @@ The full list of what changes where, and what the agent sends, is in [docs/REFER
 
 | Guide | Contents |
 |---|---|
+| [docs/QUICKSTART.md](docs/QUICKSTART.md) | Set up a customer, step by step, Check my setup, and the words used |
 | [docs/AGENT.md](docs/AGENT.md) | The agent: Your storage, Add customer, the customer code, task sequences, updates, Key Vault, troubleshooting |
+| [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md) | Status through Intune and Your own web server: what they give, set up, test and limits |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | What TrackVice shows and follows, every finding, settings, the command line, keys, privacy and limits |
 | [docs/TESTING.md](docs/TESTING.md) | The checklist for checking TrackVice against the logs during real deployments |
 | [docs/RELEASE.md](docs/RELEASE.md) | How a release is made |

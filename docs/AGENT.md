@@ -266,7 +266,7 @@ Sign in to the customer's tenant for Intune, with a code in the browser. Tenant 
 
 <img src="images/trackvice-add-customer-signin.png" width="620" alt="Add customer, step 2: sign in to the customer's tenant">
 
-**Skip: I add the script to Intune myself** goes on without Intune. Create then makes the storage, the customer code and the script, and saves the script on this PC.
+**Skip: I add the script to Intune myself** goes on without Intune. Create then makes the storage, the customer code and the script. **Save the script (holds the code)…** writes it to a file when you choose it.
 
 **3. Create**
 
@@ -1167,8 +1167,17 @@ One file per device session, `sessions/<id>.json.gz`, in the same format as a sa
 | The download link | With links only: can only download `TrackVice.exe` |
 | On the device | The upload link, the alert link, the update key, the update link and the customer name, when there are any, are saved under `HKLM\SOFTWARE\TrackVice\Agent`, readable by administrators and SYSTEM only, and removed when the agent ends. In a task sequence nothing is saved there |
 | In Intune | The script, with the customer code or the links, is readable by Intune administrators. |
-| In SCCM | The task sequence, with the code or the upload and alert links, is readable by anyone who can read task sequences |
+| In SCCM | With the code in the package (the default of **Add the agent to a task sequence**), the code is a file in the package: readable by whoever may read the package on a distribution point, and from the task sequence cache by administrators and SYSTEM only. With the code in the command line, the task sequence and `smsts.log` hold it: readable by anyone who can read task sequences, and by the users of the device |
+| Your own web server | The upload token is in the customer code, as the upload link is: it can only add files under `sessions/` and `logs/`. The viewer token stays on your PC. The nginx configuration holds both: keep it like a password |
+| The agent links | The Read link and the publish link of `trackvice-agent`. Made by this version of TrackVice they are signed with access policies, and **New agent links** stops them; made before, they work until they expire |
 | On the device, otherwise | The agent only reads. It adds its folder, its task and its registry key, and nothing else. An update only replaces `TrackVice.exe` in its own folder. In a task sequence it only adds `%WINDIR%\Temp\TrackVice` |
+
+## Security after 2.1.1
+
+- **Scripts with a byte order mark.** Scripts that TrackVice uploads or saves now start with a UTF-8 byte order mark, so Windows PowerShell 5.1 reads every character as written. Update the script in Intune of each customer once (**Customer code > Update the script in Intune**), and save scripts again that you keep as files.
+- **Agent links that can be stopped.** Your storage set up before has agent links without an access policy. Press **New agent links** in Settings > Your storage and agents once, then update the script in Intune of each customer and the task sequence package; Check my setup names the customers whose script still has the old link.
+- **The tenant is confirmed.** Add customer, Customer code, Status through Intune and Your own web server check that the Intune sign-in is to the customer's tenant by its ID, and ask you to confirm the tenant by name and ID for a customer that has none yet.
+- **Log files are masked** in every bundle and diagnostics upload, wherever the agent uploads to. `/raw-logs` on the agent's command line turns it off.
 
 ## Security in this release
 

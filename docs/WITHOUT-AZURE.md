@@ -34,7 +34,7 @@ A small Intune **remediation** named **TrackVice status** runs on each device ev
 
 ### Set it up
 
-1. **Settings > Customers**, the customer's row, **Intune status...**
+2. **Sign in** to the customer's tenant. It must be the tenant kept for the customer (compared by tenant ID); for a customer without one, TrackVice shows the tenant's name and ID and asks first.
 2. **Sign in** to the customer's tenant.
 3. Choose where it is assigned: the group **TrackVice - Autopilot devices** (the dynamic group the agent uses; made when it is not there), a group you pick, such as a few test devices, or no assignment.
 4. **Add to Intune.** TrackVice adds the remediation (detection script only, system context, 64-bit, no signature check) and assigns it to run **every hour**.
@@ -43,7 +43,7 @@ When a remediation with that name is there already, TrackVice asks before it rep
 
 The list never trusts the name alone. It reads the remediation that was set up for the customer from this PC first, and any other with the name only when its detection script is TrackVice's own. A remediation someone else named the same cannot put statuses in the list, and the list says so when there is more than one.
 
-To set it up by hand instead: in Intune, **Devices > Scripts and remediations > Create**, name it `TrackVice status`, use the detection script `Get-TrackViceStatus.ps1` (the text is in `src/IntuneStatusScript.cs`), no remediation script, run it in system context, 64-bit, and assign it with the schedule **Hourly, every 1 hour**. TrackVice finds it by its name.
+To set it up by hand instead: in Intune, **Devices > Scripts and remediations > Create**, name it `TrackVice status`, use the detection script `Get-TrackViceStatus.ps1` (the text is in `src/IntuneStatusScript.cs`), no remediation script, run it in system context, 64-bit, and assign it with the schedule **Hourly, every 1 hour**. TrackVice finds it by its name, and reads or assigns it only when its detection script is exactly TrackVice's.
 
 ### When the statuses come
 
@@ -120,7 +120,9 @@ TrackVice itself, its updates and diagnostics requests still come from **Your st
 2. Enter the customer, the server (its name on the certificate, with `:port` if not 443) and a folder name. **Make** makes the two tokens and the configuration.
 3. Either **Copy** or **Save...** the configuration for an nginx you run: put it in `/etc/nginx/conf.d/`, set the paths of the certificate, then `nginx -t` and reload nginx. It needs only modules of the standard nginx packages (dav, autoindex, map, limit_req). Or **Save for Docker...**: see [In Docker, in five commands](#in-docker-in-five-commands). Both hold the two tokens: keep them like a password and delete your copy when they are on the server.
 4. **Check** writes one small file with the upload token, reads it with the viewer token, and checks that the upload token cannot read or list and the viewer token cannot write. **Add customer** stays off until every check passes.
-5. **Sign in** to the customer's Intune and **Add customer**: the customer code### In Docker, in five commands
+5. **Sign in** to the customer's Intune and **Add customer**: the customer code, the platform script **TrackVice agent** and its group, as in Add customer, and the customer is saved with the viewer link. The sign-in must be to the customer's tenant; for a new customer TrackVice shows the tenant's name and ID and asks first. The script holds the customer code: **Copy** it, or **Save the script (holds the code)…** to write it to a file you choose.
+
+### In Docker, in five commands
 
 **Save for Docker...** writes `docker-compose.yml`, `nginx.conf` and an empty `certs` folder. The container is the pinned image `nginxinc/nginx-unprivileged:1.26.2-alpine`, runs as user 101 with a read-only system and no capabilities, and keeps the files in the volume `trackvice-data`. A first short-lived container, with no network and only the right to change owners, gives the new volume to user 101. On a Linux server with Docker and a certificate for the server's name:
 

@@ -47,7 +47,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 - **All Autopilot devices** (default): TrackVice makes the group **TrackVice - Autopilot devices**, or uses it, and adds the platform script **TrackVice agent** assigned to it. A dynamic group needs Entra ID P1.
 - **A group I pick**: such as a few test devices. Good for the first days in a production tenant.
-- **I use a task sequence (SCCM)**: copy one Run Command Line step. Nothing is changed in Intune.
+- **I use a task sequence (SCCM)**: with Azure, **Add to a task sequence…** puts the customer code in a file in a package and adds the steps, so it is not in `smsts.log` (the page says who can read it there); or copy one Run Command Line step with the code in it. With a file share, copy the step. Nothing is changed in Intune.
 - **I add the script myself**: copy the script, or choose **Save the script (holds the code)**. TrackVice writes no file with the customer code unless you choose that; delete the file after you have added it to Intune.
 
 <img src="images/trackvice-setup-devices.png" width="620" alt="Which devices get the agent?">
@@ -70,7 +70,7 @@ After the first device, a small **What next** bar offers the rest: publish updat
 
 ## Check my setup
 
-For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether Your storage can be read, when the customer code stops working, the version published for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing.
+For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether Your storage (or the file share or your own web server) can be read, when the customer code stops working, whether the agent links can be stopped and whether the script in Intune still has the agent link from before **New agent links**, the version published for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing.
 
 <img src="images/trackvice-setup-check.png" width="620" alt="Check my setup">
 
