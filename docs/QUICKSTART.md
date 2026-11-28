@@ -33,11 +33,13 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-signin.png" width="620" alt="Sign in, and what your account can do">
 
-**Storage.** TrackVice looks for your storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. With a file share, this step asks for the path instead and copies the permission commands for the file server.
+**Storage.** TrackVice looks for your storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. With a file share, this step asks for the path instead, copies this TrackVice.exe there and copies the permission commands for the file server. The script for the devices pins the SHA-256 of that exact file; if TrackVice.exe on the share is changed later, TrackVice refuses to make the script and asks you to choose **Use this share** again.
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage, found or made with sensible names">
 
-**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in. **Add the customer** makes a private space for it in Your storage and the customer code. For your own organization, use its name. If a customer of that name is kept with another tenant, TrackVice stops and asks you to sign in again: it never puts a customer's script in another tenant.
+**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in. **Add the customer** makes a private space for it in Your storage and the customer code. For your own organization, use its name. If a customer of that name is kept with another tenant, or TrackVice cannot check its tenant, it stops and asks you to sign in again: it never puts a customer's script in another tenant. For a customer with no tenant yet, it first shows the tenant you signed in to, by name and ID, and asks **Is this the customer's tenant?** before anything is saved or added to it.
+
+<img src="images/trackvice-setup-confirm.png" width="620" alt="Is this the customer's tenant?">
 
 <img src="images/trackvice-setup-customer.png" width="620" alt="The customer">
 
@@ -46,7 +48,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 - **All Autopilot devices** (default): TrackVice makes the group **TrackVice - Autopilot devices**, or uses it, and adds the platform script **TrackVice agent** assigned to it. A dynamic group needs Entra ID P1.
 - **A group I pick**: such as a few test devices. Good for the first days in a production tenant.
 - **I use a task sequence (SCCM)**: copy one Run Command Line step. Nothing is changed in Intune.
-- **I add the script myself**: TrackVice saves the script on this PC.
+- **I add the script myself**: copy the script, or choose **Save the script (holds the code)**. TrackVice writes no file with the customer code unless you choose that; delete the file after you have added it to Intune.
 
 <img src="images/trackvice-setup-devices.png" width="620" alt="Which devices get the agent?">
 

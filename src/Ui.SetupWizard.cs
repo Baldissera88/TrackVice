@@ -204,7 +204,7 @@ namespace TrackVice
             new string[] { SetupWizard.TargetAutopilot, "All Autopilot devices", "TrackVice makes the group " + AddCustomerRun.GroupName + " with every Autopilot device in it, or uses it when it is there. New enrollments get the agent." },
             new string[] { SetupWizard.TargetGroup, "A group I pick", "Such as a few test devices. Search for it by a word of its name." },
             new string[] { SetupWizard.TargetTaskSequence, "I use a task sequence (SCCM)", "Add one step to the task sequence. Nothing is changed in Intune." },
-            new string[] { SetupWizard.TargetNone, "I add the script myself", "TrackVice saves the script on this PC. Add it to Intune yourself, or run it on a test PC." },
+            new string[] { SetupWizard.TargetNone, "I add the script myself", "Copy the script, or save it to a file, and add it to Intune yourself or run it on a test PC." },
         };
         readonly TextBox tName, tTenant, tShare, tAccount, tSearch;
         readonly ComboBox cSub, cRegion, cGroup;
@@ -246,6 +246,8 @@ namespace TrackVice
             live = !isDemo && book == CustomerUi.Book;
             run = new SetupWizardRun(state, web, secrets, keys, book);
             run.ScriptFolder = isDemo ? null : folder;
+            // The script for a share pins the SHA-256 of this TrackVice.exe, the one the wizard copies there.
+            run.RunningExe = Exe;
             run.SaveBook = delegate { SaveBook(); };
             run.Progress = delegate (string p) { Ui(delegate { note.Say(p, false); }); };
             Size = new Size(Dpi.S(860), Dpi.S(720));
@@ -440,7 +442,7 @@ namespace TrackVice
             {
                 case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
                 case "storage": case "storage-change": case "error": case "share": return SetupWizard.Storage;
-                case "customer": case "exists": case "clash": case "share-customer": case "intune-customer": return SetupWizard.Customer;
+                case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "intune-customer": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices": return SetupWizard.Devices;
                 default: return SetupWizard.Done;
             }
@@ -479,9 +481,11 @@ namespace TrackVice
                 if (step == SetupWizard.Customer)
                 {
                     if (exists) Next();
+                    if (startSelect == "confirm") Next();
                     return;
                 }
                 Next();
+                DemoConfirm();
             }
             if (state.Step == SetupWizard.Devices)
             {
@@ -490,11 +494,23 @@ namespace TrackVice
                 if (startSelect == "none") Choose(SetupWizard.TargetNone);
                 if (step == SetupWizard.Devices) return;
                 Next();
+                DemoConfirm();
             }
             if (startSelect == "done-seen") { state.FirstDeviceSeen = true; state.FirstDevice = "NORTHWIND-PC01"; Rebuild(); Nav(); }
         }
 
         static string startSelect = "";
+
+        // The demo answers the tenant question with Yes, as a person who checked it would.
+        void DemoConfirm()
+        {
+            if (confirmFor.Length == 0) return;
+            run.ConfirmTenant(run.SignedTenantId);
+            Action then = confirmThen;
+            confirmFor = "";
+            confirmThen = null;
+            if (then != null) then();
+        }
 
         // A new folder for each demo, so a key of an earlier demo is not in it. It goes when the window closes.
         string DemoShare()
@@ -580,7 +596,7 @@ namespace TrackVice
 
         void Go(string step)
         {
-            if (step != state.Step) resumed = false;
+            if (step != state.Step) { resumed = false; confirmFor = ""; confirmThen = null; }
             state.Step = step;
             problem = null;
             retry = null;
@@ -665,7 +681,7 @@ namespace TrackVice
                     if (Dest == SetupDestinations.Share) return tShare.Text.Trim().Length > 0;
                     return run.Own != null || (plan != null && plan.Subscription != null);
                 case SetupWizard.Customer:
-                    return !asking && tName.Text.Trim().Length > 0;
+                    return !asking && confirmFor.Length == 0 && tName.Text.Trim().Length > 0;
                 case SetupWizard.Devices:
                     if (state.DevicesDone && !SetupWizard.UsesIntune(state.Target)) return true;
                     if (state.Target == SetupWizard.TargetGroup && chosen == null) return false;
@@ -766,6 +782,7 @@ namespace TrackVice
         {
             string step = state.Step;
             if (problem != null) l.Add(ProblemCard());
+            if (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices)) l.Add(TenantCard());
             if (resumed)
             {
                 FlatButton over = SmallButton("Start over", delegate { StartOver(); });
@@ -1290,6 +1307,7 @@ namespace TrackVice
             string tenant = SignedTenant();
             Customer kept = book.Find(name);
             run.SignedTenantId = SignedTenantId();
+            if (run.NeedsTenantConfirm(name)) { AskTenant(name, TakeCustomer); return; }
             if (kept != null && !Customer.Blank(kept.Tenant) && run.SignedTenantId.Length > 0 && !string.Equals(tenantChecked, name, StringComparison.OrdinalIgnoreCase))
             {
                 // Before any question: a customer of another tenant is refused at once.
@@ -1322,6 +1340,48 @@ namespace TrackVice
                 tName.Text = state.Customer;
                 Go(SetupWizard.Next(Dest, SetupWizard.Customer));
             });
+        }
+
+        // ---------- the tenant of a customer that has none ----------
+
+        // The question shown above the step: the signed-in tenant by name and ID, before anything is written for it.
+        string confirmFor = "", confirmName = "";
+        Action confirmThen;
+
+        void AskTenant(string name, Action then)
+        {
+            string token = graphIn.Token();
+            string got = null;
+            Step("Reading the tenant you signed in to...", "read the tenant", delegate { got = SetupWizard.TenantName(web, token); }, delegate
+            {
+                confirmFor = name;
+                confirmName = got ?? "";
+                confirmThen = then;
+                problem = null;
+                Rebuild();
+                Nav();
+            });
+        }
+
+        StatusCard TenantCard()
+        {
+            string tid = run.SignedTenantId;
+            string who = confirmName.Length > 0 ? confirmName : "a tenant whose name your account may not read";
+            FlatButton yes = SmallButton("Yes, this is " + confirmFor + "'s tenant", delegate
+            {
+                run.ConfirmTenant(tid);
+                Action then = confirmThen;
+                confirmFor = "";
+                confirmThen = null;
+                SaveState();
+                Rebuild();
+                if (then != null) then();
+            });
+            yes.Primary = true;
+            FlatButton again = SmallButton("Sign in again", delegate { confirmFor = ""; SignInAgain(); });
+            return new StatusCard(StatusCard.Kinds.Waiting, "Is this " + confirmFor + "'s tenant?",
+                "You signed in to " + who + ", tenant ID " + tid + (graphIn != null && !string.IsNullOrEmpty(graphIn.Account) ? ", as " + graphIn.Account : "") + ". "
+                + confirmFor + " has no tenant yet. Its script, with its customer code, goes to this tenant, and its admins can read it.", yes, again);
         }
 
         // 5. Devices
@@ -1383,12 +1443,57 @@ namespace TrackVice
             }
             else
             {
-                string script = run.LoadScript();
-                FlatButton open = SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); });
-                open.Enabled = state.ScriptPath.Length > 0 && File.Exists(state.ScriptPath);
-                l.Add(Row(Glyphs2.Code, "The script", (state.ScriptPath.Length > 0 ? state.ScriptPath : "Not saved on this PC.") + "\nIn Intune: a platform script, system context, no signature check, 64-bit PowerShell.", new ButtonStrip(CopyButton("script", delegate { return script; }), open)));
+                ScriptRow(l, "The script", "In Intune: a platform script, system context, no signature check, 64-bit PowerShell.");
             }
             AddMadeRows(l, SetupWizard.Devices);
+        }
+
+        // The script with Copy, and Save the script only when asked: the file holds the customer code.
+        void ScriptRow(List<Control> l, string title, string what)
+        {
+            string script = run.LoadScript();
+            if (script.Length == 0)
+            {
+                if (run.ScriptProblem.Length > 0)
+                {
+                    FlatButton back = SmallButton(Dest == SetupDestinations.Share ? "Use this share again" : "Back to Customer", delegate { run.ScriptProblem = ""; Go(Dest == SetupDestinations.Share ? SetupWizard.Storage : SetupWizard.Customer); });
+                    back.Primary = true;
+                    l.Add(new StatusCard(StatusCard.Kinds.Problem, "The script cannot be made", run.ScriptProblem, back));
+                }
+                return;
+            }
+            bool hasCode = Dest != SetupDestinations.Share;
+            FlatButton save = SmallButton(hasCode ? "Save the script (holds the code)\u2026" : "Save the script\u2026", delegate { SaveScript(); });
+            save.AccessibleDescription = hasCode ? "The file holds the customer code. Delete it after you have added it to Intune." : "The file holds the share path and no secret.";
+            List<Control> buttons = new List<Control>();
+            buttons.Add(CopyButton("script", delegate { return script; }));
+            buttons.Add(save);
+            if (state.ScriptPath.Length > 0 && File.Exists(state.ScriptPath)) buttons.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); }));
+            string where = state.ScriptPath.Length > 0 ? "Saved as " + state.ScriptPath + "." : "Not saved on this PC.";
+            string warn = hasCode ? " Save the script writes a file that holds the customer code: delete it after you have added it to Intune." : "";
+            l.Add(Row(Glyphs2.Code, title, what + "\n" + where + warn, new ButtonStrip(buttons.ToArray())));
+        }
+
+        void SaveScript()
+        {
+            if (demo) { note.Say("Save the script asks where to save the file, which holds the customer code.", false); return; }
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                try { Directory.CreateDirectory(AddCustomerUi.ScriptFolder); d.InitialDirectory = AddCustomerUi.ScriptFolder; }
+                catch (Exception) { }
+                d.FileName = AgentScript.FileName(state.Customer);
+                d.Filter = "PowerShell script (*.ps1)|*.ps1";
+                d.Title = "Save the script (it holds the customer code)";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    run.SaveScriptTo(d.FileName);
+                    note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false);
+                }
+                catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
+            }
+            SaveState();
+            Rebuild();
         }
 
         string IntunePlan()
@@ -1426,6 +1531,8 @@ namespace TrackVice
                 return;
             }
             if (!IntuneReady) { note.Say("Sign in to the customer's Intune first.", true); return; }
+            run.SignedTenantId = SignedTenantId();
+            if (run.NeedsTenantConfirm(state.Customer)) { AskTenant(state.Customer, TakeDevices); return; }
             IntuneSetup api = new IntuneSetup(web, graphIn.Token);
             TenantGroup pick = chosen;
             beforeEdit = book.Current == null ? null : book.Current.Copy();
@@ -1507,13 +1614,7 @@ namespace TrackVice
                     string cmd = run.TaskSequenceCommand();
                     if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr.", CopyButton("command", delegate { return cmd; })));
                 }
-                string script = run.LoadScript();
-                if (script.Length > 0)
-                {
-                    FlatButton open = SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); });
-                    open.Enabled = state.ScriptPath.Length > 0 && File.Exists(state.ScriptPath);
-                    l.Add(Row(Glyphs2.Code, "Script for the devices", state.ScriptPath.Length > 0 ? state.ScriptPath : "Copy it, or find it again in Customers > Customer code.", new ButtonStrip(CopyButton("script", delegate { return script; }), open)));
-                }
+                ScriptRow(l, "Script for the devices", "Copy it into Intune, or find it again in Customers > Customer code.");
             }
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);

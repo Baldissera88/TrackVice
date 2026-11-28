@@ -163,6 +163,12 @@ namespace TrackVice
         [DataMember(Order = 16, EmitDefaultValue = false)] public string Started = "";
         [DataMember(Order = 17, EmitDefaultValue = false)] public List<SetupMade> Made = new List<SetupMade>();
         [DataMember(Order = 18, EmitDefaultValue = false)] public string Account = "";
+        // The SHA-256 of the TrackVice.exe this wizard put on the share. A hash, not a secret.
+        [DataMember(Order = 19, EmitDefaultValue = false)] public string ShareSha256 = "";
+        // The tenant ID the person confirmed for a customer that had none.
+        [DataMember(Order = 20, EmitDefaultValue = false)] public string ConfirmedTenant = "";
+        // The tenant ID the platform script of ScriptId was added in.
+        [DataMember(Order = 21, EmitDefaultValue = false)] public string ScriptTenant = "";
 
         public DateTime StartedUtc
         {
@@ -209,6 +215,9 @@ namespace TrackVice
             s.ScriptPath = s.ScriptPath ?? "";
             s.Started = s.Started ?? "";
             s.Account = s.Account ?? "";
+            s.ShareSha256 = s.ShareSha256 ?? "";
+            s.ConfirmedTenant = s.ConfirmedTenant ?? "";
+            s.ScriptTenant = s.ScriptTenant ?? "";
             if (s.Made == null) s.Made = new List<SetupMade>();
             s.Made.RemoveAll(delegate (SetupMade m) { return m == null; });
             foreach (SetupMade m in s.Made)
@@ -378,7 +387,35 @@ namespace TrackVice
             return false;
         }
 
-        public const string WrongTenant = "WrongTenant";
+        public const string WrongTenant = "WrongTenant", ConfirmTenant = "ConfirmTenant", ShareChanged = "ShareChanged";
+
+        public const string OrganizationUrl = "https://graph.microsoft.com/v1.0/organization?$select=id,displayName,verifiedDomains";
+
+        // The name and default domain of the signed-in tenant, such as "Northwind Traders (northwind.onmicrosoft.com)", or
+        // null when the sign-in may not read it.
+        public static string TenantName(IWeb web, string token)
+        {
+            try
+            {
+                WebReply r = web.Send(WebCall.Json("GET", OrganizationUrl, token, null));
+                if (r.Status != 200) return null;
+                List<object> v = ImeJson.Get(r.Json, "value") as List<object>;
+                Dictionary<string, object> org = v != null && v.Count > 0 ? v[0] as Dictionary<string, object> : null;
+                string name = Http.Str(org, "displayName");
+                if (string.IsNullOrEmpty(name)) return null;
+                string domain = "";
+                List<object> ds = ImeJson.Get(org, "verifiedDomains") as List<object>;
+                if (ds != null)
+                    foreach (object o in ds)
+                    {
+                        Dictionary<string, object> d = o as Dictionary<string, object>;
+                        object def = ImeJson.Get(d, "isDefault");
+                        if (d != null && (domain.Length == 0 || (def is bool && (bool)def))) domain = Http.Str(d, "name") ?? domain;
+                    }
+                return domain.Length > 0 ? name + " (" + domain + ")" : name;
+            }
+            catch (Exception) { return null; }
+        }
 
         // Null, or why the sign-in, to the tenant with the ID signedTid, does not fit a customer that is kept with another
         // tenant: Intune would then be changed in the wrong tenant. A domain that is kept is turned into its tenant ID with
@@ -387,14 +424,20 @@ namespace TrackVice
         {
             if (have == null) return null;
             string kept = (have.Tenant ?? "").Trim(), now = (signedTid ?? "").Trim();
-            if (kept.Length == 0 || !GraphClient.IsGuid(now)) return null;
+            // No sign-in: nothing is written to a tenant in this step.
+            if (kept.Length == 0 || now.Length == 0) return null;
+            if (!GraphClient.IsGuid(now))
+                return "TrackVice could not read which tenant you signed in to, so it cannot check that it is the one of " + have.Name + " (" + kept + "). Sign in again.";
             string keptTid = GraphClient.IsGuid(kept) ? kept : null;
             if (keptTid == null && resolve != null)
             {
                 try { keptTid = resolve(kept); }
                 catch (Exception) { keptTid = null; }
             }
-            if (!GraphClient.IsGuid(keptTid) || string.Equals(keptTid.Trim(), now, StringComparison.OrdinalIgnoreCase)) return null;
+            // A tenant that cannot be looked up is never taken as a match: the script holds the customer code.
+            if (!GraphClient.IsGuid(keptTid))
+                return "TrackVice could not check that " + kept + ", the tenant of " + have.Name + ", is the tenant you signed in to (" + now + "). Check the network, then try again, or edit " + have.Name + " in Customers and enter its tenant ID.";
+            if (string.Equals(keptTid.Trim(), now, StringComparison.OrdinalIgnoreCase)) return null;
             return have.Name + " is in the tenant " + kept + ", but you signed in to another tenant. Sign in again with an account of " + kept + ", or give another name.";
         }
 
@@ -511,7 +554,7 @@ namespace TrackVice
             }
             else if (s.Target == TargetNone)
             {
-                l.Add("On a test PC, in PowerShell as administrator, run the saved script.");
+                l.Add("On a test PC, in PowerShell as administrator, run the script.");
                 l.Add("Or add it to Intune as a platform script: system context, no signature check, 64-bit PowerShell.");
             }
             else
@@ -814,6 +857,14 @@ namespace TrackVice
                 p.Do = "Check the internet connection and the proxy, then press Retry. " + RetrySafe;
                 return p;
             }
+            if (code == SetupWizard.ConfirmTenant || code == SetupWizard.ShareChanged)
+            {
+                p.What = code == SetupWizard.ConfirmTenant ? "Confirm the tenant first." : p.What;
+                p.Why = First(msg);
+                p.Do = Rest(msg);
+                if (p.Do.Length == 0) p.Do = "Then press Retry.";
+                return p;
+            }
             if (code == SetupWizard.WrongTenant)
             {
                 p.Why = First(msg);
@@ -1107,6 +1158,10 @@ namespace TrackVice
         public string Script = "";
         // The tenant ID of the Intune sign-in of this run, or empty. A customer kept with another tenant is refused.
         public string SignedTenantId = "";
+        // The bytes of the TrackVice.exe that runs, which is the one put on a share. The script pins its SHA-256.
+        public Func<byte[]> RunningExe;
+        // Why the script could not be made again, such as a TrackVice.exe on the share that was changed, or empty.
+        public string ScriptProblem = "";
 
         public SetupWizardRun(SetupWizardState state, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, CustomerBook book)
         {
@@ -1230,6 +1285,9 @@ namespace TrackVice
             Progress("Copying TrackVice to " + ShareStorage.AgentDir(r.Share) + "...");
             r.UploadToShare(exe, version, keys, Now());
             State.Share = r.Share;
+            State.ShareSha256 = r.ExeSha256;
+            Script = "";
+            ScriptProblem = "";
             State.Forget(SetupWizard.Storage);
             State.Note(SetupWizard.Storage, "File share " + r.Share, "This PC can write to it." + (c.Warning.Length > 0 ? " " + c.Warning : ""), "", false);
             State.Note(SetupWizard.Storage, "TrackVice " + r.PublishedVersion + " in the folder agent", "The devices copy it from the share.", "", false);
@@ -1295,6 +1353,22 @@ namespace TrackVice
             if (clash != null) throw new SetupException(clash, 0, SetupWizard.WrongTenant);
         }
 
+        // True when the customer has no tenant yet and the sign-in's tenant was not confirmed: nothing may be written for
+        // it in that tenant before the person has seen its name and ID.
+        public bool NeedsTenantConfirm(string name)
+        {
+            if (!GraphClient.IsGuid(SignedTenantId)) return false;
+            Customer have = book.Find((name ?? "").Trim());
+            if (have != null && !Customer.Blank(have.Tenant)) return false;
+            return !string.Equals(State.ConfirmedTenant, SignedTenantId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public void ConfirmTenant(string tid)
+        {
+            if (!GraphClient.IsGuid(tid)) throw new SetupException("Not a tenant ID.");
+            State.ConfirmedTenant = tid.Trim();
+        }
+
         // Adds the customer. update says the person agreed to replace what a customer of this name has.
         // arm is needed only when Your storage keeps no account key.
         public void RunCustomer(string name, string tenant, Arm arm, bool update)
@@ -1303,6 +1377,8 @@ namespace TrackVice
             string problem = NameProblem(n);
             if (problem != null) throw new SetupException(problem);
             CheckTenant(n);
+            if (NeedsTenantConfirm(n))
+                throw new SetupException("Confirm the tenant you signed in to (" + SignedTenantId + "). " + n + " has no tenant yet, and its script will go there.", 0, SetupWizard.ConfirmTenant);
             CustomerSituation sit = Situation(n);
             if (sit == CustomerSituation.Update && !update)
                 throw new SetupException(n + " already exists with other storage. Choose Update " + n + " to replace it, or give another name.");
@@ -1320,14 +1396,12 @@ namespace TrackVice
                 {
                     if (State.Share.Length == 0) throw new SetupException("Choose the file share first.");
                     d.AgentLocation = State.Share;
+                    // Checked before anything is saved: the share and the TrackVice.exe this wizard put there.
+                    ScriptProblem = "";
+                    Script = ShareScript();
                 }
                 if (have != null) book.Update(have.Name, d); else book.Add(d);
                 SaveBook();
-                if (State.Destination == SetupDestinations.Share)
-                {
-                    Script = ShareScript();
-                    SaveScript(n);
-                }
                 State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Was in your list. " : "Added to your list. ") + (State.Destination == SetupDestinations.Share ? "Its devices upload to " + State.Share + "." : State.Destination == SetupDestinations.Intune ? "TrackVice reads its devices from Intune." : ""), "", have != null);
             }
             else
@@ -1347,7 +1421,6 @@ namespace TrackVice
                         book.Update(have.Name, d);
                         SaveBook();
                     }
-                    SaveScript(n);
                     State.Note(SetupWizard.Customer, "Customer " + n, "Was in your list, with its customer code. Nothing was changed.", "", true);
                 }
                 else
@@ -1371,7 +1444,6 @@ namespace TrackVice
                     SaveBook();
                     CustomerCodes.Save(secrets, n, r.Code.ToString());
                     Script = r.Script;
-                    SaveScript(n);
                     State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to a private space in Your storage.", "", false);
                     State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
                     // New links: a script that is in Intune must get them.
@@ -1384,41 +1456,73 @@ namespace TrackVice
             State.CustomerDone = true;
         }
 
-        string ShareScript()
+        // The SHA-256 the script pins: that of the TrackVice.exe that runs, which RunShare put on the share.
+        string PinnedSha256()
         {
+            string want = "";
+            if (RunningExe != null)
+            {
+                byte[] b = null;
+                try { b = RunningExe(); }
+                catch (Exception) { b = null; }
+                if (b != null && b.Length > 0) want = AgentUpdate.Sha256Hex(b).ToUpperInvariant();
+            }
+            if (want.Length == 0) want = (State.ShareSha256 ?? "").ToUpperInvariant();
+            if (want.Length == 0) throw new SetupException("TrackVice could not read its own TrackVice.exe. Go back to File share and choose Use this share.");
+            if (State.ShareSha256.Length > 0 && !string.Equals(State.ShareSha256, want, StringComparison.OrdinalIgnoreCase))
+                throw new SetupException("This TrackVice is another version than the one on the share. Go back to File share and choose Use this share, to put this one there.");
+            return want;
+        }
+
+        // Checks the share again, for real, and that its TrackVice.exe is the one this wizard put there, right before the
+        // script that pins it is made. Throws with what to do otherwise.
+        public string VerifyShare()
+        {
+            string want = PinnedSha256();
             NewCustomerRun r = new NewCustomerRun();
             r.UseShare = true;
-            r.Share = State.Share;
-            r.ShareChecked = true;
+            ShareCheck c = r.CheckShare(State.Share);
+            if (!c.Ok) throw new SetupException(c.Message);
+            string file = Path.Combine(Path.Combine(r.Share, ShareStorage.AgentFolder), ShareStorage.ExeName);
+            string have;
+            try { have = AgentUpdate.Sha256OfFile(file).ToUpperInvariant(); }
+            catch (Exception) { throw new SetupException("TrackVice.exe is not in " + ShareStorage.AgentDir(r.Share) + ". Go back to File share and choose Use this share."); }
+            if (!string.Equals(have, want, StringComparison.OrdinalIgnoreCase))
+                throw new SetupException("TrackVice.exe on the share is not the one this PC put there. Its SHA-256 is " + have.Substring(0, 12) + "..., this TrackVice's is " + want.Substring(0, 12) + "... Someone who can write to " + ShareStorage.AgentDir(r.Share) + " may have changed it. Check who can write there, then choose Use this share again.", 0, SetupWizard.ShareChanged);
+            return want;
+        }
+
+        string ShareScript()
+        {
+            string pinned = VerifyShare();
+            NewCustomerRun r = new NewCustomerRun();
+            r.UseShare = true;
+            r.CheckShare(State.Share);
             r.UpdateKey = PublicKey();
-            try { r.ExeSha256 = AgentUpdate.Sha256OfFile(Path.Combine(Path.Combine(State.Share, ShareStorage.AgentFolder), ShareStorage.ExeName)).ToUpperInvariant(); }
-            catch (Exception) { throw new SetupException("TrackVice.exe is not in " + ShareStorage.AgentDir(State.Share) + ". Go back to File share and choose Use this share."); }
+            r.ExeSha256 = pinned;
             return r.Script();
         }
 
-        void SaveScript(string customer)
+        // Writes the script, which holds the customer code, to a file the person chose. Nothing is saved otherwise.
+        public string SaveScriptTo(string path)
         {
-            if (string.IsNullOrEmpty(ScriptFolder) || Script.Length == 0) return;
-            try
-            {
-                AddCustomerRun r = new AddCustomerRun();
-                r.Customer = customer;
-                r.Script = Script;
-                State.ScriptPath = r.SaveScript(ScriptFolder);
-            }
-            catch (Exception ex) { State.Note(SetupWizard.Customer, "The script was not saved", ex.Message, "", false); }
+            if (LoadScript().Length == 0) throw new SetupException(ScriptProblem.Length > 0 ? ScriptProblem : "There is no script for this customer yet.");
+            File.WriteAllText(path, Script, new UTF8Encoding(false));
+            State.ScriptPath = path;
+            return path;
         }
 
         // The script for the state's customer, made again from what is kept, for a wizard that was opened again.
         public string LoadScript()
         {
             if (Script.Length > 0) return Script;
+            if (ScriptProblem.Length > 0) return "";
             try
             {
                 if (State.Destination == SetupDestinations.Share && State.Share.Length > 0) Script = ShareScript();
                 else if (Code != null) Script = CustomerScript.For(CustomerCodes.Checked(Code));
             }
-            catch (Exception) { Script = ""; }
+            catch (Exception ex) { Script = ""; ScriptProblem = ex.Message; }
             return Script;
         }
 
@@ -1454,6 +1558,13 @@ namespace TrackVice
             if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Add the customer first.");
             string t = string.IsNullOrEmpty(target) ? SetupWizard.TargetAutopilot : target;
             State.Forget(SetupWizard.Devices);
+            if (State.Destination == SetupDestinations.Share)
+            {
+                // The devices copy TrackVice.exe from the share: it must still be the one this wizard put there.
+                Script = "";
+                ScriptProblem = "";
+                VerifyShare();
+            }
             if (t == SetupWizard.TargetTaskSequence)
             {
                 if (TaskSequenceCommand() == null) throw new SetupException("The customer has no customer code on this PC. Go back to Customer.");
@@ -1461,18 +1572,13 @@ namespace TrackVice
             }
             else if (t == SetupWizard.TargetNone)
             {
-                State.Note(SetupWizard.Devices, "Script saved", State.ScriptPath.Length > 0 ? State.ScriptPath + ". You add it to Intune or run it." : "You add it to Intune or run it.", "", false);
+                State.Note(SetupWizard.Devices, "Script for the devices", "You add it to Intune or run it: copy it, or save it with Save the script.", "", false);
             }
             else if (Work != null)
             {
                 if (api == null) throw new SetupException("Not signed in.");
                 if (t == SetupWizard.TargetGroup && (chosen == null || string.IsNullOrEmpty(chosen.Id))) throw new SetupException("Search for the group and pick it.");
-                string tid = api.Tenant();
-                string tp = AddCustomerRun.TenantProblem(book, State.Customer, tid);
-                if (tp != null) throw new SetupException(tp);
-                Customer other = AddCustomerRun.OtherInTenant(book, State.Customer, tid);
-                if (other != null && (otherTenant == null || !otherTenant(other)))
-                    throw new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of " + other.Name + ". Sign in again to the tenant of " + State.Customer + ".");
+                GuardTenant(api, otherTenant);
                 Progress("Adding to Intune...");
                 if (token == null) throw new SetupException("Not signed in.");
                 Work.Run(State, api, web, token, chosen, replace ?? delegate { return false; });
@@ -1482,19 +1588,15 @@ namespace TrackVice
                 if (api == null) throw new SetupException("Not signed in.");
                 if (LoadScript().Length == 0) throw new SetupException("The customer has no customer code on this PC. Go back to Customer.");
                 if (t == SetupWizard.TargetGroup && (chosen == null || string.IsNullOrEmpty(chosen.Id))) throw new SetupException("Search for the group and pick it.");
-                string tid = api.Tenant();
-                string tp = AddCustomerRun.TenantProblem(book, State.Customer, tid);
-                if (tp != null) throw new SetupException(tp);
-                Customer other = AddCustomerRun.OtherInTenant(book, State.Customer, tid);
-                if (other != null && (otherTenant == null || !otherTenant(other)))
-                    throw new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of " + other.Name + ". Sign in again to the tenant of " + State.Customer + ".");
+                string tid = GuardTenant(api, otherTenant);
                 AddCustomerRun r = new AddCustomerRun();
                 r.Customer = State.Customer;
                 r.Script = Script;
                 r.AddScript = true;
                 r.Target = t == SetupWizard.TargetGroup ? ScriptTarget.ChosenGroup : ScriptTarget.NewGroup;
                 r.Chosen = chosen;
-                string mine = State.ScriptId;
+                // The script this wizard added is only its own in the tenant it was added in.
+                string mine = string.Equals(State.ScriptTenant, tid, StringComparison.OrdinalIgnoreCase) ? State.ScriptId : "";
                 Progress("Adding the platform script to Intune...");
                 r.ToIntune(api, delegate
                 {
@@ -1504,6 +1606,7 @@ namespace TrackVice
                     return replace != null && replace();
                 });
                 State.ScriptId = r.ScriptId;
+                State.ScriptTenant = tid;
                 if (r.Group != null)
                 {
                     State.GroupId = r.Group.Id ?? "";
@@ -1532,13 +1635,31 @@ namespace TrackVice
             State.DevicesDone = true;
         }
 
+        // Before anything is written to Intune: the sign-in's tenant is the customer's, or was confirmed for a customer
+        // that has none. Returns the tenant ID.
+        string GuardTenant(IntuneSetup api, Func<Customer, bool> otherTenant)
+        {
+            string tid = api.Tenant() ?? "";
+            if (GraphClient.IsGuid(tid)) SignedTenantId = tid;
+            else throw new SetupException("TrackVice could not read which tenant you signed in to. Sign in again.", 0, SetupWizard.WrongTenant);
+            CheckTenant(State.Customer);
+            string tp = AddCustomerRun.TenantProblem(book, State.Customer, tid);
+            if (tp != null) throw new SetupException(tp);
+            if (NeedsTenantConfirm(State.Customer))
+                throw new SetupException("Confirm the tenant you signed in to (" + tid + "). " + State.Customer + " has no tenant yet, and its script would go there.", 0, SetupWizard.ConfirmTenant);
+            Customer other = AddCustomerRun.OtherInTenant(book, State.Customer, tid);
+            if (other != null && (otherTenant == null || !otherTenant(other)))
+                throw new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of " + other.Name + ". Sign in again to the tenant of " + State.Customer + ".");
+            return tid;
+        }
+
         // Starts again for another customer. Your storage and the customers that were made stay.
         public void StartOver()
         {
             SetupWizardState fresh = new SetupWizardState();
             State.Destination = fresh.Destination;
             State.Step = fresh.Step;
-            State.Customer = State.Tenant = State.Share = State.Target = State.GroupId = State.GroupName = State.FirstDevice = State.ScriptId = State.ScriptPath = State.Started = State.Account = "";
+            State.Customer = State.Tenant = State.Share = State.Target = State.GroupId = State.GroupName = State.FirstDevice = State.ScriptId = State.ScriptPath = State.Started = State.Account = State.ShareSha256 = State.ConfirmedTenant = State.ScriptTenant = "";
             State.StorageDone = State.CustomerDone = State.DevicesDone = State.FirstDeviceSeen = false;
             State.Made.Clear();
             Script = "";
@@ -1583,6 +1704,8 @@ namespace TrackVice
             }
             if (u.Contains("/providers/Microsoft.Authorization/permissions"))
                 return new WebReply(200, roles ? "{\"value\":[{\"actions\":[\"*/read\"],\"notActions\":[]}]}" : "{\"value\":[{\"actions\":[\"*\"],\"notActions\":[\"Microsoft.Authorization/*/Delete\",\"Microsoft.Authorization/*/Write\"]}]}");
+            if (u.StartsWith(SetupWizard.OrganizationUrl, StringComparison.Ordinal))
+                return new WebReply(200, "{\"value\":[{\"id\":\"" + TenantId + "\",\"displayName\":\"Northwind Traders\",\"verifiedDomains\":[{\"name\":\"northwind.example\",\"isDefault\":false},{\"name\":\"northwind.onmicrosoft.com\",\"isDefault\":true}]}]}");
             if (u.EndsWith("/v2.0/.well-known/openid-configuration", StringComparison.Ordinal))
             {
                 string tid = u.Contains("/contoso.onmicrosoft.com/") ? "0c7e1f3a-2b5d-4e8f-9a1c-3d5e7f9b1c2e" : TenantId;

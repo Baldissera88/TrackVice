@@ -116,7 +116,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 - [ ] **Devices > Add customer**: enter a name such as Contoso and an alert link. A link that does not start with `https://` is refused.
 - [ ] Sign in to the test tenant. Before Create, nothing is in Azure or Intune.
 - [ ] Create: the container `tv-contoso` is in your storage, private. The group **TrackVice - Autopilot devices** is dynamic with the ZTDId rule. The platform script **TrackVice agent** runs in system context, 64-bit, without a signature check, and is assigned to the group.
-- [ ] The result page copies the customer code and the script, and **Open** opens `Documents\TrackVice\Scripts\Install-TrackViceAgent-Contoso.ps1`. Its only filled line is `$Customer`.
+- [ ] The result page copies the customer code and the script. No file is written until **Save the script (holds the code)** is chosen; then **Open** opens the saved file. Its only filled line is `$Customer`.
 - [ ] Add a second customer in the same tenant: the group is used as it is, and TrackVice asks before it replaces the script's content. No keeps the content.
 - [ ] Add a customer with **Skip: I add the script to Intune myself**: Intune is not changed, and the result page says so.
 - [ ] An account without consent for `Group.ReadWrite.All`: the storage, code and script are made, and the result page says what was not done in Intune.

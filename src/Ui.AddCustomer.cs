@@ -30,6 +30,20 @@ namespace TrackVice
             catch (Exception) { return ""; }
         }
 
+        // Where to save a script that holds a customer code, asked each time. Null when the person cancels.
+        public static string AskScriptPath(IWin32Window owner, string customer)
+        {
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                try { Directory.CreateDirectory(ScriptFolder); d.InitialDirectory = ScriptFolder; }
+                catch (Exception) { }
+                d.FileName = AgentScript.FileName(customer);
+                d.Filter = "PowerShell script (*.ps1)|*.ps1";
+                d.Title = "Save the script (it holds the customer code)";
+                return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
+            }
+        }
+
         public static void OpenScript(string path)
         {
             // Notepad, so the script is shown and never run.
@@ -589,9 +603,7 @@ namespace TrackVice
             CustomerCodes.Save(secrets, run.Customer, run.Code.ToString());
             // A search for the account may have found its ID and region; the key stays unkept.
             if (NeedOwnKey) SaveOwn(own, secrets);
-            if (demo) { run.ScriptPath = Path.Combine(folder, AgentScript.FileName(run.Customer)); return; }
-            try { run.SaveScript(folder); }
-            catch (Exception ex) { note.Say("The script could not be saved in " + folder + ": " + ex.Message, true); }
+            // The script holds the customer code: it is written to a file only when Save the script is chosen.
         }
 
         // ---------- result ----------
@@ -609,10 +621,19 @@ namespace TrackVice
                 l.Add(Row(Glyphs.Info, "Not assigned", "The platform script " + AddCustomerRun.ScriptName + " is in Intune without an assignment. Assign it to a group of devices in Intune. " + AssignHint, null));
             l.Add(new SectionTitle("Keep these like a password"));
             l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(run.Code != null ? run.Code.ToString() : "") + "\nIt holds the link that uploads to the customer's container.", CopyButton("customer code", delegate { return run.Code.ToString(); })));
-            FlatButton bOpen = SmallButton("Open", delegate { AddCustomerUi.OpenScript(run.ScriptPath); });
-            bOpen.Enabled = File.Exists(run.ScriptPath);
-            ButtonStrip s = new ButtonStrip(CopyButton("script", delegate { return run.Script; }), bOpen);
-            l.Add(Row(Glyphs2.Code, "Platform script", run.ScriptPath + "\nThe script with the customer code in it.", s));
+            FlatButton bSave = SmallButton("Save the script (holds the code)\u2026", delegate
+            {
+                string path = AddCustomerUi.AskScriptPath(this, run.Customer);
+                if (path == null) return;
+                try { run.ScriptPath = path; System.IO.File.WriteAllText(path, run.Script, new UTF8Encoding(false)); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+                catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
+                Rebuild();
+            });
+            List<Control> bs = new List<Control>();
+            bs.Add(CopyButton("script", delegate { return run.Script; }));
+            bs.Add(bSave);
+            if (run.ScriptPath.Length > 0 && File.Exists(run.ScriptPath)) bs.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(run.ScriptPath); }));
+            l.Add(Row(Glyphs2.Code, "Platform script", (run.ScriptPath.Length > 0 ? "Saved as " + run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: a saved file should be deleted after you have added it to Intune.", new ButtonStrip(bs.ToArray())));
             l.Add(new SectionTitle("Next step"));
             string device = run.IntuneDone && run.Target == ScriptTarget.ChosenGroup && run.Group != null ? "one device of " + run.Customer + " that is in " + run.Group.Name : "one device of " + run.Customer;
             l.Add(Row(Glyphs2.Sync, "Enroll a test device", "Enroll or reset " + device + " with Autopilot. It appears in Devices > Devices with the TrackVice agent during device setup.", null));
@@ -630,7 +651,6 @@ namespace TrackVice
     sealed class CustomerCodeDialog : GuideForm
     {
         readonly ISecretStore secrets;
-        readonly string folder;
         readonly Customer customer;
         readonly CustomerBook book;
         readonly OwnStorage own;
@@ -650,7 +670,6 @@ namespace TrackVice
             this.book = book;
             own = OwnStorage.Load(secrets);
             this.secrets = secrets;
-            this.folder = folder;
             code = CustomerCodes.Load(secrets, c.Name) ?? "";
             Size = new Size(Dpi.S(800), Dpi.S(620));
             tAlert = Field(360, true);
@@ -719,9 +738,17 @@ namespace TrackVice
                 return;
             }
             l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(code) + "\nKeep it like a password: it holds the link that uploads to the customer's container.", CopyButton("customer code", delegate { return code; })));
+            FlatButton bScript = SmallButton("Save the script (holds the code)\u2026", delegate
+            {
+                string path = AddCustomerUi.AskScriptPath(this, customer.Name);
+                if (path == null) return;
+                try { File.WriteAllText(path, CustomerScript.For(code), new UTF8Encoding(false)); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+                catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
+            });
+            l.Add(Row(Glyphs2.Code, "Script for the devices", "Copy it, or save it to a file. A saved file holds the customer code: delete it after you have added it to Intune.", new ButtonStrip(CopyButton("script", delegate { return CustomerScript.For(code); }), bScript)));
             l.Add(Row(Glyphs.Shield, "Alert link", "A Teams workflow link, or empty for no alerts.", tAlert));
             l.Add(Row(Glyphs.Info, AutoZoneUi.Title, AutoZoneUi.Text, gZone));
-            l.Add(Row(Glyphs.Save, "Save", saveText.Length > 0 ? saveText : "Makes a new customer code with the alert link and the time zone setting, and saves the script again in " + folder + ". Devices use it when the script runs again.", bSave));
+            l.Add(Row(Glyphs.Save, "Save", saveText.Length > 0 ? saveText : "Makes a new customer code with the alert link and the time zone setting. Devices use it when the script runs again.", bSave));
             l.Add(new SectionTitle("Intune"));
             bGraph.Text = graphIn != null && graphIn.SignedIn ? "Sign in again" : pending != null ? "Copy code and open" : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To " + (customer.Tenant.Length > 0 ? customer.Tenant : "the tenant of the account you use") + ", with DeviceManagementScripts.ReadWrite.All. Signing in changes nothing.", bGraph));
@@ -766,14 +793,6 @@ namespace TrackVice
                 }
                 linksText = "New links signed with the policies " + r.Links.UploadPolicy + " and " + r.Links.ViewerPolicy + ", valid until " + r.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy") + ". They work within 30 seconds. The customer code is new.";
                 if (r.OldLinksWithoutPolicy) linksText += " The old links were signed without a policy, so they keep working until they expire or the account key is rotated.";
-                if (!demo)
-                {
-                    AddCustomerRun s = new AddCustomerRun();
-                    s.Customer = customer.Name;
-                    s.Script = CustomerScript.For(code);
-                    try { linksText += " The script is in " + s.SaveScript(folder) + "."; }
-                    catch (Exception ex) { linksText += " The script could not be saved: " + ex.Message; }
-                }
                 linksText += " Update the script in Intune to give it to new devices.";
                 // Signed in to Intune already: offer the update at once, with its own question.
                 if (!demo && graphIn != null && graphIn.SignedIn) BeginInvoke((MethodInvoker)delegate { UpdateIntune(); });
@@ -798,14 +817,6 @@ namespace TrackVice
             code = c.ToString();
             CustomerCodes.Save(secrets, customer.Name, code);
             saveText = "Saved a new customer code.";
-            if (!demo)
-            {
-                AddCustomerRun r = new AddCustomerRun();
-                r.Customer = customer.Name;
-                r.Script = CustomerScript.For(code);
-                try { saveText += " The script is in " + r.SaveScript(folder) + "."; }
-                catch (Exception ex) { saveText += " The script could not be saved: " + ex.Message; }
-            }
             saveText += " Update the script in Intune to give it to new devices.";
             Rebuild();
         }

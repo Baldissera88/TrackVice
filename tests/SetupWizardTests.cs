@@ -137,6 +137,126 @@ namespace TrackVice.Tests
             DemoFailures();
             OwnDevicesWork();
             StatusThroughIntune();
+            ShareIsPinned();
+            TenantIsConfirmed();
+            ScriptIsSavedOnlyOnRequest();
+        }
+
+        static string Hash(byte[] b)
+        {
+            return AgentUpdate.Sha256Hex(b).ToUpperInvariant();
+        }
+
+        static void ShareIsPinned()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "tv-pin-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Kit k = new Kit("share");
+                k.Run.RunningExe = delegate { return Exe; };
+                k.Run.RunShare(dir, Exe, "2.2.0");
+                T.Eq(Hash(Exe), k.Run.State.ShareSha256, "the hash of the bytes put on the share is kept");
+                k.Run.RunCustomer("Northwind Traders", "", null, false);
+                T.Check(k.Run.Script.Contains(Hash(Exe)), "the script pins this TrackVice.exe");
+                string exe = Path.Combine(Path.Combine(k.Run.State.Share, ShareStorage.AgentFolder), ShareStorage.ExeName);
+
+                // Someone changes TrackVice.exe on the share between the steps.
+                File.WriteAllBytes(exe, System.Text.Encoding.ASCII.GetBytes("MZ not TrackVice"));
+                SetupWizardRun again = new SetupWizardRun(SetupWizardState.Parse(k.Run.State.Text()), k.Web, k.Secrets, k.Keys, k.Book);
+                again.RunningExe = delegate { return Exe; };
+                T.Eq("", again.LoadScript(), "opened again: no script for a changed TrackVice.exe");
+                T.Check(again.ScriptProblem.Contains("not the one this PC put there") && again.ScriptProblem.Contains("Use this share again"), "and it says why and what to do: " + again.ScriptProblem);
+                SetupProblem p = SetupErrorMap.Explain(Catch(delegate { again.RunDevices(SetupWizard.TargetTaskSequence, null, null, null, null); }), "use the share");
+                T.Check(p != null && !again.State.DevicesDone, "the devices step refuses a changed TrackVice.exe");
+                SetupProblem q = SetupErrorMap.Explain(Catch(delegate { k.Run.RunCustomer("Fabrikam Share", "", null, false); }), "add the customer");
+                T.Check(q != null && q.Why.Contains("not the one this PC put there") && k.Book.Find("Fabrikam Share") == null, "a new customer step refuses it too, before saving anything");
+                T.Check(Throws(delegate { k.Run.SaveScriptTo(Path.Combine(dir, "x.ps1")) ; }) || k.Run.Script.Contains(Hash(Exe)), "nothing pins the changed file");
+
+                // Put back by Use this share: it works again.
+                k.Run.RunShare(dir, Exe, "2.2.0");
+                SetupWizardRun fixedRun = new SetupWizardRun(SetupWizardState.Parse(k.Run.State.Text()), k.Web, k.Secrets, k.Keys, k.Book);
+                fixedRun.RunningExe = delegate { return Exe; };
+                T.Check(fixedRun.LoadScript().Contains(Hash(Exe)), "after Use this share the script is made again, pinned");
+
+                // A newer TrackVice on this PC than the one on the share.
+                byte[] newer = System.Text.Encoding.ASCII.GetBytes("MZ TrackVice newer");
+                SetupWizardRun updated = new SetupWizardRun(SetupWizardState.Parse(k.Run.State.Text()), k.Web, k.Secrets, k.Keys, k.Book);
+                updated.RunningExe = delegate { return newer; };
+                T.Eq("", updated.LoadScript(), "another TrackVice on this PC: no script");
+                T.Check(updated.ScriptProblem.Contains("another version"), "and it says to put this one on the share");
+
+                // The share check really runs: a share that went away is refused.
+                SetupWizardState gone = SetupWizardState.Parse(k.Run.State.Text());
+                gone.Share = "not a share path";
+                SetupWizardRun goneRun = new SetupWizardRun(gone, k.Web, k.Secrets, k.Keys, k.Book);
+                goneRun.RunningExe = delegate { return Exe; };
+                T.Check(Throws(delegate { goneRun.VerifyShare(); }), "the share is checked, not assumed");
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch (Exception) { }
+            }
+        }
+
+        static void TenantIsConfirmed()
+        {
+            // A new customer, signed in to Intune: the tenant must be confirmed before it is saved or written to.
+            Kit k = new Kit("azure");
+            k.Run.RunStorage(k.Arm(), k.Plan(), Exe, "2.2.0");
+            k.Run.SignedTenantId = DemoWizardWeb.TenantId;
+            T.Check(k.Run.NeedsTenantConfirm("Northwind Traders"), "a new customer needs the tenant confirmed");
+            SetupProblem p = SetupErrorMap.Explain(Catch(delegate { k.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false); }), "add Northwind Traders");
+            T.Check(p != null && p.What == "Confirm the tenant first." && !k.Run.State.CustomerDone && k.Book.Find("Northwind Traders") == null, "nothing is saved before");
+            k.Run.ConfirmTenant(DemoWizardWeb.TenantId);
+            T.Check(!k.Run.NeedsTenantConfirm("Northwind Traders"), "confirmed");
+            k.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false);
+            T.Eq(DemoWizardWeb.TenantId, k.Book.Find("Northwind Traders").Tenant, "the confirmed tenant ID is saved");
+            T.Check(Throws(delegate { k.Run.ConfirmTenant("contoso.onmicrosoft.com"); }), "only a tenant ID can be confirmed");
+
+            // A customer without a tenant, and a sign-in that was never confirmed: Intune is not written to.
+            Kit b = new Kit("azure");
+            b.Run.RunStorage(b.Arm(), b.Plan(), Exe, "2.2.0");
+            b.Run.RunCustomer("Woodgrove", "", null, false);
+            int posts = b.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST" && c.Url.StartsWith("https://graph.microsoft.com/", StringComparison.Ordinal); }).Count;
+            SetupProblem q = SetupErrorMap.Explain(Catch(delegate { b.Run.RunDevices(SetupWizard.TargetAutopilot, null, b.Intune(), null, null); }), "add the agent");
+            T.Check(q != null && q.What == "Confirm the tenant first.", "the devices step asks first");
+            T.Eq(posts, b.Web.Calls.FindAll(delegate (WebCall c) { return c.Method == "POST" && c.Url.StartsWith("https://graph.microsoft.com/", StringComparison.Ordinal); }).Count, "and writes nothing to Intune");
+            b.Run.ConfirmTenant(DemoWizardWeb.TenantId);
+            b.Run.RunDevices(SetupWizard.TargetAutopilot, null, b.Intune(), null, null);
+            T.Check(b.Run.State.DevicesDone && b.Run.State.ScriptTenant == DemoWizardWeb.TenantId, "after confirming it runs, and the script is paired with its tenant");
+
+            // The script ID of another tenant is not taken as this wizard's own.
+            b.Run.State.ScriptTenant = "0c7e1f3a-2b5d-4e8f-9a1c-3d5e7f9b1c2e";
+            bool asked = false;
+            b.Run.RunDevices(SetupWizard.TargetAutopilot, null, b.Intune(), delegate { asked = true; return false; }, null);
+            T.Check(asked, "a script made in another tenant is replaced only after a question");
+
+            // The name of the tenant, for the question.
+            T.Eq("Northwind Traders (northwind.onmicrosoft.com)", SetupWizard.TenantName(new DemoWizardWeb(), "t"), "the tenant's name and domain");
+            T.Eq(null, SetupWizard.TenantName(new Answer(new Web(), "/organization", 403, "{}"), "t"), "no name when it may not be read");
+        }
+
+        static void ScriptIsSavedOnlyOnRequest()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "tv-scripts-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Kit k = new Kit("azure");
+                k.Run.ScriptFolder = dir;
+                k.Run.RunStorage(k.Arm(), k.Plan(), Exe, "2.2.0");
+                k.Run.RunCustomer("Northwind Traders", "", null, false);
+                T.Check(!Directory.Exists(dir) || Directory.GetFiles(dir).Length == 0, "the customer step saves no file with the code");
+                T.Eq("", k.Run.State.ScriptPath, "and keeps no path");
+                Directory.CreateDirectory(dir);
+                string path = k.Run.SaveScriptTo(Path.Combine(dir, "Install-TrackViceAgent-Northwind.ps1"));
+                T.Check(File.ReadAllText(path).Contains(k.Run.Code), "Save the script writes it, with the code, where asked");
+                T.Eq(path, k.Run.State.ScriptPath, "and remembers where");
+            }
+            finally
+            {
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception) { }
+            }
         }
 
         static void StatusThroughIntune()
@@ -419,9 +539,16 @@ namespace TrackVice.Tests
             T.Eq(null, SetupWizard.TenantClash(c, contosoTid, null), "the same tenant fits, kept as an ID");
             T.Check(SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, null) != null, "two IDs are compared without a lookup");
             c.Tenant = "contoso.onmicrosoft.com";
-            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { return null; }), "a domain that cannot be looked up blocks nothing");
-            T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { throw new InvalidOperationException(); }), "a lookup that fails blocks nothing");
-            T.Eq(null, SetupWizard.TenantClash(c, "northwind.onmicrosoft.com", resolve), "a sign-in without a tenant ID compares nothing");
+            string unresolved = SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { return null; });
+            T.Check(unresolved != null && unresolved.Contains("could not check") && unresolved.Contains(DemoWizardWeb.TenantId), "a domain that cannot be looked up blocks, naming the signed-in tenant");
+            T.Check(SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { throw new InvalidOperationException(); }) != null, "a lookup that fails blocks");
+            T.Check(SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { return "not an id"; }) != null, "a lookup that returns rubbish blocks");
+            T.Check(SetupWizard.TenantClash(c, "northwind.onmicrosoft.com", resolve) != null, "a sign-in without a tenant ID blocks");
+            T.Eq(null, SetupWizard.TenantClash(c, "", resolve), "no sign-in at all: nothing is written to a tenant, nothing to compare");
+            Web sov = new Web();
+            Answer other = new Answer(sov, "openid-configuration", 200, "{\"issuer\":\"https://login.microsoftonline.us/0c7e1f3a-2b5d-4e8f-9a1c-3d5e7f9b1c2e/v2.0\"}");
+            T.Eq(null, SetupWizard.TenantIdOf(other, "contoso.onmicrosoft.com"), "another cloud's issuer is not taken");
+            T.Check(SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, delegate (string d) { return SetupWizard.TenantIdOf(other, d); }) != null, "and then blocks");
             T.Eq(null, SetupWizard.TenantClash(null, DemoWizardWeb.TenantId, resolve), "a new customer fits any tenant");
             c.Tenant = "";
             T.Eq(null, SetupWizard.TenantClash(c, DemoWizardWeb.TenantId, resolve), "a customer without a tenant gets the one of the sign-in");
@@ -757,6 +884,7 @@ namespace TrackVice.Tests
             Kit k = new Kit("azure");
             k.Run.RunStorage(k.Arm(), k.Plan(), Exe, "2.2.0");
             k.Run.RunCustomer("Northwind Traders", "", null, false);
+            k.Run.ConfirmTenant(DemoWizardWeb.TenantId);
             string code = k.Run.Code;
             int containers = k.Web.Count("PUT", "restype=container");
             int acl = k.Web.Count("PUT", "comp=acl");
@@ -836,13 +964,14 @@ namespace TrackVice.Tests
             Kit k = new Kit("azure");
             k.Run.RunStorage(k.Arm(), k.Plan(), Exe, "2.2.0");
             k.Run.RunCustomer("Northwind Traders", "", null, false);
+            k.Run.ConfirmTenant(DemoWizardWeb.TenantId);
             int calls = k.Web.Calls.Count;
             k.Run.RunDevices(SetupWizard.TargetTaskSequence, null, null, null, null);
             T.Eq(calls, k.Web.Calls.Count, "a task sequence changes nothing online");
             T.Check(k.Run.State.DevicesDone && k.Run.State.Target == "ts", "devices done with a task sequence");
             T.Check(k.Run.TaskSequenceCommand().Contains("TrackVice"), "the step to copy");
             k.Run.RunDevices(SetupWizard.TargetNone, null, null, null, null);
-            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Script saved"; }), "myself: the script is saved");
+            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Script for the devices"; }), "myself: the script is offered to copy or save");
             T.Check(Throws(delegate { k.Run.RunDevices(SetupWizard.TargetGroup, null, k.Intune(), null, null); }), "a group must be picked");
             T.Check(Throws(delegate { k.Run.RunDevices(SetupWizard.TargetAutopilot, null, null, null, null); }), "Intune needs a sign-in");
         }
@@ -912,6 +1041,7 @@ namespace TrackVice.Tests
             Kit k = new Kit("azure");
             k.Run.RunStorage(k.Arm(), k.Plan(), Exe, "2.2.0");
             k.Run.RunCustomer("Northwind Traders", "", null, false);
+            k.Run.ConfirmTenant(DemoWizardWeb.TenantId);
             k.Run.StartOver();
             T.Check(!k.Run.State.HasStarted && k.Run.State.Made.Count == 0 && k.Run.State.Customer.Length == 0, "starting over forgets the setup");
             T.Check(OwnStorage.Load(k.Secrets) != null && k.Book.Find("Northwind Traders") != null, "but keeps the storage and the customer");
@@ -950,6 +1080,7 @@ namespace TrackVice.Tests
             T.Eq(groups, k.Web.Count("PUT", "/resourcegroups/"), "the resource group made before the failure is not made again");
 
             k.Run.RunCustomer("Northwind Traders", "", null, false);
+            k.Run.ConfirmTenant(DemoWizardWeb.TenantId);
             k.Web.Status = 503;
             k.Web.Only = "graph.microsoft.com";
             p = SetupErrorMap.Explain(Catch(delegate { k.Run.RunDevices(SetupWizard.TargetAutopilot, null, k.Intune(), null, null); }), "add the script");
