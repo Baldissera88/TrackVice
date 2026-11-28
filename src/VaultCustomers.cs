@@ -119,12 +119,13 @@ namespace TrackVice
         }
 
         // The name of the customer in a secret value, or null when it is not one of ours.
+        // It is read the way Import reads it, so the name checked is the name that is imported.
         public static string NameIn(string value)
         {
-            Dictionary<string, object> d = Doc(value);
-            System.Collections.IList l = ImeJson.Get(d, "Customers") as System.Collections.IList;
-            if (l == null || l.Count == 0) return null;
-            return Http.Str(l[0] as Dictionary<string, object>, "Name");
+            if (value == null || value.Length > MaxValue) return null;
+            List<string> names = CustomerBook.NamesIn(value);
+            if (names == null || names.Count == 0 || names[0].Length == 0) return null;
+            return names[0];
         }
 
         public static string CodeIn(string value)
@@ -139,10 +140,11 @@ namespace TrackVice
         {
             if (s == null || s.Value == null) return "The secret is empty.";
             if (s.Value.Length > MaxValue) return "The secret is too long to be a customer.";
-            System.Collections.IList l = ImeJson.Get(Doc(s.Value), "Customers") as System.Collections.IList;
+            // Read as Import reads it: another reader of JSON can see another customer in the same text.
+            List<string> l = CustomerBook.NamesIn(s.Value);
             if (l == null || l.Count != 1) return "The secret does not hold one customer.";
-            string name = Http.Str(l[0] as Dictionary<string, object>, "Name");
-            if (string.IsNullOrEmpty(name) || name.Trim().Length == 0) return "The customer in the secret has no name.";
+            string name = l[0];
+            if (name.Length == 0) return "The customer in the secret has no name.";
             if (!string.Equals(SecretName(name), s.Name, StringComparison.OrdinalIgnoreCase)) return "The secret is named for another customer than the one it holds.";
             return null;
         }

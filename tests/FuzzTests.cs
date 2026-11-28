@@ -37,6 +37,7 @@ namespace TrackVice.Tests
             if (args.Length > 2 && int.TryParse(args[2], out scale) && scale > 0) Fuzz.Scale = scale;
             Fuzz.Verbose = true;
             System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+            SecondPassTests.Run();
             Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed, " + (w.ElapsedMilliseconds / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
             return T.Failed == 0 ? 0 : 1;

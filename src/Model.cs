@@ -1011,6 +1011,18 @@ namespace TrackVice
             return c == '\u3164' || (c >= '\uFE00' && c <= '\uFE0F') || c == '\uFEFF' || c == '\uFFA0' || (c >= '\uFFF9' && c <= '\uFFFB') || c == '\uFFFE' || c == '\uFFFF';
         }
 
+        // A character that is not seen, or that changes how the text around it reads.
+        public static bool Unseen(char c)
+        {
+            return Hidden(c);
+        }
+
+        // The two halves are one of the unseen characters outside the basic plane.
+        public static bool UnseenPair(char high, char low)
+        {
+            return HiddenPair(high, low);
+        }
+
         static bool Control(char c)
         {
             return c < ' ' || (c >= '\u007F' && c <= '\u009F') || c == '\u2028' || c == '\u2029';

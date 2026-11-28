@@ -112,16 +112,50 @@ namespace TrackVice
         // Characters in a document that is read as an import.
         public const int MaxDocument = 4 * 1024 * 1024;
 
-        // Control characters, and the characters that turn the reading direction and so show a text as another one.
+        // Control characters, the characters that turn the reading direction and so show a text as another one, the
+        // ones that are not seen at all, so two names look the same, and half of a character outside the basic plane.
         public static bool Odd(string s)
         {
             if (s == null) return false;
-            foreach (char c in s)
+            for (int i = 0; i < s.Length; i++)
             {
-                if (char.IsControl(c) || c == '\u2028' || c == '\u2029') return true;
-                if ((c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069') || c == '\u200E' || c == '\u200F') return true;
+                char c = s[i];
+                if (OddChar(c)) return true;
+                if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                {
+                    if (Txt.UnseenPair(c, s[i + 1])) return true;
+                    i++;
+                }
+                else if (char.IsSurrogate(c)) return true;
             }
             return false;
+        }
+
+        static bool OddChar(char c)
+        {
+            return char.IsControl(c) || c == '\u2028' || c == '\u2029' || Txt.Unseen(c);
+        }
+
+        // The text without its odd characters. lines keeps tabs and line breaks.
+        public static string Strip(string s, bool lines, int max)
+        {
+            StringBuilder b = new StringBuilder();
+            if (s == null) return "";
+            for (int i = 0; i < s.Length && b.Length < max; i++)
+            {
+                char c = s[i];
+                if (lines && (c == '\r' || c == '\n' || c == '\t')) { b.Append(c); continue; }
+                if (OddChar(c)) continue;
+                if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                {
+                    char low = s[++i];
+                    if (!Txt.UnseenPair(c, low) && b.Length + 2 <= max) b.Append(c).Append(low);
+                    continue;
+                }
+                if (char.IsSurrogate(c)) continue;
+                b.Append(c);
+            }
+            return b.ToString();
         }
 
         public static bool NameOk(string s)
@@ -202,15 +236,7 @@ namespace TrackVice
         // Notes are free text: line breaks stay, other control characters go, and a very long text is cut.
         public static string CleanNotes(string s)
         {
-            if (string.IsNullOrEmpty(s)) return "";
-            StringBuilder b = new StringBuilder();
-            foreach (char c in s)
-            {
-                if (b.Length >= MaxNotes) break;
-                if (c == '\r' || c == '\n' || c == '\t') b.Append(c);
-                else if (!Odd(c.ToString())) b.Append(c);
-            }
-            return b.ToString();
+            return string.IsNullOrEmpty(s) ? "" : Strip(s, true, MaxNotes);
         }
     }
 
@@ -602,6 +628,21 @@ namespace TrackVice
                 }
                 return Encoding.UTF8.GetString(ms.ToArray());
             }
+        }
+
+        // The names of every customer in a customers file, read the way Import reads them (a record without a name is
+        // an empty name), or null when the text is not a customers file. A check of what a file holds must use this and
+        // not another reader of JSON: two readers can disagree on a member that is there twice or in another case.
+        public static List<string> NamesIn(string json)
+        {
+            if (json != null && json.Length > CustomerRules.MaxDocument) return null;
+            CustomerDocument d;
+            try { d = Parse(json); }
+            catch (InvalidDataException) { return null; }
+            List<string> names = new List<string>();
+            if (d.Customers == null) return names;
+            foreach (CustomerRecord r in d.Customers) names.Add(r == null ? "" : FromRecord(r).Name);
+            return names;
         }
 
         static CustomerDocument Parse(string json)

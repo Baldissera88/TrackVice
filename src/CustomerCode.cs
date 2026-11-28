@@ -124,10 +124,11 @@ namespace TrackVice
         static string CleanName(string name)
         {
             if (name == null) return null;
-            System.Text.StringBuilder b = new System.Text.StringBuilder();
-            foreach (char ch in name) if (!CustomerRules.Odd(ch.ToString())) b.Append(ch);
-            string n = b.ToString().Trim();
-            return n.Length > CustomerRules.MaxName ? n.Substring(0, CustomerRules.MaxName).Trim() : n;
+            string n = CustomerRules.Strip(name, false, int.MaxValue).Trim();
+            if (n.Length <= CustomerRules.MaxName) return n;
+            int keep = CustomerRules.MaxName;
+            if (char.IsHighSurrogate(n[keep - 1])) keep--;
+            return n.Substring(0, keep).Trim();
         }
     }
 }
