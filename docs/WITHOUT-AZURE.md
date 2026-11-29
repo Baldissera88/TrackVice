@@ -34,8 +34,8 @@ A small Intune **remediation** named **TrackVice status** runs on each device ev
 
 ### Set it up
 
+1. **Settings > Customers**, the customer's row, **Intune status…** (or **Set up a customer** and choose **Status through Intune**).
 2. **Sign in** to the customer's tenant. It must be the tenant kept for the customer (compared by tenant ID); for a customer without one, TrackVice shows the tenant's name and ID and asks first.
-2. **Sign in** to the customer's tenant.
 3. Choose where it is assigned: the group **TrackVice - Autopilot devices** (the dynamic group the agent uses; made when it is not there), a group you pick, such as a few test devices, or no assignment.
 4. **Add to Intune.** TrackVice adds the remediation (detection script only, system context, 64-bit, no signature check) and assigns it to run **every hour**.
 
@@ -200,10 +200,10 @@ Before a customer relies on it, once:
 - The token is compared by nginx as a regular expression on the address. That is not a constant-time comparison, but the token is 256 random bits and nginx gives no partial answer, so it cannot be guessed piece by piece.
 - Anyone with the upload token can fill the disk up to the space it has. A PUT is at most 32 MB in `sessions/` and 64 MB in `logs/`, but many PUTs add up. Give the files a filesystem of a fixed size: **Disk space > Copy** in the setup gives the commands (a 20 GB file with an ext4 filesystem, mounted with nosuid, nodev and noexec, tested with nginx: when it is full, uploads get 500 and nothing else on the server is touched). For Docker, mount it at `/srv/trackvice-data` and use the `driver_opts` line in `docker-compose.yml`. Delete files older than 30 days (`find <root>/<folder> -type f -mtime +30 -delete` once a day), and watch the free space: the error log keeps no disk errors, because they would carry the token.
 - Requests are limited per address: 30 a second with bursts of 200, and 50 connections. That is about 75 devices behind one office address; raise `rate=` for more. Refused requests are answered at once and are not counted.
+- One configuration per server name: two customers on one nginx need two server names (two certificates or one with both names), else nginx keeps only the first and warns about a conflicting server name.
 - To stop a token: change the configuration and reload nginx. Devices with the old customer code can then no longer upload; make the customer again and update the script in Intune.
 - **IIS** cannot do this without extras: it checks a user name and password, not a token in the address, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here. **Caddy** has no PUT without plugins; it is not supported.
 
-ess, and the agent sends none. With the URL Rewrite module it may be possible, but it is not tested and not documented here.
 
 ## Other places that were looked at
 

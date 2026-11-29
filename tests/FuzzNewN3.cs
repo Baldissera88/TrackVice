@@ -99,6 +99,27 @@ namespace TrackVice.Tests
                 s.Text();
                 return null;
             });
+
+            // The statuses read back through a hostile Graph: the remediation list, its script and the run states.
+            DateTime now = DateTime.UtcNow;
+            Fuzz.Run("intune status read", 300, new Type[] { typeof(GraphException) }, delegate (FuzzRng r, int i)
+            {
+                HostileGraph g = new HostileGraph(new DemoGraph(now), r);
+                StatusReadResult res = IntuneStatusReader.Read(g, now, i % 2 == 0 ? DemoGraph.StatusScriptId : null);
+                if (res.ScriptId != null && !GraphClient.IsGuid(res.ScriptId)) return "a remediation ID that is not one: " + Fuzz.Show(res.ScriptId);
+                if (res.Problem != null) { string why = Text("status problem", res.Problem, 4096, false); if (why != null) return why; }
+                foreach (StatusRecord rec in res.Records)
+                {
+                    if (rec.WhenUtc > now) return "a status from the future";
+                    foreach (string s in new string[] { rec.Device, rec.Serial, rec.User, rec.Os })
+                    {
+                        string why = Text("status device field", s, 512, false);
+                        if (why != null) return why;
+                    }
+                    if (rec.Status == null || rec.Status.Items.Count > StatusFormat.MaxItems) return "a status that is not one";
+                }
+                return g.Refused == null ? null : "the token went to " + Fuzz.Show(g.Refused);
+            });
         }
     }
 }
