@@ -228,7 +228,7 @@ namespace TrackVice
             mode = First;
             Clear();
             Add(new WelcomeHead("Welcome to TrackVice", FirstRun.Promise));
-            WelcomeCard go = Card(Glyphs2.Device, "Set up a customer", "One window: where devices send their progress, sign in, storage, the customer and its devices, until the first device shows up. Your own organization counts as a customer.", "wizard");
+            WelcomeCard go = Card(Glyphs2.Device, "Set up a customer", "One window takes you through it: where devices send their progress, the sign-in, the customer and which devices get the agent. It ends when the first device shows up. Your own organization counts as a customer.", "wizard");
             go.Primary = true;
             Add(go);
             FlowLayoutPanel foot = Foot();
@@ -264,7 +264,7 @@ namespace TrackVice
                 + " " + done + " of " + list.Count + " done. Each step ticks itself off when TrackVice sees it is done.";
             Add(new WelcomeHead("Getting started", desc));
             WelcomeCard wizard = Card(Glyphs2.Device, who == GettingStarted.Own ? "Set up your organization" : "Set up a customer",
-                "One window walks you through it: where devices send their progress, sign in, storage, the customer and its devices, until the first device shows up. About 10 minutes.", "wizard");
+                "One window takes you through it: where devices send their progress, the sign-in, the customer and which devices get the agent. It ends when the first device shows up. About 10 minutes.", "wizard");
             wizard.Primary = true;
             Add(wizard);
             for (int i = 0; i < list.Count; i++)
@@ -779,7 +779,7 @@ namespace TrackVice
         {
             ContextMenuStrip m = Menus.New(theme);
             Menus.Add(m, "Getting started", delegate { Remember(GettingStarted.HiddenPref, null); ShowWelcome(WelcomePage.Checklist); });
-            Menus.Add(m, "Welcome", delegate { ShowWelcome(WelcomePage.Choices); });
+            Menus.Add(m, "Welcome", delegate { ShowWelcome(FirstStart() ? WelcomePage.First : WelcomePage.Choices); });
             Menus.Add(m, "Get started page…", delegate { OpenGetStarted(); });
             Menus.Separator(m);
             Menus.Add(m, "The guide to the agent, on GitHub", delegate { OpenLink(AgentGuide); });

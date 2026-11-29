@@ -201,7 +201,7 @@ namespace TrackVice
         string where = SetupDestinations.Azure;
         static readonly string[][] Targets =
         {
-            new string[] { SetupWizard.TargetAutopilot, "All Autopilot devices", "TrackVice makes the group " + AddCustomerRun.GroupName + " with every Autopilot device in it, or uses it when it is there. New enrollments get the agent." },
+            new string[] { SetupWizard.TargetAutopilot, "All Autopilot devices", "TrackVice makes the group " + AddCustomerRun.GroupName + " with every Autopilot device in it, or uses it when it is there. Only devices enrolled in the last 24 hours install the agent; older ones are left alone." },
             new string[] { SetupWizard.TargetGroup, "A group I pick", "Such as a few test devices. Search for it by a word of its name." },
             new string[] { SetupWizard.TargetTaskSequence, "I use a task sequence (SCCM)", "Add one step to the task sequence. Nothing is changed in Intune." },
             new string[] { SetupWizard.TargetNone, "I add the script myself", "Copy the script, or save it to a file, and add it to Intune yourself or run it on a test PC." },
@@ -848,7 +848,7 @@ namespace TrackVice
         void BuildWhere(List<Control> l)
         {
             l.Add(new SectionTitle("Where should devices send their progress?"));
-            l.Add(Row(Glyphs.Info, "One choice per customer", "A small program, the TrackVice agent, runs on each new device and sends every step of its setup. You can add other customers later with other choices.", null));
+            l.Add(Row(Glyphs.Info, "One choice per customer", "With Azure or a file share, a small program, the TrackVice agent, runs on each new device and sends every step of its setup. The two Intune choices install no program. Each customer can use another choice.", null));
             List<ChoiceCard> group = new List<ChoiceCard>();
             foreach (ISetupDestination d in SetupDestinations.All)
             {
@@ -1395,7 +1395,7 @@ namespace TrackVice
                 string id = x[0];
                 if (Dest == SetupDestinations.Share && SetupWizard.UsesIntune(id)) continue;
                 if (run.Work != null && !SetupWizard.UsesIntune(id)) continue;
-                ChoiceCard c = new ChoiceCard(x[1], run.HasAgent ? x[2] : x[2].Replace("New enrollments get the agent.", "Each of them reports its status."));
+                ChoiceCard c = new ChoiceCard(x[1], run.HasAgent ? x[2] : x[2].Replace("Only devices enrolled in the last 24 hours install the agent; older ones are left alone.", "Each of them reports its status."));
                 c.IsChosen = state.Target == id;
                 c.Group = group;
                 c.Chosen += delegate { state.Target = id; Later(); };
@@ -1478,7 +1478,7 @@ namespace TrackVice
             buttons.Add(save);
             if (state.ScriptPath.Length > 0 && File.Exists(state.ScriptPath)) buttons.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); }));
             string where = state.ScriptPath.Length > 0 ? "Saved as " + state.ScriptPath + "." : "Not saved on this PC.";
-            string warn = hasCode ? " Save the script writes a file that holds the customer code: delete it after you have added it to Intune." : "";
+            string warn = hasCode ? " A saved script holds the customer code: delete the file when you no longer need it." : "";
             l.Add(Row(Glyphs2.Code, title, what + "\n" + where + warn, new ButtonStrip(buttons.ToArray())));
         }
 
@@ -1496,7 +1496,7 @@ namespace TrackVice
                 try
                 {
                     run.SaveScriptTo(d.FileName);
-                    note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false);
+                    note.Say("Saved. The file holds the customer code: delete it when you no longer need it.", false);
                 }
                 catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
             }
@@ -1508,8 +1508,8 @@ namespace TrackVice
         {
             string script = "The platform script " + AddCustomerRun.ScriptName + ", which installs the agent";
             if (state.Target == SetupWizard.TargetGroup)
-                return script + ", assigned to " + (chosen != null ? chosen.Name : "the group you pick") + ". A script of that name that is there gets this customer's content after a question.";
-            return "The group " + AddCustomerRun.GroupName + ", or the one that is there.\n" + script + ", assigned to that group. A script of that name that is there gets this customer's content after a question.";
+                return script + ", assigned to " + (chosen != null ? chosen.Name : "the group you pick") + ". If a script of that name is there, TrackVice asks before it replaces its content.";
+            return "The group " + AddCustomerRun.GroupName + ", or the one that is there.\n" + script + ", assigned to that group. If a script of that name is there, TrackVice asks before it replaces its content.";
         }
 
         void SearchGroups()
@@ -1623,7 +1623,11 @@ namespace TrackVice
                     string cmd = run.TaskSequenceCommand();
                     if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
-                ScriptRow(l, "Script for the devices", "Copy it into Intune, or find it again in Customers > Customer code.");
+                ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
+                    ? "It is in Intune already. Copy it only to run it by hand on a test PC. Settings > Customers > Customer code… shows it again."
+                    : state.Target == SetupWizard.TargetTaskSequence
+                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC. Settings > Customers > Customer code… shows it again."
+                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC. Settings > Customers > Customer code… shows it again.");
             }
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);

@@ -645,7 +645,7 @@ namespace TrackVice
             {
                 string path = AddCustomerUi.AskScriptPath(this, run.Customer);
                 if (path == null) return;
-                try { run.ScriptPath = path; AgentScript.Save(path, run.Script); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+                try { run.ScriptPath = path; AgentScript.Save(path, run.Script); note.Say("Saved. The file holds the customer code: delete it when you no longer need it.", false); }
                 catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
                 Rebuild();
             });
@@ -762,10 +762,10 @@ namespace TrackVice
             {
                 string path = AddCustomerUi.AskScriptPath(this, customer.Name);
                 if (path == null) return;
-                try { AgentScript.Save(path, CustomerScript.For(code)); note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+                try { AgentScript.Save(path, CustomerScript.For(code)); note.Say("Saved. The file holds the customer code: delete it when you no longer need it.", false); }
                 catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
             });
-            l.Add(Row(Glyphs2.Code, "Script for the devices", "Copy it, or save it to a file. A saved file holds the customer code: delete it after you have added it to Intune.", new ButtonStrip(CopyButton("script", delegate { return CustomerScript.For(code); }), bScript)));
+            l.Add(Row(Glyphs2.Code, "Script for the devices", "Copy it, or save it to a file. A saved file holds the customer code: delete it when you no longer need it.", new ButtonStrip(CopyButton("script", delegate { return CustomerScript.For(code); }), bScript)));
             l.Add(Row(Glyphs.Shield, "Alert link", "A Teams workflow link, or empty for no alerts.", tAlert));
             l.Add(Row(Glyphs.Info, AutoZoneUi.Title, AutoZoneUi.Text, gZone));
             l.Add(Row(Glyphs.Save, "Save", saveText.Length > 0 ? saveText : "Makes a new customer code with the alert link and the time zone setting. Devices use it when the script runs again.", bSave));

@@ -291,7 +291,7 @@ Press **Create**. The result page lists what was made, with **Copy** for the cus
 | Your storage | A private container `tv-<customer>`, such as `tv-contoso` or `tv-northwind-traders`: lowercase letters, digits and single hyphens. A container that is there is used |
 | Links | An upload link with Create and Write, for the devices, and a viewer link with Read and List, for you. Both on that container, valid 2 years |
 | The customer code | See [The customer code](#the-customer-code) |
-| The script | `agent/Install-TrackViceAgent.ps1` with `$Customer` filled in. **Copy** puts it on the clipboard; **Save the script** writes `Install-TrackViceAgent-<customer>.ps1` where you choose (default `Documents\TrackVice\Scripts`). The file holds the customer code: delete it after you have added it to Intune. Nothing is saved unless you choose it |
+| The script | `agent/Install-TrackViceAgent.ps1` with `$Customer` filled in. **Copy** puts it on the clipboard; **Save the script** writes `Install-TrackViceAgent-<customer>.ps1` where you choose (default `Documents\TrackVice\Scripts`). The file holds the customer code: delete it when you no longer need it. Nothing is saved unless you choose it |
 | Intune, if signed in | The platform script, and the group or the assignment you chose |
 | TrackVice on this PC | The customer with its tenant and the viewer link, and the customer code. Both encrypted for your Windows account |
 

@@ -244,9 +244,9 @@ namespace TrackVice
         // The command line with the code in the package: smsts.log, which every user of the device can read, shows only the
         // name of the file. Needs a TrackVice.exe in the package that knows /customer-file; older ones only take /customer.
         // Where the code can be read in each place, for the page, the question and the docs.
-        public const string ExposureText = "In the package, the customer code is read by the devices from their task sequence cache, which only SYSTEM and administrators can open, and it is not in smsts.log. "
-            + "But the package is on the distribution points: anyone who may download package content there can read it, which includes the network access account and, when a distribution point allows clients to connect anonymously, anyone on the network. "
-            + "Keep it in the package when the distribution points use HTTPS or Enhanced HTTP and do not allow anonymous connections. Otherwise the command line may be the smaller risk: then every user of a device can read the code in smsts.log.";
+        public const string ExposureText = "Devices read the code from their task sequence cache, which only SYSTEM and administrators can open, so it is not in smsts.log. "
+            + "Anyone who may download package content from a distribution point can read it too: the network access account, and anyone on the network when anonymous connections are allowed. "
+            + "Keep it in the package when the distribution points use HTTPS or Enhanced HTTP without anonymous access. Otherwise the command line may be the smaller risk: every user of a device can read it in smsts.log.";
 
         public static string CommandLineFromFile(string code)
         {

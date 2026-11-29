@@ -126,7 +126,7 @@ namespace TrackVice
             if (demo) { note.Say("Save the script asks where to save the file, which holds the customer code.", false); return; }
             string path = AddCustomerUi.AskScriptPath(this, run.Run.Customer);
             if (path == null) return;
-            try { AgentScript.Save(path, run.Run.Script); run.Run.ScriptPath = path; note.Say("Saved. The file holds the customer code: delete it after you have added it to Intune.", false); }
+            try { AgentScript.Save(path, run.Run.Script); run.Run.ScriptPath = path; note.Say("Saved. The file holds the customer code: delete it when you no longer need it.", false); }
             catch (Exception ex) { note.Say("Not saved: " + ex.Message, true); }
             Rebuild();
         }
