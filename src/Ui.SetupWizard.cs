@@ -1682,7 +1682,11 @@ namespace TrackVice
                         state.FirstDeviceSeen = true;
                         state.FirstDevice = name;
                         poll.Stop();
-                        if (live) Prefs.Set(GettingStarted.UploadPref, "1");
+                        if (live)
+                        {
+                            if (FirstRun.Arms(Prefs.GetBool(GettingStarted.UploadPref, false))) Prefs.Set(FirstRun.WhatNextArmedPref, "1");
+                            Prefs.Set(GettingStarted.UploadPref, "1");
+                        }
                         SaveState();
                     }
                     else pollText = err.Length > 0 ? "Could not look: " + err + " TrackVice tries again in 15 seconds." : "Nothing yet. Checked at " + DateTime.Now.ToString("HH:mm", CultureInfo.CurrentCulture) + ", again every 15 seconds.";

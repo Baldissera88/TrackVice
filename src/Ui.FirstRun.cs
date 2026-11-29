@@ -92,7 +92,8 @@ namespace TrackVice
         {
             bool seen = shotWhatNext || Prefs.GetBool(GettingStarted.UploadPref, false);
             bool hidden = !shotWhatNext && Prefs.GetBool(FirstRun.WhatNextPref, false);
-            if (!FirstRun.ShowWhatNext(seen, hidden, otherBar || WelcomeVisible))
+            bool armed = shotWhatNext || Prefs.GetBool(FirstRun.WhatNextArmedPref, false);
+            if (!FirstRun.ShowWhatNext(seen, armed, hidden, otherBar || WelcomeVisible))
             {
                 if (whatNext != null) whatNext.Visible = false;
                 return;

@@ -20,6 +20,9 @@ namespace TrackVice
     public static class FirstRun
     {
         public const string WhatNextPref = "WhatNextHidden";
+        // Set when this PC sees its first device. A PC that had seen devices before this version (an update from 2.1.1 or
+        // earlier) is set up already: the bar is not offered there.
+        public const string WhatNextArmedPref = "WhatNextArmed";
         public const string Publish = "publish", Share = "share", Diagnostics = "diagnostics", Report = "report";
 
         public const string Promise = "Set up a customer once, and you can watch every new Windows device of that customer install, step by step, from this PC. It takes about 10 minutes.";
@@ -31,11 +34,17 @@ namespace TrackVice
             return welcomeShows && customers == 0 && !storageReady;
         }
 
-        // True when the What next bar shows: a device has sent its progress, the bar was not hidden, and nothing else
-        // takes the top of the window.
-        public static bool ShowWhatNext(bool uploadSeen, bool hidden, bool otherBar)
+        // True when the What next bar shows: a device has sent its progress, it was the first on this PC since this
+        // version (armed), the bar was not hidden, and nothing else takes the top of the window.
+        public static bool ShowWhatNext(bool uploadSeen, bool armed, bool hidden, bool otherBar)
         {
-            return uploadSeen && !hidden && !otherBar;
+            return uploadSeen && armed && !hidden && !otherBar;
+        }
+
+        // Whether seeing a device now arms the bar: only the first device ever seen on this PC does.
+        public static bool Arms(bool uploadSeenBefore)
+        {
+            return !uploadSeenBefore;
         }
 
         // The things to offer. Publish only with storage to publish to; sharing only before the setup is in a vault.

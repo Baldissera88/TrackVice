@@ -734,7 +734,11 @@ namespace TrackVice
         void SetupSawList(int rows)
         {
             Remember(GettingStarted.ListPref, "1");
-            if (rows > 0) Remember(GettingStarted.UploadPref, "1");
+            if (rows > 0)
+            {
+                if (FirstRun.Arms(Prefs.GetBool(GettingStarted.UploadPref, false))) Remember(FirstRun.WhatNextArmedPref, "1");
+                Remember(GettingStarted.UploadPref, "1");
+            }
             UpdateSetupBar();
         }
 

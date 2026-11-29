@@ -13,10 +13,12 @@ namespace TrackVice.Tests
             T.Check(!FirstRun.Show(false, 0, false), "no welcome at all, such as on a device that deploys: nothing");
             T.Check(FirstRun.Promise.Length < 200 && FirstRun.Promise.Contains("10 minutes"), "one short promise");
 
-            T.Check(FirstRun.ShowWhatNext(true, false, false), "first device: What next shows");
-            T.Check(!FirstRun.ShowWhatNext(false, false, false), "no device yet: not shown");
-            T.Check(!FirstRun.ShowWhatNext(true, true, false), "hidden stays hidden");
-            T.Check(!FirstRun.ShowWhatNext(true, false, true), "another bar goes first");
+            T.Check(FirstRun.ShowWhatNext(true, true, false, false), "first device: What next shows");
+            T.Check(!FirstRun.ShowWhatNext(false, true, false, false), "no device yet: not shown");
+            T.Check(!FirstRun.ShowWhatNext(true, true, true, false), "hidden stays hidden");
+            T.Check(!FirstRun.ShowWhatNext(true, true, false, true), "another bar goes first");
+            T.Check(!FirstRun.ShowWhatNext(true, false, false, false), "a PC that saw devices before this version (not armed): not shown");
+            T.Check(FirstRun.Arms(false) && !FirstRun.Arms(true), "only the first device ever seen arms What next");
 
             List<WhatNextItem> all = FirstRun.Items(true, false);
             T.Eq(4, all.Count, "four things");

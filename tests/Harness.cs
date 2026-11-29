@@ -28,6 +28,7 @@ namespace TrackVice.Tests
         public static int Main(string[] args)
         {
             if (args.Length > 0 && args[0] == "night") { NightTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "final") { FirstRunTests.Run(); FinalTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "dump") { DemoTests.Dump(args.Length > 1 ? args[1] : "autopilot"); return 0; }
             if (args.Length > 0 && args[0] == "fuzz") return FuzzTests.Only(args);
             LogTests.Run();
@@ -142,6 +143,7 @@ namespace TrackVice.Tests
             IntuneStatusTests.Run();
             ReceiverStoreTests.Run();
             NightTests.Run();
+            FinalTests.Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
             return T.Failed == 0 ? 0 : 1;
         }
