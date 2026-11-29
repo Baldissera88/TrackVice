@@ -124,9 +124,9 @@ namespace TrackVice
             if (own.ExpiresUtc > DateTime.MinValue && days <= 0)
                 return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The agent links have stopped working", "They stopped on " + day + ": devices find no updates. Make new agent links, then update the script in Intune.", "New agent links", DoAgentLinks);
             if (own.ExpiresUtc > DateTime.MinValue && days < LinkWarnDays)
-                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links stop soon", "They work until " + day + ". Make new agent links before then, and update the script in Intune.", "New agent links", DoAgentLinks);
+                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links stop soon", "They work until " + day + ". Make new agent links before then, and update each customer's script in Intune.", "New agent links", DoAgentLinks);
             if (!own.AgentLinksRevocable)
-                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "They were made without an access policy. New agent links makes links that can be stopped; then update the script in Intune of each customer.", "New agent links", DoAgentLinks);
+                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "Devices find updates and diagnostics requests through them. They were made without an access policy, so a copied one works until it expires. New agent links makes links you can stop; then update each customer's script in Intune.", "New agent links", DoAgentLinks);
             return CheckLine.Make(AgentLinks, CheckLevel.Good, "The agent links can be stopped", own.ExpiresUtc > DateTime.MinValue ? "Until " + day + "." : "", "", "");
         }
 

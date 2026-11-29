@@ -95,8 +95,8 @@ namespace TrackVice
             bool locked = run.Links != null;
             tName.Enabled = tServer.Enabled = tFolder.Enabled = tRoot.Enabled = !locked && !added;
             l.Add(Row(Glyphs2.Device, "Customer", "The name TrackVice shows.", tName));
-            l.Add(Row(Glyphs2.Sync, "Server", "Its name on the internet, as on its certificate, such as trackvice.northwind.com. Add :port for another port than 443.", tServer));
-            l.Add(Row(Glyphs2.Apps, "Folder", "One folder per customer in the address: lower case letters, digits and -.", tFolder));
+            l.Add(Row(Glyphs2.Sync, "Server", "Its name on the internet, as on its certificate, such as trackvice.northwind.com. Add :port for another port than 443. One name per customer: nginx keeps only the first configuration for a name.", tServer));
+            l.Add(Row(Glyphs2.Apps, "Folder", "The folder in the address: lower case letters, digits and -.", tFolder));
             l.Add(Row(Glyphs2.Apps, "Folder on the server", "Where nginx keeps the files.", tRoot));
             bMake.Enabled = !locked;
             l.Add(Row(Glyphs.Shield, locked ? "Links made" : "Make the links", makeText.Length > 0 ? makeText : "Makes an upload token for the devices and a viewer token for you, and the nginx configuration with them. Nothing is sent anywhere.", bMake));
@@ -118,7 +118,7 @@ namespace TrackVice
             string addDesc = addText.Length > 0 ? addText : checks == null || !ReceiverCheck.AllOk(checks) ? "Check the server first: devices get the upload token only when it cannot read." : "Makes the customer code, adds the platform script " + AddCustomerRun.ScriptName + " and saves the customer with the viewer link.";
             l.Add(Row(Glyphs2.Apps, added ? "Added" : "Add customer", addDesc, bAdd));
             if (added && run.Run.Script.Length > 0)
-                l.Add(Row(Glyphs2.Code, "Platform script", (run.Run.ScriptPath.Length > 0 ? "Saved as " + run.Run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: a saved file should be deleted after you have added it to Intune.", new ButtonStrip(bScriptCopy, bScriptSave)));
+                l.Add(Row(Glyphs2.Code, "Platform script", (run.Run.ScriptPath.Length > 0 ? "Saved as " + run.Run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: delete a saved file when you no longer need it.", new ButtonStrip(bScriptCopy, bScriptSave)));
         }
 
         void SaveScript()

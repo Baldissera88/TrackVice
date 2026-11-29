@@ -653,7 +653,7 @@ namespace TrackVice
             bs.Add(CopyButton("script", delegate { return run.Script; }));
             bs.Add(bSave);
             if (run.ScriptPath.Length > 0 && File.Exists(run.ScriptPath)) bs.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(run.ScriptPath); }));
-            l.Add(Row(Glyphs2.Code, "Platform script", (run.ScriptPath.Length > 0 ? "Saved as " + run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: a saved file should be deleted after you have added it to Intune.", new ButtonStrip(bs.ToArray())));
+            l.Add(Row(Glyphs2.Code, "Platform script", (run.ScriptPath.Length > 0 ? "Saved as " + run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: delete a saved file when you no longer need it.", new ButtonStrip(bs.ToArray())));
             l.Add(new SectionTitle("Next step"));
             string device = run.IntuneDone && run.Target == ScriptTarget.ChosenGroup && run.Group != null ? "one device of " + run.Customer + " that is in " + run.Group.Name : "one device of " + run.Customer;
             l.Add(Row(Glyphs2.Sync, "Enroll a test device", "Enroll or reset " + device + " with Autopilot. It appears in Devices > Devices with the TrackVice agent during device setup.", null));

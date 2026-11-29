@@ -385,7 +385,7 @@ namespace TrackVice
         // What happens next, in the words of the result page.
         public static string Next
         {
-            get { return "Devices pick the remediation up at their next restart or within 8 hours, and during Autopilot a few minutes into device setup. Then the script runs every hour. Open Devices > Autopilot in Intune and check the first devices: Intune may pass a new status on later than that."; }
+            get { return "Devices pick the remediation up at their next restart or within 8 hours, and during Autopilot a few minutes into device setup. Then the script runs every hour. Choose the customer at the top, then Devices > Intune / cloud > Autopilot in Intune. Test with one device before you rely on it: Intune may pass new statuses on less often than every hour."; }
         }
     }
 }

@@ -78,15 +78,15 @@ namespace TrackVice
 
         public string Next
         {
-            get { return "Devices report about once an hour, the first time at their next restart, within 8 hours, or a few minutes into Autopilot."; }
+            get { return "Devices pick the remediation up at their next restart or within 8 hours, and during Autopilot a few minutes into device setup. Then they report about once an hour."; }
         }
 
         public List<string> TestSteps(SetupWizardState s)
         {
             List<string> l = new List<string>();
-            l.Add("Test on one device first: Intune may pass a new status on later than every hour, and this is not yet checked on every tenant.");
+            l.Add("Test on one device first: Intune may pass new statuses on less often than every hour, and this is not checked on every tenant yet. Follow one device for three hours before you rely on it (docs/WITHOUT-AZURE.md, The test on one device).");
             l.Add("Enroll or reset one device" + (s.Target == SetupWizard.TargetGroup && s.GroupName.Length > 0 ? " that is in the group " + s.GroupName : "") + " with Autopilot.");
-            l.Add("Choose " + s.Customer + " at the top, then open Devices > Intune / cloud > Autopilot in Intune. The device shows its apps and setup steps when Intune has the first report.");
+            l.Add("Choose " + s.Customer + " at the top, then open Devices > Intune / cloud > Autopilot in Intune. The next sign-in there may ask for one more permission, to read remediations. The device shows its apps and setup steps when Intune has the first report.");
             return l;
         }
     }

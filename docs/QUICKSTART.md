@@ -45,18 +45,18 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 **Devices.** Which devices get the agent:
 
-- **All Autopilot devices** (default): TrackVice makes the group **TrackVice - Autopilot devices**, or uses it, and adds the platform script **TrackVice agent** assigned to it. A dynamic group needs Entra ID P1.
+- **All Autopilot devices** (default): TrackVice makes the group **TrackVice - Autopilot devices**, or uses it, and adds the platform script **TrackVice agent** assigned to it. Only devices enrolled in the last 24 hours install the agent; older ones are left alone. If a platform script of that name is there, TrackVice asks before it replaces its content. A dynamic group needs Entra ID P1.
 - **A group I pick**: such as a few test devices. Good for the first days in a production tenant.
 - **I use a task sequence (SCCM)**: with Azure, **Add to a task sequence…** puts the customer code in a file in a package and adds the steps, so it is not in `smsts.log` (the page says who can read it there); or copy one Run Command Line step with the code in it. With a file share, copy the step. Nothing is changed in Intune.
 - **I add the script myself**: copy the script, or choose **Save the script (holds the code)**. TrackVice writes no file with the customer code unless you choose that; delete the file after you have added it to Intune.
 
 <img src="images/trackvice-setup-devices.png" width="620" alt="Which devices get the agent?">
 
-**Done.** A checklist of what was made, with links to the Azure portal and the Intune admin center, the customer code with **Copy**, and how to test with one device. The card at the top waits for the first device and turns green when it has sent its progress. Then choose **Open the device list**.
+**Done.** A checklist of what was made, with links to the Azure portal and the Intune admin center, the customer code and the script with **Copy**, and how to test with one device. **Settings > Customers > Customer code…** shows the code and the script again later. The card at the top waits for the first device and turns green when it has sent its progress. Then choose **Open the device list**.
 
 <img src="images/trackvice-setup-done.png" width="620" alt="Done: the first device is here">
 
-With **Status through Intune**, the Devices step adds the remediation **TrackVice status** instead of the agent, and the last page says to **test on one device first**: devices report about once an hour, and Intune may pass a new status on later than that.
+With **Status through Intune**, the Devices step adds the remediation **TrackVice status** instead of the agent, and the last page says to **test on one device first**: devices report about once an hour, but Intune may pass new statuses on less often, so follow one device for three hours as [The test on one device](WITHOUT-AZURE.md#the-test-on-one-device) describes. The next sign-in to the Autopilot list may ask for one more permission, to read remediations.
 
 <img src="images/trackvice-setup-status-done.png" width="620" alt="Done with Status through Intune: test on one device first">
 
@@ -94,7 +94,7 @@ The full table is in [Permissions](../README.md#permissions).
 
 ## Advanced
 
-The separate windows are still there, under **Advanced** on the first page of Set up a customer: Your storage, Add customer, New customer with links, Add the agent to a task sequence, and Publish. They offer what the guided window leaves out, such as a storage account in the customer's own Azure, an alert link, or keeping no account key on this PC. The [agent guide](AGENT.md) describes each of them.
+The separate windows are still there, under **Advanced** on the first page of Set up a customer: Your storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish. They offer what the guided window leaves out, such as a storage account in the customer's own Azure, an alert link, or keeping no account key on this PC. The [agent guide](AGENT.md) describes each of them.
 
 ## Words used
 
