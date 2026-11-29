@@ -1,5 +1,26 @@
 # Changelog
 
+## TrackVice 2.2.0
+
+29 November 2026.
+
+- **Set up a customer**: one guided window from nothing to the first device. Choose where devices send their progress (Azure, a file share, your own web server under Advanced, or Intune only), sign in, and TrackVice finds or makes the storage, the customer and the Intune script, then waits for the first device. It shows what your account can do and which role to ask for, keeps going where you stopped, and every step can run twice. A PC with nothing set up opens on it.
+- **Check my setup** (the Check button on a customer, or Ctrl+K): storage, customer code and when it ends, agent links, published and installed agent versions, the last device heard from, and the Intune script and its assignment, each with the one thing to do.
+- **Status through Intune** (preview): no storage and no agent. A remediation runs hourly as SYSTEM, reads the registry and writes one short line with the setup parts, apps and scripts; TrackVice reads it back from Intune. Nothing secret is on the devices. Needs the Remediations licence. Test it on one device first: Intune may report less often than hourly.
+- **Your own web server**: for the full agent without Azure. TrackVice writes an nginx configuration (also for Docker) with an upload token that can only store files and a viewer token that can only read. See docs/WITHOUT-AZURE.md.
+- **Security, second review**:
+  - **Install scripts** are saved and uploaded as UTF-8 with a byte order mark, and their values must be plain ASCII. Without the mark, Windows PowerShell 5.1 could misread a character as a quote and run the rest as SYSTEM. **Press Update the script in Intune for every customer.**
+  - **Task sequence agent**: a folder a user prepared in `C:\Windows\Temp` is moved aside, never deleted, so SYSTEM cannot be made to delete other files. Logs are only read when the opened file is the file at that path.
+  - **Customer code in a task sequence** can be read from a file in the package instead of the command line, so it is not written to `smsts.log`. Update the package and add the steps again; renew codes that may have been in `smsts.log`.
+  - **Log files in log bundles and diagnostics are masked** line by line. `/raw-logs` gives them unmasked.
+  - **Agent links that can be stopped**: new setups use stored access policies, and Settings > Your storage and agents > New agent links stops the old ones. Links made before cannot be stopped until they end.
+  - **Wrong tenant**: every window that writes to Intune compares the tenant ID with the customer's, refuses when unsure, and asks before the first write to a new tenant.
+  - **Update location**: an agent that sees an older or unsigned update list after a newer signed one reports it and sends one alert.
+  - **Key Vault**: a customer secret can no longer change another customer.
+  - Script files with the customer code are only saved when you press Save the script. Copied text hides secrets. Data from log folders, Intune and SCCM is cleaned and capped like uploads. A broken history file is kept aside instead of overwritten.
+  - **Signed releases** are prepared: TrackVice can check a signature on SHA256SUMS.txt with a key built into the exe. It is off until the key is built in (docs/RELEASE.md).
+- On the Customers page, Add a customer is now Add by hand; the old windows are under Advanced in the guide.
+
 ## TrackVice 2.1.1
 
 28 November 2026.
