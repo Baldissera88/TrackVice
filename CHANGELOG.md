@@ -2,7 +2,7 @@
 
 ## TrackVice 2.2.0
 
-29 November 2026.
+1 December 2026.
 
 - **Set up a customer**: one guided window from nothing to the first device. Choose where devices send their progress (Azure, a file share, your own web server under Advanced, or Intune only), sign in, and TrackVice finds or makes the storage, the customer and the Intune script, then waits for the first device. It shows what your account can do and which role to ask for, keeps going where you stopped, and every step can run twice. A PC with nothing set up opens on it.
 - **Check my setup** (the Check button on a customer, or Ctrl+K): storage, customer code and when it ends, agent links, published and installed agent versions, the last device heard from, and the Intune script and its assignment, each with the one thing to do.
