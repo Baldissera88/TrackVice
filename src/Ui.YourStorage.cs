@@ -247,6 +247,64 @@ namespace TrackVice
             return OwnStorage.Load(Secrets);
         }
 
+        // The demo storage, deleted in Azure since it was saved: Settings > Your storage says so.
+        public static void UseDemoGone()
+        {
+            UseDemo();
+            DemoWizardWeb w = new DemoWizardWeb();
+            w.Fail = "gone";
+            Web = w;
+        }
+
+        // The last check of the saved storage, so the page says when the account is gone instead of looking healthy.
+        static StorageCheck lastCheck;
+        static string lastCheckFor = "";
+        static DateTime lastCheckUtc = DateTime.MinValue;
+        static bool checking;
+        public static readonly TimeSpan CheckKept = TimeSpan.FromMinutes(5);
+
+        // The check of o when it is recent, else null; a new one is started away from the window, and then runs done.
+        public static StorageCheck Checked(OwnStorage o, Control owner, MethodInvoker done)
+        {
+            if (o == null) return null;
+            DateTime now = DateTime.UtcNow;
+            if (lastCheck != null && lastCheckFor == o.Account && now - lastCheckUtc < CheckKept && now >= lastCheckUtc) return lastCheck;
+            if (checking) return null;
+            checking = true;
+            IWeb w = Web;
+            List<Customer> customers = new List<Customer>();
+            try { customers.AddRange(CustomerUi.Book.All); }
+            catch (Exception) { }
+            WaitCallback job = delegate
+            {
+                StorageCheck c = null;
+                try { c = StorageReach.Check(o, w, null, customers); }
+                catch (Exception) { c = null; }
+                MethodInvoker after = delegate
+                {
+                    checking = false;
+                    if (c == null) return;
+                    lastCheck = c;
+                    lastCheckFor = o.Account;
+                    lastCheckUtc = DateTime.UtcNow;
+                    if (done != null) done();
+                };
+                if (Demo || owner == null || !owner.IsHandleCreated) { after(); return; }
+                try { owner.BeginInvoke(after); }
+                catch (Exception) { checking = false; }
+            };
+            if (Demo) { job(null); return lastCheck != null && lastCheckFor == o.Account ? lastCheck : null; }
+            ThreadPool.QueueUserWorkItem(job);
+            return null;
+        }
+
+        // Forgets the last check, after the storage was set up again or forgotten.
+        public static void ForgetCheck()
+        {
+            lastCheck = null;
+            lastCheckFor = "";
+        }
+
         // Made-up storage for screenshots, with an older version published.
         public static void UseDemo()
         {
@@ -343,7 +401,7 @@ namespace TrackVice
             }
             catch (Exception ex)
             {
-                msg = "Not published: " + ex.Message;
+                msg = "Not published: " + StorageReach.Message(ex.Message);
                 return false;
             }
         }
@@ -383,6 +441,10 @@ namespace TrackVice
                 main.Desc = o == null
                     ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Devices > Set up a customer uses it."
                     : o.Account + (o.Subscription.Length > 0 ? " in " + o.Subscription : "") + ". The links to " + Arm.AgentFiles + " are valid until " + Expires(o) + ". " + (o.KeyKept ? "The account key and the links are kept on this PC, encrypted for your Windows account." : "The read link is kept on this PC, encrypted for your Windows account; the account key is not.");
+                StorageCheck sc = o != null ? Checked(o, main, delegate { show(); }) : null;
+                bool gone = sc != null && sc.Gone;
+                if (gone) main.Desc = sc.Headline + " " + sc.Why + " Set up again forgets it on this PC, then finds or makes a storage account. " + sc.CustomersLine;
+                bSetUp.Primary = gone;
                 versionBox.Shown = removeBox.Shown = securityBox.Shown = daysBox.Shown = keyBox.Shown = agentLinksBox.Shown = o != null;
                 if (o != null)
                 {
@@ -400,7 +462,7 @@ namespace TrackVice
                     bool need = OwnPublish.Needed(o, o.PublishedVersion, running);
                     version.Desc = (o.PublishedVersion.Length > 0 ? "Published: " + o.PublishedVersion + "." : "Nothing is published yet.") + " This is TrackVice " + running + "."
                         + (need ? " Publish uploads it with a signed agent/latest.json, and the agents install it within 6 hours." : "");
-                    bPublish.Enabled = need;
+                    bPublish.Enabled = need && !gone;
                     agentLinks.Desc = (o.AgentLinksRevocable ? "The read and publish links of " + Arm.AgentFiles + " are signed with access policies, so they can be stopped." : "The read and publish links of " + Arm.AgentFiles + " were made without an access policy: they work until they expire and cannot be stopped.")
                         + " New agent links makes links that can be stopped and stops the ones signed with a policy before. Devices then need the new customer code to find updates." + (o.KeyKept ? "" : " Needs the account key on this PC: turn off the sign-in setting above first.");
                     bAgentLinks.Enabled = o.KeyKept;
@@ -415,6 +477,14 @@ namespace TrackVice
             bSetUp = Small(theme, "Set up", delegate
             {
                 Form f = bSetUp.FindForm();
+                OwnStorage had = Load();
+                StorageCheck sc = had != null && lastCheck != null && lastCheckFor == had.Account ? lastCheck : null;
+                if (sc != null && sc.Gone)
+                {
+                    if (!Demo && MessageBox.Show(f, SetupWizardRun.ForgetText(had, sc) + "\n\nForget it and set up storage again?", "Set up storage again", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                    OwnStorage.Forget(Secrets);
+                    ForgetCheck();
+                }
                 // The theme may have been changed in Settings since these rows were made.
                 PageForm page = f as PageForm;
                 using (YourStorageDialog d = YourStorageDialog.ForLive(page != null ? page.CurrentTheme : theme)) d.ShowDialog(f);
@@ -432,6 +502,7 @@ namespace TrackVice
             {
                 if (MessageBox.Show(bRemove.FindForm(), "Forget your storage on this PC? The account key and the links are deleted here. Nothing in Azure is deleted, and devices keep working.", "Your storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 OwnStorage.Forget(Secrets);
+                ForgetCheck();
                 show();
             });
             bAgentLinks = Small(theme, "New agent links", delegate

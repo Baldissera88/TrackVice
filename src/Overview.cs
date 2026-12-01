@@ -226,7 +226,7 @@ namespace TrackVice
                     }
                     catch (Exception ex)
                     {
-                        snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ": " + ex.Message);
+                        snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ": " + StorageReach.Message(ex.Message));
                     }
                 }
                 if (l == null) continue;
@@ -300,7 +300,7 @@ namespace TrackVice
                     }
                     catch (Exception ex)
                     {
-                        snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ", older deployments: " + ex.Message);
+                        snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ", older deployments: " + StorageReach.Message(ex.Message));
                     }
                 }
                 if (l != null) rows = l.Rows;

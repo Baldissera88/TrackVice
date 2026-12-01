@@ -615,7 +615,7 @@ namespace TrackVice
                     if (c != Catalog) { if (Catalog != null) LoadList(); return; }
                     if (err != null)
                     {
-                        Status("Reading failed: " + (c is SccmCatalog ? Explain(err) : err.Message));
+                        Status("Reading failed: " + (c is SccmCatalog ? Explain(err) : StorageReach.Message(err.Message)));
                         return;
                     }
                     all = l;

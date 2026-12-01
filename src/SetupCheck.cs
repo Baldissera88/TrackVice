@@ -73,6 +73,9 @@ namespace TrackVice
             if (c == null || Customer.Blank(c.AgentLocation))
                 return CheckLine.Make(Storage, CheckLevel.Unknown, "Where devices send their progress", "This customer has no agent destination: TrackVice reads it from Intune only.", "Set up a customer", DoWizard);
             string where = c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal) ? "The file share" : ReceiverStore.IsReceiver(c.AgentLocation) ? "Your own web server" : "Your storage";
+            string gone = error != null && where == "Your storage" ? StorageReach.Explain(error.Message, new string[] { c.AgentLocation }, null) : null;
+            if (gone != null)
+                return CheckLine.Make(Storage, CheckLevel.Bad, "The storage account is gone", Plain(gone) + " Devices cannot send their progress. Set up the storage again in Set up a customer; then this customer needs a new customer code.", "Set up storage again", DoWizard);
             if (error != null)
                 return CheckLine.Make(Storage, CheckLevel.Bad, where + " cannot be read", Plain(error.Message) + " Devices cannot be followed until this works.", "Open the customer code", DoCustomerCode);
             int n = Count(sessions);

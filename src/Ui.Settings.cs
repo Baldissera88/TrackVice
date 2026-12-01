@@ -990,7 +990,8 @@ namespace TrackVice
             if (select == "whatsnew-dialog") return new WhatsNewDialog(t);
             RememberPage = false;
             string sub = page.StartsWith("settings-", StringComparison.Ordinal) ? page.Substring(9) : null;
-            if (sub == SettingsCatalog.Storage) YourStorageUi.UseDemo();
+            if (sub == SettingsCatalog.Storage && select == "storage-gone") { YourStorageUi.UseDemoGone(); select = null; }
+            else if (sub == SettingsCatalog.Storage) YourStorageUi.UseDemo();
             SettingsDialog d = new SettingsDialog(t, sub ?? SettingsCatalog.General);
             SettingDef def = select != null ? SettingsCatalog.Find(select) : null;
             if (select == "narrow") d.Size = d.MinimumSize;
