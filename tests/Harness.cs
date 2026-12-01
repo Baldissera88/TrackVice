@@ -38,6 +38,7 @@ namespace TrackVice.Tests
             RemoteTests.Run();
             IntuneNewsTests.Run();
             StorageReachTests.Run();
+            SignInTextTests.Run();
             SccmRunTests.Run();
             SccmResumeTests.Run();
             AgentTests.Run();
