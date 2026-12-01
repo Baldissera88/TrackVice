@@ -31,10 +31,14 @@ namespace TrackVice
         // A newer deployment of the same device exists and this one never ended: it will not finish.
         public bool Replaced;
 
+        // The source has had no news of it for long, or a newer deployment replaced it: its time stops at the last news.
+        public bool Stopped;
+
         public TimeSpan? Duration(DateTime nowUtc)
         {
             if (!StartUtc.HasValue) return null;
-            DateTime e = EndUtc ?? (States.IsFinal(State) ? LastUtc : nowUtc);
+            if (Stopped && !EndUtc.HasValue && LastUtc <= StartUtc.Value) return null;
+            DateTime e = EndUtc ?? (States.IsFinal(State) || Stopped ? LastUtc : nowUtc);
             return e < StartUtc.Value ? TimeSpan.Zero : e - StartUtc.Value;
         }
 

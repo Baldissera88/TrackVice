@@ -142,6 +142,7 @@ namespace TrackVice
                 if (newer != null)
                 {
                     d.Replaced = true;
+                    d.Stopped = true;
                     d.StateText = Txt.Clean(OverviewModel.ReplacedText + " · Intune: " + (d.StateText ?? "").ToLowerInvariant(), Session.MaxName, false);
                     d.State = State.Unknown;
                 }
@@ -149,6 +150,7 @@ namespace TrackVice
                 {
                     d.StateText = Txt.Clean(StateWords + " · " + Since(d.LastUtc, nowUtc).Replace("No news", "no news") + " · Intune: " + (d.StateText ?? "").ToLowerInvariant(), Session.MaxName, false);
                     d.State = State.Unknown;
+                    d.Stopped = true;
                 }
                 result.Add(d);
             }

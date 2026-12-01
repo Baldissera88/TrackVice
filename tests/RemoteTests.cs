@@ -43,9 +43,9 @@ namespace TrackVice.Tests
             IntuneCatalog c = new IntuneCatalog(new ListOnlyGraph(new DemoGraph(DateTime.UtcNow)));
             List<RemoteDeployment> l = c.List(DateTime.UtcNow.AddDays(-30));
             Session s = Watch(c, Find(l, "CONTOSO-LT0388"));
-            T.Check(s.Items.Count >= 3, "Intune, list only: the deployment still shows its phases");
-            Item whole = s.Find("intune:deployment");
-            T.Check(whole != null && whole.State == State.Succeeded, "Intune, list only: the deployment as a whole");
+            T.Check(s.Items.Count >= 2, "Intune, list only: the deployment still shows its phases");
+            Item dev = s.Find("intune:devicesetup"), acc = s.Find("intune:accountsetup");
+            T.Check(dev != null && dev.State == State.Succeeded && acc != null && acc.State == State.Succeeded && s.GetInfo("Deployment state") == "Succeeded", "Intune, list only: the deployment as a whole, told by its parts");
             bool told = false;
             foreach (string n in s.Notes) if (n.Contains("could not be read")) told = true;
             T.Check(told, "Intune, list only: says the apps and policies could not be read");
@@ -61,9 +61,13 @@ namespace TrackVice.Tests
             IntuneListOnly();
             IntuneCatalog c = new IntuneCatalog(new DemoGraph(DateTime.UtcNow));
             List<RemoteDeployment> l = c.List(DateTime.UtcNow.AddDays(-30));
-            T.Eq(7, l.Count, "Intune: every deployment in 30 days");
+            // Ten records, one of them the replaced record of a reinstalled VM: it is listed, marked.
+            T.Eq(10, l.Count, "Intune: every deployment in 30 days");
             T.Check(l.Count > 1 && States.IsActive(l[0].State) && States.IsActive(l[1].State), "Intune: running deployments first");
-            T.Eq(4, c.List(DateTime.UtcNow.AddHours(-24)).Count, "Intune: 24 hours");
+            T.Eq(7, c.List(DateTime.UtcNow.AddHours(-24)).Count, "Intune: 24 hours");
+            RemoteDeployment quiet = Find(l, "CONTOSO-LT0450"), old = Find(l, "CONTOSO-VM0455"), again = Find(l, "Serial 4062-8647-3301-0455");
+            T.Check(quiet != null && quiet.State == State.Unknown && quiet.StateText.StartsWith("Not known", StringComparison.Ordinal), "Intune demo: the quiet deployment is not known");
+            T.Check(old != null && old.Replaced && again != null && States.IsActive(again.State), "Intune demo: the reinstalled VM's old record is replaced by the new one");
             RemoteDeployment failed = Find(l, "CONTOSO-LT0399");
             T.Check(failed != null && failed.State == State.Failed && failed.Detail.Contains("0x80070643"), "Intune: failed deployment with details");
 
