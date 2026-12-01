@@ -1,5 +1,20 @@
 # Changelog
 
+## TrackVice 2.2.1
+
+1 December 2026.
+
+- **Customers without the agent (Intune only)**:
+  - When Intune has sent nothing new for 45 minutes, the deployment shows **Not known** with "No news from Intune since 15:18", and its clocks stop. Intune reports Autopilot deployments late, sometimes only when they end.
+  - The percentage counts only what Intune says is done. It no longer climbs with time to 90 % while nothing is finished.
+  - An older unfinished record of a device that enrolled again is marked **Replaced by a newer deployment**.
+  - Account setup shows Waiting until device setup has ended. The third row, Autopilot deployment, only shows when the two parts cannot tell the result.
+  - The status line and Running for in the details now follow every update, so the numbers agree with the list.
+  - A device Intune has not named yet is shown by its serial number, not an ID.
+- **A storage account that is gone**: Set up a customer checks the saved storage before it uses it, says "The storage account is no longer in Azure" and offers Set up storage again. Check my setup, Your storage, Publish and the device lists say the same instead of blaming the internet connection.
+- **Sign-in**: every sign-in with a code says which app name Microsoft will show (for Azure: Microsoft Azure PowerShell) and that you should only approve a sign-in you started here.
+- The Intune sign-in no longer says it is never saved: it is kept on this PC, encrypted, per customer.
+
 ## TrackVice 2.2.0
 
 1 December 2026.
