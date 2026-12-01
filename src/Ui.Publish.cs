@@ -311,7 +311,7 @@ namespace TrackVice
                             Menus.Copy(d.UserCode);
                             try { LaunchGuard.OpenWeb(d.VerificationUri); }
                             catch (Exception) { }
-                            SayAbout(p, "Open " + d.VerificationUri + " and enter the code " + d.UserCode + " (it is copied). TrackVice waits for the sign-in.");
+                            SayAbout(p, "The code is copied. " + SignInText.Code(d, s.ClientId));
                         });
                         s.Wait(d, cancel);
                     }

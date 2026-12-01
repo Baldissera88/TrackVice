@@ -934,7 +934,7 @@ namespace TrackVice
                 bArm.AutoWidth();
                 bArm.Width += Dpi.S(8);
                 bArm.Primary = !AzureReady;
-                l.Add(Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription.", bArm));
+                l.Add(Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), bArm));
             }
             if (need.Contains("intune"))
             {
@@ -946,7 +946,7 @@ namespace TrackVice
                 string who = Dest == SetupDestinations.Intune ? "To read the customer's Autopilot devices."
                     : "To add the " + (run.HasAgent ? "agent" : "remediation") + " to the customer's Intune. An Intune Administrator, in the customer's tenant.";
                 string tenant = tTenant.Text.Trim();
-                string desc = graphText.Length > 0 ? graphText : who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "");
+                string desc = graphText.Length > 0 ? graphText : who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "") + " " + SignInText.For(null);
                 ButtonStrip strip = IntuneReady || tenantOpen ? new ButtonStrip(bGraph) : new ButtonStrip(bGraph, bTenant);
                 l.Add(Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip));
                 if (tenantOpen && !IntuneReady) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there. Empty: the tenant of your account.", tTenant));

@@ -156,6 +156,7 @@ namespace TrackVice
             if (kind == Intune)
             {
                 signIn = new SignInPanel();
+                signIn.ClientId = Prefs.Get("GraphClientId", "") ?? "";
                 signIn.Dock = DockStyle.Fill;
                 signIn.Visible = existing == null && !demo;
                 signIn.Main.Click += Safe.Wrap(delegate { SignIn(); });
@@ -398,6 +399,7 @@ namespace TrackVice
                     {
                         if (attempt != mine || mine.WaitOne(0)) return;
                         code = d;
+                        signIn.ClientId = g.ClientId;
                         signIn.ShowCode(d.UserCode, d.VerificationUri, DateTime.UtcNow.AddSeconds(d.ExpiresIn));
                         OpenSignIn();
                     });
@@ -741,6 +743,9 @@ namespace TrackVice
             Invalidate();
         }
 
+        // The client ID of the sign-in, for the app name Microsoft shows. Empty: Microsoft Graph Command Line Tools.
+        public string ClientId = "";
+
         public void ShowCode(string userCode, string page, DateTime expiresUtc)
         {
             code = userCode ?? "";
@@ -791,10 +796,10 @@ namespace TrackVice
         {
             get
             {
-                if (mode == Code) return hint.Length > 0 ? hint : "Enter this code on the sign-in page.";
+                if (mode == Code) return (hint.Length > 0 ? hint : "Enter this code on the sign-in page.") + "\n" + SignInText.For(ClientId);
                 if (mode == Working) return "Getting a sign-in code from Microsoft\u2026";
                 if (mode == Error) return error;
-                return "TrackVice reads the Autopilot deployment status from Intune. It is read-only: it cannot change devices, apps or policies. The sign-in is kept in memory and never saved.";
+                return "TrackVice reads the Autopilot deployment status from Intune. It is read-only: it cannot change devices, apps or policies. The sign-in is kept encrypted for your Windows account until you sign out in Settings. " + SignInText.App(ClientId);
             }
         }
 

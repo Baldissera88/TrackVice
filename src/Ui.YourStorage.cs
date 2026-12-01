@@ -197,7 +197,7 @@ namespace TrackVice
                     Ui(delegate
                     {
                         pending = d;
-                        say("Open " + d.VerificationUri + " and enter the code " + d.UserCode + ". TrackVice waits for the sign-in.");
+                        say(SignInText.Code(d, s.ClientId));
                         Rebuild();
                         if (!demo) ShowCode(d);
                     });

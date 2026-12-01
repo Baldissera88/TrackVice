@@ -243,7 +243,7 @@ namespace TrackVice
                 {
                     bool copied = Menus.Copy(d.UserCode);
                     if (!demo) { try { if (!LaunchGuard.OpenWeb(d.VerificationUri)) Menus.Copy(d.VerificationUri); } catch (Exception) { Menus.Copy(d.VerificationUri); } }
-                    Say("Open " + d.VerificationUri + " and enter the code " + d.UserCode + (copied ? ". The code is copied." : ".") + " TrackVice waits for the sign-in.", false);
+                    Say((copied ? "The code is copied. " : "") + SignInText.Code(d, s.ClientId), false);
                 });
                 s.Wait(d, cancel);
                 return null;

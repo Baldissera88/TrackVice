@@ -29,11 +29,11 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-where.png" width="620" alt="Where should devices send their progress?">
 
-**Sign in.** Each button shows a code to enter in the browser. Azure and Intune are two apps at Microsoft, so there are two codes. Signing in changes nothing. TrackVice then shows **what your account can do**: each line is Ready, Missing or Checked later. For a missing role it names the exact role and who can give it, and **Copy request** puts that as a short message on the clipboard. If you only use SCCM task sequences, choose **Skip: I use a task sequence**.
+**Sign in.** Each button shows a code to enter in the browser. Azure and Intune are two apps at Microsoft, so there are two codes. Signing in changes nothing. For Azure, Microsoft shows the app name **Microsoft Azure PowerShell**; for Intune, **Microsoft Graph Command Line Tools**, or the name of your own app registration when one is set for the customer. That is expected: TrackVice uses Microsoft's own sign-in apps, so your tenant needs no app registration. Only approve a sign-in you started in TrackVice. TrackVice then shows **what your account can do**: each line is Ready, Missing or Checked later. For a missing role it names the exact role and who can give it, and **Copy request** puts that as a short message on the clipboard. If you only use SCCM task sequences, choose **Skip: I use a task sequence**.
 
 <img src="images/trackvice-setup-signin.png" width="620" alt="Sign in, and what your account can do">
 
-**Storage.** TrackVice looks for your storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. With a file share, this step asks for the path instead, copies this TrackVice.exe there and copies the permission commands for the file server. The script for the devices pins the SHA-256 of that exact file; if TrackVice.exe on the share is changed later, TrackVice refuses to make the script and asks you to choose **Use this share** again.
+**Storage.** TrackVice looks for your storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. Storage saved on this PC is checked first: if the account was deleted in Azure, the page says so and offers **Set up storage again** (it forgets the saved storage on this PC, then finds or makes one; the customers that used it need a new customer code) and **Look again** (after a restore in the Azure portal). With a file share, this step asks for the path instead, copies this TrackVice.exe there and copies the permission commands for the file server. The script for the devices pins the SHA-256 of that exact file; if TrackVice.exe on the share is changed later, TrackVice refuses to make the script and asks you to choose **Use this share** again.
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage, found or made with sensible names">
 
@@ -76,7 +76,7 @@ For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K**
 
 ## When something fails
 
-The page says what happened, why, and the one thing to do, with **Retry**. Retry is safe: what was made is found and used, not made again. When the sign-in has expired it offers **Sign in again** instead.
+The page says what happened, why, and the one thing to do, with **Retry**. Retry is safe: what was made is found and used, not made again. When the sign-in has expired it offers **Sign in again** instead. When the storage account's name cannot be found while Microsoft's sign-in service can, the page says the storage account does not exist, rather than blaming the connection, and offers **Set up storage again**.
 
 <img src="images/trackvice-setup-error.png" width="620" alt="A failure with what to do and Retry">
 

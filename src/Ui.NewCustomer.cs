@@ -828,7 +828,7 @@ namespace TrackVice
                     DeviceCode d = s.Start();
                     Ui(delegate
                     {
-                        string text = "Open " + d.VerificationUri + " and enter the code " + d.UserCode + ". TrackVice waits for the sign-in.";
+                        string text = SignInText.Code(d, s.ClientId);
                         if (azure) { armCode = d; armText = text; } else { graphCode = d; graphText = text; }
                         Rebuild();
                         if (!demo) SignIn(azure);
