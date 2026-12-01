@@ -214,6 +214,8 @@ namespace TrackVice
         List<AzureSubscription> subs;
         List<PreflightLine> azureLines, intuneLines;
         StoragePlan plan;
+        // The check of the saved storage in this window, or null before it ran.
+        StorageCheck storageCheck;
         bool changing, tenantOpen;
         // A customer of that name with other storage waits for Update or Choose another name.
         bool asking;
@@ -412,7 +414,18 @@ namespace TrackVice
             DemoWizardWeb w = new DemoWizardWeb();
             if (sel == "error") w.Fail = "storage";
             if (sel == "roles") w.Fail = "roles";
+            if (sel == "storage-gone") w.Fail = "gone";
             MemorySecrets sec = new MemorySecrets();
+            if (sel == "storage-gone")
+            {
+                // Saved on this PC, then deleted in Azure: the wizard finds out before it trusts it.
+                AzureAccount gone = new AzureAccount();
+                gone.Name = "northwindtrackvice";
+                gone.BlobEndpoint = "https://northwindtrackvice.blob.core.windows.net/";
+                gone.Location = "westeurope";
+                gone.Id = Arm.AccountId("2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", "rg-trackvice", "northwindtrackvice");
+                OwnStorage.Make(gone, Convert.ToBase64String(new byte[64]), "2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", DateTime.UtcNow).Save(sec);
+            }
             MemoryKeyStore k = new MemoryKeyStore();
             SignIns.Clear();
             SetupWizardState s = new SetupWizardState();
@@ -441,7 +454,7 @@ namespace TrackVice
             switch (sel)
             {
                 case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
-                case "storage": case "storage-change": case "error": case "share": return SetupWizard.Storage;
+                case "storage": case "storage-change": case "error": case "share": case "storage-gone": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "intune-customer": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices": return SetupWizard.Devices;
                 default: return SetupWizard.Done;
@@ -605,6 +618,8 @@ namespace TrackVice
             Nav();
             SaveState();
             if (step == SetupWizard.Storage && Dest == SetupDestinations.Azure && run.Own == null && plan == null && AzureReady) FindStorage();
+            // The saved storage is checked before it is trusted: the account may have been deleted in Azure since.
+            if ((step == SetupWizard.Storage || step == SetupWizard.Customer || step == SetupWizard.Devices) && Dest == SetupDestinations.Azure && run.Own != null && storageCheck == null) CheckStorage();
             if (step == SetupWizard.Done) StartPolling();
             if (step == SetupWizard.Customer && tName.Text.Trim().Length == 0) tName.Text = SuggestedName();
             BeginInvokeSafe(FocusStep);
@@ -679,6 +694,7 @@ namespace TrackVice
                     return true;
                 case SetupWizard.Storage:
                     if (Dest == SetupDestinations.Share) return tShare.Text.Trim().Length > 0;
+                    if (run.Own != null && storageCheck != null && storageCheck.Gone) return false;
                     return run.Own != null || (plan != null && plan.Subscription != null);
                 case SetupWizard.Customer:
                     return !asking && confirmFor.Length == 0 && tName.Text.Trim().Length > 0;
@@ -826,8 +842,14 @@ namespace TrackVice
             else if (retry != null)
             {
                 FlatButton r = SmallButton("Retry", delegate { Action a = retry; if (a != null && !busy) a(); });
-                r.Primary = true;
+                r.Primary = !problem.StorageGone;
                 b.Add(r);
+            }
+            if (problem.StorageGone && Dest == SetupDestinations.Azure)
+            {
+                FlatButton again = SmallButton("Set up storage again", delegate { StorageAgain(); });
+                again.Primary = true;
+                b.Insert(0, again);
             }
             return new StatusCard(StatusCard.Kinds.Problem, problem.What, (problem.Why + "\n" + problem.Do).Trim(), b.ToArray());
         }
@@ -1055,9 +1077,18 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Storage"));
             OwnStorage own = run.Own;
+            if (own != null && storageCheck != null && storageCheck.Gone)
+            {
+                FlatButton again = SmallButton("Set up storage again", delegate { StorageAgain(); });
+                again.Primary = true;
+                FlatButton look = SmallButton("Look again", delegate { storageCheck = null; StorageReach.Reset(); CheckStorage(); });
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, storageCheck.Headline, storageCheck.Why + "\n\nSet up storage again finds or makes a storage account. Look again checks once more, for example after a restore in the Azure portal.\n" + storageCheck.CustomersLine, again, look));
+                return;
+            }
             if (own != null)
             {
-                l.Add(Row(Glyphs2.Folder, "Your storage is set up", "Storage account " + own.Account + (own.Region.Length > 0 ? " in " + own.Region : "") + ". Every customer uses it, each with a private space of its own.", null));
+                string checkedText = storageCheck == null ? "" : storageCheck.Health == StorageHealth.Ok ? " Checked just now: it is there." : storageCheck.Health == StorageHealth.Unreachable ? " Could not be checked: " + storageCheck.Why : "";
+                l.Add(Row(Glyphs2.Folder, "Your storage is set up", "Storage account " + own.Account + (own.Region.Length > 0 ? " in " + own.Region : "") + ". Every customer uses it, each with a private space of its own." + checkedText, null));
                 AddMadeRows(l, SetupWizard.Storage);
                 return;
             }
@@ -1180,9 +1211,46 @@ namespace TrackVice
             }, delegate { plan = got; changing = false; });
         }
 
+        // Is the saved storage still there? Azure is asked when signed in, else DNS. Gone: back to the Storage step.
+        void CheckStorage()
+        {
+            if (busy || run.Own == null) return;
+            StorageCheck got = null;
+            Arm arm = AzureReady ? ArmApi() : null;
+            Step("Checking your storage...", "check your storage", delegate { got = run.CheckStorage(arm); }, delegate
+            {
+                storageCheck = got;
+                if (got != null && got.Gone && state.Step != SetupWizard.Storage) { Go(SetupWizard.Storage); return; }
+                Rebuild();
+                Nav();
+            });
+        }
+
+        // Forgets the saved storage on this PC after a question that names what is forgotten, then finds or makes one.
+        void StorageAgain()
+        {
+            if (busy) return;
+            OwnStorage own = run.Own;
+            if (own != null)
+            {
+                string q = SetupWizardRun.ForgetText(own, storageCheck) + "\n\nForget it and set up storage again?";
+                bool yes = demo || MessageBox.Show(this, q, "Set up storage again", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                if (!yes) return;
+                run.ForgetStorage();
+            }
+            storageCheck = null;
+            plan = null;
+            problem = null;
+            retry = null;
+            SaveState();
+            if (!AzureReady) { Go(SetupWizard.SignIn); return; }
+            Go(SetupWizard.Storage);
+        }
+
         void TakeStorage()
         {
             OwnStorage own = run.Own;
+            if (own != null && storageCheck != null && storageCheck.Gone) { Rebuild(); Nav(); return; }
             if (own != null)
             {
                 run.RunStorage(null, null, null, null);

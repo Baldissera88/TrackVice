@@ -859,6 +859,8 @@ namespace TrackVice
         public string What = "", Why = "", Do = "";
         // The one thing to do is to sign in again: the window offers that instead of Retry.
         public bool SignInAgain;
+        // The storage account is not there any more: the window offers to set up the storage again.
+        public bool StorageGone;
 
         public string Text
         {
@@ -881,6 +883,14 @@ namespace TrackVice
             SetupException se = ex as SetupException;
             int status = se != null ? se.Status : 0;
             string code = se != null ? se.Code ?? "" : "";
+            string gone = StorageReach.Explain(msg);
+            if (gone != null)
+            {
+                p.Why = gone;
+                p.Do = "If it was deleted, set up the storage again: customers that used it then need a new customer code. If it was restored in the Azure portal, press Retry.";
+                p.StorageGone = true;
+                return p;
+            }
             if (msg.StartsWith("Could not reach ", StringComparison.Ordinal) || ex is System.Net.WebException || ex is System.Net.Sockets.SocketException || ex is TimeoutException)
             {
                 p.Why = msg.Length > 0 ? Sentence(msg) : "This PC could not reach Microsoft.";
@@ -1249,6 +1259,38 @@ namespace TrackVice
         public static string PortalLink(string resourceId)
         {
             return string.IsNullOrEmpty(resourceId) ? "" : "https://portal.azure.com/#resource" + resourceId;
+        }
+
+        // Whether the saved storage is still there, before it is trusted: Azure is asked when arm is given, else DNS.
+        public StorageCheck CheckStorage(Arm arm)
+        {
+            OwnStorage own = Own;
+            StorageCheck c = StorageReach.Check(own, web, arm, book != null ? book.All : null);
+            if (c.Gone)
+            {
+                State.StorageDone = false;
+                State.Forget(SetupWizard.Storage);
+            }
+            return c;
+        }
+
+        // What Set up storage again forgets on this PC, for the question before it: the saved storage, its key and its
+        // agent links. The update key, the customers and everything in Azure stay.
+        public static string ForgetText(OwnStorage own, StorageCheck check)
+        {
+            string name = own != null ? own.Account : check != null ? check.Account : "";
+            string t = "TrackVice forgets the storage account " + name + " on this PC: its address, its account key, the agent links and the published version kept here. Nothing in Azure is changed, and the update key stays.";
+            if (check != null && check.Customers.Count > 0) t += "\n\n" + check.CustomersLine;
+            return t;
+        }
+
+        // Forgets the saved storage on this PC, so the Storage step finds or makes one again. Nothing in Azure is changed.
+        public void ForgetStorage()
+        {
+            OwnStorage.Forget(secrets);
+            storageRun = null;
+            State.StorageDone = false;
+            State.Forget(SetupWizard.Storage);
         }
 
         // Sets up Your storage as the plan says. With Your storage saved already it changes nothing.
@@ -1752,6 +1794,14 @@ namespace TrackVice
                 return new WebReply(403, "{\"error\":{\"code\":\"Forbidden\",\"message\":\"The user is not authorized for this action.\"}}");
             if (Fail == "storage" && c.Method == "PUT" && u.Contains("/providers/Microsoft.Storage/storageAccounts/") && !u.Contains("/blobServices/"))
                 return new WebReply(403, "{\"error\":{\"code\":\"AuthorizationFailed\",\"message\":\"The client does not have authorization to perform action Microsoft.Storage/storageAccounts/write.\"}}");
+            // "gone": the storage account saved on this PC was deleted in Azure, so DNS no longer finds its name.
+            if (Fail == "gone" && u.IndexOf(".blob.core.windows.net", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string host = new Uri(u).Host;
+                throw new SetupException("Could not reach " + host + ": The remote name could not be resolved: '" + host + "'");
+            }
+            if (Fail == "gone" && c.Method == "GET" && u.Contains("/providers/Microsoft.Storage/storageAccounts/") && u.Contains("?api-version="))
+                return new WebReply(404, "{\"error\":{\"code\":\"ResourceNotFound\",\"message\":\"The Resource 'Microsoft.Storage/storageAccounts/northwindtrackvice' was not found.\"}}");
             if (Fail == "busy" && u.StartsWith("https://graph.microsoft.com/", StringComparison.Ordinal))
                 return new WebReply(503, "{\"error\":{\"code\":\"serviceNotAvailable\",\"message\":\"The service is temporarily unavailable.\"}}");
             return inner.Send(c);
