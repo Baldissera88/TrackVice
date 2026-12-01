@@ -142,6 +142,9 @@ namespace TrackVice
             try { est = DeploymentEstimate.Make(s, now, AutopilotFlow.BoxedTime(s, now), Expected); }
             catch (Exception) { est = null; }
             left = est != null ? est.Variants() : new string[0];
+            // Intune has gone quiet, or a newer deployment replaced this one: no time left, but what is known.
+            HeroText news = HeroText.From(e.NewsStopped ? e.News : null, s.FirstUtc, DateTime.UtcNow);
+            if (news != null) { left = news.Leads; overallState = State.Unknown; }
             DateTime? f = s.FirstUtc;
             elapsed = f.HasValue ? OffTime.Elapsed(s, now) : "";
             Invalidate();
