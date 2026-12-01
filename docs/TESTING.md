@@ -86,6 +86,8 @@ reg export HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking es
 - [ ] Watch one device: device setup and account setup states and durations match the report.
 - [ ] Apps and policies are listed with the right status. Note whether "the ESP waits for" matches the ESP profile's blocking apps.
 - [ ] A failed deployment shows the failure text from Intune.
+- [ ] A deployment Intune has said nothing about for 45 minutes shows Not known, with the time of the last news, and its clocks stop.
+- [ ] Reinstall a VM during a deployment: the old record shows Replaced by a newer deployment once the new one is in the list.
 - [ ] After more than an hour of watching it still updates (the sign-in is renewed).
 
 ## 8. Other devices: task sequences in SCCM

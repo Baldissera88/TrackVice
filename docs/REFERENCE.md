@@ -186,8 +186,10 @@ TrackVice signs in to Microsoft Graph with a device code, read-only, and reads t
 |---|---|
 | Permission | `DeviceManagementManagedDevices.Read.All`, delegated. Your tenant may need an administrator to consent to it |
 | App | Microsoft Graph Command Line Tools, or your own app registration set in Settings |
-| The list | Device, state, user, profile, when it started, how long it has run and when Intune last heard from it. Refreshed every minute |
-| One device | Device setup and account setup with their state and duration, the failure Intune recorded, and every app and policy with its status and error code, split into what the ESP waits for and the rest. Read every minute |
+| The list | Device, state, user, profile, when it started, how long it has run and when Intune last heard from it. A device without a name in Intune yet shows its serial number. Refreshed every minute |
+| One device | Device setup and account setup with their state and duration, the failure Intune recorded, and every app and policy with its status and error code, split into what the ESP waits for and the rest. Account setup waits until device setup has ended. The percent counts what Intune says is done. Read every minute |
+| No news | A deployment that is not finished and that Intune has said nothing new about for 45 minutes shows as **Not known**, with its clocks stopped at the last news: Intune reports Autopilot deployments late, sometimes only when they end |
+| Reinstalled | A device that starts over gets a new record in Intune, and the old one stays in progress. When a newer deployment has the same serial number or Intune device ID, the old one shows as **Replaced by a newer deployment** and no longer counts as running. An older one that ended is left out of the list |
 | Sign-in | Kept encrypted for your Windows account, per customer, until you sign out in Settings |
 
 Intune only knows what a device has reported, so this view lags behind the device and has no log lines. For every step as it happens, run TrackVice on the device itself.
