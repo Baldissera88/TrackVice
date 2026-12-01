@@ -27,6 +27,8 @@ namespace TrackVice
         public List<string> Sources = new List<string>();
         // A whole session read from somewhere else, which takes the place of the current one.
         public Session Replace;
+        // From a remote source that knows it: when it last had news of the deployment. Null from the others.
+        public RemoteNews News;
     }
 
     // Reads this device: logs, ESP and IME registry keys, ConfigMgr client WMI and event logs. The first read takes

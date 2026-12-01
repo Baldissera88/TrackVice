@@ -12,6 +12,34 @@ namespace TrackVice
         // "done ~21:12 · 15–24 min", then "done ~21:12"; "usually 35 min"; "rough estimate".
         public string[] Details = new string[0];
         public bool Over, Rough;
+        // Set when the state is not known: the words for the state, the one line under the details, and no percent.
+        public string StateWords, Foot;
+        public bool NoNumber;
+
+        // A deployment whose source has gone quiet, or that a newer one of the same device replaced: what is known of it,
+        // instead of a time left. Null when the clocks run as usual.
+        public static HeroText From(RemoteNews n, DateTime? startUtc, DateTime nowUtc)
+        {
+            if (n == null || !n.Stopped) return null;
+            HeroText h = new HeroText();
+            h.NoNumber = true;
+            string at = OffTime.At(n.LastUtc, nowUtc);
+            if (n.Newer != null)
+            {
+                h.StateWords = "Replaced";
+                h.Leads = new string[] { OverviewModel.ReplacedText, "Replaced by a newer one" };
+                DateTime t = n.Newer.StartUtc ?? n.Newer.LastUtc;
+                h.Details = new string[] { "The device started again at " + OffTime.At(t, nowUtc) + ". This one will not finish.", "Started again " + OffTime.At(t, nowUtc) };
+            }
+            else
+            {
+                h.StateWords = IntuneNews.StateWords;
+                h.Leads = new string[] { "No news from Intune since " + at, "No news since " + at };
+                h.Details = new string[] { IntuneNews.Late, "Intune reports late" };
+            }
+            h.Foot = startUtc.HasValue ? "Started " + OffTime.At(startUtc.Value, nowUtc) + " \u00b7 " + Txt.DurationShort(nowUtc - startUtc.Value) + " ago" : "Last news " + Txt.Ago(n.LastUtc, nowUtc);
+            return h;
+        }
 
         public static HeroText From(DeploymentEstimate e)
         {
@@ -45,7 +73,7 @@ namespace TrackVice
 
         public bool Same(HeroText o)
         {
-            return o != null && o.Over == Over && o.Rough == Rough && Equal(o.Leads, Leads) && Equal(o.Details, Details);
+            return o != null && o.Over == Over && o.Rough == Rough && o.NoNumber == NoNumber && o.StateWords == StateWords && o.Foot == Foot && Equal(o.Leads, Leads) && Equal(o.Details, Details);
         }
 
         static bool Equal(string[] a, string[] b)

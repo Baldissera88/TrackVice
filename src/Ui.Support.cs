@@ -209,7 +209,10 @@ namespace TrackVice
                 estimate = DeploymentEstimate.Make(s, engine.Now, AutopilotFlow.BoxedTime(s, engine.Now), expected);
             }
             catch (Exception) { estimate = null; }
-            if (overall.SetWords(HeroText.From(estimate))) chips.PerformLayout();
+            // Intune has gone quiet, or a newer deployment replaced this one: what is known, not a time left.
+            HeroText news = HeroText.From(engine.NewsStopped ? engine.News : null, s.FirstUtc, DateTime.UtcNow);
+            if (news != null) estimate = null;
+            if (overall.SetWords(news ?? HeroText.From(estimate))) chips.PerformLayout();
             tips.SetToolTip(overall, "How far the deployment has come, counting the items TrackVice has seen. Click to show everything." + (estimate != null ? "\n\nTime left: " + estimate.Basis : ""));
         }
 

@@ -26,6 +26,10 @@ namespace TrackVice
         public string EnrollUser;
         // The TrackVice version of the agent that uploaded, for devices with the agent.
         public string Version;
+        // The device's ID in Intune, where the source gives it: with the serial number it says two deployments are one device.
+        public string DeviceId;
+        // A newer deployment of the same device exists and this one never ended: it will not finish.
+        public bool Replaced;
 
         public TimeSpan? Duration(DateTime nowUtc)
         {
@@ -46,6 +50,7 @@ namespace TrackVice
             Serial = Txt.Clean(Serial, Session.MaxName, false);
             EnrollUser = Txt.Clean(EnrollUser, Session.MaxName, false);
             Version = Txt.Clean(Version, 64, false);
+            DeviceId = Txt.Clean(DeviceId, 64, false);
             StartUtc = Txt.Sane(StartUtc);
             EndUtc = Txt.Sane(EndUtc);
             LastUtc = Txt.Sane(LastUtc);
@@ -469,6 +474,7 @@ namespace TrackVice
         readonly IGraph graph;
         readonly Dictionary<string, Dictionary<string, object>> raw = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
         public int MaxPages = 50;
+        public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
 
         public IntuneCatalog(IGraph g)
         {
@@ -515,15 +521,8 @@ namespace TrackVice
                 }
                 url = GraphLinks.Next(r);
             }
-            // The newest deployment per device: a device that was reset shows its latest try.
-            Dictionary<string, RemoteDeployment> newest = new Dictionary<string, RemoteDeployment>(StringComparer.OrdinalIgnoreCase);
-            foreach (RemoteDeployment d in list)
-            {
-                string k = (d.Serial ?? "") + "|" + (d.Device ?? d.Key);
-                RemoteDeployment old;
-                if (!newest.TryGetValue(k, out old) || (d.StartUtc ?? d.LastUtc) > (old.StartUtc ?? old.LastUtc)) newest[k] = d;
-            }
-            List<RemoteDeployment> result = new List<RemoteDeployment>(newest.Values);
+            // A device that was reset or reinstalled shows its latest try; an older one that never ended is marked replaced.
+            List<RemoteDeployment> result = IntuneNews.Shape(list, Clock());
             result.Sort(Order);
             return result;
         }
@@ -549,9 +548,10 @@ namespace TrackVice
             if (string.IsNullOrEmpty(id)) return null;
             RemoteDeployment d = new RemoteDeployment();
             d.Key = id;
-            d.Device = Http.Str(e, "managedDeviceName");
             d.Serial = Http.Str(e, "deviceSerialNumber");
-            if (string.IsNullOrEmpty(d.Device)) d.Device = d.Serial ?? id;
+            d.DeviceId = Http.Str(e, "deviceId");
+            if (d.DeviceId != null && (!GraphClient.IsGuid(d.DeviceId) || d.DeviceId.Trim('{', '}') == Guid.Empty.ToString())) d.DeviceId = null;
+            d.Device = Name(Http.Str(e, "managedDeviceName"), d.Serial, id);
             d.User = Http.Str(e, "userPrincipalName");
             d.EnrollUser = d.User;
             d.Profile = Http.Str(e, "windowsAutopilotDeploymentProfileDisplayName");
@@ -560,9 +560,21 @@ namespace TrackVice
             d.StateText = DeploymentText(st);
             d.StartUtc = Time(e, "deploymentStartDateTime") ?? Time(e, "enrollmentStartDateTime");
             d.EndUtc = Time(e, "deploymentEndDateTime");
-            d.LastUtc = Time(e, "eventDateTime") ?? d.EndUtc ?? d.StartUtc ?? DateTime.UtcNow;
+            DateTime last = IntuneNews.Last(e, null, DateTime.MaxValue);
+            d.LastUtc = last.Year > 2000 ? last : DateTime.UtcNow;
             d.Detail = Http.Str(e, "enrollmentFailureDetails");
             return d.Clean();
+        }
+
+        // The name to show: the name in Intune, and until Intune has one, the serial number. A GUID is not a name: Intune
+        // puts one there before the device is registered.
+        public static string Name(string managedName, string serial, string id)
+        {
+            string n = (managedName ?? "").Trim();
+            if (n.Length > 0 && !GraphClient.IsGuid(n)) return n;
+            string sn = (serial ?? "").Trim();
+            if (sn.Length > 0) return "Serial " + sn;
+            return n.Length > 0 ? n : id;
         }
 
         // Graph sends 0001-01-01 for times it does not have.
@@ -626,6 +638,12 @@ namespace TrackVice
 
         Dictionary<string, object> last;
         readonly HashSet<string> said = new HashSet<string>();
+        // When the record last changed while it was watched, and how it looked then.
+        string signature;
+        DateTime changedUtc = DateTime.MinValue;
+        // The newer deployment of the same device, once found, and when the list is looked through again for one.
+        RemoteDeployment newer;
+        DateTime lookAgainUtc = DateTime.MinValue;
 
         public IntuneFeed(IGraph g, string eventId) : this(g, eventId, null) { }
 
@@ -704,7 +722,14 @@ namespace TrackVice
                 }
             }
             catch (GraphException ex) { detailProblem = ex.Message; }
-            Batch b = Map(e, details, nowUtc, diff);
+            if (!stale)
+            {
+                string sig = IntuneNews.Signature(e);
+                if (signature != null && sig != signature) changedUtc = nowUtc;
+                signature = sig;
+            }
+            RemoteNews news = News(e, details, nowUtc);
+            Batch b = Map(e, details, nowUtc, diff, news);
             if (first)
             {
                 b.Notes.Add("This deployment is read from Intune with Microsoft Graph. It is only as current as the device's last report to Intune, and it has no log lines. Run TrackVice on the device itself to see every step as it happens.");
@@ -716,10 +741,62 @@ namespace TrackVice
             return b;
         }
 
-        // Turns one Autopilot event and its policy details into observations. Shared by the live feed, the demo and the tests.
+        // The last news, whether the deployment has gone quiet, and a newer deployment of the same device. The list is looked
+        // through for a newer one on the first read and then, while the deployment is quiet, every few minutes: a device
+        // that starts again leaves its old record in progress, and that one goes quiet.
+        RemoteNews News(Dictionary<string, object> e, List<Dictionary<string, object>> details, DateTime nowUtc)
+        {
+            RemoteNews n = new RemoteNews();
+            DateTime l = IntuneNews.Last(e, details, nowUtc);
+            n.LastUtc = changedUtc > l ? changedUtc : l;
+            RemoteDeployment d = IntuneCatalog.ToDeployment(e);
+            if (d == null) return n;
+            bool ended = States.IsFinal(d.State) || d.EndUtc.HasValue;
+            n.Quiet = !ended && IntuneNews.IsQuiet(d.State, n.LastUtc, nowUtc);
+            if (newer == null && !ended && (lookAgainUtc == DateTime.MinValue || (n.Quiet && nowUtc >= lookAgainUtc)))
+            {
+                lookAgainUtc = nowUtc + IntuneNews.LookForNewerEvery;
+                newer = FindNewer(d);
+            }
+            if (!ended) n.Newer = newer;
+            return n;
+        }
+
+        RemoteDeployment FindNewer(RemoteDeployment d)
+        {
+            if (string.IsNullOrEmpty(d.Serial) && string.IsNullOrEmpty(d.DeviceId)) return null;
+            List<RemoteDeployment> all = new List<RemoteDeployment>();
+            try
+            {
+                string url = IntuneCatalog.EventsUrl;
+                int pages = 0;
+                while (!string.IsNullOrEmpty(url) && pages++ < 50)
+                {
+                    Dictionary<string, object> r = graph.Get(url);
+                    List<object> value = ImeJson.Get(r, "value") as List<object>;
+                    if (value != null)
+                        foreach (object o in value)
+                        {
+                            RemoteDeployment x = IntuneCatalog.ToDeployment(o as Dictionary<string, object> ?? new Dictionary<string, object>());
+                            if (x != null) all.Add(x);
+                        }
+                    url = GraphLinks.Next(r);
+                }
+            }
+            catch (GraphException) { return null; }
+            return IntuneNews.NewerOf(d, all);
+        }
+
         public static Batch Map(Dictionary<string, object> e, List<Dictionary<string, object>> details, DateTime nowUtc, SnapshotDiff diff)
         {
+            return Map(e, details, nowUtc, diff, null);
+        }
+
+        // Turns one Autopilot event and its policy details into observations. Shared by the live feed, the demo and the tests.
+        public static Batch Map(Dictionary<string, object> e, List<Dictionary<string, object>> details, DateTime nowUtc, SnapshotDiff diff, RemoteNews news)
+        {
             Batch b = new Batch();
+            b.News = news;
             RemoteDeployment d = IntuneCatalog.ToDeployment(e);
             if (d == null) return b;
             b.Info.Add(new Pair("Source", "Intune (Microsoft Graph)"));
@@ -743,16 +820,42 @@ namespace TrackVice
             DateTime start = d.StartUtc ?? d.LastUtc;
             TimeSpan? devDur = Dur(Http.Str(e, "deviceSetupDuration"));
             TimeSpan? accDur = Dur(Http.Str(e, "accountSetupDuration"));
-            Phase(b, diff, "intune:devicesetup", "Device setup", Http.Str(e, "deviceSetupStatus"), start, devDur, d.LastUtc, nowUtc);
+            string devS = Http.Str(e, "deviceSetupStatus"), accS = Http.Str(e, "accountSetupStatus");
+            string depS = Http.Str(e, "deploymentState") ?? "unknown";
+            Part dev = Part.Of(devS), acc = Part.Of(accS);
+            bool ended = States.IsFinal(d.State) || d.EndUtc.HasValue;
+            // Account setup comes after device setup. Intune often calls it in progress from the start: until device setup
+            // has ended, and without a time of its own, it waits.
+            if (acc != null && acc.State == State.Installing && !accDur.HasValue && dev != null && !States.IsFinal(dev.State) && !ended)
+                acc = new Part(State.Pending, "waits for device setup to end");
+            // A deployment that ended with a part Intune still calls in progress: what became of that part is not known.
+            if (ended)
+            {
+                if (dev != null && States.IsActive(dev.State) && !devDur.HasValue) dev = new Part(State.Unknown, "Intune did not say how it ended");
+                if (acc != null && States.IsActive(acc.State) && !accDur.HasValue) acc = new Part(State.Unknown, "Intune did not say how it ended");
+            }
+            Phase(b, diff, "intune:devicesetup", "Device setup", dev, start, devDur, d.LastUtc);
             DateTime accStart = devDur.HasValue ? start + devDur.Value : start;
-            Phase(b, diff, "intune:accountsetup", "Account setup", Http.Str(e, "accountSetupStatus"), accStart, accDur, d.LastUtc, nowUtc);
-            // The deployment as a whole is always shown, so a device Intune knows little about is never an empty window.
-            TimeSpan? total = Dur(Http.Str(e, "deploymentTotalDuration")) ?? Dur(Http.Str(e, "deploymentDuration"));
-            if (!total.HasValue && d.EndUtc.HasValue && d.EndUtc.Value > start) total = d.EndUtc.Value - start;
-            Phase(b, diff, "intune:deployment", "Autopilot deployment", Http.Str(e, "deploymentState") ?? "unknown", start, total, d.LastUtc, nowUtc);
+            Phase(b, diff, "intune:accountsetup", "Account setup", acc, accStart, accDur, d.LastUtc);
+            // The deployment as a whole is the phase, not an item beside its parts that says the same. It is an item only
+            // when the parts do not tell it: Intune gave no parts, or the deployment ended in a way the parts do not show.
+            bool failedPart = (dev != null && dev.State == State.Failed) || (acc != null && acc.State == State.Failed);
+            bool shown = (dev == null || dev.State == State.Unknown) && (acc == null || acc.State == State.Unknown);
+            if (d.State == State.Failed && !failedPart) shown = true;
+            if (ended && d.State == State.Succeeded && !((dev == null || States.IsComplete(dev.State)) && (acc == null || States.IsComplete(acc.State)))) shown = true;
+            if (ended && d.State != State.Failed && d.State != State.Succeeded) shown = true;
+            if (!string.IsNullOrEmpty(d.Detail) && !failedPart) shown = true;
+            if (shown)
+            {
+                TimeSpan? total = Dur(Http.Str(e, "deploymentTotalDuration")) ?? Dur(Http.Str(e, "deploymentDuration"));
+                if (!total.HasValue && d.EndUtc.HasValue && d.EndUtc.Value > start) total = d.EndUtc.Value - start;
+                Phase(b, diff, "intune:deployment", "Autopilot deployment", Part.Of(depS) ?? new Part(State.Unknown, "unknown"), start, total, d.LastUtc, true);
+            }
             if (!string.IsNullOrEmpty(d.Detail) && diff.Changed("detail", d.Detail))
             {
-                Obs o = Base(d.LastUtc, "intune:deployment", "Autopilot deployment", Kinds.Enrollment, AutopilotPhase);
+                string key = dev != null && dev.State == State.Failed ? "intune:devicesetup" : acc != null && acc.State == State.Failed ? "intune:accountsetup" : "intune:deployment";
+                string name = key == "intune:devicesetup" ? "Device setup" : key == "intune:accountsetup" ? "Account setup" : "Autopilot deployment";
+                Obs o = Base(d.LastUtc, key, name, Kinds.Enrollment, AutopilotPhase);
                 o.PhaseName = "Autopilot";
                 o.PhaseOrder = 30;
                 o.Severity = 2;
@@ -793,12 +896,36 @@ namespace TrackVice
             return b;
         }
 
-        static void Phase(Batch b, SnapshotDiff diff, string key, string name, string status, DateTime start, TimeSpan? dur, DateTime last, DateTime nowUtc)
+        // A part of the deployment as Intune gives it: its state, and the words for it.
+        sealed class Part
         {
-            if (string.IsNullOrEmpty(status)) return;
-            State st = IntuneCatalog.DeploymentState(status);
-            if (st == State.Unknown && !dur.HasValue && key != "intune:deployment") return;
-            string sig = st + "|" + (dur.HasValue ? dur.Value.Ticks : 0);
+            public readonly State State;
+            public readonly string Words;
+
+            public Part(State st, string words)
+            {
+                State = st;
+                Words = words;
+            }
+
+            public static Part Of(string status)
+            {
+                if (string.IsNullOrEmpty(status)) return null;
+                return new Part(IntuneCatalog.DeploymentState(status), IntuneCatalog.DeploymentText(status).ToLowerInvariant());
+            }
+        }
+
+        static void Phase(Batch b, SnapshotDiff diff, string key, string name, Part part, DateTime start, TimeSpan? dur, DateTime last)
+        {
+            Phase(b, diff, key, name, part, start, dur, last, false);
+        }
+
+        static void Phase(Batch b, SnapshotDiff diff, string key, string name, Part part, DateTime start, TimeSpan? dur, DateTime last, bool always)
+        {
+            if (part == null) return;
+            State st = part.State;
+            if (st == State.Unknown && !dur.HasValue && !always && part.Words == "unknown") return;
+            string sig = st + "|" + part.Words + "|" + (dur.HasValue ? dur.Value.Ticks : 0);
             if (!diff.Changed(key, sig)) return;
             // A start observation first, so the item has its real start and duration.
             if (st != State.Pending && st != State.Skipped && st != State.Unknown)
@@ -810,11 +937,11 @@ namespace TrackVice
                 s.Text = name + " started";
                 if (diff.Changed(key + ":start", start.Ticks.ToString(CultureInfo.InvariantCulture))) b.Obs.Add(s);
             }
-            Obs o = Base(st == State.Installing ? last : dur.HasValue ? start + dur.Value : last, key, name, Kinds.Enrollment, AutopilotPhase);
+            Obs o = Base(st == State.Installing || st == State.Pending || st == State.Unknown ? last : dur.HasValue ? start + dur.Value : last, key, name, Kinds.Enrollment, AutopilotPhase);
             o.PhaseName = "Autopilot";
             o.PhaseOrder = 30;
             o.State = st;
-            o.Text = name + ": " + IntuneCatalog.DeploymentText(status).ToLowerInvariant() + (dur.HasValue && st != State.Installing ? " after " + Txt.Duration(dur) : "");
+            o.Text = name + ": " + part.Words + (dur.HasValue && st != State.Installing ? " after " + Txt.Duration(dur) : "");
             if (st == State.Failed) o.Severity = 2;
             b.Obs.Add(o);
         }

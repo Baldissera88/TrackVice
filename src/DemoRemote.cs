@@ -73,6 +73,20 @@ namespace TrackVice
             l.Add(Event("a1f0c3e2-0005-4b7e-9d2a-000000000388", "CONTOSO-LT0388", "5CG4321AA2", "lars.berg@contoso.com", 26 * 60, "success", "success", 18, "success", 14, null));
             l.Add(Event("a1f0c3e2-0006-4b7e-9d2a-000000000371", "CONTOSO-LT0371", "5CG4321A99", "maria.holm@contoso.com", 50 * 60, "success", "success", 22, "success", 11, null));
             l.Add(Event("a1f0c3e2-0007-4b7e-9d2a-000000000366", "CONTOSO-LT0366", "5CG4321A90", "jonas.krogh@contoso.com", 75 * 60, "successOnRetry", "success", 35, "success", 12, null));
+            // Intune has said nothing of this one since it started five hours ago: it stays in progress, with account setup
+            // in progress too, as Intune shows it.
+            Dictionary<string, object> quiet = Event("a1f0c3e2-0008-4b7e-9d2a-000000000450", "CONTOSO-LT0450", "5CG4321AD0", "emma.dahl@contoso.com", 302, "inProgress", "inProgress", 0, "inProgress", 0, null);
+            quiet["eventDateTime"] = quiet["deploymentStartDateTime"];
+            quiet["deviceId"] = "d0000000-0000-4000-8000-000000000450";
+            l.Add(quiet);
+            // A VM reinstalled after five hours: the old record stays in progress for ever, and the new one has no name yet.
+            Dictionary<string, object> old = Event("a1f0c3e2-0009-4b7e-9d2a-000000000455", "CONTOSO-VM0455", "4062-8647-3301-0455", "test.user@contoso.com", 330, "inProgress", "inProgress", 0, "inProgress", 0, null);
+            old["eventDateTime"] = Iso(t0.AddMinutes(-326));
+            old["deviceId"] = "d0000000-0000-4000-8000-000000000455";
+            l.Add(old);
+            Dictionary<string, object> again = Event("a1f0c3e2-0010-4b7e-9d2a-000000000456", "", "4062-8647-3301-0455", "test.user@contoso.com", 12 - e, "inProgress", "inProgress", 0, "inProgress", 0, null);
+            again["deviceId"] = "00000000-0000-0000-0000-000000000000";
+            l.Add(again);
             return l;
         }
 

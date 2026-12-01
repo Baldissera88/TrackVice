@@ -159,12 +159,15 @@ namespace TrackVice
         }
 
         // 0 to 1. Done and failed items count fully, a running item its elapsed share of the expected time (at most 90 %),
-        // a waiting one nothing. Never 1 until everything is done, and never above 0.99 before.
+        // a waiting one nothing. Never 1 until everything is done, and never above 0.99 before. A deployment read from
+        // Intune counts only what Intune says is done: Intune reports late, so the time an item has run there measures
+        // nothing.
         public static double Fraction(Session s, DateTime nowUtc, ExpectedTimes history)
         {
             if (s == null || s.Items.Count == 0) return 0;
             double done = 0, total = 0;
             bool open = false, failed = false;
+            bool timed = s.Mode != Modes.Intune;
             foreach (Item i in s.Items)
             {
                 if (Weightless(i)) continue;
@@ -177,7 +180,7 @@ namespace TrackVice
                     continue;
                 }
                 open = true;
-                if (States.IsActive(i.State)) done += w * RunningShare(i, w, nowUtc);
+                if (timed && States.IsActive(i.State)) done += w * RunningShare(i, w, nowUtc);
             }
             if ((s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) failed = true;
             // What earlier deployments took in all, and is not visible as items yet, still has to come.

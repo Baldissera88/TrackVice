@@ -232,7 +232,7 @@ namespace TrackVice
 
         string StateText
         {
-            get { return State == State.Unknown ? "" : States.Label(State); }
+            get { return words.StateWords != null ? words.StateWords : State == State.Unknown ? "" : States.Label(State); }
         }
 
         // Without an estimate the time so far is the large line.
@@ -246,6 +246,7 @@ namespace TrackVice
         {
             get
             {
+                if (words.Foot != null) return new string[] { words.Foot };
                 if (words.Leads.Length == 0) return new string[] { Elapsed.Length > 0 ? Label + " time" : Label };
                 if (Elapsed.Length == 0) return new string[] { Label };
                 return new string[] { Label + " · " + Elapsed, Elapsed };
@@ -281,6 +282,7 @@ namespace TrackVice
 
         Color RingColor()
         {
+            if (words.NoNumber) return T.Text3;
             if (State == State.Failed) return T.ErrFg;
             if (State == State.Succeeded || ring.Target >= 0.9995) return T.OkFg;
             if (words.Over) return T.WarnFg;
@@ -303,6 +305,14 @@ namespace TrackVice
         // The percent in the middle of the ring, the digits large and the sign small on the same baseline.
         void Percent(Graphics g, RectangleF rr)
         {
+            if (words.NoNumber)
+            {
+                // Not known: a dash, and no percent.
+                Font df = Hero.Number(T);
+                Size ds = TextRenderer.MeasureText(g, "\u2013", df, Size.Empty, One);
+                TextRenderer.DrawText(g, "\u2013", df, new Point((int)Math.Round(rr.X + (rr.Width - ds.Width) / 2f), (int)Math.Round(rr.Y + (rr.Height - ds.Height) / 2f)), T.Text3, One);
+                return;
+            }
             string num = ((int)Math.Round(ring.Value * 100)).ToString(CultureInfo.InvariantCulture);
             Font nf = Hero.Number(T), pf = Fonts.SmallSemibold;
             int nw = TextRenderer.MeasureText(g, num, nf, Size.Empty, One).Width;
@@ -323,7 +333,7 @@ namespace TrackVice
             string[] leads = Leads;
             string sideLabel = Label + " time";
             int sideW = Math.Max(W(sideLabel, sf), W(Elapsed, lf));
-            bool side = words.Leads.Length > 0 && Elapsed.Length > 0
+            bool side = words.Leads.Length > 0 && Elapsed.Length > 0 && words.Foot == null
                 && Width >= tx + Math.Max(W(StateText, Fonts.SmallSemibold), Math.Max(W(leads[0], lf), W(words.Details.Length > 0 ? words.Details[0] : "", sf))) + Dpi.S(40) + sideW + Pad + Dpi.S(4);
             if (side) room -= sideW + Dpi.S(40);
             string st = Fit.Text(StateText, Fonts.SmallSemibold, room);
@@ -360,7 +370,7 @@ namespace TrackVice
                 TextRenderer.DrawText(g, sideLabel, sf, new Point(right - W(sideLabel, sf), y + (h1 > 0 ? (Fonts.SmallSemibold.Height - sf.Height) / 2 : 0)), T.Text3, One);
                 TextRenderer.DrawText(g, Elapsed, lf, new Point(right - W(Elapsed, lf), y + h1), T.Text2, One);
             }
-            if (h1 > 0) { TextRenderer.DrawText(g, st, Fonts.SmallSemibold, new Point(tx, y), StateLook.Color(State, T), One); y += h1; }
+            if (h1 > 0) { TextRenderer.DrawText(g, st, Fonts.SmallSemibold, new Point(tx, y), words.StateWords != null ? T.Text2 : StateLook.Color(State, T), One); y += h1; }
             if (h2 > 0) { TextRenderer.DrawText(g, lead, lf, new Point(tx, y), words.Over ? T.WarnFg : T.Text, One); y += h2; }
             if (h3 > 0) { TextRenderer.DrawText(g, detail, sf, new Point(tx, y), T.Text2, One); y += h3; }
             if (h4 > 0) TextRenderer.DrawText(g, foot, sf, new Point(tx, y), T.Text3, One);

@@ -675,7 +675,8 @@ namespace TrackVice
                 bool auto = e.Mode != Modes.Live || Settings.WatchOnStart || (start.ResumeWatch && e.Mode == Modes.Live);
                 if (thenWatch && auto && e.CanWatch && start.Shot == null && start.At < 0) SetWatching(true);
                 else SetWatching(false);
-                Status(err != null ? "Reading failed: " + LaunchGuard.Message(err) : Summary());
+                if (err != null) Status("Reading failed: " + LaunchGuard.Message(err));
+                else ShowSummary();
                 if (err != null && e.IsRemote) list.EmptyText = "This deployment could not be read.\n\n" + LaunchGuard.Message(err);
                 if (err != null) list.Rebuild();
                 if (e.StartedBeforeHistory.HasValue)
@@ -688,11 +689,22 @@ namespace TrackVice
             }
         }
 
+        // The summary in the status line follows the list while nothing else was said there since.
+        string shownSummary;
+
+        void ShowSummary()
+        {
+            shownSummary = Summary();
+            Status(shownSummary);
+        }
+
         string Summary()
         {
             Session s = engine.S;
             if (s.Items.Count == 0) return engine.Mode == Modes.Live ? "No deployment activity found yet." : "Nothing found.";
-            return s.Kind + ": " + s.Items.Count + " items, " + s.CountComplete + " done, " + s.CountActive + " in progress, " + s.Count(State.Failed) + " failed.";
+            string text = s.Kind + ": " + s.Items.Count + " items, " + s.CountComplete + " done, " + s.CountActive + " in progress, " + s.Count(State.Failed) + " failed.";
+            if (engine.NewsStopped) text += " " + (engine.News.Newer != null ? OverviewModel.ReplacedText : IntuneNews.Since(engine.News.LastUtc, DateTime.UtcNow)) + ".";
+            return text;
         }
 
         // On first load, select what most needs a look: a failure, else what is running.
@@ -759,6 +771,7 @@ namespace TrackVice
                 overall.Invalidate();
                 rail.Invalidate();
                 list.Invalidate();
+                ShowSelection(false);
             }
             if (compact != null && !compact.IsDisposed) { compact.Expected = expected; compact.UpdateFrom(engine, watching); }
         }
@@ -821,6 +834,7 @@ namespace TrackVice
             else if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed")) os = State.Failed;
             else if (total > 0 && s.CountComplete == total) os = State.Succeeded;
             else if (total > 0) os = State.Pending;
+            if (engine.NewsStopped) os = State.Unknown;
             overall.State = os;
             overall.Elapsed = Elapsed();
             overall.Invalidate();
@@ -851,7 +865,8 @@ namespace TrackVice
             ShowSelection(false);
             if (compact != null && !compact.IsDisposed) { compact.Expected = expected; compact.UpdateFrom(engine, watching); }
             UpdateStatusRight();
-            Text = (s.Items.Count > 0 ? ((int)Math.Round(overall.Progress * 100)).ToString(Inv) + " % · " : "") + s.Computer + " - TrackVice";
+            if (shownSummary != null && statusLeft.Text == shownSummary) ShowSummary();
+            Text = (s.Items.Count > 0 && !engine.NewsStopped ? ((int)Math.Round(overall.Progress * 100)).ToString(Inv) + " % · " : "") + s.Computer + " - TrackVice";
             UpdateRecent();
         }
 
@@ -1017,7 +1032,7 @@ namespace TrackVice
             if (p != null) rail.Selected = p.Key;
             else if (i != null) rail.Selected = i.PhaseKey;
             rail.Invalidate();
-            string sig = i != null ? "i|" + i.Key + "|" + i.StateName + "|" + i.Events.Count + "|" + i.Percent + "|" + i.Name + "|" + engine.S.Findings.Count
+            string sig = i != null ? "i|" + i.Key + "|" + i.StateName + "|" + i.Events.Count + "|" + i.Percent + "|" + i.Name + "|" + engine.S.Findings.Count + "|" + DetailClock.Stamp(i, engine.Now) + "|" + (engine.NewsStopped ? Txt.Ago(i.LastUtc, DateTime.UtcNow) : "")
                 : p != null ? "p|" + p.Key + "|" + p.Items.Count + "|" + p.Done + "|" + p.State : "none|" + engine.S.Items.Count;
             if (!force && sig == shownSig) return;
             shownSig = sig;
@@ -1061,7 +1076,8 @@ namespace TrackVice
             if (i.StartUtc.HasValue) Field(r, "Started", Txt.Local(i.StartUtc.Value), false);
             if (i.EndUtc.HasValue) Field(r, "Ended", Txt.Local(i.EndUtc.Value), false);
             Field(r, States.IsActive(i.State) ? "Running for" : "Took", Txt.Duration(i.Duration(now)), false);
-            Field(r, "Last heard of", !i.Expected && i.LastUtc > DateTime.MinValue ? Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, now) + ")" : null, false);
+            if (engine.NewsStopped && i.Origin == Origins.Intune && !States.IsFinal(i.State)) Plain(r, NewsLine(), theme.Text2, null);
+            Field(r, DetailClock.LastLabel(engine.Mode), !i.Expected && i.LastUtc > DateTime.MinValue ? Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, engine.NewsStopped ? DateTime.UtcNow : now) + ")" : null, false);
 
             if (i.Attempts.Count > 0)
             {

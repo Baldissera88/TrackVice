@@ -925,6 +925,20 @@ namespace TrackVice
     {
         DetailView detailView;
 
+        bool NewsStopped
+        {
+            get { return engine != null && engine.NewsStopped; }
+        }
+
+        // The one line that says why the clocks of this deployment stopped.
+        string NewsLine()
+        {
+            RemoteNews n = engine.News;
+            if (n == null) return "";
+            if (n.Newer != null) return IntuneNews.ReplacedLine(n.Newer, DateTime.UtcNow);
+            return IntuneNews.Line(n.LastUtc, DateTime.UtcNow);
+        }
+
         // From BuildViews: the card is what shows; the text box behind it keeps the same facts as plain text for Copy details.
         void AttachItemView(Panel detailHost)
         {
@@ -1049,7 +1063,8 @@ namespace TrackVice
             if (i.EndUtc.HasValue) m.Result.Add(Kv("Ended", Txt.Local(i.EndUtc.Value), false));
             string took = Txt.Duration(i.Duration(now));
             if (!string.IsNullOrEmpty(took)) m.Result.Add(Kv(States.IsActive(i.State) ? "Running for" : "Took", took, false));
-            if (!i.Expected && i.LastUtc > DateTime.MinValue) m.Result.Add(Kv("Last heard of", Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, now) + ")", false));
+            if (!i.Expected && i.LastUtc > DateTime.MinValue) m.Result.Add(Kv(DetailClock.LastLabel(engine.Mode), Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, NewsStopped ? DateTime.UtcNow : now) + ")", false));
+            if (engine.NewsStopped && i.Origin == Origins.Intune && !States.IsFinal(i.State)) m.Callouts.Insert(0, Callout(DetailCallout.Note, engine.News.Newer != null ? "Replaced" : "No news", null, NewsLine(), theme.Text2));
 
             if (i.Attempts.Count > 0)
             {

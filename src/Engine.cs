@@ -109,6 +109,16 @@ namespace TrackVice
 
         IRemoteFeed remote;
 
+        // What the remote source last said of the deployment, from its last read. Null when the source does not say.
+        public RemoteNews News;
+
+        // Intune has had no news for a long time, or a newer deployment of the device took this one's place: the clocks
+        // stop at the last news, and the window says so instead of showing a deployment that still installs.
+        public bool NewsStopped
+        {
+            get { return remote != null && News != null && News.Stopped && News.LastUtc.Year > 2000; }
+        }
+
         // The feed of another device, or null when this engine does not watch one.
         public IRemoteFeed Remote
         {
@@ -208,6 +218,7 @@ namespace TrackVice
                     TimeSpan since = DateTime.UtcNow - replacedAt;
                     return clockAtUpload + (since > TimeSpan.FromSeconds(90) ? TimeSpan.FromSeconds(90) : since < TimeSpan.Zero ? TimeSpan.Zero : since);
                 }
+                if (NewsStopped) return News.LastUtc < DateTime.UtcNow ? News.LastUtc : DateTime.UtcNow;
                 if (Mode == Modes.Live || remote != null) return DateTime.UtcNow;
                 if (S.ClockUtc != DateTime.MinValue && S.ClockUtc.Year > 2000) return S.ClockUtc;
                 DateTime last = DateTime.MinValue;
@@ -327,6 +338,9 @@ namespace TrackVice
                 if (uploadsSeen == 1 || lag < clockLag) clockLag = lag;
             }
             foreach (Pair p in b.Info) S.SetInfo(p.Key, p.Value);
+            if (b.News != null) News = b.News;
+            // Intune can name the device only after it started: the window takes the name when it comes.
+            if (remote != null && Mode == Modes.Intune && !string.IsNullOrEmpty(S.GetInfo("Device"))) S.Computer = S.GetInfo("Device");
             if (remote != null && Mode != Modes.Agent && S.GetInfo("Windows") != null) S.OsVersion = Txt.Clean("Windows " + S.GetInfo("Windows"), Session.MaxName, false);
             if (b.Names != null) T.AddNames(b.Names);
             T.ApplyAll(b.Obs);
