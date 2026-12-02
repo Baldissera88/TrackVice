@@ -7,6 +7,7 @@
   <resources minRequiredRevision="1.0" />
   <supportedOn>
     <definitions>
+      <definition name="SUPPORTED_TrackVice_2_0" displayName="$(string.SUPPORTED_TrackVice_2_0)" />
       <definition name="SUPPORTED_TrackVice_2_3" displayName="$(string.SUPPORTED_TrackVice_2_3)" />
     </definitions>
   </supportedOn>
@@ -14,6 +15,16 @@
     <category name="TrackVice" displayName="$(string.TrackVice)" />
   </categories>
   <policies>
+    <policy name="DisableUpdateCheck" class="Machine" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)" key="Software\Policies\TrackVice" valueName="DisableUpdateCheck">
+      <parentCategory ref="TrackVice" />
+      <supportedOn ref="SUPPORTED_TrackVice_2_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
     <policy name="SignInMethod" class="Machine" displayName="$(string.SignInMethod)" explainText="$(string.SignInMethod_Help)" presentation="$(presentation.SignInMethod)" key="Software\Policies\TrackVice">
       <parentCategory ref="TrackVice" />
       <supportedOn ref="SUPPORTED_TrackVice_2_3" />
