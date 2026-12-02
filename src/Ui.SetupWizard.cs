@@ -1794,7 +1794,23 @@ namespace TrackVice
                 string code = run.Code;
                 if (Dest == SetupDestinations.Azure && code != null)
                     l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(code) + "\nOne line that tells the devices where to upload. Keep it like a password.", CopyButton("customer code", delegate { return code; })));
-                if (state.Target == SetupWizard.TargetTaskSequence)
+                if (Dest == SetupDestinations.Share && (state.Target == SetupWizard.TargetTaskSequence || demo || Prefs.Get("SccmServer", "").Length > 0))
+                {
+                    // A file share customer in SCCM: the exact step, and the window that adds both steps for it.
+                    string cmd = run.TaskSequenceCommand();
+                    if (cmd != null)
+                    {
+                        string who = state.Customer, share = state.Share;
+                        FlatButton tsOpen = SmallButton("Add to a task sequence\u2026", delegate
+                        {
+                            if (demo) { note.Say("Opens Add the agent to a task sequence for " + who + ", with the share " + share + ".", false); return; }
+                            TsAgentDialog.Open(this, theme, TsAgentTarget.ForShare(who, share, null));
+                        });
+                        l.Add(Row(Glyphs2.Code, "Task sequence", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr, with a package that holds TrackVice.exe:\n" + cmd + "\nAdd to a task sequence makes the package and both steps on the site, after you confirm. In Windows PE the upload runs as the network access account: it needs the same right on the share as Domain Computers.",
+                            new ButtonStrip(CopyButton("command", delegate { return cmd; }), tsOpen)));
+                    }
+                }
+                else if (state.Target == SetupWizard.TargetTaskSequence)
                 {
                     string cmd = run.TaskSequenceCommand();
                     if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));

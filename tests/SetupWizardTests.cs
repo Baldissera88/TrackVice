@@ -180,6 +180,12 @@ namespace TrackVice.Tests
             c.Tenant = "187a735c-5a24-4194-932b-d8363c7c5c41";
             c.IsShare = true;
             T.Eq(null, SetupWizard.Blocked(c), "the reported Customer step (share, non-ASCII name, tenant ID) can be left");
+            c.Tenant = "187A735C-5A24-4194-932B-D8363C7C5C41";
+            T.Eq(null, SetupWizard.Blocked(c), "a tenant ID in capitals is fine");
+            c.Tenant = " 187a735c-5a24-4194-932b-d8363c7c5c41 ";
+            T.Eq(null, SetupWizard.Blocked(c), "a tenant ID with spaces around it is fine");
+            Kit az = new Kit("azure");
+            T.Eq(null, az.Run.NameProblem("Solr\u00f8dTrackVice"), "the name Solrød has no problem for Azure either (its container name is made of ASCII)");
             c.Tenant = "contoso.onmicrosoft.com";
             T.Eq(null, SetupWizard.Blocked(c), "a domain in the tenant box is fine");
             c.Tenant = "";
