@@ -722,14 +722,50 @@ namespace TrackVice
             get { return 15000; }
         }
 
+        // The columns that say whether the rows changed: a few bytes a row, where SELECT * brings the output of every step.
+        public const string ChangeColumns = "ExecutionTime, Step, LastStatusMsgID, ExitCode";
+        string lastSignature;
+        bool lightFailed;
+        // Reads that found the rows unchanged with the small query, and reads of the whole run.
+        public int Unchanged, FullReads;
+
+        // The same for the same rows in any order: their number and a sum of what each holds of ChangeColumns.
+        public static string Signature(List<Dictionary<string, object>> rows)
+        {
+            long sum = 0;
+            DateTime newest = DateTime.MinValue;
+            foreach (Dictionary<string, object> r in rows)
+            {
+                DateTime? t = SccmCatalog.Time(r);
+                if (t.HasValue && t.Value > newest) newest = t.Value;
+                string one = (t.HasValue ? t.Value.Ticks : 0).ToString(CultureInfo.InvariantCulture) + "|" + SccmCatalog.Int(r, "Step").ToString(CultureInfo.InvariantCulture)
+                    + "|" + SccmCatalog.Int(r, "LastStatusMsgID").ToString(CultureInfo.InvariantCulture) + "|" + (SccmCatalog.Str(r, "ExitCode") ?? "");
+                long h = 1469598103934665603L;
+                foreach (char c in one) h = unchecked((h ^ c) * 1099511628211L);
+                sum = unchecked(sum + h);
+            }
+            return rows.Count.ToString(CultureInfo.InvariantCulture) + "|" + newest.Ticks.ToString(CultureInfo.InvariantCulture) + "|" + sum.ToString(CultureInfo.InvariantCulture);
+        }
+
         public Batch Read(DateTime nowUtc)
         {
-            string wql = "SELECT * FROM SMS_TaskSequenceExecutionStatus WHERE ResourceID = " + resourceId.ToString(CultureInfo.InvariantCulture)
+            string where = " FROM SMS_TaskSequenceExecutionStatus WHERE ResourceID = " + resourceId.ToString(CultureInfo.InvariantCulture)
                 + (deployment != null ? " AND AdvertisementID = '" + Wql.Text(deployment) + "'" : "")
                 + (runUtc.HasValue ? " AND ExecutionTime >= '" + dmtf(runUtc.Value - SccmCatalog.Margin) + "'" : "");
-            // The whole run is read each time: a device sends the status messages it kept during Windows PE and restarts later,
-            // with the time of each step, so reading only what is newer than the last row would miss them.
-            List<List<Dictionary<string, object>>> runs = SccmCatalog.Runs(q.Query(wql));
+            // First only the columns that say whether anything changed: the same rows, not read again.
+            if (lastSignature != null && !lightFailed)
+            {
+                string sig = null;
+                try { sig = Signature(q.Query("SELECT " + ChangeColumns + where)); }
+                catch (Exception) { lightFailed = true; }
+                if (sig != null && sig == lastSignature) { Unchanged++; return new Batch(); }
+            }
+            // The whole run is read each time it changed: a device sends the status messages it kept during Windows PE and
+            // restarts later, with the time of each step, so reading only what is newer than the last row would miss them.
+            List<Dictionary<string, object>> all = q.Query("SELECT *" + where);
+            FullReads++;
+            lastSignature = Signature(all);
+            List<List<Dictionary<string, object>>> runs = SccmCatalog.Runs(all);
             List<Dictionary<string, object>> rows = SccmCatalog.RunAt(runs, runUtc);
             int at = runs.IndexOf(rows);
             NewerRunUtc = at >= 0 && at < runs.Count - 1 ? SccmCatalog.Time(runs[runs.Count - 1][0]) : null;

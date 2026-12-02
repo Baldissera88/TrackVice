@@ -609,6 +609,7 @@ namespace TrackVice
             pollTimer.Stop();
             if (engine != null) engine.Dispose();
             engine = e;
+            NewWatchCadence(e);
             loadedOnce = false;
             watching = false;
             timelineCount = -1;
@@ -650,6 +651,7 @@ namespace TrackVice
                             busy = false;
                             if (e != engine) return;
                             if (err == null) e.Apply(b);
+                            AfterWatchRead(e, b, err);
                             Loaded(e, err, thenWatch);
                         });
                     });
@@ -720,7 +722,7 @@ namespace TrackVice
 
         void Poll()
         {
-            if (busy || !watching || engine == null) return;
+            if (busy || !watching || engine == null || WatchPaused) return;
             if (!engine.CanWatch)
             {
                 SetWatching(false);
@@ -782,10 +784,10 @@ namespace TrackVice
             if (engine == null) { statusRight.Add("TrackVice " + Program.Version, 100, false); FitStatus(); return; }
             if (engine.IsRemote && watchedCustomer != null) statusRight.Add("Customer: " + watchedCustomer, 20, false);
             if (engine.Mode == Modes.Demo) statusRight.Add("Demo data, " + engine.DemoSpeed.ToString("0", Inv) + "× speed", 30, false);
-            else if (engine.Mode == Modes.Intune) statusRight.Add("Intune, read every " + (engine.PollIntervalMs / 1000) + " s", 30, false);
-            else if (engine.Mode == Modes.Sccm) statusRight.Add("SCCM status messages, read every " + (engine.PollIntervalMs / 1000) + " s", 30, false);
+            else if (engine.Mode == Modes.Intune) statusRight.Add("Intune, read " + (WatchEvery ?? "every " + (engine.PollIntervalMs / 1000) + " s"), 30, false);
+            else if (engine.Mode == Modes.Sccm) statusRight.Add("SCCM status messages, read " + (WatchEvery ?? "every " + (engine.PollIntervalMs / 1000) + " s"), 30, false);
             else if (engine.Mode == Modes.Agent && engine.Silent.HasValue) statusRight.Add("Agent, NO UPLOAD for " + Txt.DurationShort(engine.Silent.Value), 85, false);
-            else if (engine.Mode == Modes.Agent) statusRight.Add(engine.LastUploadUtc.Year > 2000 ? "Agent, uploaded " + Txt.LocalTime(engine.LastUploadUtc) : "Agent", 30, false);
+            else if (engine.Mode == Modes.Agent) statusRight.Add((engine.LastUploadUtc.Year > 2000 ? "Agent, uploaded " + Txt.LocalTime(engine.LastUploadUtc) : "Agent") + (watching && WatchEvery != null ? ", read " + WatchEvery : ""), 30, false);
             else if (engine.Mode == Modes.File) statusRight.Add("Saved session", 30, false);
             else if (engine.Mode == Modes.Folder) statusRight.Add("Log folder", 30, false);
             if (engine.SourceCount > 0) statusRight.Add(engine.SourceCount + " source" + (engine.SourceCount == 1 ? "" : "s"), 40, false);

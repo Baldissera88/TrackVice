@@ -84,8 +84,9 @@ namespace TrackVice
             bHome.Margin = new Padding(Dpi.S(2), 0, Dpi.S(10), 0);
             overviewTimer = new System.Windows.Forms.Timer();
             overviewTimer.Interval = 60000;
-            overviewTimer.Tick += Safe.Wrap(delegate { if (OverviewVisible) RefreshOverview(false); });
+            overviewTimer.Tick += Safe.Wrap(delegate { if (OverviewVisible && WindowShown) RefreshOverview(false); });
             overviewTimer.Start();
+            HookRefresh();
             xbuttons = new XButtonFilter(this, delegate (bool forward) { Safe.Run(delegate { NavGo(forward); }); });
             Application.AddMessageFilter(xbuttons);
             FormClosed += delegate { overviewTimer.Stop(); Application.RemoveMessageFilter(xbuttons); };
@@ -215,7 +216,7 @@ namespace TrackVice
             ShowPage(overviewPage, "Overview");
             if (record && !navigating) nav.Visit(NavEntry.ForOverview());
             UpdateNav();
-            if (!overviewDemo && DateTime.UtcNow - overviewReadUtc > TimeSpan.FromSeconds(50)) RefreshOverview(false);
+            if (!overviewDemo && DateTime.UtcNow - overviewReadUtc > OverviewStale) RefreshOverview(false);
             RenderOverview();
         }
 
@@ -358,6 +359,7 @@ namespace TrackVice
                 overviewSig = sig;
             }
             OverviewLoader l = overviewLoader;
+            l.ListSeconds = OverviewListSeconds;
             if (sources.Count > 0) overviewPage.StatusText = "Reading…";
             overviewLoading = true;
             ThreadPool.QueueUserWorkItem(delegate
@@ -378,6 +380,7 @@ namespace TrackVice
                             overviewSnap = snap;
                             extraTiles = tiles;
                             overviewReadUtc = DateTime.UtcNow;
+                            AfterOverviewRead(snap);
                             RenderOverview();
                         });
                     });
@@ -406,7 +409,7 @@ namespace TrackVice
             List<SetupNeed> needs = OverviewModel.SetupNeeds(f.Storage, f.Customers, f.SccmServer, overviewPage.Filter.Side);
             overviewPage.SetCustomers(overviewSnap != null ? overviewSnap.Customers : null);
             overviewPage.SetData(d, Recent.All, needs, now);
-            string st = overviewSnap == null ? (overviewLoading ? "Reading\u2026" : "") : overviewDemo ? (overviewSnap.Devices.Count > 0 ? "Demo data, made-up devices." : "") : "Updated " + Txt.LocalTime(overviewSnap.ReadUtc) + ".";
+            string st = overviewSnap == null ? (overviewLoading ? "Reading\u2026" : "") : overviewDemo ? (overviewSnap.Devices.Count > 0 ? "Demo data, made-up devices." : "") : "Updated " + Txt.LocalTime(overviewSnap.ReadUtc) + ", " + OverviewEvery + ".";
             if (overviewSnap != null && overviewSnap.Problems.Count > 0)
             {
                 st += " " + overviewSnap.Problems.Count + " could not be read.";

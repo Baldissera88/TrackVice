@@ -201,6 +201,9 @@ namespace TrackVice
         readonly Dictionary<IOverviewSource, Listed> runLists = new Dictionary<IOverviewSource, Listed>();
         readonly Dictionary<string, Loaded> sessions = new Dictionary<string, Loaded>();
         public int SessionReads;
+        // How often a list of agent sessions is read, when Overview refreshes faster than the source's own RefreshSeconds.
+        // SCCM keeps its own: its query is heavy. 0 keeps every source's own.
+        public int ListSeconds;
 
         public OverviewLoader(IEnumerable<IOverviewSource> sources)
         {
@@ -229,7 +232,10 @@ namespace TrackVice
                 if (!string.IsNullOrEmpty(src.Customer) && !snap.Customers.Contains(src.Customer)) snap.Customers.Add(src.Customer);
                 Listed l;
                 lists.TryGetValue(src, out l);
-                if (force || l == null || nowUtc - l.ReadUtc >= TimeSpan.FromSeconds(src.RefreshSeconds))
+                int every = src.RefreshSeconds;
+                if (ListSeconds > 0 && src.Kind != OverviewKinds.Sccm && ListSeconds < every) every = ListSeconds;
+                // A little early, so a timer that fires on the second does not miss the read by a moment.
+                if (force || l == null || nowUtc - l.ReadUtc >= TimeSpan.FromSeconds(Math.Max(1, every - 2)))
                 {
                     try
                     {

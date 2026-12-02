@@ -211,7 +211,7 @@ namespace TrackVice
             if (url == IntuneStatusReader.ScriptsUrl + "/" + StatusScriptId)
                 return D("id", StatusScriptId, "displayName", StatusScript.Name, "detectionScriptContent", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(StatusScript.Text)));
             string events = IntuneCatalog.EventsUrl;
-            if (url == events)
+            if (url == events || url.StartsWith(events + "?", StringComparison.Ordinal))
             {
                 List<object> v = new List<object>();
                 foreach (Dictionary<string, object> x in Events()) v.Add(x);

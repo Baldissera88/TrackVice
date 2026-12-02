@@ -119,6 +119,9 @@ namespace TrackVice
                 "appearance colour color dark light vice terminal amber synthwave", "Theme", Palettes.Default),
             D("watchonstart", General, "Watch when TrackVice opens", "Start following this device as soon as TrackVice has read it.",
                 "When it is off, press Watch or Ctrl+W.", "start open follow", "WatchOnStart", "1"),
+            D("refresh", General, "Refresh", "How often device lists, Overview, the wall and a device you watch on another PC are read again.",
+                "Automatic reads a watched device every 5 seconds while it changes and less often when it is quiet (Intune every 30 seconds), and lists every 15 to 60 seconds, faster while a device deploys. Nothing is read while the window is minimised; coming back or F5 reads at once. Fast keeps the shortest times; Battery saver reads less often. Administrators can set it for everyone with the value Refresh (Automatic, Fast or BatterySaver) under HKLM\\SOFTWARE\\Policies\\TrackVice.",
+                "refresh poll interval often battery saver fast automatic cadence", "Refresh", "Automatic"),
 
             // This device
             D("history", ThisDevice, "History to read", "How far back to read logs and event logs.",

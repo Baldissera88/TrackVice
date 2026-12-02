@@ -136,6 +136,8 @@ namespace TrackVice
     public sealed class GraphException : Exception
     {
         public readonly int Status;
+        // Graph asked to wait this long (HTTP 429 or 503 with Retry-After), already cut to a sensible length.
+        public TimeSpan? RetryAfter;
 
         public GraphException(string message) : base(message) { }
 
@@ -332,16 +334,36 @@ namespace TrackVice
             if (access == null && refresh == null) throw new GraphException("Not signed in.");
             if (access == null || DateTime.UtcNow > expires) Renew();
             int status;
-            Dictionary<string, object> r = Http.Get(url, access, out status);
+            string retry;
+            Dictionary<string, object> r = Http.Get(url, access, out status, out retry);
             if (status == 401)
             {
                 Renew();
-                r = Http.Get(url, access, out status);
+                r = Http.Get(url, access, out status, out retry);
+            }
+            // Throttled: a short wait is waited here, once; a longer one goes back to the caller, whose next read waits.
+            TimeSpan? wait = TrackVice.RetryAfter.Of(status, retry, DateTime.UtcNow);
+            if (wait.HasValue && wait.Value <= MaxInlineWait)
+            {
+                Throttles++;
+                Thread.Sleep(wait.Value);
+                r = Http.Get(url, access, out status, out retry);
+                wait = TrackVice.RetryAfter.Of(status, retry, DateTime.UtcNow);
             }
             string err = Error(r, status);
-            if (err != null) throw new GraphException(err, status);
+            if (err != null)
+            {
+                GraphException ex = new GraphException(wait.HasValue ? "Microsoft Graph asked TrackVice to wait (HTTP " + status + "). " + err : err, status);
+                if (wait.HasValue) { Throttles++; ex.RetryAfter = wait; }
+                throw ex;
+            }
             return r;
         }
+
+        // The longest wait for Graph inside one read; a longer one is left to the refresh to wait for.
+        public static readonly TimeSpan MaxInlineWait = TimeSpan.FromSeconds(10);
+        // How often Graph has asked this sign-in to wait.
+        public int Throttles;
 
         static string Error(Dictionary<string, object> r, int status)
         {
@@ -455,15 +477,28 @@ namespace TrackVice
 
         public static Dictionary<string, object> Get(string url, string token, out int status)
         {
+            string retry;
+            return Get(url, token, out status, out retry);
+        }
+
+        // retryAfter: the Retry-After header of the answer, as it came, or null.
+        public static Dictionary<string, object> Get(string url, string token, out int status, out string retryAfter)
+        {
             HttpWebRequest req = Request(url);
             req.Method = "GET";
             req.Accept = "application/json";
             req.Headers[HttpRequestHeader.Authorization] = "Bearer " + token;
-            return Send(req, out status);
+            return Send(req, out status, out retryAfter);
+        }
+
+        static Dictionary<string, object> Send(HttpWebRequest req, out int status)
+        {
+            string retry;
+            return Send(req, out status, out retry);
         }
 
         // Returns the JSON body also for error responses, which carry the error code.
-        static Dictionary<string, object> Send(HttpWebRequest req, out int status)
+        static Dictionary<string, object> Send(HttpWebRequest req, out int status, out string retryAfter)
         {
             HttpWebResponse resp;
             try { resp = (HttpWebResponse)req.GetResponse(); }
@@ -476,12 +511,14 @@ namespace TrackVice
             using (StreamReader r = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
             {
                 status = (int)resp.StatusCode;
+                retryAfter = resp.Headers["Retry-After"];
                 string text = ReadCapped(r, MaxReply);
                 if (text == null) throw new GraphException("The answer from " + req.RequestUri.Host + " is larger than " + (MaxReply / 1048576) + " MB. It was not read.", status);
-                Dictionary<string, object> d = ImeJson.Parse(text) as Dictionary<string, object>;
+                Dictionary<string, object> d = text.Trim().Length == 0 ? null : ImeJson.Parse(text) as Dictionary<string, object>;
                 if (d == null)
                 {
-                    if (status == 401) return new Dictionary<string, object>();
+                    // 401 and a throttled answer may come without JSON: the caller looks at the status.
+                    if (status == 401 || status == 429 || status == 503 || status == 504) return new Dictionary<string, object>();
                     throw new GraphException("Unexpected answer from " + req.RequestUri.Host + " (HTTP " + status + ").", status);
                 }
                 return d;
@@ -497,6 +534,53 @@ namespace TrackVice
     public sealed class IntuneCatalog : IRemoteCatalog
     {
         public const string EventsUrl = "https://graph.microsoft.com/beta/deviceManagement/autopilotEvents";
+        // The fields TrackVice reads of a deployment, in the list and the device view: the list asks only for these.
+        public static readonly string[] Fields =
+        {
+            "id", "deviceId", "deviceSerialNumber", "managedDeviceName", "userPrincipalName", "windowsAutopilotDeploymentProfileDisplayName",
+            "windows10EnrollmentCompletionPageConfigurationDisplayName", "enrollmentType", "osVersion", "enrollmentState",
+            "deploymentState", "deviceSetupStatus", "accountSetupStatus", "deploymentStartDateTime", "enrollmentStartDateTime",
+            "deploymentEndDateTime", "eventDateTime", "deviceRegisteredDateTime", "deviceSetupDuration", "accountSetupDuration",
+            "deploymentDuration", "deploymentTotalDuration", "enrollmentFailureDetails",
+        };
+
+        // Set when Graph refused $select on autopilotEvents once: from then on the whole records are read.
+        public static volatile bool SelectRefused;
+
+        public static string ListUrl
+        {
+            get { return SelectRefused ? EventsUrl : EventsUrl + "?$select=" + string.Join(",", Fields); }
+        }
+
+        // The first page of the list, with $select, and without when Graph does not take it (HTTP 400).
+        public static Dictionary<string, object> FirstPage(IGraph g)
+        {
+            if (SelectRefused) return g.Get(EventsUrl);
+            try { return g.Get(ListUrl); }
+            catch (GraphException ex)
+            {
+                if (ex.Status != 400) throw;
+                SelectRefused = true;
+                return g.Get(EventsUrl);
+            }
+        }
+
+        // Every page of the list, at most maxPages.
+        public static List<Dictionary<string, object>> All(IGraph g, int maxPages)
+        {
+            List<Dictionary<string, object>> l = new List<Dictionary<string, object>>();
+            Dictionary<string, object> r = FirstPage(g);
+            for (int pages = 1; r != null; pages++)
+            {
+                List<object> value = ImeJson.Get(r, "value") as List<object>;
+                if (value != null) foreach (object o in value) { Dictionary<string, object> e = o as Dictionary<string, object>; if (e != null) l.Add(e); }
+                string next = GraphLinks.Next(r);
+                if (string.IsNullOrEmpty(next) || pages >= maxPages) break;
+                r = g.Get(next);
+            }
+            return l;
+        }
+
         readonly IGraph graph;
         readonly Dictionary<string, Dictionary<string, object>> raw = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
         public int MaxPages = 50;
@@ -525,27 +609,14 @@ namespace TrackVice
         public List<RemoteDeployment> List(DateTime sinceUtc)
         {
             List<RemoteDeployment> list = new List<RemoteDeployment>();
-            string url = EventsUrl;
-            int pages = 0;
-            while (!string.IsNullOrEmpty(url) && pages++ < MaxPages)
+            foreach (Dictionary<string, object> e in All(graph, MaxPages))
             {
-                Dictionary<string, object> r = graph.Get(url);
-                List<object> value = ImeJson.Get(r, "value") as List<object>;
-                if (value != null)
-                {
-                    foreach (object o in value)
-                    {
-                        Dictionary<string, object> e = o as Dictionary<string, object>;
-                        if (e == null) continue;
-                        RemoteDeployment d = ToDeployment(e);
-                        if (d == null) continue;
-                        DateTime when = d.StartUtc ?? d.LastUtc;
-                        if (when < sinceUtc) continue;
-                        lock (raw) raw[d.Key] = e;
-                        list.Add(d);
-                    }
-                }
-                url = GraphLinks.Next(r);
+                RemoteDeployment d = ToDeployment(e);
+                if (d == null) continue;
+                DateTime when = d.StartUtc ?? d.LastUtc;
+                if (when < sinceUtc) continue;
+                lock (raw) raw[d.Key] = e;
+                list.Add(d);
             }
             // A device that was reset or reinstalled shows its latest try; an older one that never ended is marked replaced.
             List<RemoteDeployment> result = IntuneNews.Shape(list, Clock());
@@ -691,42 +762,45 @@ namespace TrackVice
                 if (!string.IsNullOrEmpty(Http.Str(e, "id"))) return e;
                 problem = "Intune returned no deployment for this ID.";
             }
-            catch (GraphException ex) { problem = ex.Message; }
+            catch (GraphException ex)
+            {
+                problem = ex.Message;
+                // Throttled: the whole list would only make it worse.
+                if (ex.RetryAfter.HasValue) throw;
+            }
+            // The whole list is read for one record at most every few minutes; in between the record as last read is shown.
+            if (last != null && nowForList < listAgainUtc) return null;
+            listAgainUtc = nowForList + ListAgainEvery;
+            ListReads++;
             try
             {
-                string url = IntuneCatalog.EventsUrl;
-                int pages = 0;
-                while (!string.IsNullOrEmpty(url) && pages++ < 50)
-                {
-                    Dictionary<string, object> r = graph.Get(url);
-                    List<object> value = ImeJson.Get(r, "value") as List<object>;
-                    if (value != null)
-                    {
-                        foreach (object o in value)
-                        {
-                            Dictionary<string, object> x = o as Dictionary<string, object>;
-                            if (x != null && string.Equals(Http.Str(x, "id"), id, StringComparison.OrdinalIgnoreCase)) return x;
-                        }
-                    }
-                    url = GraphLinks.Next(r);
-                }
+                foreach (Dictionary<string, object> x in IntuneCatalog.All(graph, 50))
+                    if (string.Equals(Http.Str(x, "id"), id, StringComparison.OrdinalIgnoreCase)) return x;
             }
             catch (GraphException ex) { problem = ex.Message; }
             return null;
         }
+
+        // How often the whole list is read when Graph will not return the one deployment.
+        public static readonly TimeSpan ListAgainEvery = TimeSpan.FromMinutes(2);
+        DateTime listAgainUtc = DateTime.MinValue, nowForList;
+        // How often the whole list was read for this deployment.
+        public int ListReads;
 
         public string Mode
         {
             get { return Modes.Intune; }
         }
 
+        // The watched record is read every 30 s; RefreshCadence reads it less often when Intune has no news.
         public int PollMs
         {
-            get { return 60000; }
+            get { return 30000; }
         }
 
         public Batch Read(DateTime nowUtc)
         {
+            nowForList = nowUtc;
             string problem;
             Dictionary<string, object> e = ReadEvent(out problem);
             bool stale = e == null;
@@ -794,19 +868,11 @@ namespace TrackVice
             List<RemoteDeployment> all = new List<RemoteDeployment>();
             try
             {
-                string url = IntuneCatalog.EventsUrl;
-                int pages = 0;
-                while (!string.IsNullOrEmpty(url) && pages++ < 50)
+                ListReads++;
+                foreach (Dictionary<string, object> e in IntuneCatalog.All(graph, 50))
                 {
-                    Dictionary<string, object> r = graph.Get(url);
-                    List<object> value = ImeJson.Get(r, "value") as List<object>;
-                    if (value != null)
-                        foreach (object o in value)
-                        {
-                            RemoteDeployment x = IntuneCatalog.ToDeployment(o as Dictionary<string, object> ?? new Dictionary<string, object>());
-                            if (x != null) all.Add(x);
-                        }
-                    url = GraphLinks.Next(r);
+                    RemoteDeployment x = IntuneCatalog.ToDeployment(e);
+                    if (x != null) all.Add(x);
                 }
             }
             catch (GraphException) { return null; }
