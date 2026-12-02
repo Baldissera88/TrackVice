@@ -233,7 +233,7 @@ namespace TrackVice
             s.ConfirmedTenant = s.ConfirmedTenant ?? "";
             s.ScriptTenant = s.ScriptTenant ?? "";
             s.Way = SetupWays.Known(s.Way) ? s.Way : "";
-            s.TsServer = SccmServerName.Problem(s.TsServer) == null ? SccmServerName.Normalize(s.TsServer) : "";
+            s.TsServer = SetupWays.CleanServer(s.TsServer);
             s.TsSequence = Txt.Clean(s.TsSequence ?? "", 200, false) ?? "";
             s.TsSequenceId = TsReader.SafeId(s.TsSequenceId) ? s.TsSequenceId : "";
             s.TsPackageId = TsReader.SafeId(s.TsPackageId) ? s.TsPackageId : "";

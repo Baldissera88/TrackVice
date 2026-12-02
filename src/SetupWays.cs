@@ -15,6 +15,14 @@ namespace TrackVice
         public const string Intune = "intune", TaskSequence = "ts", Both = "both", Later = "later";
         public static readonly string[] All = { Intune, TaskSequence, Both, Later };
 
+        // A server name as kept: empty stays empty (Normalize would make it "." for this PC), and a name that cannot
+        // be a server is dropped.
+        public static string CleanServer(string server)
+        {
+            if ((server ?? "").Trim().TrimStart('\\').Trim().Length == 0) return "";
+            return SccmServerName.Problem(server) == null ? SccmServerName.Normalize(server) : "";
+        }
+
         public static bool Known(string way)
         {
             return Array.IndexOf(All, way ?? "") >= 0;
@@ -148,7 +156,7 @@ namespace TrackVice
             if (!g.TsHasPackage && (g.TsSource ?? "").Trim().Length == 0) return "Type a source folder for the package.";
             if (g.TsHasPackage && g.TsPackageCurrent)
             {
-                if (g.TsProblem != null) return g.TsProblem;
+                if (g.TsProblem != null) return "The steps cannot be made for this customer: see above.";
                 if (!g.TsChosen) return "Pick the task sequence.";
             }
             return null;
@@ -374,7 +382,7 @@ namespace TrackVice
             x.ScriptTenant = GraphClient.IsGuid(x.ScriptTenant) ? x.ScriptTenant.Trim() : "";
             x.TsId = TsReader.SafeId(x.TsId) ? x.TsId : "";
             x.TsPackageId = TsReader.SafeId(x.TsPackageId) ? x.TsPackageId : "";
-            x.TsServer = SccmServerName.Problem(x.TsServer) == null ? SccmServerName.Normalize(x.TsServer) : "";
+            x.TsServer = SetupWays.CleanServer(x.TsServer);
         }
 
         public string Text()

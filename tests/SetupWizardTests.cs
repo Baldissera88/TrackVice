@@ -7,7 +7,7 @@ namespace TrackVice.Tests
 
     // The guided Set up a customer: its steps per destination, what it remembers and how it resumes, that each step can
     // run twice, how failures are explained, and the check of what the account may do.
-    public static class SetupWizardTests
+    public static partial class SetupWizardTests
     {
         static readonly DateTime Now = new DateTime(2026, 11, 28, 22, 0, 0, DateTimeKind.Utc);
 
@@ -142,6 +142,7 @@ namespace TrackVice.Tests
             ScriptIsSavedOnlyOnRequest();
             PrimaryButtonSaysWhy();
             ShareTakesAnyNameAndTenantId();
+            Ways();
         }
 
         // Whenever the main button of a step is disabled, the footer says why in one sentence; when nothing blocks, it is
