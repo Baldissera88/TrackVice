@@ -261,14 +261,10 @@ namespace TrackVice
                 }
                 else l.Add(Row(Glyphs.Info, "File share and Intune", "For devices on your network during setup. " + warn, null));
             }
-            if (state.Way == SetupWays.Later)
-            {
-                l.Add(Row(Glyphs.Info, "Later", SetupWays.Happens(SetupWays.Later, who), null));
-                return;
-            }
+            if (state.Way == SetupWays.Later) return;
             List<string> subs = SetupWays.SubSteps(state.Way);
             if (subs.Count == 0) return;
-            if (subs.Count > 1)
+            if (subs.Count > 1 && !state.AddOnly)
             {
                 // Both: the two parts, each with its own done mark.
                 l.Add(new SectionTitle("Two parts"));
@@ -278,7 +274,7 @@ namespace TrackVice
                     bool now = SetupWays.Current(state) == subs[i];
                     SettingRow r = Row(done ? Glyphs.Shield : Glyphs.Info, (i + 1) + ". " + (subs[i] == SetupWays.Intune ? "Intune" : "Task sequence"),
                         subs[i] == SetupWays.Intune ? "The platform script in Intune, for Autopilot devices." : "Two steps in a task sequence, for devices installed by SCCM.", null);
-                    r.Value = done ? "✓ Done" : now ? "Now" : "Next";
+                    r.Value = done ? "\u2713 Done" : now ? "Now" : "Next";
                     r.Good = done;
                     l.Add(r);
                 }
@@ -289,15 +285,20 @@ namespace TrackVice
                 bool now = SetupWays.Current(state) == sub;
                 if (sub == SetupWays.Intune)
                 {
-                    if (done) { if (subs.Count > 1 || state.DevicesDone) { l.Add(new SectionTitle("Intune · done")); AddMadeRows(l, SetupWizard.Devices); } }
+                    if (done) { if (HasNotes(SetupWizard.Devices)) { l.Add(new SectionTitle("Intune \u00b7 done")); AddMadeRows(l, SetupWizard.Devices); } }
                     else if (now) BuildIntunePart(l);
                 }
                 else
                 {
-                    if (done) { l.Add(new SectionTitle("Task sequence · done")); AddMadeRows(l, SetupWizardRun.NotesTs); TsUndoRow(l); }
+                    if (done) { if (HasNotes(SetupWizardRun.NotesTs)) { l.Add(new SectionTitle("Task sequence \u00b7 done")); AddMadeRows(l, SetupWizardRun.NotesTs); TsUndoRow(l); } }
                     else if (now) BuildTsPart(l);
                 }
             }
+        }
+
+        bool HasNotes(string step)
+        {
+            return state.Made.Exists(delegate (SetupMade m) { return m.Step == step; });
         }
 
         void ChooseWay(string way)
@@ -380,7 +381,7 @@ namespace TrackVice
                 : TsPackageCurrent ? "Package " + tsState.Package.PackageId + " with TrackVice " + tsState.PackageVersion + ". Nothing to do."
                 : "Package " + tsState.Package.PackageId + " has TrackVice " + (tsState.PackageVersion ?? "(version unknown)") + ". Update puts this TrackVice " + tsState.RunningVersion + (target.IsShare ? "" : " and the file with the customer code") + " in it.";
             SettingRow pkg = Row(Glyphs.Save, "1. Package " + TsAgentPackage.Name, pkgState, null);
-            if (TsPackageCurrent) { pkg.Value = "✓ Ready"; pkg.Good = true; }
+            if (TsPackageCurrent) { pkg.Value = "\u2713 Ready"; pkg.Good = true; }
             l.Add(pkg);
             if (!TsPackageCurrent)
             {
@@ -524,7 +525,10 @@ namespace TrackVice
                 SmsTaskSequence q = TsChosen();
                 return SetupWords.TsNext(state, TsConnected, TsHasPackage, TsPackageCurrent, q != null ? q.Name : "");
             }
-            return SetupWords.Next(state, step, run.Own != null);
+            string n = SetupWords.Next(state, step, run.Own != null);
+            // "Next: you name the customer." reads "You name the customer." after the words What happens next.
+            if (n.StartsWith("Next: ", StringComparison.Ordinal)) n = char.ToUpperInvariant(n[6]) + n.Substring(7);
+            return n;
         }
 
         // ---------- the main button ----------
@@ -782,6 +786,12 @@ namespace TrackVice
             string who = state.Customer;
             foreach (string sub in SetupWays.SubSteps(state.Way))
             {
+                if (!HasNotes(sub == SetupWays.Intune ? SetupWizard.Devices : SetupWizardRun.NotesTs))
+                {
+                    // Set up before this run (Customers > Add ...): it stays as it was.
+                    l.Add(Row(Glyphs.Shield, sub == SetupWays.Intune ? "Intune" : "Task sequence", "Set up before. It stays as it is.", null));
+                    continue;
+                }
                 if (sub == SetupWays.Intune)
                 {
                     l.Add(new SectionTitle("Intune"));
@@ -854,6 +864,12 @@ namespace TrackVice
                 x.AgentLocation = DemoShareUnc;
                 x.SccmServer = "SK-SCCM";
                 book.Update(c.Name, x);
+            }
+            string temp = state.Share;
+            foreach (SetupMade m in state.Made)
+            {
+                m.Title = m.Title.Replace(temp, DemoShareUnc);
+                m.Detail = m.Detail.Replace(temp, DemoShareUnc);
             }
             state.Share = DemoShareUnc;
             state.TsServer = "SK-SCCM";

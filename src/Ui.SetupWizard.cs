@@ -366,7 +366,7 @@ namespace TrackVice
             }
             if (armIn != null) armText = "Signed in" + (string.IsNullOrEmpty(armIn.Account) ? "." : " as " + armIn.Account + ".");
             string open = SetupWizard.Resume(state, Facts());
-            resumed = state.HasStarted && open != SetupWizard.Where;
+            resumed = state.HasStarted && open != SetupWizard.Where && !state.AddOnly;
             if (state.Customer.Length > 0) tName.Text = state.Customer;
             if (state.Share.Length > 0) tShare.Text = state.Share;
             if (state.Destination.Length > 0) where = state.Destination;
@@ -523,7 +523,7 @@ namespace TrackVice
             {
                 bool exists = startSelect == "exists" || startSelect == "clash";
                 if (startSelect == "exists") { Customer c = book.Find("Contoso").Copy(); c.Tenant = ""; book.Update("Contoso", c); }
-                tName.Text = exists ? "Contoso" : "Northwind Traders";
+                tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "Solr\u00f8dTrackVice" : "Northwind Traders";
                 if (step == SetupWizard.Customer)
                 {
                     if (exists) Next();

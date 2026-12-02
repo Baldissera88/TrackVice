@@ -446,6 +446,8 @@ namespace TrackVice
                     }
                 }
                 SettingRow r = new SettingRow(Glyphs2.Device, c.Name + (inUse ? "  ·  in use" : ""), summary, new ButtonStrip(buttons.ToArray()));
+                // With Add Intune or Add a task sequence the buttons go under the text when the window is narrow.
+                r.WrapAccessory = buttons.Count > 5;
                 l.Add(r);
             }
             if (l.Count == 0) l.Add(new SettingRow(Glyphs.Info, "No customers yet", "Add one for each customer you work for. A device list that connects with details you type in also saves them as the customer Default.", null));

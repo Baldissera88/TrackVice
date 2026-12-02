@@ -290,6 +290,8 @@ namespace TrackVice
                     if (s.Destination == SetupDestinations.Azure) return "Add the customer makes its private space in Your storage and its customer code; then " + after;
                     return "Add the customer saves it in your list; then " + after;
                 case SetupWizard.Devices:
+                    if (s.Way == SetupWays.Later && SetupDestinations.Find(s.Destination) as ISetupDevicesWork == null)
+                        return "Next saves " + (s.Customer.Length > 0 ? s.Customer : "the customer") + " as it is; Customers keeps Add Intune and Add a task sequence for later.";
                     if (s.DevicesDone) return "Next: " + after;
                     if (SetupDestinations.Find(s.Destination) is ISetupDevicesWork) return "Add to Intune adds the remediation and assigns it; then " + after;
                     string sub = SetupWays.Current(s);
