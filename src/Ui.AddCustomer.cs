@@ -528,7 +528,7 @@ namespace TrackVice
         // The tenant the Intune sign-in went to: its ID from the token, else the domain of the account.
         static string AddCustomerUi_Tenant(WebSignIn s)
         {
-            string t = AddCustomerRun.TenantOf(s.Token());
+            string t = AddCustomerRun.TenantOf(s.HeldToken());
             if (!string.IsNullOrEmpty(t)) return t;
             string a = s.Account ?? "";
             int at = a.IndexOf('@');
@@ -652,7 +652,7 @@ namespace TrackVice
             List<Control> bs = new List<Control>();
             bs.Add(CopyButton("script", delegate { return run.Script; }));
             bs.Add(bSave);
-            if (run.ScriptPath.Length > 0 && File.Exists(run.ScriptPath)) bs.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(run.ScriptPath); }));
+            if (run.ScriptPath.Length > 0 && PathReach.ShowOpen(run.ScriptPath)) bs.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(run.ScriptPath); }));
             l.Add(Row(Glyphs2.Code, "Platform script", (run.ScriptPath.Length > 0 ? "Saved as " + run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: delete a saved file when you no longer need it.", new ButtonStrip(bs.ToArray())));
             l.Add(new SectionTitle("Next step"));
             string device = run.IntuneDone && run.Target == ScriptTarget.ChosenGroup && run.Group != null ? "one device of " + run.Customer + " that is in " + run.Group.Name : "one device of " + run.Customer;

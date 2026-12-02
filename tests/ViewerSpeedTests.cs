@@ -11,6 +11,7 @@ namespace TrackVice.Tests
     {
         public static void Run()
         {
+            PathsNotTouchedOnTheWindowThread();
             HistoryReadsAway();
             HistorySavesCoalesce();
             HistorySaveFailsMarksDirty();
@@ -345,6 +346,19 @@ namespace TrackVice.Tests
             T.Eq(1, f.Storage, "setup steps: storage looked at once");
             T.Eq(1, f.Customer, "setup steps: customers looked at once");
             T.Check(GettingStarted.ShowBar(GettingStarted.Customers, false, steps) && !GettingStarted.ShowBar(null, false, steps), "setup bar: ShowBar as before");
+        }
+            // A share or another path that may wait for the network is not looked at on the window's thread.
+        static void PathsNotTouchedOnTheWindowThread()
+        {
+            T.Check(PathReach.MaybeRemote(@"\\fs01.contoso.com\TrackVice\script.ps1"), "a share path may wait for the network");
+            T.Check(PathReach.MaybeRemote(@"\\?\UNC\fs01\x"), "the long form of a share too");
+            T.Check(PathReach.MaybeRemote("//fs01/x"), "and with forward slashes");
+            T.Check(PathReach.MaybeRemote("relative\\x"), "a path that names no drive is not trusted to be local");
+            T.Check(!PathReach.MaybeRemote(""), "an empty path is nothing to look at");
+            Stopwatch w = Stopwatch.StartNew();
+            T.Check(PathReach.ShowOpen(@"\\no-such-server-q-int.invalid\share\x.ps1"), "a script saved on a share keeps its Open button without a look");
+            T.Check(w.ElapsedMilliseconds < 1000, "and costs no network wait: " + w.ElapsedMilliseconds + " ms");
+            T.Check(!PathReach.ShowOpen(null), "no path, no button");
         }
     }
 }

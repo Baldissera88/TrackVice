@@ -428,6 +428,22 @@ namespace TrackVice
             return token;
         }
 
+        // The access token held now, without asking the network, or null. It may have expired: it is only for reading
+        // what the token says of the sign-in (the tenant ID), which a renewal does not change. Never sent anywhere.
+        public string HeldToken()
+        {
+            if (root != null) return root.HeldFor(Scopes);
+            return access;
+        }
+
+        string HeldFor(string scopes)
+        {
+            string[] want = SplitScopes(scopes);
+            if (access != null && Covers(SplitScopes(Scopes), want)) return access;
+            lock (more) foreach (ScopeToken x in more.Values) if (Covers(x.Set, want)) return x.Access;
+            return null;
+        }
+
         // The current access token, renewed with the refresh token when it is about to expire.
         public string Token()
         {

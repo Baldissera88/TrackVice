@@ -812,6 +812,7 @@ namespace TrackVice
         {
             Exception caught = null;
             SetupProblem explained = null;
+            bool explainedThere = false;
             Action again = null;
             again = delegate { Step(doing, what, job, done); };
             retry = again;
@@ -822,7 +823,7 @@ namespace TrackVice
                 {
                     caught = ex;
                     // Explained here, away from the window: explaining a storage name that could not be found asks the network.
-                    try { explained = SetupErrorMap.Explain(ex, what); }
+                    try { explained = SetupErrorMap.Explain(ex, what); explainedThere = true; }
                     catch (Exception) { }
                     throw;
                 }
@@ -834,7 +835,8 @@ namespace TrackVice
                 SaveState();
             }, delegate
             {
-                problem = explained ?? SetupErrorMap.Explain(caught, what);
+                // Not explained again here when the work thread did: that may ask the network, on the window's thread.
+                problem = explainedThere ? explained : SetupErrorMap.Explain(caught, what);
                 retry = again;
                 SaveState();
             });
@@ -1133,7 +1135,8 @@ namespace TrackVice
         string SignedTenantId()
         {
             if (!IntuneReady) return "";
-            try { return AddCustomerRun.TenantOf(graphIn.Token()) ?? ""; }
+            // The token held now: renewing it would ask the network on the window's thread, and the tenant does not change.
+            try { return AddCustomerRun.TenantOf(graphIn.HeldToken()) ?? ""; }
             catch (Exception) { return ""; }
         }
 
@@ -1518,9 +1521,9 @@ namespace TrackVice
 
         void AskTenant(string name, Action then)
         {
-            string token = graphIn.Token();
+            WebSignIn signIn = graphIn;
             string got = null;
-            Step("Reading the tenant you signed in to...", "read the tenant", delegate { got = SetupWizard.TenantName(web, token); }, delegate
+            Step("Reading the tenant you signed in to...", "read the tenant", delegate { got = SetupWizard.TenantName(web, signIn.Token()); }, delegate
             {
                 confirmFor = name;
                 confirmOn = state.Step;
@@ -1644,7 +1647,7 @@ namespace TrackVice
             List<Control> buttons = new List<Control>();
             buttons.Add(CopyButton("script", delegate { return script; }));
             buttons.Add(save);
-            if (state.ScriptPath.Length > 0 && File.Exists(state.ScriptPath)) buttons.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); }));
+            if (state.ScriptPath.Length > 0 && PathReach.ShowOpen(state.ScriptPath)) buttons.Add(SmallButton("Open", delegate { AddCustomerUi.OpenScript(state.ScriptPath); }));
             string where = state.ScriptPath.Length > 0 ? "Saved as " + state.ScriptPath + "." : "Not saved on this PC.";
             string warn = hasCode ? " A saved script holds the customer code: delete the file when you no longer need it." : "";
             l.Add(Row(Glyphs2.Code, title, what + "\n" + where + warn, new ButtonStrip(buttons.ToArray())));

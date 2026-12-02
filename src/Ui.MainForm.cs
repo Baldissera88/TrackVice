@@ -1581,6 +1581,35 @@ namespace TrackVice
 
         // Reads a saved session away from the window's thread: one with thousands of items and events takes seconds. The
         // busy bar runs meanwhile; opening something else before it is read drops it.
+        // A folder of logs, looked for away from the window's thread: on a share that is gone, Directory.Exists waits for
+        // the network. A newer open drops this one.
+        void BeginFolder(string dir, Action notThere)
+        {
+            int ticket = ++fileTicket;
+            busyBar.Running = true;
+            Status("Looking for " + dir + "\u2026");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool there = false;
+                try { there = Directory.Exists(dir); }
+                catch (Exception) { there = false; }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            if (ticket != fileTicket) return;
+                            busyBar.Running = false;
+                            if (!there) { Status(""); notThere(); return; }
+                            Begin(Engine.ForFolder(dir), false);
+                        });
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
         void BeginFile(string path, Action<Exception> failed)
         {
             int ticket = ++fileTicket;

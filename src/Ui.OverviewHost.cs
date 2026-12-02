@@ -478,8 +478,8 @@ namespace TrackVice
                     });
                     return;
                 case RecentSources.Folder:
-                    if (!Directory.Exists(r.Id)) { Status(r.Id + " is not there any more."); return; }
-                    Begin(Engine.ForFolder(r.Id), false);
+                    // Looked for away from the window's thread too: a folder on a share that is gone would hold it up.
+                    BeginFolder(r.Id, delegate { Status(r.Id + " is not there any more."); });
                     return;
                 case RecentSources.Agent:
                     {
