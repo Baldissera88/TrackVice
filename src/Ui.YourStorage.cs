@@ -443,7 +443,7 @@ namespace TrackVice
                     : o.Account + (o.Subscription.Length > 0 ? " in " + o.Subscription : "") + ". The links to " + Arm.AgentFiles + " are valid until " + Expires(o) + ". " + (o.KeyKept ? "The account key and the links are kept on this PC, encrypted for your Windows account." : "The read link is kept on this PC, encrypted for your Windows account; the account key is not.");
                 StorageCheck sc = o != null ? Checked(o, main, delegate { show(); }) : null;
                 bool gone = sc != null && sc.Gone;
-                if (gone) main.Desc = sc.Headline + " " + sc.Why + " Set up again forgets it on this PC, then finds or makes a storage account. " + sc.CustomersLine;
+                if (gone) main.Desc = sc.Headline + " " + sc.Why + (sc.Confirmed ? " Set up again forgets it on this PC, then finds or makes a storage account. " : " TrackVice keeps it until Azure says it is gone: Devices > Set up a customer signs in and asks. ") + sc.CustomersLine;
                 bSetUp.Primary = gone;
                 versionBox.Shown = removeBox.Shown = securityBox.Shown = daysBox.Shown = keyBox.Shown = agentLinksBox.Shown = o != null;
                 if (o != null)
@@ -479,11 +479,17 @@ namespace TrackVice
                 Form f = bSetUp.FindForm();
                 OwnStorage had = Load();
                 StorageCheck sc = had != null && lastCheck != null && lastCheckFor == had.Account ? lastCheck : null;
-                if (sc != null && sc.Gone)
+                if (sc != null && sc.Confirmed)
                 {
                     if (!Demo && MessageBox.Show(f, SetupWizardRun.ForgetText(had, sc) + "\n\nForget it and set up storage again?", "Set up storage again", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                     OwnStorage.Forget(Secrets);
                     ForgetCheck();
+                }
+                else if (sc != null && sc.Gone && !Demo)
+                {
+                    // DNS alone is not enough to forget a storage account: it can be a filter or a wrong answer.
+                    MessageBox.Show(f, "DNS cannot find " + sc.Host + ", but Azure has not said the account is gone, so TrackVice keeps it. Devices > Set up a customer signs in to Azure and asks. If you know it was deleted, press Remove first.", "Set up storage again", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
                 }
                 // The theme may have been changed in Settings since these rows were made.
                 PageForm page = f as PageForm;

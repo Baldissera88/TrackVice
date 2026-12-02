@@ -23,10 +23,17 @@ namespace TrackVice
             get { return Health == StorageHealth.Gone; }
         }
 
+        // Gone, and Azure Resource Manager said so for the saved account. Only this may make TrackVice forget the storage
+        // on its own question: a name DNS cannot find can be a DNS filter, a private endpoint or a spoofed answer.
+        public bool Confirmed
+        {
+            get { return Gone && AzureSaid; }
+        }
+
         // "The storage account mansoft2026 is no longer in Azure."
         public string Headline
         {
-            get { return StorageReach.GoneHeadline(Account); }
+            get { return AzureSaid ? StorageReach.GoneHeadline(Account) : "DNS cannot find the storage account " + Account + ": it may be gone."; }
         }
 
         // "Northwind and Contoso used it: each needs a new customer code after the storage is set up again."
@@ -197,6 +204,18 @@ namespace TrackVice
             return b + (customers.Count == 1 ? " used it and needs" : " used it: each needs") + " a new customer code after the storage is set up again.";
         }
 
+        // The codes of a 404 that say the account (or its resource group) is not there. SubscriptionNotFound and others
+        // can also mean a sign-in to another tenant or account without access: they say nothing about the account.
+        public static bool GoneCode(WebReply r)
+        {
+            if (r == null || r.Status != 404) return false;
+            Dictionary<string, object> e = null;
+            try { e = ImeJson.Get(r.Json, "error") as Dictionary<string, object>; }
+            catch (Exception) { e = null; }
+            string code = Http.Str(e, "code") ?? "";
+            return code == "ResourceNotFound" || code == "ResourceGroupNotFound";
+        }
+
         // Is the saved storage still there? Azure Resource Manager is asked when there is a sign-in and the account's ID is
         // known: it says for certain. Otherwise DNS: a HEAD to the account's Blob address, without a link or key, and the
         // control lookup to tell a missing account from a missing network.
@@ -218,7 +237,7 @@ namespace TrackVice
                         c.Health = StorageHealth.Ok;
                         return c;
                     }
-                    if (r.Status == 404)
+                    if (r.Status == 404 && GoneCode(r))
                     {
                         c.Health = StorageHealth.Gone;
                         c.AzureSaid = true;

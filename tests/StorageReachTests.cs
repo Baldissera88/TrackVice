@@ -168,10 +168,14 @@ namespace TrackVice.Tests
             SetupWizard.Resume(run.State, f);
             T.Check(run.State.StorageDone, "Storage wizard: a saved storage counts as done until it is checked");
             StorageCheck check = run.CheckStorage(null);
-            T.Check(check.Gone && !run.State.StorageDone, "Storage wizard: the check takes the Storage step back");
+            T.Check(check.Gone && !check.Confirmed && run.State.StorageDone, "Storage wizard: DNS alone does not take the Storage step back");
+            T.Check(!run.ForgetStorage(check) && run.Own != null, "Storage wizard: DNS alone does not forget the saved storage");
+            w.ArmStatus = 404;
+            check = run.CheckStorage(new Arm(w, delegate { return "token"; }));
+            T.Check(check.Confirmed && !run.State.StorageDone, "Storage wizard: Azure's answer takes the Storage step back");
             string forget = SetupWizardRun.ForgetText(run.Own, check);
             T.Check(forget.Contains("mansoft2026") && forget.Contains("account key") && forget.Contains("Nothing in Azure is changed") && forget.Contains("Mansoft used it"), "Storage wizard: the question names what is forgotten and who needs a new code");
-            run.ForgetStorage();
+            T.Check(run.ForgetStorage(check), "Storage wizard: forgotten after Azure said so");
             T.Check(run.Own == null, "Storage wizard: Set up storage again forgets the saved storage");
             f.StorageSaved = false;
             f.AzureSignedIn = true;

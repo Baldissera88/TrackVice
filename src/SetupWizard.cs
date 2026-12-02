@@ -1266,7 +1266,7 @@ namespace TrackVice
         {
             OwnStorage own = Own;
             StorageCheck c = StorageReach.Check(own, web, arm, book != null ? book.All : null);
-            if (c.Gone)
+            if (c.Confirmed)
             {
                 State.StorageDone = false;
                 State.Forget(SetupWizard.Storage);
@@ -1285,12 +1285,17 @@ namespace TrackVice
         }
 
         // Forgets the saved storage on this PC, so the Storage step finds or makes one again. Nothing in Azure is changed.
-        public void ForgetStorage()
+        // Only after Azure Resource Manager said the account is gone: DNS alone can be wrong or spoofed. False: kept.
+        public bool ForgetStorage(StorageCheck check)
         {
+            if (check == null || !check.Confirmed) return false;
+            OwnStorage own = Own;
+            if (own != null && !string.Equals(own.Account, check.Account, StringComparison.OrdinalIgnoreCase)) return false;
             OwnStorage.Forget(secrets);
             storageRun = null;
             State.StorageDone = false;
             State.Forget(SetupWizard.Storage);
+            return true;
         }
 
         // Sets up Your storage as the plan says. With Your storage saved already it changes nothing.

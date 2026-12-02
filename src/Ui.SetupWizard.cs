@@ -216,6 +216,8 @@ namespace TrackVice
         StoragePlan plan;
         // The check of the saved storage in this window, or null before it ran.
         StorageCheck storageCheck;
+        // Set up storage again was pressed before Azure confirmed the account is gone: it goes on after the check.
+        bool againAfterCheck;
         bool changing, tenantOpen;
         // A customer of that name with other storage waits for Update or Choose another name.
         bool asking;
@@ -694,7 +696,7 @@ namespace TrackVice
                     return true;
                 case SetupWizard.Storage:
                     if (Dest == SetupDestinations.Share) return tShare.Text.Trim().Length > 0;
-                    if (run.Own != null && storageCheck != null && storageCheck.Gone) return false;
+                    if (run.Own != null && storageCheck != null && storageCheck.Confirmed) return false;
                     return run.Own != null || (plan != null && plan.Subscription != null);
                 case SetupWizard.Customer:
                     return !asking && confirmFor.Length == 0 && tName.Text.Trim().Length > 0;
@@ -1077,7 +1079,15 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Storage"));
             OwnStorage own = run.Own;
-            if (own != null && storageCheck != null && storageCheck.Gone)
+            if (own != null && storageCheck != null && storageCheck.Gone && !storageCheck.Confirmed)
+            {
+                FlatButton ask = SmallButton(AzureReady ? "Ask Azure" : "Sign in to Azure", delegate { StorageAgain(); });
+                FlatButton look = SmallButton("Look again", delegate { storageCheck = null; StorageReach.Reset(); CheckStorage(); });
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, "DNS cannot find the storage account " + own.Account, storageCheck.Why + "\n\nTrackVice forgets the saved storage only when Azure says the account is gone: a DNS filter, a private endpoint or a wrong DNS answer can hide a healthy account. Sign in to Azure to ask, or Look again.\n" + storageCheck.CustomersLine, ask, look));
+                AddMadeRows(l, SetupWizard.Storage);
+                return;
+            }
+            if (own != null && storageCheck != null && storageCheck.Confirmed)
             {
                 FlatButton again = SmallButton("Set up storage again", delegate { StorageAgain(); });
                 again.Primary = true;
@@ -1220,6 +1230,9 @@ namespace TrackVice
             Step("Checking your storage...", "check your storage", delegate { got = run.CheckStorage(arm); }, delegate
             {
                 storageCheck = got;
+                bool again = againAfterCheck;
+                againAfterCheck = false;
+                if (again && got != null && got.Confirmed) { StorageAgain(); return; }
                 if (got != null && got.Gone && state.Step != SetupWizard.Storage) { Go(SetupWizard.Storage); return; }
                 Rebuild();
                 Nav();
@@ -1231,12 +1244,23 @@ namespace TrackVice
         {
             if (busy) return;
             OwnStorage own = run.Own;
+            if (own != null && (storageCheck == null || !storageCheck.Confirmed))
+            {
+                // Only Azure Resource Manager may say the account is gone: sign in, or ask it now, then come back here.
+                storageCheck = null;
+                problem = null;
+                retry = null;
+                if (!AzureReady) { Go(SetupWizard.SignIn); note.Say("Sign in to Azure: TrackVice asks Azure whether the storage account is gone before it forgets it.", false); return; }
+                againAfterCheck = true;
+                CheckStorage();
+                return;
+            }
             if (own != null)
             {
                 string q = SetupWizardRun.ForgetText(own, storageCheck) + "\n\nForget it and set up storage again?";
                 bool yes = demo || MessageBox.Show(this, q, "Set up storage again", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
                 if (!yes) return;
-                run.ForgetStorage();
+                if (!run.ForgetStorage(storageCheck)) { Rebuild(); Nav(); return; }
             }
             storageCheck = null;
             plan = null;
@@ -1250,7 +1274,7 @@ namespace TrackVice
         void TakeStorage()
         {
             OwnStorage own = run.Own;
-            if (own != null && storageCheck != null && storageCheck.Gone) { Rebuild(); Nav(); return; }
+            if (own != null && storageCheck != null && storageCheck.Confirmed) { Rebuild(); Nav(); return; }
             if (own != null)
             {
                 run.RunStorage(null, null, null, null);
