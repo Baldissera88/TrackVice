@@ -45,6 +45,7 @@ namespace TrackVice.Bench
                 c.Tenant = Guid.NewGuid().ToString();
                 c.GraphClientId = Guid.NewGuid().ToString();
                 c.Notes = "Bench customer " + k;
+                c.AgentLocation = "https://bench" + k + ".blob.core.windows.net/trackvice?sv=2022-11-02&sr=c&sp=rl&se=2027-12-31T00%3A00%3A00Z&sig=c2lnbmF0dXJlc2lnbmF0dXJl" + k;
                 if (b.Find(c.Name) == null) b.Add(c);
             }
             b.Save();

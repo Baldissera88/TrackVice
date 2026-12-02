@@ -69,10 +69,11 @@ namespace TrackVice
         {
             bool own = audience == Own;
             List<SetupStep> l = new List<SetupStep>();
+            bool storage = f.StorageReady;
             l.Add(Step(Storage, "Your storage",
                 own ? "One storage account in your Azure. The devices download TrackVice from it and upload what they see to it. Settings > Your storage."
                     : "One storage account in your Azure for all customers. The devices download TrackVice from it, and each customer's uploads go to a private container. Settings > Your storage.",
-                f.StorageReady ? "Open" : "Set up", f.StorageReady));
+                storage ? "Open" : "Set up", storage));
             l.Add(Step(Customer, own ? "Add your own tenant" : "Add the first customer",
                 own ? "The same three steps as for a customer, with your organization's name: a container, a code and the platform script for your tenant. Devices > Add customer."
                     : "A container, a customer code and the platform script in the customer's tenant, in three steps. Devices > Add customer.",
@@ -121,9 +122,15 @@ namespace TrackVice
         // until every step is done or they hid it.
         public static bool ShowBar(string audience, bool hidden, List<SetupStep> steps)
         {
-            if (audience != Own && audience != Customers) return false;
-            if (hidden) return false;
+            if (!MayShowBar(audience, hidden)) return false;
             return !AllDone(steps);
+        }
+
+        // Whether the bar can show at all, before the steps are looked at: looking at them reads the storage and the
+        // saved code of every customer.
+        public static bool MayShowBar(string audience, bool hidden)
+        {
+            return (audience == Own || audience == Customers) && !hidden;
         }
 
         public static string BarText(List<SetupStep> steps)

@@ -745,8 +745,10 @@ namespace TrackVice
         void UpdateSetupBar()
         {
             string a = SetupAudience;
-            List<SetupStep> steps = GettingStarted.Steps(a ?? GettingStarted.Customers, SetupFacts);
-            bool show = !WelcomeVisible && GettingStarted.ShowBar(a, shotAudience == null && Prefs.GetBool(GettingStarted.HiddenPref, false), steps);
+            bool hidden = shotAudience == null && Prefs.GetBool(GettingStarted.HiddenPref, false);
+            bool may = !WelcomeVisible && GettingStarted.MayShowBar(a, hidden);
+            List<SetupStep> steps = may ? GettingStarted.Steps(a, SetupFacts) : null;
+            bool show = may && GettingStarted.ShowBar(a, hidden, steps);
             UpdateWhatNext(show);
             if (!show) { if (setupBar != null) setupBar.Visible = false; return; }
             if (setupBar == null)
