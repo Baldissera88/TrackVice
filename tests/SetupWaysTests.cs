@@ -26,6 +26,43 @@ namespace TrackVice.Tests
             WaysSuggestSource();
             WaysButtons();
             WaysBlockedSaysWhy();
+            WaysMore();
+        }
+
+        // The sentence of the task sequence sub-step, Undo in the record, the live check of Intune, and kept server names.
+        static void WaysMore()
+        {
+            SetupWizardState s = State("azure", true, true, false);
+            s.Way = SetupWays.TaskSequence;
+            T.Check(SetupWords.TsNext(s, false, false, false, null).StartsWith("Connect reads"), "more: not connected, Connect");
+            T.Check(SetupWords.TsNext(s, true, false, false, null).StartsWith("Make the package"), "more: then the package");
+            T.Check(SetupWords.TsNext(s, true, true, false, null).StartsWith("Update the package"), "more: an older package is updated");
+            T.Check(SetupWords.TsNext(s, true, true, true, "Deploy W11").Contains("Deploy W11 and asks first"), "more: the steps name the task sequence");
+            s.Way = SetupWays.Later;
+            s.Customer = "Fabrikam";
+            T.Check(SetupWords.Next(s, SetupWizard.Devices, false).StartsWith("Next saves Fabrikam"), "more: Later says what Next does, also when done: " + SetupWords.Next(s, SetupWizard.Devices, false));
+            CustomerWays w = new CustomerWays();
+            w.RecordTs("A", "W11", "P0100231", "cm01", "P0100412", false);
+            w.ForgetTs("A", "P0100245");
+            T.Check(CustomerWays.HasTs(w.Find("A")), "more: Undo of another task sequence keeps the record");
+            w.ForgetTs("A", "P0100231");
+            T.Check(!CustomerWays.HasTs(w.Find("A")), "more: Undo of the recorded task sequence forgets it");
+            T.Eq(CustomerWays.NotSetUp, CustomerWays.Lines(w.Find("A"), null, null)[0], "more: then Not set up yet");
+            w.RecordIntune("B", AddCustomerRun.GroupName, false, DemoAddCustomerWeb.ScriptId, DemoWizardWeb.TenantId);
+            CustomerWay b = w.Find("B");
+            T.Eq(null, CustomerWays.IntuneThere(b, "11111111-1111-1111-1111-111111111111", DemoAddCustomerWeb.ScriptId), "more: another tenant says nothing");
+            T.Eq(true, CustomerWays.IntuneThere(b, DemoWizardWeb.TenantId, DemoAddCustomerWeb.ScriptId), "more: the script is there");
+            T.Eq(false, CustomerWays.IntuneThere(b, DemoWizardWeb.TenantId, null), "more: the script is gone");
+            w.RecordIntune("C", "", true, "", "");
+            T.Check(!CustomerWays.CanCheckIntune(w.Find("C"), DemoWizardWeb.TenantId), "more: a script added by hand is not checked");
+            T.Eq("", SetupWays.CleanServer(""), "more: no server stays empty");
+            T.Eq("", SetupWays.CleanServer("cm01 & calc"), "more: a name that is no server is dropped");
+            T.Eq("cm01.contoso.com", SetupWays.CleanServer("\\\\cm01.contoso.com"), "more: a server name is kept");
+            // Both, resumed after Intune: the task sequence sentence is the one at the bottom, and it ends with the test.
+            SetupWizardState both = State("azure", true, true, false);
+            both.Way = SetupWays.Both;
+            both.IntuneDone = true;
+            T.Check(SetupWords.TsNext(both, true, true, true, "W11").EndsWith("you test with one device."), "more: Both after Intune ends with the test");
         }
 
         static void WaysChoose()
