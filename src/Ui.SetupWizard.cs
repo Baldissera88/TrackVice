@@ -177,7 +177,7 @@ namespace TrackVice
 
     // Set up a customer: one guided window from "where do devices send their progress" to the first device. The work is
     // done by SetupWizardRun with the logic the separate windows use; this window shows one step at a time.
-    sealed class SetupWizardDialog : GuideForm
+    sealed partial class SetupWizardDialog : GuideForm
     {
         // What the main window opens after this one closed: a window under Advanced, or the device list.
         public const string OpenAgents = "agents", OpenIntune = "intune";
@@ -657,7 +657,7 @@ namespace TrackVice
         void Back()
         {
             if (busy) return;
-            string b = SetupWizard.Back(Dest, state.Step);
+            string b = SetupWizard.Back(state, state.Step);
             if (b == null) return;
             note.Say("", false);
             asking = false;
@@ -667,7 +667,7 @@ namespace TrackVice
         protected override void Nav()
         {
             string step = state.Step;
-            List<string> steps = SetupWizard.Steps(Dest.Length > 0 ? Dest : ChosenWhere());
+            List<string> steps = Dest.Length > 0 ? SetupWizard.Steps(state) : SetupWizard.Steps(ChosenWhere());
             List<string> names = new List<string>();
             List<bool> ok = new List<bool>();
             foreach (string s in steps)
@@ -678,9 +678,9 @@ namespace TrackVice
             rail.Set(names, ok, Math.Max(0, steps.IndexOf(step)));
             int at = Math.Max(0, steps.IndexOf(step));
             rail.AccessibleName = "Step " + (at + 1) + " of " + steps.Count + ": " + names[at];
-            bBack.Visible = SetupWizard.Back(Dest, step) != null && !(step == SetupWizard.Done && state.FirstDeviceSeen);
+            bBack.Visible = SetupWizard.Back(state, step) != null && !(step == SetupWizard.Done && state.FirstDeviceSeen);
             bBack.Enabled = !busy;
-            bNext.Text = step == SetupWizard.Done ? "Close" : SetupWizard.NextButton(state, step, run.Own != null);
+            bNext.Text = step == SetupWizard.Done ? "Close" : step == SetupWizard.Devices && UsesWays ? WayButton() : SetupWizard.NextButton(state, step, run.Own != null);
             bNext.AutoWidth();
             bNext.Width = Math.Max(bNext.Width, Dpi.S(96));
             DropStaleQuestions();
@@ -725,7 +725,7 @@ namespace TrackVice
                 foreach (string s in NeededSignIns())
                 {
                     if (s == "azure" && !AzureReady) g.NeedsAzure = true;
-                    if (s == "intune" && !IntuneReady && (Dest == SetupDestinations.Intune || SetupWizard.UsesIntune(state.Target))) g.NeedsIntune = true;
+                    if (s == "intune" && !IntuneReady && (Dest == SetupDestinations.Intune || IntuneLater())) g.NeedsIntune = true;
                 }
             if (step == SetupWizard.Storage && !g.IsShare)
             {
@@ -733,7 +733,8 @@ namespace TrackVice
                 g.StorageGone = own != null && storageCheck != null && storageCheck.Confirmed;
                 g.StorageReady = own != null || (plan != null && plan.Subscription != null);
             }
-            if (step == SetupWizard.Devices && !(state.DevicesDone && !SetupWizard.UsesIntune(state.Target)))
+            if (step == SetupWizard.Devices && UsesWays) WayGate(g);
+            else if (step == SetupWizard.Devices && !(state.DevicesDone && !SetupWizard.UsesIntune(state.Target)))
             {
                 g.NeedsGroup = state.Target == SetupWizard.TargetGroup && chosen == null;
                 g.NeedsIntune = SetupWizard.UsesIntune(state.Target) && !IntuneReady;
@@ -803,7 +804,8 @@ namespace TrackVice
                     TakeCustomer();
                     return;
                 case SetupWizard.Devices:
-                    TakeDevices();
+                    if (UsesWays) TakeWays();
+                    else TakeDevices();
                     return;
                 default:
                     DialogResult = DialogResult.OK;
@@ -881,6 +883,8 @@ namespace TrackVice
                 FlatButton over = SmallButton("Start over", delegate { StartOver(); });
                 l.Add(new StatusCard(StatusCard.Kinds.Note, "Welcome back", (state.Customer.Length > 0 ? "You were setting up " + state.Customer + ". " : "") + "This continues where you stopped. What was made is kept, and each step shows it.", over));
             }
+            // Who this is for and where its devices' progress goes, at the top of every step after the first.
+            if (step != SetupWizard.Where) l.Insert(0, new WizardLine("", ContextText(), true));
             switch (step)
             {
                 case SetupWizard.Where: BuildWhere(l); break;
@@ -890,6 +894,8 @@ namespace TrackVice
                 case SetupWizard.Devices: BuildDevices(l); break;
                 default: BuildDone(l); break;
             }
+            // What happens next, in one sentence, at the bottom of every step.
+            if (Dest.Length > 0) l.Add(new WizardLine("What happens next:", NextText(step), false));
             if (shown != step && !busy) { shown = step; BeginInvokeSafe(ScrollToTop); }
         }
 
@@ -1070,7 +1076,7 @@ namespace TrackVice
 
         void SkipIntune()
         {
-            state.Target = SetupWizard.TargetTaskSequence;
+            run.ChooseWay(SetupWays.TaskSequence);
             intuneLines = null;
             Rebuild();
             Nav();
@@ -1558,12 +1564,13 @@ namespace TrackVice
             FlatButton again = SmallButton("Sign in again", delegate { confirmFor = ""; SignInAgain(); });
             return new StatusCard(StatusCard.Kinds.Waiting, "Is this " + confirmFor + "'s tenant?",
                 "You signed in to " + who + ", tenant ID " + tid + (graphIn != null && !string.IsNullOrEmpty(graphIn.Account) ? ", as " + graphIn.Account : "") + ". "
-                + confirmFor + " has no tenant yet. Its script, with its customer code, goes to this tenant, and its admins can read it.", yes, again);
+                + confirmFor + " has no tenant yet. " + (Dest == SetupDestinations.Share ? "Its script, with the path of the share, goes to this tenant, and its admins can read it." : "Its script, with its customer code, goes to this tenant, and its admins can read it."), yes, again);
         }
 
         // 5. Devices
         void BuildDevices(List<Control> l)
         {
+            if (UsesWays) { BuildWays(l); return; }
             l.Add(new SectionTitle(run.HasAgent ? "Which devices get the agent?" : "Which devices report their status?"));
             List<ChoiceCard> group = new List<ChoiceCard>();
             foreach (string[] x in Targets)
@@ -1788,6 +1795,11 @@ namespace TrackVice
             for (int i = 0; i < steps.Count; i++) b.Append(i > 0 ? "\n" : "").Append((i + 1).ToString(CultureInfo.InvariantCulture) + ". " + steps[i]);
             l.Add(Row(Glyphs2.Device, "Steps", b.ToString(), null));
 
+            if (!intuneOnly && UsesWays)
+            {
+                DoneWays(l);
+                return;
+            }
             if (!intuneOnly)
             {
                 l.Add(new SectionTitle("Keep"));
@@ -1837,7 +1849,7 @@ namespace TrackVice
                 FlatButton open = null;
                 if (link.Length > 0) open = SmallButton("Open", delegate { Open(link); });
                 SettingRow r = Row(m.WasThere ? Glyphs.Info : Glyphs.Save, m.Title, m.Detail, open);
-                if (open == null) r.Value = m.WasThere ? "Was there" : "Made";
+                if (open == null) { r.Value = m.WasThere ? "\u2713 Was there" : "\u2713 Made"; r.Good = true; }
                 l.Add(r);
             }
         }

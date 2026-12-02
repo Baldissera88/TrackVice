@@ -595,6 +595,27 @@ namespace TrackVice
             get { return site; }
         }
 
+        public ITsCopies Copies
+        {
+            get { return copies; }
+        }
+
+        // Connects to the SMS Provider of a server and makes the setup for it: the one way both the task sequence window
+        // and Set up a customer connect. The server must have been confirmed before (SccmTrust): SccmWmi refuses another.
+        // exe is the TrackVice.exe that runs, which goes into the package.
+        public static TsAgentSetup ConnectWmi(string server, string siteCode, string exe, string version, Func<string, bool> confirm, bool useCodeFile)
+        {
+            string p = SccmServerName.Problem(server);
+            if (p != null) throw new SetupException(p);
+            SccmWmi w = new SccmWmi(server, siteCode ?? "");
+            Exception err;
+            if (!Guard.Run(delegate { w.Connect(); }, TimeSpan.FromSeconds(45), out err)) throw new TimeoutException(SccmServerName.Normalize(server) + " did not answer within 45 seconds.");
+            if (err != null) throw err;
+            TsAgentSetup s = new TsAgentSetup(new SmsSiteWmi(w), new FileSys(exe), new FolderCopies(FolderCopies.DefaultFolder()), version, confirm);
+            s.UseCodeFile = useCodeFile;
+            return s;
+        }
+
         public TsAgentState Read(string rememberedSource)
         {
             TsAgentState s = new TsAgentState();

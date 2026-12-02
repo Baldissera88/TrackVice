@@ -10,6 +10,7 @@ namespace TrackVice
     {
         public const string DemoVersion = "1.5.1";
         public const string DemoSource = "\\\\cm01.contoso.com\\Sources\\TrackVice";
+        public const string DemoServer = "cm01.contoso.com";
 
         readonly string customer, code;
         // Who the steps are for: a customer code, or a file share (which has none).
@@ -117,20 +118,18 @@ namespace TrackVice
                 note.Say("Set the SMS Provider first: Devices > SMS Provider connection.", true);
                 return;
             }
+            // Never to a server that was not confirmed on this PC.
+            if (!demo && !SccmTrustUi.Confirm(this, Server)) { note.Say("Not connected to " + Server + ".", false); return; }
             TsAgentState s = null;
             Work("Connecting to the SMS Provider...", delegate
             {
                 if (demo) MakeDemo(variant);
                 else
                 {
-                    SccmWmi w = new SccmWmi(Server, Prefs.Get("SccmSite", ""));
-                    Exception err;
-                    if (!Guard.Run(delegate { w.Connect(); }, TimeSpan.FromSeconds(45), out err)) throw new TimeoutException(Server + " did not answer within 45 seconds.");
-                    if (err != null) throw err;
-                    site = new SmsSiteWmi(w);
-                    files = new FileSys(Program.Location);
-                    copies = new FolderCopies(FolderCopies.DefaultFolder());
-                    setup = new TsAgentSetup(site, files, copies, Program.Version, Confirm); setup.UseCodeFile = demo || Prefs.Get("TsAgentCodeFile", "1") != "0";
+                    // The same connection as Set up a customer.
+                    setup = TsAgentSetup.ConnectWmi(Server, Prefs.Get("SccmSite", ""), Program.Location, Program.Version, Confirm, Prefs.Get("TsAgentCodeFile", "1") != "0");
+                    site = setup.Site;
+                    copies = setup.Copies;
                 }
                 s = setup.Read(remembered);
             }, delegate
@@ -235,14 +234,17 @@ namespace TrackVice
             SmsTaskSequence q = Chosen();
             if (setup == null || busy || q == null) return;
             TsResult r = null;
+            string pkg = PackageId;
             Work("Changing the task sequence...", delegate
             {
-                r = setup.AddSteps(q.PackageId, q.Name, PackageId, target);
+                r = setup.AddSteps(q.PackageId, q.Name, pkg, target);
                 Describe(q.PackageId);
             }, delegate
             {
                 lastText = r.Text;
                 lastBad = !r.Done;
+                // Customers shows how the devices of this customer are set up.
+                if (r.Done && !demo) CustomerWaysUi.RecordTs(customer, q.Name, q.PackageId, Server, pkg);
                 note.Say(r.Done ? "Done." : r.Text, !r.Done);
             }, null);
         }
@@ -292,6 +294,7 @@ namespace TrackVice
             {
                 lastText = r.Text;
                 lastBad = !r.Done;
+                if (r.Done && !demo) CustomerWaysUi.ForgetTs(customer, q.PackageId);
                 note.Say(r.Done ? "Done." : r.Text, !r.Done);
             }, null);
         }

@@ -367,6 +367,8 @@ namespace TrackVice
         public string More;
         // Marked: changed from its default. Highlight: the setting a search opened.
         public bool Marked, Highlight;
+        // Good: the value is a green mark, such as "✓ Made" on a checklist.
+        public bool Good;
         // Puts a wide control under the text instead of beside it when the row is too narrow for both.
         public bool WrapAccessory;
         public event EventHandler MoreToggled;
@@ -523,7 +525,7 @@ namespace TrackVice
             if (Accessory == null && !string.IsNullOrEmpty(Value))
             {
                 int vw = RightW(Width) - Dpi.S(20);
-                Draw.Text(g, Value, Fonts.Ui, new Rectangle(Width - Dpi.S(20) - vw, 0, vw, Height), theme.Text2, Draw.Line | TextFormatFlags.Right);
+                Draw.Text(g, Value, Good ? Fonts.UiSemibold : Fonts.Ui, new Rectangle(Width - Dpi.S(20) - vw, 0, vw, Height), Good ? theme.OkFg : theme.Text2, Draw.Line | TextFormatFlags.Right);
             }
         }
     }

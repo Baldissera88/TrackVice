@@ -304,6 +304,16 @@ namespace TrackVice
             }
         }
 
+        // The sentence for the task sequence sub-step, by what the main button does now.
+        public static string TsNext(SetupWizardState s, bool connected, bool hasPackage, bool packageCurrent, string sequence)
+        {
+            string seq = string.IsNullOrEmpty(sequence) ? "the task sequence" : sequence;
+            if (!connected) return "Connect reads the packages and task sequences of the site and changes nothing; then TrackVice makes or updates its package.";
+            if (!hasPackage) return "Make the package copies TrackVice to the source folder and sends it to the ticked distribution point groups; then you add the steps.";
+            if (!packageCurrent) return "Update the package puts this TrackVice in it and sends it to its distribution points again; then you add the steps.";
+            return "Add the steps shows what changes in " + seq + " and asks first; then " + (s.Way == SetupWays.Both && !s.IntuneDone ? "Intune." : "you test with one device.");
+        }
+
         static string After(SetupWizardState s, string step)
         {
             string n = SetupWizard.Next(s, step);
@@ -444,6 +454,16 @@ namespace TrackVice
             if (s.IntuneDone && s.Destination != SetupDestinations.Status)
                 RecordIntune(s.Customer, s.GroupName.Length > 0 ? s.GroupName : AddCustomerRun.GroupName, s.Target == SetupWizard.TargetNone, s.ScriptId, s.ScriptTenant);
             if (s.TsDone) RecordTs(s.Customer, s.TsSequence, s.TsSequenceId, s.TsServer, s.TsPackageId, s.TsSequenceId.Length == 0);
+        }
+
+        // Undo put the task sequence back: the steps recorded for it are gone. Another task sequence stays recorded.
+        public void ForgetTs(string customer, string sequenceId)
+        {
+            CustomerWay x = Find(customer);
+            if (x == null || !x.Ts) return;
+            if (x.TsId.Length > 0 && !string.Equals(x.TsId, (sequenceId ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return;
+            x.Ts = x.TsByHand = false;
+            x.TsName = x.TsId = x.TsPackageId = "";
         }
 
         public void Rename(string from, string to)
