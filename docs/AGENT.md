@@ -116,9 +116,9 @@ TrackVice lists and follows it  <-----------------------------------------------
 | | |
 |---|---|
 | Install | The platform script runs `TrackVice.exe /agent-install /customer "<code>"`. That copies TrackVice to `C:\Program Files\TrackVice Agent`, saves the upload link and the settings, registers the scheduled task **TrackVice Agent** (SYSTEM, at startup), starts it and returns within seconds, so it does not hold up the Enrollment Status Page |
-| While it runs | Reads the device every 2 seconds. Uploads when something changed, at most every 10 seconds, and every 30 seconds otherwise so the list shows it is alive |
+| While it runs | Reads the device every 2 seconds, at below normal priority so the deployment comes first. Uploads a change within a few seconds: at most one upload every 3 seconds, so a burst of log lines is one upload, and longer apart only for a very large session (packing it may take at most 5 % of the time, never more than a minute apart). With nothing new it uploads every minute so the list shows it is alive; that upload sends the session packed last time with the new time, without packing it again. A failed upload is tried again after 10, 20 and then every 30 seconds |
 | Restarts | The task starts the agent again. It reads everything since Windows was installed and continues as the same row in the list |
-| Idle | With nothing running and nothing new for 30 minutes it reads every 15 seconds and uploads every 5 minutes. It wakes up when something starts, such as account setup after pre-provisioning |
+| Idle | With nothing running and nothing new for 30 minutes it reads every 15 seconds and uploads every 10 minutes, or when something changed. It wakes up when something starts, such as account setup after pre-provisioning |
 | Logs | Uploads a zip of the device's logs when something fails, when it goes idle and at the end. See [Logs from the device](#logs-from-the-device) |
 | Alerts | With an alert link, posts to Teams when something fails and when the deployment is finished. See [Alerts in Teams](#alerts-in-teams) |
 | Updates | Checks your storage for a newer signed TrackVice at start, every 30 minutes during a deployment and every 6 hours after it, and replaces itself. A check that failed for a passing reason is tried again sooner. See [New TrackVice versions](#new-trackvice-versions) |

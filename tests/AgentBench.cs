@@ -155,6 +155,7 @@ namespace TrackVice.Tests
 
         public static void Run()
         {
+            if (Environment.GetEnvironmentVariable("TV_BENCH") == "sim") { AgentBenchMore.Simulate(); return; }
             Console.WriteLine("Agent bench: 50 MB of IME logs, " + Apps + " apps");
             string dir = MakeImeFolder(50L * 1024 * 1024);
             try
@@ -211,8 +212,145 @@ namespace TrackVice.Tests
                 Time("Agent.Cycle, nothing changed", 20, delegate { a.Cycle(s, now.AddSeconds(++k * 0.01), o2, false); });
                 k = 0;
                 Time("Agent.Cycle, forced upload", 3, delegate { a.Cycle(s, now.AddSeconds(++k * 100), o2, true); });
+                AgentBenchMore.Run(s, dir);
             }
             finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+        }
+    }
+}
+
+namespace TrackVice.Tests
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.IO;
+    using System.IO.Compression;
+    using System.Text;
+
+    // Counts what reaches the store.
+    sealed class CountingStore : ISessionStore
+    {
+        public int Puts;
+        public long Bytes;
+        public string Title { get { return "count"; } }
+        public void Put(string name, byte[] data, Dictionary<string, string> meta) { Puts++; Bytes += data.Length; }
+        public List<StoreEntry> List(string prefix) { return new List<StoreEntry>(); }
+        public byte[] Get(string name) { throw new StoreMissingException("no"); }
+    }
+
+    // The agent's upload rule of 2.2.0, to compare: a change at most every 10 s, a heartbeat every 30 s, 5 minutes idle.
+    sealed class OldCadence
+    {
+        string lastSignature;
+        DateTime lastChange, lastUpload = DateTime.MinValue;
+        public int Uploads;
+        public double Latency, MaxLatency;
+        DateTime? changedAt;
+
+        public OldCadence(DateTime now) { lastChange = now; }
+
+        public bool Cycle(Session s, DateTime nowUtc, bool idleRule)
+        {
+            string sig = AgentData.Signature(s);
+            bool changed = sig != lastSignature;
+            if (changed) { lastChange = nowUtc; if (!changedAt.HasValue) changedAt = nowUtc; }
+            bool idle = idleRule && s.Items.Count > 0 && s.CountActive == 0 && nowUtc - lastChange >= TimeSpan.FromMinutes(30);
+            double since = (nowUtc - lastUpload).TotalSeconds;
+            int heartbeat = idle ? 300 : 30;
+            if (!(changed && since >= 10) && since < heartbeat)
+            {
+                if (changed) lastSignature = null;
+                return false;
+            }
+            lastSignature = sig;
+            lastUpload = nowUtc;
+            Uploads++;
+            if (changedAt.HasValue)
+            {
+                double l = (nowUtc - changedAt.Value).TotalSeconds;
+                Latency += l;
+                MaxLatency = Math.Max(MaxLatency, l);
+                changedAt = null;
+            }
+            return true;
+        }
+    }
+
+    public static class AgentBenchMore
+    {
+        public static void Run(Session s, string dir)
+        {
+            DateTime now = DateTime.UtcNow;
+            UploadBody b = null;
+            AgentBench.Time("new change upload: UploadBody.Build (MaskedCopy + ToJson + hash)", 3, delegate { b = UploadBody.Build(s, true, "x", now); });
+            AgentBench.Time("new heartbeat: UploadBody.Pack (time put in + gzip)", 3, delegate { b.Pack(now); });
+            byte[] json = Encoding.UTF8.GetBytes(Secrets.MaskedCopy(s).ToJson());
+            foreach (CompressionLevel lvl in new CompressionLevel[] { CompressionLevel.Optimal, CompressionLevel.Fastest })
+            {
+                byte[] z = null;
+                AgentBench.Time("gzip " + lvl + " of the masked JSON", 3, delegate
+                {
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        using (GZipStream gz = new GZipStream(ms, lvl, true)) gz.Write(json, 0, json.Length);
+                        z = ms.ToArray();
+                    }
+                });
+                Console.WriteLine("    " + lvl + ": " + (z.Length / 1024) + " KB from " + (json.Length / 1024) + " KB");
+            }
+            Simulate();
+        }
+
+        // A 40-minute deployment (the Autopilot demo), read every 2 seconds as the agent does, uploaded by the old and the new rule.
+        public static void Simulate()
+        {
+            Console.WriteLine("Simulated deployment: the Autopilot demo, 40 minutes, a read every 2 s");
+            DateTime t0 = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc);
+            Engine e = Engine.ForDemo("autopilot");
+            CountingStore st = new CountingStore();
+            Agent a = new Agent(st, "sim", t0);
+            AgentOptions o = new AgentOptions();
+            OldCadence old = new OldCadence(t0);
+            int changes = 0;
+            string lastSig = null;
+            double newLat = 0, newMax = 0;
+            int newLatN = 0;
+            DateTime? pendingSince = null;
+            for (int sec = 0; sec <= 40 * 60; sec += 2)
+            {
+                DateTime now = t0.AddSeconds(sec);
+                e.Apply(e.DemoTo(sec));
+                string sig = AgentCadence.ContentSignature(e.S);
+                if (sig != lastSig) { changes++; lastSig = sig; if (!pendingSince.HasValue) pendingSince = now; }
+                old.Cycle(e.S, now, true);
+                if (a.Cycle(e.S, now, o, false) && pendingSince.HasValue)
+                {
+                    double l = (now - pendingSince.Value).TotalSeconds;
+                    newLat += l;
+                    newMax = Math.Max(newMax, l);
+                    newLatN++;
+                    pendingSince = null;
+                }
+            }
+            Console.WriteLine("  session changes seen: " + changes + " (" + e.S.Items.Count + " items, " + e.S.Events.Count + " events)");
+            Console.WriteLine("  old rule: " + old.Uploads + " uploads, each built anew; max delay after a change " + old.MaxLatency + " s");
+            Console.WriteLine("  new rule: " + a.Uploads + " uploads (" + a.Builds + " built, " + a.Beats + " heartbeats), " + (st.Bytes / 1024) + " KB; mean delay "
+                + (newLatN == 0 ? 0 : newLat / newLatN).ToString("0.0", CultureInfo.InvariantCulture) + " s, max " + newMax + " s");
+
+            // Busy: something new at every read (an app downloading), for 40 minutes.
+            Session busy = e.S;
+            Agent nb = new Agent(new CountingStore(), "busy", t0);
+            OldCadence ob = new OldCadence(t0);
+            for (int sec = 0; sec <= 40 * 60; sec += 2)
+            {
+                busy.Items[0].Percent = (sec / 2) % 100;
+                busy.Items[0].LastUtc = t0.AddSeconds(sec);
+                DateTime now = t0.AddSeconds(sec);
+                ob.Cycle(busy, now, false);
+                nb.Cycle(busy, now, o, false);
+            }
+            Console.WriteLine("  busy 40 min, a change at every read: old " + ob.Uploads + " uploads (all built), new " + nb.Uploads + " (" + nb.Builds + " built); new max delay " + Math.Ceiling(nb.Cadence.ChangeGap) + " s + one read");
         }
     }
 }
