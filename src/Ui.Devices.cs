@@ -355,9 +355,11 @@ namespace TrackVice
                 case DeviceMenu.AddCustomer: OpenAddCustomer(false); UpdateSetupBar(); break;
                 case DeviceMenu.Customers:
                     bool setup;
-                    Customer check;
-                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; }
+                    Customer check, add;
+                    string way;
+                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; add = p.AddChosen; way = p.AddWay; }
                     if (setup) OpenSetupWizard();
+                    else if (add != null) OpenSetupWizard(add, way);
                     else if (check != null) OpenSetupCheck(check);
                     break;
                 case DeviceMenu.SetupWizard: OpenSetupWizard(); break;

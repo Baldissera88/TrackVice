@@ -506,6 +506,21 @@ namespace TrackVice
             return l;
         }
 
+        // Whether the live check can say anything about the script of x: it was added from this PC in the tenant that
+        // is signed in now. Another tenant says nothing (null).
+        public static bool CanCheckIntune(CustomerWay x, string signedTenant)
+        {
+            return x != null && x.Intune && !x.IntuneMyself && x.ScriptId.Length > 0 && x.ScriptTenant.Length > 0
+                && string.Equals(x.ScriptTenant, (signedTenant ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // What the live check found: the script of that name in Intune is still the one this PC added.
+        public static bool? IntuneThere(CustomerWay x, string signedTenant, string foundScriptId)
+        {
+            if (!CanCheckIntune(x, signedTenant)) return null;
+            return string.Equals(x.ScriptId, (foundScriptId ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool HasIntune(CustomerWay x)
         {
             return x != null && x.Intune;

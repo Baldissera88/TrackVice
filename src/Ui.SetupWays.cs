@@ -117,10 +117,22 @@ namespace TrackVice
         {
             CustomerWays w = new CustomerWays();
             w.RecordIntune("Contoso", AddCustomerRun.GroupName, false, DemoAddCustomerWeb.ScriptId, DemoWizardWeb.TenantId);
-            w.RecordTs("SolrødTrackVice", "Deploy Windows 11 x64 Enterprise", "P0100231", "SK-SCCM", "P0100412", false);
-            w.RecordIntune("Woodgrove", AddCustomerRun.GroupName, false, "", "");
-            w.RecordTs("Woodgrove", "Windows 11 24H2 Standard", "P0100231", "SCCM.woodgrove.local", "P0100412", false);
+            w.RecordTs("Contoso", "Windows 11 24H2 Standard", "P0100231", "cm01.contoso.com", "P0100412", false);
+            w.RecordTs("Solr\u00f8dTrackVice", "Deploy Windows 11 x64 Enterprise", "P0100231", "SK-SCCM", "P0100412", false);
             return w;
+        }
+
+        // Customers in the demo with each kind of row: both ways, a task sequence only, and nothing set up yet.
+        public static Form CustomersShot(Theme t)
+        {
+            CustomerBook b = CustomerBook.Demo();
+            Customer c = new Customer();
+            c.Name = "Solr\u00f8dTrackVice";
+            c.AgentLocation = SetupWizardDialog.DemoShareUnc;
+            c.SccmServer = "SK-SCCM";
+            b.Add(c);
+            DemoWays = Demo();
+            return new CustomersPage(t, b);
         }
     }
 
@@ -197,6 +209,14 @@ namespace TrackVice
             });
             string server = state.TsServer.Length > 0 ? state.TsServer : demo ? TsAgentDialog.DemoServer : Prefs.Get(SccmTrust.ServerPref, "");
             tServer.Text = server;
+        }
+
+        // Opens the guide at the Devices step of a customer that exists, to add Intune or a task sequence.
+        public static SetupWizardDialog ForAdd(Theme t, Customer c, string way)
+        {
+            SetupWizardState s = SetupWizardRun.ForAdd(c, way, CustomerWaysUi.Find(c.Name), CustomerCodes.Load(YourStorageUi.Secrets, c.Name) != null);
+            if (s.TsServer.Length == 0) s.TsServer = SetupWays.CleanServer(Prefs.Get(SccmTrust.ServerPref, ""));
+            return new SetupWizardDialog(t, s, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, AddCustomerUi.ScriptFolder, false);
         }
 
         // ---------- the page ----------
@@ -595,7 +615,7 @@ namespace TrackVice
                 tsSetup = made;
                 tsState = read;
                 state.TsServer = SetupWays.CleanServer(server);
-                tsConnectText = "Connected to " + made.Site.Name + " on " + SccmServerName.Normalize(server) + ".";
+                tsConnectText = "Connected to " + made.Site.Name + ".";
                 TsFill(remembered);
                 Nav();
             });
@@ -809,6 +829,59 @@ namespace TrackVice
         }
 
         // ---------- demo ----------
+
+        public const string DemoShareUnc = "\\\\SK-SCCM\\TrackViceStorage$";
+
+        static string DemoWay(string sel)
+        {
+            switch (sel)
+            {
+                case "ts": case "devices-ts": case "devices-ts-new": case "devices-ts-connect": case "share-ts": case "share-ts-new": case "share-ts-done": return SetupWays.TaskSequence;
+                case "devices-both": case "done-both": return SetupWays.Both;
+                case "devices-later": case "done-later": return SetupWays.Later;
+                case "share-devices-intune": return SetupWays.Intune;
+                default: return null;
+            }
+        }
+
+        // The demo's share customer gets the name of a file share once it is saved.
+        void DemoShareName()
+        {
+            Customer c = book.Find(state.Customer);
+            if (c != null)
+            {
+                Customer x = c.Copy();
+                x.AgentLocation = DemoShareUnc;
+                x.SccmServer = "SK-SCCM";
+                book.Update(c.Name, x);
+            }
+            state.Share = DemoShareUnc;
+            state.TsServer = "SK-SCCM";
+            if (tServer != null) tServer.Text = "SK-SCCM";
+            Rebuild();
+            Nav();
+        }
+
+        // Customers > Add Intune or Add a task sequence for a file share customer that has the other way already.
+        static SetupWizardDialog ForDemoAdd(Theme t, string sel, DemoWizardWeb w, MemorySecrets sec, MemoryKeyStore k)
+        {
+            CustomerBook b = CustomerBook.Demo();
+            Customer c = new Customer();
+            c.Name = "Solr\u00f8dTrackVice";
+            c.AgentLocation = DemoShareUnc;
+            c.SccmServer = "SK-SCCM";
+            b.Add(c);
+            bool ts = sel.StartsWith("add-ts", StringComparison.Ordinal);
+            CustomerWays ways = new CustomerWays();
+            if (ts) ways.RecordIntune(c.Name, AddCustomerRun.GroupName, false, DemoAddCustomerWeb.ScriptId, DemoWizardWeb.TenantId);
+            else ways.RecordTs(c.Name, "Deploy Windows 11 x64 Enterprise", "P0100231", "SK-SCCM", "P0100412", false);
+            SetupWizardState st = SetupWizardRun.ForAdd(b.Find(c.Name), ts ? SetupWays.TaskSequence : SetupWays.Intune, ways.Find(c.Name), false);
+            SetupWizardDialog d = new SetupWizardDialog(t, st, b, w, sec, k, AddCustomerUi.ScriptFolder, true);
+            if (ts && sel != "add-ts-connect") d.DemoTs(sel == "add-ts-done" ? "done" : "steps");
+            d.note.Say("", false);
+            d.Nav();
+            return d;
+        }
 
         // The made-up site of the tests (MemorySmsSite): "new" without the package, else with it.
         TsAgentSetup DemoTsSetup()

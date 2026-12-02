@@ -197,6 +197,8 @@ namespace TrackVice
                     catch (Exception ex) { scriptError = ex; }
                 }
                 got.Add(SetupCheck.ScriptLine(signed, sc, scriptError));
+                // How the devices get the agent: a line per way, with Add Intune or Add a task sequence when it is missing.
+                got.AddRange(SetupCheck.WayLines(demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name)));
             }, delegate
             {
                 lines = got;
@@ -245,6 +247,12 @@ namespace TrackVice
                     break;
                 case SetupCheck.DoSecurity:
                     if (demo) { note.Say("Opens Settings > Your storage and agents, where Check security is.", false); break; }
+                    After = line.ActionId;
+                    Close();
+                    break;
+                case SetupCheck.DoAddIntune:
+                case SetupCheck.DoAddTs:
+                    if (demo) { note.Say("Opens Set up a customer at " + (line.ActionId == SetupCheck.DoAddIntune ? "Intune" : "the task sequence") + " for " + customer.Name + ". What is there stays as it is.", false); break; }
                     After = line.ActionId;
                     Close();
                     break;
@@ -367,6 +375,8 @@ namespace TrackVice
             switch (after)
             {
                 case SetupCheck.DoWizard: OpenSetupWizard(); break;
+                case SetupCheck.DoAddIntune: OpenSetupWizard(c, SetupWays.Intune); break;
+                case SetupCheck.DoAddTs: OpenSetupWizard(c, SetupWays.TaskSequence); break;
                 case SetupCheck.DoList:
                     if (CustomerUi.Book.Current != c) CustomerUi.Switch(c);
                     OpenRemote(RemoteDialog.Agents);

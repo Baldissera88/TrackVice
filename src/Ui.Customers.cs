@@ -322,6 +322,12 @@ namespace TrackVice
         public bool SetupChosen;
         // Check my setup was chosen for this customer: the main window opens it when this page has closed.
         public Customer CheckChosen;
+        // Add Intune or Add a task sequence was chosen: the main window opens the guide at that sub-step.
+        public Customer AddChosen;
+        public string AddWay;
+        // What the live check of the Intune scripts found, by customer name (null: not checked).
+        readonly Dictionary<string, bool?> intuneThere = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+        bool checkedLive;
         readonly CustomerRows rows = new CustomerRows();
         readonly Toggle links = new Toggle();
         readonly FooterNote note = new FooterNote();
@@ -354,8 +360,64 @@ namespace TrackVice
             Fill();
         }
 
+        FlatButton AddButton(Customer c, string way, string text)
+        {
+            FlatButton b = SmallButton(text, delegate
+            {
+                if (!live) { note.Say("Opens Set up a customer at " + (way == SetupWays.Intune ? "Intune" : "the task sequence") + " for " + c.Name + ". What is there stays as it is.", false); return; }
+                AddChosen = c;
+                AddWay = way;
+                Close();
+            });
+            b.Outline = true;
+            b.AccessibleDescription = text + " for " + c.Name;
+            return b;
+        }
+
+        // A cheap look at Intune where a sign-in of this TrackVice is held already: is the script this PC added still
+        // there? Nothing is asked when nobody is signed in, and nothing is changed.
+        void CheckLive()
+        {
+            if (checkedLive || !live) return;
+            checkedLive = true;
+            IWeb web = YourStorageUi.Web;
+            if (!SignIns.Has(web, null, "", IntuneSetup.Scopes)) return;
+            WebSignIn g = SignIns.Get(web, null, "", IntuneSetup.Scopes);
+            if (!g.SignedIn) return;
+            string tenant;
+            try { tenant = AddCustomerRun.TenantOf(g.HeldToken()) ?? ""; }
+            catch (Exception) { return; }
+            List<CustomerWay> check = ways.All.FindAll(delegate (CustomerWay x) { return CustomerWays.CanCheckIntune(x, tenant); });
+            if (check.Count == 0) return;
+            System.Threading.Thread th = new System.Threading.Thread(delegate ()
+            {
+                Dictionary<string, bool?> got = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    string found = new IntuneSetup(web, g.Token).FindScript(AddCustomerRun.ScriptName);
+                    foreach (CustomerWay x in check) got[x.Customer] = CustomerWays.IntuneThere(x, tenant, found);
+                }
+                catch (Exception) { return; }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        if (IsDisposed) return;
+                        foreach (KeyValuePair<string, bool?> kv in got) intuneThere[kv.Key] = kv.Value;
+                        Fill();
+                    });
+                }
+                catch (Exception) { }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        CustomerWays ways = new CustomerWays();
+
         void Fill()
         {
+            ways = live ? CustomerWaysUi.Load() : CustomerWaysUi.DemoWays ?? CustomerWaysUi.Demo();
             List<SettingRow> l = new List<SettingRow>();
             Customer cur = book.Current;
             foreach (Customer c in book.All)
@@ -369,12 +431,28 @@ namespace TrackVice
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Remove", delegate { Remove(one); }));
-                SettingRow r = new SettingRow(Glyphs2.Device, c.Name + (inUse ? "  ·  in use" : ""), CustomerUi.Summary(c), new ButtonStrip(buttons.ToArray()));
+                string summary = CustomerUi.Summary(c);
+                // How its devices get the agent, in words, with the way that is missing as a button.
+                if (!Customer.Blank(c.AgentLocation))
+                {
+                    CustomerWay rec = ways.Find(c.Name);
+                    bool? there = null;
+                    if (intuneThere.ContainsKey(c.Name)) there = intuneThere[c.Name];
+                    summary += "\n" + string.Join("\n", CustomerWays.Lines(rec, there, null).ToArray());
+                    if (CustomerWaysUi.CanAdd(c, live ? YourStorageUi.Secrets : null) || !live)
+                    {
+                        if (!CustomerWays.HasIntune(rec) || there == false) buttons.Insert(0, AddButton(one, SetupWays.Intune, "Add Intune"));
+                        if (!CustomerWays.HasTs(rec)) buttons.Insert(0, AddButton(one, SetupWays.TaskSequence, "Add a task sequence"));
+                    }
+                }
+                SettingRow r = new SettingRow(Glyphs2.Device, c.Name + (inUse ? "  ·  in use" : ""), summary, new ButtonStrip(buttons.ToArray()));
                 l.Add(r);
             }
             if (l.Count == 0) l.Add(new SettingRow(Glyphs.Info, "No customers yet", "Add one for each customer you work for. A device list that connects with details you type in also saves them as the customer Default.", null));
             rows.SetRows(l);
             Relayout();
+            if (IsHandleCreated) CheckLive();
+            else HandleCreated += delegate { CheckLive(); };
         }
 
         Customer Snapshot()
@@ -416,6 +494,7 @@ namespace TrackVice
                 {
                     string old = c.Name;
                     book.Update(old, d.Result);
+                    if (live && !string.Equals(old, d.Result.Name.Trim(), StringComparison.Ordinal)) CustomerWaysUi.Rename(old, d.Result.Name.Trim());
                     Done(before, string.Equals(old, d.Result.Name.Trim(), StringComparison.Ordinal) ? "Saved " + c.Name + "." : "Renamed " + old + " to " + c.Name + " and saved it.");
                 }
             }
@@ -426,6 +505,7 @@ namespace TrackVice
             if (MessageBox.Show(this, "Remove " + c.Name + "? Its tenant, storage link and SCCM site are forgotten on this PC.", "Remove customer", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Customer before = Snapshot();
             book.Remove(c.Name);
+            if (live) CustomerWaysUi.Remove(c.Name);
             Done(before, "Removed " + c.Name + ".");
         }
 

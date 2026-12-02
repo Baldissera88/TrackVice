@@ -385,6 +385,12 @@ namespace TrackVice
         // Null when one is open already.
         public static SetupWizardDialog ForLive(Theme t)
         {
+            return ForLive(t, null);
+        }
+
+        // make opens another run than the kept one, such as Add Intune from Customers. Null when one is open already.
+        public static SetupWizardDialog ForLive(Theme t, Func<SetupWizardDialog> make)
+        {
             if (openHere) return null;
             bool mine = false;
             try
@@ -397,7 +403,7 @@ namespace TrackVice
             if (!mine) return null;
             openHere = true;
             SetupWizardDialog d;
-            try { d = OpenWith(t); }
+            try { d = make != null ? make() : OpenWith(t); }
             catch (Exception)
             {
                 openHere = false;
@@ -449,6 +455,11 @@ namespace TrackVice
                 : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune
                 : sel == "status" || sel.StartsWith("status-", StringComparison.Ordinal) ? SetupDestinations.Status : SetupDestinations.Azure;
             if (sel == "where") return d;
+            if (sel.StartsWith("add-", StringComparison.Ordinal))
+            {
+                d.Dispose();
+                return ForDemoAdd(t, sel, w, sec, k);
+            }
             if (sel == "resume")
             {
                 // Closed at Devices and opened again: a new window on the state that was kept.
@@ -476,7 +487,9 @@ namespace TrackVice
                 case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
                 case "storage": case "storage-change": case "error": case "share": case "storage-gone": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
-                case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices": return SetupWizard.Devices;
+                case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices":
+                case "devices-ts": case "devices-ts-new": case "devices-ts-connect": case "devices-both": case "devices-later":
+                case "share-devices-intune": case "share-ts": case "share-ts-new": return SetupWizard.Devices;
                 default: return SetupWizard.Done;
             }
         }
@@ -520,15 +533,28 @@ namespace TrackVice
                 Next();
                 DemoConfirm();
             }
+            // A file share in the demo is a temporary folder until the customer is saved; from then on it has the name of a
+            // file share, so the steps and the top line read as they would.
+            if (dest == SetupDestinations.Share && state.CustomerDone) DemoShareName();
             if (state.Step == SetupWizard.Devices)
             {
                 if (startSelect == "group") { Choose(SetupWizard.TargetGroup); tSearch.Text = "Autopilot"; SearchGroups(); if (found != null && found.Count > 1) chosen = found[1]; Rebuild(); Nav(); }
-                if (startSelect == "ts") Choose(SetupWizard.TargetTaskSequence);
                 if (startSelect == "none") Choose(SetupWizard.TargetNone);
-                if (step == SetupWizard.Devices) return;
+                string way = DemoWay(startSelect);
+                if (way != null && way != state.Way) ChooseWay(way);
+                if (way == SetupWays.Both) { Next(); DemoConfirm(); }
+                string until = startSelect.EndsWith("-connect", StringComparison.Ordinal) || startSelect == "ts" || startSelect == "share-devices" ? null
+                    : startSelect.EndsWith("-new", StringComparison.Ordinal) ? "new" : step == SetupWizard.Devices ? "steps" : "done";
+                if (until != null) DemoTs(until);
+                if (step == SetupWizard.Devices || state.Step != SetupWizard.Devices) { if (step != SetupWizard.Devices) DemoAfterDone(); return; }
                 Next();
                 DemoConfirm();
             }
+            DemoAfterDone();
+        }
+
+        void DemoAfterDone()
+        {
             if (startSelect == "done-seen") { state.FirstDeviceSeen = true; state.FirstDevice = "NORTHWIND-PC01"; Rebuild(); Nav(); }
         }
 
@@ -590,7 +616,9 @@ namespace TrackVice
 
         void SaveState()
         {
-            if (!live) return;
+            // A run that adds a way from Customers is not kept: it would replace a setup that is not finished, and the
+            // record of the ways (CustomerWays) says what is there when it is opened again.
+            if (!live || state.AddOnly) return;
             try { Prefs.Set(SetupWizard.StatePref, state.HasStarted ? state.Text() : null); }
             catch (Exception) { }
         }
@@ -1409,6 +1437,14 @@ namespace TrackVice
             AddMadeRows(l, SetupWizard.Storage);
         }
 
+        void ShareAgain()
+        {
+            string path = state.Share;
+            byte[] exe = Exe();
+            string version = Version();
+            Step("Checking the share...", "use the share", delegate { run.RunShare(path, exe, version); }, delegate { Rebuild(); Nav(); });
+        }
+
         void TakeShare()
         {
             string path = tShare.Text.Trim();
@@ -1647,7 +1683,13 @@ namespace TrackVice
             {
                 if (run.ScriptProblem.Length > 0)
                 {
-                    FlatButton back = SmallButton(Dest == SetupDestinations.Share ? "Use this share again" : "Back to Customer", delegate { run.ScriptProblem = ""; Go(Dest == SetupDestinations.Share ? SetupWizard.Storage : SetupWizard.Customer); });
+                    FlatButton back = SmallButton(Dest == SetupDestinations.Share ? "Use this share again" : "Back to Customer", delegate
+                    {
+                        run.ScriptProblem = "";
+                        // Adding a way from Customers has no File share step: the share is checked and TrackVice copied again here.
+                        if (state.AddOnly && Dest == SetupDestinations.Share) { ShareAgain(); return; }
+                        Go(Dest == SetupDestinations.Share ? SetupWizard.Storage : SetupWizard.Customer);
+                    });
                     back.Primary = true;
                     l.Add(new StatusCard(StatusCard.Kinds.Problem, "The script cannot be made", run.ScriptProblem, back));
                 }
@@ -1924,8 +1966,16 @@ namespace TrackVice
         // Set up a customer: the guided window. Afterwards the window it asked for opens: an Advanced one or a device list.
         void OpenSetupWizard()
         {
+            OpenSetupWizard(null, null);
+        }
+
+        // With a customer and a way: Customers > Add Intune or Add a task sequence, at that sub-step for that customer.
+        void OpenSetupWizard(Customer add, string way)
+        {
             string after, name;
-            SetupWizardDialog open = SetupWizardDialog.ForLive(theme);
+            SetupWizardDialog open;
+            try { open = add == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, delegate { return SetupWizardDialog.ForAdd(theme, add, way); }); }
+            catch (SetupException ex) { Status(ex.Message); return; }
             if (open == null) { Status("Set up a customer is open already, in this or another TrackVice window."); return; }
             using (SetupWizardDialog d = open)
             {

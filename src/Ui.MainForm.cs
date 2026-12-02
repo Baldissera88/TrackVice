@@ -1922,6 +1922,7 @@ namespace TrackVice
             else if (start.Page != null && start.Page.StartsWith("diagnostics", StringComparison.Ordinal)) page = DiagnosticsDialog.ForShot(theme, start.Page);
             else if (start.Page == "downloads") page = ShotDownloads(false);
             else if (start.Page == "downloads-confirm") page = ShotDownloads(true);
+            else if (start.Page == "customers" && start.Select == "ways" || start.Page == "setup-wizard" && start.Select == "customers-ways") page = CustomerWaysUi.CustomersShot(theme);
             else if (start.Page == "customers") page = new CustomersPage(theme, CustomerBook.Demo());
             else if (start.Page == "customerpassword") page = new CustomerPasswordDialog(theme, true);
             else if (start.Page == "keyvault") page = CustomersVaultUi.ForShot(theme);
