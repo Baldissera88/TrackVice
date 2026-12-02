@@ -285,11 +285,18 @@ namespace TrackVice.Bench
             }
             if (all || only == "gdi")
             {
-                // Handles and memory after many binds: what a long Watch session does.
+                // Memory after many refreshes and ticks: what a long Watch session does to the window.
+                SetF(f, "watching", true);
+                for (int k = 0; k < 50; k++) { M(f, "Bind"); M(f, "Tick"); }
+                Pump();
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 long before = GC.GetTotalMemory(true);
-                for (int k = 0; k < 200; k++) { M(f, "Bind"); if (k % 20 == 0) Pump(); }
+                for (int k = 0; k < 500; k++) { M(f, "Bind"); M(f, "Tick"); if (k % 25 == 0) { f.Refresh(); Pump(); } }
+                Pump();
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 long after = GC.GetTotalMemory(true);
-                Console.WriteLine("memory after 200 binds: " + ((after - before) / 1024) + " KB more");
+                Console.WriteLine("memory after 500 refreshes and ticks: " + ((after - before) / 1024) + " KB more (of " + (after / 1024 / 1024) + " MB)");
+                SetF(f, "watching", false);
             }
         }
     }
