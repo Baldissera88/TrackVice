@@ -254,7 +254,12 @@ namespace TrackVice
                 overall.Invalidate();
                 estimate = DeploymentEstimate.Make(s, engine.Now, AutopilotFlow.BoxedTime(s, engine.Now), expected);
             }
-            catch (Exception) { estimate = null; }
+            catch (Exception)
+            {
+                estimate = null;
+                try { overall.Progress = OverallProgress.Fraction(s, engine.Now, expected); }
+                catch (Exception) { }
+            }
             // Intune has gone quiet, or a newer deployment replaced this one: what is known, not a time left.
             HeroText news = HeroText.From(engine.NewsStopped ? engine.News : null, s.FirstUtc, DateTime.UtcNow);
             if (news != null) estimate = null;

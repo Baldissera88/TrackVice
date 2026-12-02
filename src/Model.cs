@@ -60,7 +60,25 @@ namespace TrackVice
             return s == State.Succeeded || s == State.Skipped || s == State.NotApplicable || s == State.WaitingReboot;
         }
 
+        // The exact names of the states, as Enum.IsDefined takes them: no numbers, no other case, no spaces. Item.State is
+        // read for every item many times on every refresh, and the reflection behind Enum.IsDefined cost most of it.
+        static readonly Dictionary<string, State> names = Names();
+
+        static Dictionary<string, State> Names()
+        {
+            Dictionary<string, State> d = new Dictionary<string, State>(StringComparer.Ordinal);
+            foreach (State v in Enum.GetValues(typeof(State))) d[v.ToString()] = v;
+            return d;
+        }
+
         public static State Parse(string s)
+        {
+            State st;
+            return s != null && names.TryGetValue(s, out st) ? st : State.Unknown;
+        }
+
+        // How Parse worked before the table, for the tests that compare the two.
+        public static State ParseSlow(string s)
         {
             State st;
             return s != null && Enum.IsDefined(typeof(State), s) && Enum.TryParse(s, out st) ? st : State.Unknown;

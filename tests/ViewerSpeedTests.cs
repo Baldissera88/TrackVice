@@ -16,6 +16,27 @@ namespace TrackVice.Tests
             HistorySaveFailsMarksDirty();
             Trace();
             SetupBarSkipsSteps();
+            StateParse();
+        }
+
+        static void StateParse()
+        {
+            List<string> inputs = new List<string> { null, "", " ", "1", "6", "-1", "succeeded", "SUCCEEDED", " Succeeded", "Succeeded ", "Succeeded,Failed",
+                "Failed, Succeeded", "0x1", "Unknown", "NotApplicable", "Not applicable", "WaitingReboot\0", "Installing\u0000", "State.Failed", "\u00c5" };
+            foreach (State v in Enum.GetValues(typeof(State))) inputs.Add(v.ToString());
+            foreach (string i in inputs) T.Eq(States.ParseSlow(i), States.Parse(i), "state parse: same as before for '" + i + "'");
+            Item it = new Item();
+            it.State = State.Detecting;
+            T.Eq(State.Detecting, it.State, "state parse: an item keeps its state");
+            Stopwatch w = Stopwatch.StartNew();
+            int n = 0;
+            for (int k = 0; k < 200000; k++) if (States.Parse(k % 2 == 0 ? "Installing" : "Nonsense") == State.Installing) n++;
+            long fast = w.ElapsedMilliseconds;
+            w.Restart();
+            for (int k = 0; k < 200000; k++) if (States.ParseSlow(k % 2 == 0 ? "Installing" : "Nonsense") == State.Installing) n++;
+            long slow = w.ElapsedMilliseconds;
+            Console.WriteLine("speed: 200,000 state parses " + fast + " ms, before " + slow + " ms");
+            T.Check(n == 200000 && fast < 2000, "state parse: 200,000 parses within 2 s (" + fast + " ms)");
         }
 
         static void HistoryReadsAway()

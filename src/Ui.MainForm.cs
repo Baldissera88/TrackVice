@@ -867,7 +867,7 @@ namespace TrackVice
             List<Phase> phases = new List<Phase>(s.OrderedPhases);
             int total = 0;
             foreach (Phase p in phases) total += p.Items.Count;
-            overall.Progress = OverallProgress.Fraction(s, engine.Now, expected);
+            // BindSupport sets the progress, from the expected times it makes again first.
             State os = State.Unknown;
             if (s.CountActive > 0) os = State.Installing;
             else if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed")) os = State.Failed;
