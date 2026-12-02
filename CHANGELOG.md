@@ -1,5 +1,13 @@
 # Changelog
 
+## TrackVice 2.3.2
+
+2 December 2026.
+
+- **Check my setup** said "Your storage cannot be read: This link is only used to read and write single files" for every customer with Azure storage, also when the storage was fine. It now reads the uploads the same way the device lists do.
+- **Check my setup**: Add Intune and Add a task sequence closed the window and did nothing for a customer that has no customer code on this PC. The lines now say so and offer Set up a customer. They also say "not set up from this PC" in place of "No device gets the agent yet", because another PC may have set it up.
+- **Set up a customer**: "Waiting for the first device" on the last page could not look in Azure storage for the same reason. It can now.
+
 ## TrackVice 2.3.1
 
 2 December 2026.

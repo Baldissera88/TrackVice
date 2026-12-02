@@ -41,8 +41,8 @@ namespace TrackVice
             Func<ISessionStore> open = delegate
             {
                 if (Customer.Blank(c.AgentLocation)) return null;
-                if (c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal)) return new FolderStore(c.AgentLocation);
-                return new WebContainer(YourStorageUi.Web, c.AgentLocation);
+                // The store the device lists use: it can list the uploads. WebContainer reads and writes single files only.
+                return Stores.Open(c.AgentLocation);
             };
             return new SetupCheckDialog(t, c, YourStorageUi.Web, YourStorageUi.Secrets, open, YourStorageUi.RunningVersion, false);
         }
@@ -198,7 +198,7 @@ namespace TrackVice
                 }
                 got.Add(SetupCheck.ScriptLine(signed, sc, scriptError));
                 // How the devices get the agent: a line per way, with Add Intune or Add a task sequence when it is missing.
-                got.AddRange(SetupCheck.WayLines(demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name)));
+                got.AddRange(SetupCheck.WayLines(demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name), demo || CustomerWaysUi.CanAdd(customer, secrets), customer.Name));
             }, delegate
             {
                 lines = got;
@@ -253,6 +253,7 @@ namespace TrackVice
                 case SetupCheck.DoAddIntune:
                 case SetupCheck.DoAddTs:
                     if (demo) { note.Say("Opens Set up a customer at " + (line.ActionId == SetupCheck.DoAddIntune ? "Intune" : "the task sequence") + " for " + customer.Name + ". What is there stays as it is.", false); break; }
+                    if (!CustomerWaysUi.CanAdd(customer, secrets)) { note.Say(customer.Name + " has no customer code on this PC. Open Set up a customer to make one.", true); break; }
                     After = line.ActionId;
                     Close();
                     break;

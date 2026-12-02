@@ -1958,7 +1958,8 @@ namespace TrackVice
             try
             {
                 if (Dest == SetupDestinations.Share) return new FolderStore(state.Share);
-                return new WebContainer(web, c.AgentLocation);
+                // Looking for the first device lists the uploads, which WebContainer cannot.
+                return Stores.Open(c.AgentLocation);
             }
             catch (Exception) { return null; }
         }

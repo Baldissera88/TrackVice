@@ -147,6 +147,12 @@ namespace TrackVice.Tests
             lines = SetupCheck.WayLines(w.Find("Fabrikam"));
             T.Check(lines[1].Level == CheckLevel.Good && lines[1].Title == "Task sequence: Deploy Windows 11 x64 Enterprise", "later: a way that is there is good: " + lines[1].Title);
             T.Check(lines[0].Level == CheckLevel.Unknown && lines[0].ActionId == SetupCheck.DoAddIntune, "later: the other way is not a problem, and has its button");
+            // A customer without a customer code on this PC: Add Intune cannot work, so it is not offered.
+            lines = SetupCheck.WayLines(null, false, "Mansoft");
+            T.Check(lines[0].ActionId == SetupCheck.DoWizard && lines[0].Action == "Set up a customer" && lines[0].Detail.Contains("Mansoft has no customer code on this PC"), "no code: Intune sends to Set up a customer: " + lines[0].Detail);
+            T.Check(lines[1].ActionId == "" && lines[1].Action == "", "no code: the task sequence line has no button that cannot work");
+            foreach (CheckLine cl in SetupCheck.WayLines(null, true, "Mansoft"))
+                T.Check(cl.Title.EndsWith("not set up from this PC") && !cl.Detail.Contains("No device gets the agent"), "the record is this PC's: the line does not say that no device gets the agent");
         }
 
         static void WaysShareWarning()

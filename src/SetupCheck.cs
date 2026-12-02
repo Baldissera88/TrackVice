@@ -280,14 +280,26 @@ namespace TrackVice
         // one to add with its button. Nothing set up at all needs a look; one way that is there is enough.
         public static List<CheckLine> WayLines(CustomerWay rec)
         {
+            return WayLines(rec, true, "");
+        }
+
+        // canAdd: the customer has a file share or a customer code on this PC, which Add Intune and Add a task sequence
+        // need. Without it the lines send the person to Set up a customer, and no button is shown that cannot work.
+        // The record is this PC's own, so a line never says that no device gets the agent: another PC may have set it up.
+        public static List<CheckLine> WayLines(CustomerWay rec, bool canAdd, string customer)
+        {
             List<CheckLine> l = new List<CheckLine>();
             bool intune = CustomerWays.HasIntune(rec), ts = CustomerWays.HasTs(rec);
             List<string> words = CustomerWays.Lines(rec, null, null);
             CheckLevel missing = intune || ts ? CheckLevel.Unknown : CheckLevel.Warn;
+            string noCode = (string.IsNullOrEmpty(customer) ? "This customer" : customer) + " has no customer code on this PC, so TrackVice cannot add it from here. Set up a customer makes the code and the script.";
+            string lead = intune || ts ? "Not used for now. " : "Not set up from this PC. ";
             if (intune) l.Add(CheckLine.Make(WayIntune, CheckLevel.Good, words[0], "Set up from this PC.", "", ""));
-            else l.Add(CheckLine.Make(WayIntune, missing, "Intune: not set up", intune || ts ? "Not used for now. Add Intune adds the platform script for Autopilot devices." : "No device gets the agent yet. Add Intune adds the platform script for Autopilot devices.", "Add Intune", DoAddIntune));
+            else if (!canAdd) l.Add(CheckLine.Make(WayIntune, missing, "Intune: not set up from this PC", noCode, "Set up a customer", DoWizard));
+            else l.Add(CheckLine.Make(WayIntune, missing, "Intune: not set up from this PC", lead + "Add Intune adds the platform script for Autopilot devices.", "Add Intune", DoAddIntune));
             if (ts) l.Add(CheckLine.Make(WayTs, CheckLevel.Good, words[words.Count - 1], "Set up from this PC.", "", ""));
-            else l.Add(CheckLine.Make(WayTs, missing, "Task sequence: not set up", intune || ts ? "Not used for now. Add a task sequence adds two steps that start the agent." : "No device gets the agent yet. Add a task sequence adds two steps that start the agent.", "Add a task sequence", DoAddTs));
+            else if (!canAdd) l.Add(CheckLine.Make(WayTs, missing, "Task sequence: not set up from this PC", noCode, "", ""));
+            else l.Add(CheckLine.Make(WayTs, missing, "Task sequence: not set up from this PC", lead + "Add a task sequence adds two steps that start the agent.", "Add a task sequence", DoAddTs));
             return l;
         }
 
