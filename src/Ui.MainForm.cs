@@ -708,7 +708,7 @@ namespace TrackVice
             if (first)
             {
                 bool auto = e.Mode != Modes.Live || Settings.WatchOnStart || (start.ResumeWatch && e.Mode == Modes.Live);
-                if (thenWatch && auto && e.CanWatch && start.Shot == null && start.At < 0) SetWatching(true);
+                if (thenWatch && auto && e.CanWatch && (start.Shot == null || (e.IsRemote && start.Pick != null)) && start.At < 0) SetWatching(true);
                 else SetWatching(false);
                 if (err != null) Status("Reading failed: " + LaunchGuard.Message(err));
                 else ShowSummary();

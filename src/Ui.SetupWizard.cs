@@ -461,6 +461,11 @@ namespace TrackVice
             }
             d.DemoTo(dest, Steps(sel));
             d.note.Say("", false);
+            // The Customer step of a share with no name yet, and as reported with a name and a tenant ID: the footer
+            // says why the main button is disabled, or nothing when it can be pressed.
+            if (sel == "share-customer-empty") d.tName.Text = "";
+            if (sel == "share-customer-tenant") { d.tName.Text = "Solr\u00f8dTrackVice"; d.tTenant.Text = "187a735c-5a24-4194-932b-d8363c7c5c41"; }
+            d.Nav();
             return d;
         }
 
@@ -470,7 +475,7 @@ namespace TrackVice
             {
                 case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
                 case "storage": case "storage-change": case "error": case "share": case "storage-gone": return SetupWizard.Storage;
-                case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "intune-customer": return SetupWizard.Customer;
+                case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices": return SetupWizard.Devices;
                 default: return SetupWizard.Done;
             }
