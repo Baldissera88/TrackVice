@@ -1,0 +1,169 @@
+# Privacy and data
+
+What TrackVice collects about devices and people, where it keeps it, for how long, who can read it, and how to delete it or turn parts off. Written for administrators and consultants who have to answer for it, for example in a record of processing under the GDPR.
+
+TrackVice has no server of its own and sends nothing to its author. Everything below is stored in places you or your customer own: the customer's devices, your PC, your storage account or the customer's, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
+
+[SECURITY.md](../SECURITY.md) has the trust model. [AGENT.md](AGENT.md#what-is-uploaded-and-security) has the details of the links and tokens.
+
+## In short
+
+| | |
+|---|---|
+| Why | To follow a Windows deployment (Autopilot, Intune, an SCCM task sequence) while it runs and to find what failed. |
+| Whose data | The device, and the user it is set up for: user name (UPN), display name, computer name, serial number. Log lines can hold more, see [Log files](#log-files). |
+| Where | On the device while the agent runs; in the customer's container in your storage (or the customer's own Azure, a share or your own web server); on the PCs of the administrators who follow the devices. |
+| How long | Uploads: 30 days after they last changed, when the lifecycle rule or clean-up is in place (Check my setup says so). The agent: 48 hours after the deployment is done, at most 30 days. Your PC: see [On your PC](#on-your-pc). |
+| Who can read | Whoever has the customer's viewer link, the account key of the storage, or access to the share or web server folder; administrators of the PC that follows the devices; Intune administrators for the script. |
+| Delete | [One device](#one-device), [one customer](#one-customer), [everything on a PC](#everything-on-a-pc). |
+
+## What the agent collects on a device
+
+The agent is TrackVice.exe running as SYSTEM during the deployment. It reads; it does not change the device (see [SECURITY.md](../SECURITY.md#what-the-agent-does-on-a-device)).
+
+| Data | Why | In the session | In the list metadata | In alerts |
+|---|---|---|---|---|
+| Computer name, and earlier names of this deployment | To show which device it is | Yes | Yes (`computer`, `names`) | Yes |
+| User name (UPN) and display name: from the Entra join, the MDM enrollment, the Autopilot assignment or the last sign-in that is not a setup account | To show whose device it is | Yes | Yes (`user`, `username`) | No |
+| Serial number, maker, model, TPM, Secure Boot, BIOS mode, free disk space | To find hardware causes | Yes | No | No |
+| Kind of network: wired, Wi-Fi, mobile or none | To explain download failures | Yes | No | No |
+| Time zone and clock changes | To show times right | Yes | No | No |
+| Entra device ID, Intune device ID, tenant, Autopilot profile or task sequence name | To match Intune and SCCM | Yes | Tenant and profile | Profile |
+| Apps, policies, scripts and task sequence steps: names, states, exit codes, install command lines, the output and error text of platform scripts, the MDM policy settings, the registry values and Windows events behind them, and the log lines about them | What TrackVice is for: what ran, what failed and why | Yes | Counts and the item running now | Failed items with their text |
+| Upload outages and restarts | To tell a network problem from a failure | Yes | Off since | No |
+
+IP addresses, Wi-Fi names (SSIDs) and e-mail addresses are not collected as fields of their own. They can be in log lines and in the log files, because Windows and Intune write them there.
+
+**Secrets are masked** before anything leaves the device: passwords, keys and tokens that the agent recognises are replaced with `***` in the session, the list metadata, alerts and the log files in the zip ([Masking of secrets](AGENT.md#masking-of-secrets)). Masking is for secrets, not for personal data: user names, computer names and e-mail addresses are not masked.
+
+### Log files
+
+Besides the session, the agent uploads a zip of the device's logs when something fails, when it goes idle and at the end: every log file the session has a line from, every Intune Management Extension log and the task sequence logs (a log over 20 MB goes in as its last 20 MB; a zip over 60 MB is not uploaded). These are the logs as Windows, Intune and SCCM wrote them, masked line by line. They can hold user names, e-mail addresses, IP addresses, server names and paths.
+
+**Collect diagnostics** adds, only when an administrator asks for one device: the MDM diagnostics cab (Autopilot, enrollment, provisioning, TPM), `dsregcmd /status` and two Intune Management Extension registry keys. The cab is uploaded as Windows made it, without masking. [Collect diagnostics](AGENT.md#collect-diagnostics).
+
+### On the device itself
+
+| What | Where | How long |
+|---|---|---|
+| The upload link or token, the alert link, the update key and link, the customer name, the session ID and times | `HKLM\SOFTWARE\TrackVice\Agent`, readable by SYSTEM and administrators only | Removed when the agent ends |
+| The scheduled task **TrackVice Agent** | Task Scheduler | Removed when the agent ends |
+| TrackVice.exe and `agent.log` (starts, uploads, errors; at most 256 KB, then started again), `alerts.txt`, `diagnostics.txt`, `update-seen.txt` | `C:\Program Files\TrackVice Agent` | **Stays** after the agent ends, until the folder is deleted |
+| The same, for a task sequence | `%WINDIR%\Temp\TrackVice` | Until Windows cleans its temp folder; in Windows PE gone at the restart |
+
+The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). To remove the folder too, run `TrackVice.exe /agent-remove` and delete `C:\Program Files\TrackVice Agent` ([Maintenance](AGENT.md#maintenance)).
+
+## Where the uploads are, who can read them, and for how long
+
+| Destination | Where | Who can read | Kept |
+|---|---|---|---|
+| **Your storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Your storage > Check security, 7 to 90 days). Set up Your storage adds it; Check my setup says when old uploads are kept |
+| **The customer's own Azure** | Container `trackvice` in the customer's account | As above, for the customer's account | The rule `trackvice-cleanup` deletes `sessions/` and `logs/` after 30 days |
+| **A file share** | `<share>\sessions`, `<share>\logs` | The accounts the share and folder permissions allow ([the icacls lines](AGENT.md#alternative-a-folder-instead-of-a-storage-account)) | Until deleted. Delete files older than 30 days once a day, for example with a scheduled task; Check my setup says when old uploads are kept |
+| **Your own web server** | `<root>/<folder>/sessions`, `/logs` | Whoever has the viewer token, and the server's administrators | Until deleted: `find <root>/<folder> -type f -mtime +30 -delete` once a day ([WITHOUT-AZURE.md](WITHOUT-AZURE.md)) |
+| **Teams alerts** | The channel of the workflow you chose | The members of that channel | As long as Teams keeps messages there |
+| **Status through Intune** (no agent) | The output of a remediation in the customer's Intune | Intune administrators of the tenant | As Intune keeps remediation results. The line holds IDs of apps and scripts, states and error codes: no names, no user, no serial number |
+| **SCCM task sequences** | The upload as above. A customer code in the command line is also in `smsts.log` | See [SCCM task sequences](AGENT.md#sccm-task-sequences) | As above |
+
+The agent overwrites its session while it runs, so a device has one session file per deployment, not a history of copies (do not turn on blob soft delete for this account: it would keep every copy).
+
+## On your PC
+
+The viewer keeps settings and data for your Windows account only. Secrets are encrypted for your Windows account with DPAPI.
+
+**In the registry**, `HKEY_CURRENT_USER\Software\TrackVice`:
+
+| What | Encrypted |
+|---|---|
+| Settings, window size, theme, the SCCM server and site, the name for "Prepared by" in reports | No |
+| Customers: name, tenant, app (client) ID, SCCM server, notes | No |
+| The viewer link of each customer, the customer codes, Your storage (account, key, agent links), the agent links of other places | Yes |
+| The Intune sign-in of each customer: a refresh token (encrypted), and beside it the account name (UPN), app, tenant and permissions | The token, yes |
+
+**In `%LOCALAPPDATA%\TrackVice`**:
+
+| File or folder | What | Kept |
+|---|---|---|
+| `history.json` | Times of finished deployments per customer and profile, for the time left. From 2.2.1 it holds no device names: each deployment is kept as a hash | The newest 20 per profile |
+| `recent.txt` | Recent devices: name, serial number, user, profile and state | Up to 100 that are not pinned. A device that is not pinned leaves the list 90 days after it was last opened |
+| `notes.txt` | Your notes per device name | Until you clear the note |
+| `Logs\<device>-<id>` | Log files downloaded with **Logs from the device** or Collect diagnostics | 30 days after the download; removed at the next start or download |
+| `Names` | Names of apps, scripts and profiles read from Intune, per customer | Until you sign out of that customer, or Settings > Data > Kept names and logs > Delete |
+| `References` | The reference deployment of each customer, with the name of the device it came from | Until you remove it |
+| `task-sequence-copies` | Task sequences as they were before TrackVice changed them, for Undo | Until you delete them |
+| `downloads.log` | A line per download: time, Windows user, customer, item and file name | 365 days, at most 5,000 lines |
+| `agent-update-key.bin` | The private update key, encrypted for your Windows account | Until you delete it |
+
+**Files you save** (a session, a customer report, a CSV of Export data, a log zip, a script with a customer code) are where you save them. Copy for ticket, reports and bug reports mask secrets; they keep device and user names. Export data writes the user of each enrollment in `Enrollments.csv`.
+
+**In your Key Vault**, when you use one: one secret per customer (the customer, its links and its customer code), and your setup (Your storage with its key, and the update key). See [Same setup on every PC](AGENT.md#same-setup-on-every-pc-key-vault).
+
+The **Security check of this PC** (Settings > Data, Check my setup, or Ctrl+K) lists these files with their sizes and checks that only you can open the folder.
+
+## What TrackVice sends, and where
+
+| To | What | When |
+|---|---|---|
+| GitHub | A request for the newest release; the download of an update or of LogVice | At start and every 6 hours while TrackVice is open, unless turned off; downloads when you choose them |
+| Microsoft sign-in and Graph | Your sign-in; what you read from or write to Intune | When you use Intune features |
+| Azure Resource Manager, Azure Storage, Key Vault | Your sign-in; reads of the uploads; setup and publishing | When you use those features |
+| Your file share or web server | Reads of the uploads | When you follow those devices |
+| Your SCCM server | WMI queries with your Windows sign-in | When you follow task sequences |
+
+Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browser or mail program; nothing is sent until you send it there.
+
+## Deleting
+
+### One device
+
+1. **On your PC**: Security check of this PC > **Forget a device on this PC**. It removes the device from the recent devices, its note and the copies of its logs. `history.json` holds no device name. A reference made from the device stays until you remove the reference.
+2. **In the storage**: the uploads are deleted by the lifecycle rule 30 days after they last changed. To delete them now in Your storage, with the Azure CLI signed in (`az login`) as someone with **Storage Blob Data Contributor** on the account:
+
+   ```powershell
+   $account = '<your storage account>'; $container = 'tv-<customer>'; $device = 'CONTOSO-LT0417'
+   $names = az storage blob list --account-name $account --container-name $container --prefix sessions/ --include m --auth-mode login `
+       --query "[?metadata.computer=='$device'].name" -o tsv
+   foreach ($n in $names) {
+       $id = $n.Substring(9) -replace '\.json\.gz$', ''
+       az storage blob delete-batch --account-name $account --source $container --pattern "sessions/$id*" --auth-mode login
+       az storage blob delete-batch --account-name $account --source $container --pattern "logs/$id*" --auth-mode login
+   }
+   ```
+
+   With the customer's own Azure the container is `trackvice`. On a share or your own web server, delete `sessions\<id>.json.gz` and `logs\<id>*` (the session's `computer` is inside the file).
+3. **On the device**: `TrackVice.exe /agent-remove`, then delete `C:\Program Files\TrackVice Agent`.
+
+### One customer
+
+- **Settings > Customers > Remove customer** removes the customer's access policies, so every link of the customer stops at once, and removes the customer from this PC. Tick **delete the container** to delete all its uploads in Your storage too.
+- In the customer's own Azure, on a share or a web server: delete the container `trackvice`, or the customer's folder.
+- On your PC, also remove the customer's reference, and Forget its devices if you want them out of the recent list now.
+- In a Key Vault: delete the customer's secret in the portal (TrackVice never deletes in the vault).
+- In Intune: delete the platform script **TrackVice agent** (and the remediation of Status through Intune). Installed agents remove themselves when their time is up.
+
+### Everything on a PC
+
+1. Security check of this PC > **Sign out everywhere** (the Intune sign-ins of every customer).
+2. Settings > Your storage > **Remove** (forgets the account key and links on this PC; nothing in Azure is deleted).
+3. Close TrackVice, then delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
+
+## Turning parts off
+
+| To | Do this |
+|---|---|
+| Collect nothing on devices | Use Intune and SCCM without the agent: TrackVice then only reads what you can read there |
+| Collect less than the full agent | **Status through Intune**: one status line of IDs and states, no names, no user |
+| Keep uploads shorter | Settings > Your storage > Check security: 7, 14, 30, 60 or 90 days |
+| Not send alerts | Leave the alert link empty, or clear it in Customer code… |
+| Not collect diagnostics | Do not press Collect diagnostics. Nothing is collected without a request signed with your update key |
+| Not keep the account key on your PC | Settings > Your storage: **Ask for Azure sign-in when adding a customer** |
+| Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, or Sign out everywhere |
+| No update check | Settings > Updates, or for everyone the DWORD `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\TrackVice` |
+
+The agent has no switch to leave out the user or the serial number, and the log zip cannot be turned off. `/no-mask` and `/raw-logs` upload more, not less.
+
+## Checking it
+
+- **Check my setup** (per customer): whether old uploads are deleted, the settings of Your storage (public access, HTTPS only, TLS 1.2 minimum, lifecycle rule), and how many more days the customer code works.
+- **Security check of this PC**: the permissions of the TrackVice folders, the update key, the kept sign-ins and what is kept on the PC.
+- **`TrackVice.exe /agent-check`**, as administrator on a device: the permissions of the agent's folder and registry key, its task, its exe against the signed version, its links and its last upload. It changes nothing and exits with 1 when a check fails.

@@ -29,6 +29,7 @@ namespace TrackVice.Tests
 
         public static void Run()
         {
+            PrivacyDoc();
             string upload = "https://contoso.blob.core.windows.net/tv-contoso?sv=2024-11-04&se=2028-12-01T10%3A00%3A00Z&sr=c&sp=cw&sig=x";
             CheckLine l = SetupCheck.LinksLine(upload, null, true, Now);
             T.Check(l.Level == CheckLevel.Good && l.Detail.IndexOf("730 more days", StringComparison.Ordinal) >= 0, "links: the days left are said");
@@ -73,6 +74,23 @@ namespace TrackVice.Tests
             T.Check(SetupCheck.StorageSettingsLine(null, 30, null, false).ActionId == SetupCheck.DoSignIn, "storage settings: not signed in");
             l = SetupCheck.StorageSettingsLine(null, 30, new SetupException("Azure refused https://management.azure.com/x?sig=SECRET"), true);
             T.Check(l.Level == CheckLevel.Unknown && l.Detail.IndexOf("SECRET", StringComparison.Ordinal) < 0, "storage settings: an error, without the secret");
+        }
+
+        // docs/PRIVACY.md says how long each thing is kept: the numbers are those of the code.
+        public static void PrivacyDoc()
+        {
+            string path = System.IO.Path.Combine("docs", "PRIVACY.md");
+            T.Check(System.IO.File.Exists(path), "privacy doc: docs/PRIVACY.md is there");
+            if (!System.IO.File.Exists(path)) return;
+            string d = System.IO.File.ReadAllText(path);
+            T.Check(d.Contains("The newest " + DeploymentHistory.MaxPerKey + " per profile"), "privacy doc: history per profile");
+            T.Check(d.Contains("Up to " + RecentStore.MaxUnpinned + " that are not pinned") && d.Contains(RecentStore.MaxAgeDays + " days after it was last opened"), "privacy doc: recent devices");
+            T.Check(d.Contains(DeviceLogs.KeepDays + " days after the download"), "privacy doc: log copies");
+            T.Check(d.Contains(LocalData.DownloadLogDays + " days, at most 5,000 lines") && LocalData.DownloadLogLines == 5000, "privacy doc: downloads.log");
+            T.Check(d.Contains(StorageSecurity.DefaultDays + " days after they last changed (Settings > Your storage > Check security, 7 to 90 days)") && StorageSecurity.DayChoices[0] == 7 && StorageSecurity.DayChoices[StorageSecurity.DayChoices.Length - 1] == 90, "privacy doc: storage retention");
+            T.Check(d.Contains("at most 256 KB"), "privacy doc: agent.log size");
+            T.Check(d.Contains("`" + Agent.TaskName + "`") || d.Contains("**" + Agent.TaskName + "**"), "privacy doc: the task name");
+            T.Check(d.IndexOf("Claude", StringComparison.OrdinalIgnoreCase) < 0 && d.IndexOf(" AI ", StringComparison.Ordinal) < 0, "privacy doc: plain");
         }
     }
 }
