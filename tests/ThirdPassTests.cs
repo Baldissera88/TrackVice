@@ -10,6 +10,7 @@ namespace TrackVice.Tests
         public static void Run()
         {
             StorageGoneNeedsAzure();
+            VaultChangesAsked();
         }
 
         // Azure Resource Manager as the test wants it; every Blob name is missing in DNS.
@@ -35,6 +36,63 @@ namespace TrackVice.Tests
             a.Location = "westeurope";
             a.Id = Arm.AccountId("2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", "rg-trackvice", "mansoft2026");
             return OwnStorage.Make(a, Convert.ToBase64String(new byte[64]), "Mansoft", DateTime.UtcNow);
+        }
+
+        sealed class NoProtect : ICustomerProtector
+        {
+            public string Protect(string plain) { return plain; }
+            public string Unprotect(string stored) { return stored; }
+        }
+
+        static string CodeWith(string upload, string agent, string alert)
+        {
+            CustomerCode c = new CustomerCode();
+            c.Name = "Contoso";
+            c.Upload = upload;
+            c.Agent = agent;
+            c.Key = VaultCustomerTests.UpdateKey();
+            c.Alert = alert;
+            return c.ToString();
+        }
+
+        // D: a colleague who may set one secret in the shared vault changes where this PC connects (a share opened with the
+        // Windows sign-in) or where the customer's devices upload (the kept code goes into the customer's script).
+        static void VaultChangesAsked()
+        {
+            const string up = "https://contosoagents.blob.core.windows.net/tv-contoso?si=upload&sv=2022-11-02&sr=c&sig=AAAA";
+            const string agent = "https://contosoagents.blob.core.windows.net/trackvice-agent?sp=r&sig=BBBB";
+            CustomerBook book = new CustomerBook(new MemoryCustomerStorage(), new NoProtect());
+            Customer c = new Customer();
+            c.Name = "Contoso";
+            c.AgentLocation = "https://contosoagents.blob.core.windows.net/tv-contoso?sp=rl&sig=CCCC";
+            book.Add(c);
+            MemorySecrets codes = new MemorySecrets();
+            CustomerCodes.Save(codes, "Contoso", CodeWith(up, agent, null));
+            string key = VaultCustomerTests.UpdateKey();
+
+            Customer same = c.Copy();
+            VaultSecret s = new VaultSecret();
+            s.Name = VaultCustomers.SecretName("Contoso");
+            s.Value = VaultCustomers.ToValue(same, CodeWith(up.Replace("AAAA", "DDDD"), agent, null));
+            T.Eq(0, VaultCustomers.Changes(book, new VaultSecret[] { s }, codes, key).Count, "Third pass vault: a new token for the same places asks nothing");
+
+            Customer share = c.Copy();
+            share.AgentLocation = @"\\evil.example\loot";
+            s.Value = VaultCustomers.ToValue(share, null);
+            List<string> l = VaultCustomers.Changes(book, new VaultSecret[] { s }, codes, key);
+            T.Check(l.Count == 1 && l[0].Contains("evil.example"), "Third pass vault: a share the vault points to is asked about: " + string.Join(" / ", l.ToArray()));
+
+            s.Value = VaultCustomers.ToValue(same, CodeWith("https://attacker.blob.core.windows.net/loot?sv=2022-11-02&sr=c&sig=EEEE", agent, "https://attacker.example/hook?sig=FFFF"));
+            l = VaultCustomers.Changes(book, new VaultSecret[] { s }, codes, key);
+            string all = string.Join(" / ", l.ToArray());
+            T.Check(l.Count == 2 && all.Contains("devices upload to https://attacker.blob.core.windows.net/loot") && all.Contains("alerts to https://attacker.example/hook") && all.IndexOf("EEEE", StringComparison.Ordinal) < 0 && all.IndexOf("FFFF", StringComparison.Ordinal) < 0,
+                "Third pass vault: a customer code that sends the devices elsewhere is asked about, without its tokens: " + all);
+
+            VaultSecret other = new VaultSecret();
+            other.Name = VaultCustomers.SecretName("Fabrikam");
+            other.Value = s.Value;
+            T.Eq(0, VaultCustomers.Changes(book, new VaultSecret[] { other }, codes, key).Count, "Third pass vault: a secret that holds another customer is not read at all");
+            T.Check(VaultCustomers.Changes(book, new VaultSecret[] { s }, codes, "another-key").Count == 0, "Third pass vault: a code that is not kept is not asked about");
         }
 
         // E: a DNS answer (filter, private endpoint, spoofed reply) or a 404 that is about the sign-in and not the account

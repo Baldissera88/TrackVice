@@ -200,6 +200,46 @@ namespace TrackVice
             return res;
         }
 
+        // Every place the customers of the secrets would make this PC connect to, or the devices send to, that differs from
+        // what is kept here now: the lines of Import's preview, and for a customer code that would be kept, where its devices
+        // upload, read updates and post alerts. Anyone who may set one secret can change these, so Get asks first when there
+        // are any: a share is opened with the Windows sign-in of this PC, and a code is what goes into the customer's script.
+        public static List<string> Changes(CustomerBook book, IEnumerable<VaultSecret> secrets, ISecretStore codes, string updateKey)
+        {
+            List<string> l = new List<string>();
+            if (book == null || secrets == null) return l;
+            foreach (VaultSecret s in secrets)
+            {
+                if (Problem(s) != null) continue;
+                try { l.AddRange(book.Preview(s.Value).Connections); }
+                catch (InvalidDataException) { continue; }
+                string name = NameIn(s.Value), code = CodeIn(s.Value);
+                if (name == null || code == null || codes == null || !CodeFits(code, updateKey)) continue;
+                CustomerCode next, now = null;
+                try { next = CustomerCode.Parse(code); }
+                catch (ArgumentException) { continue; }
+                Customer have = book.Find(name);
+                string kept = have != null ? CustomerCodes.Load(codes, have.Name) : null;
+                if (kept != null)
+                {
+                    try { now = CustomerCode.Parse(kept); }
+                    catch (ArgumentException) { now = null; }
+                }
+                CodeChange(l, name, "devices upload to", now != null ? now.Upload : null, next.Upload);
+                CodeChange(l, name, "devices read updates from", now != null ? now.Agent : null, next.Agent);
+                CodeChange(l, name, "devices post alerts to", now != null ? now.Alert : null, next.Alert);
+            }
+            return l;
+        }
+
+        static void CodeChange(List<string> l, string customer, string what, string now, string next)
+        {
+            if (string.IsNullOrWhiteSpace(next)) return;
+            string show = CustomerRules.Where(next.Trim()), was = string.IsNullOrWhiteSpace(now) ? "" : CustomerRules.Where(now.Trim());
+            if (string.Equals(show, was, StringComparison.OrdinalIgnoreCase)) return;
+            l.Add(customer + ": customer code, " + what + " " + show + (was.Length > 0 ? " (now " + was + ")" : ""));
+        }
+
         // ---------- save ----------
 
         // What to do with one customer that is to be saved. lastSync is when this PC last read or wrote the vault.

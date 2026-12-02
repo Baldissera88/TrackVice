@@ -356,8 +356,20 @@ namespace TrackVice
             }, delegate (object o)
             {
                 List<VaultSecret> got = (List<VaultSecret>)o;
+                string updateKey = demo ? null : AddCustomerUi.PublicKey(YourStorageUi.Keys);
+                // Whoever may set one secret decides where this PC connects and where the customer's devices send: asked first.
+                List<string> changes = VaultCustomers.Changes(book, got, secrets, updateKey);
+                if (changes.Count > 0 && !demo)
+                {
+                    System.Text.StringBuilder q = new System.Text.StringBuilder("The vault makes TrackVice connect to places it does not connect to now, with your Windows account and your sign-ins, or changes where the devices of a customer send their progress:\n\n");
+                    int shown = Math.Min(changes.Count, 12);
+                    for (int i = 0; i < shown; i++) q.Append(Txt.Short(changes[i], 200)).Append('\n');
+                    if (changes.Count > shown) q.Append("and ").Append(changes.Count - shown).Append(" more\n");
+                    q.Append("\nEveryone who may set secrets in this vault can change these. Get the customers only when you expect these changes. Get them?");
+                    if (MessageBox.Show(owner, q.ToString(), "Customers from the vault", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) { Say("Nothing was taken from the vault.", false); return; }
+                }
                 Customer before = book.Current == null ? null : book.Current.Copy();
-                VaultGetResult r = VaultCustomers.Merge(book, got, secrets, demo ? null : AddCustomerUi.PublicKey(YourStorageUi.Keys));
+                VaultGetResult r = VaultCustomers.Merge(book, got, secrets, updateKey);
                 if (live)
                 {
                     book.Save();
