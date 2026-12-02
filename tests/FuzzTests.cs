@@ -30,6 +30,8 @@ namespace TrackVice.Tests
             // The parsers of branches n3/n4 (status line, receiver, wizard state) and n1 (log masking).
             NewN3();
             NewN1();
+            // The readers of the speed round (q-v1, q-v2, q-a1) and its review.
+            NewQ();
         }
 
         // "fuzz [seed] [scale]": only these tests, with other inputs or more of them.

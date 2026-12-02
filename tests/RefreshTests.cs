@@ -10,6 +10,7 @@ namespace TrackVice.Tests
     {
         public static void Run()
         {
+            Pooling();
             Cadence();
             Modes_();
             Retry();
@@ -349,6 +350,22 @@ namespace TrackVice.Tests
                 RefreshModes.Changed -= h;
                 RefreshModes.Current = was;
             }
+        }
+
+        // Kept-open connections are per host (.NET keeps one pool per scheme, host and port): a request to one host never
+        // reuses another host's connection, carries no credentials of its own and follows no redirect.
+        static void Pooling()
+        {
+            System.Net.HttpWebRequest a = Http.Request("https://contoso.blob.core.windows.net/c/x?sv=1&sig=abc");
+            System.Net.HttpWebRequest b = Http.Request("https://receiver.contoso.com/tv/x?tvr=1&sig=def");
+            System.Net.HttpWebRequest c = Http.Request("https://graph.microsoft.com/beta/x");
+            T.Check(!a.AllowAutoRedirect && !b.AllowAutoRedirect && !c.AllowAutoRedirect, "pool: no request follows a redirect");
+            T.Check(!a.PreAuthenticate && !b.PreAuthenticate && !c.PreAuthenticate, "pool: nothing is sent ahead of a challenge");
+            T.Check(a.Credentials == null && b.Credentials == null && c.Credentials == null, "pool: no credentials of this PC go to storage, a receiver or Graph");
+            T.Check(a.Headers[System.Net.HttpRequestHeader.Authorization] == null, "pool: no Authorization header is set by the pool");
+            T.Check(!ReferenceEquals(a.ServicePoint, b.ServicePoint) && !ReferenceEquals(a.ServicePoint, c.ServicePoint), "pool: one pool of connections per host");
+            T.Check(a.ServicePoint.ConnectionLimit >= Http.ConnectionsPerHost && a.KeepAlive, "pool: kept open, a few at once");
+            T.Check(!a.UnsafeAuthenticatedConnectionSharing, "pool: an authenticated connection is not shared");
         }
 
         static void Retry()
