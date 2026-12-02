@@ -128,7 +128,7 @@ namespace TrackVice.Tests
             T.Eq(moved, c.Setup.Read(null).Package.SourcePath, "change: the site has the new source folder");
             T.Check(c.Files.Folders[moved].Contains(FileSys.ExeName), "change: TrackVice.exe is copied there first");
             T.Check(c.Site.Writes.Contains("refresh package " + id), "change: the content is sent again");
-            T.Check(c.LastQuestion.Contains("stays") && c.LastQuestion.Contains("No customer code file"), "change: the confirm says the ID stays and about the code file");
+            T.Check(c.LastQuestion.Contains("stays") && c.LastQuestion.Contains("Nothing secret is written to the package") && !c.LastQuestion.Contains("customer code"), "change: the confirm says the ID stays and about the code file");
             T.Check(!c.Setup.ChangeSource(c.Setup.Read(null), "C:\\local", share).Done, "change: a local folder is refused");
             Rig cc = new Rig();
             cc.Setup.MakePackage(cc.Setup.Read(null), Share, Pick(cc, 0), Code);
