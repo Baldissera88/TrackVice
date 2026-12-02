@@ -109,7 +109,7 @@ namespace TrackVice
             l.Add(Row(Glyphs.Search, "Check the server", CheckText(), bCheck));
 
             l.Add(new SectionTitle("Intune"));
-            bGraph.Text = IntuneReady ? "Sign in again" : pending != null ? "Copy code and open" : "Sign in";
+            bGraph.Text = IntuneReady ? "Sign in again" : pending != null ? PendingLabel : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To the customer's tenant, with DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All. Signing in changes nothing.", bGraph));
             List<ChoiceCard> cards = new List<ChoiceCard>();
             l.Add(Card(cards, ScriptTarget.NewGroup, "The group " + AddCustomerRun.GroupName + " (default)", "Every Autopilot device; only new enrollments install the agent."));

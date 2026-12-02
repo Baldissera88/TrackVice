@@ -45,7 +45,9 @@ namespace TrackVice
         readonly FooterNote note;
         readonly CustomerRows inner = new CustomerRows();
         readonly TextBox address = new TextBox();
-        readonly FlatButton bSign, bOut, bGet, bSave;
+        readonly FlatButton bSign, bOut, bGet, bSave, bCodeInstead, bOtherAccount;
+        // The sign-in that waits, when it is one in the browser.
+        DeviceCode waitingCode;
         readonly ISettingStore settings;
         readonly ISecretStore secrets;
         readonly IWeb web;
@@ -88,6 +90,8 @@ namespace TrackVice
             address.Leave += delegate { settings.Set("VaultAddress", address.Text.Trim().Length == 0 ? null : address.Text.Trim()); };
             bSign = Button("Sign in", delegate { StartSignIn(); });
             bOut = Button("Sign out", delegate { SignOut(); });
+            bCodeInstead = Button("Sign in with a code instead", delegate { VaultSignIn w = signIn; if (w != null) w.UseCode(); });
+            bOtherAccount = Button("Use another account", delegate { VaultSignIn w = signIn; if (w != null) w.UseAnotherAccount(); });
             bGet = Button("Get customers", delegate { Get(); });
             bSave = Button("Save customers…", delegate { Save(); });
             Restore();
@@ -115,7 +119,9 @@ namespace TrackVice
             foreach (ButtonStrip s in strips) s.Controls.Clear();
             bSign.Visible = signIn == null || !signIn.SignedIn;
             bOut.Visible = !bSign.Visible;
-            ButtonStrip first = new ButtonStrip(address, bSign, bOut);
+            bool browserWaits = waitingCode != null && waitingCode.IsBrowser;
+            ButtonStrip first = browserWaits ? new ButtonStrip(address, bSign, bOut, bCodeInstead, bOtherAccount) : new ButtonStrip(address, bSign, bOut);
+            bCodeInstead.Visible = bOtherAccount.Visible = browserWaits;
             first.Fit();
             ButtonStrip getStrip = new ButtonStrip(bGet);
             ButtonStrip saveStrip = new ButtonStrip(bSave);
@@ -168,6 +174,8 @@ namespace TrackVice
             address.ForeColor = t.Text;
             bSign.ApplyTheme(t);
             bOut.ApplyTheme(t);
+            bCodeInstead.ApplyTheme(t);
+            bOtherAccount.ApplyTheme(t);
             bGet.ApplyTheme(t);
             bSave.ApplyTheme(t);
             ThemeSetup(t);
@@ -234,21 +242,36 @@ namespace TrackVice
             MakeSignIn(target);
             VaultSignIn s = signIn;
             busy = true;
-            Say("Asking for a sign-in code...", false);
+            string hint = settings.Get("VaultAccount");
+            if (Pkce.IsHint(hint)) s.LoginHint = hint;
+            Say("Starting the sign-in...", false);
             Build();
             Work(delegate
             {
-                DeviceCode d = s.Start();
-                Post(delegate
+                Action<DeviceCode> show = delegate (DeviceCode c)
                 {
-                    bool copied = Menus.Copy(d.UserCode);
-                    if (!demo) { try { if (!LaunchGuard.OpenWeb(d.VerificationUri)) Menus.Copy(d.VerificationUri); } catch (Exception) { Menus.Copy(d.VerificationUri); } }
-                    Say((copied ? "The code is copied. " : "") + SignInText.Code(d, s.ClientId), false);
-                });
+                    Post(delegate
+                    {
+                        waitingCode = c;
+                        if (c.IsBrowser) Say(SignInText.Code(c, s.ClientId), false);
+                        else
+                        {
+                            bool copied = Menus.Copy(c.UserCode);
+                            if (!demo) { try { if (!LaunchGuard.OpenWeb(c.VerificationUri)) Menus.Copy(c.VerificationUri); } catch (Exception) { Menus.Copy(c.VerificationUri); } }
+                            Say((copied ? "The code is copied. " : "") + SignInText.Code(c, s.ClientId), false);
+                        }
+                        Build();
+                    });
+                };
+                s.CodeShown = show;
+                // The demo never opens a browser.
+                DeviceCode d = demo ? s.Start() : s.Begin();
+                show(d);
                 s.Wait(d, cancel);
                 return null;
             }, delegate (object o)
             {
+                if (!demo) WindowFront.Bring(owner);
                 settings.Set("VaultLogin", signInHost);
                 settings.Set("VaultAccount", s.Account);
                 secrets.Save("VaultToken", s.RefreshToken);
@@ -313,6 +336,7 @@ namespace TrackVice
                 error = (Exception)outcome[1];
             }
             busy = false;
+            waitingCode = null;
             if (error is OperationCanceledException) { Build(); return; }
             if (error != null)
             {

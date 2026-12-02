@@ -162,7 +162,7 @@ The roles and the consent were checked against Microsoft's documentation: [Azure
 
 **Settings > Your storage > Set up** runs a short guide. **Devices > Add customer** also starts it the first time, when Your storage is not set up.
 
-1. **Sign in to Azure**, with a code in the browser. Leave Azure tenant empty for the tenant of your account. Signing in and listing change nothing.
+1. **Sign in to Azure**, in your browser (or with a code). Leave Azure tenant empty for the tenant of your account. Signing in and listing change nothing.
 2. **Pick the subscription.**
 3. **Pick the account**. When customers you set up with links already upload to an account, TrackVice finds it in the subscriptions and selects it, with the names of those customers. You can also pick another existing account, or make a new one just for TrackVice with a resource group (pick one or type a new name), a name and a region.
 4. **Set up.** TrackVice shows what it will make and asks before it starts.
@@ -214,7 +214,7 @@ Your storage, the update key and your customers live on one PC and one Windows u
 | The vault | In your own subscription, with **Azure role-based access control** as its permission model |
 | To read | The role **Key Vault Secrets User** on the vault |
 | To add or change | The role **Key Vault Secrets Officer** on the vault |
-| The sign-in | Entra ID, with a code in the browser, for the Azure Key Vault permission `user_impersonation`. If the tenant blocks it, an administrator can give admin consent for it |
+| The sign-in | Entra ID, in your browser (or with a code), for the Azure Key Vault permission `user_impersonation`. If the tenant blocks it, an administrator can give admin consent for it |
 
 TrackVice says it plainly when the role is missing: "Your account needs the role Key Vault Secrets User on this vault (Secrets Officer to add or change)."
 
@@ -262,7 +262,7 @@ See also [Maintenance](#maintenance), A new PC or Windows user.
 
 **2. Sign in**
 
-Sign in to the customer's tenant for Intune, with a code in the browser. Tenant is optional: the tenant ID or a domain such as `contoso.onmicrosoft.com`. Signing in changes nothing.
+Sign in to the customer's tenant for Intune, in your browser (or with a code). Tenant is optional: the tenant ID or a domain such as `contoso.onmicrosoft.com`. Signing in changes nothing.
 
 <img src="images/trackvice-add-customer-signin.png" width="620" alt="Add customer, step 2: sign in to the customer's tenant">
 
@@ -313,6 +313,7 @@ When Azure or Microsoft Graph refuses, the message says which role or consent is
 | Graph 403 `Forbidden` or `Authorization_RequestDenied` | The account lacks the Intune role, or the right to make groups. The message names the role and who gives it. When Graph's message lists scopes, the sign-in lacks the permission: an administrator gives admin consent |
 | Graph 400 about a license, for the dynamic group | The tenant has no Microsoft Entra ID P1. Choose Assign to a group I choose, or Do not assign |
 | Sign-in `AADSTS65001` or `AADSTS90094` (consent or admin consent required) | The tenant has not given consent for the permissions to the app. The message names the permissions and who can give consent |
+| Sign-in `AADSTS50011` | The app registration has no redirect URI `http://localhost` for the browser sign-in. Add it under Authentication > Mobile and desktop applications, or sign in with a code. Microsoft shows this in the browser, so TrackVice may only report that the sign-in was not finished in 3 minutes |
 | Sign-in `AADSTS65004` | The consent was declined in the browser. Sign in again and accept it |
 | Sign-in `AADSTS700016` | The tenant does not know the app. Check the Client ID and the tenant |
 | Sign-in `AADSTS7000218` | The app registration is not a public client. Set Allow public client flows to Yes, see [App registration](#app-registration) |
@@ -326,7 +327,7 @@ The codes are the ones in Microsoft's lists of [AADSTS error codes](https://lear
 
 ## App registration
 
-TrackVice reads Intune and Add customer writes to it with Microsoft Graph, after a sign-in with a code. By default it signs in as **Microsoft Graph Command Line Tools**, the app that Microsoft Graph PowerShell uses. **Settings > Intune / cloud > Client ID** can name an app registration of the customer's own instead. Settings explains the choice in the same words as here.
+TrackVice reads Intune and Add customer writes to it with Microsoft Graph, after a sign-in in your browser or with a code (Settings > Intune / cloud > Sign in with). By default it signs in as **Microsoft Graph Command Line Tools**, the app that Microsoft Graph PowerShell uses. **Settings > Intune / cloud > Client ID** can name an app registration of the customer's own instead. Settings explains the choice in the same words as here.
 
 ### Why use your own
 
@@ -339,8 +340,8 @@ Microsoft Graph Command Line Tools needs nothing made, which is why it is the de
 
 ### What it needs
 
-- **A public client, with no secret.** TrackVice signs in with a code, so it cannot keep a secret. In the app registration, **Authentication > Advanced settings > Allow public client flows** must be **Yes**. With it off, Microsoft treats the app as a confidential client and the sign-in fails with `AADSTS7000218`.
-- **No redirect URI** is needed for the sign-in with a code. When no redirect URI is sent, Microsoft decides the client type from Allow public client flows. The button that makes the app adds `https://login.microsoftonline.com/common/oauth2/nativeclient` only so that the consent link has a page to return to.
+- **A public client, with no secret.** TrackVice signs in in a browser or with a code, so it cannot keep a secret. In the app registration, **Authentication > Advanced settings > Allow public client flows** must be **Yes** (the sign-in with a code needs it). With it off, Microsoft treats the app as a confidential client and the sign-in fails with `AADSTS7000218`.
+- **The redirect URI `http://localhost`** under **Authentication > Add a platform > Mobile and desktop applications**, for the browser sign-in. Microsoft accepts any port for `http://localhost` on a public client, and TrackVice listens on the loopback address only. Without it, Microsoft shows `AADSTS50011` in the browser and TrackVice offers the code. The sign-in with a code needs no redirect URI. When no redirect URI is sent, Microsoft decides the client type from Allow public client flows. The button that makes the app adds `http://localhost` for the browser sign-in, and `https://login.microsoftonline.com/common/oauth2/nativeclient` so that the consent link has a page to return to.
 - **The delegated Microsoft Graph permissions below**, with admin consent. They are delegated: they work as the signed-in account, and TrackVice asks for no application permission.
 - **Who can make it:** an Application Developer, Application Administrator or Cloud Application Administrator, or any user when the tenant lets users register applications.
 - **Who can give admin consent for delegated permissions:** a Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator.
@@ -361,9 +362,9 @@ The first six only read. Each is asked for only when the feature that needs it i
 ### Step by step in the Microsoft Entra admin center
 
 1. Sign in as one of the roles above. Open **Identity > Applications > App registrations > New registration**.
-2. Name it `TrackVice`. Choose **Accounts in this organizational directory only**. Leave the redirect URI empty. Choose **Register**.
+2. Name it `TrackVice`. Choose **Accounts in this organizational directory only**. Choose **Register**.
 3. Copy the **Application (client) ID**.
-4. Open **Authentication > Advanced settings**. Set **Allow public client flows** to **Yes** and save.
+4. Open **Authentication > Add a platform > Mobile and desktop applications**, enter the redirect URI `http://localhost` and save. Open **Advanced settings**, set **Allow public client flows** to **Yes** and save (for the sign-in with a code).
 5. Open **API permissions > Add a permission > Microsoft Graph > Delegated permissions**. Add the permissions in the table, all of them to use Add customer, or only the first six to read.
 6. Choose **Grant admin consent**, or send the consent link to an administrator.
 7. In TrackVice, paste the Client ID in **Settings > Intune / cloud > Client ID**. Sign out there and sign in again, so that TrackVice uses the app. The Client ID is kept for the customer in use.
@@ -372,10 +373,10 @@ The first six only read. Each is asked for only when the feature that needs it i
 
 **Settings > Intune / cloud > Make the app registration > Make it…** does steps 1 to 5 for you.
 
-1. **Sign in** to the customer's tenant with a code, as Microsoft Graph Command Line Tools, for the delegated permission `Application.ReadWrite.All`. Microsoft lists it for making the enterprise application, and as the higher of two for the application. The account needs one of the roles above. Signing in and looking change nothing.
+1. **Sign in** to the customer's tenant in the browser, as Microsoft Graph Command Line Tools, for the delegated permission `Application.ReadWrite.All`. Microsoft lists it for making the enterprise application, and as the higher of two for the application. The account needs one of the roles above. Signing in and looking change nothing.
 2. TrackVice looks for an app named `TrackVice`. When there is one, it is not changed: **Use it** fills in its Client ID, and makes its enterprise application only when that is missing.
 3. When there is none, the page lists exactly what **Make** will make, and Make asks again before it starts:
-   - `POST /v1.0/applications` with the name `TrackVice`, `signInAudience` `AzureADMyOrg`, `isFallbackPublicClient` true, the redirect URI above under `publicClient`, and `requiredResourceAccess` for Microsoft Graph (`00000003-0000-0000-c000-000000000000`) with exactly the eight permissions above, each of type `Scope`.
+   - `POST /v1.0/applications` with the name `TrackVice`, `signInAudience` `AzureADMyOrg`, `isFallbackPublicClient` true, the redirect URIs above (`https://login.microsoftonline.com/common/oauth2/nativeclient` and `http://localhost`) under `publicClient`, and `requiredResourceAccess` for Microsoft Graph (`00000003-0000-0000-c000-000000000000`) with exactly the eight permissions above, each of type `Scope`.
    - `POST /v1.0/servicePrincipals` with the new app's ID. The directory can need a minute to know a new app, so TrackVice tries again a few times.
 4. The Client ID is filled in on the settings page, with **Copy**. The page shows the **admin consent link**, `https://login.microsoftonline.com/<tenant>/adminconsent?client_id=<id>`, with **Open the link** and **Copy**. An administrator opens it, signs in and accepts. Until then the sign-in asks for consent and fails with `AADSTS65001`.
 

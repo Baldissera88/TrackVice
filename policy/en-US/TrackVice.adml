@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>TrackVice</displayName>
+  <description>Policy settings for TrackVice, which follows installations in Intune Autopilot and SCCM.</description>
+  <resources>
+    <stringTable>
+      <string id="TrackVice">TrackVice</string>
+      <string id="SUPPORTED_TrackVice_2_0">TrackVice 2.0.0 or later</string>
+      <string id="DisableUpdateCheck">Do not check for TrackVice updates</string>
+      <string id="DisableUpdateCheck_Help">TrackVice asks GitHub for its latest release at start and every 6 hours while its window is open, and offers to install a newer version.
+
+If you enable this policy, TrackVice does not check for updates and does not install them. Use it when you deploy TrackVice with Intune or Configuration Manager.
+
+If you disable or do not configure this policy, users choose in Settings &gt; Updates.
+
+The policy is the registry value DisableUpdateCheck (DWORD, 1) under HKLM\SOFTWARE\Policies\TrackVice.</string>
+      <string id="SUPPORTED_TrackVice_2_3">TrackVice 2.3.0 or later</string>
+      <string id="SignInMethod">How users sign in to Microsoft Entra ID</string>
+      <string id="SignInMethod_Help">TrackVice signs in to Intune, Azure and Azure Key Vault through the browser or with a code. With the browser, TrackVice opens the Microsoft sign-in page and the browser comes back to this PC on http://localhost. On a PC joined to Microsoft Entra ID, with Microsoft Edge, this is often single sign-on. With a code, the user types a code on a web page.
+
+If you enable this policy, choose Browser or Code. TrackVice uses that method and the choice in Settings is fixed. With Browser, TrackVice still changes to a code when the browser cannot be started, when Microsoft says the redirect URI is missing, or when the user asks for it in the sign-in window. Choose Code for a PC that has no browser, and Browser for a tenant that blocks the device code flow.
+
+An app registration of your own needs the redirect URI http://localhost under Mobile and desktop applications for the browser sign-in.
+
+If you disable or do not configure this policy, users choose in Settings &gt; Intune / cloud &gt; Sign in with. The default is Browser.
+
+The policy is the registry value SignInMethod (string, Browser or DeviceCode) under HKLM\SOFTWARE\Policies\TrackVice.</string>
+      <string id="SignInMethod_Browser">Browser</string>
+      <string id="SignInMethod_DeviceCode">Code (device code)</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="SignInMethod">
+        <dropdownList refId="SignInMethod" defaultItem="0">Sign in with:</dropdownList>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

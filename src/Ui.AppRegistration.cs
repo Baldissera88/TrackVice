@@ -123,10 +123,10 @@ namespace TrackVice
             }
             l.Add(new SectionTitle("Sign in"));
             l.Add(Row(Glyphs.Shield, "Tenant", "The tenant ID or domain of the customer, such as contoso.onmicrosoft.com. Empty signs in to the tenant of your account.", tTenant));
-            bIn.Text = SignedIn ? "Sign in again" : pending != null ? "Copy code and open" : "Sign in";
+            bIn.Text = SignedIn ? "Sign in again" : pending != null ? PendingLabel : "Sign in";
             bIn.AutoWidth();
             bIn.Width += Dpi.S(8);
-            l.Add(Row(Glyphs2.Sync, "Sign in", signText.Length > 0 ? signText : "With a code in the browser, as Microsoft Graph Command Line Tools, for the permission Application.ReadWrite.All. The account needs the role Application Developer, Application Administrator or Cloud Application Administrator, or the tenant must let users register applications.", bIn));
+            l.Add(Row(Glyphs2.Sync, "Sign in", signText.Length > 0 ? signText : "In your browser, as Microsoft Graph Command Line Tools, for the permission Application.ReadWrite.All. The account needs the role Application Developer, Application Administrator or Cloud Application Administrator, or the tenant must let users register applications.", bIn));
             if (!SignedIn) return;
             if (found != null)
             {

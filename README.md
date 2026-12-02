@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.2.2" src="https://img.shields.io/badge/version-2.2.2-005fb8">
+  <img alt="Version 2.3.1" src="https://img.shields.io/badge/version-2.3.1-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -222,6 +222,17 @@ Pick a theme in Settings, with the Theme button, or with `--theme <name>`: **Vic
 
 Every item and event has **Open in LogVice**, which opens the log behind it (Ctrl+L). When you watch a device with the agent, **LogVice > Logs from the device** downloads the zip of logs the device uploaded and opens it. If LogVice is not on the PC, its button asks first, then downloads it from GitHub and checks it against the release's `SHA256SUMS.txt`.
 
+### Signing in
+
+TrackVice signs in to Microsoft Entra ID for Intune, Azure and Azure Key Vault. By default it signs in **in your browser**: it opens your default browser on the Microsoft sign-in page, and the browser comes back to this PC only (`http://localhost`, a port Windows picks) with the answer. On a PC joined to Entra ID, with Microsoft Edge, the browser signs in with the PC's own sign-in, so it is often one click and no password or code. TrackVice uses the authorization code flow with PKCE, listens on the loopback address only, and closes the listener when the sign-in has ended, is cancelled or runs out after 3 minutes.
+
+- **A code instead.** **Sign in with a code instead** is in every sign-in window. TrackVice also changes to a code by itself when the browser cannot be started, when it cannot listen on this PC, or when Microsoft says the redirect address is not allowed. Clouds other than the public one (Azure Government, China) keep the code.
+- **Another account.** **Use another account** asks which account to use, even when the browser could sign in by itself.
+- **Your own app registration.** For the browser sign-in it needs the redirect URI `http://localhost` under **Authentication > Add a platform > Mobile and desktop applications**. Without it Microsoft shows `AADSTS50011` in the browser and TrackVice offers the code. The sign-in with a code needs **Allow public client flows** set to Yes, as before. The button that makes the app registration adds both.
+- **Settings.** **Settings > Intune / cloud > Sign in with**: Browser (the default) or A code, kept for your Windows user.
+- **Policy.** Administrators can fix the choice for every user with the string value `SignInMethod` (`Browser` or `DeviceCode`) under `HKLM\SOFTWARE\Policies\TrackVice`. The files for Group Policy and Intune are in [policy/](policy/): `TrackVice.admx` and `en-US/TrackVice.adml`. Use `DeviceCode` for a PC without a browser, and `Browser` for a tenant that blocks the device code flow.
+- The app names are as before: Microsoft Graph Command Line Tools for Intune and Key Vault, Microsoft Azure PowerShell for Azure. Same permissions, same consent. Tokens and codes go only to `login.microsoftonline.com` and the Microsoft services TrackVice already uses, and are never written to a log.
+
 ### More
 
 Save and share the session, export an HTML report or CSV, run reports from the command line, and use the keyboard shortcuts. The whole list is in [docs/REFERENCE.md](docs/REFERENCE.md#command-line).
@@ -304,6 +315,9 @@ Names come from the customer in use, so choose that customer and run **Devices >
 
 **The update is refused while you follow a deployment.**
 TrackVice says "It is not installed while TrackVice follows a deployment on this device, because the update restarts TrackVice." Update when the deployment is done, or download it and install it on another PC.
+
+**The browser sign-in never finishes, or Microsoft shows `AADSTS50011` in the browser.**
+Microsoft shows this error in the browser and does not send it back to TrackVice, so TrackVice only sees a timeout after 3 minutes. It means the app registration you set as Client ID has no redirect URI `http://localhost`. Add it under Authentication > Mobile and desktop applications, or choose **Sign in with a code instead**, or set **Settings > Intune / cloud > Sign in with** to A code.
 
 **Something else.** Look in [docs/AGENT.md, Troubleshooting](docs/AGENT.md#troubleshooting). It lists the messages of the platform script, the agent and Add customer, and what each one means.
 

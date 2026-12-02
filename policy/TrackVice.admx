@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="trackvice" namespace="Baldissera88.Policies.TrackVice" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_TrackVice_2_0" displayName="$(string.SUPPORTED_TrackVice_2_0)" />
+      <definition name="SUPPORTED_TrackVice_2_3" displayName="$(string.SUPPORTED_TrackVice_2_3)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="TrackVice" displayName="$(string.TrackVice)" />
+  </categories>
+  <policies>
+    <policy name="DisableUpdateCheck" class="Machine" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)" key="Software\Policies\TrackVice" valueName="DisableUpdateCheck">
+      <parentCategory ref="TrackVice" />
+      <supportedOn ref="SUPPORTED_TrackVice_2_0" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+    <policy name="SignInMethod" class="Machine" displayName="$(string.SignInMethod)" explainText="$(string.SignInMethod_Help)" presentation="$(presentation.SignInMethod)" key="Software\Policies\TrackVice">
+      <parentCategory ref="TrackVice" />
+      <supportedOn ref="SUPPORTED_TrackVice_2_3" />
+      <elements>
+        <enum id="SignInMethod" valueName="SignInMethod" required="true">
+          <item displayName="$(string.SignInMethod_Browser)">
+            <value>
+              <string>Browser</string>
+            </value>
+          </item>
+          <item displayName="$(string.SignInMethod_DeviceCode)">
+            <value>
+              <string>DeviceCode</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

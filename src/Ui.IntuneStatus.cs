@@ -72,7 +72,7 @@ namespace TrackVice
             l.Add(Row(Glyphs.Shield, "Licence", "Remediations need " + what.Needs[0].Substring(what.Needs[0].IndexOf(':') + 1).Trim() + " for the users of the devices. Without it Intune refuses the remediation, and TrackVice says so.", null));
 
             l.Add(new SectionTitle("Intune"));
-            bGraph.Text = IntuneReady ? "Sign in again" : pending != null ? "Copy code and open" : "Sign in";
+            bGraph.Text = IntuneReady ? "Sign in again" : pending != null ? PendingLabel : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To " + (customer.Tenant.Length > 0 ? customer.Tenant : "the tenant of the account you use") + ", with DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All. Signing in changes nothing.", bGraph));
 
             l.Add(new SectionTitle("Assign to"));

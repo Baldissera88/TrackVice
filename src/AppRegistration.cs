@@ -88,6 +88,8 @@ namespace TrackVice
         public const string DefaultName = "TrackVice";
         // Where the browser returns after the admin consent link. The sign-in with a code does not use it.
         public const string Redirect = "https://login.microsoftonline.com/common/oauth2/nativeclient";
+        // Where the browser sign-in returns to: this PC, on any port.
+        public const string Localhost = "http://localhost";
         public const string ApplicationsUrl = "https://graph.microsoft.com/v1.0/applications";
         public const string PrincipalsUrl = "https://graph.microsoft.com/v1.0/servicePrincipals";
         public const string SignInScope = "https://graph.microsoft.com/Application.ReadWrite.All";
@@ -112,7 +114,7 @@ namespace TrackVice
                 "displayName", name,
                 "signInAudience", "AzureADMyOrg",
                 "isFallbackPublicClient", true,
-                "publicClient", SetupJson.Obj("redirectUris", SetupJson.List(Redirect)),
+                "publicClient", SetupJson.Obj("redirectUris", SetupJson.List(Redirect, Localhost)),
                 "requiredResourceAccess", SetupJson.List(SetupJson.Obj("resourceAppId", AppPermissions.GraphAppId, "resourceAccess", access)));
         }
 
@@ -133,6 +135,7 @@ namespace TrackVice
             List<string> l = new List<string>();
             l.Add("An app registration named " + name + ", for accounts of this tenant only.");
             l.Add("A public client: no secret and no certificate. Allow public client flows is on, which the sign-in with a code needs.");
+            l.Add("The redirect URI " + Localhost + ", which the sign-in in the browser needs. It returns to this PC only.");
             l.Add("The redirect URI " + Redirect + ", where the browser returns after the consent link. The sign-in with a code does not use it.");
             l.Add("Delegated Microsoft Graph permissions that only read: " + AppPermissions.Names(AppPermissions.Reading()) + ".");
             l.Add("Delegated permissions that write, used only by Add customer: " + AppPermissions.Names(AppPermissions.Writing()) + ".");

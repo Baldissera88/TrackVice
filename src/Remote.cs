@@ -133,6 +133,15 @@ namespace TrackVice
         public string VerificationUri;
         public int Interval = 5;
         public int ExpiresIn = 900;
+        // Set for a sign-in in the browser: the code is then not used, and VerificationUri is the address that was opened.
+        public BrowserLogin Browser;
+        // Why this is a code when the browser was meant, or null.
+        public string Notice;
+
+        public bool IsBrowser
+        {
+            get { return Browser != null; }
+        }
     }
 
     public sealed class GraphException : Exception
@@ -244,6 +253,52 @@ namespace TrackVice
             get { return "https://login.microsoftonline.com/" + Uri.EscapeDataString(Tenant) + "/oauth2/v2.0/"; }
         }
 
+        readonly BrowserAuth browser = new BrowserAuth();
+
+        public Action<DeviceCode> CodeShown
+        {
+            get { return browser.CodeShown; }
+            set { browser.CodeShown = value; }
+        }
+
+        public string LoginHint
+        {
+            get { return browser.LoginHint; }
+            set { browser.LoginHint = value; }
+        }
+
+        // The browser asks which account to use, even when it could sign in by itself.
+        public bool AskAccount
+        {
+            get { return browser.SelectAccountFirst; }
+            set { browser.SelectAccountFirst = value; }
+        }
+
+        // Signs in with the browser when the setting says so, else with a code. Check IsBrowser of the answer.
+        public DeviceCode Begin()
+        {
+            browser.Kind = "graph";
+            return browser.Begin(null, Tenant, ClientId, Scopes, Start);
+        }
+
+        public bool UseCode() { return browser.UseCode(); }
+        public bool UseAnotherAccount() { return browser.UseAnotherAccount(); }
+        public bool Reopen() { return browser.Reopen(); }
+        public void CancelBrowser() { browser.Cancel(); }
+
+        BrowserHost Host()
+        {
+            BrowserHost h = new BrowserHost();
+            h.Post = delegate (string url, string form) { return Http.Post(url, form); };
+            h.Take = Take;
+            h.StartCode = Start;
+            h.WaitCode = Wait;
+            h.Fail = delegate (string m) { return new GraphException(m); };
+            h.App = SetupErrors.AppName(ClientId);
+            h.Perms = SetupErrors.Permissions(Scopes);
+            return h;
+        }
+
         public DeviceCode Start()
         {
             Dictionary<string, object> r = Http.Post(Authority + "devicecode", "client_id=" + Uri.EscapeDataString(ClientId) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"));
@@ -265,6 +320,12 @@ namespace TrackVice
         // Waits until the user has signed in on the sign-in page.
         public void Wait(DeviceCode d, WaitHandle cancel)
         {
+            if (d.Browser != null)
+            {
+                browser.Wait(d, cancel, Host());
+                SignInHints.Remember("graph", Account);
+                return;
+            }
             DateTime until = DateTime.UtcNow.AddSeconds(Math.Max(1, Math.Min(d.ExpiresIn, WebLinks.MaxExpires)));
             int interval = Math.Max(0, Math.Min(d.Interval, WebLinks.MaxInterval));
             while (DateTime.UtcNow < until)

@@ -208,6 +208,12 @@ namespace TrackVice
 
         WebSignIn armIn, graphIn;
         DeviceCode armCode, graphCode;
+        SignInLinks links;
+
+        string PendingLabel
+        {
+            get { return (armCode != null && armCode.IsBrowser) || (graphCode != null && graphCode.IsBrowser) ? "Open the browser again" : "Copy code and open"; }
+        }
         string armText = "", storageText = "", nameText = "", linksText = "", uploadText = "", shareText = "", alertText = "", scriptText = "", graphText = "", intuneText = "";
         List<AzureSubscription> subs = new List<AzureSubscription>();
         List<AzureAccount> accounts = new List<AzureAccount>();
@@ -322,6 +328,7 @@ namespace TrackVice
             footer.Controls.Add(gap2);
             footer.Controls.Add(bNext);
             footer.Controls.Add(note);
+            links = new SignInLinks(footer, delegate (string text, EventHandler click) { return SmallButton(text, click); });
             note.BringToFront();
             foreach (Control c in footer.Controls) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
             AcceptButton = null;
@@ -640,8 +647,8 @@ namespace TrackVice
             l.Add(new SectionTitle("Sign in"));
             l.Add(Row(Glyphs.Shield, "Azure tenant", "Where the subscription is. Empty signs in to the tenant of your account.", tAzTenant));
             l.Add(Row(Glyphs2.Code, "Client ID", "The app to sign in with. The default is Azure PowerShell, which may use Azure Resource Manager. Enter your own app registration if your organization blocks it.", tClient));
-            bArm.Text = armCode != null && armIn != null && !armIn.SignedIn ? "Copy code and open" : armIn != null && armIn.SignedIn ? "Sign in again" : "Sign in";
-            l.Add(Row(Glyphs2.Sync, "Sign in to Azure", armText.Length > 0 ? armText : "With a code in the browser. Reads your subscriptions; nothing is changed.", bArm));
+            bArm.Text = armCode != null && armIn != null && !armIn.SignedIn ? PendingLabel : armIn != null && armIn.SignedIn ? "Sign in again" : "Sign in";
+            l.Add(Row(Glyphs2.Sync, "Sign in to Azure", armText.Length > 0 ? armText : "In your browser. Reads your subscriptions; nothing is changed.", bArm));
             if (armIn == null || !armIn.SignedIn || subs.Count == 0) return;
             l.Add(new SectionTitle("Storage account"));
             AzureSubscription sub = cSub.SelectedItem as AzureSubscription;
@@ -791,6 +798,12 @@ namespace TrackVice
         {
             WebSignIn current = azure ? armIn : graphIn;
             DeviceCode code = azure ? armCode : graphCode;
+            if (busy && current != null && !current.SignedIn && code != null && code.IsBrowser)
+            {
+                Open(code.VerificationUri);
+                note.Say("Your browser opened the sign-in page. Sign in there. TrackVice waits.", false);
+                return;
+            }
             if (busy && current != null && !current.SignedIn && code != null)
             {
                 bool copied = Menus.Copy(code.UserCode);
@@ -808,7 +821,7 @@ namespace TrackVice
                 armIn = s;
                 armCode = null;
                 subs = new List<AzureSubscription>();
-                armText = s.SignedIn ? "Signed in" + (string.IsNullOrEmpty(s.Account) ? "." : " as " + s.Account + ".") : "Asking for a sign-in code...";
+                armText = s.SignedIn ? "Signed in" + (string.IsNullOrEmpty(s.Account) ? "." : " as " + s.Account + ".") : "Starting the sign-in...";
             }
             else
             {
@@ -817,7 +830,7 @@ namespace TrackVice
                 graphIn = s;
                 graphCode = null;
                 found = new List<DirectoryGroup>();
-                graphText = s.SignedIn ? "Signed in" + (string.IsNullOrEmpty(s.Account) ? "." : " as " + s.Account + ".") : "Asking for a sign-in code...";
+                graphText = s.SignedIn ? "Signed in" + (string.IsNullOrEmpty(s.Account) ? "." : " as " + s.Account + ".") : "Starting the sign-in...";
             }
             Rebuild();
             List<AzureSubscription> got = null;
@@ -825,19 +838,27 @@ namespace TrackVice
             {
                 if (!s.SignedIn && !s.Quiet())
                 {
-                    DeviceCode d = s.Start();
-                    Ui(delegate
+                    Action<DeviceCode> show = delegate (DeviceCode c)
                     {
-                        string text = SignInText.Code(d, s.ClientId);
-                        if (azure) { armCode = d; armText = text; } else { graphCode = d; graphText = text; }
-                        Rebuild();
-                        if (!demo) SignIn(azure);
-                    });
+                        Ui(delegate
+                        {
+                            string text = SignInText.Code(c, s.ClientId);
+                            if (azure) { armCode = c; armText = text; } else { graphCode = c; graphText = text; }
+                            links.Show(c, delegate { s.UseCode(); }, delegate { s.UseAnotherAccount(); });
+                            Rebuild();
+                            if (!demo) { if (c.IsBrowser) note.Say("Your browser opened the sign-in page. Sign in there. TrackVice waits.", false); else SignIn(azure); }
+                        });
+                    };
+                    s.CodeShown = show;
+                    DeviceCode d = demo ? s.Start() : s.Begin();
+                    show(d);
                     s.Wait(d, cancel);
                 }
                 if (azure) got = new Arm(web, s.Token).Subscriptions();
             }, delegate
             {
+                links.Hide();
+                if (!demo) WindowFront.Bring(this);
                 string who = string.IsNullOrEmpty(s.Account) ? "Signed in" : "Signed in as " + s.Account;
                 if (azure)
                 {
@@ -852,6 +873,7 @@ namespace TrackVice
                 else graphText = who + ". It can add platform scripts and read group names.";
             }, delegate
             {
+                links.Hide();
                 if (azure) { armText = ""; armCode = null; armIn = null; }
                 else { graphText = ""; graphCode = null; graphIn = null; }
             });
@@ -1134,7 +1156,7 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Intune (optional)"));
             l.Add(Row(Glyphs.Info, "This changes Intune", "It is the only step that does, and it is optional. It adds the platform script TrackVice agent (system context, no signature check, 64-bit PowerShell) and assigns it to the device group you pick. Or skip it and add the saved script by hand, as step 6 in docs/AGENT.md says.", null));
-            bGraph.Text = graphCode != null && graphIn != null && !graphIn.SignedIn ? "Copy code and open" : graphIn != null && graphIn.SignedIn ? "Sign in again" : "Sign in";
+            bGraph.Text = graphCode != null && graphIn != null && !graphIn.SignedIn ? PendingLabel : graphIn != null && graphIn.SignedIn ? "Sign in again" : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To " + run.Tenant + " with DeviceManagementScripts.ReadWrite.All and GroupMember.Read.All. Signing in changes nothing.", bGraph));
             if (graphIn == null || !graphIn.SignedIn) return;
             l.Add(Row(Glyphs.Search, "Device group", "Search by name, then pick the group. Start with a group that has one test device.", Strip(tSearch, bSearch)));

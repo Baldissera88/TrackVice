@@ -105,7 +105,7 @@ namespace TrackVice
             if (line.ActionId.Length > 0)
             {
                 CheckLine x = line;
-                string text = line.ActionId == SetupCheck.DoSignIn && line.Id == SetupCheck.Script && pending != null ? "Copy code and open" : line.Action;
+                string text = line.ActionId == SetupCheck.DoSignIn && line.Id == SetupCheck.Script && pending != null ? PendingLabel : line.Action;
                 FlatButton b = SmallButton(text, delegate { Act(x); });
                 b.Primary = line.Level == CheckLevel.Bad;
                 if (!b.Primary) b.Outline = true;

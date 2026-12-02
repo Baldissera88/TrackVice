@@ -768,6 +768,15 @@ namespace TrackVice
             });
             l.Add(new SectionTitle("Sign-in"));
             l.Add(signRow);
+            Segmented segMethod = new Segmented("Browser", "A code");
+            bool locked = SignInMethod.Locked;
+            segMethod.Selected = SignInMethod.Current == SignInMethod.DeviceCode ? 1 : 0;
+            segMethod.Enabled = !locked;
+            segMethod.Changed += Safe.Wrap(delegate { SignInMethod.SetUser(segMethod.Selected == 1 ? SignInMethod.DeviceCode : SignInMethod.Browser); });
+            SettingRow methodRow = Bind("signinmethod", new SettingRow(Glyphs2.Code, "Sign in with", null, segMethod));
+            if (locked) methodRow.Desc = methodRow.Desc + " Your organization has set it to " + (SignInMethod.Policy == SignInMethod.DeviceCode ? "a code" : "the browser") + ", so it cannot be changed here.";
+            methodRow.Desc = methodRow.Desc + " " + SignInMethod.LocalhostHelp;
+            l.Add(methodRow);
             SettingRow clientRow = Bind("clientid", new SettingRow(Glyphs2.Code, "Client ID", null, client));
             clientRow.Desc = clientRow.Desc.TrimEnd('.') + ", " + GraphClient.DefaultClientId + ".";
             l.Add(clientRow);

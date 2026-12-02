@@ -108,8 +108,9 @@ namespace TrackVice.Tests
             T.Eq(true, ImeJson.Get(d, "isFallbackPublicClient"), "body: public client flows are allowed");
             Dictionary<string, object> pc = ImeJson.Get(d, "publicClient") as Dictionary<string, object>;
             List<object> uris = ImeJson.Get(pc, "redirectUris") as List<object>;
-            T.Eq(1, uris.Count, "body: one redirect URI");
+            T.Eq(2, uris.Count, "body: two redirect URIs");
             T.Eq(AppRegistrationMaker.Redirect, (string)uris[0], "body: the redirect URI");
+            T.Eq("http://localhost", (string)uris[1], "body: the redirect URI of the browser sign-in");
             List<object> req = ImeJson.Get(d, "requiredResourceAccess") as List<object>;
             T.Eq(1, req.Count, "body: one resource");
             Dictionary<string, object> graph = req[0] as Dictionary<string, object>;
@@ -258,7 +259,7 @@ namespace TrackVice.Tests
             foreach (AppPermission p in AppPermissions.All) T.Check(perms.Summary.Contains(p.Name), "texts: Settings lists " + p.Name);
             T.Check(perms.Summary.IndexOf("Only read", StringComparison.Ordinal) >= 0 && perms.Summary.IndexOf("write", StringComparison.Ordinal) > perms.Summary.IndexOf("Only read", StringComparison.Ordinal), "texts: the read ones come first");
             string needs = SettingsCatalog.Find("appreg.needs").Summary + SettingsCatalog.Find("appreg.needs").More;
-            T.Check(needs.Contains("public client") && needs.Contains("Allow public client flows") && needs.Contains("No redirect URI is needed") && needs.Contains("Application Administrator") && needs.Contains("Grant admin consent"), "texts: what the app needs");
+            T.Check(needs.Contains("public client") && needs.Contains("Allow public client flows") && needs.Contains("http://localhost") && needs.Contains("Application Administrator") && needs.Contains("Grant admin consent"), "texts: what the app needs");
             T.Check(SettingsCatalog.Find("appreg").More.Contains("Conditional Access") && SettingsCatalog.Find("appreg").More.Contains("remove it"), "texts: why one's own");
             T.Check(SettingsCatalog.Search("public client").Count > 0 && SettingsCatalog.Search("app registration").Count >= 3, "texts: found by search");
             T.Check(SettingsCatalog.Find("clientid").Page == SettingsCatalog.Intune, "texts: next to the Client ID");

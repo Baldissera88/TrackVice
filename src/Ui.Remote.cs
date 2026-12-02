@@ -164,7 +164,9 @@ namespace TrackVice
                 signIn.ClientId = Prefs.Get("GraphClientId", "") ?? "";
                 signIn.Dock = DockStyle.Fill;
                 signIn.Visible = existing == null && !demo;
-                signIn.Main.Click += Safe.Wrap(delegate { SignIn(); });
+                signIn.Main.Click += Safe.Wrap(delegate { SignIn(false, false); });
+                signIn.CodeInstead.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = Graph; if (w != null) w.UseCode(); } else SignIn(true, false); });
+                signIn.Another.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = Graph; if (w != null) w.UseAnotherAccount(); } else SignIn(false, true); });
                 signIn.Copy.Click += Safe.Wrap(delegate { if (code != null) { Menus.Copy(code.UserCode); signIn.Copied(); } });
                 signIn.Open.Click += Safe.Wrap(delegate { OpenSignIn(); });
                 signIn.Cancel.Click += Safe.Wrap(delegate { CancelSignIn(); });
@@ -335,6 +337,7 @@ namespace TrackVice
             Catalog = null;
             ShowSignIn(true);
             if (state == "code") { signIn.ShowCode("GG9PRR88C", "https://login.microsoft.com/device", DateTime.UtcNow.AddMinutes(15)); signIn.Opened(true, true); }
+            else if (state == "browser") signIn.ShowBrowser("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize", DateTime.UtcNow.AddMinutes(3));
             else if (state == "error") signIn.ShowError(SignInHelp("AADSTS65001: The user or administrator has not consented to use the application."));
             else signIn.Show(SignInPanel.Start);
         }
@@ -383,10 +386,13 @@ namespace TrackVice
             Status("");
         }
 
-        // Gets a code, copies it and opens the sign-in page, then waits until the person has signed in.
-        void SignIn()
+        // Signs in with the browser, or with a code when that is chosen or the browser cannot be used: the code is copied and
+        // the page opened. Then it waits until the person has signed in. useCode: sign in with a code this time.
+        // anotherAccount: the browser asks which account to use.
+        void SignIn(bool useCode, bool anotherAccount)
         {
             Graph = new GraphClient(Prefs.Get("GraphClientId", null), Prefs.Get("GraphTenant", null));
+            Graph.AskAccount = anotherAccount;
             Graph.Scopes += NamesDialog.ExtraScopes();
             if (MoreScopes != null) foreach (string s in MoreScopes) if (!NamesDialog.Has(Graph, s)) Graph.Scopes += " " + s;
             GraphClient g = Graph;
@@ -398,20 +404,32 @@ namespace TrackVice
             {
                 try
                 {
-                    DeviceCode d = g.Start();
-                    if (mine.WaitOne(0)) return;
-                    Ui(delegate
+                    Action<DeviceCode> show = delegate (DeviceCode c)
                     {
-                        if (attempt != mine || mine.WaitOne(0)) return;
-                        code = d;
-                        signIn.ClientId = g.ClientId;
-                        signIn.ShowCode(d.UserCode, d.VerificationUri, DateTime.UtcNow.AddSeconds(d.ExpiresIn));
-                        OpenSignIn();
-                    });
+                        Ui(delegate
+                        {
+                            if (attempt != mine || mine.WaitOne(0)) return;
+                            code = c;
+                            signIn.ClientId = g.ClientId;
+                            if (c.IsBrowser) signIn.ShowBrowser(c.VerificationUri, DateTime.UtcNow.AddSeconds(c.ExpiresIn));
+                            else
+                            {
+                                signIn.ShowCode(c.UserCode, c.VerificationUri, DateTime.UtcNow.AddSeconds(c.ExpiresIn));
+                                OpenSignIn();
+                                if (!string.IsNullOrEmpty(c.Notice)) Status(c.Notice);
+                            }
+                        });
+                    };
+                    g.CodeShown = show;
+                    // The demo never opens a browser.
+                    DeviceCode d = useCode || isDemo ? g.Start() : g.Begin();
+                    if (mine.WaitOne(0)) { if (d.Browser != null) d.Browser.Dispose(); return; }
+                    show(d);
                     g.Wait(d, mine);
                     Ui(delegate
                     {
                         if (attempt != mine) return;
+                        WindowFront.Bring(this);
                         Catalog = IntuneStatusUi.For(g);
                         CustomerUi.Remember(delegate (Customer cu) { cu.Tenant = Prefs.Get("GraphTenant", ""); cu.GraphClientId = Prefs.Get("GraphClientId", ""); });
                         codeText.Text = string.IsNullOrEmpty(g.Account) ? "Signed in to Intune, read-only." : "Signed in as " + g.Account + ", read-only.";
@@ -441,7 +459,7 @@ namespace TrackVice
             if (low.Contains("aadsts65001") || low.Contains("consent") || low.Contains("aadsts90094"))
                 return "Your organization has not approved this yet. An administrator has to consent to DeviceManagementManagedDevices.Read.All for Microsoft Graph Command Line Tools, or for your own app set in Settings.\n\n" + m;
             if (low.Contains("expired")) return "The code expired before the sign-in was finished. Try again: you get a new code.";
-            if (low.Contains("declined") || low.Contains("access_denied")) return "The sign-in was cancelled or declined in the browser.";
+            if (low.Contains("declined") || low.Contains("access_denied") || low.Contains("cancelled in the browser")) return "The sign-in was cancelled or declined in the browser.";
             if (low.Contains("could not reach")) return "TrackVice could not reach Microsoft's sign-in service. Check the internet connection and any proxy.\n\n" + m;
             if (low.Contains("aadsts50059") || low.Contains("aadsts90002") || low.Contains("tenant")) return "The tenant in Settings was not found. Clear it to sign in to the tenant of your account.\n\n" + m;
             return m;
@@ -450,6 +468,7 @@ namespace TrackVice
         void OpenSignIn()
         {
             if (code == null) return;
+            if (code.IsBrowser) { GraphClient w = Graph; if (w != null) w.Reopen(); return; }
             bool copied = Menus.Copy(code.UserCode);
             bool opened = true;
             try { opened = LaunchGuard.OpenWeb(code.VerificationUri); }
@@ -706,12 +725,21 @@ namespace TrackVice
     // The sign-in for Intune, in the middle of the list: one button to start, then the code, large, with what to do next.
     public sealed class SignInPanel : FlatControl
     {
-        public const int Start = 0, Working = 1, Code = 2, Error = 3;
+        public const int Start = 0, Working = 1, Code = 2, Error = 3, Browser = 4;
         public readonly FlatButton Main = new FlatButton("Sign in with Microsoft", Glyphs.Shield);
         public readonly FlatButton Copy = new FlatButton("Copy the code", Glyphs.Copy);
         public readonly FlatButton Open = new FlatButton("Open the sign-in page", null);
         public readonly FlatButton Cancel = new FlatButton("Cancel", null);
+        // Sign in with a code, and sign in with another account: on the first screen they start that sign-in, and
+        // while the browser waits they change the sign-in that waits.
+        public readonly FlatButton CodeInstead = new FlatButton("Sign in with a code instead", null);
+        public readonly FlatButton Another = new FlatButton("Use another account", null);
         int mode;
+
+        public int Mode
+        {
+            get { return mode; }
+        }
         string code = "", url = "", error = "", hint = "";
         DateTime expires, copiedAt;
         float spin;
@@ -724,12 +752,18 @@ namespace TrackVice
             Main.Height = Dpi.S(38);
             Main.Width += Dpi.S(24);
             Copy.Primary = true;
-            foreach (FlatButton b in new FlatButton[] { Main, Copy, Open, Cancel }) Controls.Add(b);
+            CodeInstead.Compact = true;
+            CodeInstead.AutoWidth();
+            CodeInstead.Width += Dpi.S(8);
+            Another.Compact = true;
+            Another.AutoWidth();
+            Another.Width += Dpi.S(8);
+            foreach (FlatButton b in new FlatButton[] { Main, Copy, Open, Cancel, CodeInstead, Another }) Controls.Add(b);
             anim.Interval = 60;
             anim.Tick += delegate
             {
                 spin = (spin + 14) % 360;
-                if (Visible && (mode == Working || mode == Code)) Invalidate();
+                if (Visible && (mode == Working || mode == Code || mode == Browser)) Invalidate();
             };
             anim.Start();
             Show(Start);
@@ -755,8 +789,13 @@ namespace TrackVice
             Main.AutoWidth();
             Main.Width += Dpi.S(24);
             Main.Visible = m == Start || m == Error;
-            Copy.Visible = Open.Visible = m == Code;
-            Cancel.Visible = m == Code || m == Working;
+            Copy.Visible = m == Code;
+            Open.Visible = m == Code || m == Browser;
+            Open.Text = m == Browser ? "Open the browser again" : "Open the sign-in page";
+            Open.AutoWidth();
+            Open.Width += Dpi.S(8);
+            CodeInstead.Visible = Another.Visible = m == Start || m == Error || m == Browser;
+            Cancel.Visible = m == Code || m == Working || m == Browser;
             Place();
             Invalidate();
         }
@@ -771,6 +810,16 @@ namespace TrackVice
             expires = expiresUtc;
             hint = "";
             Show(Code);
+        }
+
+        // The sign-in waits in the browser.
+        public void ShowBrowser(string page, DateTime expiresUtc)
+        {
+            code = "";
+            url = page ?? "";
+            expires = expiresUtc;
+            hint = "";
+            Show(Browser);
         }
 
         public void ShowError(string message)
@@ -815,7 +864,8 @@ namespace TrackVice
             get
             {
                 if (mode == Code) return (hint.Length > 0 ? hint : "Enter this code on the sign-in page.") + "\n" + SignInText.For(ClientId);
-                if (mode == Working) return "Getting a sign-in code from Microsoft\u2026";
+                if (mode == Browser) return SignInText.Browser(ClientId);
+                if (mode == Working) return "Starting the sign-in\u2026";
                 if (mode == Error) return error;
                 return "TrackVice reads the Autopilot deployment status from Intune. It is read-only: it cannot change devices, apps or policies. The sign-in is kept encrypted for your Windows account until you sign out in Settings. " + SignInText.App(ClientId);
             }
@@ -823,7 +873,7 @@ namespace TrackVice
 
         string Heading
         {
-            get { return mode == Code ? "Enter this code to sign in" : mode == Error ? "The sign-in did not work" : mode == Working ? "One moment" : "Sign in to see Autopilot deployments"; }
+            get { return mode == Code ? "Enter this code to sign in" : mode == Browser ? "Sign in in your browser" : mode == Error ? "The sign-in did not work" : mode == Working ? "One moment" : "Sign in to see Autopilot deployments"; }
         }
 
         const string Small1 = "Use an account that can read devices in Intune. The first time, your organization may ask an administrator to approve read access (DeviceManagementManagedDevices.Read.All).";
@@ -833,11 +883,11 @@ namespace TrackVice
         {
             int w = ColW;
             leadH = Draw.WrapHeight(Lead, Fonts.Ui, w);
-            int markH = mode == Code || mode == Working ? 0 : Dpi.S(56) + Dpi.S(14);
+            int markH = mode == Code || mode == Working || mode == Browser ? 0 : Dpi.S(56) + Dpi.S(14);
             int headH = Fonts.Title.Height + Dpi.S(8);
             int codeH = mode == Code ? Dpi.S(76) + Dpi.S(18) : 0;
-            int btnH = mode == Working ? 0 : Dpi.S(38) + Dpi.S(18);
-            int footH = mode == Start ? Draw.WrapHeight(Small1, Fonts.Small, w) : mode == Code || mode == Working ? Dpi.S(56) : 0;
+            int btnH = mode == Working ? 0 : mode == Start || mode == Error ? Dpi.S(38) + Dpi.S(8) + Another.Height + Dpi.S(18) : Dpi.S(38) + Dpi.S(18);
+            int footH = mode == Start ? Draw.WrapHeight(Small1, Fonts.Small, w) : mode == Code || mode == Working || mode == Browser ? Dpi.S(56) : 0;
             int total = markH + headH + leadH + Dpi.S(18) + codeH + btnH + footH;
             top = Math.Max(Dpi.S(16), (Height - total) / 2);
             int y = top + markH + headH + leadH + Dpi.S(18);
@@ -854,14 +904,32 @@ namespace TrackVice
             int top, leadH, codeY, buttonsY, footY;
             Measure(out top, out leadH, out codeY, out buttonsY, out footY);
             int cx = Width / 2;
-            if (mode == Start || mode == Error) Main.Location = new Point(cx - Main.Width / 2, buttonsY);
+            if (mode == Start || mode == Error)
+            {
+                Main.Location = new Point(cx - Main.Width / 2, buttonsY);
+                PlaceRow(buttonsY + Main.Height + Dpi.S(8), Another, CodeInstead);
+            }
+            if (mode == Browser)
+            {
+                int gap = Dpi.S(10), w = Open.Width + gap + Another.Width + gap + CodeInstead.Width;
+                Open.Location = new Point(cx - w / 2, buttonsY + Dpi.S(3));
+                Another.Location = new Point(Open.Right + gap, buttonsY + Dpi.S(3));
+                CodeInstead.Location = new Point(Another.Right + gap, buttonsY + Dpi.S(3));
+            }
             if (mode == Code)
             {
                 int gap = Dpi.S(10), w = Copy.Width + gap + Open.Width;
                 Copy.Location = new Point(cx - w / 2, buttonsY + Dpi.S(3));
                 Open.Location = new Point(Copy.Right + gap, buttonsY + Dpi.S(3));
             }
-            if (mode == Code || mode == Working) Cancel.Location = new Point(cx - Cancel.Width / 2, footY + Dpi.S(28));
+            if (mode == Code || mode == Working || mode == Browser) Cancel.Location = new Point(cx - Cancel.Width / 2, footY + Dpi.S(28));
+        }
+
+        void PlaceRow(int y, FlatButton a, FlatButton b)
+        {
+            int gap = Dpi.S(10), w = a.Width + gap + b.Width, x = Width / 2 - w / 2;
+            a.Location = new Point(x, y);
+            b.Location = new Point(a.Right + gap, y);
         }
 
         protected override void OnResize(EventArgs e)
@@ -897,10 +965,11 @@ namespace TrackVice
                 TextRenderer.DrawText(g, code, CodeFont, Rectangle.Round(box), T.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
             if (mode == Start) TextRenderer.DrawText(g, Small1, Fonts.Small, new Rectangle(x, footY, w, Height - footY), T.Text3, center | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-            if (mode == Code || mode == Working)
+            if (mode == Code || mode == Working || mode == Browser)
             {
                 string wait;
                 if (mode == Working) wait = "Contacting Microsoft";
+                else if (mode == Browser) wait = "Waiting for you to sign in, in the browser";
                 else
                 {
                     double left = (expires - DateTime.UtcNow).TotalMinutes;

@@ -80,7 +80,7 @@ reg export HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking es
 
 ## 7. Other devices: Autopilot in Intune
 
-- [ ] Devices > Intune / cloud > Autopilot in Intune > Sign in gives a code, and signing in at microsoft.com/devicelogin works. If consent is needed, note the message.
+- [ ] Devices > Intune / cloud > Autopilot in Intune > Sign in opens the browser, and signing in works (see 32). If consent is needed, note the message. **Sign in with a code instead** gives a code, and signing in at microsoft.com/devicelogin works.
 - [ ] The list matches Devices > Monitor > Windows Autopilot deployments in the Intune admin center: devices, states and start times.
 - [ ] Start an Autopilot deployment. It shows as In progress, and how long after the device it changes.
 - [ ] Watch one device: device setup and account setup states and durations match the report.
@@ -392,6 +392,27 @@ Use a PC where the previous release is installed with the MSI, and a copy of the
 6. **Names from Intune.** Each switch alone: a script, a remediation, an app and a configuration profile show their name. A switch without its permission fails alone.
 7. **Downloads.** With **Allow downloading scripts and app details** off, there is no **Download…** in the right-click menu. Turn it on: a platform script, a remediation and an app can be downloaded after the question, secrets are hidden, and `downloads.log` has one line each, without the content.
 8. **The narrow overview.** Make the window 700 pixels wide: Overview and a followed deployment keep all their tiles, which shrink and wrap, and all phases stay visible.
+
+## 32. Browser sign-in (TrackVice 2.3.0)
+
+Use the Autopilot in Intune window (Devices > Intune / cloud) unless a check says another one. Azure is in Set up a customer > Sign in to Azure, and the Key Vault is in Settings > Customers > Key Vault. The changes of this version are in `Settings > Intune / cloud > Sign in with`.
+
+1. **Entra-joined PC with Edge (single sign-on).** Settings > Intune / cloud > Sign in with is **Browser**. Press **Sign in with Microsoft**. Edge opens on login.microsoftonline.com and signs in with the PC's account with one click or none, and shows "Signed in. You can close this tab and go back to TrackVice." The TrackVice window comes to the front, shows the account and lists the deployments. Note whether Edge asked for anything.
+2. **Azure and Key Vault.** Do the same for **Sign in to Azure** (the app name is Microsoft Azure PowerShell) and for the Key Vault **Sign in**. Both open the browser and sign in. Signing in to Azure and then to Intune does not ask for a second sign-in when the browser has a session.
+3. **Another default browser.** Set Chrome or Firefox as the default browser and sign in. It opens there, asks for the account and password (no single sign-on), and returns to TrackVice. The page the browser shows after the sign-in has no remote content (look at it with the browser's developer tools).
+4. **Cancel.** Press **Cancel** while the browser waits: the window goes back to the first screen at once. `netstat -ano | findstr LISTENING` shows no port of TrackVice any more. In a Set up a customer window, closing the window does the same.
+5. **Cancelled in the browser.** Close the browser tab on the Microsoft page: nothing comes back, and TrackVice says after 3 minutes that the sign-in was not finished. On the consent page, choose Cancel: TrackVice says the consent was declined or the sign-in was cancelled in the browser.
+6. **Time out.** Open the sign-in and do nothing for 3 minutes: TrackVice says it was not finished and offers the code. The listener is closed (see 4).
+7. **Use another account.** Press **Use another account** on the first screen and while the browser waits: Microsoft shows the account picker even though the PC could sign in alone. The sign-in that was waiting is replaced, not doubled.
+8. **A code instead.** Press **Sign in with a code instead** on the first screen and while the browser waits: a code appears, the page of Microsoft opens, and signing in with the code works. Set **Sign in with** to **A code**: no browser opens at any sign-in, and the code is shown as before.
+9. **Browser blocked.** With no default browser (or a policy that blocks it), the sign-in shows a code and says "TrackVice could not start the browser. Signing in with a code instead."
+10. **The policy.** Set the string `SignInMethod` to `DeviceCode` under `HKLM\SOFTWARE\Policies\TrackVice` (or import `policy/TrackVice.admx` and `policy/en-US/TrackVice.adml` in Group Policy, or use a custom setting in Intune): Settings > Intune / cloud > Sign in with is fixed on A code and says your organization set it, and no sign-in opens the browser. Set it to `Browser`: it is fixed on Browser. Remove it: the choice is free again. A value that is not `Browser` or `DeviceCode` counts as not set.
+11. **An app registration of your own.** Set a Client ID of an app registration that has no redirect URI `http://localhost`: the sign-in times out after 3 minutes (Microsoft shows AADSTS50011 in the browser) and says to add the redirect URI or use a code. Add `http://localhost` under Mobile and desktop applications and sign in again: it works. Settings > Intune / cloud > Make the app registration lists the redirect URI `http://localhost`, and an app it makes signs in in the browser.
+12. **Consent.** In a tenant where Microsoft Graph Command Line Tools needs admin consent, the browser shows the request for approval or the consent page, and TrackVice shows the message about asking an administrator.
+13. **A tenant that blocks the device code flow.** A Conditional Access policy that blocks the device code flow: the sign-in in the browser works, and **Sign in with a code instead** fails with the message about Conditional Access (AADSTS53003 or similar). With the policy `SignInMethod` = `Browser`, users meet no code.
+14. **MFA.** An account that needs multifactor authentication: finish it in the browser. TrackVice waits and signs in when it is done.
+15. **Stay signed in.** After a sign-in in the browser, close TrackVice and start it again: Autopilot in Intune signs in without asking, as it did with a code. Sign out in Settings removes it.
+16. **Other clouds.** A Key Vault in Azure Government (`.vault.usgovcloudapi.net`) shows a code, as before.
 
 ## What to send back
 

@@ -36,10 +36,18 @@ namespace TrackVice
             return App(clientId) + " " + OnlyYours;
         }
 
+        // What the window says while the browser sign-in waits.
+        public static string Browser(string clientId)
+        {
+            return "TrackVice opened your browser to sign in. On a PC joined to Entra ID this is often one click, with no password or code. TrackVice waits for the sign-in. " + For(clientId);
+        }
+
         // The text that goes with a code: where to enter it, then what Microsoft will show.
         public static string Code(DeviceCode d, string clientId)
         {
-            return "Open " + d.VerificationUri + " and enter the code " + d.UserCode + ". TrackVice waits for the sign-in. " + For(clientId);
+            if (d.Browser != null) return Browser(clientId);
+            string why = string.IsNullOrEmpty(d.Notice) ? "" : d.Notice + " ";
+            return why + "Open " + d.VerificationUri + " and enter the code " + d.UserCode + ". TrackVice waits for the sign-in. " + For(clientId);
         }
     }
 }
