@@ -38,6 +38,13 @@ namespace TrackVice
             return (c.Length > 0 ? c : "device") + "-" + Cut(Clean(id), MaxIdChars);
         }
 
+        // The start of the folder names of one computer's copies, for Forget this device.
+        public static string FolderPrefix(string computer)
+        {
+            string c = Cut(Clean(computer), MaxComputerChars);
+            return c.Length > 0 ? c + "-" : null;
+        }
+
         // The name of the computer and the name of the blob come from the storage. Both are cut, so the folder has a
         // path Windows can use whatever they are.
         public const int MaxComputerChars = 40, MaxIdChars = 120;

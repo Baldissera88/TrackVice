@@ -270,7 +270,7 @@ namespace TrackVice
         static bool Sane(HistoryRun r)
         {
             if (r == null || string.IsNullOrEmpty(r.Id) || string.IsNullOrEmpty(r.Kind) || !Seconds(r.Total, MaxTotal.TotalSeconds)) return false;
-            r.Id = Txt.Clean(r.Id, Session.MaxKey, false);
+            r.Id = HiddenId(Txt.Clean(r.Id, Session.MaxKey, false));
             r.Customer = Txt.Clean(r.Customer, Session.MaxName, false);
             r.Kind = Txt.Clean(r.Kind, Session.MaxName, false);
             r.Profile = Txt.Clean(r.Profile, Session.MaxName, false);
@@ -289,6 +289,23 @@ namespace TrackVice
                 foreach (HistoryValue v in l) v.Key = Txt.Clean(v.Key, Session.MaxKey, false);
             }
             return true;
+        }
+
+        // The id of a run is only used to count a deployment once. It is made of the computer name and the start, so it is
+        // kept as a hash: history.json holds no device names. An id that is a hash already stays as it is, and an id from
+        // an older history.json becomes the same hash as the run measured again.
+        public const string IdPrefix = "h1:";
+
+        public static string HiddenId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.StartsWith(IdPrefix, StringComparison.Ordinal)) return id;
+            using (System.Security.Cryptography.SHA256 h = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] d = h.ComputeHash(Encoding.UTF8.GetBytes(id.ToLowerInvariant()));
+                StringBuilder b = new StringBuilder(IdPrefix);
+                for (int i = 0; i < 16; i++) b.Append(d[i].ToString("x2", CultureInfo.InvariantCulture));
+                return b.ToString();
+            }
         }
 
         // Adds a deployment, or replaces the one with the same id. Keeps the newest MaxPerKey of its key. True when changed.
@@ -504,6 +521,7 @@ namespace TrackVice
         {
             DeploymentHistory h = new DeploymentHistory();
             if (string.IsNullOrWhiteSpace(json)) return null;
+            bool named = false;
             try
             {
                 HistoryDoc d;
@@ -512,11 +530,16 @@ namespace TrackVice
                 foreach (HistoryKeyDoc k in d.Keys)
                 {
                     if (k == null || k.Runs == null) continue;
-                    foreach (HistoryRun r in k.Runs) h.Add(r);
+                    foreach (HistoryRun r in k.Runs)
+                    {
+                        if (r != null && !string.IsNullOrEmpty(r.Id) && !r.Id.StartsWith(IdPrefix, StringComparison.Ordinal)) named = true;
+                        h.Add(r);
+                    }
                 }
             }
             catch (Exception) { return null; }
-            h.Dirty = false;
+            // A file from before the ids were hashed is written again, so the device names leave it.
+            h.Dirty = named && h.Count > 0;
             return h;
         }
 

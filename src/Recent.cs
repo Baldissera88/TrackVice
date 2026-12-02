@@ -70,12 +70,20 @@ namespace TrackVice
     public sealed class RecentStore
     {
         public const int MaxUnpinned = 100;
+        // A device that is not pinned and was not opened for this many days leaves the list kept on disk: it holds user
+        // names and serial numbers, which are not kept longer than they are useful.
+        public const int MaxAgeDays = 90;
+        // The time the age is measured against; the tests set it.
+        public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
         const int MaxField = 4000;
         const long MaxFile = 8 * 1024 * 1024;
         const string Header = "#TrackVice recent devices 1";
         readonly string path;
         readonly object gate = new object();
         List<RecentDevice> list;
+
+        // The list the window uses, so Forget a device changes the same one the window saves.
+        public static RecentStore Current;
 
         public RecentStore(string path)
         {
@@ -194,11 +202,32 @@ namespace TrackVice
         {
             Order(list);
             int unpinned = 0;
+            DateTime now = Clock();
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i].Pinned) continue;
                 unpinned++;
-                if (unpinned > MaxUnpinned) { list.RemoveAt(i); i--; }
+                if (unpinned > MaxUnpinned || (path != null && Stale(list[i], now))) { list.RemoveAt(i); i--; }
+            }
+        }
+
+        // Not pinned, and last opened more than MaxAgeDays ago.
+        public static bool Stale(RecentDevice d, DateTime nowUtc)
+        {
+            return d != null && !d.Pinned && d.LastSeenUtc > DateTime.MinValue && nowUtc - d.LastSeenUtc > TimeSpan.FromDays(MaxAgeDays);
+        }
+
+        // Removes every entry of a device by its name, on every source and customer: Forget this device. Returns how many.
+        public int Forget(string device)
+        {
+            if (string.IsNullOrEmpty(device) || device.Trim().Length == 0) return 0;
+            string d = device.Trim();
+            lock (gate)
+            {
+                Ensure();
+                int n = list.RemoveAll(delegate (RecentDevice x) { return string.Equals(x.Device, d, StringComparison.OrdinalIgnoreCase); });
+                if (n > 0) Save();
+                return n;
             }
         }
 
@@ -245,6 +274,9 @@ namespace TrackVice
                     RecentDevice d = Parse(line);
                     if (d != null && Find(list, d.Key) == null) list.Add(d);
                 }
+                int before = list.Count;
+                Trim();
+                if (list.Count < before) Save();
             }
             catch (Exception) { }
         }
