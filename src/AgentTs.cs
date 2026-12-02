@@ -302,7 +302,27 @@ namespace TrackVice
                 if (!Mutex.TryOpenExisting(MutexName, MutexRights.Synchronize | MutexRights.ReadPermissions, out m)) return false;
             }
             catch (UnauthorizedAccessException) { return false; }
-            using (m) return AgentGuard.Trusted(m);
+            using (m) if (AgentGuard.Trusted(m)) return true;
+            // A user may have made the mutex first; the agent then marks itself in its own folder, which only SYSTEM
+            // and the administrators can write to.
+            return MarkedAlive();
+        }
+
+        // The running mark of the agent in its SYSTEM-only folder names a process that still runs this exe.
+        public static bool MarkedAlive()
+        {
+            try
+            {
+                string folder = TsAgent.LocalFolder;
+                WinFolderAcl acl = new WinFolderAcl();
+                if (!Directory.Exists(folder) || !acl.Trusted(folder) || !acl.Restricted(folder)) return false;
+                string mark = TsAgent.RunningFile;
+                if (!File.Exists(mark) || !acl.Trusted(mark)) return false;
+                FileInfo fi = new FileInfo(mark);
+                if (fi.Length > 4096) return false;
+                return AgentGuard.MarkAlive(File.ReadAllText(mark), AgentGuard.LookProcess, Process.GetCurrentProcess().MainModule.FileName);
+            }
+            catch (Exception) { return false; }
         }
 
         public void Launch(string args)
@@ -351,6 +371,12 @@ namespace TrackVice
         public static string LocalFolder
         {
             get { return Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"), "TrackVice"); }
+        }
+
+        // Says which process is the agent when the mutex cannot (a user made one by its name first): AgentGuard.RunMark.
+        public static string RunningFile
+        {
+            get { return Path.Combine(LocalFolder, "running"); }
         }
 
         public static string StopFile
@@ -439,11 +465,32 @@ namespace TrackVice
                 }
                 // Windows\Temp lets every user add files and folders. The agent writes and deletes in its folder as SYSTEM.
                 folderReady = AgentFolder.Secure(LocalFolder, new WinFolderAcl(), null);
-                if (one == null) Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                if (one == null)
+                {
+                    // The mutex cannot say whether an agent runs: the running mark in the agent's own folder does.
+                    if (folderReady && WinAgentHost.MarkedAlive())
+                    {
+                        Console.WriteLine("The TrackVice agent is already running.");
+                        return 0;
+                    }
+                    Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                }
+                string me = null;
+                try
+                {
+                    using (Process p = Process.GetCurrentProcess()) me = AgentGuard.RunMark(p.Id, p.StartTime.ToUniversalTime(), p.MainModule.FileName);
+                    if (folderReady) File.WriteAllText(RunningFile, me);
+                }
+                catch (Exception) { }
                 EventWaitHandle stop = AgentGuard.StopEvent(WinAgentHost.StopName, Log);
                 try { if (folderReady) File.Delete(StopFile); } catch (Exception) { }
                 try { return Loop(o, stop); }
-                finally { if (stop != null) stop.Dispose(); }
+                finally
+                {
+                    if (stop != null) stop.Dispose();
+                    try { if (folderReady && me != null && File.Exists(RunningFile) && File.ReadAllText(RunningFile) == me) File.Delete(RunningFile); }
+                    catch (Exception) { }
+                }
             }
         }
 
@@ -561,6 +608,52 @@ namespace TrackVice
             if (m != null) m.Dispose();
             alone = true;
             return null;
+        }
+
+        // The running mark: process ID, the start time of that process (so a reused ID does not count) and its exe.
+        public static string RunMark(int pid, DateTime startUtc, string exe)
+        {
+            return pid.ToString(CultureInfo.InvariantCulture) + "|" + startUtc.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) + "|" + (exe ?? "");
+        }
+
+        // What Windows says of a running process: its start time and exe, or null when it does not run.
+        public sealed class ProcessFacts
+        {
+            public DateTime StartUtc;
+            public string Exe = "";
+        }
+
+        public static ProcessFacts LookProcess(int pid)
+        {
+            try
+            {
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    if (p.HasExited) return null;
+                    ProcessFacts f = new ProcessFacts();
+                    f.StartUtc = p.StartTime.ToUniversalTime();
+                    f.Exe = p.MainModule.FileName;
+                    return f;
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
+        // True when the mark names a process that runs now, started when the mark says, from the same exe as exe.
+        // Anything else (no such process, a reused ID, another program, a mark that does not parse) is false.
+        public static bool MarkAlive(string mark, Func<int, ProcessFacts> look, string exe)
+        {
+            if (string.IsNullOrEmpty(mark) || mark.Length > 4096 || look == null || string.IsNullOrEmpty(exe)) return false;
+            string[] p = mark.Trim().Split('|');
+            if (p.Length != 3) return false;
+            int pid;
+            long ticks;
+            if (!int.TryParse(p[0], NumberStyles.None, CultureInfo.InvariantCulture, out pid) || pid <= 0) return false;
+            if (!long.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out ticks) || ticks <= 0 || ticks > DateTime.MaxValue.Ticks) return false;
+            if (!string.Equals(p[2], exe, StringComparison.OrdinalIgnoreCase)) return false;
+            ProcessFacts f = look(pid);
+            if (f == null || !string.Equals(f.Exe, exe, StringComparison.OrdinalIgnoreCase)) return false;
+            return Math.Abs((f.StartUtc.ToUniversalTime() - new DateTime(ticks, DateTimeKind.Utc)).TotalSeconds) < 2;
         }
 
         // The event /agent-stop sets. One a user made first is not used, so a user cannot stop the agent; the stop file in the

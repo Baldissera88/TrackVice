@@ -336,6 +336,45 @@ namespace TrackVice.Tests
             T.Check(!AgentGuard.TrustedOwner(new SecurityIdentifier("S-1-5-21-1004336348-1177238915-682003330-1001")), "a user is not");
             T.Check(!AgentGuard.TrustedOwner(new SecurityIdentifier("S-1-5-32-545")), "nor the users group");
             T.Check(!AgentGuard.TrustedOwner(null), "nor no owner");
+            RunningMark();
+        }
+
+        // A user who makes the agent's mutex first: the running mark in the SYSTEM-only folder still says whether the
+        // agent runs, so /agent-start does not start a second agent and /agent-stop finds the one that runs.
+        static void RunningMark()
+        {
+            string exe = @"C:\Windows\Temp\TrackVice\TrackVice.exe";
+            DateTime start = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc);
+            string mark = AgentGuard.RunMark(4242, start, exe);
+            Func<int, AgentGuard.ProcessFacts> runs = delegate (int pid)
+            {
+                if (pid != 4242) return null;
+                AgentGuard.ProcessFacts f = new AgentGuard.ProcessFacts();
+                f.StartUtc = start.AddMilliseconds(300);
+                f.Exe = exe;
+                return f;
+            };
+            T.Check(AgentGuard.MarkAlive(mark, runs, exe), "the mark of a running agent says it runs");
+            T.Check(!AgentGuard.MarkAlive(mark, delegate (int pid) { return null; }, exe), "an agent that ended: not running");
+            Func<int, AgentGuard.ProcessFacts> reused = delegate (int pid)
+            {
+                AgentGuard.ProcessFacts f = new AgentGuard.ProcessFacts();
+                f.StartUtc = start.AddHours(1);
+                f.Exe = exe;
+                return f;
+            };
+            T.Check(!AgentGuard.MarkAlive(mark, reused, exe), "a process ID used again later: not the agent");
+            Func<int, AgentGuard.ProcessFacts> other = delegate (int pid)
+            {
+                AgentGuard.ProcessFacts f = new AgentGuard.ProcessFacts();
+                f.StartUtc = start;
+                f.Exe = @"C:\Users\Public\evil.exe";
+                return f;
+            };
+            T.Check(!AgentGuard.MarkAlive(mark, other, exe), "another program with that ID: not the agent");
+            T.Check(!AgentGuard.MarkAlive(AgentGuard.RunMark(4242, start, @"C:\Users\Public\TrackVice.exe"), runs, exe), "a mark for another exe: not this agent");
+            foreach (string bad in new string[] { "", "4242", "x|1|" + exe, "-1|5|" + exe, "4242|-5|" + exe, "4242|" + long.MaxValue + "|" + exe, new string('9', 5000) })
+                T.Check(!AgentGuard.MarkAlive(bad, runs, exe), "a mark that does not parse is not trusted: " + (bad.Length > 30 ? bad.Substring(0, 30) : bad));
         }
 
         // Splits a command line as Windows programs do (CommandLineToArgvW), to check what the child agent receives.
