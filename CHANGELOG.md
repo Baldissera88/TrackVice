@@ -1,5 +1,20 @@
 # Changelog
 
+## TrackVice 2.2.2
+
+2 December 2026.
+
+- **Set up a customer asks one question: How are your devices installed?** Intune / Autopilot, SCCM task sequence, Both, or I do this later. Each choice says what it needs and what happens.
+  - **SCCM task sequence is done inside the guide**: connect to the site, make or update the package TrackVice agent, pick the task sequence, see the two steps and the exact command, confirm, and the steps are added. Undo puts the task sequence back. "I add the steps by hand" shows the command when the site cannot be reached.
+  - **Both** does Intune first and then the task sequence, each with its own done mark. A guide that was closed in between opens again where it stopped.
+  - **A file share customer** starts on SCCM task sequence, gets the line for the network access account in Windows PE, and is never asked for a customer code. Choosing Intune for it warns that the devices must reach the share.
+  - Every step names the customer and where its data goes at the top, and says what happens next at the bottom.
+  - The last page has one checklist per way and how to test with one device.
+- **Customers**: each customer says how its devices are set up, with **Add Intune** and **Add a task sequence** for the way that is missing. They open the guide at that part and make nothing twice. Check my setup has one line per way.
+- **Task sequence window**: asks before it connects to a server not confirmed on this PC, and says Nothing secret instead of Customer code for a file share customer.
+- The guide does not make the package with its source folder inside the share the devices upload to.
+- **Publish agent update and Collect diagnostics**: when the storage refuses the saved link (HTTP 403) and this PC has the key of Your storage, TrackVice signs its own link and goes on. When it cannot, the message says what to do: New agent links, Set up Your storage again, or Networking of the storage account.
+
 ## TrackVice 2.2.1
 
 2 December 2026.

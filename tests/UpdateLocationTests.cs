@@ -228,6 +228,34 @@ namespace TrackVice.Tests
                 w.At(a.ReadLink).FailFind = "agent/latest.json could not be read (HTTP 403).";
                 UpdateLocations.Refresh(a, w.Open, pub);
                 T.Check(a.State == UpdateState.Failed && a.Problem.Contains("403") && !a.Wanted("2.0.4"), "a read that fails is shown with its error");
+                T.Check(a.Problem.Contains("New agent links") && a.Problem.Contains("Networking"), "a refused read says what to do about it");
+                T.Eq("", UpdateLocations.Advice("agent/latest.json has more than the 4096 bytes it can have."), "other problems get no advice");
+                T.Eq("", UpdateLocations.Advice(null), "no problem, no advice");
+
+                // A saved link that the storage refuses, on a PC that has the account key: the links signed here stand in.
+                World w2 = new World();
+                UpdateLocation s2 = new UpdateLocation();
+                s2.Key = "s"; s2.Account = "s"; s2.Container = "trackvice-agent"; s2.Confirmed = true;
+                s2.ReadLink = Link("s", "trackvice-agent", "r") + "&si=old"; s2.WriteLink = Link("s", "trackvice-agent", "cw") + "&si=old";
+                s2.SpareRead = Link("s", "trackvice-agent", "r"); s2.SpareWrite = Link("s", "trackvice-agent", "cw");
+                string spareRead = s2.SpareRead, spareWrite = s2.SpareWrite;
+                Sign(w2.At(s2.ReadLink), key, "2.0.3");
+                int refused = 0;
+                Func<string, ISessionStore> open2 = delegate (string link)
+                {
+                    if (link.Contains("si=old")) { refused++; Mem m = new Mem(); m.FailFind = "agent/latest.json could not be read (HTTP 403)."; return m; }
+                    return w2.At(link);
+                };
+                UpdateLocations.Refresh(s2, open2, pub);
+                T.Check(refused == 1 && s2.State == UpdateState.Published && s2.Version == "2.0.3" && s2.Problem == "", "a refused saved link is tried once, then the link signed from the account key reads the version");
+                T.Check(s2.ReadLink == spareRead && s2.WriteLink == spareWrite, "and publishing goes on with the signed links");
+                UpdateLocations.Refresh(s2, open2, pub);
+                T.Check(refused == 1 && s2.State == UpdateState.Published, "the refused link is not tried again");
+
+                UpdateLocation s3 = new UpdateLocation();
+                s3.Key = "s"; s3.Account = "s"; s3.Container = "trackvice-agent"; s3.ReadLink = Link("s", "trackvice-agent", "r") + "&si=old"; s3.WriteLink = s3.ReadLink;
+                UpdateLocations.Refresh(s3, open2, pub);
+                T.Check(s3.State == UpdateState.Failed && s3.Problem.Contains("(HTTP 403)"), "without the account key the refusal is shown");
 
                 // Remembered for Overview.
                 UpdateLocations.Forget();

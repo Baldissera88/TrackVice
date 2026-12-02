@@ -58,6 +58,8 @@ namespace TrackVice
         public readonly List<string> WithCode = new List<string>();
         // A link or folder this PC reads with, and one it writes with. Empty when there is none.
         public string ReadLink = "", WriteLink = "";
+        // Links signed here from the account key of Your storage, when it is kept. Used when the saved ones are refused.
+        public string SpareRead = "", SpareWrite = "";
         // One sentence on what is missing to publish here. Empty when this PC can.
         public string Missing = "";
         // What was read last.
@@ -369,13 +371,16 @@ namespace TrackVice
                 return;
             }
             // The account of Your storage: with its key this PC signs a link for any container of it.
-            if (own != null && own.KeyKept && string.Equals(own.Account, l.Account, StringComparison.OrdinalIgnoreCase) && (l.ReadLink.Length == 0 || l.WriteLink.Length == 0))
+            if (own != null && own.KeyKept && string.Equals(own.Account, l.Account, StringComparison.OrdinalIgnoreCase))
             {
                 string endpoint = string.IsNullOrEmpty(own.BlobEndpoint) ? "https://" + own.Account + ".blob.core.windows.net/" : own.BlobEndpoint;
                 try
                 {
-                    if (l.WriteLink.Length == 0) l.WriteLink = SasLinks.Container(endpoint, own.Account, l.Container, "cw", nowUtc.AddMinutes(-15), nowUtc.Add(SignedFor), own.Key);
-                    if (l.ReadLink.Length == 0) l.ReadLink = SasLinks.Container(endpoint, own.Account, l.Container, "r", nowUtc.AddMinutes(-15), nowUtc.Add(SignedFor), own.Key);
+                    string w = SasLinks.Container(endpoint, own.Account, l.Container, "cw", nowUtc.AddMinutes(-15), nowUtc.Add(SignedFor), own.Key);
+                    string r = SasLinks.Container(endpoint, own.Account, l.Container, "r", nowUtc.AddMinutes(-15), nowUtc.Add(SignedFor), own.Key);
+                    // A saved link comes first: it is the one the agents use. The signed ones stand in when it is refused.
+                    if (l.WriteLink.Length == 0) l.WriteLink = w; else l.SpareWrite = w;
+                    if (l.ReadLink.Length == 0) l.ReadLink = r; else l.SpareRead = r;
                 }
                 catch (Exception) { }
             }
@@ -527,7 +532,19 @@ namespace TrackVice
             if (!l.CanRead) { l.State = UpdateState.NoRead; return; }
             try
             {
-                byte[] b = Find(open(l.ReadLink), UpdateManifest.Name, UpdateManifest.MaxJson);
+                byte[] b;
+                try { b = Find(open(l.ReadLink), UpdateManifest.Name, UpdateManifest.MaxJson); }
+                catch (StoreTooLargeException) { throw; }
+                catch (StoreException)
+                {
+                    // The saved link was refused (stopped, expired, or made for another policy). With the account key of
+                    // Your storage this PC signs its own, and goes on with those.
+                    if (l.SpareRead.Length == 0) throw;
+                    b = Find(open(l.SpareRead), UpdateManifest.Name, UpdateManifest.MaxJson);
+                    l.ReadLink = l.SpareRead;
+                    l.SpareRead = "";
+                    if (l.SpareWrite.Length > 0) { l.WriteLink = l.SpareWrite; l.SpareWrite = ""; }
+                }
                 if (b == null) { l.State = UpdateState.Nothing; return; }
                 UpdateManifest m = UpdateManifest.Parse(b);
                 // The file is whatever somebody with write access put there: only a version number is shown and kept.
@@ -544,8 +561,19 @@ namespace TrackVice
             catch (Exception ex)
             {
                 l.State = UpdateState.Failed;
-                l.Problem = ex.Message;
+                l.Problem = ex.Message + Advice(ex.Message);
             }
+        }
+
+        // What to do about a refused read, after the sentence that says it was refused. Empty for other problems.
+        public static string Advice(string problem)
+        {
+            if (problem == null) return "";
+            if (problem.IndexOf("(HTTP 403)", StringComparison.Ordinal) >= 0)
+                return " The storage refused the link this PC has. Either the link has stopped or expired: choose New agent links under Check my setup, or run Set up Your storage again. Or the storage account only lets some networks in: look under Networking of the storage account in the Azure portal.";
+            if (problem.IndexOf("(HTTP 404)", StringComparison.Ordinal) >= 0)
+                return " The container is not there any more. Run Set up Your storage again.";
+            return "";
         }
 
         public static string OtherKeyText(UpdateLocation l)
