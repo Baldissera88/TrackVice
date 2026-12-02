@@ -754,7 +754,7 @@ namespace TrackVice
             l.Add(new SectionTitle(customer.Name));
             if (code.Length == 0)
             {
-                l.Add(Row(Glyphs.Info, "No customer code", "This customer was not made with Add customer, so TrackVice has no customer code for it on this PC.", null));
+                l.Add(Row(Glyphs.Info, "No customer code", "TrackVice has no customer code for this customer on this PC: it was added by hand, or set up on another PC. Without the code this PC cannot make new links or update the script in Intune. Set up a customer makes a customer with a code; this one can be removed afterwards.", null));
                 return;
             }
             l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(code) + "\nKeep it like a password: it holds the link that uploads to the customer's container.", CopyButton("customer code", delegate { return code; })));

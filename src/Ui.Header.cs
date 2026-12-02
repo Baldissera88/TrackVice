@@ -83,7 +83,10 @@ namespace TrackVice
             int w = header.ClientSize.Width, edge = Dpi.S(18);
             brand.Location = new Point(edge, Dpi.S(10));
             title.Location = new Point(brand.Right + Dpi.S(9), brand.Top + (brand.Height - title.Height) / 2 - Dpi.S(1));
-            toolbar.Location = new Point(Math.Max(0, w - toolbar.Width), 0);
+            // The width of the buttons that show, not the bar's own: the bar never starts left of the end of the title.
+            int tw = toolbar.Padding.Horizontal;
+            foreach (Control c in toolbar.Controls) if (c.Visible) tw += c.Width + c.Margin.Horizontal;
+            toolbar.Location = new Point(Math.Max(title.Right + Dpi.S(8), w - Math.Min(tw, toolbar.Width)), 0);
             int rowTwo = Dpi.S(46), rowH = Dpi.S(28);
             int sw = Math.Max(Dpi.S(96), Math.Min(HeaderSearch.NaturalWidth, (int)(w * 0.3)));
             searchField.SetBounds(w - edge - sw, rowTwo, sw, rowH);

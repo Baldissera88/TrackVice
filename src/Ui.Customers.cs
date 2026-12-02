@@ -213,7 +213,7 @@ namespace TrackVice
     public sealed class FooterNote : FlatControl
     {
         public bool IsError;
-        const int MinFooter = 60, MaxFooter = 150;
+        const int MinFooter = 60, MaxFooter = 240;
 
         public void Say(string text, bool error)
         {

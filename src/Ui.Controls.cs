@@ -221,6 +221,8 @@ namespace TrackVice
 
     public sealed class FlatButton : FlatControl
     {
+        // The most the face is high, in pixels. 0: as high as the control. The face then sits at the bottom.
+        public int MaxFace;
         public string Glyph;
         public bool Primary;
         public bool Checked;
@@ -295,7 +297,9 @@ namespace TrackVice
         {
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : T.Bg);
-            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            // In a footer that grew for a long message the button keeps its own height, at the bottom.
+            int top = MaxFace > 0 && Height > MaxFace ? Height - MaxFace : 0, fh = Height - top;
+            RectangleF r = new RectangleF(0.5f, top + 0.5f, Width - 1.5f, fh - 1.5f);
             float rad = Dpi.S(8);
             float t = Enabled ? fade.Value : 0f;
             Color fg = T.Text;
@@ -332,17 +336,17 @@ namespace TrackVice
             int x = Dpi.S(Compact ? 10 : 14);
             if (HasGlyph)
             {
-                Rectangle gr = new Rectangle(x - Dpi.S(2), 0, Dpi.S(20), Height);
+                Rectangle gr = new Rectangle(x - Dpi.S(2), top, Dpi.S(20), fh);
                 TextRenderer.DrawText(g, Glyph, Fonts.Icons, gr, Checked && !Primary ? T.Accent : fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 x += Dpi.S(24);
             }
             if (!string.IsNullOrEmpty(Text))
             {
-                Rectangle tr = new Rectangle(x, 0, Width - x, Height);
-                if (!HasGlyph) tr = new Rectangle(0, 0, Width, Height);
+                Rectangle tr = new Rectangle(x, top, Width - x, fh);
+                if (!HasGlyph) tr = new Rectangle(0, top, Width, fh);
                 TextRenderer.DrawText(g, Text, Fonts.Ui, tr, fg, (HasGlyph ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter) | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
             }
-            if (Focused && ShowFocusCues) Shapes.Stroke(g, new RectangleF(1.5f, 1.5f, Width - 3.5f, Height - 3.5f), rad - 1, Primary ? T.Text : T.Accent, 2f);
+            if (Focused && ShowFocusCues) Shapes.Stroke(g, new RectangleF(1.5f, top + 1.5f, Width - 3.5f, fh - 3.5f), rad - 1, Primary ? T.Text : T.Accent, 2f);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)

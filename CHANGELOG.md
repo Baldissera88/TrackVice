@@ -1,5 +1,14 @@
 # Changelog
 
+## TrackVice 2.3.3
+
+2 December 2026.
+
+- **The buttons at the top lay over the title** ("TrackVice erview") after a wide window was made narrow. The bar now shrinks with its buttons and never starts left of the title.
+- **After an update that did not change the version**, TrackVice says so at the next start, with the likely cause: a release that holds the files of an older version. Before, Install seemed to work and nothing changed.
+- **A long message at the bottom of a window** was cut off after a few lines, and the Close button grew as high as the message. The message now gets up to twice the room, and the buttons keep their height.
+- **Customer code** for a customer without a code on this PC says why and what to do.
+
 ## TrackVice 2.3.2
 
 2 December 2026.

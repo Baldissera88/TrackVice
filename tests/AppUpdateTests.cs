@@ -12,6 +12,7 @@ namespace TrackVice.Tests
 
         public static void Run()
         {
+            StillOld();
             IUpdatePrefs prefs = AppUpdate.Prefs;
             Func<string> gate = AppUpdate.Gate;
             Func<string, string> fetch = AppUpdate.Fetch;
@@ -51,6 +52,17 @@ namespace TrackVice.Tests
             AppUpdateInfo r = new AppUpdateInfo();
             AppUpdate.Parse(json, current, r);
             return r;
+        }
+
+        static void StillOld()
+        {
+            T.Eq(null, AppUpdate.NotInstalled("", "2.2.1"), "no install was started: nothing to say");
+            T.Eq(null, AppUpdate.NotInstalled(null, "2.2.1"), "no install was started (null): nothing to say");
+            T.Eq(null, AppUpdate.NotInstalled("2.3.1", "2.3.1"), "the install worked: nothing to say");
+            T.Eq(null, AppUpdate.NotInstalled("2.3.1", "2.3.2"), "a newer version runs: nothing to say");
+            T.Eq(null, AppUpdate.NotInstalled("not a version", "2.2.1"), "a broken value: nothing to say");
+            string m = AppUpdate.NotInstalled("2.3.1", "2.2.1");
+            T.Check(m != null && m.Contains("2.3.1 was installed, but this is still TrackVice 2.2.1") && m.Contains("older version"), "still the old version after an install: said, with the likely cause");
         }
 
         static void Replies()

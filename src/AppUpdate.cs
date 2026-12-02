@@ -306,6 +306,21 @@ namespace TrackVice
         // The most of the release notes the question before an install shows.
         public const int MaxNotes = 6000;
 
+        // The version an install was started for, kept until TrackVice opens again.
+        public const string ExpectedPref = "UpdateExpected";
+
+        // After an install, at the next start: what to say when TrackVice is still older than the version that was
+        // installed. Null when it is that version or newer, or when no install was started. The usual cause is a
+        // release that holds the files of an older version: the checksums match, so nothing else notices.
+        public static string NotInstalled(string expected, string running)
+        {
+            if (string.IsNullOrEmpty(expected) || string.IsNullOrEmpty(running)) return null;
+            if (!IsNewer(expected, running)) return null;
+            return "TrackVice " + expected + " was installed, but this is still TrackVice " + running + ".\r\n\r\n"
+                + "Most likely the release " + expected + " on GitHub holds the files of an older version: TrackVice.msi, TrackVice.exe and SHA256SUMS.txt belong together, so the check of the download finds nothing wrong. "
+                + "It can also be that the installer was stopped, or that this TrackVice is not the installed one.";
+        }
+
         public static bool IsNewer(string latest, string current)
         {
             if (!SemVer.IsValid(latest) || !SemVer.IsValid(current)) return false;

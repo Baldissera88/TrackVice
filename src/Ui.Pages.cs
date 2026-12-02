@@ -708,6 +708,13 @@ namespace TrackVice
                 using (Pen p = new Pen(theme.Divider)) e.Graphics.DrawLine(p, 0, 0, footer.Width, 0);
             };
             scroll.HandleCreated += delegate { Draw.ScrollTheme(scroll, theme); };
+            // The footer grows for a long message. Its buttons do not grow with it.
+            int face = footer.Height - footer.Padding.Vertical;
+            footer.ControlAdded += delegate (object o, ControlEventArgs e)
+            {
+                FlatButton fb = e.Control as FlatButton;
+                if (fb != null) fb.MaxFace = face;
+            };
             bClose.Primary = true;
             bClose.Width = Math.Max(bClose.Width, Dpi.S(96));
             bClose.Dock = DockStyle.Right;

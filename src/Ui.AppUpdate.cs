@@ -483,6 +483,27 @@ namespace TrackVice
             UpdatesUi.Install = delegate (AppUpdateInfo r) { UpdateInvoke(delegate { InstallUpdate(r); }); };
             FormClosed += delegate { if (AppUpdate.HandedOff) Environment.Exit(0); };
             ThreadPool.QueueUserWorkItem(delegate { AppUpdate.CleanUp(); });
+            // An install was started before this start: say so when it did not change the version.
+            string expected = Prefs.Get(AppUpdate.ExpectedPref, "");
+            if (expected.Length > 0)
+            {
+                Prefs.Set(AppUpdate.ExpectedPref, null);
+                string still = AppUpdate.NotInstalled(expected, Program.Version);
+                if (still != null)
+                {
+                    System.Windows.Forms.Timer once = new System.Windows.Forms.Timer();
+                    once.Interval = 1500;
+                    once.Tick += Safe.Wrap(delegate
+                    {
+                        once.Stop();
+                        once.Dispose();
+                        if (IsDisposed) return;
+                        if (MessageBox.Show(this, still + "\r\n\r\nOpen the release page?", "Update TrackVice", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                            try { LaunchGuard.OpenWeb(AppUpdate.ReleasesUrl); } catch (Exception) { }
+                    });
+                    once.Start();
+                }
+            }
             updateTimer = new System.Windows.Forms.Timer();
             updateTimer.Interval = (int)AppUpdate.FirstCheckAfter.TotalMilliseconds;
             updateTimer.Tick += Safe.Wrap(delegate
@@ -568,6 +589,7 @@ namespace TrackVice
                         try
                         {
                             if (updateNote != null) updateNote.Say("Installing TrackVice " + r.Latest + "…", false);
+                            Prefs.Set(AppUpdate.ExpectedPref, r.Latest);
                             AppUpdate.Launch(file, hash, reopen);
                             AppUpdate.HandedOff = true;
                             Hide();

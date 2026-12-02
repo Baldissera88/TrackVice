@@ -195,6 +195,8 @@ namespace TrackVice
             subtitle.Location = new Point(Dpi.S(22), Dpi.S(38));
             toolbar.Dock = DockStyle.None;
             toolbar.AutoSize = true;
+            // The default only grows: after a wide window the bar kept its width and lay over the title in a narrow one.
+            toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             toolbar.WrapContents = false;
             toolbar.FlowDirection = FlowDirection.LeftToRight;
             toolbar.Padding = new Padding(0, Dpi.S(8), Dpi.S(12), 0);
