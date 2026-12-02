@@ -393,11 +393,29 @@ namespace TrackVice
             get { return DevicesSide == DeviceSides.Sccm ? DeviceSides.Sccm : DeviceSides.Both; }
         }
 
+        // For the customer in use: its file share, or its customer code. Only with no customer in use is the first
+        // customer with a code taken; the window names the customer and where its devices upload.
         void OpenTsAgent()
         {
-            string[] tc = TestCode();
-            Customer cur = CustomerUi.Book.Current;
-            TsAgentDialog.Open(this, theme, tc != null ? tc[0] : cur != null ? cur.Name : null, tc != null ? tc[1] : null);
+            OpenTsAgent(CustomerUi.Book.Current);
+        }
+
+        public void OpenTsAgent(Customer cur)
+        {
+            TsAgentTarget t = null;
+            if (cur != null)
+            {
+                string code = null;
+                try { code = CustomerCodes.Load(YourStorageUi.Secrets, cur.Name); }
+                catch (Exception) { code = null; }
+                t = TsAgentTarget.For(cur, code);
+            }
+            if (t == null)
+            {
+                string[] tc = TestCode();
+                t = TsAgentTarget.ForCode(tc != null ? tc[0] : null, tc != null ? tc[1] : null);
+            }
+            TsAgentDialog.Open(this, theme, t);
             sccmCatalog = null;
         }
 
@@ -424,7 +442,9 @@ namespace TrackVice
         {
             if (start.Page == "tsagent-setup")
             {
-                TsAgentDialog d = new TsAgentDialog(theme, "Contoso", "tv1:made-up-code-for-the-demo", true, start.Select);
+                bool shareDemo = start.Select != null && start.Select.StartsWith("share", StringComparison.Ordinal);
+                TsAgentTarget tt = shareDemo ? TsAgentTarget.ForShare("Solr\u00f8dTrackVice", "\\\\SK-SCCM\\TrackViceStorage$", null) : TsAgentTarget.ForCode("Contoso", "tv1:made-up-code-for-the-demo");
+                TsAgentDialog d = new TsAgentDialog(theme, tt, true, shareDemo ? (start.Select.Length > 5 ? start.Select.Substring(6) : null) : start.Select);
                 if (!start.Size.IsEmpty) d.Size = start.Size;
                 return d;
             }

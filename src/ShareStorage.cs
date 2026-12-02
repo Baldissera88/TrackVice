@@ -195,6 +195,21 @@ namespace TrackVice
             return string.Join("\r\n", Icacls(path).ToArray());
         }
 
+        // In Windows PE a device has no computer account on the network: the task sequence reaches shares as the site's
+        // network access account, and so does the agent's upload. That account needs the same right as Domain Computers.
+        public const string NetworkAccessText = "In Windows PE the agent uploads as the network access account of the site, not as the device. Give that account the same right as Domain Computers on the share (replace DOMAIN\\NetworkAccessAccount):";
+
+        public static List<string> NetworkAccessLines(string path, string account)
+        {
+            string p = Normalize(path);
+            if (KindOf(p) == SharePathKind.Invalid || p.IndexOf('"') >= 0 || p.IndexOf('%') >= 0) throw new ArgumentException("This is not the path of a share or folder: " + p);
+            string a = string.IsNullOrEmpty(account) ? "DOMAIN\\NetworkAccessAccount" : account.Trim();
+            foreach (char c in a) if (!(char.IsLetterOrDigit(c) || c == '\\' || c == '.' || c == '-' || c == '_' || c == '$')) throw new ArgumentException("This is not an account name: " + a);
+            List<string> l = new List<string>();
+            l.Add("icacls \"" + p + "\" /grant:r \"" + a + ":(CI)(X,RA,WD,AD)\"");
+            return l;
+        }
+
         public const string PermissionsText = "The agent writes as the device's computer account: give Domain Computers Create files / Write data on the share folder (and Change on the share itself). "
             + "Only administrators read and change the rest, and the agent folder is read only for devices.";
 

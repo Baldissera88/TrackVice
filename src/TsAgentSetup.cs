@@ -254,6 +254,14 @@ namespace TrackVice
             return t;
         }
 
+        // The target of a kept customer: its share when it uploads to one (it has no customer code), else its code.
+        public static TsAgentTarget For(TrackVice.Customer c, string code)
+        {
+            if (c == null) return null;
+            if (!TrackVice.Customer.Blank(c.AgentLocation) && ShareStorage.KindOf(c.AgentLocation) == SharePathKind.Unc) return ForShare(c.Name, c.AgentLocation, null);
+            return ForCode(c.Name, code);
+        }
+
         public bool IsShare
         {
             get { return !string.IsNullOrEmpty(Share); }

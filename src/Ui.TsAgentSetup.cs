@@ -12,11 +12,15 @@ namespace TrackVice
         public const string DemoSource = "\\\\cm01.contoso.com\\Sources\\TrackVice";
 
         readonly string customer, code;
+        // Who the steps are for: a customer code, or a file share (which has none).
+        readonly TsAgentTarget target;
         readonly TextBox tSource;
         readonly ComboBox cTs;
-        readonly FlatButton bConnect, bPackage, bSteps, bUndo;
+        readonly FlatButton bConnect, bPackage, bSteps, bUndo, bChange, bCopyNaa;
         readonly List<Toggle> gGroups = new List<Toggle>();
-        Toggle gCodeFile;
+        Toggle gCodeFile, gReplace;
+        bool changingSource;
+        int handMade;
         TsAgentSetup setup;
         ISmsSite site;
         ITsFiles files;
@@ -26,10 +30,15 @@ namespace TrackVice
         bool lastBad, filling;
         TsCopy lastCopy;
 
-        public TsAgentDialog(Theme t, string customer, string code, bool isDemo, string variant) : base("Add the agent to a task sequence", t, null, isDemo)
+        public TsAgentDialog(Theme t, string customer, string code, bool isDemo, string variant) : this(t, TsAgentTarget.ForCode(customer, code), isDemo, variant)
         {
-            this.customer = customer;
-            this.code = code;
+        }
+
+        public TsAgentDialog(Theme t, TsAgentTarget target, bool isDemo, string variant) : base("Add the agent to a task sequence", t, null, isDemo)
+        {
+            this.target = target ?? new TsAgentTarget();
+            customer = this.target.Customer;
+            code = this.target.IsShare ? null : this.target.Code;
             Size = new Size(Dpi.S(860), Dpi.S(760));
             tSource = Field(360, true);
             cTs = Combo(360, true);
@@ -40,6 +49,12 @@ namespace TrackVice
             bSteps = Button("Add the steps", delegate { DoSteps(); });
             bSteps.Primary = true;
             bUndo = Button("Undo", delegate { DoUndo(); });
+            bChange = Button("Change\u2026", delegate { DoChange(); });
+            bCopyNaa = Button("Copy", delegate
+            {
+                try { note.Say(Menus.Copy(string.Join("\r\n", ShareStorage.NetworkAccessLines(this.target.Share, null).ToArray())) ? "Copied. Replace DOMAIN\\NetworkAccessAccount with the account, then run it as administrator." : "It could not be copied.", false); }
+                catch (ArgumentException ex) { note.Say(ex.Message, true); }
+            });
             Add(body);
             Rebuild();
             if (demo) Connect(variant);
@@ -47,7 +62,12 @@ namespace TrackVice
 
         public static void Open(IWin32Window owner, Theme t, string customer, string code)
         {
-            using (TsAgentDialog d = new TsAgentDialog(t, customer, code, false, null)) d.ShowDialog(owner);
+            Open(owner, t, TsAgentTarget.ForCode(customer, code));
+        }
+
+        public static void Open(IWin32Window owner, Theme t, TsAgentTarget target)
+        {
+            using (TsAgentDialog d = new TsAgentDialog(t, target, false, null)) d.ShowDialog(owner);
         }
 
         string Server
@@ -76,14 +96,14 @@ namespace TrackVice
             f.Folders[DemoSource] = new List<string>(new string[] { FileSys.ExeName });
             if (made) f.Versions[FileSys.ExeIn(DemoSource)] = variant == "done" ? DemoVersion : "1.4.0";
             // A package updated by this version holds the customer code, so the steps name its file.
-            if (variant == "done" && TsAgentPackage.SafeCode(code)) f.Folders[DemoSource].Add(TsAgentPackage.CodeFileName(code));
+            if (variant == "done" && code != null && TsAgentPackage.SafeCode(code)) f.Folders[DemoSource].Add(TsAgentPackage.CodeFileName(code));
             site = s;
             files = f;
             copies = new MemoryCopies();
             setup = new TsAgentSetup(site, files, copies, DemoVersion, Confirm); setup.UseCodeFile = demo || Prefs.Get("TsAgentCodeFile", "1") != "0";
             if (variant == "done")
             {
-                TsResult r = setup.AddSteps("P0100231", "Windows 11 24H2 Standard", "P0100412", code);
+                TsResult r = setup.AddSteps("P0100231", "Windows 11 24H2 Standard", "P0100412", target);
                 lastText = r.Text;
             }
         }
@@ -162,7 +182,8 @@ namespace TrackVice
             {
                 try { boot = setup.BootImageText(id); }
                 catch (Exception ex) { boot = TsAgentPackage.Why(ex, "read the boot image"); }
-                try { plan = setup.PlanSteps(id, PackageId ?? TsAgentPackage.Name, code ?? "<customer code>").Text(); }
+                TsAgentTarget forPlan = target.IsShare || code != null ? target : TsAgentTarget.ForCode(customer, "<customer code>");
+                try { TsAgentPlan tp = setup.PlanSteps(id, PackageId ?? TsAgentPackage.Name, forPlan); plan = tp.Text(); handMade = tp.HandMade; }
                 catch (FormatException ex) { plan = "TrackVice could not read this task sequence: " + ex.Message; }
                 catch (Exception ex) { plan = TsAgentPackage.Why(ex, "read the task sequence"); }
                 c = setup.LastCopy(id);
@@ -194,7 +215,7 @@ namespace TrackVice
             string id = Chosen() != null ? Chosen().PackageId : null;
             Work("Working on the package...", delegate
             {
-                r = setup.MakePackage(st, src, g, code);
+                r = setup.MakePackage(st, src, g, target);
                 if (r.Done)
                 {
                     st = setup.Read(src);
@@ -216,13 +237,45 @@ namespace TrackVice
             TsResult r = null;
             Work("Changing the task sequence...", delegate
             {
-                r = setup.AddSteps(q.PackageId, q.Name, PackageId, code);
+                r = setup.AddSteps(q.PackageId, q.Name, PackageId, target);
                 Describe(q.PackageId);
             }, delegate
             {
                 lastText = r.Text;
                 lastBad = !r.Done;
                 note.Say(r.Done ? "Done." : r.Text, !r.Done);
+            }, null);
+        }
+
+        // Change… on the source folder: the first press opens the box, the second sets the package's source there.
+        void DoChange()
+        {
+            if (setup == null || busy || st == null || st.Package == null) return;
+            if (!changingSource)
+            {
+                changingSource = true;
+                Rebuild();
+                tSource.Focus();
+                tSource.SelectAll();
+                return;
+            }
+            string src = tSource.Text.Trim();
+            TsResult r = null;
+            string id = Chosen() != null ? Chosen().PackageId : null;
+            Work("Changing the source folder...", delegate
+            {
+                r = setup.ChangeSource(st, src, target);
+                if (r.Done)
+                {
+                    st = setup.Read(src);
+                    Describe(id);
+                }
+            }, delegate
+            {
+                lastText = r.Text;
+                lastBad = !r.Done;
+                if (r.Done) { changingSource = false; if (!demo) Prefs.Set("TsAgentSource", src); }
+                note.Say(r.Text, !r.Done);
             }, null);
         }
 
@@ -246,6 +299,7 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle("Add the agent to a task sequence"));
+            l.Add(Row(Glyphs2.Device, "For", target.Destination + (target.IsShare ? ". The steps start the agent with the share; devices upload there." : "."), null));
             l.Add(Row(Glyphs.Info, "What this does", "Makes a package with TrackVice.exe on the site, and adds two steps to a task sequence: one after Partition Disk for Windows PE and one after Setup Windows and ConfigMgr for Windows. Both continue on error. TrackVice shows what it will change and asks first, and keeps a copy of the task sequence so Undo can put it back.", null));
             l.Add(Row(Glyphs2.Device, "SMS Provider", setup != null ? connectText : Server.Length > 0 ? Server + ". Connecting reads packages and task sequences; it changes nothing." : "Not set. Devices > SMS Provider connection saves the server.", setup != null ? null : bConnect));
             if (setup == null || st == null)
@@ -259,7 +313,7 @@ namespace TrackVice
             string state = st.Package == null
                 ? "The package " + TsAgentPackage.Name + " is not on the site yet."
                 : "The package " + st.Package.PackageId + " has TrackVice " + (st.PackageVersion ?? "(version unknown)") + (st.Older ? ". This PC runs " + st.RunningVersion + ", which is newer." : ".");
-            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups(), code), bPackage));
+            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups(), target), bPackage));
             if (gCodeFile == null)
             {
                 gCodeFile = Kept(new Toggle());
@@ -272,9 +326,18 @@ namespace TrackVice
                 };
             }
             if (setup != null) setup.UseCodeFile = gCodeFile.On;
-            l.Add(Row(Glyphs.Shield, "Customer code in the package", (gCodeFile.On ? "On: the steps read the code from a file in the package. " : "Off: the code is in the command line of the steps. ") + TsAgentPackage.ExposureText, gCodeFile));
-            l.Add(Row(Glyphs2.Code, "Source folder", st.Package == null ? "A share the site server can read. TrackVice copies itself there as TrackVice.exe. It is remembered for next time." : "Where the package has its files. It is kept from the package.", tSource));
-            tSource.Enabled = st.Package == null;
+            if (target.IsShare)
+            {
+                l.Add(Row(Glyphs.Shield, "Customer code", TsAgentPlan.ShareLine, null));
+                l.Add(Row(Glyphs.Info, "Windows PE", ShareStorage.NetworkAccessText + "\n" + string.Join("\n", SafeNaaLines().ToArray()), bCopyNaa));
+            }
+            else l.Add(Row(Glyphs.Shield, "Customer code in the package", (gCodeFile.On ? "On: the steps read the code from a file in the package. " : "Off: the code is in the command line of the steps. ") + TsAgentPackage.ExposureText, gCodeFile));
+            string srcWarn = target.IsShare ? TsAgentSetup.UploadsInSource(tSource.Text, null, target.Share) : null;
+            bChange.Text = changingSource ? "Use this folder" : "Change\u2026";
+            bChange.AutoWidth();
+            bChange.Primary = changingSource;
+            l.Add(Row(Glyphs2.Code, "Source folder", (st.Package == null ? "A share the site server can read, apart from the upload share. TrackVice copies itself there as TrackVice.exe. It is remembered for next time." : changingSource ? "Type the new folder and choose Use this folder: TrackVice copies itself there, gives the package that folder and sends its content again. The package ID stays." : "Where the package has its files. Change\u2026 moves the package to another folder; its ID stays.") + (srcWarn != null ? "\n" + srcWarn : ""), st.Package == null ? (Control)tSource : changingSource ? (Control)new ButtonStrip(tSource, bChange) : new ButtonStrip(tSource, bChange)));
+            tSource.Enabled = st.Package == null || changingSource;
             for (int i = 0; i < st.Groups.Count && i < gGroups.Count; i++)
                 l.Add(Row(Glyphs2.Device, st.Groups[i].Name, "Distribution point group, " + st.Groups[i].Members + (st.Groups[i].Members == 1 ? " distribution point" : " distribution points") + ". Tick it to add the package.", gGroups[i]));
             l.Add(new SectionTitle("2. The task sequence"));
@@ -282,10 +345,20 @@ namespace TrackVice
             if (Chosen() != null)
             {
                 l.Add(Row(Glyphs.Info, "Boot image", bootText, null));
-                bool ready = code != null && PackageId != null;
+                string problem = target.Problem;
+                bool ready = problem == null && PackageId != null;
                 bSteps.Enabled = ready && !busy;
-                string why = code == null ? "\nAdd customer makes the customer code the steps need." : PackageId == null ? "\nMake the package first." : "";
+                string why = problem != null ? "\n" + problem : PackageId == null ? "\nMake the package first." : "";
                 l.Add(Row(Glyphs2.Code, "Steps", planText + why, bSteps));
+                if (handMade > 0 || (gReplace != null && gReplace.On))
+                {
+                    if (gReplace == null)
+                    {
+                        gReplace = Kept(new Toggle());
+                        gReplace.Changed += delegate { if (setup != null) setup.ReplaceHandMade = gReplace.On; Pick(true); };
+                    }
+                    l.Add(Row(Glyphs.Shield, "Replace hand-made steps", "A step made by hand already starts the agent. Off: it is left, and no second step is added there, so the agent does not start twice. On: TrackVice sets it to its own step, after you confirm.", gReplace));
+                }
                 if (lastCopy != null)
                 {
                     bUndo.Enabled = !busy;
@@ -296,18 +369,30 @@ namespace TrackVice
             BuildByHand(l);
         }
 
+        List<string> SafeNaaLines()
+        {
+            try { return ShareStorage.NetworkAccessLines(target.Share, null); }
+            catch (ArgumentException) { return new List<string>(); }
+        }
+
         // The manual way, for a site that TrackVice cannot change.
         void BuildByHand(List<Control> l)
         {
             l.Add(new SectionTitle("By hand"));
             FlatButton copy = Kept(SmallButton("Copy", delegate
             {
+                if (target.IsShare)
+                {
+                    if (target.Problem != null) { note.Say(target.Problem, true); return; }
+                    note.Say(Menus.Copy(target.Command(false)) ? "Copied the command line." : "The command line could not be copied.", false);
+                    return;
+                }
                 if (code == null) { note.Say("Devices > Set up a customer makes the customer code.", true); return; }
                 if (!demo && !TsAgentPackage.SafeCode(code)) { note.Say(TsAgentPackage.BadCode, true); return; }
                 note.Say(Menus.Copy(TsAgentPackage.CommandLine(code)) ? "Copied the command line." : "The command line could not be copied.", false);
             }));
             l.Add(Row(Glyphs2.Code, "Run Command Line, with the TrackVice package",
-                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code.", copy));
+                target.IsShare ? target.Command(false) + "\nIt names the share of " + customer + "; there is no customer code." : code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code.", copy));
             l.Add(new KeyTable(false,
                 new string[] { "After Partition Disk", "Starts the agent in Windows PE. The boot image needs WinPE-NetFx." },
                 new string[] { "After Setup Windows and ConfigMgr", "Starts the agent again in Windows." },
