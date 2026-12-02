@@ -128,9 +128,6 @@ namespace TrackVice
             pollTimer.Tick += Safe.Wrap(delegate { Poll(); });
             Finder.StuckAfter = TimeSpan.FromMinutes(Settings.StuckMinutes);
             CustomerUi.Switched += CustomerSwitched;
-            try { if (start == null || start.Shot == null) RestoreIntune(); }
-            catch (Exception) { }
-            StartTrace.Mark("sign-in restored");
             if (StartTrace.On) Paint += delegate { StartTrace.Once("first paint"); };
             clockTimer.Interval = 1000;
             clockTimer.Tick += Safe.Wrap(delegate { Tick(); });
@@ -138,6 +135,14 @@ namespace TrackVice
             Shown += Safe.Wrap(delegate
             {
                 StartTrace.Mark("shown");
+                // The window is drawn before the rest of the start, so it does not stay blank while that runs.
+                list.EmptyText = "Starting\u2026";
+                busyBar.Running = true;
+                DrawNow(this);
+                StartTrace.Mark("drawn");
+                try { if (start.Shot == null) RestoreIntune(); }
+                catch (Exception) { }
+                StartTrace.Mark("sign-in restored");
                 TakeHistory();
                 CheckYourStorage();
                 StartTrace.Mark("storage checked");
