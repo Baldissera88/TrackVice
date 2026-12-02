@@ -227,6 +227,12 @@ namespace TrackVice
             }
         }
 
+        // What reading this device costs, by part. Null when the engine does not read this device.
+        public ReadCost Cost
+        {
+            get { return live == null ? null : live.Cost; }
+        }
+
         public int PollIntervalMs
         {
             get { return Mode == Modes.Demo ? 400 : pollMs; }

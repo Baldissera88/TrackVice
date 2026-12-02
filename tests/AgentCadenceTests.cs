@@ -21,6 +21,7 @@ namespace TrackVice.Tests
             OldViewer();
             Names();
             NamesBudget();
+            ReadCostTests.Run();
         }
 
         static string TempDir()
@@ -365,6 +366,43 @@ namespace TrackVice.Tests
                 T.Check(w.ElapsedMilliseconds < 3000, "and take " + w.ElapsedMilliseconds + " ms in all (budget 3 s; whole reads took about 4 s each on Mono)");
             }
             finally { Directory.Delete(dir, true); }
+        }
+    }
+}
+
+namespace TrackVice.Tests
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Diagnostics;
+
+    public static class ReadCostTests
+    {
+        public static void Run()
+        {
+            ReadCost c = new ReadCost();
+            T.Check(c.TakeLine() == null, "no reads, no line");
+            Stopwatch w = Stopwatch.StartNew();
+            System.Threading.Thread.Sleep(5);
+            c.Add(ReadCost.Logs, w);
+            c.Add(ReadCost.Events, w);
+            c.Reads = 2;
+            string line = c.TakeLine();
+            T.Check(line != null && line.StartsWith("2 reads, ", StringComparison.Ordinal) && line.Contains("log files") && line.Contains("event logs"), "the cost line names the parts: " + line);
+            T.Check(c.Reads == 0 && c.Total == 0, "and counts again from zero");
+
+            List<string> logged = new List<string>();
+            AgentCostLog log = new AgentCostLog(delegate (string s) { logged.Add(s); });
+            Agent a = new Agent(new FolderStore(System.IO.Path.GetTempPath()), "x", DateTime.UtcNow);
+            DateTime t = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc);
+            log.Cycle(null, a, t, false);
+            log.Cycle(null, a, t.AddMinutes(29), false);
+            T.Eq(0, logged.Count, "nothing logged before 30 minutes");
+            log.Cycle(null, a, t.AddMinutes(30), false);
+            T.Eq(1, logged.Count, "a cost line every 30 minutes");
+            T.Check(logged[0].StartsWith("Cost: no reads. Uploads 0 (0 built, 0 heartbeats), 0 KB", StringComparison.Ordinal), "with the uploads: " + logged[0]);
+            log.Cycle(null, a, t.AddMinutes(31), true);
+            T.Eq(2, logged.Count, "and one at the end");
         }
     }
 }

@@ -100,6 +100,12 @@ namespace TrackVice
         {
             get { return failures; }
         }
+
+        // How long the last build took.
+        public double BuildSeconds
+        {
+            get { return buildSeconds; }
+        }
     }
 
     // The session as it was last built for upload: the JSON with the time of the upload left out, so a heartbeat only puts
@@ -291,6 +297,98 @@ namespace TrackVice
             {
                 if (log != null) log("Could not lower the priority of the agent: " + ex.Message);
             }
+        }
+    }
+}
+
+namespace TrackVice
+{
+    using System;
+    using System.Diagnostics;
+    using System.Globalization;
+    using System.Text;
+
+    // The time the reads of the device took, by part, so agent.log can say what the agent costs on a real device.
+    public sealed class ReadCost
+    {
+        public const int Events = 0, Logs = 1, Names = 2, Registry = 3, Wmi = 4;
+        static readonly string[] Labels = { "event logs", "log files", "app names", "registry", "WMI" };
+        readonly double[] ms = new double[Labels.Length];
+        readonly double[] max = new double[Labels.Length];
+        public int Reads;
+
+        // Adds the time since the stopwatch was last restarted to a part, and restarts it.
+        public void Add(int part, Stopwatch w)
+        {
+            double t = w.Elapsed.TotalMilliseconds;
+            ms[part] += t;
+            if (t > max[part]) max[part] = t;
+            w.Reset();
+            w.Start();
+        }
+
+        public double Total
+        {
+            get { double t = 0; foreach (double x in ms) t += x; return t; }
+        }
+
+        // "120 reads, 3.1 ms a read: log files 2.0 ms (most 40 ms), ..." Then starts counting again.
+        public string TakeLine()
+        {
+            if (Reads == 0) return null;
+            StringBuilder b = new StringBuilder();
+            b.Append(Reads.ToString(CultureInfo.InvariantCulture)).Append(" reads, ").Append(F(Total / Reads)).Append(" a read:");
+            for (int i = 0; i < Labels.Length; i++)
+            {
+                b.Append(i == 0 ? " " : ", ").Append(Labels[i]).Append(' ').Append(F(ms[i] / Reads)).Append(" (most ").Append(F(max[i])).Append(')');
+                ms[i] = 0;
+                max[i] = 0;
+            }
+            Reads = 0;
+            return b.ToString();
+        }
+
+        static string F(double v)
+        {
+            return v.ToString(v < 10 ? "0.0" : "0", CultureInfo.InvariantCulture) + " ms";
+        }
+    }
+}
+
+namespace TrackVice
+{
+    using System;
+    using System.Globalization;
+
+    // Writes to agent.log, every 30 minutes and at the end, what the reads and the uploads cost since the line before.
+    public sealed class AgentCostLog
+    {
+        public static readonly TimeSpan Every = TimeSpan.FromMinutes(30);
+        readonly Action<string> log;
+        DateTime next = DateTime.MinValue;
+        int uploads, builds, beats;
+        long bytes;
+
+        public AgentCostLog(Action<string> log)
+        {
+            this.log = log;
+        }
+
+        public void Cycle(Engine e, Agent a, DateTime nowUtc, bool final)
+        {
+            if (next == DateTime.MinValue) next = nowUtc + Every;
+            if (!final && nowUtc < next && nowUtc > next - Every - Every) return;
+            next = nowUtc + Every;
+            ReadCost c = e == null ? null : e.Cost;
+            string reads = c == null ? null : c.TakeLine();
+            string line = "Cost: " + (reads ?? "no reads") + ". Uploads " + (a.Uploads - uploads).ToString(CultureInfo.InvariantCulture)
+                + " (" + (a.Builds - builds).ToString(CultureInfo.InvariantCulture) + " built, " + (a.Beats - beats).ToString(CultureInfo.InvariantCulture) + " heartbeats), "
+                + ((a.Bytes - bytes) / 1024).ToString(CultureInfo.InvariantCulture) + " KB, the last build took " + (a.Cadence.BuildSeconds * 1000).ToString("0", CultureInfo.InvariantCulture) + " ms.";
+            uploads = a.Uploads;
+            builds = a.Builds;
+            beats = a.Beats;
+            bytes = a.Bytes;
+            if (log != null) log(line);
         }
     }
 }

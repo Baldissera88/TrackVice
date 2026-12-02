@@ -807,6 +807,7 @@ namespace TrackVice
         public int Uploads;
         // Of the uploads: those that built the session anew, and the heartbeats that only put in the time.
         public int Builds, Beats;
+        public long Bytes;
         public string LastError;
         // The times uploads failed because of the network, sent with the session.
         public readonly OutageRecorder Outages = new OutageRecorder();
@@ -874,6 +875,7 @@ namespace TrackVice
                 Uploads++;
                 if (rebuild) Builds++;
                 else Beats++;
+                Bytes += data.Length;
                 LastError = null;
                 Outages.Success(nowUtc);
                 return true;
@@ -995,6 +997,7 @@ namespace TrackVice
                 string offState = installed && self == null && !o.Once ? AgentVersions.OffState(Reg("UpdateKey"), Reg("UpdateLink")) : null;
                 // Collect diagnostics: requests the viewer signed with the update key are read from the place updates come from.
                 AgentDiagnostics diag = installed && !o.Once ? AgentDiagnostics.For(Reg("UpdateKey"), Reg("UpdateLink"), store, sid, delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, mask, InstallDir, Log) : null;
+                AgentCostLog cost = new AgentCostLog(Log);
                 // Everything since Windows was installed: after a restart the session is read again in full.
                 using (Engine e = Engine.ForLive(0, true, true, 2000))
                 {
@@ -1003,6 +1006,7 @@ namespace TrackVice
                         DateTime now = DateTime.UtcNow;
                         try { e.Apply(e.Poll()); }
                         catch (Exception ex) { Log("Reading failed: " + ex.Message); }
+                        cost.Cycle(e, a, now, false);
                         if (installed) AgentVersions.Stamp(e.S, started, updatedAt, self != null ? self.State : offState, self != null ? self.CheckedUtc : null);
                         if (diag != null) diag.Stamp(e.S);
                         LifetimeDecision decision = life.Check(e.S, a.Idle(e.S, now, o.IdleMinutes), now);
@@ -1032,7 +1036,11 @@ namespace TrackVice
                             diag.Stamp(e.S);
                             a.Cycle(e.S, now, o, true);
                         }
-                        if (last) break;
+                        if (last)
+                        {
+                            cost.Cycle(e, a, now, true);
+                            break;
+                        }
                         if (self != null && (diag == null || !diag.Busy) && self.Cycle(now, !life.DoneUtc.HasValue))
                         {
                             a.Cycle(e.S, now, o, true);
