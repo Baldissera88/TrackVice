@@ -32,7 +32,7 @@ namespace TrackVice.Tests
             public Dictionary<string, object> Get(string url)
             {
                 string events = IntuneCatalog.EventsUrl;
-                if (url == events)
+                if (url == events || url.StartsWith(events + "?", StringComparison.Ordinal))
                 {
                     ListReads++;
                     List<object> v = new List<object>();

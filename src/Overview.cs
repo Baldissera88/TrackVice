@@ -179,14 +179,31 @@ namespace TrackVice
         sealed class Loaded
         {
             public DateTime LastUtc;
+            public string Stamp;
             public Session S;
         }
+
+        // A session to read, and where it goes.
+        sealed class Want
+        {
+            public string Key;
+            public IOverviewSource Src;
+            public RemoteDeployment D;
+            public OverviewDevice O;
+        }
+
+        // How many sessions are read at the same time: enough to hide the time each request takes, few enough for the
+        // storage account, the share or the receiver.
+        public const int Parallel = 4;
 
         readonly List<IOverviewSource> sources;
         readonly Dictionary<IOverviewSource, Listed> lists = new Dictionary<IOverviewSource, Listed>();
         readonly Dictionary<IOverviewSource, Listed> runLists = new Dictionary<IOverviewSource, Listed>();
         readonly Dictionary<string, Loaded> sessions = new Dictionary<string, Loaded>();
         public int SessionReads;
+        // How often a list of agent sessions is read, when Overview refreshes faster than the source's own RefreshSeconds.
+        // SCCM keeps its own: its query is heavy. 0 keeps every source's own.
+        public int ListSeconds;
 
         public OverviewLoader(IEnumerable<IOverviewSource> sources)
         {
@@ -208,13 +225,17 @@ namespace TrackVice
             OverviewSnapshot snap = new OverviewSnapshot();
             snap.ReadUtc = nowUtc;
             HashSet<string> used = new HashSet<string>();
+            List<Want> wants = new List<Want>();
             foreach (IOverviewSource src in sources)
             {
                 if (src.Kind == OverviewKinds.Sccm) snap.Sccm = true; else snap.Agents = true;
                 if (!string.IsNullOrEmpty(src.Customer) && !snap.Customers.Contains(src.Customer)) snap.Customers.Add(src.Customer);
                 Listed l;
                 lists.TryGetValue(src, out l);
-                if (force || l == null || nowUtc - l.ReadUtc >= TimeSpan.FromSeconds(src.RefreshSeconds))
+                int every = src.RefreshSeconds;
+                if (ListSeconds > 0 && src.Kind != OverviewKinds.Sccm && ListSeconds < every) every = ListSeconds;
+                // A little early, so a timer that fires on the second does not miss the read by a moment.
+                if (force || l == null || nowUtc - l.ReadUtc >= TimeSpan.FromSeconds(Math.Max(1, every - 2)))
                 {
                     try
                     {
@@ -246,30 +267,50 @@ namespace TrackVice
                         string key = (src.Customer ?? "") + "|" + d.Key;
                         used.Add(key);
                         Loaded have;
-                        if (sessions.TryGetValue(key, out have) && have.LastUtc == d.LastUtc) o.S = have.S;
+                        // Unchanged: the same time, or the same content where the store says it (only the summary of a
+                        // heartbeat changed).
+                        if (sessions.TryGetValue(key, out have) && (have.LastUtc == d.LastUtc || (d.Stamp != null && have.Stamp == d.Stamp))) o.S = have.S;
                         else
                         {
-                            try
-                            {
-                                SessionReads++;
-                                o.S = src.Load(d);
-                                have = new Loaded();
-                                have.LastUtc = d.LastUtc;
-                                have.S = o.S;
-                                sessions[key] = have;
-                            }
-                            catch (Exception) { }
+                            Want w = new Want();
+                            w.Key = key;
+                            w.Src = src;
+                            w.D = d;
+                            w.O = o;
+                            wants.Add(w);
                         }
                     }
                     snap.Devices.Add(o);
                 }
                 AddRuns(snap, src, snap.Devices.GetRange(first, snap.Devices.Count - first), nowUtc, force);
             }
+            LoadAll(wants);
             List<string> drop = new List<string>();
             foreach (string k in sessions.Keys) if (!used.Contains(k)) drop.Add(k);
             foreach (string k in drop) sessions.Remove(k);
             OverviewModel.MarkReplaced(snap.Devices);
             return snap;
+        }
+
+        // Reads the sessions with a few at a time. A session that cannot be read is left out, as before.
+        void LoadAll(List<Want> wants)
+        {
+            SessionReads += wants.Count;
+            Bounded.Run(wants.Count, Parallel, delegate (int i)
+            {
+                Want w = wants[i];
+                try { w.O.S = w.Src.Load(w.D); }
+                catch (Exception) { w.O.S = null; }
+            });
+            foreach (Want w in wants)
+            {
+                if (w.O.S == null) continue;
+                Loaded have = new Loaded();
+                have.LastUtc = w.D.LastUtc;
+                have.Stamp = w.D.Stamp;
+                have.S = w.O.S;
+                sessions[w.Key] = have;
+            }
         }
 
         // Older runs are read less often than the week: the list is long and the numbers change slowly.

@@ -33,7 +33,7 @@ namespace TrackVice.Tests
 
             public Dictionary<string, object> Get(string url)
             {
-                if (url != IntuneCatalog.EventsUrl) throw new GraphException("Resource not found for the segment.", 400);
+                if (url != IntuneCatalog.EventsUrl && !url.StartsWith(IntuneCatalog.EventsUrl + "?", StringComparison.Ordinal)) throw new GraphException("Resource not found for the segment.", 400);
                 return inner.Get(url);
             }
         }

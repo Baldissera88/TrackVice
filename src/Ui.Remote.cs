@@ -40,6 +40,8 @@ namespace TrackVice
         static readonly int[] SinceHours = { 24, 72, 168, 720 };
         List<RemoteDeployment> all = new List<RemoteDeployment>();
         bool loading;
+        // When the list is read again: RefreshCadence by source, faster while a device deploys, paused while hidden.
+        readonly RefreshTimer refresher;
 
         // Intune
         FlatButton bSignIn;
@@ -199,7 +201,7 @@ namespace TrackVice
             Controls.Add(head);
             Controls.Add(footer);
             ApplyTheme(t);
-            auto.Tick += Safe.Wrap(delegate { if (Catalog != null && !loading) LoadList(); });
+            refresher = new RefreshTimer(this, RefreshKind.List, Modes.Agent, delegate { if (Catalog != null && !loading) LoadList(); });
             HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
             HandleCreated += delegate
             {
@@ -222,7 +224,7 @@ namespace TrackVice
                 if (Catalog != null) Connected();
                 else if (demo) { Catalog = DemoCatalog(kind); Connected(); }
             });
-            FormClosed += delegate { cancel.Set(); if (attempt != null) attempt.Set(); auto.Stop(); };
+            FormClosed += delegate { cancel.Set(); if (attempt != null) attempt.Set(); auto.Stop(); refresher.Dispose(); };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -327,6 +329,7 @@ namespace TrackVice
         {
             if (signIn == null) return;
             auto.Stop();
+            refresher.Stop();
             Catalog = null;
             ShowSignIn(true);
             if (state == "code") { signIn.ShowCode("GG9PRR88C", "https://login.microsoft.com/device", DateTime.UtcNow.AddMinutes(15)); signIn.Opened(true, true); }
@@ -361,6 +364,7 @@ namespace TrackVice
         {
             if (isDemo) return;
             auto.Stop();
+            refresher.Stop();
             Catalog = null;
             Graph = null;
             all = new List<RemoteDeployment>();
@@ -589,8 +593,9 @@ namespace TrackVice
         {
             if (NamesOnly) { Close(); return; }
             table.EmptyText = "No deployments in this period.";
-            auto.Interval = Math.Max(15, Catalog.RefreshSeconds) * 1000;
-            auto.Start();
+            // How often depends on the source and on whether something deploys: RefreshTimer.
+            refresher.Cadence.Source = RefreshTimer.SourceOf(Catalog);
+            refresher.Start();
             LoadList();
         }
 
@@ -598,6 +603,7 @@ namespace TrackVice
         {
             if (Catalog == null || loading) return;
             loading = true;
+            refresher.Reading();
             bRefresh.Enabled = false;
             IRemoteCatalog c = Catalog;
             DateTime from = DateTime.UtcNow.AddHours(-SinceHours[Math.Max(0, Math.Min(SinceHours.Length - 1, since.Selected))]);
@@ -613,6 +619,10 @@ namespace TrackVice
                 {
                     loading = false;
                     bRefresh.Enabled = true;
+                    bool deploying = false;
+                    if (l != null) foreach (RemoteDeployment d in l) if (States.IsActive(d.State)) { deploying = true; break; }
+                    refresher.Deploying = deploying;
+                    refresher.Done(false, err);
                     // The customer was changed while this was read: read the new one instead.
                     if (c != Catalog) { if (Catalog != null) LoadList(); return; }
                     if (err != null)
@@ -624,7 +634,7 @@ namespace TrackVice
                     Bind();
                     int running = 0, failed = 0;
                     foreach (RemoteDeployment d in l) { if (States.IsActive(d.State)) running++; if (d.State == State.Failed) failed++; }
-                    Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + ", " + running + " running, " + failed + " failed · updated " + DateTime.Now.ToString("HH:mm:ss") + ", again in " + (auto.Interval / 1000) + " s");
+                    Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + ", " + running + " running, " + failed + " failed · updated " + DateTime.Now.ToString("HH:mm:ss") + ", read " + refresher.Text);
                     IntuneStatusCatalog sc = c as IntuneStatusCatalog;
                     if (sc != null && sc.Warning != null) Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + " · " + sc.Warning);
                     NoteEarlierRuns(c);

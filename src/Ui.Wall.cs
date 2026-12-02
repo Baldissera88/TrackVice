@@ -35,7 +35,7 @@ namespace TrackVice
         readonly Segmented keep = new Segmented("1 h", "2 h", "4 h", "8 h");
         readonly TextBox search = new TextBox();
         readonly List<Label> labels = new List<Label>();
-        readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer();
+        readonly RefreshTimer refresher;
         readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer hide = new System.Windows.Forms.Timer();
         bool loading, full;
@@ -103,8 +103,8 @@ namespace TrackVice
             Watch(this);
             ApplyTheme(t);
 
-            refresh.Interval = Math.Max(15, c.RefreshSeconds) * 1000;
-            refresh.Tick += Safe.Wrap(delegate { LoadList(); });
+            // Every 15 s while a device deploys, every minute when none does, not while minimised (RefreshTimer).
+            refresher = new RefreshTimer(this, RefreshKind.List, Modes.Agent, delegate { LoadList(); });
             clock.Interval = 1000;
             clock.Tick += Safe.Wrap(delegate { header.Invalidate(); tiles.Tick(); });
             hide.Interval = 4000;
@@ -125,10 +125,10 @@ namespace TrackVice
             {
                 if (FiltersAtStart) ShowFilters();
                 LoadList();
-                refresh.Start();
+                refresher.Start();
                 clock.Start();
             });
-            FormClosed += delegate { refresh.Stop(); clock.Stop(); hide.Stop(); };
+            FormClosed += delegate { refresher.Dispose(); clock.Stop(); hide.Stop(); };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -227,6 +227,7 @@ namespace TrackVice
         {
             if (loading) return;
             loading = true;
+            refresher.Reading();
             ISessionStore st = Catalog.Store;
             Thread th = new Thread(delegate ()
             {
@@ -242,7 +243,11 @@ namespace TrackVice
                         Safe.Run(delegate
                         {
                             loading = false;
-                            if (err != null) error = "Reading failed: " + err.Message + " Trying again in " + (refresh.Interval / 1000) + " s.";
+                            bool deploying = false;
+                            if (l != null) foreach (StoreEntry e in l) if (e != null && e.Name != null && States.IsActive(AgentData.ToDeployment(e, DateTime.UtcNow).State)) { deploying = true; break; }
+                            refresher.Deploying = deploying;
+                            refresher.Done(false, err);
+                            if (err != null) error = "Reading failed: " + err.Message + " Trying again " + (refresher.Wait.HasValue ? "in " + (int)refresher.Wait.Value.TotalSeconds + " s." : "when the window is shown.");
                             else
                             {
                                 error = null;
@@ -275,7 +280,7 @@ namespace TrackVice
             header.Total = board.Tiles.Count;
             string q = search.Text.Trim();
             header.Filter = Filter == WallFilter.All && q.Length == 0 ? "" : "Showing " + (Filter == WallFilter.All ? "all" : Filter == WallFilter.Running ? "running" : Filter == WallFilter.Failed ? "failed" : "finished today") + (q.Length > 0 ? " matching “" + q + "”" : "");
-            header.Status = error ?? (readAt.Year > 2000 ? "Updated " + readAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ", every " + (refresh.Interval / 1000) + " s" : "");
+            header.Status = error ?? (readAt.Year > 2000 ? "Updated " + readAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ", read " + refresher.Text : "");
             if (board.Tiles.Count == 0) tiles.EmptyText = error ?? (readAt.Year > 2000 ? "No device has uploaded yet.\n\nDevices with the TrackVice agent show here as they upload." : "Reading the uploads…");
             else tiles.EmptyText = "No devices match. Move the mouse to change the filters.";
             tiles.SetTiles(l, board.Tiles);

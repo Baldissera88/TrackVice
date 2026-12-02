@@ -624,6 +624,19 @@ namespace TrackVice
             watch.Changed += Safe.Wrap(delegate { Prefs.SetBool("WatchOnStart", watch.On); });
             l.Add(Bind("theme", new SettingRow(Glyphs2.Palette, "Theme", null, segTheme)));
             l.Add(Bind("watchonstart", new SettingRow(Glyphs.Watch, "Watch when TrackVice opens", null, watch)));
+            Segmented segRefresh = new Segmented(RefreshModes.Names);
+            segRefresh.Selected = (int)RefreshModes.Current;
+            bool refreshPolicy = MainForm.RefreshByPolicy();
+            segRefresh.Enabled = !refreshPolicy;
+            segRefresh.Changed += Safe.Wrap(delegate
+            {
+                RefreshMode m = (RefreshMode)Math.Max(0, Math.Min(2, segRefresh.Selected));
+                Prefs.Set(RefreshModes.PrefName, m.ToString());
+                RefreshModes.Current = MainForm.ReadRefreshMode();
+            });
+            SettingRow refreshRow = Bind("refresh", new SettingRow(Glyphs2.Sync, "Refresh", null, segRefresh));
+            if (refreshPolicy) refreshRow.Desc = "Set by your organization (policy value " + RefreshModes.PolicyValue + "). " + refreshRow.Desc;
+            l.Add(refreshRow);
         }
 
         void BuildDevice(List<Control> l)

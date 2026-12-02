@@ -81,6 +81,7 @@ namespace TrackVice
             bool keep = CustomerUi.Switch(c);
             picker.Value = c.Name;
             auto.Stop();
+            refresher.Stop();
             Catalog = null;
             all = new List<RemoteDeployment>();
             Bind();
