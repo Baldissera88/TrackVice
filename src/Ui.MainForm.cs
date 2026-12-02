@@ -802,8 +802,8 @@ namespace TrackVice
                 if (RefreshExpectedApps()) Bind();
                 ReadExpectedFromIntune();
             }
-            // Running items get their durations moved on even when nothing new arrived.
-            if (watching && engine.S.CountActive > 0)
+            // Running items get their durations moved on even when nothing new arrived; not while the window is minimised.
+            if (UiIdle.DrawClocks(watching, engine.S.CountActive, Visible, WindowState == FormWindowState.Minimized))
             {
                 overall.Elapsed = Elapsed();
                 RefreshEstimate();

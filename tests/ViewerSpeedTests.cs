@@ -17,8 +17,61 @@ namespace TrackVice.Tests
             Trace();
             SetupBarSkipsSteps();
             StateParse();
+            Idle();
         }
 
+        static void Idle()
+        {
+            T.Check(UiIdle.Animate(true, true, false), "idle: spinners turn while something runs and the window shows");
+            T.Check(!UiIdle.Animate(true, true, true), "idle: no spinners in a minimised window");
+            T.Check(!UiIdle.Animate(true, false, false), "idle: no spinners in a hidden window");
+            T.Check(!UiIdle.Animate(false, true, false), "idle: no spinners when nothing runs");
+            T.Check(UiIdle.DrawClocks(true, 3, true, false), "idle: clocks move while watching what runs");
+            T.Check(!UiIdle.DrawClocks(true, 3, true, true) && !UiIdle.DrawClocks(true, 0, true, false) && !UiIdle.DrawClocks(false, 3, true, false), "idle: clocks rest when minimised, nothing runs or not watching");
+            Session s = BenchSession(50, 0);
+            T.Check(UiIdle.AnyActive(s.OrderedPhases), "idle: a running item is found");
+            foreach (Item i in s.Items) if (States.IsActive(i.State)) i.State = State.Succeeded;
+            T.Check(!UiIdle.AnyActive(s.OrderedPhases) && !UiIdle.AnyActive(null), "idle: nothing runs");
+        }
+
+        // A session like a big customer's, smaller: every 40th item runs.
+        public static Session BenchSession(int items, int events)
+        {
+            Session s = new Session();
+            s.Computer = "PC1";
+            Phase ph = new Phase();
+            ph.Key = Phases.IntuneApps;
+            ph.Name = "Apps";
+            s.Phases.Add(ph);
+            DateTime t0 = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+            for (int k = 0; k < items; k++)
+            {
+                Item i = new Item();
+                i.Key = "app-" + k;
+                i.Name = "App " + k;
+                i.Kind = Kinds.Win32App;
+                i.PhaseKey = ph.Key;
+                i.Order = k;
+                i.FirstUtc = t0.AddSeconds(k);
+                i.StartUtc = i.FirstUtc;
+                i.LastUtc = i.FirstUtc.AddMinutes(1);
+                i.State = k % 40 == 0 ? State.Installing : State.Succeeded;
+                if (i.State == State.Succeeded) i.EndUtc = i.LastUtc;
+                s.Items.Add(i);
+            }
+            for (int e = 0; e < events; e++)
+            {
+                TEvent ev = new TEvent();
+                ev.ItemKey = "app-" + (e % Math.Max(1, items));
+                ev.TimeUtc = t0.AddMilliseconds(e * 100.0);
+                ev.Source = "AppWorkload.log";
+                ev.Text = "Event " + e;
+                ev.Seq = e;
+                s.Events.Add(ev);
+            }
+            s.Rebuild();
+            return s;
+        }
         static void StateParse()
         {
             List<string> inputs = new List<string> { null, "", " ", "1", "6", "-1", "succeeded", "SUCCEEDED", " Succeeded", "Succeeded ", "Succeeded,Failed",

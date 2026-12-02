@@ -115,6 +115,21 @@ namespace TrackVice.Bench
             Console.WriteLine(line);
         }
 
+        // CPU time the process uses in 5 s of doing nothing, with the message loop running.
+        static void Idle(Form f, string what, int unused)
+        {
+            Pump();
+            Process p = Process.GetCurrentProcess();
+            TimeSpan c0 = p.TotalProcessorTime;
+            Stopwatch w = Stopwatch.StartNew();
+            while (w.ElapsedMilliseconds < 5000) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+            p.Refresh();
+            double ms = (p.TotalProcessorTime - c0).TotalMilliseconds;
+            string line = ("idle CPU: " + what).PadRight(46) + ms.ToString("0", CultureInfo.InvariantCulture).PadLeft(10) + " ms per 5 s";
+            results.Add(line);
+            Console.WriteLine(line);
+        }
+
         static int Ui(string file, string only)
         {
             Application.EnableVisualStyles();
@@ -237,6 +252,31 @@ namespace TrackVice.Bench
                 Time("tick: Tick() watching, items running", 10, delegate { M(f, "Tick"); });
                 Time("tick: Tick() + paint", 10, delegate { M(f, "Tick"); f.Refresh(); });
                 SetF(f, "watching", false);
+            }
+            if (only == "idle")
+            {
+                int spins = 0;
+                ((ItemList)list).SpinTick += delegate { spins++; };
+                Form empty = new Form();
+                empty.Show();
+                Idle(empty, "an empty form (the loop itself)", 0);
+                empty.Close();
+                Action say = delegate { Console.WriteLine("   list spinner ticks " + spins + ", window " + f.WindowState); spins = 0; };
+                spins = 0;
+                Idle(f, "visible, Progress tab, not watching", 0); say();
+                SetF(f, "watching", true);
+                Idle(f, "visible, Progress tab, watching", 0); say();
+                tabs.Selected = 1; M(f, "ShowView");
+                Idle(f, "visible, Timeline tab, watching", 0); say();
+                tabs.Selected = 0; M(f, "ShowView");
+                f.WindowState = FormWindowState.Minimized;
+                Idle(f, "minimized, watching", 0); say();
+                SetF(f, "watching", false);
+                Idle(f, "minimized, not watching", 0); say();
+                f.Hide();
+                Idle(f, "hidden, not watching", 0); say();
+                f.Show();
+                f.WindowState = FormWindowState.Normal;
             }
             if (all || only == "resize")
             {
