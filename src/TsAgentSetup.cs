@@ -450,7 +450,7 @@ namespace TrackVice
             return Make(seq, packageId, cmd, alsoCurrent, replaceHandMade, !useFile ? CodeInCommandLineChosen : !codeInPackage ? CodeInCommandLine : null);
         }
 
-        public const string ShareLine = "A file share has no customer code: the steps name the share.";
+        public const string ShareLine = "The steps name the file share. Nothing secret goes into the package or the command line.";
 
         // For a customer that uploads to a file share: the steps start the agent with /upload and the share.
         public static TsAgentPlan ForTarget(TsSequence seq, string packageId, TsAgentTarget target, bool codeInPackage, bool useFile, bool replaceHandMade)
@@ -658,7 +658,7 @@ namespace TrackVice
         public string CodeFileLine(TsAgentTarget target)
         {
             string code = target != null ? target.Code : null;
-            if (target != null && target.IsShare) return "No customer code file is written: a file share has no customer code, the steps name the share.";
+            if (target != null && target.IsShare) return "Nothing secret is written to the package: the steps name the file share.";
             if (code == null) return "No customer code file is written: this customer has no customer code yet.";
             if (!TsAgentPackage.SafeCode(code)) return "No customer code file is written: the customer code has characters a customer code never has.";
             if (!UseCodeFile) return "No customer code file is written: the code is in the command line of the steps, as chosen.";

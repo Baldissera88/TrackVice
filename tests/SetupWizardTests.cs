@@ -1070,7 +1070,7 @@ namespace TrackVice.Tests
             T.Check(!k.Run.State.StorageDone && k.Run.State.Made.Count == 0, "another destination starts its own list");
             T.Eq(SetupWizard.TargetAutopilot, k.Run.State.Target, "Intune: Autopilot devices");
             k.Run.Choose("share");
-            T.Eq(SetupWizard.TargetTaskSequence, k.Run.State.Target, "a share: a task sequence by default");
+            T.Eq(SetupWays.TaskSequence, k.Run.State.Way, "a share: a task sequence by default");
             T.Check(Throws(delegate { k.Run.Choose("billing"); }), "an unknown destination is refused");
             T.Check(Throws(delegate { k.Run.RunDevices("ts", null, null, null, null); }), "devices before a customer is refused");
         }
@@ -1084,7 +1084,7 @@ namespace TrackVice.Tests
             int calls = k.Web.Calls.Count;
             k.Run.RunDevices(SetupWizard.TargetTaskSequence, null, null, null, null);
             T.Eq(calls, k.Web.Calls.Count, "a task sequence changes nothing online");
-            T.Check(k.Run.State.DevicesDone && k.Run.State.Target == "ts", "devices done with a task sequence");
+            T.Check(k.Run.State.DevicesDone && k.Run.State.Way == SetupWays.TaskSequence && k.Run.State.TsDone, "devices done with a task sequence (by hand)");
             T.Check(k.Run.TaskSequenceCommand().Contains("TrackVice"), "the step to copy");
             k.Run.RunDevices(SetupWizard.TargetNone, null, null, null, null);
             T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Script for the devices"; }), "myself: the script is offered to copy or save");

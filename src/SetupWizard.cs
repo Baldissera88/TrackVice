@@ -169,6 +169,20 @@ namespace TrackVice
         [DataMember(Order = 20, EmitDefaultValue = false)] public string ConfirmedTenant = "";
         // The tenant ID the platform script of ScriptId was added in.
         [DataMember(Order = 21, EmitDefaultValue = false)] public string ScriptTenant = "";
+        // How the devices are installed (SetupWays), and the done mark of each sub-step.
+        [DataMember(Order = 22, EmitDefaultValue = false)] public string Way = "";
+        [DataMember(Order = 23, EmitDefaultValue = false)] public bool IntuneDone;
+        [DataMember(Order = 24, EmitDefaultValue = false)] public bool TsDone;
+        // The person read that a file share is not reached from the internet, and goes on with Intune.
+        [DataMember(Order = 25, EmitDefaultValue = false)] public bool ShareIntuneOk;
+        // A run that adds a way to a customer that exists: only the Devices step and the last page.
+        [DataMember(Order = 26, EmitDefaultValue = false)] public bool AddOnly;
+        // The task sequence sub-step: names and IDs of the site, never a code.
+        [DataMember(Order = 27, EmitDefaultValue = false)] public string TsServer = "";
+        [DataMember(Order = 28, EmitDefaultValue = false)] public string TsSequence = "";
+        [DataMember(Order = 29, EmitDefaultValue = false)] public string TsSequenceId = "";
+        [DataMember(Order = 30, EmitDefaultValue = false)] public string TsPackageId = "";
+        [DataMember(Order = 31, EmitDefaultValue = false)] public string TsSource = "";
 
         public DateTime StartedUtc
         {
@@ -218,6 +232,18 @@ namespace TrackVice
             s.ShareSha256 = s.ShareSha256 ?? "";
             s.ConfirmedTenant = s.ConfirmedTenant ?? "";
             s.ScriptTenant = s.ScriptTenant ?? "";
+            s.Way = SetupWays.Known(s.Way) ? s.Way : "";
+            s.TsServer = SccmServerName.Problem(s.TsServer) == null ? SccmServerName.Normalize(s.TsServer) : "";
+            s.TsSequence = Txt.Clean(s.TsSequence ?? "", 200, false) ?? "";
+            s.TsSequenceId = TsReader.SafeId(s.TsSequenceId) ? s.TsSequenceId : "";
+            s.TsPackageId = TsReader.SafeId(s.TsPackageId) ? s.TsPackageId : "";
+            s.TsSource = (s.TsSource ?? "").Length > 260 ? "" : s.TsSource ?? "";
+            // A state kept by 2.2.0 or before has only the target: a task sequence there was the command to copy.
+            if (s.Way.Length == 0 && s.Destination.Length > 0 && s.Target.Length > 0)
+            {
+                if (s.Target == SetupWizard.TargetTaskSequence) { s.Way = SetupWays.TaskSequence; s.Target = SetupWizard.TargetAutopilot; s.TsDone = s.DevicesDone; }
+                else { s.Way = SetupWays.Intune; s.IntuneDone = s.DevicesDone; }
+            }
             if (s.Made == null) s.Made = new List<SetupMade>();
             s.Made.RemoveAll(delegate (SetupMade m) { return m == null; });
             foreach (SetupMade m in s.Made)
@@ -323,6 +349,28 @@ namespace TrackVice
             return d == null ? new List<string>(new string[] { Where, Done }) : new List<string>(d.Steps);
         }
 
+        // The steps of a run: those of its destination, or only Devices and Done for a run that adds a way to a
+        // customer that exists.
+        public static List<string> Steps(SetupWizardState s)
+        {
+            if (s != null && s.AddOnly) return new List<string>(new string[] { Devices, Done });
+            return Steps(s == null ? null : s.Destination);
+        }
+
+        public static string Next(SetupWizardState s, string step)
+        {
+            List<string> l = Steps(s);
+            int i = l.IndexOf(step);
+            return i < 0 ? l[0] : i + 1 < l.Count ? l[i + 1] : l[l.Count - 1];
+        }
+
+        public static string Back(SetupWizardState s, string step)
+        {
+            List<string> l = Steps(s);
+            int i = l.IndexOf(step);
+            return i <= 0 ? null : l[i - 1];
+        }
+
         public static string Next(string destination, string step)
         {
             List<string> l = Steps(destination);
@@ -371,11 +419,21 @@ namespace TrackVice
         {
             ISetupDestination d = SetupDestinations.Find(s.Destination);
             if (d == null) { s.Step = Where; return Where; }
+            if (s.AddOnly)
+            {
+                // Adding a way to a customer that is gone or lost what it uploads with: nothing to add to.
+                if (!f.CustomerSaved || (d.Id == SetupDestinations.Share && !f.ShareThere)) { s.AddOnly = false; s.Destination = ""; s.Step = Where; return Where; }
+                s.StorageDone = s.CustomerDone = true;
+                SetupWays.Sync(s);
+                s.Step = s.DevicesDone ? Done : Devices;
+                return s.Step;
+            }
             if (d.Id == SetupDestinations.Azure && !f.StorageSaved) s.StorageDone = false;
             if (d.Id == SetupDestinations.Azure && f.StorageSaved) s.StorageDone = true;
             if (d.Id == SetupDestinations.Share && (!f.ShareThere || s.Share.Length == 0)) s.StorageDone = false;
             if (!f.CustomerSaved) s.CustomerDone = false;
             if (!s.CustomerDone) s.DevicesDone = false;
+            else if (d.HasAgent && SetupWays.Known(s.Way) && !(d is ISetupDevicesWork)) SetupWays.Sync(s);
             List<string> steps = new List<string>(d.Steps);
             string open = Done;
             foreach (string step in steps)
@@ -394,7 +452,7 @@ namespace TrackVice
         {
             ISetupDestination d = SetupDestinations.Find(s.Destination);
             if (d == null || !s.CustomerDone) return false;
-            if (d.HasAgent) return s.FirstDeviceSeen;
+            if (d.HasAgent) return s.FirstDeviceSeen || (s.Way == SetupWays.Later && s.DevicesDone);
             return Array.IndexOf(d.Steps, Devices) < 0 || s.DevicesDone;
         }
 
@@ -406,11 +464,11 @@ namespace TrackVice
                 bool azure = !f.StorageSaved || !f.KeyKept;
                 if (step == Storage) return !f.StorageSaved && !f.AzureSignedIn;
                 if (step == Customer) return azure && !f.AzureSignedIn;
-                if (step == Devices) return UsesIntune(s.Target) && !f.IntuneSignedIn;
+                if (step == Devices) return IntuneAtDevices(s) && !f.IntuneSignedIn;
             }
             if (s.Destination == SetupDestinations.Intune) return step == Customer && !f.IntuneSignedIn && s.Tenant.Length == 0;
             ISetupDestination d = SetupDestinations.Find(s.Destination);
-            if (d != null && Array.IndexOf(d.Steps, SignIn) >= 0 && step == Devices) return UsesIntune(s.Target) && !f.IntuneSignedIn;
+            if (d != null && Array.IndexOf(d.Steps, SignIn) >= 0 && step == Devices) return IntuneAtDevices(s) && !f.IntuneSignedIn;
             // Without an agent the tenant of the customer comes from the sign-in.
             if (d != null && !d.HasAgent && Array.IndexOf(d.Steps, SignIn) >= 0 && step == Customer) return !f.IntuneSignedIn && s.Tenant.Length == 0;
             return false;
@@ -489,6 +547,15 @@ namespace TrackVice
             return GraphClient.IsGuid(tid) ? tid : null;
         }
 
+        // Whether the Devices step still writes to Intune: the Intune sub-step is open with a target that writes there,
+        // or the destination does its own Intune work.
+        public static bool IntuneAtDevices(SetupWizardState s)
+        {
+            if (SetupDestinations.Find(s.Destination) is ISetupDevicesWork) return UsesIntune(s.Target);
+            if (!SetupWays.Known(s.Way)) return UsesIntune(s.Target);
+            return SetupWays.IntuneNow(s);
+        }
+
         public static bool UsesIntune(string target)
         {
             return target == TargetAutopilot || target == TargetGroup || string.IsNullOrEmpty(target);
@@ -528,6 +595,13 @@ namespace TrackVice
                     return null;
                 case Devices:
                     if (g.Question) return AnswerAbove;
+                    if (g.UsesWays)
+                    {
+                        if (!SetupWays.Known(g.Way)) return "Choose how the devices are installed.";
+                        if (g.NeedsShareOk) return "Read the note about the file share above and choose Go on with Intune.";
+                        if (g.Sub == SetupWays.TaskSequence) return SetupWays.TsBlocked(g);
+                        if (g.Sub != SetupWays.Intune) return null;
+                    }
                     if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
                     if (g.NeedsGroup) return "Search for the group and choose it.";
                     return null;
@@ -568,6 +642,12 @@ namespace TrackVice
                 case Customer: return s.CustomerDone ? "Next" : "Add the customer";
                 case Devices:
                     if (s.DevicesDone) return "Next";
+                    if (SetupWays.Known(s.Way) && !(SetupDestinations.Find(s.Destination) is ISetupDevicesWork))
+                    {
+                        string sub = SetupWays.Current(s);
+                        if (sub == SetupWays.TaskSequence) return "Add the steps";
+                        if (sub == null) return "Next";
+                    }
                     return UsesIntune(s.Target) ? "Add to Intune" : "Next";
                 default: return "Close";
             }
@@ -626,6 +706,7 @@ namespace TrackVice
                 l.Add("Enroll or reset one device with Autopilot. It shows up when Intune knows it.");
                 return l;
             }
+            if (SetupWays.Known(s.Way)) return SetupWays.TestSteps(s);
             if (s.Target == TargetTaskSequence)
             {
                 l.Add("Add the step to the task sequence, after Partition Disk and again after Setup Windows and ConfigMgr.");
@@ -1230,7 +1311,7 @@ namespace TrackVice
 
     // Does the work of the steps with the logic TrackVice already has, and writes what it made into the state. Every
     // method can run twice: what is there is found and used, and the state says so.
-    public sealed class SetupWizardRun
+    public sealed partial class SetupWizardRun
     {
         public readonly SetupWizardState State;
         readonly IWeb web;
@@ -1297,10 +1378,13 @@ namespace TrackVice
                 // Another destination: what the earlier one made stays where it is, but is no longer part of this setup.
                 State.Destination = d.Id;
                 State.StorageDone = State.CustomerDone = State.DevicesDone = State.FirstDeviceSeen = false;
+                State.IntuneDone = State.TsDone = State.ShareIntuneOk = false;
                 State.Made.Clear();
-                State.Target = d.Id == SetupDestinations.Share ? SetupWizard.TargetTaskSequence : SetupWizard.TargetAutopilot;
+                State.Target = SetupWizard.TargetAutopilot;
+                State.Way = SetupWays.Default(d.Id);
             }
-            if (State.Target.Length == 0) State.Target = d.Id == SetupDestinations.Share ? SetupWizard.TargetTaskSequence : SetupWizard.TargetAutopilot;
+            if (State.Target.Length == 0 || State.Target == SetupWizard.TargetTaskSequence) State.Target = SetupWizard.TargetAutopilot;
+            if (State.Way.Length == 0) State.Way = SetupWays.Default(d.Id);
             if (State.StartedUtc == DateTime.MinValue) State.StartedUtc = Now();
         }
 
@@ -1587,14 +1671,23 @@ namespace TrackVice
                     Script = r.Script;
                     State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to a private space in Your storage.", "", false);
                     State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
-                    // New links: a script that is in Intune must get them.
-                    State.DevicesDone = false;
+                    // New links: a script that is in Intune, and a code file in the package, must get them.
+                    State.DevicesDone = State.IntuneDone = State.TsDone = false;
                 }
             }
-            if (!string.Equals(State.Customer, n, StringComparison.OrdinalIgnoreCase)) { State.DevicesDone = false; State.FirstDeviceSeen = false; State.FirstDevice = ""; State.Forget(SetupWizard.Devices); }
+            if (!string.Equals(State.Customer, n, StringComparison.OrdinalIgnoreCase))
+            {
+                State.DevicesDone = State.IntuneDone = State.TsDone = State.ShareIntuneOk = false;
+                State.FirstDeviceSeen = false;
+                State.FirstDevice = "";
+                State.Forget(SetupWizard.Devices);
+                State.Forget(NotesTs);
+                State.Forget(NotesLater);
+            }
             State.Customer = n;
             if (t.Length > 0) State.Tenant = t;
             State.CustomerDone = true;
+            SetupWays.Sync(State);
         }
 
         // The SHA-256 the script pins: that of the TrackVice.exe that runs, which RunShare put on the share.
@@ -1698,7 +1791,7 @@ namespace TrackVice
         {
             if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Add the customer first.");
             string t = string.IsNullOrEmpty(target) ? SetupWizard.TargetAutopilot : target;
-            State.Forget(SetupWizard.Devices);
+            if (t != SetupWizard.TargetTaskSequence) State.Forget(SetupWizard.Devices);
             if (State.Destination == SetupDestinations.Share)
             {
                 // The devices copy TrackVice.exe from the share: it must still be the one this wizard put there.
@@ -1709,7 +1802,8 @@ namespace TrackVice
             if (t == SetupWizard.TargetTaskSequence)
             {
                 if (TaskSequenceCommand() == null) throw new SetupException("The customer has no customer code on this PC. Go back to Customer.");
-                State.Note(SetupWizard.Devices, "Task sequence step", "You add it to the task sequence. The command is on this page.", "", false);
+                State.Forget(NotesTs);
+                State.Note(NotesTs, "Task sequence step", "You add it to the task sequence. The command is on this page.", "", false);
             }
             else if (t == SetupWizard.TargetNone)
             {
@@ -1772,8 +1866,19 @@ namespace TrackVice
                     }
                 }
             }
-            State.Target = t;
-            State.DevicesDone = true;
+            if (t == SetupWizard.TargetTaskSequence)
+            {
+                // The command copied from the page: the task sequence sub-step, done by hand.
+                if (!SetupWays.Known(State.Way) || State.Way == SetupWays.Later || State.Way == SetupWays.Intune) State.Way = SetupWays.TaskSequence;
+                State.TsDone = true;
+            }
+            else
+            {
+                State.Target = t;
+                if (!SetupWays.Known(State.Way) || State.Way == SetupWays.Later || State.Way == SetupWays.TaskSequence) State.Way = SetupWays.Intune;
+                State.IntuneDone = true;
+            }
+            SetupWays.Sync(State);
         }
 
         // Before anything is written to Intune: the sign-in's tenant is the customer's, or was confirmed for a customer
@@ -1802,6 +1907,8 @@ namespace TrackVice
             State.Step = fresh.Step;
             State.Customer = State.Tenant = State.Share = State.Target = State.GroupId = State.GroupName = State.FirstDevice = State.ScriptId = State.ScriptPath = State.Started = State.Account = State.ShareSha256 = State.ConfirmedTenant = State.ScriptTenant = "";
             State.StorageDone = State.CustomerDone = State.DevicesDone = State.FirstDeviceSeen = false;
+            State.Way = State.TsServer = State.TsSequence = State.TsSequenceId = State.TsPackageId = State.TsSource = "";
+            State.IntuneDone = State.TsDone = State.ShareIntuneOk = State.AddOnly = false;
             State.Made.Clear();
             Script = "";
             storageRun = null;
@@ -1887,5 +1994,12 @@ namespace TrackVice
         public bool NeedsAzure;
         public bool NeedsIntune;
         public bool NeedsGroup;
+        // The Devices step asks how the devices are installed (SetupWays): the way, its open sub-step, and the
+        // task sequence sub-step's state.
+        public bool UsesWays;
+        public string Way = "", Sub;
+        public bool NeedsShareOk;
+        public string TsServer = "", TsSource = "", TsProblem;
+        public bool TsConnected, TsHasPackage, TsPackageCurrent, TsChosen;
     }
 }

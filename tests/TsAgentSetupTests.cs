@@ -59,10 +59,10 @@ namespace TrackVice.Tests
 
             Rig r = new Rig();
             string pkgText = r.Setup.PackageText(r.Setup.Read(null), Share, new List<SmsDpGroup>(), share);
-            T.Check(pkgText.Contains("No customer code file is written: a file share has no customer code"), "share: the package text says why no code file: " + pkgText);
+            T.Check(pkgText.Contains("Nothing secret is written to the package: the steps name the file share") && !pkgText.Contains("customer code"), "share: the package text says nothing secret is written, without the words customer code: " + pkgText);
             TsResult made = r.Setup.MakePackage(r.Setup.Read(null), Share, Pick(r, 0), share);
             T.Check(made.Done && made.PackageId != null, "share: the package is made");
-            T.Check(r.LastQuestion.Contains("No customer code file is written"), "share: the confirm says no code file is written");
+            T.Check(r.LastQuestion.Contains("Nothing secret is written to the package") && !r.LastQuestion.Contains("customer code"), "share: the confirm says nothing secret is written");
             T.Check(!r.Files.Folders[Share].Exists(delegate (string n) { return n.EndsWith(".customer", StringComparison.Ordinal); }), "share: no code file in the package");
             TsResult steps = r.Setup.AddSteps(Ts, "Windows 11", made.PackageId, share);
             T.Check(steps.Done, "share: Add the steps works without a customer code: " + steps.Text);

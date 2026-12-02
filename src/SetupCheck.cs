@@ -274,6 +274,23 @@ namespace TrackVice
             return CheckLine.Make(Script, CheckLevel.Good, "The script is in Intune and assigned", text, "", "");
         }
 
+        public const string WayIntune = "way-intune", WayTs = "way-ts", DoAddIntune = "addintune", DoAddTs = "addts";
+
+        // One line per way the devices can get the agent, from what this PC recorded: the one that is there, and the
+        // one to add with its button. Nothing set up at all needs a look; one way that is there is enough.
+        public static List<CheckLine> WayLines(CustomerWay rec)
+        {
+            List<CheckLine> l = new List<CheckLine>();
+            bool intune = CustomerWays.HasIntune(rec), ts = CustomerWays.HasTs(rec);
+            List<string> words = CustomerWays.Lines(rec, null, null);
+            CheckLevel missing = intune || ts ? CheckLevel.Unknown : CheckLevel.Warn;
+            if (intune) l.Add(CheckLine.Make(WayIntune, CheckLevel.Good, words[0], "Set up from this PC.", "", ""));
+            else l.Add(CheckLine.Make(WayIntune, missing, "Intune: not set up", intune || ts ? "Not used for now. Add Intune adds the platform script for Autopilot devices." : "No device gets the agent yet. Add Intune adds the platform script for Autopilot devices.", "Add Intune", DoAddIntune));
+            if (ts) l.Add(CheckLine.Make(WayTs, CheckLevel.Good, words[words.Count - 1], "Set up from this PC.", "", ""));
+            else l.Add(CheckLine.Make(WayTs, missing, "Task sequence: not set up", intune || ts ? "Not used for now. Add a task sequence adds two steps that start the agent." : "No device gets the agent yet. Add a task sequence adds two steps that start the agent.", "Add a task sequence", DoAddTs));
+            return l;
+        }
+
         // ---------- helpers ----------
 
         static IEnumerable<StoreEntry> Sessions(List<StoreEntry> all)
