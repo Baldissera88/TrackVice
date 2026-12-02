@@ -303,7 +303,7 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Add the agent to a task sequence"));
             l.Add(Row(Glyphs2.Device, "For", target.Destination + (target.IsShare ? ". The steps start the agent with the share; devices upload there." : "."), null));
-            l.Add(Row(Glyphs.Info, "What this does", "Makes a package with TrackVice.exe on the site, and adds two steps to a task sequence: one after Partition Disk for Windows PE and one after Setup Windows and ConfigMgr for Windows. Both continue on error. TrackVice shows what it will change and asks first, and keeps a copy of the task sequence so Undo can put it back.", null));
+            l.Add(Row(Glyphs.Info, "What this does", "Makes a package with TrackVice.exe on the site, and adds two steps to a task sequence: one after Partition Disk for Windows PE and one after Setup Windows and ConfigMgr for Windows. Both continue on error. TrackVice shows what it will change and asks first, and keeps a copy of the task sequence so Undo can put it back. Set up a customer does the same in its Devices step; this window has more choices.", null));
             l.Add(Row(Glyphs2.Device, "SMS Provider", setup != null ? connectText : Server.Length > 0 ? Server + ". Connecting reads packages and task sequences; it changes nothing." : "Not set. Devices > SMS Provider connection saves the server.", setup != null ? null : bConnect));
             if (setup == null || st == null)
             {
@@ -331,7 +331,7 @@ namespace TrackVice
             if (setup != null) setup.UseCodeFile = gCodeFile.On;
             if (target.IsShare)
             {
-                l.Add(Row(Glyphs.Shield, "Customer code", TsAgentPlan.ShareLine, null));
+                l.Add(Row(Glyphs.Shield, "Nothing secret", TsAgentPlan.ShareLine, null));
                 l.Add(Row(Glyphs.Info, "Windows PE", ShareStorage.NetworkAccessText + "\n" + string.Join("\n", SafeNaaLines().ToArray()), bCopyNaa));
             }
             else l.Add(Row(Glyphs.Shield, "Customer code in the package", (gCodeFile.On ? "On: the steps read the code from a file in the package. " : "Off: the code is in the command line of the steps. ") + TsAgentPackage.ExposureText, gCodeFile));
@@ -395,7 +395,7 @@ namespace TrackVice
                 note.Say(Menus.Copy(TsAgentPackage.CommandLine(code)) ? "Copied the command line." : "The command line could not be copied.", false);
             }));
             l.Add(Row(Glyphs2.Code, "Run Command Line, with the TrackVice package",
-                target.IsShare ? target.Command(false) + "\nIt names the share of " + customer + "; there is no customer code." : code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code.", copy));
+                target.IsShare ? target.Command(false) + "\nIt names the file share of " + customer + "." : code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code.", copy));
             l.Add(new KeyTable(false,
                 new string[] { "After Partition Disk", "Starts the agent in Windows PE. The boot image needs WinPE-NetFx." },
                 new string[] { "After Setup Windows and ConfigMgr", "Starts the agent again in Windows." },
