@@ -182,10 +182,10 @@ namespace TrackVice
         }
 
         // "DNS cannot find mansoft2026.blob.core.windows.net, but it finds Microsoft's sign-in service, so the network works.
-        // The account was deleted in Azure, or its name is wrong."
+        // The account may have been deleted in Azure, or its name is wrong."
         public static string Detail(string host)
         {
-            return "DNS cannot find " + host + ", but it finds Microsoft's sign-in service, so the network works. The account was deleted in Azure, or its name is wrong.";
+            return "DNS cannot find " + host + ", but it finds Microsoft's sign-in service, so the network works. The account may have been deleted in Azure, or its name is wrong.";
         }
 
         // The same, for a failure that should be told: the message, or the storage sentence in its place.
