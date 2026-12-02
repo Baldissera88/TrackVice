@@ -2,7 +2,7 @@
 
 ## TrackVice 2.2.1
 
-1 December 2026.
+2 December 2026.
 
 - **Customers without the agent (Intune only)**:
   - When Intune has sent nothing new for 45 minutes, the deployment shows **Not known** with "No news from Intune since 15:18", and its clocks stop. Intune reports Autopilot deployments late, sometimes only when they end.
@@ -14,6 +14,29 @@
 - **A storage account that is gone**: Set up a customer checks the saved storage before it uses it, says "The storage account is no longer in Azure" and offers Set up storage again. Check my setup, Your storage, Publish and the device lists say the same instead of blaming the internet connection.
 - **Sign-in**: every sign-in with a code says which app name Microsoft will show (for Azure: Microsoft Azure PowerShell) and that you should only approve a sign-in you started here.
 - The Intune sign-in no longer says it is never saved: it is kept on this PC, encrypted, per customer.
+- **Faster**:
+  - **The agent** uploads a change within a few seconds instead of on a fixed clock, with a heartbeat every 60 seconds while deploying and every 10 minutes after. It reads only what is new in the Intune logs, reuses its last upload for a heartbeat, and runs below normal priority.
+  - **The device you watch** is read every 5 seconds while it changes and less often when it is quiet, and is only downloaded again when it changed. Lists and Overview are read every 15 to 30 seconds while something deploys. Nothing is read while the window is minimised.
+  - **Settings > General > Refresh**: Automatic, Fast or Battery saver, also by policy. The status line shows the pace.
+  - **The window** shows at once at start, opens big saved sessions in the background, and keeps the Timeline position while watching. A Timeline with 50,000 events and an Overview with 2,000 devices no longer hang.
+  - Fixed: starting the demo and then Watch this device could save an empty history over the learned one.
+- **Security, third review**:
+  - Set up storage again only forgets the saved storage when Azure says the account is gone, not when only DNS fails or you are signed in to another tenant.
+  - Get customers from the vault lists every new place and every change of where devices send data, and asks first.
+  - A device cannot freeze its Overview tile by keeping a value constant, and cached reads are kept per customer.
+  - A standard user can no longer make a second task sequence agent start, or `/agent-stop` stop nothing.
+  - An older Intune record is marked Replaced by the device ID; the serial number only counts when neither record has an ID.
+  - Check my setup warns about a share named without its domain.
+- **Privacy and checks**:
+  - `docs/PRIVACY.md`: what is collected, where it is kept, for how long, and how to delete it.
+  - The history no longer holds device names, recent devices drop out after 90 days, and downloaded device logs are removed after 30 days at every start.
+  - **Security check of this PC** (Settings > Data): who can change TrackVice.exe and open its data folder, the update key, kept sign-ins with Sign out everywhere, and Forget a device.
+  - **`TrackVice.exe /agent-check`** on a device: folder, registry and task permissions, the exe against the signed list, when the links end, and the last upload. It only reads.
+  - Check my setup shows the days left on the customer code, whether old uploads are deleted, and the settings of Your storage.
+- **Set up a customer**:
+  - Whenever the main button is off, the line at the bottom says why. A file share no longer asks about an Intune tenant. The Tenant box takes a domain or a tenant ID, and a name may hold any letters.
+- **Task sequence with a file share**: the window names the customer it works for and adds the two steps for a file share customer (`/agent-start /upload "\\server\share"`). It offers to replace hand-made steps, warns when the package folder is inside the upload share, has Change... for the source folder, and gives the permission line for the network access account in Windows PE. The last page of the guide has the command and Add to a task sequence.
+
 
 ## TrackVice 2.2.0
 
