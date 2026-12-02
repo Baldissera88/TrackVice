@@ -121,7 +121,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
 <img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
 
-The guide has every step, the customer code, the storage layout and what to do when something fails: [docs/AGENT.md](docs/AGENT.md).
+The guide has every step, the customer code, the storage layout and what to do when something fails: [docs/AGENT.md](docs/AGENT.md). What the agent collects about devices and users, where it is kept, for how long, and how to delete it: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Features
 

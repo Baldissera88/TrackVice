@@ -30,7 +30,14 @@ namespace TrackVice
     public static class SetupCheck
     {
         public const string Storage = "storage", Links = "links", Published = "published", Agents = "agents", LastDevice = "last", Script = "script", AgentLinks = "agentlinks";
+        public const string Retention = "retention", StorageSettings = "storagesettings";
+        // Where the uploads of a customer are, for the lines that differ by place.
+        public const string PlaceOwn = "own", PlaceAzure = "azure", PlaceShare = "share", PlaceServer = "server";
+        // A lifecycle rule runs about once a day and can take a day to start: old uploads are only a sign of a missing
+        // rule after this many days more.
+        public const int RetentionSlackDays = 3;
         // Actions the window knows.
+        public const string DoSecurity = "security";
         public const string DoAgentLinks = "agentlinks", DoNewLinks = "newlinks", DoPublish = "publish", DoWizard = "wizard", DoFixScript = "fixscript", DoSignIn = "signin", DoList = "list", DoTest = "test", DoCustomerCode = "customercode";
         // Links are renewed in good time: two months before they stop.
         public const int LinkWarnDays = 60;
@@ -109,7 +116,7 @@ namespace TrackVice
                 return CheckLine.Make(Links, CheckLevel.Bad, "The customer code has stopped working", "It stopped on " + day + ". Devices with it cannot send their progress. Make new links, then update the script in Intune.", "New links", DoNewLinks);
             if (days < LinkWarnDays)
                 return CheckLine.Make(Links, CheckLevel.Warn, "The customer code stops soon", "It works until " + day + ", in " + Math.Max(1, (int)days) + " days. Make new links before then, and update the script in Intune.", "New links", DoNewLinks);
-            return CheckLine.Make(Links, CheckLevel.Good, "The customer code works", "Until " + day + ".", "", "");
+            return CheckLine.Make(Links, CheckLevel.Good, "The customer code works", "Until " + day + ", " + (int)days + " more days. The upload and viewer links end then.", "", "");
         }
 
         // The links of Your storage that every customer code holds to find updates and Collect diagnostics requests:
@@ -134,6 +141,66 @@ namespace TrackVice
             if (!own.AgentLinksRevocable)
                 return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "Devices find updates and diagnostics requests through them. They were made without an access policy, so a copied one works until it expires. New agent links makes links you can stop; then update each customer's script in Intune.", "New agent links", DoAgentLinks);
             return CheckLine.Make(AgentLinks, CheckLevel.Good, "The agent links can be stopped", own.ExpiresUtc > DateTime.MinValue ? "Until " + day + "." : "", "", "");
+        }
+
+        // The place of a customer's uploads: Your storage (own), the customer's own Azure (azure), a share or your own web server.
+        public static string PlaceOf(Customer c, bool inYourStorage)
+        {
+            if (c == null || Customer.Blank(c.AgentLocation)) return null;
+            if (c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal)) return PlaceShare;
+            if (ReceiverStore.IsReceiver(c.AgentLocation)) return PlaceServer;
+            return inYourStorage ? PlaceOwn : PlaceAzure;
+        }
+
+        // Whether old uploads are deleted, from the listing: an upload older than the days (and a day or so for the rule
+        // to run) says nothing deletes them. days is the setting of Your storage, or 30 elsewhere.
+        public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc)
+        {
+            if (place == null || sessions == null) return null;
+            DateTime oldest = DateTime.MaxValue;
+            int n = 0;
+            foreach (StoreEntry e in Sessions(sessions))
+                if (e.ModifiedUtc > DateTime.MinValue) { n++; if (e.ModifiedUtc < oldest) oldest = e.ModifiedUtc; }
+            if (days <= 0) days = StorageSecurity.DefaultDays;
+            if (n == 0) return CheckLine.Make(Retention, CheckLevel.Good, "Old uploads", "Nothing is there yet. Uploads should be deleted " + days + " days after they last changed.", "", "");
+            int age = (int)Math.Floor((nowUtc - oldest).TotalDays);
+            if (age <= days + RetentionSlackDays)
+                return CheckLine.Make(Retention, CheckLevel.Good, "Old uploads are deleted", "The oldest upload is " + Math.Max(0, age) + (age == 1 ? " day" : " days") + " old; uploads are kept " + days + " days.", "", "");
+            string what = "The oldest upload is " + age + " days old, so nothing deletes uploads after " + days + " days. They hold device names, users and logs. ";
+            if (place == PlaceOwn)
+                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "Add the lifecycle rule " + StorageSecurity.RuleName + " in Check security.", "Check security", DoSecurity);
+            if (place == PlaceAzure)
+                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "Check the lifecycle rule trackvice-cleanup in the customer's storage account (Lifecycle management in the Azure portal).", "", "");
+            if (place == PlaceShare)
+                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the file server, delete files older than " + days + " days in sessions and logs once a day, for example with a scheduled task.", "", "");
+            return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the web server, run find <root>/<folder> -type f -mtime +" + days + " -delete once a day from cron (docs/WITHOUT-AZURE.md).", "", "");
+        }
+
+        // The settings of Your storage that keep the uploads private: anonymous access off, HTTPS only, TLS 1.2 or later,
+        // and the lifecycle rule. sc is what Azure said, or null with the error; signedIn false when there is no Azure
+        // sign-in to read it with.
+        public static CheckLine StorageSettingsLine(SecurityCheck sc, int days, Exception error, bool signedIn)
+        {
+            if (!signedIn)
+                return CheckLine.Make(StorageSettings, CheckLevel.Unknown, "Settings of Your storage", "Sign in to Azure to read whether the storage allows public access, plain HTTP or old TLS. Reading changes nothing.", "Sign in", DoSignIn);
+            if (error != null || sc == null)
+                return CheckLine.Make(StorageSettings, CheckLevel.Unknown, "Settings of Your storage", "Could not be read" + (error != null ? ": " + Plain(error.Message) : "."), "Check security", DoSecurity);
+            if (days <= 0) days = StorageSecurity.DefaultDays;
+            List<SecurityItem> items = sc.Items(days);
+            bool pub = Ok(items, StorageSecurity.PublicAccessId), https = Ok(items, StorageSecurity.HttpsId), tls = Ok(items, StorageSecurity.TlsId), rule = Ok(items, StorageSecurity.RuleId);
+            string text = "Storage allows public access: " + (pub ? "no" : "yes") + ". HTTPS only: " + (https ? "yes" : "no") + ". TLS 1.2 minimum: " + (tls ? "yes" : "no")
+                + ". Uploads deleted after " + days + " days: " + (rule ? "yes" : "no") + ".";
+            if (!pub || !https || !tls)
+                return CheckLine.Make(StorageSettings, CheckLevel.Bad, "Your storage is not locked down", text + " Check security changes each setting after you confirm it.", "Check security", DoSecurity);
+            if (!rule)
+                return CheckLine.Make(StorageSettings, CheckLevel.Warn, "Your storage keeps uploads", text + " Check security adds the lifecycle rule.", "Check security", DoSecurity);
+            return CheckLine.Make(StorageSettings, CheckLevel.Good, "Your storage is locked down", text, "", "");
+        }
+
+        static bool Ok(List<SecurityItem> items, string id)
+        {
+            foreach (SecurityItem i in items) if (i.Id == id) return i.Ok;
+            return false;
         }
 
         // The version published for the devices, against this TrackVice.

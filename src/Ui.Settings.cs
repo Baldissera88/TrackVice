@@ -960,6 +960,7 @@ namespace TrackVice
             l.Add(Bind("signins", new SettingRow(Glyphs.Shield, "Sign-ins", null, bIntune)));
             kept = Bind("keptdata", new SettingRow(Glyphs2.Reset, "Kept names and logs", null, bDelete));
             l.Add(kept);
+            l.Add(Bind("securitycheck", new SettingRow(Glyphs.Shield, "Security check of this PC", null, SmallButton("Open", delegate { using (PcSecurityDialog d = PcSecurityDialog.ForLive(theme, RecentStore.Current ?? new RecentStore(RecentStore.DefaultPath))) d.ShowDialog(this); }))));
         }
 
         TextBox Field(string value, int width, bool mono)

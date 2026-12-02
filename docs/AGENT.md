@@ -427,6 +427,7 @@ This skips the 24-hour check of the script, so it also works on a PC enrolled lo
 - Task Scheduler has the task **TrackVice Agent**, running.
 - `C:\Program Files\TrackVice Agent\agent.log` says the agent started, made its first upload, and that self-update is on.
 - **Devices > Intune / cloud > Devices with the TrackVice agent**, with the customer chosen at the top, has a row for the PC.
+- `& 'C:\Program Files\TrackVice Agent\TrackVice.exe' /agent-check`, as administrator, prints an OK line for the folder and registry permissions, the task, the exe against the signed version, the links and the last upload, and ends with `Result: OK`. It changes nothing; a FAIL line says what is wrong, and the exit code is 1.
 
 Remove it again:
 

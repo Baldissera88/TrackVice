@@ -31,7 +31,11 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "final") { FirstRunTests.Run(); FinalTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "dump") { DemoTests.Dump(args.Length > 1 ? args[1] : "autopilot"); return 0; }
             if (args.Length > 0 && args[0] == "fuzz") return FuzzTests.Only(args);
+<<<<<<< HEAD
             if (args.Length > 0 && args[0] == "third") { ThirdPassTests.Run(); StorageReachTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+=======
+            if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+>>>>>>> q-s2
             LogTests.Run();
             ParserTests.Run();
             TrackerTests.Run();
@@ -147,6 +151,7 @@ namespace TrackVice.Tests
             SetupCheckTests.Run();
             IntuneStatusTests.Run();
             ReceiverStoreTests.Run();
+            PrivacyTests.Run();
             NightTests.Run();
             FinalTests.Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");

@@ -57,7 +57,7 @@ namespace TrackVice
 
         RecentStore Recent
         {
-            get { return recentStore ?? (recentStore = new RecentStore(RecentStore.DefaultPath)); }
+            get { return recentStore ?? (recentStore = RecentStore.Current = new RecentStore(RecentStore.DefaultPath)); }
         }
 
         // Back, Forward and Overview in the header, and the timer that refreshes Overview.

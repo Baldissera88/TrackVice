@@ -228,9 +228,11 @@ namespace TrackVice
             D("files", Data, "Files on this PC", "Names from Intune, logs from devices, references and the agent update key are kept under %LOCALAPPDATA%\\TrackVice.",
                 null, "folder localappdata cache"),
             D("sends", Data, "What TrackVice sends", "Only what a feature you use needs, to the place it needs.",
-                "GitHub: which version is the latest, once a day. Microsoft Graph: what you read from Intune, after you sign in. Azure Storage: the uploads of the agents, to your storage or the customer's. A Teams workflow or other webhook: alerts, when you give one. Nothing is sent to the author of TrackVice.",
+                "GitHub: which version is the latest, at start and every 6 hours while TrackVice is open, unless turned off. Microsoft Graph: what you read from Intune, after you sign in. Azure Storage: the uploads of the agents, to your storage or the customer's. A Teams workflow or other webhook: alerts, when you give one. Nothing is sent to the author of TrackVice.",
                 "privacy network github graph azure webhook telemetry"),
             D("signins", Data, "Sign-ins", "The Intune sign-in is kept for each customer, encrypted for your Windows account.", null, "forget sign out token"),
+            D("securitycheck", Data, "Security check of this PC", "The permissions of the TrackVice folders, the update key, the kept sign-ins with Sign out everywhere, what is kept on this PC, and Forget a device.",
+                null, "security privacy acl permissions key dpapi forget device gdpr"),
             D("keptdata", Data, "Kept names and logs", "Delete the names read from Intune and the logs downloaded from devices, for every customer.",
                 null, "forget delete cache"),
         };
