@@ -633,9 +633,7 @@ namespace TrackVice
         {
             fileTicket++;
             HideWelcome();
-            StartTrace.Mark("begin: welcome hidden");
             NoteOpened(e);
-            StartTrace.Mark("begin: noted");
             pollTimer.Stop();
             if (engine != null) engine.Dispose();
             engine = e;
