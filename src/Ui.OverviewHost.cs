@@ -467,8 +467,12 @@ namespace TrackVice
                     Begin(Settings.NewLive(), true);
                     return;
                 case RecentSources.File:
-                    if (!File.Exists(r.Id)) { Status(r.Id + " is not there any more."); return; }
-                    BeginFile(r.Id, delegate (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); });
+                    // Looked for away from the window's thread: a session saved on a share that is gone would hold it up.
+                    BeginFile(r.Id, delegate (Exception ex)
+                    {
+                        if (ex is FileNotFoundException || ex is DirectoryNotFoundException) Status(r.Id + " is not there any more.");
+                        else Fail(new Exception("This is not a TrackVice session: " + ex.Message));
+                    });
                     return;
                 case RecentSources.Folder:
                     if (!Directory.Exists(r.Id)) { Status(r.Id + " is not there any more."); return; }
