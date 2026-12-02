@@ -29,7 +29,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-where.png" width="620" alt="Where should devices send their progress?">
 
-**Sign in.** Each button shows a code to enter in the browser. Azure and Intune are two apps at Microsoft, so there are two codes. Signing in changes nothing. For Azure, Microsoft shows the app name **Microsoft Azure PowerShell**; for Intune, **Microsoft Graph Command Line Tools**, or the name of your own app registration when one is set for the customer. That is expected: TrackVice uses Microsoft's own sign-in apps, so your tenant needs no app registration. Only approve a sign-in you started in TrackVice. TrackVice then shows **what your account can do**: each line is Ready, Missing or Checked later. For a missing role it names the exact role and who can give it, and **Copy request** puts that as a short message on the clipboard. If you only use SCCM task sequences, choose **Skip: I use a task sequence**.
+**Sign in.** Each button shows a code to enter in the browser. Azure and Intune are two apps at Microsoft, so there are two codes. Signing in changes nothing. For Azure, Microsoft shows the app name **Microsoft Azure PowerShell**; for Intune, **Microsoft Graph Command Line Tools**, or the name of your own app registration when one is set for the customer. That is expected: TrackVice uses Microsoft's own sign-in apps, so your tenant needs no app registration. Only approve a sign-in you started in TrackVice. TrackVice then shows **what your account can do**: each line is Ready, Missing or Checked later. For a missing role it names the exact role and who can give it, and **Copy request** puts that as a short message on the clipboard. If you only use SCCM task sequences, choose **Skip: I use a task sequence**: the Devices step then starts on the task sequence.
 
 <img src="images/trackvice-setup-signin.png" width="620" alt="Sign in, and what your account can do">
 
@@ -43,18 +43,51 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-customer.png" width="620" alt="The customer">
 
-**Devices.** Which devices get the agent:
+**Every step** names the customer and where its devices send their progress at the top (such as `SolrødTrackVice · file share \\SK-SCCM\TrackViceStorage$`), and ends with one sentence on what happens next. A file share customer never needs a customer code, and an Azure or web server customer never needs a share command.
 
-- **All Autopilot devices** (default): TrackVice makes the group **TrackVice - Autopilot devices**, or uses it, and adds the platform script **TrackVice agent** assigned to it. Only devices enrolled in the last 24 hours install the agent; older ones are left alone. If a platform script of that name is there, TrackVice asks before it replaces its content. A dynamic group needs Entra ID P1.
-- **A group I pick**: such as a few test devices. Good for the first days in a production tenant.
-- **I use a task sequence (SCCM)**: with Azure, **Add to a task sequence…** puts the customer code in a file in a package and adds the steps, so it is not in `smsts.log` (the page says who can read it there); or copy one Run Command Line step with the code in it. With a file share, copy the step. Nothing is changed in Intune.
+**Devices.** One question: **How are your devices installed?** Each choice says what it needs and what happens.
+
+| Choice | Needs | What happens |
+|---|---|---|
+| **Intune / Autopilot** | An Intune Administrator of the customer's tenant | The platform script **TrackVice agent** is added in Intune and assigned |
+| **SCCM task sequence** | This PC can reach the SMS Provider of the site, and your Windows account may edit task sequences and packages | The package **TrackVice agent** is made on the site and two steps are added to the task sequence you pick, after you confirm. **Undo** puts it back |
+| **Both** | Both of the above | Intune first, then the task sequence, each with its own done mark. Closed in between, the guide opens at the task sequence |
+| **I do this later** | Nothing | The customer is saved and usable. **Customers** and **Check my setup** show what is missing |
+
+<img src="images/trackvice-setup-devices.png" width="620" alt="How are your devices installed?">
+
+*Intune / Autopilot.* A smaller choice under it says which devices get the script:
+
+- **All Autopilot devices** (default): TrackVice makes the group **TrackVice - Autopilot devices**, or uses it, and assigns the script to it. Only devices enrolled in the last 24 hours install the agent; older ones are left alone. If a platform script of that name is there, TrackVice asks before it replaces its content. A dynamic group needs Entra ID P1.
+- **A group you pick**: such as a few test devices. Good for the first days in a production tenant.
 - **I add the script myself**: copy the script, or choose **Save the script (holds the code)**. TrackVice writes no file with the customer code unless you choose that; delete the file after you have added it to Intune.
 
-<img src="images/trackvice-setup-devices.png" width="620" alt="Which devices get the agent?">
+With a file share, the page says plainly that a file share is only reached from your network: Autopilot devices on the internet cannot upload to it, so choose Azure or your own web server for those. **Go on with Intune** is for devices that are on your network during setup, such as Hybrid Autopilot in the office.
 
-**Done.** A checklist of what was made, with links to the Azure portal and the Intune admin center, the customer code and the script with **Copy**, and how to test with one device. **Settings > Customers > Customer code…** shows the code and the script again later. The card at the top waits for the first device and turns green when it has sent its progress. Then choose **Open the device list**.
+*SCCM task sequence.* Everything happens in this window; the main button does the next thing:
+
+1. **Connect**: type the SMS Provider server (the one saved in **SMS Provider connection** is filled in). TrackVice asks once before it connects to a server this PC has not used, and reading changes nothing.
+2. **Make the package** (or **Update the package** when it holds an older TrackVice): the source folder suggested is a folder of its own on the site server, never the upload share, since devices write there. Tick the distribution point groups. For an Azure or web server customer the customer code goes into a file in the package, so it is not in `smsts.log` (the page says who can still read it); for a file share customer the steps name the share and nothing secret goes into the package. A file share customer also gets the `icacls` line for the network access account, which uploads in Windows PE.
+3. Pick the task sequence. The page shows the two steps in plain words and the exact command (a customer code is masked; **Copy** copies it whole).
+4. **Add the steps**: TrackVice shows what changes and asks first, keeps a copy of the task sequence and offers **Undo**.
+
+If this PC cannot reach the site, add the steps in the console with the command on the page and choose **I add the steps by hand**. The task sequence window (Advanced > Add the agent to a task sequence) does the same with more choices, such as moving the package or the code in the command line.
+
+<img src="images/trackvice-setup-ts.png" width="620" alt="The task sequence part: package, task sequence and the two steps">
+
+*Both.* The Intune part first, then the task sequence part on the same page, each with its own done mark.
+
+<img src="images/trackvice-setup-both.png" width="620" alt="Both: Intune done, the task sequence now">
+
+*Adding the other way later.* **Settings > Customers** shows on each row how its devices are set up, in words, such as "Intune: script assigned to TrackVice - Autopilot devices", "Task sequence: Deploy Windows 11 x64 Enterprise" or "Not set up yet". It comes from what this PC set up (the guide and the task sequence window), and, when you are signed in to that tenant in TrackVice, a quick look at Intune. **Add Intune** and **Add a task sequence** (only the missing ones) open the guide at that part for that customer. What is there is found and used, never made twice. **Check my setup** has a line per way with the same button.
+
+<img src="images/trackvice-setup-customers.png" width="620" alt="Customers: how the devices of each customer are set up">
+
+**Done.** One checklist per way with green marks, with links to the Azure portal and the Intune admin center, the customer code and the script with **Copy**, and how to test with one device for the way you chose (for a task sequence: start it on one device; it shows here within a minute of Partition Disk). **Settings > Customers > Customer code…** shows the code and the script again later. The card at the top waits for the first device and turns green when it has sent its progress. Then choose **Open the device list**.
 
 <img src="images/trackvice-setup-done.png" width="620" alt="Done: the first device is here">
+
+<img src="images/trackvice-setup-share-ts-done.png" width="620" alt="Done with a file share and a task sequence: waiting for the first device">
 
 With **Status through Intune**, the Devices step adds the remediation **TrackVice status** instead of the agent, and the last page says to **test on one device first**: devices report about once an hour, but Intune may pass new statuses on less often, so follow one device for three hours as [The test on one device](WITHOUT-AZURE.md#the-test-on-one-device) describes. The next sign-in to the Autopilot list may ask for one more permission, to read remediations.
 

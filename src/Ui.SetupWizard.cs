@@ -476,6 +476,9 @@ namespace TrackVice
             // says why the main button is disabled, or nothing when it can be pressed.
             if (sel == "share-customer-empty") d.tName.Text = "";
             if (sel == "share-customer-tenant") { d.tName.Text = "Solr\u00f8dTrackVice"; d.tTenant.Text = "187a735c-5a24-4194-932b-d8363c7c5c41"; }
+            if (sel == "devices-ts" || sel == "share-ts" || sel == "devices-ts-new" || sel == "devices-ts-connect") d.ShotScrollTo("Task sequence");
+            if (sel == "devices-both") d.ShotScrollTo("Two parts");
+            if (sel == "share-devices-intune") d.ShotScrollTo("How are your devices installed?");
             d.Nav();
             return d;
         }

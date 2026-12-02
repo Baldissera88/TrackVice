@@ -899,6 +899,43 @@ namespace TrackVice
             return d;
         }
 
+        // For a screenshot of the task sequence part: the page scrolled to it once the window shows.
+        void ShotScrollTo(string title)
+        {
+            Shown += delegate
+            {
+                System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                t.Interval = 400;
+                t.Tick += delegate
+                {
+                    t.Stop();
+                    t.Dispose();
+                    foreach (Control c in Controls)
+                    {
+                        Panel p = c as Panel;
+                        if (p == null || !p.AutoScroll) continue;
+                        Control hit = Find(p, title);
+                        if (hit == null) continue;
+                        int y = hit.Top;
+                        for (Control x = hit.Parent; x != null && x != p; x = x.Parent) y += x.Top;
+                        p.AutoScrollPosition = new Point(0, Math.Max(0, y - p.AutoScrollPosition.Y - Dpi.S(8)));
+                    }
+                };
+                t.Start();
+            };
+        }
+
+        static Control Find(Control root, string title)
+        {
+            foreach (Control c in root.Controls)
+            {
+                if (c is SectionTitle && c.Text == title) return c;
+                Control d = Find(c, title);
+                if (d != null) return d;
+            }
+            return null;
+        }
+
         // The made-up site of the tests (MemorySmsSite): "new" without the package, else with it.
         TsAgentSetup DemoTsSetup()
         {
