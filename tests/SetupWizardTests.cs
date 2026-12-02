@@ -235,6 +235,9 @@ namespace TrackVice.Tests
                 k.Run.RunningExe = delegate { return Exe; };
                 k.Run.RunShare(dir, Exe, "2.2.0");
                 T.Eq(null, k.Run.NameProblem("Solr\u00f8dTrackVice"), "a non-ASCII name has no problem for a share");
+                // An Intune sign-in made earlier in this TrackVice (the main window) is not the share customer's tenant.
+                k.Run.SignedTenantId = "6b1d3a5e-2f48-4c97-a0be-5d7e9f1c3a24";
+                T.Check(!k.Run.UsesSignedTenant && !k.Run.NeedsTenantConfirm("Solr\u00f8dTrackVice"), "a share asks no tenant question for an Intune sign-in");
                 k.Run.RunCustomer("Solr\u00f8dTrackVice", "187a735c-5a24-4194-932b-d8363c7c5c41", null, false);
                 Customer c = k.Book.Find("Solr\u00f8dTrackVice");
                 T.Check(c != null && c.Tenant == "187a735c-5a24-4194-932b-d8363c7c5c41", "the customer is added with the tenant ID");

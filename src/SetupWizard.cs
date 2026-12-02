@@ -1479,8 +1479,16 @@ namespace TrackVice
         }
 
         // Refuses a customer that is kept with another tenant than the one of the Intune sign-in. May look up a domain.
+        // Whether the Customer step takes the tenant from the Intune sign-in. A share writes nothing to Intune, so a
+        // sign-in made earlier for something else is not taken as the customer's tenant and asks no question there.
+        public bool UsesSignedTenant
+        {
+            get { return State.Destination != SetupDestinations.Share; }
+        }
+
         public void CheckTenant(string name)
         {
+            if (!UsesSignedTenant) return;
             string clash = SetupWizard.TenantClash(book.Find((name ?? "").Trim()), SignedTenantId, delegate (string domain) { return SetupWizard.TenantIdOf(web, domain); });
             if (clash != null) throw new SetupException(clash, 0, SetupWizard.WrongTenant);
         }
@@ -1489,6 +1497,7 @@ namespace TrackVice
         // it in that tenant before the person has seen its name and ID.
         public bool NeedsTenantConfirm(string name)
         {
+            if (!UsesSignedTenant) return false;
             if (!GraphClient.IsGuid(SignedTenantId)) return false;
             Customer have = book.Find((name ?? "").Trim());
             if (have != null && !Customer.Blank(have.Tenant)) return false;

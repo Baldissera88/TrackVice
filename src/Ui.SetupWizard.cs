@@ -927,6 +927,8 @@ namespace TrackVice
         void SignInAgain()
         {
             if (busy) return;
+            // A destination without a Sign in step (the file share) stays where it is: the step would be hidden.
+            if (!SetupWizard.Steps(Dest).Contains(SetupWizard.SignIn)) { SignIns.Clear(); graphIn = null; graphText = ""; tenantChecked = ""; confirmFor = ""; confirmThen = null; Rebuild(); Nav(); return; }
             SignIns.Clear();
             tenantChecked = "";
             armIn = null;
@@ -1410,7 +1412,7 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Customer"));
             l.Add(Row(Glyphs2.Device, "Name", "Shown at the top of the device lists. For your own organization, use its name.", tName));
-            string signed = SignedTenant();
+            string signed = run.UsesSignedTenant ? SignedTenant() : "";
             if (signed.Length > 0)
             {
                 SettingRow t = Row(Glyphs.Shield, "Tenant", "The one you signed in to" + (string.IsNullOrEmpty(graphIn.Account) ? "." : ", as " + graphIn.Account + "."), null);
@@ -1466,9 +1468,12 @@ namespace TrackVice
             string name = tName.Text.Trim();
             string p = run.NameProblem(name);
             if (p != null) { note.Say(p, true); return; }
-            string tenant = SignedTenant();
+            // A share writes nothing to Intune: an Intune sign-in made earlier in this TrackVice says nothing about the
+            // customer's tenant there, so it is not used and asks no question. The tenant box is what counts.
+            bool fromSignIn = run.UsesSignedTenant;
+            string tenant = fromSignIn ? SignedTenant() : "";
             Customer kept = book.Find(name);
-            run.SignedTenantId = SignedTenantId();
+            run.SignedTenantId = fromSignIn ? SignedTenantId() : "";
             if (run.NeedsTenantConfirm(name)) { AskTenant(name, TakeCustomer); return; }
             if (kept != null && !Customer.Blank(kept.Tenant) && run.SignedTenantId.Length > 0 && !string.Equals(tenantChecked, name, StringComparison.OrdinalIgnoreCase))
             {
