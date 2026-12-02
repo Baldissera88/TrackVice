@@ -238,6 +238,8 @@ namespace TrackVice
         {
             if (f.KeyHead == null)
                 return CheckLine.Make(Key, CheckLevel.Unknown, "No update key on this PC", "It is made when you set up Your storage or publish. Only a PC that publishes needs it.", "", "");
+            if (f.KeyHead.Length == 0)
+                return CheckLine.Make(Key, CheckLevel.Unknown, "The update key could not be read", f.KeyPath + " is there but could not be opened. Check again when no other program has it open.", "", "");
             if (!IsDpapi(f.KeyHead))
                 return CheckLine.Make(Key, CheckLevel.Bad, "The update key is not encrypted",
                     f.KeyPath + " is not a file Windows encrypted for your account. Whoever can read it can sign updates for every device that trusts the key. Delete it and get the key again from your Key Vault (Get my setup from the vault), or set up Your storage again.", "", "");

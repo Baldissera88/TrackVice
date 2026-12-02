@@ -256,6 +256,7 @@ namespace TrackVice
                         case "agent-remove": agent = "remove"; break;
                         case "agent-start": agent = "start"; break;
                         case "agent-stop": agent = "stop"; break;
+                        case "agent-check": agent = "check"; break;
                         case "ts": ao.TaskSequence = true; break;
                         case "id": ao.Id = Next(args, ref i); break;
                         case "upload": ao.Upload = Next(args, ref i); break;
@@ -303,6 +304,7 @@ namespace TrackVice
                     return 0;
                 }
                 if (agent == "start") return AgentControl.Start(ao, new WinAgentHost(System.Reflection.Assembly.GetExecutingAssembly().Location), Console.WriteLine);
+                if (agent == "check") return AgentCheck.Cli(Console.WriteLine);
                 if (agent == "stop") return AgentControl.Stop(new WinAgentHost(System.Reflection.Assembly.GetExecutingAssembly().Location), 120000, Console.WriteLine);
                 if (agent == "run" && ao.TaskSequence) return TsAgent.Run(ao);
                 if (agent == "run" && ao.AlertTest) return AgentAlerts.Test(ao.Alert, Environment.MachineName);
