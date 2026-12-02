@@ -82,7 +82,8 @@ namespace TrackVice
             // A VM reinstalled after five hours: the old record stays in progress for ever, and the new one has no name yet.
             Dictionary<string, object> old = Event("a1f0c3e2-0009-4b7e-9d2a-000000000455", "CONTOSO-VM0455", "4062-8647-3301-0455", "test.user@contoso.com", 330, "inProgress", "inProgress", 0, "inProgress", 0, null);
             old["eventDateTime"] = Iso(t0.AddMinutes(-326));
-            old["deviceId"] = "d0000000-0000-4000-8000-000000000455";
+            // It never finished enrolling, so Intune has no device ID for either record: the serial number links them.
+            old["deviceId"] = "00000000-0000-0000-0000-000000000000";
             l.Add(old);
             Dictionary<string, object> again = Event("a1f0c3e2-0010-4b7e-9d2a-000000000456", "", "4062-8647-3301-0455", "test.user@contoso.com", 12 - e, "inProgress", "inProgress", 0, "inProgress", 0, null);
             again["deviceId"] = "00000000-0000-0000-0000-000000000000";
