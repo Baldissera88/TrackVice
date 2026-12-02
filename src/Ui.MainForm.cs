@@ -62,6 +62,8 @@ namespace TrackVice
         readonly FlatButton bItemCopy = new FlatButton("Copy details", Glyphs.Copy);
         readonly TextBox search = new TextBox();
         readonly System.Windows.Forms.Timer searchTimer = new System.Windows.Forms.Timer();
+        // The timeline's own search: typing there filters the events only, not the items again.
+        readonly System.Windows.Forms.Timer tlSearchTimer = new System.Windows.Forms.Timer();
         string shownSig;
 
         readonly Table<TEvent> timeline = new Table<TEvent>();
@@ -80,6 +82,7 @@ namespace TrackVice
         public MainForm(StartOptions o)
         {
             start = o ?? new StartOptions();
+            StartHistory();
             Safe.Reporter = delegate (Exception ex) { Status("That did not work: " + LaunchGuard.Message(ex)); };
             Safe.Status = delegate (string s) { Status(s); };
             Text = "TrackVice";
@@ -90,6 +93,7 @@ namespace TrackVice
             Size = new Size(Dpi.S(1320), Dpi.S(860));
             MinimumSize = new Size(Dpi.S(600), Dpi.S(400));
             if (start.Shot == null) LoadBounds();
+            StartTrace.Mark("bounds");
             if (!start.Size.IsEmpty)
             {
                 StartPosition = FormStartPosition.Manual;
@@ -97,11 +101,15 @@ namespace TrackVice
                 Size = start.Size;
             }
             BuildHeader();
+            StartTrace.Mark("header");
             BuildNav();
+            StartTrace.Mark("nav");
             BuildHeaderFold();
             BuildReference();
             BuildSupport();
+            StartTrace.Mark("support");
             BuildViews();
+            StartTrace.Mark("views");
             Controls.Add(content);
             Controls.Add(tabs);
             Controls.Add(rail);
@@ -114,20 +122,32 @@ namespace TrackVice
             Controls.Add(statusBar);
             theme = Theme.Named(start.Theme ?? Theme.SavedName());
             ApplyTheme();
+            StartTrace.Mark("theme");
             tabs.SelectedChanged += Safe.Wrap(delegate { ShowView(); });
             ShowView();
             pollTimer.Tick += Safe.Wrap(delegate { Poll(); });
             Finder.StuckAfter = TimeSpan.FromMinutes(Settings.StuckMinutes);
             CustomerUi.Switched += CustomerSwitched;
-            try { if (start == null || start.Shot == null) RestoreIntune(); }
-            catch (Exception) { }
+            if (StartTrace.On) Paint += delegate { StartTrace.Once("first paint"); };
             clockTimer.Interval = 1000;
             clockTimer.Tick += Safe.Wrap(delegate { Tick(); });
             clockTimer.Start();
             Shown += Safe.Wrap(delegate
             {
+                StartTrace.Mark("shown");
+                // The window is drawn before the rest of the start, so it does not stay blank while that runs.
+                list.EmptyText = "Starting\u2026";
+                busyBar.Running = true;
+                DrawNow(this);
+                StartTrace.Mark("drawn");
+                try { if (start.Shot == null) RestoreIntune(); }
+                catch (Exception) { }
+                StartTrace.Mark("sign-in restored");
+                TakeHistory();
                 CheckYourStorage();
+                StartTrace.Mark("storage checked");
                 StartUpdateCheck();
+                StartTrace.Mark("update check started");
                 TidyLocalData();
                 if (start.Remote != null && start.Pick != null)
                 {
@@ -139,14 +159,19 @@ namespace TrackVice
                 if (start.Wall && start.Shot == null) { Begin(Settings.NewLive(), true); OpenWall(start.Upload, false); return; }
                 if (start.Remote != null && start.Shot == null) { Begin(Engine.ForDemo("autopilot"), true); OpenRemote(start.Remote, true); return; }
                 if (start.Demo != null) Begin(Engine.ForDemo(start.Demo), true);
-                else if (start.File != null) Begin(Engine.ForFile(start.File), false);
+                else if (start.File != null) BeginFile(start.File, Safe.Report);
                 else if (start.Folder != null) Begin(Engine.ForFolder(start.Folder), false);
                 else
                 {
-                    Begin(Settings.NewLive(), true);
+                    Engine live = Settings.NewLive();
+                    StartTrace.Mark("live engine");
+                    Begin(live, true);
+                    StartTrace.Mark("reading started");
                     MaybeWelcome();
+                    StartTrace.Mark("welcome");
                     MaybeOverview();
                 }
+                StartTrace.Mark("shown done");
             });
         }
 
@@ -279,6 +304,8 @@ namespace TrackVice
             searchTimer.Interval = 200;
             searchTimer.Tick += Safe.Wrap(delegate { searchTimer.Stop(); ApplyFilter(); });
             search.TextChanged += delegate { searchTimer.Stop(); searchTimer.Start(); };
+            tlSearchTimer.Interval = 200;
+            tlSearchTimer.Tick += Safe.Wrap(delegate { tlSearchTimer.Stop(); BindTimeline(true); });
             SearchField searchField = new SearchField(search);
             searchField.Width = Dpi.S(344);
             searchField.Placeholder = "Search items, IDs and command lines";
@@ -328,7 +355,7 @@ namespace TrackVice
             tlSearch.Font = Fonts.Ui;
             tlSearch.Margin = new Padding(0, Dpi.S(6), Dpi.S(10), 0);
             Cue(tlSearch, "Search events");
-            tlSearch.TextChanged += delegate { searchTimer.Stop(); searchTimer.Start(); };
+            tlSearch.TextChanged += delegate { tlSearchTimer.Stop(); tlSearchTimer.Start(); };
             tfl.Controls.Add(tlSearch);
             bProblems.Compact = true;
             bProblems.AutoWidth();
@@ -605,6 +632,7 @@ namespace TrackVice
 
         void Begin(Engine e, bool watch)
         {
+            fileTicket++;
             HideWelcome();
             NoteOpened(e);
             pollTimer.Stop();
@@ -622,7 +650,9 @@ namespace TrackVice
                 ? "TrackVice found no deployment on this device in " + Settings.HoursText(Hours) + ".\n\nIt reads smsts.log, the ConfigMgr client logs, the Intune Management Extension logs, the ESP tracking keys and ConfigMgr client WMI. Start a deployment and it shows up here, or change History to read in Settings to look further back."
                 : e.IsRemote ? "Reading this deployment\u2026" : "Nothing found.";
             rail.EmptyText = e.Mode == Modes.Live ? "Phases show up here as soon as a deployment starts." : "No phases.";
+            StartTrace.Mark("begin: before bind");
             Bind();
+            StartTrace.Mark("begin: bound");
             busyBar.Running = true;
             Status(e.Mode == Modes.Live ? "Reading this device…" : e.Mode == Modes.Demo ? "Starting the demo…" : "Reading…");
             if (start.At >= 0 && e.Mode == Modes.Demo)
@@ -671,7 +701,9 @@ namespace TrackVice
             lastUpdate = DateTime.UtcNow;
             bool first = !loadedOnce;
             loadedOnce = true;
+            if (first) StartTrace.Mark("read");
             Bind();
+            if (first) StartTrace.Mark("bound");
             UpdateNewerRun(e);
             if (first)
             {
@@ -689,7 +721,17 @@ namespace TrackVice
                 OverviewAfterLoad(e);
                 if (start.Shot != null) Shot();
                 else if (start.Compact) ToggleCompact();
+                if (StartTrace.On) Application.Idle += TraceIdle;
             }
+        }
+
+        // The first idle moment after the first reading: the window is usable.
+        void TraceIdle(object sender, EventArgs e)
+        {
+            if (!StartTrace.Has("first paint")) return;
+            Application.Idle -= TraceIdle;
+            StartTrace.Mark("usable");
+            StartTrace.Write();
         }
 
         // The summary in the status line follows the list while nothing else was said there since.
@@ -739,7 +781,7 @@ namespace TrackVice
             bWatch.Checked = watching;
             bWatch.Text = watching ? "Watching" : "Watch";
             bWatch.Enabled = engine != null && (engine.CanWatch || watching);
-            pollTimer.Interval = engine != null ? engine.PollIntervalMs : 2000;
+            pollTimer.Interval = WatchIntervalMs;
             if (watching) pollTimer.Start(); else pollTimer.Stop();
             UpdateStatusRight();
         }
@@ -753,7 +795,7 @@ namespace TrackVice
                 return;
             }
             SetWatching(!watching);
-            Status(watching ? "Watching: TrackVice reads the device every " + (engine.PollIntervalMs / 1000.0).ToString("0.#", Inv) + " second" + (engine.PollIntervalMs == 1000 ? "" : "s") + "." : "Paused.");
+            Status(!watching ? "Paused." : WatchEvery != null ? "Watching: TrackVice reads the device " + WatchEvery + "." : "Watching: TrackVice reads the device every " + (engine.PollIntervalMs / 1000.0).ToString("0.#", Inv) + " second" + (engine.PollIntervalMs == 1000 ? "" : "s") + ".");
         }
 
         void Tick()
@@ -766,8 +808,8 @@ namespace TrackVice
                 if (RefreshExpectedApps()) Bind();
                 ReadExpectedFromIntune();
             }
-            // Running items get their durations moved on even when nothing new arrived.
-            if (watching && engine.S.CountActive > 0)
+            // Running items get their durations moved on even when nothing new arrived; not while the window is minimised.
+            if (UiIdle.DrawClocks(watching, engine.S.CountActive, Visible, WindowState == FormWindowState.Minimized))
             {
                 overall.Elapsed = Elapsed();
                 RefreshEstimate();
@@ -831,7 +873,7 @@ namespace TrackVice
             List<Phase> phases = new List<Phase>(s.OrderedPhases);
             int total = 0;
             foreach (Phase p in phases) total += p.Items.Count;
-            overall.Progress = OverallProgress.Fraction(s, engine.Now, expected);
+            // BindSupport sets the progress, from the expected times it makes again first.
             State os = State.Unknown;
             if (s.CountActive > 0) os = State.Installing;
             else if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed")) os = State.Failed;
@@ -895,9 +937,11 @@ namespace TrackVice
                 foreach (Pair p in i.Info) if (Has(p.Value, q)) return true;
                 return false;
             };
-            list.Rebuild();
-            BindTimeline(true);
-            if (engine != null) Bind();
+            // Bind rebuilds the list with the filter. The timeline does not follow the item search, only the selected
+            // item when it shows that item's events.
+            if (engine == null) { list.Rebuild(); return; }
+            Bind();
+            if (thisItemOnly) BindTimeline(true);
         }
 
         static bool Has(string s, string q)
@@ -1529,9 +1573,47 @@ namespace TrackVice
                 d.Filter = "TrackVice sessions (*.json)|*.json|All files (*.*)|*.*";
                 d.Title = "Open a saved session";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                try { Begin(Engine.ForFile(d.FileName), false); }
-                catch (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); }
+                BeginFile(d.FileName, delegate (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); });
             }
+        }
+
+        int fileTicket;
+
+        // Reads a saved session away from the window's thread: one with thousands of items and events takes seconds. The
+        // busy bar runs meanwhile; opening something else before it is read drops it.
+        void BeginFile(string path, Action<Exception> failed)
+        {
+            int ticket = ++fileTicket;
+            busyBar.Running = true;
+            Status("Reading " + Txt.FileName(path) + "…");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Engine e = null;
+                Exception err = null;
+                try { e = Engine.ForFile(path); }
+                catch (Exception ex) { err = ex; }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            if (ticket != fileTicket)
+                            {
+                                if (e != null) e.Dispose();
+                                return;
+                            }
+                            busyBar.Running = false;
+                            if (err != null) { Status(""); failed(err); }
+                            else Begin(e, false);
+                        });
+                    });
+                }
+                catch (Exception)
+                {
+                    if (e != null) e.Dispose();
+                }
+            });
         }
 
         void OpenFolder()
@@ -1948,6 +2030,7 @@ namespace TrackVice
             }
             pollTimer.Stop();
             clockTimer.Stop();
+            historyIo.WaitSaved(3000);
             try { if (engine != null) engine.Dispose(); } catch (Exception) { }
             try { if (compact != null && !compact.IsDisposed) compact.Close(); } catch (Exception) { }
             base.OnFormClosing(e);

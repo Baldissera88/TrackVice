@@ -194,11 +194,11 @@ namespace TrackVice
             anim.Interval = 50;
             anim.Tick += delegate
             {
+                if (!MayAnimate) { anim.Stop(); return; }
                 spin = (spin + 14) % 360;
                 if (SpinTick != null) SpinTick(null);
                 if (HasActiveVisible()) Invalidate();
             };
-            anim.Start();
             fadeTimer.Interval = 15;
             fadeTimer.Tick += delegate
             {
@@ -225,10 +225,52 @@ namespace TrackVice
             get { return spin; }
         }
 
+        // Something runs in the list, so the spinners turn; set by Rebuild.
+        bool anyActive;
+        Form hostForm;
+
+        bool MayAnimate
+        {
+            get
+            {
+                Form f = hostForm ?? FindForm();
+                return UiIdle.Animate(anyActive, f != null && f.Visible, f != null && f.WindowState == FormWindowState.Minimized);
+            }
+        }
+
+        // Starts the spinners again when they are wanted: after a rebuild, a paint, or the window coming back.
+        void Wake()
+        {
+            if (!anim.Enabled && MayAnimate) anim.Start();
+        }
+
+        void HostChanged(object sender, EventArgs e)
+        {
+            Wake();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Form f = FindForm();
+            if (f == hostForm) return;
+            if (hostForm != null) { hostForm.Resize -= HostChanged; hostForm.VisibleChanged -= HostChanged; }
+            hostForm = f;
+            if (f != null) { f.Resize += HostChanged; f.VisibleChanged += HostChanged; }
+            Wake();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            Wake();
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                if (hostForm != null) { hostForm.Resize -= HostChanged; hostForm.VisibleChanged -= HostChanged; hostForm = null; }
                 anim.Dispose();
                 fadeTimer.Dispose();
                 if (nameFont != null) nameFont.Dispose();
@@ -339,6 +381,8 @@ namespace TrackVice
                     if (RowId(rows[k]) == anchor) { top = Y(k) - anchorOff; break; }
             }
             ClampTop();
+            anyActive = UiIdle.AnyActive(source);
+            Wake();
             Invalidate();
         }
 
@@ -642,6 +686,7 @@ namespace TrackVice
             Graphics g = e.Graphics;
             g.Clear(T.Card);
             EnsureFonts();
+            Wake();
             if (rows.Count == 0)
             {
                 PaintEmpty(g);

@@ -154,8 +154,21 @@ namespace TrackVice
             else if (err != null) watchCadence.Failed(now);
             else watchCadence.Read(b, now);
             watchCadence.Mode = RefreshModes.Current;
-            TimeSpan? next = watchCadence.Next(now, true, false, WatchJitter);
-            if (next.HasValue) pollTimer.Interval = (int)Math.Max(1000, next.Value.TotalMilliseconds);
+            pollTimer.Interval = WatchIntervalMs;
+        }
+
+        // The wait between reads of what is watched: the cadence for a remote device, the engine's own for this device
+        // and the demo. The poll timer is the only timer that reads the watched device; this sets its interval.
+        int WatchIntervalMs
+        {
+            get
+            {
+                if (engine == null) return 2000;
+                if (watchCadence == null) return engine.PollIntervalMs;
+                watchCadence.Mode = RefreshModes.Current;
+                TimeSpan? next = watchCadence.Next(DateTime.UtcNow, true, false, WatchJitter);
+                return next.HasValue ? (int)Math.Max(1000, Math.Min(int.MaxValue, next.Value.TotalMilliseconds)) : engine.PollIntervalMs;
+            }
         }
 
         // A remote device is not read while the window is minimised or hidden; this device and the demo are.

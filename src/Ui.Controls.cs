@@ -757,10 +757,23 @@ namespace TrackVice
             T keep = Current;
             rows = list ?? new List<T>();
             Sort();
-            Grid.RowCount = 0;
-            Grid.RowCount = rows.Count;
+            bool kept = keep != null && rows.Contains(keep);
+            int old = Grid.RowCount;
+            if (kept && rows.Count >= old)
+            {
+                // The selected row stays: only the rows that came are added, and the grid reads the values of all of them
+                // again when it paints. Making 50,000 rows anew on every refresh took seconds.
+                if (rows.Count > old) Grid.RowCount = rows.Count;
+            }
+            else
+            {
+                // Rows.Clear is what RowCount = 0 does in .NET; Mono removes the rows one at a time instead, which with
+                // 50,000 events took minutes.
+                Grid.Rows.Clear();
+                Grid.RowCount = rows.Count;
+            }
             Grid.Invalidate();
-            if (keep != null && rows.Contains(keep)) Select(keep);
+            if (kept) Select(keep);
             else RaiseSelection();
         }
 

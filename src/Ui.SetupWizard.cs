@@ -753,13 +753,21 @@ namespace TrackVice
         void Step(string doing, string what, Action job, Action done)
         {
             Exception caught = null;
+            SetupProblem explained = null;
             Action again = null;
             again = delegate { Step(doing, what, job, done); };
             retry = again;
             Work(doing, delegate
             {
                 try { job(); }
-                catch (Exception ex) { caught = ex; throw; }
+                catch (Exception ex)
+                {
+                    caught = ex;
+                    // Explained here, away from the window: explaining a storage name that could not be found asks the network.
+                    try { explained = SetupErrorMap.Explain(ex, what); }
+                    catch (Exception) { }
+                    throw;
+                }
             }, delegate
             {
                 problem = null;
@@ -768,7 +776,7 @@ namespace TrackVice
                 SaveState();
             }, delegate
             {
-                problem = SetupErrorMap.Explain(caught, what);
+                problem = explained ?? SetupErrorMap.Explain(caught, what);
                 retry = again;
                 SaveState();
             });
