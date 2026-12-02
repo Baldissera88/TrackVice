@@ -776,8 +776,6 @@ namespace TrackVice
         public int KeepHours = 48;
         public int MaxDays = AgentLifetime.DefaultMaxDays;
         public int IdleMinutes = 30;
-        public int UploadSeconds = 10;
-        public int HeartbeatSeconds = 30;
         public bool Once;
         public string Alert;
         public bool AlertTest;
@@ -805,13 +803,21 @@ namespace TrackVice
         readonly ISessionStore store;
         readonly string id;
         string lastSignature;
-        DateTime lastChange, lastUpload = DateTime.MinValue;
+        DateTime lastChange;
         public int Uploads;
+        // Of the uploads: those that built the session anew, and the heartbeats that only put in the time.
+        public int Builds, Beats;
+        public long Bytes;
         public string LastError;
         // The times uploads failed because of the network, sent with the session.
         public readonly OutageRecorder Outages = new OutageRecorder();
         // While a resealed device waits for its user: upload only when something changed.
         public bool Paused;
+        // When to upload, and the session as it was built last.
+        public readonly UploadCadence Cadence = new UploadCadence();
+        UploadBody body;
+        // The content hash of the last session that is in storage.
+        string stored;
 
         public Agent(ISessionStore s, string sessionId, DateTime nowUtc)
         {
@@ -825,39 +831,58 @@ namespace TrackVice
             return s.Items.Count > 0 && s.CountActive == 0 && nowUtc - lastChange >= TimeSpan.FromMinutes(idleMinutes);
         }
 
-        // Uploads when the session changed, and now and then when it did not, so the list shows the agent is alive.
+        // Uploads a change within seconds, and a heartbeat when nothing changed, so the list shows the agent is alive.
+        // See UploadCadence. force: now, whatever the cadence says (the last upload, a shutdown, an update).
         public bool Cycle(Session s, DateTime nowUtc, AgentOptions o, bool force)
         {
             string sig = AgentData.Signature(s);
-            bool changed = sig != lastSignature;
-            if (changed) lastChange = nowUtc;
-            if (Paused && !changed && !force) return false;
-            bool idle = Idle(s, nowUtc, o.IdleMinutes);
-            double since = (nowUtc - lastUpload).TotalSeconds;
-            int heartbeat = idle ? Math.Max(o.HeartbeatSeconds, 300) : o.HeartbeatSeconds;
-            if (!force && !(changed && since >= o.UploadSeconds) && since < heartbeat)
+            if (sig != lastSignature)
             {
-                // A change inside the upload interval is sent at the next cycle.
-                if (changed) lastSignature = null;
-                return false;
+                lastSignature = sig;
+                lastChange = nowUtc;
             }
-            lastSignature = sig;
+            s.Outages = Outages.Snapshot();
+            string content = AgentCadence.ContentSignature(s);
+            bool idle = Idle(s, nowUtc, o.IdleMinutes);
+            bool pending = body == null || content != body.Signature || body.Content != stored;
+            UploadStep step = Cadence.Next(pending, idle, Paused, force, nowUtc);
+            if (step == UploadStep.None) return false;
+            double built = -1;
             try
             {
+                bool rebuild = body == null || !body.CanBeat || content != body.Signature || nowUtc - body.BuiltUtc >= TimeSpan.FromSeconds(UploadCadence.RebuildSeconds) || nowUtc < body.BuiltUtc;
+                if (rebuild)
+                {
+                    body = UploadBody.Build(s, o.Mask, content, nowUtc);
+                    built = body.BuildSeconds;
+                }
+                byte[] data;
+                if (body.CanBeat) data = body.Pack(nowUtc);
+                else
+                {
+                    // The time could not be put in afterwards: built again with it.
+                    s.SavedUtc = nowUtc;
+                    data = AgentData.Pack(o.Mask ? Secrets.MaskedCopy(s) : s);
+                }
                 s.SavedUtc = nowUtc;
-                s.Outages = Outages.Snapshot();
                 Dictionary<string, string> summary = AgentData.Summary(s, nowUtc, idle);
-                store.Put(AgentData.BlobName(id), AgentData.Pack(o.Mask ? Secrets.MaskedCopy(s) : s), o.Mask ? AgentData.MaskedSummary(summary) : summary);
-                lastUpload = nowUtc;
+                summary = o.Mask ? AgentData.MaskedSummary(summary) : summary;
+                summary[AgentCadence.MetaContent] = body.Content;
+                summary[AgentCadence.MetaBeat] = UploadCadence.BeatSeconds(idle).ToString(CultureInfo.InvariantCulture);
+                store.Put(AgentData.BlobName(id), data, summary);
+                stored = body.Content;
+                Cadence.Done(nowUtc, true, built);
                 Uploads++;
+                if (rebuild) Builds++;
+                else Beats++;
+                Bytes += data.Length;
                 LastError = null;
                 Outages.Success(nowUtc);
                 return true;
             }
             catch (Exception ex)
             {
-                // Try again at the next heartbeat, not every cycle.
-                lastUpload = nowUtc;
+                Cadence.Done(nowUtc, false, built);
                 LastError = ex.Message;
                 Outages.Failure(nowUtc, ex.Message);
                 return false;
@@ -947,6 +972,7 @@ namespace TrackVice
                 };
                 Log("Agent " + Program.Version + " started, session " + sid + ", uploading to " + store.Title + " until " + life.KeepHours + " hours after the deployment is done, at the latest " + AgentLifetime.U(life.LimitUtc));
 
+                AgentCadence.LowerPriority(Log);
                 Agent a = new Agent(store, sid, DateTime.UtcNow);
                 AgentAlerts alerts = null;
                 if (!string.IsNullOrWhiteSpace(o.Alert))
@@ -971,6 +997,7 @@ namespace TrackVice
                 string offState = installed && self == null && !o.Once ? AgentVersions.OffState(Reg("UpdateKey"), Reg("UpdateLink")) : null;
                 // Collect diagnostics: requests the viewer signed with the update key are read from the place updates come from.
                 AgentDiagnostics diag = installed && !o.Once ? AgentDiagnostics.For(Reg("UpdateKey"), Reg("UpdateLink"), store, sid, delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, mask, InstallDir, Log) : null;
+                AgentCostLog cost = new AgentCostLog(Log);
                 // Everything since Windows was installed: after a restart the session is read again in full.
                 using (Engine e = Engine.ForLive(0, true, true, 2000))
                 {
@@ -979,6 +1006,7 @@ namespace TrackVice
                         DateTime now = DateTime.UtcNow;
                         try { e.Apply(e.Poll()); }
                         catch (Exception ex) { Log("Reading failed: " + ex.Message); }
+                        cost.Cycle(e, a, now, false);
                         if (installed) AgentVersions.Stamp(e.S, started, updatedAt, self != null ? self.State : offState, self != null ? self.CheckedUtc : null);
                         if (diag != null) diag.Stamp(e.S);
                         LifetimeDecision decision = life.Check(e.S, a.Idle(e.S, now, o.IdleMinutes), now);
@@ -1008,7 +1036,11 @@ namespace TrackVice
                             diag.Stamp(e.S);
                             a.Cycle(e.S, now, o, true);
                         }
-                        if (last) break;
+                        if (last)
+                        {
+                            cost.Cycle(e, a, now, true);
+                            break;
+                        }
                         if (self != null && (diag == null || !diag.Busy) && self.Cycle(now, !life.DoneUtc.HasValue))
                         {
                             a.Cycle(e.S, now, o, true);

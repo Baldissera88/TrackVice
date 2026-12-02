@@ -50,7 +50,11 @@ namespace TrackVice
         readonly FactWatch facts = new FactWatch();
         readonly LiveRegistry reg = new LiveRegistry();
         readonly Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // The app names in the IME logs: only what was added to them is read again.
+        ImeNames imeNames;
         int reads;
+        // What the reads cost, by part, for the agent's log.
+        public readonly ReadCost Cost = new ReadCost();
         string lastInfo;
         // Where smsts.log is looked for. Tests set it to folders of their own.
         public Func<List<string>> SmstsSource;
@@ -209,16 +213,19 @@ namespace TrackVice
         {
             Batch b = new Batch();
             reads++;
+            System.Diagnostics.Stopwatch spent = System.Diagnostics.Stopwatch.StartNew();
             // Before any log line is read, so the lines written before a change of time zone get the zone they were written in.
             if (UseEvents)
             {
                 try { Zones.Read(SinceUtc); }
                 catch (Exception) { }
             }
+            Cost.Add(ReadCost.Events, spent);
             if (reads == 1 || reads % 5 == 0) Discover(b);
             if (reads == 1 || reads % 15 == 0)
             {
-                Dictionary<string, string> n = ImeLogParser.NamesFromFolder(ImeLogFolder);
+                if (imeNames == null) imeNames = new ImeNames(ImeLogFolder);
+                Dictionary<string, string> n = imeNames.Read();
                 bool changed = false;
                 foreach (KeyValuePair<string, string> kv in n)
                 {
@@ -226,6 +233,7 @@ namespace TrackVice
                     if (!names.TryGetValue(kv.Key, out old) || old != kv.Value) { names[kv.Key] = kv.Value; changed = true; }
                 }
                 if (changed || reads == 1) b.Names = new Dictionary<string, string>(names, StringComparer.OrdinalIgnoreCase);
+                Cost.Add(ReadCost.Names, spent);
             }
             foreach (Feed f in feeds)
             {
@@ -239,6 +247,7 @@ namespace TrackVice
                     f.Tail.Note = null;
                 }
             }
+            Cost.Add(ReadCost.Logs, spent);
             b.Obs.AddRange(esp.Read(reg, nowUtc));
             if (reads == 1 || reads % 3 == 0) b.Obs.AddRange(win32.Read(reg, nowUtc));
             if (reads == 1 || reads % 2 == 0) b.Obs.AddRange(mdm.Read(reg, nowUtc));
@@ -257,6 +266,7 @@ namespace TrackVice
                 }
             }
             b.Info.AddRange(facts.Read(reg, reads, UseWmi));
+            Cost.Add(ReadCost.Registry, spent);
             if (UseWmi && (reads == 1 || reads % 3 == 0))
             {
                 Exception err;
@@ -269,6 +279,7 @@ namespace TrackVice
                 }
                 else b.Notes.Add("The ConfigMgr client WMI did not answer within 20 seconds, so application states from WMI were skipped.");
             }
+            Cost.Add(ReadCost.Wmi, spent);
             if (UseEvents)
             {
                 if (reads == 1 || reads % 10 == 0)
@@ -284,6 +295,8 @@ namespace TrackVice
                 try { b.Obs.AddRange(events.Read(reads == 1 ? SinceUtc : (DateTime?)null)); }
                 catch (Exception) { }
             }
+            Cost.Add(ReadCost.Events, spent);
+            Cost.Reads++;
             if (reg.Denied.Count > 0 && reads == 1) b.Notes.Add("Some registry keys could not be read. Run TrackVice as administrator to see every ESP and Intune app state.");
             return b;
         }

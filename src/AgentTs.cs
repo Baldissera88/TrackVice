@@ -461,6 +461,7 @@ namespace TrackVice
             DateTime started = DateTime.UtcNow, until = started.AddHours(o.KeepHours);
             Log("Agent " + Program.Version + " started " + (pe ? "in WinPE" : "in Windows") + ", session " + sid + ", uploading to " + store.Title);
 
+            AgentCadence.LowerPriority(Log);
             Agent a = new Agent(store, sid, started);
             bool mask = o.Mask, maskLogs = o.Mask && !o.RawLogs;
             LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, Log);
@@ -474,6 +475,7 @@ namespace TrackVice
             }
             string shownError = null;
             int cycles = 0;
+            AgentCostLog cost = new AgentCostLog(Log);
             using (Engine e = Engine.ForLive(0, !pe, !pe, 2000))
             {
                 while (true)
@@ -481,6 +483,7 @@ namespace TrackVice
                     DateTime now = DateTime.UtcNow;
                     try { e.Apply(e.Poll()); }
                     catch (Exception ex) { Log("Reading failed: " + ex.Message); }
+                    cost.Cycle(e, a, now, false);
                     // The name changes when WinPE gives way to Windows, and may change again later.
                     string name = Environment.MachineName;
                     if (++cycles % 15 == 0 && pe)
@@ -507,6 +510,7 @@ namespace TrackVice
                     logs.Cycle(e.S, idle, last, now);
                     if (last)
                     {
+                        cost.Cycle(e, a, now, true);
                         if (why != null) Log(why + " Last upload " + (a.LastError == null ? "done." : "failed: " + a.LastError));
                         // A finished task sequence: the next one on this device starts with fresh names.
                         if (why != null && why.StartsWith("The task sequence ended", StringComparison.Ordinal)) TsState.Delete(folders);
