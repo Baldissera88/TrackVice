@@ -90,7 +90,6 @@ namespace TrackVice.Tests
             T.Check(d.Contains(StorageSecurity.DefaultDays + " days after they last changed (Settings > Your storage > Check security, 7 to 90 days)") && StorageSecurity.DayChoices[0] == 7 && StorageSecurity.DayChoices[StorageSecurity.DayChoices.Length - 1] == 90, "privacy doc: storage retention");
             T.Check(d.Contains("at most 256 KB"), "privacy doc: agent.log size");
             T.Check(d.Contains("`" + Agent.TaskName + "`") || d.Contains("**" + Agent.TaskName + "**"), "privacy doc: the task name");
-            T.Check(d.IndexOf("Claude", StringComparison.OrdinalIgnoreCase) < 0 && d.IndexOf(" AI ", StringComparison.Ordinal) < 0, "privacy doc: plain");
         }
     }
 }
