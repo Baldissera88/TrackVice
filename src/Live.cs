@@ -50,6 +50,8 @@ namespace TrackVice
         readonly FactWatch facts = new FactWatch();
         readonly LiveRegistry reg = new LiveRegistry();
         readonly Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // The app names in the IME logs: only what was added to them is read again.
+        ImeNames imeNames;
         int reads;
         string lastInfo;
         // Where smsts.log is looked for. Tests set it to folders of their own.
@@ -218,7 +220,8 @@ namespace TrackVice
             if (reads == 1 || reads % 5 == 0) Discover(b);
             if (reads == 1 || reads % 15 == 0)
             {
-                Dictionary<string, string> n = ImeLogParser.NamesFromFolder(ImeLogFolder);
+                if (imeNames == null) imeNames = new ImeNames(ImeLogFolder);
+                Dictionary<string, string> n = imeNames.Read();
                 bool changed = false;
                 foreach (KeyValuePair<string, string> kv in n)
                 {

@@ -100,7 +100,8 @@ namespace TrackVice.Tests
                 Agent a = new Agent(st, "dev1", now);
                 T.Check(a.Cycle(device.S, now, o, false), "the first cycle uploads");
                 T.Check(!a.Cycle(device.S, now.AddSeconds(5), o, false), "nothing changed, nothing uploaded");
-                T.Check(a.Cycle(device.S, now.AddSeconds(31), o, false), "a heartbeat upload when nothing changed");
+                T.Check(!a.Cycle(device.S, now.AddSeconds(31), o, false), "no heartbeat before a minute");
+                T.Check(a.Cycle(device.S, now.AddSeconds(61), o, false), "a heartbeat upload when nothing changed for a minute");
 
                 AgentCatalog cat = new AgentCatalog(st);
                 List<RemoteDeployment> l = cat.List(DateTime.UtcNow.AddYears(-5));
@@ -141,8 +142,8 @@ namespace TrackVice.Tests
                 T.Check(!lv.Silent.HasValue, "a device with a slow clock that keeps uploading is not silent");
 
                 device.Apply(device.DemoTo(20 * 60));
-                T.Check(!a.Cycle(device.S, now.AddSeconds(35), o, false), "a change right after an upload waits");
-                T.Check(a.Cycle(device.S, now.AddSeconds(42), o, false), "and is uploaded when the interval has passed");
+                T.Check(!a.Cycle(device.S, now.AddSeconds(62), o, false), "a change right after an upload waits");
+                T.Check(a.Cycle(device.S, now.AddSeconds(61 + Math.Ceiling(a.Cadence.ChangeGap)), o, false), "and is uploaded within seconds");
                 viewer.Apply(viewer.Poll());
                 T.Check(!object.ReferenceEquals(before, viewer.S), "a new upload replaces the session");
                 T.Eq(device.S.CountComplete, viewer.S.CountComplete, "the viewer follows the device");

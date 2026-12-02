@@ -461,6 +461,7 @@ namespace TrackVice
             DateTime started = DateTime.UtcNow, until = started.AddHours(o.KeepHours);
             Log("Agent " + Program.Version + " started " + (pe ? "in WinPE" : "in Windows") + ", session " + sid + ", uploading to " + store.Title);
 
+            AgentCadence.LowerPriority(Log);
             Agent a = new Agent(store, sid, started);
             bool mask = o.Mask, maskLogs = o.Mask && !o.RawLogs;
             LogUploads logs = new LogUploads(store, AgentData.BlobName(sid), delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, Log);
