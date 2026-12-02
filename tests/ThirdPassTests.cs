@@ -11,6 +11,7 @@ namespace TrackVice.Tests
         {
             StorageGoneNeedsAzure();
             VaultChangesAsked();
+            ShortShareNames();
         }
 
         // Azure Resource Manager as the test wants it; every Blob name is missing in DNS.
@@ -93,6 +94,24 @@ namespace TrackVice.Tests
             other.Value = s.Value;
             T.Eq(0, VaultCustomers.Changes(book, new VaultSecret[] { other }, codes, key).Count, "Third pass vault: a secret that holds another customer is not read at all");
             T.Check(VaultCustomers.Changes(book, new VaultSecret[] { s }, codes, "another-key").Count == 0, "Third pass vault: a code that is not kept is not asked about");
+        }
+
+        // D/A: a share by a name without a domain is looked up on the local network where DNS cannot find it (LLMNR, NetBIOS):
+        // whoever answers gets the sign-in of this PC or of a device. Check my setup says so.
+        static void ShortShareNames()
+        {
+            T.Eq("FS01", ShareStorage.ShortServer(@"\\FS01\TrackVice$\Contoso"), "Third pass share: a short server name is found");
+            T.Eq("fs01", ShareStorage.ShortServer(@"\\fs01\TrackVice"), "Third pass share: the name as written");
+            T.Check(ShareStorage.ShortServer(@"\\fs01.contoso.local\TrackVice") == null, "Third pass share: a full name is fine");
+            T.Check(ShareStorage.ShortServer(@"\\10.1.2.3\TrackVice") == null, "Third pass share: an IP address is fine");
+            T.Check(ShareStorage.ShortServer(@"C:\TrackVice") == null && ShareStorage.ShortServer("https://x.blob.core.windows.net/c") == null && ShareStorage.ShortServer(null) == null, "Third pass share: not a share");
+            Customer c = new Customer();
+            c.Name = "Contoso";
+            c.AgentLocation = @"\\FS01\TrackVice$\Contoso";
+            CheckLine l = SetupCheck.StorageLine(c, new List<StoreEntry>(), null);
+            T.Check(l.Level == CheckLevel.Warn && l.Title.StartsWith("The file share", StringComparison.Ordinal) && l.Detail.Contains("without its domain") && l.Detail.Contains("fs01.contoso.local"), "Third pass share: Check my setup warns about a short name: " + l.Detail);
+            c.AgentLocation = @"\\fs01.contoso.local\TrackVice$\Contoso";
+            T.Eq(CheckLevel.Good, SetupCheck.StorageLine(c, new List<StoreEntry>(), null).Level, "Third pass share: a full name is good");
         }
 
         // E: a DNS answer (filter, private endpoint, spoofed reply) or a 404 that is about the sign-in and not the account

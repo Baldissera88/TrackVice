@@ -60,6 +60,27 @@ namespace TrackVice
             return "Enter a UNC path: \\\\server\\share\\folder, such as " + Example + ".";
         }
 
+        // The server of a UNC path when it is a name without a domain, such as FS01 in \\FS01\TrackVice; null otherwise
+        // (a full name, an IP address or not a UNC path). Where DNS cannot find such a name, as on a home or hotel network,
+        // Windows asks the local network for it (LLMNR, NetBIOS), and whoever answers gets the Windows sign-in of this PC,
+        // or the computer account of a device, as the share is opened.
+        public static string ShortServer(string path)
+        {
+            string s = Normalize(path);
+            if (KindOf(s) != SharePathKind.Unc) return null;
+            int end = s.IndexOf('\\', 2);
+            string server = end > 2 ? s.Substring(2, end - 2) : s.Substring(2);
+            System.Net.IPAddress ip;
+            if (server.Length == 0 || server.IndexOf('.') >= 0 || System.Net.IPAddress.TryParse(server.Trim('[', ']'), out ip)) return null;
+            if (string.Equals(server, "localhost", StringComparison.OrdinalIgnoreCase)) return null;
+            return server;
+        }
+
+        public static string ShortServerWarning(string server)
+        {
+            return "\\\\" + server + " is a server name without its domain. Where DNS cannot find it, as on a home or hotel network, Windows asks the local network for it, and whoever answers gets the Windows sign-in of this PC or of the devices. Use the full name, such as \\\\" + server.ToLowerInvariant() + ".contoso.local\\..., in the customer and the script.";
+        }
+
         public static string LocalWarning(string path)
         {
             return "This is not a UNC path. Devices cannot reach " + Normalize(path) + ": a drive letter or local folder does not exist on them, and SYSTEM has no mapped drives. Use \\\\server\\share\\folder for the devices.";

@@ -79,6 +79,9 @@ namespace TrackVice
             if (error != null)
                 return CheckLine.Make(Storage, CheckLevel.Bad, where + " cannot be read", Plain(error.Message) + " Devices cannot be followed until this works.", "Open the customer code", DoCustomerCode);
             int n = Count(sessions);
+            string shortName = where == "The file share" ? ShareStorage.ShortServer(c.AgentLocation) : null;
+            if (shortName != null)
+                return CheckLine.Make(Storage, CheckLevel.Warn, where + " can be read, by a short name", (n == 0 ? "No device has sent anything yet. " : n + (n == 1 ? " device has" : " devices have") + " sent their progress there. ") + ShareStorage.ShortServerWarning(shortName), "", "");
             return CheckLine.Make(Storage, CheckLevel.Good, where + " can be read", n == 0 ? "No device has sent anything yet." : n + (n == 1 ? " device has" : " devices have") + " sent their progress there.", "", "");
         }
 
