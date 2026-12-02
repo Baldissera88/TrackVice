@@ -611,8 +611,15 @@ namespace TrackVice
             {
                 List<RemoteDeployment> l = null;
                 Exception err = null;
+                string problem = null;
                 try { l = c.List(from); }
                 catch (Exception ex) { err = ex; }
+                // Worked out here, away from the window: explaining a storage name that could not be found asks the network.
+                if (err != null)
+                {
+                    try { problem = "Reading failed: " + (c is SccmCatalog ? Explain(err) : StorageReach.Message(err.Message)); }
+                    catch (Exception) { problem = "Reading failed: " + LaunchGuard.Message(err); }
+                }
                 Ui(delegate
                 {
                     loading = false;
@@ -621,7 +628,7 @@ namespace TrackVice
                     if (c != Catalog) { if (Catalog != null) LoadList(); return; }
                     if (err != null)
                     {
-                        Status("Reading failed: " + (c is SccmCatalog ? Explain(err) : StorageReach.Message(err.Message)));
+                        Status(problem);
                         return;
                     }
                     all = l;
