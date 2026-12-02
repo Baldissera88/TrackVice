@@ -20,6 +20,62 @@ namespace TrackVice.Tests
             Names();
             Finished();
             Detail();
+            MatchById();
+        }
+
+        // A VM enrolled with a chosen serial number cannot hide or replace another device's deployment: the Intune/Entra
+        // device ID decides when both records have one, and the serial number only when neither has.
+        static void MatchById()
+        {
+            DateTime now = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
+            Func<string, string, string, int, State, RemoteDeployment> dep = delegate (string key, string serial, string id, int minutesAgo, State st)
+            {
+                RemoteDeployment d = new RemoteDeployment();
+                d.Key = key;
+                d.Device = key;
+                d.Serial = serial;
+                d.DeviceId = id;
+                d.StartUtc = now.AddMinutes(-minutesAgo);
+                d.LastUtc = now.AddMinutes(-minutesAgo + 1);
+                d.State = st;
+                d.StateText = st.ToString();
+                return d;
+            };
+            string real = "c77f1175-0534-4912-90e4-a78b0b98c862", vm = "0d8f37a2-1b4e-4f1c-9a52-6b2d7e3c9f10";
+            T.Check(!IntuneNews.SameDevice(dep("a", "SN1", real, 30, State.Failed), dep("b", "SN1", vm, 10, State.Installing)), "same serial, other device IDs: not the same device");
+            T.Check(IntuneNews.SameDevice(dep("a", "SN1", real, 30, State.Failed), dep("b", "SN2", real, 10, State.Installing)), "same device ID: the same device, whatever the serial");
+            T.Check(!IntuneNews.SameDevice(dep("a", "SN1", real, 30, State.Failed), dep("b", "SN1", null, 10, State.Installing)), "an ID on one side only: no serial fallback");
+            T.Check(IntuneNews.SameDevice(dep("a", "SN1", null, 30, State.Failed), dep("b", "SN1", null, 10, State.Installing)), "no IDs on either side: the serial number decides");
+            T.Check(!IntuneNews.SameDevice(dep("a", "", null, 30, State.Failed), dep("b", "", null, 10, State.Installing)), "no IDs and no serial: not the same");
+
+            List<RemoteDeployment> l = new List<RemoteDeployment>();
+            l.Add(dep("real", "SN1", real, 30, State.Failed));
+            l.Add(dep("vm", "SN1", vm, 10, State.Installing));
+            List<RemoteDeployment> shown = IntuneNews.Shape(l, now);
+            T.Check(shown.Count == 2 && shown[0].Key == "real" && shown[0].State == State.Failed && !shown[0].Replaced, "a VM with the same serial hides nothing and replaces nothing");
+
+            List<RemoteDeployment> run = new List<RemoteDeployment>();
+            run.Add(dep("real", "SN1", real, 30, State.Installing));
+            run.Add(dep("vm", "SN1", vm, 10, State.Installing));
+            shown = IntuneNews.Shape(run, now);
+            T.Check(shown.Count == 2 && !shown[0].Replaced, "a running deployment is not marked replaced by another device ID");
+
+            List<RemoteDeployment> again = new List<RemoteDeployment>();
+            again.Add(dep("old", "SN1", real, 30, State.Installing));
+            again.Add(dep("new", "SN1", real, 10, State.Installing));
+            shown = IntuneNews.Shape(again, now);
+            T.Check(shown.Count == 2 && shown[0].Replaced, "the same device ID started again: the older one is replaced");
+
+            List<RemoteDeployment> noIds = new List<RemoteDeployment>();
+            noIds.Add(dep("old", "SN1", null, 30, State.Failed));
+            noIds.Add(dep("new", "SN1", null, 10, State.Installing));
+            shown = IntuneNews.Shape(noIds, now);
+            T.Check(shown.Count == 1 && shown[0].Key == "new", "without IDs on both sides the serial number still decides, as before");
+            List<RemoteDeployment> done = new List<RemoteDeployment>();
+            done.Add(dep("old", "SN1", null, 30, State.Succeeded));
+            done.Add(dep("new", "SN1", null, 10, State.Installing));
+            shown = IntuneNews.Shape(done, now);
+            T.Check(shown.Count == 1 && shown[0].Key == "new", "without IDs a finished one of the same serial is left out, as before");
         }
 
         // Answers the list, one deployment by ID, and its policy details, from records the test can change.

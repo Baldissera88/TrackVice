@@ -105,13 +105,23 @@ namespace TrackVice
             return s + ": the device started again at " + OffTime.At(t, nowUtc) + (string.IsNullOrEmpty(newer.Device) ? "" : " as " + newer.Device) + ". This one will not finish.";
         }
 
-        // The same device: the same serial number, or the same Intune device ID. Not the name: a reinstalled PC often gets
-        // a new one, and two PCs can share one.
+        // The same device: the same Intune/Entra device ID when both have one. The serial number counts only when neither
+        // has an ID: anyone who can enroll a VM with a chosen serial number could otherwise hide another device's
+        // deployment or mark it replaced. Not the name: a reinstalled PC often gets a new one, and two PCs can share one.
         public static bool SameDevice(RemoteDeployment a, RemoteDeployment b)
         {
-            if (a == null || b == null) return false;
-            if (!string.IsNullOrEmpty(a.Serial) && string.Equals(a.Serial, b.Serial, StringComparison.OrdinalIgnoreCase)) return true;
-            return !string.IsNullOrEmpty(a.DeviceId) && string.Equals(a.DeviceId, b.DeviceId, StringComparison.OrdinalIgnoreCase);
+            return Match(a, b) != DeviceMatch.None;
+        }
+
+        public enum DeviceMatch { None, Serial, Id }
+
+        public static DeviceMatch Match(RemoteDeployment a, RemoteDeployment b)
+        {
+            if (a == null || b == null) return DeviceMatch.None;
+            bool ida = !string.IsNullOrEmpty(a.DeviceId), idb = !string.IsNullOrEmpty(b.DeviceId);
+            if (ida && idb) return string.Equals(a.DeviceId, b.DeviceId, StringComparison.OrdinalIgnoreCase) ? DeviceMatch.Id : DeviceMatch.None;
+            if (ida || idb) return DeviceMatch.None;
+            return !string.IsNullOrEmpty(a.Serial) && string.Equals(a.Serial, b.Serial, StringComparison.OrdinalIgnoreCase) ? DeviceMatch.Serial : DeviceMatch.None;
         }
 
         static DateTime Start(RemoteDeployment d)
