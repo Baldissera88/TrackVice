@@ -100,7 +100,7 @@ namespace TrackVice
 
         public static readonly SettingPage[] Pages =
         {
-            P(General, "General", "The theme and what TrackVice does when it opens."),
+            P(General, "General", "The theme, what TrackVice does when it opens, and how often it reads other devices."),
             P(ThisDevice, "This device", "What TrackVice reads on this PC, how far back and how often."),
             P(Customers, "Customers", "The customers you work for and their customer codes."),
             P(Intune, "Intune / cloud", "The sign-in to Intune, and what TrackVice reads from it."),

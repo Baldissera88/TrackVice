@@ -48,9 +48,15 @@ namespace TrackVice
             get { return wait; }
         }
 
+        // For the status line: the wait without its jitter, and why it is longer than usual.
         public string Text
         {
-            get { return RefreshCadence.Every(wait) + (Cadence.Why != null && wait.HasValue ? ", " + Cadence.Why : ""); }
+            get
+            {
+                if (!wait.HasValue) return RefreshCadence.Every(null);
+                TimeSpan? plain = Cadence.Next(DateTime.UtcNow, true, Deploying, null);
+                return RefreshCadence.Every(plain) + (Cadence.Why != null ? ", " + Cadence.Why : "");
+            }
         }
 
         // Starts reading on the cadence; the first read is the owner's own.
@@ -165,7 +171,7 @@ namespace TrackVice
             {
                 if (watchCadence == null || engine == null) return null;
                 if (!WindowShown) return "paused while minimised";
-                string s = RefreshCadence.Every(TimeSpan.FromMilliseconds(pollTimer.Interval));
+                string s = RefreshCadence.Every(watchCadence.Next(DateTime.UtcNow, true, false, null));
                 return watchCadence.Why != null ? s + ", " + watchCadence.Why : s;
             }
         }

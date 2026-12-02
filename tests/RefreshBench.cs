@@ -280,6 +280,53 @@ namespace TrackVice.Tests
                 }
             }
             OverviewBench(150, 40);
+            WatchHour(false);
+            WatchHour(true);
+        }
+
+        // A store with only the plain reads, as the viewer read before: every read downloads the whole session.
+        sealed class PlainStore : ISessionStore
+        {
+            readonly ISessionStore inner;
+            public PlainStore(ISessionStore s) { inner = s; }
+            public string Title { get { return inner.Title; } }
+            public void Put(string name, byte[] data, Dictionary<string, string> meta) { inner.Put(name, data, meta); }
+            public List<StoreEntry> List(string prefix) { return inner.List(prefix); }
+            public byte[] Get(string name) { return inner.Get(name); }
+        }
+
+        // One hour of watching one device, on a clock of its own: it changes every 20 s for 10 minutes, then only sends
+        // its heartbeat (the whole session again with a new upload time) every 60 s. Before: a full read every 5 s.
+        public static void WatchHour(bool after)
+        {
+            using (FakeAzure az = new FakeAzure())
+            {
+                Session s = BigSession("CONTOSO-0001", 200, 25);
+                string blob = AgentData.BlobName("dev1");
+                DateTime t0 = DateTime.UtcNow;
+                az.Put(blob, AgentData.Pack(s), AgentData.Summary(s, t0, false));
+                ISessionStore st = new AzureStore(az.Link);
+                AgentFeed f = new AgentFeed(after ? st : new PlainStore(st), blob);
+                RefreshCadence c = new RefreshCadence(RefreshKind.Watch, Modes.Agent, RefreshMode.Automatic);
+                az.Reset();
+                double nextUpload = 20, now = 0;
+                int reads = 0;
+                while (now < 3600)
+                {
+                    while (nextUpload <= now)
+                    {
+                        if (nextUpload <= 600) s.Items[(int)nextUpload % s.Items.Count].Percent = (int)nextUpload % 100;
+                        s.SavedUtc = t0.AddSeconds(nextUpload);
+                        az.Put(blob, AgentData.Pack(s), AgentData.Summary(s, s.SavedUtc, false));
+                        nextUpload += nextUpload < 600 ? 20 : 60;
+                    }
+                    Batch b = f.Read(t0.AddSeconds(now));
+                    reads++;
+                    c.Read(b, t0.AddSeconds(now));
+                    now += after ? c.Next(t0.AddSeconds(now), true, false, null).Value.TotalSeconds : 5;
+                }
+                Console.WriteLine("  Watch one device for an hour (" + (after ? "now" : "before") + "): " + reads + " reads, " + az.Requests + " requests, " + az.NotModified + " not modified, " + (az.BytesOut / 1024) + " KB");
+            }
         }
 
         // Overview with 150 sessions to read and a store that takes delayMs per request.

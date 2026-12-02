@@ -280,7 +280,7 @@ namespace TrackVice
             header.Total = board.Tiles.Count;
             string q = search.Text.Trim();
             header.Filter = Filter == WallFilter.All && q.Length == 0 ? "" : "Showing " + (Filter == WallFilter.All ? "all" : Filter == WallFilter.Running ? "running" : Filter == WallFilter.Failed ? "failed" : "finished today") + (q.Length > 0 ? " matching “" + q + "”" : "");
-            header.Status = error ?? (readAt.Year > 2000 ? "Updated " + readAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ", read " + RefreshCadence.Every(refresher.Wait) : "");
+            header.Status = error ?? (readAt.Year > 2000 ? "Updated " + readAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ", read " + refresher.Text : "");
             if (board.Tiles.Count == 0) tiles.EmptyText = error ?? (readAt.Year > 2000 ? "No device has uploaded yet.\n\nDevices with the TrackVice agent show here as they upload." : "Reading the uploads…");
             else tiles.EmptyText = "No devices match. Move the mouse to change the filters.";
             tiles.SetTiles(l, board.Tiles);
