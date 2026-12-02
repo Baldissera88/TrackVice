@@ -30,6 +30,16 @@ namespace TrackVice.Bench
                 Console.WriteLine("session written in " + w.ElapsedMilliseconds + " ms, " + new FileInfo(args[1]).Length / 1024 + " KB");
                 return 0;
             }
+            if (args.Length >= 2 && args[0] == "load")
+            {
+                Stopwatch w = Stopwatch.StartNew();
+                Session s = Session.Load(args[1]);
+                Console.WriteLine("Session.Load " + w.ElapsedMilliseconds + " ms, items " + s.Items.Count + ", events " + s.Events.Count);
+                w.Restart();
+                Tracker t = new Tracker(s);
+                Console.WriteLine("Tracker " + w.ElapsedMilliseconds + " ms " + (t != null));
+                return 0;
+            }
             if (args.Length >= 2 && args[0] == "ui") return Ui(args[1], args.Length > 2 ? args[2] : "all");
             Console.WriteLine("home | session <file> | ui <file>");
             return 1;
@@ -152,6 +162,24 @@ namespace TrackVice.Bench
                 Time("Bind (full rebind, nothing changed)", 10, delegate { M(f, "Bind"); });
                 Time("Bind + paint", 10, delegate { M(f, "Bind"); f.Refresh(); });
             }
+            if (all || only == "bindparts")
+            {
+                Time("bind part: RefreshExpectedApps", 5, delegate { M(f, "RefreshExpectedApps"); });
+                Time("bind part: BindReference", 5, delegate { M(f, "BindReference"); });
+                Time("bind part: ShowHeaderDevice", 5, delegate { M(f, "ShowHeaderDevice", s); });
+                Time("bind part: OverallProgress.Fraction", 5, delegate { OverallProgress.Fraction(s, DateTime.UtcNow, (ExpectedTimes)F(f, "expected")); });
+                Time("bind part: BindSupport", 5, delegate { M(f, "BindSupport"); });
+                Time("bind part: RefreshEstimate", 5, delegate { M(f, "RefreshEstimate"); });
+                Time("bind part: s.Kind/FirstUtc/counts", 5, delegate { string k = s.Kind; DateTime? x = s.FirstUtc; int n = s.CountActive + s.CountComplete + s.Count(State.Failed) + s.Count(State.Pending); if (k == null && x == null && n < 0) throw new Exception(); });
+                Time("bind part: list.SetData", 5, delegate { ((ItemList)list).SetData(s.OrderedPhases, null); });
+                Time("bind part: rail.SetData", 5, delegate { ((PhaseRail)F(f, "rail")).SetData(new List<Phase>(s.OrderedPhases), null); });
+                Time("bind part: findings.SetRows", 5, delegate { ((Table<Finding>)F(f, "findings")).SetRows(new List<Finding>(s.Findings)); });
+                Time("bind part: ShowSelection(false)", 5, delegate { M(f, "ShowSelection", false); });
+                Time("bind part: UpdateStatusRight", 5, delegate { M(f, "UpdateStatusRight"); });
+                Time("bind part: UpdateRecent", 5, delegate { M(f, "UpdateRecent"); });
+                Time("bind part: BindTimeline(false)", 5, delegate { M(f, "BindTimeline", false); });
+                Time("bind part: Elapsed", 5, delegate { M(f, "Elapsed"); });
+            }
             if (all || only == "list")
             {
                 tabs.Selected = 0; Pump();
@@ -173,6 +201,17 @@ namespace TrackVice.Bench
                 ((Timer)F(f, "searchTimer")).Stop();
                 search.Text = ""; M(f, "ApplyFilter");
             }
+            if (only == "grid")
+            {
+                Table<TEvent> tl = (Table<TEvent>)F(f, "timeline");
+                tabs.Selected = 1; M(f, "ShowView"); Pump();
+                List<TEvent> evs = new List<TEvent>(s.Events);
+                Time("grid: Rows.Clear()", 1, delegate { tl.Grid.Rows.Clear(); });
+                Time("grid: RowCount = 50000 from 0", 1, delegate { tl.Grid.Rows.Clear(); tl.Grid.RowCount = evs.Count; });
+                Time("grid: RowCount += 10", 3, delegate { tl.Grid.RowCount = tl.Grid.RowCount + 10; });
+                Time("grid: SetRows same 50000", 2, delegate { tl.SetRows(new List<TEvent>(evs)); });
+                Time("grid: BindTimeline(force)", 2, delegate { M(f, "BindTimeline", true); });
+            }
             if (all || only == "tabs")
             {
                 Time("tab: Timeline (switch + paint)", 5, delegate { tabs.Selected = 1; M(f, "ShowView"); f.Refresh(); tabs.Selected = 0; M(f, "ShowView"); });
@@ -183,8 +222,8 @@ namespace TrackVice.Bench
                 Table<TEvent> tl = (Table<TEvent>)F(f, "timeline");
                 Time("timeline: BindTimeline(force)", 5, delegate { M(f, "BindTimeline", true); });
                 Time("timeline: scroll 30 rows + paint", 30, delegate { int i = tl.Grid.FirstDisplayedScrollingRowIndex; tl.Grid.FirstDisplayedScrollingRowIndex = (i + 30) % Math.Max(1, tl.Grid.RowCount - 40); tl.Grid.Refresh(); });
-                Time("timeline: search 'number 4' + paint", 3, delegate { tlSearch.Text = "number 4"; ((Timer)F(f, "searchTimer")).Stop(); M(f, "ApplyFilter"); f.Refresh(); });
-                tlSearch.Text = ""; ((Timer)F(f, "searchTimer")).Stop(); M(f, "ApplyFilter");
+                Time("timeline: search 'number 4' + paint", 3, delegate { tlSearch.Text = "number 4"; ((Timer)F(f, "tlSearchTimer")).Stop(); M(f, "BindTimeline", true); f.Refresh(); });
+                tlSearch.Text = ""; ((Timer)F(f, "tlSearchTimer")).Stop(); M(f, "BindTimeline", true);
                 tabs.Selected = 2; M(f, "ShowView"); Pump();
                 Control chart = (Control)typeof(GanttPage).GetField("Chart").GetValue(F(f, "gantt"));
                 Time("gantt: paint", 10, delegate { chart.Refresh(); });

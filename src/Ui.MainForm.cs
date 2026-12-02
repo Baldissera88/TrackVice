@@ -62,6 +62,8 @@ namespace TrackVice
         readonly FlatButton bItemCopy = new FlatButton("Copy details", Glyphs.Copy);
         readonly TextBox search = new TextBox();
         readonly System.Windows.Forms.Timer searchTimer = new System.Windows.Forms.Timer();
+        // The timeline's own search: typing there filters the events only, not the items again.
+        readonly System.Windows.Forms.Timer tlSearchTimer = new System.Windows.Forms.Timer();
         string shownSig;
 
         readonly Table<TEvent> timeline = new Table<TEvent>();
@@ -296,6 +298,8 @@ namespace TrackVice
             searchTimer.Interval = 200;
             searchTimer.Tick += Safe.Wrap(delegate { searchTimer.Stop(); ApplyFilter(); });
             search.TextChanged += delegate { searchTimer.Stop(); searchTimer.Start(); };
+            tlSearchTimer.Interval = 200;
+            tlSearchTimer.Tick += Safe.Wrap(delegate { tlSearchTimer.Stop(); BindTimeline(true); });
             SearchField searchField = new SearchField(search);
             searchField.Width = Dpi.S(344);
             searchField.Placeholder = "Search items, IDs and command lines";
@@ -345,7 +349,7 @@ namespace TrackVice
             tlSearch.Font = Fonts.Ui;
             tlSearch.Margin = new Padding(0, Dpi.S(6), Dpi.S(10), 0);
             Cue(tlSearch, "Search events");
-            tlSearch.TextChanged += delegate { searchTimer.Stop(); searchTimer.Start(); };
+            tlSearch.TextChanged += delegate { tlSearchTimer.Stop(); tlSearchTimer.Start(); };
             tfl.Controls.Add(tlSearch);
             bProblems.Compact = true;
             bProblems.AutoWidth();
@@ -926,9 +930,11 @@ namespace TrackVice
                 foreach (Pair p in i.Info) if (Has(p.Value, q)) return true;
                 return false;
             };
-            list.Rebuild();
-            BindTimeline(true);
-            if (engine != null) Bind();
+            // Bind rebuilds the list with the filter. The timeline does not follow the item search, only the selected
+            // item when it shows that item's events.
+            if (engine == null) { list.Rebuild(); return; }
+            Bind();
+            if (thisItemOnly) BindTimeline(true);
         }
 
         static bool Has(string s, string q)
