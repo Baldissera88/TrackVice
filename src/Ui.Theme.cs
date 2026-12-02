@@ -361,6 +361,7 @@ namespace TrackVice
 
         public static string Get(string name, string fallback)
         {
+            StartTrace.Count("settings read");
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key))

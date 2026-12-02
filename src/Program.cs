@@ -143,6 +143,8 @@ namespace TrackVice
                 Exception ex = e.ExceptionObject as Exception;
                 MessageBox.Show(LaunchGuard.Details(ex), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
+            StartTrace.Begin();
+            StartTrace.Mark("main");
             try { SetProcessDPIAware(); } catch (Exception) { }
             try
             {
@@ -156,6 +158,7 @@ namespace TrackVice
             }
             catch (Exception) { }
             Fonts.Init();
+            StartTrace.Mark("fonts");
             try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); } catch (Exception) { }
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
@@ -196,8 +199,10 @@ namespace TrackVice
                 else if (Directory.Exists(a)) o.Folder = a;
                 else if (a.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && File.Exists(a)) o.File = a;
             }
+            StartTrace.Mark("arguments");
             using (MainForm f = new MainForm(o))
             {
+                StartTrace.Mark("window built");
                 Application.Run(f);
             }
             return 0;

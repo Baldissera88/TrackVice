@@ -80,6 +80,7 @@ namespace TrackVice
         public MainForm(StartOptions o)
         {
             start = o ?? new StartOptions();
+            StartHistory();
             Safe.Reporter = delegate (Exception ex) { Status("That did not work: " + LaunchGuard.Message(ex)); };
             Safe.Status = delegate (string s) { Status(s); };
             Text = "TrackVice";
@@ -90,6 +91,7 @@ namespace TrackVice
             Size = new Size(Dpi.S(1320), Dpi.S(860));
             MinimumSize = new Size(Dpi.S(600), Dpi.S(400));
             if (start.Shot == null) LoadBounds();
+            StartTrace.Mark("bounds");
             if (!start.Size.IsEmpty)
             {
                 StartPosition = FormStartPosition.Manual;
@@ -97,11 +99,15 @@ namespace TrackVice
                 Size = start.Size;
             }
             BuildHeader();
+            StartTrace.Mark("header");
             BuildNav();
+            StartTrace.Mark("nav");
             BuildHeaderFold();
             BuildReference();
             BuildSupport();
+            StartTrace.Mark("support");
             BuildViews();
+            StartTrace.Mark("views");
             Controls.Add(content);
             Controls.Add(tabs);
             Controls.Add(rail);
@@ -114,6 +120,7 @@ namespace TrackVice
             Controls.Add(statusBar);
             theme = Theme.Named(start.Theme ?? Theme.SavedName());
             ApplyTheme();
+            StartTrace.Mark("theme");
             tabs.SelectedChanged += Safe.Wrap(delegate { ShowView(); });
             ShowView();
             pollTimer.Tick += Safe.Wrap(delegate { Poll(); });
@@ -121,13 +128,19 @@ namespace TrackVice
             CustomerUi.Switched += CustomerSwitched;
             try { if (start == null || start.Shot == null) RestoreIntune(); }
             catch (Exception) { }
+            StartTrace.Mark("sign-in restored");
+            if (StartTrace.On) Paint += delegate { StartTrace.Once("first paint"); };
             clockTimer.Interval = 1000;
             clockTimer.Tick += Safe.Wrap(delegate { Tick(); });
             clockTimer.Start();
             Shown += Safe.Wrap(delegate
             {
+                StartTrace.Mark("shown");
+                TakeHistory();
                 CheckYourStorage();
+                StartTrace.Mark("storage checked");
                 StartUpdateCheck();
+                StartTrace.Mark("update check started");
                 if (start.Remote != null && start.Pick != null)
                 {
                     IRemoteCatalog c = RemoteDialog.DemoCatalog(start.Remote);
@@ -142,10 +155,15 @@ namespace TrackVice
                 else if (start.Folder != null) Begin(Engine.ForFolder(start.Folder), false);
                 else
                 {
-                    Begin(Settings.NewLive(), true);
+                    Engine live = Settings.NewLive();
+                    StartTrace.Mark("live engine");
+                    Begin(live, true);
+                    StartTrace.Mark("reading started");
                     MaybeWelcome();
+                    StartTrace.Mark("welcome");
                     MaybeOverview();
                 }
+                StartTrace.Mark("shown done");
             });
         }
 
@@ -605,7 +623,9 @@ namespace TrackVice
         void Begin(Engine e, bool watch)
         {
             HideWelcome();
+            StartTrace.Mark("begin: welcome hidden");
             NoteOpened(e);
+            StartTrace.Mark("begin: noted");
             pollTimer.Stop();
             if (engine != null) engine.Dispose();
             engine = e;
@@ -620,7 +640,9 @@ namespace TrackVice
                 ? "TrackVice found no deployment on this device in " + Settings.HoursText(Hours) + ".\n\nIt reads smsts.log, the ConfigMgr client logs, the Intune Management Extension logs, the ESP tracking keys and ConfigMgr client WMI. Start a deployment and it shows up here, or change History to read in Settings to look further back."
                 : e.IsRemote ? "Reading this deployment\u2026" : "Nothing found.";
             rail.EmptyText = e.Mode == Modes.Live ? "Phases show up here as soon as a deployment starts." : "No phases.";
+            StartTrace.Mark("begin: before bind");
             Bind();
+            StartTrace.Mark("begin: bound");
             busyBar.Running = true;
             Status(e.Mode == Modes.Live ? "Reading this device…" : e.Mode == Modes.Demo ? "Starting the demo…" : "Reading…");
             if (start.At >= 0 && e.Mode == Modes.Demo)
@@ -668,7 +690,9 @@ namespace TrackVice
             lastUpdate = DateTime.UtcNow;
             bool first = !loadedOnce;
             loadedOnce = true;
+            if (first) StartTrace.Mark("read");
             Bind();
+            if (first) StartTrace.Mark("bound");
             UpdateNewerRun(e);
             if (first)
             {
@@ -686,7 +710,17 @@ namespace TrackVice
                 OverviewAfterLoad(e);
                 if (start.Shot != null) Shot();
                 else if (start.Compact) ToggleCompact();
+                if (StartTrace.On) Application.Idle += TraceIdle;
             }
+        }
+
+        // The first idle moment after the first reading: the window is usable.
+        void TraceIdle(object sender, EventArgs e)
+        {
+            if (!StartTrace.Has("first paint")) return;
+            Application.Idle -= TraceIdle;
+            StartTrace.Mark("usable");
+            StartTrace.Write();
         }
 
         // The summary in the status line follows the list while nothing else was said there since.
@@ -1944,6 +1978,7 @@ namespace TrackVice
             }
             pollTimer.Stop();
             clockTimer.Stop();
+            historyIo.WaitSaved(3000);
             try { if (engine != null) engine.Dispose(); } catch (Exception) { }
             try { if (compact != null && !compact.IsDisposed) compact.Close(); } catch (Exception) { }
             base.OnFormClosing(e);

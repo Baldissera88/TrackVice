@@ -49,9 +49,10 @@ namespace TrackVice
             }
             if (ExpectedPrefs.Intune && intuneExpectedFor == engine && intuneExpected != null && graph != null && graph.SignedIn) return intuneExpected;
             if (!ExpectedPrefs.History) return null;
-            if (history == null) history = start.Shot == null ? DeploymentHistory.Load(DeploymentHistory.DefaultPath) : new DeploymentHistory();
+            DeploymentHistory h = HistoryFor(start.Shot == null);
+            if (h == null) return null;
             string customer = watchedCustomer ?? "";
-            return ExpectedApps.FromHistory(history.Recent(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile")));
+            return ExpectedApps.FromHistory(h.Recent(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile")));
         }
 
         // Merges the expected apps into the session. True when what shows of them changed.

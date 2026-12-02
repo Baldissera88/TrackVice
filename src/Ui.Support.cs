@@ -95,7 +95,53 @@ namespace TrackVice
         readonly Panel supportBox = new Panel();
         FlatButton bTicket, bNote, bIntune;
         DeploymentEstimate estimate;
-        DeploymentHistory history;
+        // history.json of this PC once it is read in the background; null until then. A demo or a screenshot uses
+        // scratchHistory, so what they learn is never mixed into, or saved over, the real one.
+        DeploymentHistory history, scratchHistory;
+        readonly HistoryLoader historyIo = HistoryLoader.ForThisPc();
+
+        // Starts reading history.json away from the window's thread. Until it is there the expected times are made
+        // without it, and they are made again when it comes.
+        void StartHistory()
+        {
+            if (start.Shot != null) return;
+            historyIo.Start(delegate
+            {
+                StartTrace.Mark("history read");
+                if (StartTrace.Has("usable")) StartTrace.Write();
+                try { if (IsHandleCreated) BeginInvoke((MethodInvoker)delegate { Safe.Run(TakeHistory); }); }
+                catch (Exception) { }
+            });
+        }
+
+        // Takes the history once it is read: on the window's thread, from the read itself or from Shown when the read
+        // ended before the window had a handle.
+        void TakeHistory()
+        {
+            if (history != null || !historyIo.Ready) return;
+            history = historyIo.Loaded;
+            DeploymentHistory.Shared = history;
+            expectedFor = null;
+            if (engine == null || !loadedOnce) return;
+            RefreshExpectedApps();
+            Bind();
+        }
+
+        DeploymentHistory HistoryFor(bool keep)
+        {
+            if (keep) return history;
+            if (scratchHistory == null) scratchHistory = new DeploymentHistory();
+            return scratchHistory;
+        }
+
+        void SaveHistory(DeploymentHistory h)
+        {
+            historyIo.Save(h, delegate
+            {
+                try { BeginInvoke((MethodInvoker)delegate { h.Dirty = true; }); }
+                catch (Exception) { }
+            });
+        }
         // Edit, in Segoe Fluent Icons and Segoe MDL2 Assets.
         const string NoteGlyph = "\uE70F";
 
@@ -236,14 +282,16 @@ namespace TrackVice
             expected = ExpectedTimes.From(others, s.Computer, r, DateTime.UtcNow);
             // The finished deployments seen so far, kept on this PC, make the expected times of the whole deployment.
             bool keep = engine.Mode != Modes.Demo && start.Shot == null;
-            if (history == null) history = keep ? DeploymentHistory.Load(DeploymentHistory.DefaultPath) : new DeploymentHistory();
-            DeploymentHistory.Shared = history;
-            if (snap != null) history.Learn(snap.Devices, DateTime.UtcNow);
-            if (r != null) history.Learn(r, string.IsNullOrEmpty(r.Customer) ? customer : r.Customer);
-            history.Learn(s, customer, DateTime.UtcNow);
-            if (history.Dirty && keep) history.Save(DeploymentHistory.DefaultPath);
-            expected.History = history.Get(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile"));
+            DeploymentHistory h = HistoryFor(keep);
             expectedFor = stamp;
+            // Still being read: TakeHistory makes the expected times again with it.
+            if (h == null) return;
+            DeploymentHistory.Shared = h;
+            if (snap != null) h.Learn(snap.Devices, DateTime.UtcNow);
+            if (r != null) h.Learn(r, string.IsNullOrEmpty(r.Customer) ? customer : r.Customer);
+            h.Learn(s, customer, DateTime.UtcNow);
+            if (h.Dirty && keep) SaveHistory(h);
+            expected.History = h.Get(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile"));
         }
 
         // The user in the header: who enrolls or signed in, else the account TrackVice runs as on this PC.

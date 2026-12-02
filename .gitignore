@@ -28,3 +28,4 @@ metadata.json
 /*.log
 /*.zip
 /*.cab
+tests/bench/*.exe
