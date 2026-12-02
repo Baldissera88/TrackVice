@@ -13,6 +13,14 @@ namespace TrackVice
     {
         public int Status;
         public byte[] Body = new byte[0];
+        // The ETag of the answer, cleaned (StoreVersion), or null.
+        public string ETag;
+    }
+
+    // A receiver HTTP that can ask for a file only when it changed (If-None-Match). nginx answers 304 for a static file.
+    public interface IReceiverConditional
+    {
+        ReceiverReply GetIfNoneMatch(string url, string etag, long maxBytes);
     }
 
     // The HTTP of a receiver, so tests can answer in its place.
@@ -34,7 +42,7 @@ namespace TrackVice
     // configuration that does exactly this. A link has the same shape as a container SAS link, so agents of 2.0.x to 2.1.1
     // upload to it too: they PUT the session to the same address, and the summary they send as x-ms-meta headers is lost.
     // Newer agents put the summary beside the session, as <name>.meta, the way a folder keeps it.
-    public sealed class ReceiverStore : ISessionStore, ICappedStore
+    public sealed class ReceiverStore : ISessionStore, ICappedStore, IConditionalStore
     {
         public const string Marker = "tvr=1";
         public const string MetaSuffix = ".meta";
@@ -205,6 +213,20 @@ namespace TrackVice
             return r.Body;
         }
 
+        // With If-None-Match where the HTTP can send it; otherwise the whole file, which the feed compares itself.
+        public byte[] GetIfChanged(string name, long maxBytes, ref string version)
+        {
+            IReceiverConditional c = http as IReceiverConditional;
+            if (c == null) return Get(name, maxBytes);
+            long max = Math.Min(Math.Max(0, maxBytes), Stores.MaxDownload);
+            ReceiverReply r = c.GetIfNoneMatch(UrlOf(name), StoreVersion.Clean(version), max);
+            if (r.Status == 304 && version != null) return null;
+            if (r.Status == 404) throw new StoreMissingException("That file is not on the receiver " + Host + ".");
+            if (r.Status != 200) throw Refused(r.Status, "a read");
+            version = r.ETag;
+            return r.Body;
+        }
+
         // The files of one folder whose names start with the prefix. A folder that is not there yet is empty.
         public List<StoreEntry> List(string prefix)
         {
@@ -328,12 +350,23 @@ namespace TrackVice
     }
 
     // The HTTP of a receiver over the network: TLS 1.2, no redirects, answers read up to a bound.
-    public sealed class ReceiverWeb : IReceiverHttp
+    public sealed class ReceiverWeb : IReceiverHttp, IReceiverConditional
     {
         public ReceiverReply Send(string method, string url, byte[] body, long maxBytes)
         {
+            return Send(method, url, body, maxBytes, null);
+        }
+
+        public ReceiverReply GetIfNoneMatch(string url, string etag, long maxBytes)
+        {
+            return Send("GET", url, null, maxBytes, StoreVersion.Clean(etag));
+        }
+
+        ReceiverReply Send(string method, string url, byte[] body, long maxBytes, string ifNoneMatch)
+        {
             HttpWebRequest req = Http.Request(url);
             req.Method = method;
+            if (ifNoneMatch != null) req.Headers[HttpRequestHeader.IfNoneMatch] = ifNoneMatch;
             // The token is in the address: an answer that sends it elsewhere is returned as it is, never followed.
             req.AllowAutoRedirect = false;
             req.Timeout = 300000;
@@ -359,6 +392,7 @@ namespace TrackVice
             {
                 ReceiverReply r = new ReceiverReply();
                 r.Status = (int)resp.StatusCode;
+                r.ETag = StoreVersion.Clean(resp.Headers[HttpResponseHeader.ETag]);
                 if (r.Status != 200) return r;
                 string tooLarge = Stores.TooLarge("The answer of the receiver", maxBytes);
                 if (resp.ContentLength > maxBytes) throw new StoreException(tooLarge);

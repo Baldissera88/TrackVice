@@ -30,6 +30,8 @@ namespace TrackVice
         public string DeviceId;
         // A newer deployment of the same device exists and this one never ended: it will not finish.
         public bool Replaced;
+        // What the source says of the content of the upload (StoreVersion.Content), so an unchanged one is not read again.
+        public string Stamp;
 
         // The source has had no news of it for long, or a newer deployment replaced it: its time stops at the last news.
         public bool Stopped;
@@ -410,6 +412,7 @@ namespace TrackVice
             req.Timeout = 60000;
             req.ReadWriteTimeout = 60000;
             req.UserAgent = "TrackVice/" + Program.Version;
+            Tune(req);
             try
             {
                 req.Proxy = WebRequest.GetSystemWebProxy();
@@ -417,6 +420,25 @@ namespace TrackVice
             }
             catch (Exception) { }
             return req;
+        }
+
+        // How many connections to one host are kept open: the viewer reads a few sessions at the same time (Overview).
+        public const int ConnectionsPerHost = 8;
+
+        // Connections are kept open and reused (keep-alive is on by default), with room for a few reads at once. Small
+        // requests are sent at once instead of waiting for more to send (Nagle), and a body is sent without first asking
+        // whether the server wants it (Expect: 100-continue), which saves a round trip.
+        public static void Tune(HttpWebRequest req)
+        {
+            try
+            {
+                req.KeepAlive = true;
+                ServicePoint sp = req.ServicePoint;
+                if (sp.ConnectionLimit < ConnectionsPerHost) sp.ConnectionLimit = ConnectionsPerHost;
+                sp.Expect100Continue = false;
+                sp.UseNagleAlgorithm = false;
+            }
+            catch (Exception) { }
         }
 
         public static Dictionary<string, object> Post(string url, string form)

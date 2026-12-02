@@ -19,6 +19,10 @@ namespace TrackVice
         public string Name;
         public DateTime ModifiedUtc;
         public long Size;
+        // What the store says of this version of the file, where it says it (Azure: Etag and Content-MD5 of the listing).
+        // Cleaned by StoreVersion: they come from the store, which anyone with the upload link can write to.
+        public string ETag;
+        public string ContentMd5;
         public readonly Dictionary<string, string> Meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -40,6 +44,46 @@ namespace TrackVice
         void Put(string name, byte[] data, Dictionary<string, string> meta);
         List<StoreEntry> List(string prefix);
         byte[] Get(string name);
+    }
+
+    // A store that can say "unchanged" instead of sending a file again: If-None-Match for Azure and a receiver, the size
+    // and time of the file for a folder.
+    public interface IConditionalStore
+    {
+        // The file, or null when it is still the version given. version is then the one of the file returned. A null
+        // version reads the file. At most maxBytes, as ICappedStore.
+        byte[] GetIfChanged(string name, long maxBytes, ref string version);
+    }
+
+    public static class StoreVersion
+    {
+        public const int MaxLength = 128;
+
+        // An ETag or hash as a store sent it, or null when it is not one TrackVice sends back: printable ASCII without
+        // spaces, of a sensible length. It goes back in a header, so nothing can end the header or add one.
+        public static string Clean(string v)
+        {
+            if (string.IsNullOrEmpty(v) || v.Length > MaxLength) return null;
+            foreach (char c in v) if (c <= ' ' || c > '~') return null;
+            return v;
+        }
+
+        // The version of a file in a folder: its size and when it was last written.
+        public static string OfFile(long size, DateTime modifiedUtc)
+        {
+            return "f" + size.ToString(CultureInfo.InvariantCulture) + "-" + modifiedUtc.Ticks.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // What says the content of an entry: the hash of the content where the store gives one (unchanged when only the
+        // metadata changes), else its ETag, else the size and time. Null when the entry says nothing.
+        public static string Content(StoreEntry e)
+        {
+            if (e == null) return null;
+            if (e.ContentMd5 != null) return "md5:" + e.ContentMd5;
+            if (e.ETag != null) return "etag:" + e.ETag;
+            if (e.Size > 0 && e.ModifiedUtc.Year > 2000) return OfFile(e.Size, e.ModifiedUtc);
+            return null;
+        }
     }
 
     public static class Stores
@@ -107,7 +151,7 @@ namespace TrackVice
     }
 
     // A folder or a share. Each session is a file with a small .meta file beside it.
-    public sealed class FolderStore : ISessionStore, IFindStore, ICappedStore
+    public sealed class FolderStore : ISessionStore, IFindStore, ICappedStore, IConditionalStore
     {
         readonly string root;
 
@@ -205,6 +249,7 @@ namespace TrackVice
                     FileInfo fi = new FileInfo(f);
                     e.ModifiedUtc = fi.LastWriteTimeUtc;
                     e.Size = fi.Length;
+                    e.ETag = StoreVersion.OfFile(fi.Length, fi.LastWriteTimeUtc);
                     if (File.Exists(f + ".meta") && new FileInfo(f + ".meta").Length <= Stores.MaxMeta)
                         foreach (string line in File.ReadAllLines(f + ".meta"))
                         {
@@ -241,11 +286,25 @@ namespace TrackVice
             if (!File.Exists(path)) throw new StoreMissingException("That session is no longer in " + root + ".");
             return ReadFile(path, maxBytes);
         }
+
+        // Only the size and time of the file are read while it is unchanged. They are taken before the file is read, so a
+        // file written during the read is read again the next time.
+        public byte[] GetIfChanged(string name, long maxBytes, ref string version)
+        {
+            string path = PathOf(name);
+            FileInfo fi = new FileInfo(path);
+            if (!fi.Exists) throw new StoreMissingException("That session is no longer in " + root + ".");
+            string now = StoreVersion.OfFile(fi.Length, fi.LastWriteTimeUtc);
+            if (version != null && version == now) return null;
+            byte[] data = ReadFile(path, maxBytes);
+            version = now;
+            return data;
+        }
     }
 
     // An Azure Storage container, reached with a shared access signature (SAS) link to the container.
     // A device needs Create and Write. The viewer needs Read and List.
-    public sealed class AzureStore : ISessionStore, ICappedStore
+    public sealed class AzureStore : ISessionStore, ICappedStore, IConditionalStore
     {
         readonly string container;
         readonly string sas;
@@ -337,6 +396,18 @@ namespace TrackVice
             return Fetch(UrlOf(name), "read", maxBytes);
         }
 
+        // Azure answers 304 Not Modified, with no body, while the blob still has the ETag given.
+        public byte[] GetIfChanged(string name, long maxBytes, ref string version)
+        {
+            string etag = StoreVersion.Clean(version);
+            bool same;
+            string now;
+            byte[] data = Fetch(UrlOf(name), "read", maxBytes, etag, out now, out same);
+            if (same) return null;
+            version = now;
+            return data;
+        }
+
         byte[] Fetch(string url, string what)
         {
             return Fetch(url, what, Stores.MaxDownload);
@@ -344,22 +415,46 @@ namespace TrackVice
 
         byte[] Fetch(string url, string what, long maxBytes)
         {
+            string etag;
+            bool same;
+            return Fetch(url, what, maxBytes, null, out etag, out same);
+        }
+
+        // ifNoneMatch: an ETag from an earlier read; same is then true when Azure says the blob is unchanged.
+        byte[] Fetch(string url, string what, long maxBytes, string ifNoneMatch, out string etag, out bool same)
+        {
+            etag = null;
+            same = false;
             long max = Math.Min(Math.Max(0, maxBytes), Stores.MaxDownload);
             HttpWebRequest req = Http.Request(url);
             req.Method = "GET";
+            if (ifNoneMatch != null) req.Headers[HttpRequestHeader.IfNoneMatch] = ifNoneMatch;
             try
             {
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                 {
+                    if (ifNoneMatch != null && (int)resp.StatusCode == 304) { same = true; return null; }
                     // Azure Storage answers a read itself. An answer that sends the link elsewhere is not followed.
                     if ((int)resp.StatusCode != 200) throw new StoreException("The storage account answered HTTP " + (int)resp.StatusCode + ".");
                     string tooLarge = Stores.TooLarge("The answer of the storage account", max);
                     if (resp.ContentLength > max) throw new StoreException(tooLarge);
-                    return Stores.ReadCapped(s, max, tooLarge);
+                    byte[] data = Stores.ReadCapped(s, max, tooLarge);
+                    etag = StoreVersion.Clean(resp.Headers[HttpResponseHeader.ETag]);
+                    return data;
                 }
             }
-            catch (WebException ex) { throw Explain(ex, what); }
+            catch (WebException ex)
+            {
+                HttpWebResponse r = ex.Response as HttpWebResponse;
+                if (ifNoneMatch != null && r != null && (int)r.StatusCode == 304)
+                {
+                    try { r.Close(); } catch (Exception) { }
+                    same = true;
+                    return null;
+                }
+                throw Explain(ex, what);
+            }
             catch (IOException ex) { throw new StoreException("Could not reach " + new Uri(container).Host + ": " + ex.Message); }
         }
 
@@ -390,6 +485,10 @@ namespace TrackVice
                 XmlNode len = b.SelectSingleNode("Properties/Content-Length");
                 long size;
                 if (len != null && long.TryParse(len.InnerText, NumberStyles.Integer, CultureInfo.InvariantCulture, out size)) e.Size = size;
+                XmlNode tag = b.SelectSingleNode("Properties/Etag");
+                if (tag != null) e.ETag = StoreVersion.Clean(tag.InnerText);
+                XmlNode md5 = b.SelectSingleNode("Properties/Content-MD5");
+                if (md5 != null) e.ContentMd5 = StoreVersion.Clean(md5.InnerText);
                 XmlNode meta = b.SelectSingleNode("Metadata");
                 if (meta != null)
                     foreach (XmlNode k in meta.ChildNodes)
@@ -569,6 +668,7 @@ namespace TrackVice
             d.Version = Str(e, "version");
             d.StartUtc = Time(e, "started");
             d.LastUtc = Time(e, "updated") ?? e.ModifiedUtc;
+            d.Stamp = StoreVersion.Content(e);
             int items = Int(e, "items"), done = Int(e, "done"), failed = Int(e, "failed"), active = Int(e, "active");
             bool idle = Str(e, "idle") == "1";
             bool silent = !idle && nowUtc - d.LastUtc > TimeSpan.FromMinutes(5);
@@ -725,6 +825,9 @@ namespace TrackVice
         readonly string name;
         int lastLength = -1;
         int lastHash;
+        string version;
+        // Reads the store answered with "unchanged", and reads that brought the whole file.
+        public int NotModified, Downloads;
 
         public AgentFeed(ISessionStore s, string blob)
         {
@@ -755,7 +858,17 @@ namespace TrackVice
 
         public Batch Read(DateTime nowUtc)
         {
-            byte[] data = store.Get(name);
+            byte[] data;
+            IConditionalStore cs = store as IConditionalStore;
+            if (cs != null)
+            {
+                string v = version;
+                data = cs.GetIfChanged(name, Stores.MaxDownload, ref v);
+                if (data == null) { NotModified++; return new Batch(); }
+                version = v;
+            }
+            else data = store.Get(name);
+            Downloads++;
             int hash = 17;
             foreach (byte b in data) hash = unchecked(hash * 31 + b);
             Batch batch = new Batch();
