@@ -4,6 +4,7 @@ namespace TrackVice.Tests
     using System.Collections.Generic;
     using System.Diagnostics;
     using System.IO;
+    using System.Threading;
     using System.Text;
 
     // How often the agent uploads, what a heartbeat costs, and the incremental read of app names from the IME logs.
@@ -21,7 +22,54 @@ namespace TrackVice.Tests
             OldViewer();
             Names();
             NamesBudget();
+            MaskedBeats();
             ReadCostTests.Run();
+        }
+
+        // The body kept for heartbeats: masked as the upload asks, built again when that changes, and a change that
+        // waited long is not held back by the lower priority.
+        static void MaskedBeats()
+        {
+            string dir = TempDir();
+            try
+            {
+                FolderStore st = new FolderStore(dir);
+                Engine device = Engine.ForDemo("autopilot");
+                device.Apply(device.DemoTo(10 * 60));
+                string secret = "password=Hunter2Secret!";
+                device.S.Items[0].Info.Add(new Pair("Command line", "setup.exe /quiet " + secret));
+                string path = Path.Combine(dir, "sessions", "dev-mask.json.gz");
+                AgentOptions raw = new AgentOptions();
+                raw.Mask = false;
+                Agent a = new Agent(st, "dev-mask", T0);
+                T.Check(a.Cycle(device.S, T0, raw, false), "an unmasked upload (/no-mask)");
+                T.Check(AgentData.Unpack(File.ReadAllBytes(path)).ToJson().Contains("Hunter2Secret"), "holds the value as it is");
+                AgentOptions masked = new AgentOptions();
+                T.Check(a.Cycle(device.S, T0.AddSeconds(70), masked, false), "the next upload asks for masking");
+                T.Eq(2, a.Builds, "and builds the body again instead of beating the unmasked one");
+                T.Check(!AgentData.Unpack(File.ReadAllBytes(path)).ToJson().Contains("Hunter2Secret"), "so no unmasked value goes up");
+                a.Cycle(device.S, T0.AddSeconds(140), masked, false);
+                T.Check(a.Beats >= 1 && !AgentData.Unpack(File.ReadAllBytes(path)).ToJson().Contains("Hunter2Secret"), "a heartbeat of the masked body stays masked");
+
+                T.Check(!UploadCadence.Starved(DateTime.MinValue, T0), "starved: nothing waits");
+                T.Check(!UploadCadence.Starved(T0, T0.AddSeconds(UploadCadence.StarveSeconds - 1)), "starved: not yet");
+                T.Check(UploadCadence.Starved(T0, T0.AddSeconds(UploadCadence.StarveSeconds)), "starved: a change that waited 2 minutes");
+                T.Check(UploadCadence.Starved(T0, T0.AddHours(-1)), "starved: a clock that went back does not hide it");
+
+                // Storage down for 3 minutes while a change waits: the upload that gets through is raised.
+                FlakyStore f = new FlakyStore();
+                f.Down = true;
+                Agent b = new Agent(f, "dev-starve", T0);
+                for (int i = 0; i <= 190; i += 10) b.Cycle(device.S, T0.AddSeconds(i), masked, false);
+                f.Down = false;
+                for (int i = 200; i <= 400 && b.Uploads == 0; i += 10) b.Cycle(device.S, T0.AddSeconds(i), masked, false);
+                T.Check(b.Uploads == 1 && b.StarvedUploads >= 1, "a change that waited is uploaded at normal priority (" + b.StarvedUploads + ")");
+                T.Eq(ThreadPriority.Normal, Thread.CurrentThread.Priority, "and the priority is put back");
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch (Exception) { }
+            }
         }
 
         static string TempDir()

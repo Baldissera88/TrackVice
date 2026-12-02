@@ -944,6 +944,9 @@ namespace TrackVice
         // When to upload, and the session as it was built last.
         public readonly UploadCadence Cadence = new UploadCadence();
         UploadBody body;
+        // Since when a change waits for storage, and how many uploads had to be raised to normal priority.
+        DateTime pendingSince = DateTime.MinValue;
+        public int StarvedUploads;
         // The content hash of the last session that is in storage.
         string stored;
 
@@ -972,13 +975,25 @@ namespace TrackVice
             s.Outages = Outages.Snapshot();
             string content = AgentCadence.ContentSignature(s);
             bool idle = Idle(s, nowUtc, o.IdleMinutes);
-            bool pending = body == null || content != body.Signature || body.Content != stored;
+            bool pending = body == null || content != body.Signature || body.Content != stored || body.Masked != o.Mask;
+            if (!pending) pendingSince = DateTime.MinValue;
+            else if (pendingSince == DateTime.MinValue) pendingSince = nowUtc;
             UploadStep step = Cadence.Next(pending, idle, Paused, force, nowUtc);
             if (step == UploadStep.None) return false;
             double built = -1;
+            // A change that waited long: this upload runs at normal priority, so below normal cannot hold it back for good.
+            bool raised = false;
+            ThreadPriority before = ThreadPriority.Normal;
+            if (pending && UploadCadence.Starved(pendingSince, nowUtc))
+            {
+                try { before = Thread.CurrentThread.Priority; Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; raised = true; StarvedUploads++; }
+                catch (Exception) { }
+            }
             try
             {
-                bool rebuild = body == null || !body.CanBeat || content != body.Signature || nowUtc - body.BuiltUtc >= TimeSpan.FromSeconds(UploadCadence.RebuildSeconds) || nowUtc < body.BuiltUtc;
+                // Built again when the session changed, when the body is old, and when it was made with another choice of
+                // masking: a body kept for heartbeats never goes up less masked than this upload asks.
+                bool rebuild = body == null || !body.CanBeat || content != body.Signature || body.Masked != o.Mask || nowUtc - body.BuiltUtc >= TimeSpan.FromSeconds(UploadCadence.RebuildSeconds) || nowUtc < body.BuiltUtc;
                 if (rebuild)
                 {
                     body = UploadBody.Build(s, o.Mask, content, nowUtc);
@@ -999,6 +1014,7 @@ namespace TrackVice
                 summary[AgentCadence.MetaBeat] = UploadCadence.BeatSeconds(idle).ToString(CultureInfo.InvariantCulture);
                 store.Put(AgentData.BlobName(id), data, summary);
                 stored = body.Content;
+                pendingSince = DateTime.MinValue;
                 Cadence.Done(nowUtc, true, built);
                 Uploads++;
                 if (rebuild) Builds++;
@@ -1014,6 +1030,10 @@ namespace TrackVice
                 LastError = ex.Message;
                 Outages.Failure(nowUtc, ex.Message);
                 return false;
+            }
+            finally
+            {
+                if (raised) { try { Thread.CurrentThread.Priority = before; } catch (Exception) { } }
             }
         }
 

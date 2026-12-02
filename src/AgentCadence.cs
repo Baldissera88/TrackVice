@@ -58,6 +58,17 @@ namespace TrackVice
             get { return Math.Min(MaxGapSeconds, Math.Max(CoalesceSeconds, buildSeconds / CpuShare)); }
         }
 
+        // A change that waits this long for storage gets its upload done at normal priority (see Agent.Cycle): below
+        // normal must never hold the uploads back for good on a device that is busy installing.
+        public const int StarveSeconds = 120;
+
+        public static bool Starved(DateTime pendingSinceUtc, DateTime nowUtc)
+        {
+            if (pendingSinceUtc == DateTime.MinValue) return false;
+            double s = (nowUtc - pendingSinceUtc).TotalSeconds;
+            return s >= StarveSeconds || s < -60;
+        }
+
         public static int BeatSeconds(bool idle)
         {
             return idle ? IdleBeatSeconds : ActiveBeatSeconds;
@@ -124,6 +135,8 @@ namespace TrackVice
         public string Signature;
         public DateTime BuiltUtc;
         public double BuildSeconds;
+        // Whether it was masked. A body is only used again for uploads with the same choice (Agent.Cycle).
+        public bool Masked;
 
         static string Token(DateTime utc)
         {
@@ -142,6 +155,7 @@ namespace TrackVice
             UploadBody b = new UploadBody();
             b.Signature = signature;
             b.BuiltUtc = nowUtc;
+            b.Masked = mask;
             b.Content = ShortHash(json);
             string token = Token(Placeholder);
             int at = json.IndexOf(token, StringComparison.Ordinal);
