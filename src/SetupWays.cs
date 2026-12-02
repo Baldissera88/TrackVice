@@ -154,12 +154,21 @@ namespace TrackVice
         {
             if (!g.TsConnected) return (g.TsServer ?? "").Trim().Length == 0 ? "Type the name of the SMS Provider server." : null;
             if (!g.TsHasPackage && (g.TsSource ?? "").Trim().Length == 0) return "Type a source folder for the package.";
+            if (!g.TsHasPackage && InUploadShare(g.TsSource, g.TsUploadShare)) return "Choose a source folder outside the upload share.";
             if (g.TsHasPackage && g.TsPackageCurrent)
             {
                 if (g.TsProblem != null) return "The steps cannot be made for this customer: see above.";
                 if (!g.TsChosen) return "Pick the task sequence.";
             }
             return null;
+        }
+
+        // The guide never makes a package whose source is the upload share or a folder in it: devices write there, and
+        // their uploads would go to every distribution point. (The task sequence window warns; this path refuses.)
+        public static bool InUploadShare(string source, string uploadShare)
+        {
+            if (string.IsNullOrEmpty(uploadShare) || (source ?? "").Trim().Length == 0) return false;
+            return TsAgentSetup.UploadsInSource(source, null, uploadShare) != null;
         }
 
         // The package needs to be made or updated before the steps: missing, older than this TrackVice, of a version
@@ -601,6 +610,9 @@ namespace TrackVice
         public TsResult RunTsPackage(TsAgentSetup setup, TsAgentState st, string source, List<SmsDpGroup> groups)
         {
             if (setup == null || st == null) throw new SetupException("Connect to the SMS Provider first.");
+            TsAgentTarget target = TsTarget();
+            if (st.Package == null && target.IsShare && SetupWays.InUploadShare(source, target.Share))
+                throw new SetupException("The source folder is in the upload share " + target.Share + ". Devices write there, and their uploads would go to every distribution point. Use a folder of its own, such as \\\\server\\Sources\\TrackVice.");
             TsResult r = setup.MakePackage(st, source, groups ?? new List<SmsDpGroup>(), TsTarget());
             if (r.Done)
             {

@@ -2000,6 +2000,8 @@ namespace TrackVice
         public string Way = "", Sub;
         public bool NeedsShareOk;
         public string TsServer = "", TsSource = "", TsProblem;
+        // The upload share of a file share customer: the package source may not be in it.
+        public string TsUploadShare = "";
         public bool TsConnected, TsHasPackage, TsPackageCurrent, TsChosen;
     }
 }

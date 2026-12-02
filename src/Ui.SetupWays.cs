@@ -493,6 +493,7 @@ namespace TrackVice
                 g.TsHasPackage = TsHasPackage;
                 g.TsPackageCurrent = TsPackageCurrent;
                 g.TsSource = tTsSource.Text;
+                g.TsUploadShare = Dest == SetupDestinations.Share ? state.Share : "";
                 g.TsChosen = TsChosen() != null;
                 g.TsProblem = run.TsTarget().Problem;
             }
