@@ -683,6 +683,7 @@ namespace TrackVice
             d.StartUtc = Time(e, "started");
             d.LastUtc = Time(e, "updated") ?? e.ModifiedUtc;
             d.Stamp = StoreVersion.Content(e);
+            d.Size = e.Size;
             int items = Int(e, "items"), done = Int(e, "done"), failed = Int(e, "failed"), active = Int(e, "active");
             bool idle = Str(e, "idle") == "1";
             bool silent = !idle && nowUtc - d.LastUtc > TimeSpan.FromMinutes(5);

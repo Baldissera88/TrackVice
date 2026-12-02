@@ -181,6 +181,26 @@ namespace TrackVice
             public DateTime LastUtc;
             public string Stamp;
             public Session S;
+            // When it was downloaded, from which source, and its size then.
+            public DateTime ReadUtc;
+            public IOverviewSource Src;
+            public long Size;
+        }
+
+        // The listing's time and content value come from the device (or whoever holds its upload link): a device that
+        // keeps them constant must not keep Overview on an old session. They stand for a download for this long at most.
+        public static readonly TimeSpan TrustFor = TimeSpan.FromMinutes(10);
+        // A heartbeat changes only the upload time inside the packed session: a few bytes. More is a real change.
+        public const long SizeSlack = 256;
+
+        // Whether the session read at readUtc (with its time, content value and size then) may stand for the upload the
+        // listing shows now. Only for the same source and session name (the caller's key), never across sessions.
+        public static bool MayReuse(DateTime readUtc, DateTime haveLast, string haveStamp, long haveSize, RemoteDeployment d, DateTime nowUtc)
+        {
+            if (d == null || nowUtc < readUtc || nowUtc - readUtc >= TrustFor) return false;
+            if (d.Size > 0 && haveSize > 0 && Math.Abs(d.Size - haveSize) > SizeSlack) return false;
+            if (haveLast == d.LastUtc) return true;
+            return d.Stamp != null && haveStamp != null && string.Equals(d.Stamp, haveStamp, StringComparison.Ordinal);
         }
 
         // A session to read, and where it goes.
@@ -264,12 +284,13 @@ namespace TrackVice
                     o.Source = src;
                     if (src.Kind == OverviewKinds.Agents && n++ < MaxSessions)
                     {
-                        string key = (src.Customer ?? "") + "|" + d.Key;
+                        // Customer, source and session name: nothing read for one stands for another.
+                        string key = (src.Customer ?? "") + "|" + sources.IndexOf(src).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + d.Key;
                         used.Add(key);
                         Loaded have;
                         // Unchanged: the same time, or the same content where the store says it (only the summary of a
-                        // heartbeat changed).
-                        if (sessions.TryGetValue(key, out have) && (have.LastUtc == d.LastUtc || (d.Stamp != null && have.Stamp == d.Stamp))) o.S = have.S;
+                        // heartbeat changed), from the same source, read not too long ago (MayReuse).
+                        if (sessions.TryGetValue(key, out have) && ReferenceEquals(have.Src, src) && MayReuse(have.ReadUtc, have.LastUtc, have.Stamp, have.Size, d, nowUtc)) o.S = have.S;
                         else
                         {
                             Want w = new Want();
@@ -284,7 +305,7 @@ namespace TrackVice
                 }
                 AddRuns(snap, src, snap.Devices.GetRange(first, snap.Devices.Count - first), nowUtc, force);
             }
-            LoadAll(wants);
+            LoadAll(wants, nowUtc);
             List<string> drop = new List<string>();
             foreach (string k in sessions.Keys) if (!used.Contains(k)) drop.Add(k);
             foreach (string k in drop) sessions.Remove(k);
@@ -293,7 +314,7 @@ namespace TrackVice
         }
 
         // Reads the sessions with a few at a time. A session that cannot be read is left out, as before.
-        void LoadAll(List<Want> wants)
+        void LoadAll(List<Want> wants, DateTime nowUtc)
         {
             SessionReads += wants.Count;
             Bounded.Run(wants.Count, Parallel, delegate (int i)
@@ -309,6 +330,9 @@ namespace TrackVice
                 have.LastUtc = w.D.LastUtc;
                 have.Stamp = w.D.Stamp;
                 have.S = w.O.S;
+                have.ReadUtc = nowUtc;
+                have.Src = w.Src;
+                have.Size = w.D.Size;
                 sessions[w.Key] = have;
             }
         }

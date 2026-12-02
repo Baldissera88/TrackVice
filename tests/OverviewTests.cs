@@ -38,6 +38,7 @@ namespace TrackVice.Tests
             FilterByCustomerAndSide();
             SetupNeedsBySide();
             LoaderReadsSessionsOnce();
+            LoaderTrustsStampsLittle();
             LoaderReportsProblems();
             RecentStateOfSession();
         }
@@ -591,6 +592,69 @@ namespace TrackVice.Tests
             T.Eq(3, src.Loads, "loader: only the session that changed is read again");
             l.Read(Now.AddSeconds(75), true);
             T.Eq(3, src.Lists, "loader: Refresh reads at once");
+        }
+
+        // The listing's time and content value are the device's word: a constant one keeps a session for 10 minutes at
+        // most, a size that moved more than a heartbeat does is read at once, and nothing is shared between sources.
+        static void LoaderTrustsStampsLittle()
+        {
+            RemoteDeployment had = Row("CONTOSO-PC01", Now);
+            had.Stamp = "c:00112233445566778899aabbccddeeff";
+            had.Size = 50000;
+            RemoteDeployment same = Row("CONTOSO-PC01", Now.AddMinutes(1));
+            same.Stamp = had.Stamp;
+            same.Size = 50010;
+            T.Check(OverviewLoader.MayReuse(Now, had.LastUtc, had.Stamp, had.Size, same, Now.AddMinutes(1)), "trust: a heartbeat with the same content is not read again");
+            T.Check(!OverviewLoader.MayReuse(Now, had.LastUtc, had.Stamp, had.Size, same, Now.Add(OverviewLoader.TrustFor)), "trust: after 10 minutes it is read again whatever the device says");
+            T.Check(!OverviewLoader.MayReuse(Now, had.LastUtc, had.Stamp, had.Size, same, Now.AddMinutes(-1)), "trust: a clock that went back reads again");
+            RemoteDeployment grown = Row("CONTOSO-PC01", Now.AddMinutes(1));
+            grown.Stamp = had.Stamp;
+            grown.Size = 90000;
+            T.Check(!OverviewLoader.MayReuse(Now, had.LastUtc, had.Stamp, had.Size, grown, Now.AddMinutes(1)), "trust: a constant content value with another size is read again");
+            RemoteDeployment frozen = Row("CONTOSO-PC01", Now);
+            frozen.Size = 90000;
+            T.Check(!OverviewLoader.MayReuse(Now, had.LastUtc, had.Stamp, had.Size, frozen, Now.AddMinutes(1)), "trust: a constant upload time with another size is read again");
+            RemoteDeployment noStamp = Row("CONTOSO-PC01", Now.AddMinutes(1));
+            T.Check(!OverviewLoader.MayReuse(Now, had.LastUtc, null, 0, noStamp, Now.AddMinutes(1)), "trust: no stamps, a new time: read");
+
+            // A device that keeps its content value constant: Overview still shows its new session within 10 minutes.
+            FakeSource src = new FakeSource();
+            RemoteDeployment liar = Row("CONTOSO-PC01", Now);
+            liar.Stamp = had.Stamp;
+            src.Rows.Add(liar);
+            OverviewLoader l = new OverviewLoader(new IOverviewSource[] { src });
+            l.Read(Now, true);
+            for (int i = 1; i <= 9; i++)
+            {
+                RemoteDeployment r = Row("CONTOSO-PC01", Now.AddMinutes(i));
+                r.Stamp = had.Stamp;
+                src.Rows[0] = r;
+                l.Read(Now.AddMinutes(i), true);
+            }
+            T.Eq(1, src.Loads, "trust: within 10 minutes the constant content value is taken");
+            RemoteDeployment late = Row("CONTOSO-PC01", Now.AddMinutes(10));
+            late.Stamp = had.Stamp;
+            src.Rows[0] = late;
+            l.Read(Now.AddMinutes(10), true);
+            T.Eq(2, src.Loads, "trust: at 10 minutes it is read again");
+
+            // Two sources of the same customer name (its location changed): nothing read from one stands for the other.
+            FakeSource a = new FakeSource(), b = new FakeSource();
+            RemoteDeployment ra = Row("SHARE-A-PC", Now);
+            ra.Stamp = had.Stamp;
+            a.Rows.Add(ra);
+            RemoteDeployment rb = Row("SHARE-B-PC", Now);
+            rb.Key = ra.Key;
+            rb.Stamp = had.Stamp;
+            b.Rows.Add(rb);
+            OverviewLoader both = new OverviewLoader(new IOverviewSource[] { a, b });
+            for (int i = 0; i < 3; i++)
+            {
+                OverviewSnapshot snap = both.Read(Now.AddMinutes(i), true);
+                foreach (OverviewDevice o in snap.Devices)
+                    if (o.S != null && o.S.Computer != o.D.Device) { T.Check(false, "trust: a session of one source was shown for another"); return; }
+            }
+            T.Eq(2, a.Loads + b.Loads, "trust: same customer and name, other source: each keeps its own");
         }
 
         static void LoaderReportsProblems()

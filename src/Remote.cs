@@ -32,6 +32,8 @@ namespace TrackVice
         public bool Replaced;
         // What the source says of the content of the upload (StoreVersion.Content), so an unchanged one is not read again.
         public string Stamp;
+        // The size of the upload as the listing says it, or 0.
+        public long Size;
 
         // The source has had no news of it for long, or a newer deployment replaced it: its time stops at the last news.
         public bool Stopped;
