@@ -28,6 +28,18 @@ namespace TrackVice
             form.Resize += Safe.Wrap(delegate { Wake(); });
             form.Activated += Safe.Wrap(delegate { Wake(); });
             form.VisibleChanged += Safe.Wrap(delegate { Wake(); });
+            // Settings > Refresh, or its Reset: the wait in use is worked out again at once, not after it has run out.
+            modeChanged = Safe.Wrap(delegate { ModeChanged(); });
+            RefreshModes.Changed += modeChanged;
+        }
+
+        readonly EventHandler modeChanged;
+
+        void ModeChanged()
+        {
+            if (form.IsDisposed) return;
+            if (form.InvokeRequired) { try { form.BeginInvoke((MethodInvoker)ModeChanged); } catch (Exception) { } return; }
+            if (started && !running) Schedule();
         }
 
         public static string SourceOf(IRemoteCatalog c)
@@ -121,6 +133,7 @@ namespace TrackVice
 
         public void Dispose()
         {
+            RefreshModes.Changed -= modeChanged;
             timer.Stop();
             timer.Dispose();
         }
@@ -232,6 +245,15 @@ namespace TrackVice
         void HookRefresh()
         {
             RefreshModes.Current = ReadRefreshMode();
+            // A new Refresh mode (Settings or its Reset) sets the watched device's and Overview's waits at once.
+            EventHandler mode = Safe.Wrap(delegate
+            {
+                if (IsDisposed) return;
+                if (InvokeRequired) { try { BeginInvoke((MethodInvoker)delegate { Safe.Run(RefreshModeChanged); }); } catch (Exception) { } return; }
+                RefreshModeChanged();
+            });
+            RefreshModes.Changed += mode;
+            FormClosed += delegate { RefreshModes.Changed -= mode; };
             EventHandler wake = Safe.Wrap(delegate
             {
                 if (watchCadence == null || !watching || busy || !WindowShown) return;
@@ -247,6 +269,13 @@ namespace TrackVice
             });
             Activated += home;
             Resize += home;
+        }
+
+        void RefreshModeChanged()
+        {
+            if (watching && engine != null) pollTimer.Interval = WatchIntervalMs;
+            if (overviewTimer != null) overviewTimer.Interval = (int)Math.Max(5000, OverviewWait.TotalMilliseconds);
+            UpdateStatusRight();
         }
 
         public static RefreshMode ReadRefreshMode()

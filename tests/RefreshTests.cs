@@ -318,6 +318,37 @@ namespace TrackVice.Tests
             T.Eq(RefreshMode.Fast, RefreshModes.Effective(odd, "fast", out byPolicy), "an unknown policy value is ignored");
             T.Check(!byPolicy, "and is not called a policy");
             T.Eq(RefreshMode.Battery, RefreshModes.Parse("Battery saver").Value, "the words of the setting parse");
+
+            // The policy value is parsed strictly: three words or three numbers, nothing else.
+            T.Eq(RefreshMode.Battery, RefreshModes.ParsePolicy(new RegValue("REG_SZ", " batterysaver ")).Value, "BatterySaver in any case");
+            T.Eq(RefreshMode.Fast, RefreshModes.ParsePolicy(new RegValue("REG_DWORD", "1")).Value, "DWORD 1 is Fast");
+            foreach (string[] bad in new string[][] { new[] { "REG_SZ", "auto" }, new[] { "REG_SZ", "saver" }, new[] { "REG_SZ", "1" }, new[] { "REG_SZ", "Battery saver" },
+                new[] { "REG_DWORD", "3" }, new[] { "REG_DWORD", "4294967295" }, new[] { "REG_DWORD", "Fast" }, new[] { "REG_EXPAND_SZ", "Fast" }, new[] { "REG_MULTI_SZ", "Fast" },
+                new[] { "REG_BINARY", "01" }, new[] { "REG_SZ", "" }, new[] { "REG_SZ", "Fast\0Battery" }, new[] { "REG_SZ", new string('F', 100) } })
+                T.Check(!RefreshModes.ParsePolicy(new RegValue(bad[0], bad[1])).HasValue, "not a policy value: " + bad[0] + " '" + (bad[1].Length > 20 ? bad[1].Substring(0, 20) : bad[1]) + "'");
+            T.Check(!RefreshModes.ParsePolicy(null).HasValue, "no value, no policy");
+            MemoryRegistry loose = new MemoryRegistry();
+            loose.Sz(RefreshModes.PolicyKey, RefreshModes.PolicyValue, "saver");
+            T.Eq(RefreshMode.Fast, RefreshModes.Effective(loose, "Fast", out byPolicy), "a loose policy word is ignored");
+            T.Check(!byPolicy, "and the setting stays the user's");
+
+            // A new mode is announced once, so the timers in use take it at once (Settings and its Reset).
+            RefreshMode was = RefreshModes.Current;
+            int told = 0;
+            EventHandler h = delegate { told++; };
+            RefreshModes.Changed += h;
+            try
+            {
+                RefreshModes.Current = RefreshMode.Fast;
+                RefreshModes.Current = RefreshMode.Fast;
+                RefreshModes.Current = RefreshMode.Battery;
+                T.Eq(was == RefreshMode.Fast ? 1 : 2, told, "each change of mode is announced once");
+            }
+            finally
+            {
+                RefreshModes.Changed -= h;
+                RefreshModes.Current = was;
+            }
         }
 
         static void Retry()

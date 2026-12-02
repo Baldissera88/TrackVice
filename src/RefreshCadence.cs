@@ -54,14 +54,52 @@ namespace TrackVice
                 RegValue v = null;
                 try { v = policy.Get(PolicyKey, PolicyValue); }
                 catch (Exception) { v = null; }
-                RefreshMode? p = v == null ? null : Parse(v.Data);
+                RefreshMode? p = ParsePolicy(v);
                 if (p.HasValue) { byPolicy = true; return p.Value; }
             }
             return Parse(userValue) ?? RefreshMode.Automatic;
         }
 
-        // What the app uses: set at start and when the setting changes.
-        public static RefreshMode Current = RefreshMode.Automatic;
+        // The policy value, strictly: REG_SZ Automatic, Fast or BatterySaver (any case, no other words), or a DWORD
+        // 0, 1 or 2. Anything else is no policy, so a stray value cannot pin the app to a mode nobody chose.
+        public static RefreshMode? ParsePolicy(RegValue v)
+        {
+            if (v == null || v.Data == null || v.Data.Length > 32) return null;
+            string d = v.Data.Trim();
+            if (v.Kind == "REG_DWORD")
+            {
+                switch (d)
+                {
+                    case "0": return RefreshMode.Automatic;
+                    case "1": return RefreshMode.Fast;
+                    case "2": return RefreshMode.Battery;
+                    default: return null;
+                }
+            }
+            if (v.Kind != "REG_SZ") return null;
+            if (string.Equals(d, "Automatic", StringComparison.OrdinalIgnoreCase)) return RefreshMode.Automatic;
+            if (string.Equals(d, "Fast", StringComparison.OrdinalIgnoreCase)) return RefreshMode.Fast;
+            if (string.Equals(d, "BatterySaver", StringComparison.OrdinalIgnoreCase)) return RefreshMode.Battery;
+            return null;
+        }
+
+        // What the app uses: set at start and when the setting changes (Settings, its Reset, the policy read again).
+        static RefreshMode current = RefreshMode.Automatic;
+
+        public static RefreshMode Current
+        {
+            get { return current; }
+            set
+            {
+                bool other = value != current;
+                current = value;
+                EventHandler h = Changed;
+                if (other && h != null) h(null, EventArgs.Empty);
+            }
+        }
+
+        // Raised on the thread that set Current when the mode changed: the timers in use take the new mode at once.
+        public static event EventHandler Changed;
     }
 
     // When to read a source again. One per timer: it learns from what each read found (changed or not, failed,

@@ -544,6 +544,8 @@ namespace TrackVice
             if (MessageBox.Show(this, "Put back the default of " + what + "? Customers, sign-ins and Your storage are not changed.", "Reset " + SettingsCatalog.Page(page).Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             bool themeChanged = changed.Contains(SettingsCatalog.Find("theme"));
             SettingsCatalog.Reset(page, store);
+            // Refresh is used at once, as when it is changed by hand; the timers in use read again on the new cadence.
+            RefreshModes.Current = MainForm.ReadRefreshMode();
             // The page is made again, so its controls show the defaults.
             List<Control> old;
             if (built.TryGetValue(page, out old))
