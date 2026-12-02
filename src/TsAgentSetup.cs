@@ -65,6 +65,8 @@ namespace TrackVice
         void AddToGroups(string packageId, List<string> groupIds);
         // Copies the latest source files to every distribution point of the package.
         void RefreshPackage(string packageId);
+        // Sets the source folder of the package (SMS_Package.PkgSourcePath). The package ID stays.
+        void SetPackageSource(string packageId, string sourcePath);
         void EditSequence(string taskSequenceId, List<TsEdit> edits);
         void RestoreSequence(string taskSequenceId, string xml);
     }
@@ -229,6 +231,69 @@ namespace TrackVice
         }
     }
 
+    // Who the steps are for, and where their agent uploads: a customer code (Your storage, the customer's Azure or web
+    // server) or a file share, which has no customer code and is named in the steps instead.
+    public sealed class TsAgentTarget
+    {
+        public string Customer, Code, Share, Alert;
+
+        public static TsAgentTarget ForCode(string customer, string code)
+        {
+            TsAgentTarget t = new TsAgentTarget();
+            t.Customer = customer;
+            t.Code = code;
+            return t;
+        }
+
+        public static TsAgentTarget ForShare(string customer, string share, string alert)
+        {
+            TsAgentTarget t = new TsAgentTarget();
+            t.Customer = customer;
+            t.Share = ShareStorage.Normalize(share);
+            t.Alert = alert;
+            return t;
+        }
+
+        public bool IsShare
+        {
+            get { return !string.IsNullOrEmpty(Share); }
+        }
+
+        // For the top of the window: which customer, and where its devices upload.
+        public string Destination
+        {
+            get
+            {
+                string who = string.IsNullOrEmpty(Customer) ? "No customer" : Customer;
+                if (IsShare) return who + ", file share " + Share;
+                return who + (string.IsNullOrEmpty(Code) ? ", no customer code yet" : ", with its customer code");
+            }
+        }
+
+        // Why the steps cannot be made for this target, or null.
+        public string Problem
+        {
+            get
+            {
+                if (IsShare)
+                {
+                    if (ShareStorage.KindOf(Share) != SharePathKind.Unc) return "The share of " + (Customer ?? "this customer") + " is not a \\\\server\\share path, so devices cannot reach it: " + Share;
+                    foreach (char c in Share) if (c < 0x20 || c > 0x7E || c == '"') return "The share path has a character a command line cannot hold safely: " + Share;
+                    return null;
+                }
+                if (string.IsNullOrEmpty(Code)) return "Add customer makes the customer code the steps need. A customer that uploads to a file share needs none: choose it in Settings > Customers.";
+                return TsAgentPackage.SafeCode(Code) ? null : TsAgentPackage.BadCode;
+            }
+        }
+
+        // The command line of the steps. codeFile: the code is in a file in the package.
+        public string Command(bool codeFile)
+        {
+            if (IsShare) return ShareStorage.TaskSequenceCommand(Share, Alert);
+            return codeFile ? TsAgentPackage.CommandLineFromFile(Code) : TsAgentPackage.CommandLine(Code);
+        }
+    }
+
     public static class TsAgentPackage
     {
         public const string Name = "TrackVice agent";
@@ -314,6 +379,8 @@ namespace TrackVice
         public readonly List<string> Lines = new List<string>();
         public readonly List<string> Problems = new List<string>();
         public readonly List<TsEdit> Edits = new List<TsEdit>();
+        // Steps made by hand that start the agent.
+        public int HandMade;
 
         // A Run Command Line step that starts the agent.
         public static bool IsAgentStep(TsNode n)
@@ -362,21 +429,55 @@ namespace TrackVice
         // network, see TsAgentPackage.ExposureText): steps that read the file are set back to the command line.
         public static TsAgentPlan Make(TsSequence seq, string packageId, string code, bool codeInPackage, bool useFile)
         {
-            TsAgentPlan p = new TsAgentPlan();
+            return Make(seq, packageId, code, codeInPackage, useFile, false);
+        }
+
+        public static TsAgentPlan Make(TsSequence seq, string packageId, string code, bool codeInPackage, bool useFile, bool replaceHandMade)
+        {
             codeInPackage = codeInPackage && useFile;
             string fromFile = TsAgentPackage.CommandLineFromFile(code);
             string cmd = codeInPackage ? fromFile : TsAgentPackage.CommandLine(code);
             // While the file is the choice, a step that already reads it is never put back to the code in the command line.
             string alsoCurrent = useFile ? fromFile : null;
-            Role(p, seq, packageId, cmd, alsoCurrent, TsAgentPackage.StepWinPE, "WinPE", "Starts the agent in Windows PE.", Last(seq, IsPartition), "Partition Disk");
-            Role(p, seq, packageId, cmd, alsoCurrent, TsAgentPackage.StepWindows, "FullOS", "Starts the agent again in Windows, after the restart that ended it in Windows PE.", Last(seq, IsSetup), "Setup Windows and ConfigMgr");
-            if (!useFile) p.Lines.Add(CodeInCommandLineChosen);
-            else if (!codeInPackage) p.Lines.Add(CodeInCommandLine);
+            return Make(seq, packageId, cmd, alsoCurrent, replaceHandMade, !useFile ? CodeInCommandLineChosen : !codeInPackage ? CodeInCommandLine : null);
+        }
+
+        public const string ShareLine = "A file share has no customer code: the steps name the share.";
+
+        // For a customer that uploads to a file share: the steps start the agent with /upload and the share.
+        public static TsAgentPlan ForTarget(TsSequence seq, string packageId, TsAgentTarget target, bool codeInPackage, bool useFile, bool replaceHandMade)
+        {
+            if (target != null && target.IsShare) return Make(seq, packageId, target.Command(false), null, replaceHandMade, ShareLine);
+            return Make(seq, packageId, target != null ? target.Code : null, codeInPackage, useFile, replaceHandMade);
+        }
+
+        // The plan for a command line. A step someone made by hand that starts the agent where one of the two steps would
+        // go is never joined by a second one (the agent would start twice): it is left, or with replaceHandMade it is set
+        // to the step TrackVice makes.
+        public static TsAgentPlan Make(TsSequence seq, string packageId, string cmd, string alsoCurrent, bool replaceHandMade, string note)
+        {
+            TsAgentPlan p = new TsAgentPlan();
+            TsNode setup = Last(seq, IsSetup);
+            List<TsNode> handMade = new List<TsNode>();
             foreach (TsNode n in seq.All)
+                if (IsAgentStep(n) && !string.Equals(n.Name, TsAgentPackage.StepWinPE, StringComparison.OrdinalIgnoreCase) && !string.Equals(n.Name, TsAgentPackage.StepWindows, StringComparison.OrdinalIgnoreCase)) handMade.Add(n);
+            List<TsNode> used = new List<TsNode>();
+            TsNode pe = null, os = null;
+            foreach (TsNode n in handMade)
             {
-                if (!IsAgentStep(n) || string.Equals(n.Name, TsAgentPackage.StepWinPE, StringComparison.OrdinalIgnoreCase) || string.Equals(n.Name, TsAgentPackage.StepWindows, StringComparison.OrdinalIgnoreCase)) continue;
+                bool before = setup == null || n.Index < setup.Index;
+                if (before && pe == null) pe = n;
+                else if (!before && os == null) os = n;
+            }
+            Role(p, seq, packageId, cmd, alsoCurrent, TsAgentPackage.StepWinPE, "WinPE", "Starts the agent in Windows PE.", Last(seq, IsPartition), "Partition Disk", pe, replaceHandMade, used);
+            Role(p, seq, packageId, cmd, alsoCurrent, TsAgentPackage.StepWindows, "FullOS", "Starts the agent again in Windows, after the restart that ended it in Windows PE.", setup, "Setup Windows and ConfigMgr", os, replaceHandMade, used);
+            if (note != null) p.Lines.Add(note);
+            foreach (TsNode n in handMade)
+            {
+                if (used.Contains(n)) continue;
                 p.Lines.Add("The step " + n.Name + " also starts the agent. It is left as it is.");
             }
+            p.HandMade = handMade.Count;
             // Updates first, then inserts from the last place to the first, so a place does not move before it is used.
             p.Edits.Sort(delegate (TsEdit a, TsEdit b)
             {
@@ -396,7 +497,7 @@ namespace TrackVice
             return x.Count.CompareTo(y.Count);
         }
 
-        static void Role(TsAgentPlan p, TsSequence seq, string pkg, string cmd, string alsoCurrent, string name, string env, string why, TsNode anchor, string anchorName)
+        static void Role(TsAgentPlan p, TsSequence seq, string pkg, string cmd, string alsoCurrent, string name, string env, string why, TsNode anchor, string anchorName, TsNode handMade, bool replace, List<TsNode> used)
         {
             TsStepSpec spec = new TsStepSpec();
             spec.Name = name;
@@ -416,6 +517,21 @@ namespace TrackVice
                 u.Spec = spec;
                 p.Edits.Add(u);
                 p.Lines.Add("Set the step " + name + " again: the package " + pkg + ", the command line, Continue on error on, and enabled.");
+                return;
+            }
+            if (handMade != null)
+            {
+                used.Add(handMade);
+                if (!replace)
+                {
+                    p.Lines.Add("The step " + handMade.Name + " was made by hand and already starts the agent here, so no second step " + name + " is added. Replace hand-made steps sets it to the step TrackVice makes.");
+                    return;
+                }
+                TsEdit r = new TsEdit();
+                r.Path = handMade.Path();
+                r.Spec = spec;
+                p.Edits.Add(r);
+                p.Lines.Add("Replace the hand-made step " + handMade.Name + " with the step " + name + ": the package " + pkg + ", the command line, Continue on error on, and enabled.");
                 return;
             }
             if (anchor == null)
@@ -454,6 +570,8 @@ namespace TrackVice
         public Func<DateTime> Now = delegate { return DateTime.Now; };
         // The customer code in a file in the package (the default) or in the command line of the steps: ExposureText.
         public bool UseCodeFile = true;
+        // A step made by hand that starts the agent is set to the step TrackVice makes, instead of left alone.
+        public bool ReplaceHandMade;
 
         public TsAgentSetup(ISmsSite site, ITsFiles files, ITsCopies copies, string runningVersion, Func<string, bool> confirm)
         {
@@ -508,15 +626,52 @@ namespace TrackVice
         // The text of what making or updating the package does, for the question and for the page.
         public string PackageText(TsAgentState st, string source, List<SmsDpGroup> groups)
         {
-            return PackageText(st, source, groups, null);
+            return PackageText(st, source, groups, (string)null);
         }
 
         // With code: also the file of the customer code that goes next to TrackVice.exe.
         public string PackageText(TsAgentState st, string source, List<SmsDpGroup> groups, string code)
         {
+            return PackageText(st, source, groups, TsAgentTarget.ForCode(null, code));
+        }
+
+        // What making or updating the package does for this target, including whether a customer code file is written
+        // and, when it is not, why.
+        public string PackageText(TsAgentState st, string source, List<SmsDpGroup> groups, TsAgentTarget target)
+        {
             string t = PackageTextCore(st, source, groups);
-            if (!UseCodeFile || code == null || !TsAgentPackage.SafeCode(code)) return t;
-            return t + "\nWrite the customer code to " + TsAgentPackage.CodeFileName(code) + " next to it, so the steps name that file instead of showing the code in smsts.log.";
+            string folder = st.Package != null && !string.IsNullOrEmpty(st.Package.SourcePath) ? st.Package.SourcePath : (source ?? "").Trim();
+            string warn = target != null && target.IsShare ? UploadsInSource(folder, null, target.Share) : null;
+            if (warn != null) t += "\n" + warn;
+            return t + "\n" + CodeFileLine(target);
+        }
+
+        // Whether the package gets a customer code file, in one plain sentence.
+        public string CodeFileLine(TsAgentTarget target)
+        {
+            string code = target != null ? target.Code : null;
+            if (target != null && target.IsShare) return "No customer code file is written: a file share has no customer code, the steps name the share.";
+            if (code == null) return "No customer code file is written: this customer has no customer code yet.";
+            if (!TsAgentPackage.SafeCode(code)) return "No customer code file is written: the customer code has characters a customer code never has.";
+            if (!UseCodeFile) return "No customer code file is written: the code is in the command line of the steps, as chosen.";
+            return "Write the customer code to " + TsAgentPackage.CodeFileName(code) + " next to it, so the steps name that file instead of showing the code in smsts.log.";
+        }
+
+        // A source folder in the upload share, or one that holds its sessions or logs folders, would put the devices'
+        // uploads in the package and send them to every distribution point; and devices may add files anywhere in the
+        // upload share, so they could add files to the package. Null when the folder is apart from it.
+        public static string UploadsInSource(string folder, List<string> entries, string uploadShare)
+        {
+            string f = ShareStorage.Normalize(folder);
+            if (f.Length == 0) return null;
+            string share = ShareStorage.Normalize(uploadShare);
+            bool inShare = share.Length > 0 && (string.Equals(f, share, StringComparison.OrdinalIgnoreCase) || f.StartsWith(share + "\\", StringComparison.OrdinalIgnoreCase));
+            bool holds = false;
+            if (entries != null)
+                foreach (string n in entries)
+                    if (string.Equals(n, ShareStorage.SessionsFolder, StringComparison.OrdinalIgnoreCase) || string.Equals(n, ShareStorage.LogsFolder, StringComparison.OrdinalIgnoreCase)) holds = true;
+            if (!inShare && !holds) return null;
+            return "Warning: " + f + (inShare ? " is in the upload share " + share : " holds a sessions or logs folder") + ". The devices' uploads would be in the package and sent to every distribution point, and devices may add files there. Use a folder of its own outside the upload share, such as \\\\server\\Sources\\TrackVice.";
         }
 
         string PackageTextCore(TsAgentState st, string source, List<SmsDpGroup> groups)
@@ -546,12 +701,19 @@ namespace TrackVice
         // Makes the package, or updates its content when it is there. Asks first, and changes nothing when the answer is no.
         public TsResult MakePackage(TsAgentState st, string source, List<SmsDpGroup> groups)
         {
-            return MakePackage(st, source, groups, null);
+            return MakePackage(st, source, groups, (string)null);
         }
 
         // code: the customer code of the steps, written next to TrackVice.exe so the steps can name the file instead of the code.
         public TsResult MakePackage(TsAgentState st, string source, List<SmsDpGroup> groups, string code)
         {
+            return MakePackage(st, source, groups, TsAgentTarget.ForCode(null, code));
+        }
+
+        public TsResult MakePackage(TsAgentState st, string source, List<SmsDpGroup> groups, TsAgentTarget target)
+        {
+            if (target == null) target = new TsAgentTarget();
+            string code = target.IsShare ? null : target.Code;
             if (!UseCodeFile || (code != null && !TsAgentPackage.SafeCode(code))) code = null;
             string folder = st.Package != null && !string.IsNullOrEmpty(st.Package.SourcePath) ? st.Package.SourcePath : (source ?? "").Trim();
             string bad = CheckSource(folder);
@@ -559,14 +721,8 @@ namespace TrackVice
             if (!files.FolderExists(folder)) return new TsResult(false, "TrackVice cannot open " + folder + " from this PC.");
             string exe = files.RunningExe;
             if (string.IsNullOrEmpty(exe)) return new TsResult(false, "TrackVice cannot find its own file to copy.");
-            StringBuilder q = new StringBuilder(PackageText(st, folder, groups, code));
-            try
-            {
-                List<string> others = files.FilesIn(folder);
-                others.RemoveAll(delegate (string n) { return string.Equals(n, FileSys.ExeName, StringComparison.OrdinalIgnoreCase) || (code != null && string.Equals(n, TsAgentPackage.CodeFileName(code), StringComparison.OrdinalIgnoreCase)); });
-                if (others.Count > 0) q.Append("\n\nThe folder also holds ").Append(others.Count).Append(others.Count == 1 ? " other file" : " other files").Append(". They are in the package too.");
-            }
-            catch (Exception) { }
+            StringBuilder q = new StringBuilder(PackageText(st, folder, groups, target));
+            q.Append(OthersText(folder, code, target));
             q.Append("\n\nNothing else is changed.");
             if (!confirm(q.ToString())) return new TsResult(false, "Nothing was changed.");
             string step = "copy TrackVice.exe to " + folder;
@@ -604,10 +760,88 @@ namespace TrackVice
             catch (Exception ex) { return new TsResult(false, TsAgentPackage.Why(ex, step)); }
         }
 
+        // The other files and folders in the source folder, which go into the package too; and a warning when the
+        // devices' uploads are there.
+        string OthersText(string folder, string code, TsAgentTarget target)
+        {
+            StringBuilder q = new StringBuilder();
+            try
+            {
+                List<string> all = files.FilesIn(folder);
+                string warn = UploadsInSource(folder, all, target != null ? target.Share : null);
+                if (warn != null && (target == null || !target.IsShare || UploadsInSource(folder, null, target.Share) == null)) q.Append("\n").Append(warn);
+                List<string> others = new List<string>(all);
+                others.RemoveAll(delegate (string n) { return string.Equals(n, FileSys.ExeName, StringComparison.OrdinalIgnoreCase) || (code != null && string.Equals(n, TsAgentPackage.CodeFileName(code), StringComparison.OrdinalIgnoreCase)); });
+                if (others.Count > 0)
+                {
+                    List<string> names = others.GetRange(0, Math.Min(5, others.Count));
+                    q.Append("\n\nThe folder also holds ").Append(OthersCount(others.Count)).Append(": ").Append(string.Join(", ", names.ToArray())).Append(others.Count > names.Count ? " and " + (others.Count - names.Count) + " more" : "")
+                        .Append(others.Count == 1 ? ". It is in the package too." : ". They are in the package too.");
+                }
+            }
+            catch (Exception) { }
+            return q.ToString();
+        }
+
+        public static string OthersCount(int n)
+        {
+            return n == 1 ? "1 other file or folder" : n.ToString(CultureInfo.InvariantCulture) + " other files or folders";
+        }
+
+        // Sets another source folder for the package that is there, after a confirm: TrackVice.exe (and the customer code
+        // file) are copied there first, then the site gets the new folder and sends the content again. The package ID
+        // stays, so the steps that name it keep working. The old folder is left as it is.
+        public TsResult ChangeSource(TsAgentState st, string newFolder, TsAgentTarget target)
+        {
+            if (st == null || st.Package == null) return new TsResult(false, "There is no package yet: making it sets its source folder.");
+            if (target == null) target = new TsAgentTarget();
+            string folder = ShareStorage.Normalize(newFolder);
+            string bad = CheckSource(folder);
+            if (bad != null) return new TsResult(false, bad);
+            if (string.Equals(folder, ShareStorage.Normalize(st.Package.SourcePath), StringComparison.OrdinalIgnoreCase)) return new TsResult(false, "That is the source folder the package has. Nothing was changed.");
+            if (!files.FolderExists(folder)) return new TsResult(false, "TrackVice cannot open " + folder + " from this PC.");
+            string exe = files.RunningExe;
+            if (string.IsNullOrEmpty(exe)) return new TsResult(false, "TrackVice cannot find its own file to copy.");
+            string code = target.IsShare ? null : target.Code;
+            if (!UseCodeFile || (code != null && !TsAgentPackage.SafeCode(code))) code = null;
+            StringBuilder q = new StringBuilder();
+            q.Append("Set the source folder of the package ").Append(st.Package.PackageId).Append(" on ").Append(site.Name).Append(" from ").Append(st.Package.SourcePath).Append(" to ").Append(folder).Append(".\n");
+            q.Append("Copy TrackVice ").Append(running).Append(" there as ").Append(FileSys.ExeName).Append(".\n");
+            q.Append(CodeFileLine(target)).Append("\n");
+            q.Append("Update the content of the package on every distribution point it is on. The package ID ").Append(st.Package.PackageId).Append(" stays, so the steps that use it keep working. The files in ").Append(st.Package.SourcePath).Append(" are left as they are.");
+            q.Append(OthersText(folder, code, target));
+            q.Append("\n\nNothing else is changed.");
+            if (!confirm(q.ToString())) return new TsResult(false, "Nothing was changed.");
+            string step = "copy TrackVice.exe to " + folder;
+            try
+            {
+                files.CopyExe(exe, folder);
+                if (code != null)
+                {
+                    step = "write the customer code to " + folder;
+                    files.WriteText(folder, TsAgentPackage.CodeFileName(code), code + "\r\n");
+                }
+                step = "set the source folder of the package " + st.Package.PackageId;
+                site.SetPackageSource(st.Package.PackageId, folder);
+                step = "update the content of the package " + st.Package.PackageId;
+                site.RefreshPackage(st.Package.PackageId);
+            }
+            catch (Exception ex) { return new TsResult(false, TsAgentPackage.Why(ex, step)); }
+            TsResult r = new TsResult(true, "The package " + st.Package.PackageId + " now has its files in " + folder + " and is being sent to its distribution points.");
+            r.PackageId = st.Package.PackageId;
+            return r;
+        }
+
         // The steps that will be added or set, for the page and the question.
+        public TsAgentPlan PlanSteps(string taskSequenceId, string packageId, TsAgentTarget target)
+        {
+            string code = target != null && !target.IsShare ? target.Code : null;
+            return TsAgentPlan.ForTarget(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, target, code != null && CodeInPackage(packageId, code), UseCodeFile, ReplaceHandMade);
+        }
+
         public TsAgentPlan PlanSteps(string taskSequenceId, string packageId, string code)
         {
-            return TsAgentPlan.Make(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, code, CodeInPackage(packageId, code), UseCodeFile);
+            return TsAgentPlan.Make(TsSequence.Parse(site.SequenceXml(taskSequenceId)), packageId, code, CodeInPackage(packageId, code), UseCodeFile, ReplaceHandMade);
         }
 
         // Whether the package holds the file with this customer code and a TrackVice.exe that reads it: this version or later.
@@ -633,15 +867,23 @@ namespace TrackVice
         // Adds the two steps, or sets them again when they are there. Keeps a copy of the task sequence first.
         public TsResult AddSteps(string taskSequenceId, string taskSequenceName, string packageId, string code)
         {
-            if (string.IsNullOrEmpty(code)) return new TsResult(false, "Add customer makes the customer code the steps need.");
-            if (!TsAgentPackage.SafeCode(code)) return new TsResult(false, TsAgentPackage.BadCode);
+            return AddSteps(taskSequenceId, taskSequenceName, packageId, TsAgentTarget.ForCode(null, code));
+        }
+
+        // For a customer code or a file share (TsAgentTarget): the same plan, confirm, copy and undo.
+        public TsResult AddSteps(string taskSequenceId, string taskSequenceName, string packageId, TsAgentTarget target)
+        {
+            if (target == null) target = new TsAgentTarget();
+            string problem = target.Problem;
+            if (problem != null) return new TsResult(false, problem);
+            string code = target.IsShare ? null : target.Code;
             if (string.IsNullOrEmpty(packageId)) return new TsResult(false, "Make the package first: the steps run TrackVice.exe from it.");
             string xml, step = "read the task sequence";
             TsAgentPlan plan;
             try
             {
                 xml = site.SequenceXml(taskSequenceId);
-                plan = TsAgentPlan.Make(TsSequence.Parse(xml), packageId, code, CodeInPackage(packageId, code), UseCodeFile);
+                plan = TsAgentPlan.ForTarget(TsSequence.Parse(xml), packageId, target, code != null && CodeInPackage(packageId, code), UseCodeFile, ReplaceHandMade);
             }
             catch (FormatException ex) { return new TsResult(false, "TrackVice could not " + step + ": " + ex.Message); }
             catch (Exception ex) { return new TsResult(false, TsAgentPackage.Why(ex, step)); }

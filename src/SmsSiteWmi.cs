@@ -168,6 +168,20 @@ namespace TrackVice
             }
         }
 
+        // PkgSourcePath of the package; the package ID and its distribution points stay.
+        public void SetPackageSource(string packageId, string sourcePath)
+        {
+            using (ManagementObject o = Instance(w.Scope(), "SMS_Package", "PackageID", packageId))
+            {
+                try
+                {
+                    o["PkgSourcePath"] = sourcePath;
+                    o.Put();
+                }
+                catch (ManagementException ex) { throw SccmWmi.Failure(ex, "SMS_Package.PkgSourcePath"); }
+            }
+        }
+
         // GetSequence gives the SMS_TaskSequence object of the package, its Steps array is changed, and SetSequence puts it back.
         public void EditSequence(string id, List<TsEdit> edits)
         {

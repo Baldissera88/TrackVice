@@ -101,6 +101,13 @@ namespace TrackVice
             Writes.Add("refresh package " + packageId);
         }
 
+        public void SetPackageSource(string packageId, string sourcePath)
+        {
+            Guard();
+            foreach (SmsPackage p in Packages) if (string.Equals(p.PackageId, packageId, StringComparison.OrdinalIgnoreCase)) p.SourcePath = sourcePath;
+            Writes.Add("source of package " + packageId + " " + sourcePath);
+        }
+
         public void EditSequence(string id, List<TsEdit> edits)
         {
             Guard();

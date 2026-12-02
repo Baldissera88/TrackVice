@@ -41,6 +41,100 @@ namespace TrackVice.Tests
             PackageLine();
             Store();
             CodeFile();
+            ForShare();
+        }
+
+        const string Upload = "\\\\SK-SCCM\\TrackViceStorage$";
+
+        // A customer that uploads to a file share has no customer code: the steps name the share, the package gets no
+        // code file and says so, hand-made steps are not joined by a second one, and the source folder can be changed.
+        static void ForShare()
+        {
+            TsAgentTarget share = TsAgentTarget.ForShare("Solr\u00f8dTrackVice", Upload, null);
+            T.Eq(null, share.Problem, "share: a share customer can have the steps");
+            T.Check(share.Destination.Contains(Upload) && share.Destination.Contains("Solr\u00f8d"), "share: the window names the customer and the share");
+            T.Eq("TrackVice.exe /agent-start /upload \"" + Upload + "\"", share.Command(true), "share: the command names the share, never a code file");
+            T.Check(TsAgentTarget.ForCode("Contoso", null).Problem != null, "share: a code customer without a code still cannot");
+            T.Check(TsAgentTarget.ForShare("X", "C:\\TrackVice", null).Problem != null, "share: a local folder is not a share devices can reach");
+
+            Rig r = new Rig();
+            string pkgText = r.Setup.PackageText(r.Setup.Read(null), Share, new List<SmsDpGroup>(), share);
+            T.Check(pkgText.Contains("No customer code file is written: a file share has no customer code"), "share: the package text says why no code file: " + pkgText);
+            TsResult made = r.Setup.MakePackage(r.Setup.Read(null), Share, Pick(r, 0), share);
+            T.Check(made.Done && made.PackageId != null, "share: the package is made");
+            T.Check(r.LastQuestion.Contains("No customer code file is written"), "share: the confirm says no code file is written");
+            T.Check(!r.Files.Folders[Share].Exists(delegate (string n) { return n.EndsWith(".customer", StringComparison.Ordinal); }), "share: no code file in the package");
+            TsResult steps = r.Setup.AddSteps(Ts, "Windows 11", made.PackageId, share);
+            T.Check(steps.Done, "share: Add the steps works without a customer code: " + steps.Text);
+            int agentSteps = 0;
+            foreach (TsNode x in TsSequence.Parse(r.Site.Xml[Ts]).All)
+                if (TsAgentPlan.IsAgentStep(x)) { agentSteps++; T.Check(x.Action.Contains("/upload \"" + Upload + "\"") && !x.Action.Contains("/customer"), "share: the step uploads to the share: " + x.Action); }
+            T.Eq(2, agentSteps, "share: both steps are added");
+            T.Check(r.Setup.LastCopy(Ts) != null, "share: a copy is kept for Undo");
+            TsResult again = r.Setup.AddSteps(Ts, "Windows 11", made.PackageId, share);
+            T.Check(again.Done && again.Text.Contains("Nothing to change"), "share: the steps are found again, nothing twice");
+
+            // Hand-made steps that start the agent (with /customer-file or /upload): no second step, unless replaced.
+            Rig h = new Rig();
+            string pkg = h.Setup.MakePackage(h.Setup.Read(null), Share, Pick(h, 0), share).PackageId;
+            TsAgentPlan first = TsAgentPlan.ForTarget(TsSequence.Parse(h.Site.Xml[Ts]), pkg, share, false, true, false);
+            List<TsEdit> byHand = new List<TsEdit>();
+            int k = 0;
+            foreach (TsEdit e in first.Edits)
+            {
+                e.Spec.Name = "Start TrackVice " + (++k);
+                e.Spec.CommandLine = k == 1 ? "TrackVice.exe /agent-start /customer-file TrackVice-1234abcd.customer" : "TrackVice.exe /agent-start /upload \"\\\\other\\share\"";
+                byHand.Add(e);
+            }
+            h.Site.EditSequence(Ts, byHand);
+            TsAgentPlan keep = TsAgentPlan.ForTarget(TsSequence.Parse(h.Site.Xml[Ts]), pkg, share, false, true, false);
+            T.Eq(2, keep.HandMade, "hand-made: both are found");
+            T.Eq(0, keep.Edits.Count, "hand-made: nothing is added beside them, so the agent does not start twice");
+            T.Check(keep.Text().Contains("made by hand") && keep.Text().Contains("Replace hand-made steps"), "hand-made: the plan says so and offers to replace them");
+            h.Setup.ReplaceHandMade = true;
+            TsResult replaced = h.Setup.AddSteps(Ts, "Windows 11", pkg, share);
+            T.Check(replaced.Done && h.LastQuestion.Contains("Replace the hand-made step"), "hand-made: replacing asks first and says what it replaces");
+            int names = 0, all = 0;
+            foreach (TsNode x in TsSequence.Parse(h.Site.Xml[Ts]).All)
+                if (TsAgentPlan.IsAgentStep(x)) { all++; if (x.Name == TsAgentPackage.StepWinPE || x.Name == TsAgentPackage.StepWindows) names++; }
+            T.Eq(2, all, "hand-made: still two steps that start the agent");
+            T.Eq(2, names, "hand-made: both are now the steps of TrackVice");
+
+            // A source folder in the upload share, or holding its sessions and logs.
+            T.Check(TsAgentSetup.UploadsInSource(Upload, null, Upload) != null, "uploads: the share root is warned about");
+            T.Check(TsAgentSetup.UploadsInSource(Upload + "\\Package", null, Upload) != null, "uploads: a folder in the upload share too (devices may add files there)");
+            T.Check(TsAgentSetup.UploadsInSource(Share, new List<string>(new string[] { "TrackVice.exe", "sessions" }), null) != null, "uploads: a folder with sessions");
+            T.Eq(null, TsAgentSetup.UploadsInSource(Share, new List<string>(new string[] { "TrackVice.exe" }), Upload), "uploads: a folder of its own is fine");
+            Rig u = new Rig();
+            u.Files.Folders[Upload] = new List<string>(new string[] { "agent", "sessions", "logs" });
+            u.Setup.MakePackage(u.Setup.Read(null), Upload, new List<SmsDpGroup>(), share);
+            T.Check(u.LastQuestion.Contains("Warning:") && u.LastQuestion.Contains("outside the upload share"), "uploads: the confirm warns and suggests another folder");
+            T.Check(u.LastQuestion.Contains("3 other files or folders") && u.LastQuestion.Contains("They are in the package too."), "uploads: the other files are counted and named");
+            Rig one = new Rig();
+            one.Files.Folders[Share].Add("readme.txt");
+            one.Setup.MakePackage(one.Setup.Read(null), Share, new List<SmsDpGroup>(), share);
+            T.Check(one.LastQuestion.Contains("1 other file or folder: readme.txt. It is in the package too."), "texts: one other file is singular: " + one.LastQuestion);
+
+            // Change the source folder of the package that is there; its ID stays.
+            Rig c = new Rig();
+            string id = c.Setup.MakePackage(c.Setup.Read(null), Share, Pick(c, 0), share).PackageId;
+            string moved = "\\\\cm01.contoso.com\\Sources\\TrackVice-agent";
+            c.Files.Folders[moved] = new List<string>();
+            c.Answer = false;
+            T.Check(!c.Setup.ChangeSource(c.Setup.Read(null), moved, share).Done && c.Setup.Read(null).Package.SourcePath == Share, "change: No changes nothing");
+            c.Answer = true;
+            TsResult ch = c.Setup.ChangeSource(c.Setup.Read(null), moved, share);
+            T.Check(ch.Done && ch.PackageId == id, "change: the package keeps its ID: " + ch.Text);
+            T.Eq(moved, c.Setup.Read(null).Package.SourcePath, "change: the site has the new source folder");
+            T.Check(c.Files.Folders[moved].Contains(FileSys.ExeName), "change: TrackVice.exe is copied there first");
+            T.Check(c.Site.Writes.Contains("refresh package " + id), "change: the content is sent again");
+            T.Check(c.LastQuestion.Contains("stays") && c.LastQuestion.Contains("No customer code file"), "change: the confirm says the ID stays and about the code file");
+            T.Check(!c.Setup.ChangeSource(c.Setup.Read(null), "C:\\local", share).Done, "change: a local folder is refused");
+            Rig cc = new Rig();
+            cc.Setup.MakePackage(cc.Setup.Read(null), Share, Pick(cc, 0), Code);
+            cc.Files.Folders[moved] = new List<string>();
+            cc.Setup.ChangeSource(cc.Setup.Read(null), moved, TsAgentTarget.ForCode("Contoso", Code));
+            T.Check(cc.Files.Folders[moved].Contains(TsAgentPackage.CodeFileName(Code)) && cc.LastQuestion.Contains("Write the customer code to"), "change: a code customer's code file moves along, and the confirm says so");
         }
 
         // The customer code in a file of the package, so smsts.log shows the name of the file, not the code.
@@ -309,21 +403,25 @@ namespace TrackVice.Tests
 
         static void Placement()
         {
-            TsAgentPlan p = TsAgentPlan.Make(TsSequence.Parse(Flat), "P0100412", Code);
+            // A step made by hand that starts the agent after Setup Windows: no second Windows step is added beside it.
+            TsAgentPlan h = TsAgentPlan.Make(TsSequence.Parse(Flat), "P0100412", Code);
+            T.Check(h.Edits.Count == 1 && h.Edits[0].Spec.Name == TsAgentPackage.StepWinPE, "Placement: beside a hand-made step only the other step is added");
+            T.Check(h.Text().Contains("Start agent by hand") && h.Text().Contains("made by hand"), "Placement: the step of the user that starts the agent is named and left alone");
+            string clean = Flat.Replace("<step type=\"SMS_TaskSequence_RunCommandLineAction\" name=\"Start agent by hand\"><action>smsswd.exe /run:P0100001 TrackVice.exe /agent-start /customer \"x\"</action></step>", "");
+            TsAgentPlan p = TsAgentPlan.Make(TsSequence.Parse(clean), "P0100412", Code);
             T.Eq(2, p.Edits.Count, "Placement: two steps are added");
             T.Check(p.Edits[0].Index > p.Edits[1].Index, "Placement: the inserts run from the last place to the first");
             T.Check(p.Edits[1].Index == 2 && p.Edits[0].Index == 4, "Placement: after the last Partition Disk step and after Setup Windows, in the list of the top");
-            T.Check(p.Text().Contains("also starts the agent") && p.Text().Contains("Start agent by hand"), "Placement: a step of the user that starts the agent is named and left alone");
             MemorySmsSite s = new MemorySmsSite();
-            s.Xml["X"] = Flat;
+            s.Xml["X"] = clean;
             s.EditSequence("X", p.Edits);
             TsSequence q = TsSequence.Parse(s.Xml["X"]);
             T.Check(q.All[2].Name == TsAgentPackage.StepWinPE && q.All[4].Name == "Setup Windows and ConfigMgr" && q.All[5].Name == TsAgentPackage.StepWindows, "Placement: both steps are in the right places after the edits");
             // Without a Partition Disk step, only the Windows step is added, and the other is explained.
-            string noPart = Flat.Replace("PartitionDiskAction", "ApplyDataImageAction").Replace("Format and Partition Disk", "Apply Data");
+            string noPart = clean.Replace("PartitionDiskAction", "ApplyDataImageAction").Replace("Format and Partition Disk", "Apply Data");
             p = TsAgentPlan.Make(TsSequence.Parse(noPart), "P0100412", Code);
             T.Check(p.Edits.Count == 1 && p.Problems.Count == 1 && p.Problems[0].Contains("Partition Disk"), "Placement: with no Partition Disk step, that step is not added and the reason is given");
-            string noSetup = Flat.Replace("SetupWindowsAndSMSAction", "ApplyDataImageAction").Replace("Setup Windows and ConfigMgr", "Something else");
+            string noSetup = clean.Replace("SetupWindowsAndSMSAction", "ApplyDataImageAction").Replace("Setup Windows and ConfigMgr", "Something else");
             p = TsAgentPlan.Make(TsSequence.Parse(noSetup), "P0100412", Code);
             T.Check(p.Edits.Count == 1 && p.Problems.Count == 1 && p.Problems[0].Contains("Setup Windows"), "Placement: with no Setup Windows step, that step is not added and the reason is given");
         }
