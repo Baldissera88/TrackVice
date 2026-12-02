@@ -62,6 +62,7 @@ namespace TrackVice
             l.Add(Item(root, "Names", true, "Names of apps, scripts and profiles read from Intune, per customer", "Until you sign out of that customer"));
             l.Add(Item(root, "References", true, "The reference deployment of each customer", "Until you remove it"));
             l.Add(Item(root, "task-sequence-copies", true, "Copies of task sequences before TrackVice changed them, for Undo", "Until you delete them"));
+            l.Add(Item(root, "receiver", true, "Your own web server: the nginx configuration and Docker files you saved, with the upload and viewer tokens", "Until you delete them"));
             l.Add(Item(root, DownloadLog, false, "A line per download: time, Windows user, customer, item and file name", DownloadLogDays + " days"));
             l.Add(Item(root, "agent-update-key.bin", false, "The private update key, encrypted for your Windows account", "Until you delete it"));
             return l;

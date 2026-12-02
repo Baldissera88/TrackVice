@@ -182,8 +182,8 @@ namespace TrackVice
         static List<LocalDataItem> DemoInventory()
         {
             List<LocalDataItem> l = LocalData.Inventory(Path.Combine(Path.GetTempPath(), "TrackVice-demo-none"));
-            long[] sizes = { 41000, 12800, 900, 8400000, 30500, 22000, 0, 2100, 2400 };
-            int[] files = { 1, 1, 1, 214, 3, 2, 0, 1, 1 };
+            long[] sizes = { 41000, 12800, 900, 8400000, 30500, 22000, 0, 0, 2100, 2400 };
+            int[] files = { 1, 1, 1, 214, 3, 2, 0, 0, 1, 1 };
             for (int i = 0; i < l.Count && i < sizes.Length; i++)
             {
                 l[i].There = files[i] > 0;

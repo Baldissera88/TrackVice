@@ -14,6 +14,7 @@ namespace TrackVice.Tests
         public static void Run()
         {
             History();
+            HistoryTime();
             Recent();
             DownloadLog();
             Forget();
@@ -62,6 +63,31 @@ namespace TrackVice.Tests
             T.Check(back.ToJson().IndexOf("CONTOSO-LT0417", StringComparison.OrdinalIgnoreCase) < 0, "history: and loses the name");
             T.Check(!back.Add(Run(raw)), "history: a run learnt again after the upgrade is still counted once");
             T.Check(!DeploymentHistory.TryFromJson(json).Dirty, "history: a new file is not written again for nothing");
+        }
+
+        // A full history (500 profiles x 20 runs) from before the ids were hashed is read in well under the budget.
+        static void HistoryTime()
+        {
+            DeploymentHistory big = new DeploymentHistory();
+            for (int k = 0; k < DeploymentHistory.MaxKeys; k++)
+                for (int i = 0; i < DeploymentHistory.MaxPerKey; i++)
+                {
+                    HistoryRun r = Run("h1:" + k + "-" + i);
+                    r.Profile = "Profile " + k;
+                    r.EndUtc = Now.AddMinutes(-(k * 100 + i));
+                    big.Add(r);
+                }
+            string old = big.ToJson();
+            for (int k = 0; k < 50; k++) old = old.Replace("h1:" + k + "-", "DEVICE-" + k + "|");
+            System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+            DeploymentHistory back = DeploymentHistory.TryFromJson(old);
+            w.Stop();
+            System.Diagnostics.Stopwatch w2 = System.Diagnostics.Stopwatch.StartNew();
+            DeploymentHistory.TryFromJson(big.ToJson());
+            w2.Stop();
+            Console.WriteLine("  history.json of " + back.Count + " runs: read and hashed in " + w.ElapsedMilliseconds + " ms; already hashed, read in " + w2.ElapsedMilliseconds + " ms");
+            T.Check(back.Count == DeploymentHistory.MaxKeys * DeploymentHistory.MaxPerKey && back.Dirty, "history: a full old file is read");
+            T.Check(w.ElapsedMilliseconds < 20000, "history: reading a full file stays within 20 s");
         }
 
         static RecentDevice R(string device, string id, DateTime seen, bool pinned)

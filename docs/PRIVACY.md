@@ -91,6 +91,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 | `Names` | Names of apps, scripts and profiles read from Intune, per customer | Until you sign out of that customer, or Settings > Data > Kept names and logs > Delete |
 | `References` | The reference deployment of each customer, with the name of the device it came from | Until you remove it |
 | `task-sequence-copies` | Task sequences as they were before TrackVice changed them, for Undo | Until you delete them |
+| `receiver` | The nginx configuration and Docker files of Your own web server, when you save them there: they hold the upload and viewer tokens | Until you delete them; delete your copy once they are on the server |
 | `downloads.log` | A line per download: time, Windows user, customer, item and file name | 365 days, at most 5,000 lines |
 | `agent-update-key.bin` | The private update key, encrypted for your Windows account | Until you delete it |
 
