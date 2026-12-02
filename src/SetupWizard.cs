@@ -505,6 +505,56 @@ namespace TrackVice
             return l;
         }
 
+        // Why the main button of a step cannot be pressed now, as one sentence for the footer note; null when it can.
+        // The window enables the button exactly when this is null, so a disabled button always comes with its reason.
+        public static string Blocked(WizardGate g)
+        {
+            if (g == null) return null;
+            if (g.Busy) return Working;
+            switch (g.Step)
+            {
+                case SignIn:
+                    if (g.NeedsAzure) return "Sign in to Azure above.";
+                    if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
+                    return null;
+                case Storage:
+                    if (g.IsShare) return (g.Share ?? "").Trim().Length > 0 ? null : "Type the path of the file share.";
+                    if (g.StorageGone) return "Choose Set up storage again above.";
+                    return g.StorageReady ? null : "Choose a subscription for the storage above.";
+                case Customer:
+                    if (g.Question) return AnswerAbove;
+                    if ((g.Name ?? "").Trim().Length == 0) return "Type a name.";
+                    if (!TenantTypedOk(g.Tenant)) return "Type the tenant as a domain or a tenant ID, or leave it empty.";
+                    return null;
+                case Devices:
+                    if (g.Question) return AnswerAbove;
+                    if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
+                    if (g.NeedsGroup) return "Search for the group and choose it.";
+                    return null;
+                default:
+                    return null;
+            }
+        }
+
+        public const string AnswerAbove = "Answer the question above.";
+        public const string Working = "Checking\u2026";
+
+        // The tenant box of the Customer step: empty, a domain such as contoso.onmicrosoft.com, or a tenant ID.
+        public static bool TenantTypedOk(string typed)
+        {
+            string t = (typed ?? "").Trim();
+            return t.Length == 0 || CustomerRules.TenantOk(t);
+        }
+
+        // Whether a question still asked on a step blocks it: it is asked only on its own step, and only for the name it
+        // was asked about. A question left from another step or another name is dropped, so it never blocks unseen.
+        public static bool QuestionStands(string step, string askedOnStep, string askedFor, string name)
+        {
+            if (string.IsNullOrEmpty(askedFor) || string.IsNullOrEmpty(askedOnStep)) return false;
+            if (step != askedOnStep || (step != Customer && step != Devices)) return false;
+            return string.Equals(askedFor.Trim(), (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         // The text on the button that leaves a step: it says what pressing it does.
         public static string NextButton(SetupWizardState s, string step, bool storageSaved)
         {
@@ -1811,5 +1861,22 @@ namespace TrackVice
                 return new WebReply(503, "{\"error\":{\"code\":\"serviceNotAvailable\",\"message\":\"The service is temporarily unavailable.\"}}");
             return inner.Send(c);
         }
+    }
+    // What the main button of a wizard step depends on; SetupWizard.Blocked says why it cannot be pressed.
+    public sealed class WizardGate
+    {
+        public string Step = "";
+        public bool Busy;
+        // A question is on the page (a tenant to confirm, or a customer of that name to update).
+        public bool Question;
+        public string Name = "";
+        public string Tenant = "";
+        public bool IsShare;
+        public string Share = "";
+        public bool StorageGone;
+        public bool StorageReady;
+        public bool NeedsAzure;
+        public bool NeedsIntune;
+        public bool NeedsGroup;
     }
 }

@@ -157,19 +157,35 @@ namespace TrackVice
         {
             busy = false;
             if (IsDisposed) return;
-            if (err == null)
+            // The page and its buttons are drawn again even when what follows the step throws, so a step that failed
+            // in an unexpected way never leaves the buttons as they were while it ran.
+            try
             {
-                note.Say("", false);
-                if (done != null) done();
+                if (err == null)
+                {
+                    note.Say("", false);
+                    if (done != null) done();
+                }
+                else
+                {
+                    if (failed != null) failed();
+                    if (err.Length > 0) note.Say(err, true);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                if (failed != null) failed();
-                if (err.Length > 0) note.Say(err, true);
+                note.Say(LaunchGuard.Message(ex), true);
             }
-            Rebuild();
-            Nav();
-            AfterFinish();
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    try { Rebuild(); }
+                    catch (Exception) { }
+                    Nav();
+                    AfterFinish();
+                }
+            }
         }
 
         // Called when a step has ended and the page is rebuilt. A choice made while it ran can be acted on here.

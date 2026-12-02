@@ -221,6 +221,12 @@ namespace TrackVice
         bool changing, tenantOpen;
         // A customer of that name with other storage waits for Update or Choose another name.
         bool asking;
+        // The name the question above is about: a question about another name no longer stands.
+        string askingFor = "";
+        // Whether the tenant box is on the Customer page, so its text counts.
+        bool tenantBoxShown;
+        // The reason last shown in the footer for a disabled main button, so it goes when the button is enabled again.
+        string blockedShown;
         string confirmed = "";
         // The name whose kept tenant was checked against the sign-in.
         string tenantChecked = "";
@@ -296,7 +302,14 @@ namespace TrackVice
                 e.Handled = e.SuppressKeyPress = true;
                 SearchGroups();
             };
-            tName.TextChanged += delegate { if (asking) { asking = false; Rebuild(); } Nav(); };
+            // A question about the name stands only for that name: another name drops it, with its card.
+            tName.TextChanged += delegate
+            {
+                bool drop = asking || (confirmFor.Length > 0 && state.Step == SetupWizard.Customer);
+                if (drop) { asking = false; confirmFor = ""; confirmThen = null; Rebuild(); }
+                Nav();
+            };
+            tTenant.TextChanged += delegate { Nav(); };
             tShare.TextChanged += delegate { Nav(); };
             cSub.SelectedIndexChanged += delegate { if (!filling) SubscriptionChanged(); };
 
@@ -611,7 +624,7 @@ namespace TrackVice
 
         void Go(string step)
         {
-            if (step != state.Step) { resumed = false; confirmFor = ""; confirmThen = null; }
+            if (step != state.Step) { resumed = false; confirmFor = ""; confirmThen = null; asking = false; }
             state.Step = step;
             problem = null;
             retry = null;
@@ -665,7 +678,10 @@ namespace TrackVice
             bNext.Text = step == SetupWizard.Done ? "Close" : SetupWizard.NextButton(state, step, run.Own != null);
             bNext.AutoWidth();
             bNext.Width = Math.Max(bNext.Width, Dpi.S(96));
-            bNext.Enabled = !busy && CanLeave();
+            DropStaleQuestions();
+            string why = SetupWizard.Blocked(Gate());
+            bNext.Enabled = why == null;
+            SayBlocked(why);
             bClose.Visible = step != SetupWizard.Done;
             bNext.Invalidate();
             bBack.Invalidate();
@@ -685,29 +701,71 @@ namespace TrackVice
 
         bool CanLeave()
         {
-            switch (state.Step)
+            return SetupWizard.Blocked(Gate()) == null;
+        }
+
+        // What the main button depends on, read from the page. Nothing here asks the network.
+        WizardGate Gate()
+        {
+            WizardGate g = new WizardGate();
+            string step = state.Step;
+            g.Step = step;
+            g.Busy = busy;
+            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices));
+            g.Name = tName.Text;
+            g.Tenant = tenantBoxShown ? tTenant.Text : "";
+            g.IsShare = Dest == SetupDestinations.Share;
+            g.Share = tShare.Text;
+            if (step == SetupWizard.SignIn)
+                foreach (string s in NeededSignIns())
+                {
+                    if (s == "azure" && !AzureReady) g.NeedsAzure = true;
+                    if (s == "intune" && !IntuneReady && (Dest == SetupDestinations.Intune || SetupWizard.UsesIntune(state.Target))) g.NeedsIntune = true;
+                }
+            if (step == SetupWizard.Storage && !g.IsShare)
             {
-                case SetupWizard.SignIn:
-                    foreach (string s in NeededSignIns())
-                    {
-                        if (s == "azure" && !AzureReady) return false;
-                        if (s == "intune" && !IntuneReady && (Dest == SetupDestinations.Intune || SetupWizard.UsesIntune(state.Target))) return false;
-                    }
-                    return true;
-                case SetupWizard.Storage:
-                    if (Dest == SetupDestinations.Share) return tShare.Text.Trim().Length > 0;
-                    if (run.Own != null && storageCheck != null && storageCheck.Confirmed) return false;
-                    return run.Own != null || (plan != null && plan.Subscription != null);
-                case SetupWizard.Customer:
-                    return !asking && confirmFor.Length == 0 && tName.Text.Trim().Length > 0;
-                case SetupWizard.Devices:
-                    if (state.DevicesDone && !SetupWizard.UsesIntune(state.Target)) return true;
-                    if (state.Target == SetupWizard.TargetGroup && chosen == null) return false;
-                    if (SetupWizard.UsesIntune(state.Target) && !IntuneReady) return false;
-                    return true;
-                default:
-                    return true;
+                OwnStorage own = run.Own;
+                g.StorageGone = own != null && storageCheck != null && storageCheck.Confirmed;
+                g.StorageReady = own != null || (plan != null && plan.Subscription != null);
             }
+            if (step == SetupWizard.Devices && !(state.DevicesDone && !SetupWizard.UsesIntune(state.Target)))
+            {
+                g.NeedsGroup = state.Target == SetupWizard.TargetGroup && chosen == null;
+                g.NeedsIntune = SetupWizard.UsesIntune(state.Target) && !IntuneReady;
+            }
+            return g;
+        }
+
+        // A question left from another step or about another name has no card on this page: it is dropped, and the
+        // page drawn again, so it can never keep the main button disabled unseen.
+        void DropStaleQuestions()
+        {
+            string step = state.Step;
+            bool drop = false;
+            if (asking && !SetupWizard.QuestionStands(step, SetupWizard.Customer, askingFor, tName.Text)) { asking = false; drop = true; }
+            if (confirmFor.Length > 0 && !SetupWizard.QuestionStands(step, confirmOn, confirmFor, step == SetupWizard.Customer ? tName.Text : state.Customer))
+            {
+                confirmFor = "";
+                confirmThen = null;
+                drop = true;
+            }
+            if (drop) Rebuild();
+        }
+
+        // The footer says, in one sentence, why the main button is disabled; the sentence goes when the button is enabled.
+        // While a step runs, the step's own words ("Adding Contoso...") say it, else the general one.
+        void SayBlocked(string why)
+        {
+            if (why == null)
+            {
+                if (blockedShown != null && note.Text == blockedShown) note.Say("", false);
+                blockedShown = null;
+                return;
+            }
+            if (busy && note.Text.Length > 0 && note.Text != blockedShown) return;
+            if (note.Text == why) { blockedShown = why; return; }
+            note.Say(why, false);
+            blockedShown = why;
         }
 
         void Next()
@@ -794,6 +852,8 @@ namespace TrackVice
                 Rebuild();
             }
             if (problem != null) note.Say(problem.What, true);
+            // The main button is disabled: its reason is what the footer says, the problem stays in its card above.
+            if (!bNext.Enabled) { blockedShown = null; SayBlocked(SetupWizard.Blocked(Gate())); }
             if (shown != state.Step) { shown = state.Step; ScrollToTop(); }
         }
 
@@ -1363,7 +1423,8 @@ namespace TrackVice
                 t.Value = state.Tenant;
                 l.Add(t);
             }
-            else l.Add(Row(Glyphs.Shield, "Tenant (optional)", "The customer's domain, such as contoso.onmicrosoft.com. TrackVice fills it in when you sign in to Intune.", tTenant));
+            else l.Add(Row(Glyphs.Shield, "Tenant (optional)", "The customer's domain, such as contoso.onmicrosoft.com, or its tenant ID. TrackVice fills it in when you sign in to Intune.", tTenant));
+            tenantBoxShown = signed.Length == 0 && state.Tenant.Length == 0;
             if (asking)
             {
                 Customer have = book.Find(tName.Text.Trim());
@@ -1426,6 +1487,7 @@ namespace TrackVice
                 if (!(state.CustomerDone && have != null && string.Equals(state.Customer, have.Name, StringComparison.OrdinalIgnoreCase)))
                 {
                     asking = true;
+                    askingFor = name;
                     Rebuild();
                     Nav();
                     return;
@@ -1446,7 +1508,7 @@ namespace TrackVice
         // ---------- the tenant of a customer that has none ----------
 
         // The question shown above the step: the signed-in tenant by name and ID, before anything is written for it.
-        string confirmFor = "", confirmName = "";
+        string confirmFor = "", confirmName = "", confirmOn = "";
         Action confirmThen;
 
         void AskTenant(string name, Action then)
@@ -1456,6 +1518,7 @@ namespace TrackVice
             Step("Reading the tenant you signed in to...", "read the tenant", delegate { got = SetupWizard.TenantName(web, token); }, delegate
             {
                 confirmFor = name;
+                confirmOn = state.Step;
                 confirmName = got ?? "";
                 confirmThen = then;
                 problem = null;

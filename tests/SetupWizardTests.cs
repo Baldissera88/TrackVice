@@ -140,6 +140,113 @@ namespace TrackVice.Tests
             ShareIsPinned();
             TenantIsConfirmed();
             ScriptIsSavedOnlyOnRequest();
+            PrimaryButtonSaysWhy();
+            ShareTakesAnyNameAndTenantId();
+        }
+
+        // Whenever the main button of a step is disabled, the footer says why in one sentence; when nothing blocks, it is
+        // enabled. A question blocks only on its own step and for the name it is about.
+        static void PrimaryButtonSaysWhy()
+        {
+            string[] steps = { SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Storage, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done };
+            // Every combination of what a step depends on: blocked always comes with one sentence, never an empty one.
+            int checkedCases = 0;
+            foreach (string step in steps)
+                for (int bits = 0; bits < 1 << 10; bits++)
+                {
+                    WizardGate g = new WizardGate();
+                    g.Step = step;
+                    g.Busy = (bits & 1) != 0;
+                    g.Question = (bits & 2) != 0;
+                    g.Name = (bits & 4) != 0 ? "Solr\u00f8dTrackVice" : (bits & 8) != 0 ? "   " : "";
+                    g.Tenant = (bits & 16) != 0 ? "187a735c-5a24-4194-932b-d8363c7c5c41" : (bits & 32) != 0 ? "not a tenant!" : "";
+                    g.IsShare = (bits & 64) != 0;
+                    g.Share = (bits & 128) != 0 ? @"\\fs01.contoso.com\TrackVice" : "";
+                    g.StorageGone = (bits & 256) != 0;
+                    g.StorageReady = (bits & 512) != 0;
+                    string why = SetupWizard.Blocked(g);
+                    if (why == null) continue;
+                    checkedCases++;
+                    string w = why.Trim();
+                    if (w.Length == 0 || !(w.EndsWith(".") || w.EndsWith("\u2026")) || w.IndexOf(". ", StringComparison.Ordinal) >= 0 || w.Length > 90)
+                    { T.Check(false, "a blocked button has one short sentence: '" + why + "'"); goto done; }
+                }
+            done:
+            T.Check(checkedCases > 100, "many blocked cases were checked: " + checkedCases);
+
+            WizardGate c = new WizardGate();
+            c.Step = SetupWizard.Customer;
+            c.Name = "Solr\u00f8dTrackVice";
+            c.Tenant = "187a735c-5a24-4194-932b-d8363c7c5c41";
+            c.IsShare = true;
+            T.Eq(null, SetupWizard.Blocked(c), "the reported Customer step (share, non-ASCII name, tenant ID) can be left");
+            c.Tenant = "contoso.onmicrosoft.com";
+            T.Eq(null, SetupWizard.Blocked(c), "a domain in the tenant box is fine");
+            c.Tenant = "";
+            T.Eq(null, SetupWizard.Blocked(c), "an empty tenant box is fine");
+            c.Tenant = "https://evil/";
+            T.Check(SetupWizard.Blocked(c) != null && SetupWizard.Blocked(c).Contains("domain or a tenant ID"), "a tenant that is neither says so");
+            c.Tenant = "";
+            c.Question = true;
+            T.Eq(SetupWizard.AnswerAbove, SetupWizard.Blocked(c), "a question: answer it");
+            c.Question = false;
+            c.Name = "  ";
+            T.Eq("Type a name.", SetupWizard.Blocked(c), "no name: type one");
+            c.Busy = true;
+            T.Eq(SetupWizard.Working, SetupWizard.Blocked(c), "while a step runs: checking");
+
+            WizardGate d = new WizardGate();
+            d.Step = SetupWizard.Devices;
+            d.NeedsIntune = true;
+            T.Check(SetupWizard.Blocked(d).Contains("Intune"), "devices without the Intune sign-in say so");
+            d.NeedsIntune = false;
+            d.NeedsGroup = true;
+            T.Check(SetupWizard.Blocked(d).Contains("group"), "devices without a group say so");
+            WizardGate si = new WizardGate();
+            si.Step = SetupWizard.SignIn;
+            si.NeedsAzure = true;
+            T.Check(SetupWizard.Blocked(si).Contains("Azure"), "sign-in step names what is missing");
+            WizardGate st = new WizardGate();
+            st.Step = SetupWizard.Storage;
+            st.IsShare = true;
+            T.Check(SetupWizard.Blocked(st).Contains("share"), "share step without a path says so");
+            WizardGate w0 = new WizardGate();
+            w0.Step = SetupWizard.Where;
+            w0.Question = true;
+            T.Eq(null, SetupWizard.Blocked(w0), "a question left over does not block Where");
+
+            // A question stands only on its own step and for its own name.
+            T.Check(SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "Contoso", " contoso "), "the question stands for its name");
+            T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "Contoso", "Solr\u00f8dTrackVice"), "another name drops it");
+            T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Devices, "Contoso", "Contoso"), "a question of Devices does not block Customer");
+            T.Check(!SetupWizard.QuestionStands(SetupWizard.Storage, SetupWizard.Storage, "Contoso", "Contoso"), "no question is asked on Storage");
+            T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "", ""), "no question, nothing stands");
+        }
+
+        // The share destination keeps the customer name on this PC only (the script holds the share path and the
+        // hash, not the name), so a name such as Solrød is fine; the tenant box takes a domain or a tenant ID.
+        static void ShareTakesAnyNameAndTenantId()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "tv-sharename-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Kit k = new Kit("share");
+                k.Run.RunningExe = delegate { return Exe; };
+                k.Run.RunShare(dir, Exe, "2.2.0");
+                T.Eq(null, k.Run.NameProblem("Solr\u00f8dTrackVice"), "a non-ASCII name has no problem for a share");
+                k.Run.RunCustomer("Solr\u00f8dTrackVice", "187a735c-5a24-4194-932b-d8363c7c5c41", null, false);
+                Customer c = k.Book.Find("Solr\u00f8dTrackVice");
+                T.Check(c != null && c.Tenant == "187a735c-5a24-4194-932b-d8363c7c5c41", "the customer is added with the tenant ID");
+                bool ascii = true;
+                foreach (char ch in k.Run.Script) if (ch > 126 || (ch < 32 && ch != '\r' && ch != '\n' && ch != '\t')) ascii = false;
+                T.Check(ascii && !k.Run.Script.Contains("Solr"), "the share script stays printable ASCII and does not carry the name");
+                T.Check(Throws(delegate { k.Run.RunCustomer("Fabrikam", "not a tenant!", null, false); }) && k.Book.Find("Fabrikam") == null, "a tenant that is neither a domain nor an ID is refused");
+            }
+            finally
+            {
+                try { Directory.Delete(dir, true); } catch (Exception) { }
+            }
         }
 
         static string Hash(byte[] b)
