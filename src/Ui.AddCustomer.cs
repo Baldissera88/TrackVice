@@ -376,8 +376,8 @@ namespace TrackVice
             l.Add(new SectionTitle("2. Sign in"));
             l.Add(Row(Glyphs.Info, "What this does", "Signs in to the customer's tenant, so Create can add the device group and the platform script in Intune. Signing in changes nothing.", null));
             l.Add(Row(Glyphs.Shield, "Tenant", "Optional. The tenant ID or domain, such as contoso.onmicrosoft.com. Empty signs in to the tenant of the account you use.", tTenant));
-            bGraph.Text = IntuneReady ? "Sign in again" : pending != null && armIn == null ? "Copy code and open" : "Sign in";
-            l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "With a code in the browser, with DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All.", bGraph));
+            bGraph.Text = IntuneReady ? "Sign in again" : pending != null && armIn == null ? PendingLabel : "Sign in";
+            l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "In your browser, with DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All.", bGraph));
             if (!IntuneReady) l.Add(Row(Glyphs2.Help, "Skip: I add the script to Intune myself", "Create then makes the storage, the customer code and the script, and saves the script on this PC.", bSkip));
             if (!run.OwnAzure && NeedOwnKey)
             {
@@ -386,7 +386,7 @@ namespace TrackVice
             }
             if (!run.OwnAzure) return;
             l.Add(new SectionTitle("The customer's Azure"));
-            bArm.Text = armIn != null && armIn.SignedIn ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? "Copy code and open" : "Sign in";
+            bArm.Text = armIn != null && armIn.SignedIn ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Azure", armText.Length > 0 ? armText : "To the same tenant, to make the storage in the customer's subscription. Reads the subscriptions; nothing is changed.", bArm));
             if (armIn == null || !armIn.SignedIn || subs.Count == 0) return;
             AzureSubscription sub = cSub.SelectedItem as AzureSubscription;
@@ -770,7 +770,7 @@ namespace TrackVice
             l.Add(Row(Glyphs.Info, AutoZoneUi.Title, AutoZoneUi.Text, gZone));
             l.Add(Row(Glyphs.Save, "Save", saveText.Length > 0 ? saveText : "Makes a new customer code with the alert link and the time zone setting. Devices use it when the script runs again.", bSave));
             l.Add(new SectionTitle("Intune"));
-            bGraph.Text = graphIn != null && graphIn.SignedIn ? "Sign in again" : pending != null ? "Copy code and open" : "Sign in";
+            bGraph.Text = graphIn != null && graphIn.SignedIn ? "Sign in again" : pending != null ? PendingLabel : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To " + (customer.Tenant.Length > 0 ? customer.Tenant : "the tenant of the account you use") + ", with DeviceManagementScripts.ReadWrite.All. Signing in changes nothing.", bGraph));
             bUpdate.Enabled = graphIn != null && graphIn.SignedIn;
             l.Add(Row(Glyphs2.Apps, "Update the script in Intune", updateText.Length > 0 ? updateText : "Puts the script for this customer code in the platform script " + AddCustomerRun.ScriptName + ". Its assignments are kept.", bUpdate));

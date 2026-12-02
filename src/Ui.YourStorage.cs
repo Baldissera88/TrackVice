@@ -34,6 +34,30 @@ namespace TrackVice
         protected bool busy;
         // The code of a sign-in that is waiting.
         protected DeviceCode pending;
+        readonly SignInLinks links;
+
+        // The text of a sign-in button while its sign-in waits: copy the code, or open the browser again.
+        protected string PendingLabel
+        {
+            get { return pending != null && pending.IsBrowser ? "Open the browser again" : "Copy code and open"; }
+        }
+
+        void BrowserLinks(WebSignIn s, DeviceCode d)
+        {
+            if (s == null) links.Hide();
+            else links.Show(d, delegate { s.UseCode(); }, delegate { s.UseAnotherAccount(); });
+        }
+
+        // The window to the front when the browser has done: the browser was in front while the person signed in.
+        protected void Front()
+        {
+            if (demo || IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                WindowFront.Bring(this);
+            }
+            catch (Exception) { }
+        }
 
         protected GuideForm(string title, Theme t, IWeb web, bool isDemo) : base(title, t)
         {
@@ -41,6 +65,8 @@ namespace TrackVice
             demo = isDemo;
             note.Dock = DockStyle.Fill;
             footer.Controls.Add(note);
+            // While a sign-in in the browser waits: sign in with a code instead, or with another account.
+            links = new SignInLinks(footer, delegate (string text, EventHandler click) { return SmallButton(text, click); });
             note.BringToFront();
             note.ApplyTheme(t);
             AcceptButton = null;
@@ -202,34 +228,49 @@ namespace TrackVice
         // A device code sign-in. The code is copied and the page opened; pressing the button again does it again.
         protected void SignIn(WebSignIn s, Action<string> say, Action extra, Action done, Action failed)
         {
-            say(s.SignedIn ? "Signed in" + (string.IsNullOrEmpty(s.Account) ? "." : " as " + s.Account + ".") : "Asking for a sign-in code...");
+            say(s.SignedIn ? "Signed in" + (string.IsNullOrEmpty(s.Account) ? "." : " as " + s.Account + ".") : "Starting the sign-in...");
             Rebuild();
             Work("Signing in...", delegate
             {
                 // A sign-in made earlier in this run is used again, with a token for more scopes when they are needed.
                 if (!s.SignedIn && !s.Quiet())
                 {
-                    DeviceCode d = s.Start();
-                    Ui(delegate
+                    Action<DeviceCode> show = delegate (DeviceCode c)
                     {
-                        pending = d;
-                        say(SignInText.Code(d, s.ClientId));
-                        Rebuild();
-                        if (!demo) ShowCode(d);
-                    });
+                        Ui(delegate
+                        {
+                            pending = c;
+                            BrowserLinks(s, c);
+                            say(SignInText.Code(c, s.ClientId));
+                            Rebuild();
+                            if (!demo) { if (c.IsBrowser) note.Say("Your browser opened the sign-in page. Sign in there. TrackVice waits.", false); else ShowCode(c); }
+                        });
+                    };
+                    // The demo never opens a browser.
+                    s.CodeShown = show;
+                    DeviceCode d = demo ? s.Start() : s.Begin();
+                    show(d);
                     s.Wait(d, cancel);
                 }
                 if (extra != null) extra();
             }, delegate
             {
                 pending = null;
+                BrowserLinks(null, null);
+                Front();
                 say(string.IsNullOrEmpty(s.Account) ? "Signed in." : "Signed in as " + s.Account + ".");
                 if (done != null) done();
-            }, delegate { pending = null; if (failed != null) failed(); });
+            }, delegate { pending = null; BrowserLinks(null, null); if (failed != null) failed(); });
         }
 
         protected void ShowCode(DeviceCode d)
         {
+            if (d.IsBrowser)
+            {
+                Open(d.VerificationUri);
+                note.Say("Your browser opened the sign-in page. Sign in there. TrackVice waits.", false);
+                return;
+            }
             bool copied = Menus.Copy(d.UserCode);
             Open(d.VerificationUri);
             note.Say(copied ? "The code is copied. Paste it on the page that opened, and sign in." : "Enter the code on the page that opened, and sign in.", false);
@@ -818,8 +859,8 @@ namespace TrackVice
             }
             l.Add(new SectionTitle("Sign in"));
             l.Add(Row(Glyphs.Shield, "Azure tenant", "Where your subscription is. Empty signs in to the tenant of your account.", tTenant));
-            bArm.Text = armIn != null && armIn.SignedIn ? "Sign in again" : pending != null ? "Copy code and open" : "Sign in";
-            l.Add(Row(Glyphs2.Sync, "Sign in to Azure", armText.Length > 0 ? armText : "With a code in the browser. Reads your subscriptions; nothing is changed.", bArm));
+            bArm.Text = armIn != null && armIn.SignedIn ? "Sign in again" : pending != null ? PendingLabel : "Sign in";
+            l.Add(Row(Glyphs2.Sync, "Sign in to Azure", armText.Length > 0 ? armText : "In your browser. Reads your subscriptions; nothing is changed.", bArm));
             if (armIn == null || !armIn.SignedIn || subs.Count == 0) return;
             l.Add(new SectionTitle("Storage account"));
             AzureSubscription sub = ShownSubscription();

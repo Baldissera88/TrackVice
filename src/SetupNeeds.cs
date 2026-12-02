@@ -253,6 +253,7 @@ namespace TrackVice
                 string what = perms != null && perms.Length > 0 ? " for " + perms : "";
                 return "The tenant has not given consent" + what + " to " + app + ". " + SetupNeeds.ConsentWho + " can give it. " + SetupNeeds.ConsentWhere + " Then sign in again." + tag;
             }
+            if (n == 50011) return "The browser sign-in is not set up for " + app + ": it has no redirect URI http://localhost. Add it under Mobile and desktop applications in the Authentication page of the app registration in the Microsoft Entra admin center, or sign in with a code." + tag;
             if (n == 65004) return "The consent was declined in the browser. Sign in again and accept it, or ask an administrator to give admin consent." + tag;
             if (n == 700016) return "The tenant does not know " + app + ". Check the Client ID in Settings and the tenant. An app registration made in another tenant cannot be used here." + tag;
             if (n == 7000218) return app + " is not set as a public client, so the sign-in with a code is refused. In the Microsoft Entra admin center, open the app registration, then Authentication, Advanced settings, set Allow public client flows to Yes and save." + tag;

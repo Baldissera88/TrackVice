@@ -1009,7 +1009,7 @@ namespace TrackVice
                 : "The button shows a code to enter in the browser. TrackVice keeps the sign-in until it closes.", null));
             if (need.Contains("azure"))
             {
-                bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? "Copy code and open" : "Sign in";
+                bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
                 bArm.AutoWidth();
                 bArm.Width += Dpi.S(8);
                 bArm.Primary = !AzureReady;
@@ -1018,7 +1018,7 @@ namespace TrackVice
             if (need.Contains("intune"))
             {
                 bool azureFirst = need.Contains("azure") && !AzureReady;
-                bGraph.Text = IntuneReady ? "Sign in again" : pending != null && graphIn != null && !graphIn.SignedIn ? "Copy code and open" : "Sign in";
+                bGraph.Text = IntuneReady ? "Sign in again" : pending != null && graphIn != null && !graphIn.SignedIn ? PendingLabel : "Sign in";
                 bGraph.AutoWidth();
                 bGraph.Width += Dpi.S(8);
                 bGraph.Primary = !IntuneReady && !azureFirst;
@@ -1583,7 +1583,7 @@ namespace TrackVice
             {
                 if (!IntuneReady)
                 {
-                    bGraph.Text = pending != null && graphIn != null ? "Copy code and open" : "Sign in";
+                    bGraph.Text = pending != null && graphIn != null ? PendingLabel : "Sign in";
                     bGraph.AutoWidth();
                     bGraph.Width += Dpi.S(8);
                     bGraph.Primary = true;

@@ -122,7 +122,7 @@ namespace TrackVice
                 codeText.Text = "Signed in to Intune, read-only.";
                 signIn.Show(SignInPanel.Start);
                 ShowSignIn(true);
-                SignIn();
+                SignIn(false, false);
             }
         }
     }

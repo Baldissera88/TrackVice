@@ -159,6 +159,7 @@ namespace TrackVice
             catch (Exception) { }
             Fonts.Init();
             StartTrace.Mark("fonts");
+            SignInMethod.Store = new PrefsSettingStore();
             try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); } catch (Exception) { }
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {

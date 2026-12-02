@@ -180,7 +180,7 @@ A side with nothing set up says what it needs to start: a sign-in or Add custome
 
 ### Autopilot in Intune
 
-TrackVice signs in to Microsoft Graph with a device code, read-only, and reads the Autopilot deployment events that the Intune Autopilot deployments report is built on.
+TrackVice signs in to Microsoft Graph in your browser (or with a device code, see Settings > Intune / cloud > Sign in with), read-only, and reads the Autopilot deployment events that the Intune Autopilot deployments report is built on.
 
 | | |
 |---|---|
@@ -285,7 +285,7 @@ A read that is refused says which permission is missing, as a line of its own, a
 
 If you work for several customers, TrackVice keeps the connection details of each: the Intune tenant and client ID, the agent upload location and the SCCM site. Choose a customer at the top of any device list to connect to it. **Settings > Customers** adds, edits and removes them, and imports and exports them to move them to another PC. The storage links are encrypted for your Windows account. An export only has them when you tick **Include the storage links**, and then the file is always protected with a password (a `.tvcustomers` file). Import reads both that file and the older JSON.
 
-**Customers in your own Key Vault.** Settings > Customers > Key Vault keeps your customers in an Azure Key Vault in your own subscription, one secret per customer. On a new PC, enter the vault address, press **Sign in** (Entra ID, with a code) and **Get customers from the vault**. **Save customers to the vault** puts the ones you pick there. It only adds and updates, never deletes, and asks before it overwrites a secret that changed after your last sync. The vault must use Azure RBAC: **Key Vault Secrets User** reads, **Key Vault Secrets Officer** adds and changes. Key Vault encrypts the secrets, logs who read them, and Conditional Access and MFA apply to the sign-in. Each PC still keeps its own copy, so it works offline.
+**Customers in your own Key Vault.** Settings > Customers > Key Vault keeps your customers in an Azure Key Vault in your own subscription, one secret per customer. On a new PC, enter the vault address, press **Sign in** (Entra ID, in your browser) and **Get customers from the vault**. **Save customers to the vault** puts the ones you pick there. It only adds and updates, never deletes, and asks before it overwrites a secret that changed after your last sync. The vault must use Azure RBAC: **Key Vault Secrets User** reads, **Key Vault Secrets Officer** adds and changes. Key Vault encrypts the secrets, logs who read them, and Conditional Access and MFA apply to the sign-in. Each PC still keeps its own copy, so it works offline.
 
 ![Customers in the Key Vault](images/trackvice-key-vault.png)
 

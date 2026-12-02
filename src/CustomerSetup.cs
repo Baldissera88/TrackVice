@@ -322,6 +322,49 @@ namespace TrackVice
             return web.Send(c).Json;
         }
 
+        // ---------- the browser ----------
+
+        readonly BrowserAuth browser = new BrowserAuth();
+
+        // Called with the code when a browser sign-in changes to a code, so the window can show it.
+        public Action<DeviceCode> CodeShown
+        {
+            get { return browser.CodeShown; }
+            set { browser.CodeShown = value; }
+        }
+
+        // The account to offer in the browser, when it is known.
+        public string LoginHint
+        {
+            get { return browser.LoginHint; }
+            set { browser.LoginHint = value; }
+        }
+
+        // Signs in with the browser when the setting says so, else with a code. Check IsBrowser of the answer.
+        public DeviceCode Begin()
+        {
+            browser.Kind = (Scopes ?? "").IndexOf("management.azure.com", StringComparison.OrdinalIgnoreCase) >= 0 ? "azure" : "graph";
+            return browser.Begin(null, Tenant, ClientId, Scopes, Start);
+        }
+
+        public bool UseCode() { return browser.UseCode(); }
+        public bool UseAnotherAccount() { return browser.UseAnotherAccount(); }
+        public bool Reopen() { return browser.Reopen(); }
+        public void CancelBrowser() { browser.Cancel(); }
+
+        BrowserHost Host()
+        {
+            BrowserHost h = new BrowserHost();
+            h.Post = Post;
+            h.Take = Take;
+            h.StartCode = Start;
+            h.WaitCode = Wait;
+            h.Fail = delegate (string m) { return new SetupException(m); };
+            h.App = SetupErrors.AppName(ClientId);
+            h.Perms = SetupErrors.Permissions(Scopes);
+            return h;
+        }
+
         public DeviceCode Start()
         {
             Dictionary<string, object> r = Post(Authority + "devicecode", "client_id=" + Uri.EscapeDataString(ClientId) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"));
@@ -355,6 +398,12 @@ namespace TrackVice
 
         public void Wait(DeviceCode d, WaitHandle cancel)
         {
+            if (d.Browser != null)
+            {
+                browser.Wait(d, cancel, Host());
+                SignInHints.Remember(browser.Kind, Account);
+                return;
+            }
             DateTime until = DateTime.UtcNow.AddSeconds(Math.Max(1, Math.Min(d.ExpiresIn, WebLinks.MaxExpires)));
             int interval = Math.Max(0, Math.Min(d.Interval, WebLinks.MaxInterval));
             while (DateTime.UtcNow < until)
@@ -362,7 +411,7 @@ namespace TrackVice
                 if (cancel.WaitOne(TimeSpan.FromSeconds(interval))) throw new OperationCanceledException();
                 Dictionary<string, object> r = Post(Authority + "token",
                     "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=" + Uri.EscapeDataString(ClientId) + "&device_code=" + Uri.EscapeDataString(d.Code));
-                if (Take(r)) return;
+                if (Take(r)) { SignInHints.Remember(browser.Kind, Account); return; }
                 string err = Http.Str(r, "error");
                 if (err == "authorization_pending") continue;
                 if (err == "slow_down") { interval = Math.Min(interval + 5, WebLinks.MaxInterval); continue; }

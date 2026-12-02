@@ -44,7 +44,7 @@ namespace TrackVice.Tests
             }
             string[] saved = { "Theme", "WatchOnStart", "Refresh", "UpdateCheck", "Hours", "UseWmi", "UseEvents", "PollMs", "StuckMinutes",
                 "IntuneNames.Scripts", "IntuneNames.Apps", "IntuneNames.Remediations", "IntuneNames.Profiles", "Expected.Intune", "Expected.History",
-                "SccmServer", "SccmSite", "SccmEarlierRuns", "LogVicePath" };
+                "SccmServer", "SccmSite", "SccmEarlierRuns", "LogVicePath", "SignInMethod" };
             foreach (string k in saved)
             {
                 int n;

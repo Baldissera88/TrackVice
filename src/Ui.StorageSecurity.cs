@@ -22,7 +22,7 @@ namespace TrackVice
         {
             ownTenant = own != null ? own.Tenant : "";
             if (bOwnIn == null) bOwnIn = Button("Sign in", delegate { SignInOwn(); });
-            bOwnIn.Text = OwnSignedIn ? "Sign in again" : pending != null && ownIn != null ? "Copy code and open" : "Sign in";
+            bOwnIn.Text = OwnSignedIn ? "Sign in again" : pending != null && ownIn != null ? PendingLabel : "Sign in";
             bOwnIn.AutoWidth();
             bOwnIn.Width += Dpi.S(8);
             return Row(Glyphs2.Sync, "Sign in to Azure", ownText.Length > 0 ? ownText : why, bOwnIn);
@@ -160,7 +160,7 @@ namespace TrackVice
                 return;
             }
             l.Add(Row(Glyphs.Info, "What this does", "Reads the storage account " + own.Account + " through Azure: anonymous blob access, HTTPS only, the minimum TLS version, soft delete of blobs and containers, and the lifecycle rule that deletes old uploads. Reading changes nothing. A setting that is not in order has a button that changes only that setting, after you confirm.", null));
-            l.Add(OwnSignInRow(own, "With a code in the browser, as an account with Storage Account Contributor on " + own.Account + "."));
+            l.Add(OwnSignInRow(own, "In your browser, as an account with Storage Account Contributor on " + own.Account + "."));
             if (check != null)
             {
                 AddSecurityRows(l, own, OwnArm, secrets);

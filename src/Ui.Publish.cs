@@ -305,15 +305,22 @@ namespace TrackVice
                     WebSignIn s = SignIns.Get(web, Arm.ClientId, "", Arm.Scope);
                     if (!s.SignedIn && !s.Quiet())
                     {
-                        DeviceCode d = s.Start();
-                        OnUi(delegate
+                        Action<DeviceCode> show = delegate (DeviceCode c)
                         {
-                            Menus.Copy(d.UserCode);
-                            try { LaunchGuard.OpenWeb(d.VerificationUri); }
-                            catch (Exception) { }
-                            SayAbout(p, "The code is copied. " + SignInText.Code(d, s.ClientId));
-                        });
+                            OnUi(delegate
+                            {
+                                if (c.IsBrowser) { SayAbout(p, SignInText.Code(c, s.ClientId) + " To use a code instead, choose Sign in with: A code in Settings > Intune / cloud."); return; }
+                                Menus.Copy(c.UserCode);
+                                try { LaunchGuard.OpenWeb(c.VerificationUri); }
+                                catch (Exception) { }
+                                SayAbout(p, "The code is copied. " + SignInText.Code(c, s.ClientId));
+                            });
+                        };
+                        s.CodeShown = show;
+                        DeviceCode d = YourStorageUi.Demo ? s.Start() : s.Begin();
+                        show(d);
                         s.Wait(d, cancel);
+                        OnUi(delegate { WindowFront.Bring(this); });
                     }
                     OnUi(delegate { SayAbout(p, "Signed in" + (string.IsNullOrEmpty(s.Account) ? "" : " as " + s.Account) + ". Looking for the storage account " + p.Account + "..."); });
                     res = PublishAccess.Get(new Arm(web, s.Token), s.Account, p, createContainer, DateTime.UtcNow, save);

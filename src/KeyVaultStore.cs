@@ -298,6 +298,45 @@ namespace TrackVice
             return web.Send(c).Json;
         }
 
+        readonly BrowserAuth browser = new BrowserAuth();
+
+        public Action<DeviceCode> CodeShown
+        {
+            get { return browser.CodeShown; }
+            set { browser.CodeShown = value; }
+        }
+
+        public string LoginHint
+        {
+            get { return browser.LoginHint; }
+            set { browser.LoginHint = value; }
+        }
+
+        // Signs in with the browser when the setting says so and the cloud is the public one, else with a code.
+        public DeviceCode Begin()
+        {
+            browser.Kind = "vault";
+            return browser.Begin(target.LoginHost, Tenant, ClientId, target.Scope, Start);
+        }
+
+        public bool UseCode() { return browser.UseCode(); }
+        public bool UseAnotherAccount() { return browser.UseAnotherAccount(); }
+        public bool Reopen() { return browser.Reopen(); }
+        public void CancelBrowser() { browser.Cancel(); }
+
+        BrowserHost Host()
+        {
+            BrowserHost h = new BrowserHost();
+            h.Post = Post;
+            h.Take = Take;
+            h.StartCode = Start;
+            h.WaitCode = Wait;
+            h.Fail = delegate (string m) { return new SetupException(m + " " + Hint); };
+            h.App = SetupErrors.AppName(ClientId);
+            h.Perms = "Azure Key Vault user_impersonation";
+            return h;
+        }
+
         public DeviceCode Start()
         {
             Dictionary<string, object> r = Post(Authority + "devicecode", "client_id=" + Uri.EscapeDataString(ClientId) + "&scope=" + Uri.EscapeDataString(Scopes));
@@ -318,6 +357,12 @@ namespace TrackVice
 
         public void Wait(DeviceCode d, WaitHandle cancel)
         {
+            if (d.Browser != null)
+            {
+                browser.Wait(d, cancel, Host());
+                SignInHints.Remember("vault", Account);
+                return;
+            }
             DateTime until = DateTime.UtcNow.AddSeconds(Math.Max(1, Math.Min(d.ExpiresIn, WebLinks.MaxExpires)));
             // A wait that the answer made huge or negative would never end or would throw.
             int interval = Math.Max(0, Math.Min(d.Interval, WebLinks.MaxInterval));
