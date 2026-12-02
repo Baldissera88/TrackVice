@@ -555,12 +555,15 @@ namespace TrackVice
         public static void MarkReplaced(IList<OverviewDevice> devices)
         {
             if (devices == null) return;
+            // Only devices that could be the same one are compared: comparing every pair took most of a refresh with
+            // 2,000 devices. They are taken in list order, as before, so the first match is the same one.
+            SameDeviceIndex index = new SameDeviceIndex(devices);
             foreach (OverviewDevice o in devices)
             {
                 if (o.Kind != OverviewKinds.Agents || o.D == null) continue;
                 bool finished = States.IsFinal(o.D.State) || o.D.EndUtc.HasValue;
                 DateTime start = o.D.StartUtc ?? o.D.LastUtc;
-                foreach (OverviewDevice p in devices)
+                foreach (OverviewDevice p in index.Candidates(o))
                 {
                     if (ReferenceEquals(p, o) || p.Kind != OverviewKinds.Agents || p.D == null) continue;
                     if (!string.Equals(p.Customer ?? "", o.Customer ?? "", StringComparison.OrdinalIgnoreCase)) continue;
@@ -577,6 +580,66 @@ namespace TrackVice
                     }
                     break;
                 }
+            }
+        }
+
+        // The devices SameDevice could say yes to, by device name, Intune, Entra or serial number, or earlier names.
+        sealed class SameDeviceIndex
+        {
+            readonly IList<OverviewDevice> all;
+            readonly Dictionary<string, List<int>> byName = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            readonly Dictionary<string, List<int>> byId = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            readonly Dictionary<string, List<int>> byEarlier = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            static readonly string[] Ids = { DeviceFacts.IntuneId, DeviceFacts.EntraId, DeviceFacts.Serial };
+
+            public SameDeviceIndex(IList<OverviewDevice> devices)
+            {
+                all = devices;
+                for (int i = 0; i < devices.Count; i++)
+                {
+                    OverviewDevice p = devices[i];
+                    if (p == null || p.Kind != OverviewKinds.Agents || p.D == null) continue;
+                    if (!string.IsNullOrEmpty(p.D.Device)) Add(byName, p.D.Device, i);
+                    if (p.S != null)
+                        foreach (string k in Ids)
+                        {
+                            string y = p.S.GetInfo(k);
+                            if (!string.IsNullOrEmpty(y)) Add(byId, k + "\u0001" + y, i);
+                        }
+                    if (!string.IsNullOrEmpty(p.D.Serial))
+                        foreach (string n in p.D.Serial.Split(new char[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
+                            if (n.Trim().Length > 0) Add(byEarlier, n.Trim(), i);
+                }
+            }
+
+            static void Add(Dictionary<string, List<int>> d, string key, int i)
+            {
+                List<int> l;
+                if (!d.TryGetValue(key, out l)) d[key] = l = new List<int>();
+                if (l.Count == 0 || l[l.Count - 1] != i) l.Add(i);
+            }
+
+            // In list order, each once.
+            public List<OverviewDevice> Candidates(OverviewDevice o)
+            {
+                List<int> at = new List<int>();
+                List<int> l;
+                string name = o.D.Device;
+                if (!string.IsNullOrEmpty(name))
+                {
+                    if (byName.TryGetValue(name, out l)) at.AddRange(l);
+                    if (byEarlier.TryGetValue(name, out l)) at.AddRange(l);
+                }
+                if (o.S != null)
+                    foreach (string k in Ids)
+                    {
+                        string x = o.S.GetInfo(k);
+                        if (!string.IsNullOrEmpty(x) && byId.TryGetValue(k + "\u0001" + x, out l)) at.AddRange(l);
+                    }
+                at.Sort();
+                List<OverviewDevice> r = new List<OverviewDevice>(at.Count);
+                for (int k = 0; k < at.Count; k++) if (k == 0 || at[k] != at[k - 1]) r.Add(all[at[k]]);
+                return r;
             }
         }
 
