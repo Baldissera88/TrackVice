@@ -37,6 +37,7 @@ namespace TrackVice
         readonly TextBox search = new TextBox();
         readonly Segmented since = new Segmented("24 h", "3 d", "7 d", "30 d");
         readonly System.Windows.Forms.Timer auto = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer typing = new System.Windows.Forms.Timer();
         static readonly int[] SinceHours = { 24, 72, 168, 720 };
         List<RemoteDeployment> all = new List<RemoteDeployment>();
         bool loading;
@@ -102,7 +103,10 @@ namespace TrackVice
             search.Width = Dpi.S(260);
             search.BorderStyle = BorderStyle.FixedSingle;
             search.Margin = new Padding(0, Dpi.S(5), Dpi.S(12), 0);
-            search.TextChanged += delegate { Bind(); };
+            // Filtered when typing pauses, not on every letter: with thousands of devices each filter takes a moment.
+            typing.Interval = 150;
+            typing.Tick += Safe.Wrap(delegate { typing.Stop(); Bind(); });
+            search.TextChanged += delegate { typing.Stop(); typing.Start(); };
             since.Selected = 1;
             since.Margin = new Padding(0, 0, Dpi.S(12), 0);
             since.Changed += Safe.Wrap(delegate { LoadList(); });
@@ -222,7 +226,7 @@ namespace TrackVice
                 if (Catalog != null) Connected();
                 else if (demo) { Catalog = DemoCatalog(kind); Connected(); }
             });
-            FormClosed += delegate { cancel.Set(); if (attempt != null) attempt.Set(); auto.Stop(); };
+            FormClosed += delegate { cancel.Set(); if (attempt != null) attempt.Set(); auto.Stop(); typing.Stop(); };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

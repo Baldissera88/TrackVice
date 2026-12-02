@@ -278,6 +278,7 @@ namespace TrackVice.Bench
                 f.Show();
                 f.WindowState = FormWindowState.Normal;
             }
+            if (all || only == "devices") BenchDevices.Run(Time);
             if (all || only == "resize")
             {
                 Time("resize: 1400x900 <-> 1000x700 + paint", 6, delegate { f.Size = f.Width == 1400 ? new Size(1000, 700) : new Size(1400, 900); f.Refresh(); });
