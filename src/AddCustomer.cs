@@ -1030,6 +1030,30 @@ namespace TrackVice
     }
 
     // Step 1 asks before it takes the name of a customer that exists, since Create then makes new links and the old ones stop.
+    // Where the device data of a customer goes in Add customer: the customer's own Azure, or Your storage.
+    public static class StorageChoice
+    {
+        // A new customer's data goes to the customer's own Azure unless Your storage is chosen.
+        public const bool DefaultOwnAzure = true;
+
+        public const string YoursNote = "You then keep this customer's device data in your own Azure. For another organization than your own that usually takes a data processing agreement.";
+
+        // The choice for a customer that exists: its data stays where it is. True is the customer's own Azure.
+        public static bool ForExisting(OwnStorage own, Customer c)
+        {
+            if (c == null) return DefaultOwnAzure;
+            return CustomerAccess.ContainerOf(own, c.AgentLocation) == null;
+        }
+
+        // The first line of step 1.
+        public static string Intro(bool ownAzure, string account)
+        {
+            string yours = string.IsNullOrEmpty(account) ? "your storage" : "your storage " + account;
+            string where = ownAzure ? "a private container in a storage account in the customer's own Azure" : "a private container in " + yours;
+            return "Adds a customer in three steps. Devices of the customer upload to " + where + " and download TrackVice from " + yours + ". Nothing is created until you press Create in step 3.";
+        }
+    }
+
     public static class ExistingName
     {
         public const string ChooseAnother = "Choose another name";

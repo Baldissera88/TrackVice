@@ -12,7 +12,7 @@ TrackVice has no server of its own and sends nothing to its author. Everything b
 |---|---|
 | Why | To follow a Windows deployment (Autopilot, Intune, an SCCM task sequence) while it runs and to find what failed. |
 | Whose data | The device, and the user it is set up for: user name (UPN), display name, computer name, serial number. Log lines can hold more, see [Log files](#log-files). |
-| Where | On the device while the agent runs; in the customer's container in your storage (or the customer's own Azure, a share or your own web server); on the PCs of the administrators who follow the devices. |
+| Where | On the device while the agent runs; in the customer's container in the customer's own Azure (the default in Add customer) or in your storage, or on a share or your own web server; on the PCs of the administrators who follow the devices. |
 | How long | Uploads: 30 days after they last changed, when the lifecycle rule or clean-up is in place (Check my setup says so). The agent: 48 hours after the deployment is done, at most 30 days. Your PC: see [On your PC](#on-your-pc). |
 | Who can read | Whoever has the customer's viewer link, the account key of the storage, or access to the share or web server folder; administrators of the PC that follows the devices; Intune administrators for the script. |
 | Delete | [One device](#one-device), [one customer](#one-customer), [everything on a PC](#everything-on-a-pc). |

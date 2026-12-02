@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.3.2" src="https://img.shields.io/badge/version-2.3.2-005fb8">
+  <img alt="Version 2.3.3" src="https://img.shields.io/badge/version-2.3.3-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -99,11 +99,11 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
 <img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
 
-1. **Set up Your storage once.** Choose **Settings > Your storage > Set up**. It makes one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
+1. **Set up Your storage once.** Choose **Settings > Your storage > Set up**. It makes one storage account in your own Azure. It holds TrackVice for the devices of every customer, and the device data of the customers you choose to keep there. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
 
    <img src="docs/images/trackvice-your-storage.png" width="620" alt="Your storage: what you need, then sign in to Azure">
 
-2. **Add the customer.** Choose **Devices > Intune / cloud > Add customer**. Step 1 asks for the customer name. Step 2 signs in to the customer's tenant. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
+2. **Add the customer.** Choose **Devices > Intune / cloud > Add customer**. Step 1 asks for the customer name and where the device data goes: **the customer's own Azure** (the default) or **Your storage**. With Your storage you keep the customer's device data in your Azure, which for another organization than your own usually takes a data processing agreement. Step 2 signs in to the customer's tenant, and with the customer's own Azure also to Azure, to pick the subscription and the storage account. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
 
    <img src="docs/images/trackvice-add-customer.png" width="620" alt="Add customer, step 1">
 
@@ -111,7 +111,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
    <img src="docs/images/trackvice-add-customer-create.png" width="620" alt="Add customer, step 3: what Create makes and who gets the script">
 
-4. **Press Create.** TrackVice makes a private container `tv-<customer>`, two links, the **customer code**, and the script `Install-TrackViceAgent-<customer>.ps1` to copy, or to save with **Save the script** (the file holds the code: delete it after use). If you signed in to Intune, it also adds the platform script **TrackVice agent**. If you skipped that, add the script to Intune yourself: system context, no signature check, 64-bit PowerShell, assigned to a device group.
+4. **Press Create.** TrackVice makes a private container (`trackvice` in the customer's storage account, or `tv-<customer>` in Your storage), two links, the **customer code**, and the script `Install-TrackViceAgent-<customer>.ps1` to copy, or to save with **Save the script** (the file holds the code: delete it after use). If you signed in to Intune, it also adds the platform script **TrackVice agent**. If you skipped that, add the script to Intune yourself: system context, no signature check, 64-bit PowerShell, assigned to a device group.
 5. **Test on one device.** On a test PC, in PowerShell as administrator, run `.\TrackVice.exe /agent-install /customer "<customer code>"`. Check that it appears in the list (next step), then run `TrackVice.exe /agent-remove` to take it off again.
 6. **Follow the devices.** Choose **Devices > Intune / cloud > Devices with the TrackVice agent**, with the customer chosen at the top. A device shows up during device setup. Select it and choose **Watch this device** to see it as if you sat at it.
 

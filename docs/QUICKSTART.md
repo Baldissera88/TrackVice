@@ -127,7 +127,7 @@ The full table is in [Permissions](../README.md#permissions).
 
 ## Advanced
 
-The separate windows are still there, under **Advanced** on the first page of Set up a customer: Your storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish. They offer what the guided window leaves out, such as a storage account in the customer's own Azure, an alert link, or keeping no account key on this PC. The [agent guide](AGENT.md) describes each of them.
+The separate windows are still there, under **Advanced** on the first page of Set up a customer: Your storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish. They offer what the guided window leaves out, such as a storage account in the customer's own Azure, an alert link, or keeping no account key on this PC. The guided window keeps a customer's device data in Your storage. To keep it in the customer's own Azure, use **Add customer**, where that is the default. The [agent guide](AGENT.md) describes each of them.
 
 ## Words used
 

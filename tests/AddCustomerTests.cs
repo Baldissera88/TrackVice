@@ -63,6 +63,7 @@ namespace TrackVice.Tests
             ExistingGroupAndScript();
             Declined();
             OwnAzure();
+            WhereTheDataGoes();
             SetUpYourStorage();
             Change();
             rsa.Dispose();
@@ -335,6 +336,29 @@ namespace TrackVice.Tests
             r2.AddScript = false;
             r2.ToIntune(new IntuneSetup(w2, delegate { return "token"; }), delegate { return true; });
             T.Eq(0, w2.Calls.Count, "declined: both options off sends nothing to Intune");
+        }
+
+        static void WhereTheDataGoes()
+        {
+            T.Check(StorageChoice.DefaultOwnAzure, "where: a new customer's data goes to the customer's own Azure");
+            T.Check(StorageChoice.ForExisting(Own(), null), "where: no customer of that name, the default");
+            Customer mine = new Customer();
+            mine.Name = "Fabrikam";
+            mine.AgentLocation = "https://contosotrackvice.blob.core.windows.net/tv-fabrikam?sp=rl&sig=y";
+            T.Check(!StorageChoice.ForExisting(Own(), mine), "where: an update of a customer in your storage stays in your storage");
+            Customer theirs = new Customer();
+            theirs.Name = "Fabrikam";
+            theirs.AgentLocation = "https://fabrikamtrackvice.blob.core.windows.net/trackvice?sp=rl&sig=y";
+            T.Check(StorageChoice.ForExisting(Own(), theirs), "where: an update of a customer in its own Azure stays there");
+            Customer share = new Customer();
+            share.AgentLocation = @"\\fs01\TrackVice\Fabrikam";
+            T.Check(StorageChoice.ForExisting(Own(), share), "where: a customer elsewhere gets the default");
+            T.Check(StorageChoice.ForExisting(null, mine), "where: without Your storage on this PC, the default");
+            string own = StorageChoice.Intro(true, "contosotrackvice");
+            T.Check(own.Contains("the customer's own Azure") && own.Contains("download TrackVice from your storage contosotrackvice"), "where: the intro for the customer's own Azure");
+            string yours = StorageChoice.Intro(false, "contosotrackvice");
+            T.Check(yours.Contains("a private container in your storage contosotrackvice") && !yours.Contains("customer's own Azure"), "where: the intro for Your storage");
+            T.Check(StorageChoice.Intro(true, "").Contains("from your storage."), "where: the intro without an account name");
         }
 
         static void OwnAzure()

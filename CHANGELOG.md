@@ -1,5 +1,15 @@
 # Changelog
 
+## TrackVice 2.3.3
+
+2 December 2026.
+
+- **Add customer: the customer's own Azure is now the default** under Where the device data goes, and is listed first. The uploads then stay in a storage account in the customer's subscription, and you keep none of the customer's device data in your Azure. **Your storage** is still there as the second choice, and now says that you then keep the customer's device data, which for another organization than your own usually takes a data processing agreement.
+- **Updating a customer that exists** starts with the choice where its data is now, so a customer in Your storage is not moved by accident.
+- The first line of step 1 names the place that is chosen. Devices still download TrackVice from your storage either way.
+- **Roadmap**: storage hosted by TrackVice is taken off. In its place: the customer's own Azure in Set up a customer, and moving a customer from Your storage to its own Azure.
+- The guides say "Where the device data goes" in place of a tick box that is not in the window.
+
 ## TrackVice 2.3.2
 
 2 December 2026.

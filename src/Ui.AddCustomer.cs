@@ -70,7 +70,7 @@ namespace TrackVice
         }
     }
 
-    // Add customer: name, sign in, Create. Your storage holds the uploads unless the customer's own Azure is chosen.
+    // Add customer: name, sign in, Create. The customer's own Azure holds the uploads unless Your storage is chosen.
     sealed partial class AddCustomerDialog : GuideForm
     {
         static readonly string[] StepNames = { "Customer", "Sign in", "Create" };
@@ -95,6 +95,8 @@ namespace TrackVice
         // Step 1: the name of a customer that exists waits for Update or Choose another name.
         bool asking;
         string confirmed = "";
+        // True once a card under Where the device data goes was clicked: the choice is then left alone.
+        bool picked;
         // Step 3: the groups found for Assign to a group I choose, null before the first search.
         List<TenantGroup> found;
         string searchText = "";
@@ -135,13 +137,14 @@ namespace TrackVice
             cRegion.Text = Arm.DefaultRegion;
             cAccount = Combo(360, true);
             sKind = Kept(new Segmented("New account", "Existing account"));
-            cYours = Kept(new ChoiceCard("Your storage (default)", ""));
-            cTheirs = Kept(new ChoiceCard("The customer's own Azure", "A storage account in the customer's subscription. They own and control the data, its region and how long it is kept, and pay for it (a few kroner a month). Needs an account in their tenant with Contributor on a subscription or resource group. Devices still download TrackVice from your storage."));
+            cYours = Kept(new ChoiceCard("Your storage", ""));
+            cTheirs = Kept(new ChoiceCard("The customer's own Azure (default)", "A storage account in the customer's subscription. They own and control the data, its region and how long it is kept, and pay for it (a few kroner a month). Needs an account in their tenant with Contributor on a subscription or resource group. Devices still download TrackVice from your storage."));
             List<ChoiceCard> group = new List<ChoiceCard>(new ChoiceCard[] { cYours, cTheirs });
             cYours.Group = cTheirs.Group = group;
-            cYours.IsChosen = true;
-            cYours.Chosen += delegate { Rebuild(); };
-            cTheirs.Chosen += delegate { Rebuild(); };
+            cTheirs.IsChosen = StorageChoice.DefaultOwnAzure;
+            cYours.IsChosen = !StorageChoice.DefaultOwnAzure;
+            cYours.Chosen += delegate { picked = true; Rebuild(); };
+            cTheirs.Chosen += delegate { picked = true; Rebuild(); };
             bMore = Button("More about this", delegate { Open(AddCustomerUi.AgentDoc); });
             gScript = Kept(new Toggle());
             gScript.On = true;
@@ -199,13 +202,14 @@ namespace TrackVice
             return new AddCustomerDialog(t, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, AddCustomerUi.ScriptFolder, false);
         }
 
-        // The demo, with made-up answers. tab picks the step; "own" picks the customer's own Azure.
+        // The demo, with made-up answers. tab picks the step; "own" picks the customer's own Azure (the default), "yours" Your storage.
         public static AddCustomerDialog ForDemo(Theme t, int tab, string select)
         {
             AddCustomerDialog d = new AddCustomerDialog(t, CustomerBook.Demo(), new DemoAddCustomerWeb(), YourStorageUi.DemoSecrets(), YourStorageUi.DemoKeys(), AddCustomerUi.ScriptFolder, true);
             d.tName.Text = "Northwind Traders";
             d.tAlert.Text = "https://northwind.example/workflows/trackvice-alerts";
             if (select == "own") { d.cYours.IsChosen = false; d.cTheirs.IsChosen = true; }
+            if (select == "yours") { d.cYours.IsChosen = true; d.cTheirs.IsChosen = false; }
             // "exists": a customer that is there, with the question of step 1.
             if (select == "exists") { d.tName.Text = "Contoso"; d.Next(); }
             if (tab >= 1) d.Next();
@@ -295,7 +299,7 @@ namespace TrackVice
         void BuildCustomer(List<Control> l)
         {
             l.Add(new SectionTitle("1. Customer"));
-            l.Add(Row(Glyphs.Info, "What this does", "Adds a customer in three steps. Devices of the customer upload to a private container in your storage " + (own != null ? own.Account : "") + " and download TrackVice from it. Nothing is created until you press Create in step 3.", null));
+            l.Add(Row(Glyphs.Info, "What this does", StorageChoice.Intro(cTheirs.IsChosen, own != null ? own.Account : ""), null));
             NeedsBox needs = new NeedsBox("What you need", SetupNeeds.BoxIntro, SetupNeeds.Checklist(cTheirs.IsChosen, NeedOwnKey), ticks, "Roles and consent as a table");
             needs.MoreClicked += delegate { Open(AddCustomerUi.AgentDoc + "#what-you-need"); };
             l.Add(needs);
@@ -303,8 +307,8 @@ namespace TrackVice
             if (asking) l.Add(ExistsRow());
             l.Add(new SectionTitle("Where the device data goes"));
             cYours.Desc = YourChoiceText(own);
-            l.Add(cYours);
             l.Add(cTheirs);
+            l.Add(cYours);
             l.Add(Row(Glyphs.Info, "What is uploaded", WhatIsUploaded, bMore));
             l.Add(Row(Glyphs.Shield, "Alert link (optional)", "A Teams workflow link. The agent posts to the channel when something fails and when a deployment is finished. Anyone with the link can post to the channel.", tAlert));
             l.Add(Row(Glyphs.Info, AutoZoneUi.Title, AutoZoneUi.Text, gZone));
@@ -320,7 +324,7 @@ namespace TrackVice
             string delete = own != null && own.RuleDays > 0
                 ? "Data is deleted after " + own.RuleDays + " days."
                 : "Data is kept until it is deleted: Check security in Settings > Your storage adds the rule that deletes it after " + days + " days.";
-            return "The device data of this customer goes to a private container only for them in " + where + ". The devices can only add files there; only TrackVice on this PC can read them. " + delete + " You can stop it at any time with Remove customer.";
+            return "The device data of this customer goes to a private container only for them in " + where + ". The devices can only add files there; only TrackVice on this PC can read them. " + delete + " You can stop it at any time with Remove customer. " + StorageChoice.YoursNote;
         }
 
         // The question for a name that exists, with its two answers.
@@ -356,6 +360,12 @@ namespace TrackVice
             if (p != null) { note.Say(p, true); return false; }
             if (ExistingName.MustAsk(book, run.Customer, confirmed))
             {
+                // An update keeps the customer's data where it is, unless a card was clicked.
+                if (!picked)
+                {
+                    cTheirs.IsChosen = StorageChoice.ForExisting(own, ExistingName.Find(book, run.Customer));
+                    cYours.IsChosen = !cTheirs.IsChosen;
+                }
                 asking = true;
                 note.Say("", false);
                 Rebuild();

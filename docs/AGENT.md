@@ -28,9 +28,9 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 
 In words:
 
-1. You set up **Your storage** once: one storage account in your own Azure for all customers.
+1. You set up **Your storage** once: one storage account in your own Azure. It holds TrackVice for the devices of every customer, and the device data of the customers you choose to keep there.
 2. You **publish** TrackVice to it. Devices download only a TrackVice signed with the update key on your PC.
-3. For each customer you **add a customer**. That makes a private container, two links and one **customer code**.
+3. For each customer you **add a customer**. That makes a private container, two links and one **customer code**. In Add customer the container is in the customer's own Azure unless you choose Your storage.
 4. The **customer code** goes into an Intune platform script (Autopilot) or a task sequence step (SCCM). It is the only value in the script, so the script never needs a new hash.
 5. The agent on the device **uploads** its session to the customer's container while it deploys, and removes itself when it is done.
 6. You **follow** the devices from your PC with a viewer link that only you have.
@@ -257,7 +257,7 @@ See also [Maintenance](#maintenance), A new PC or Windows user.
 | Field | What it does |
 |---|---|
 | Customer name | Shown at the top of the device lists. When a customer with this name exists, Next asks first: **Update <name>** makes new links, the old ones stop, and the script in Intune must be updated too. **Choose another name** goes back to the name |
-| Store this customer's data in their own Azure | Off by default: the uploads go to your storage. On: see [Data in the customer's own Azure](#data-in-the-customers-own-azure) |
+| Where the device data goes | **The customer's own Azure** is the default: see [Data in the customer's own Azure](#data-in-the-customers-own-azure). **Your storage** puts the uploads in a private container in your storage account. You then keep the customer's device data, which for another organization than your own usually takes a data processing agreement. For a customer that exists, the choice starts where its data is now |
 | Alert link (optional) | A Teams workflow link, see [Alerts in Teams](#alerts-in-teams). It must be an https address |
 
 **2. Sign in**
@@ -568,7 +568,7 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 
 ## Data in the customer's own Azure
 
-Some customers want the uploads in their own subscription. Tick **Store this customer's data in their own Azure** in step 1. Step 2 then also signs in to Azure in the same tenant, where you pick the subscription and a new or existing storage account, as in the [New customer with links](#new-customer-with-links) guide.
+This is the default in Add customer: the customer owns and controls the uploads, their region and how long they are kept, and you keep none of the customer's device data in your Azure. Leave **The customer's own Azure** chosen in step 1. Step 2 then also signs in to Azure in the same tenant, where you pick the subscription and a new or existing storage account, as in the [New customer with links](#new-customer-with-links) guide.
 
 Create then makes, in the customer's storage account:
 
