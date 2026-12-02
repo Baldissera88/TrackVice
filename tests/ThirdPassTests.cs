@@ -119,6 +119,8 @@ namespace TrackVice.Tests
         static void StorageGoneNeedsAzure()
         {
             IWeb before = StorageReach.ControlWeb;
+            HttpWeb real = before as HttpWeb;
+            T.Check(real != null && real.TimeoutMs <= 10000 && new HttpWeb().TimeoutMs == 300000, "Third pass storage: the control lookup gives up within seconds, the setup calls keep their time");
             try
             {
                 ArmWeb w = new ArmWeb();

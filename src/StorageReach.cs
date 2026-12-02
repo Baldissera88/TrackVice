@@ -54,7 +54,9 @@ namespace TrackVice
         static readonly string[] NotFoundWords = { "could not be resolved", "no such host", "name or service not known", "nameresolutionfailure", "name resolution", "no address associated", "nodename nor servname" };
 
         // How the control lookup is sent. The window uses the real network; the tests answer in its place.
-        public static IWeb ControlWeb = new HttpWeb();
+        // Short: the error texts that ask it can be made on the window's thread, and a network that drops packets must not
+        // hold the window for minutes.
+        public static IWeb ControlWeb = new HttpWeb { TimeoutMs = 8000 };
         static readonly object gate = new object();
         static bool lastControl;
         static DateTime lastControlUtc = DateTime.MinValue;

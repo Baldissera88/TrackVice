@@ -100,12 +100,15 @@ namespace TrackVice
             return q < 0 || !System.Text.RegularExpressions.Regex.IsMatch(u.Substring(q), "[?&]sig=", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         }
 
+        // How long one call may take. The answers of the setup can be slow; a lookup that only asks whether a host answers is short.
+        public int TimeoutMs = 300000;
+
         public WebReply Send(WebCall call)
         {
             HttpWebRequest req = Http.Request(call.Url);
             req.Method = call.Method;
-            req.Timeout = 300000;
-            req.ReadWriteTimeout = 300000;
+            req.Timeout = TimeoutMs;
+            req.ReadWriteTimeout = TimeoutMs;
             req.AllowAutoRedirect = Follows(call);
             foreach (KeyValuePair<string, string> h in call.Headers)
             {
