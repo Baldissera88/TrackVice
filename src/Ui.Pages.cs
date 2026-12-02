@@ -919,6 +919,7 @@ namespace TrackVice
             new string[] { "/agent-install /customer <code>", "Install the agent with the customer code from Devices > Set up a customer: where to upload, where to get new versions, alerts and the settings" },
             new string[] { "/agent-install /upload <location>", "Install the agent: it uploads this device's session while it deploys. The location is a storage container SAS link or a folder" },
             new string[] { "/agent-remove", "Remove the agent" },
+            new string[] { "/agent-check", "As administrator on a device with the agent: check its folder and registry permissions, its task, its exe against the signed version, its links and its last upload. Changes nothing. Exits with 1 when a check fails" },
             new string[] { "/agent-start /upload <location>", "In a task sequence: start the agent in the background and return at once. It ends with the task sequence. /id <id> keeps one session across restarts" },
             new string[] { "/customer-file <name>", "With /agent-install or /agent-start: the customer code from the file <name> next to TrackVice.exe, so it is not in the command line and smsts.log" },
             new string[] { "/agent-stop", "Make the last upload and stop the agent started with /agent-start" },

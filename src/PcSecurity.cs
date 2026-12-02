@@ -173,7 +173,9 @@ namespace TrackVice
     public static class PcSecurity
     {
         public const string Exe = "exe", Data = "data", Key = "key", Policy = "policy", Elevated = "elevated", Release = "release", SignedIn = "signins", StorageKey = "storagekey";
-        public const string DoSignOutAll = "signout", DoLockData = "lockdata", DoStorage = "storage", DoRestart = "restart";
+        public const string DoSignOutAll = "signout", DoLockData = "lockdata", DoStorage = "storage";
+        // Check my setup asks the main window to open the Security check.
+        public const string DoPc = "pccheck";
         public const string DataName = "TrackVice";
 
         // A file that DPAPI made starts with version 1 and the GUID of its provider, df9d8cd0-1501-11d1-8c7a-00c04fc297eb.

@@ -23,6 +23,7 @@ namespace TrackVice.Tests
             SignInValues();
             Inventory();
             AgentCheckTests.Run();
+            HardeningTests.Run();
         }
 
         static HistoryRun Run(string id)

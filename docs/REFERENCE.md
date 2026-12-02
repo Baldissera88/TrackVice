@@ -428,6 +428,9 @@ TrackVice.exe /agent-install /upload <location>
   /update-key <key> /update <location> Install newer versions published there, signed with this key. The location
                                        is a SAS link with Read, or a folder
 TrackVice.exe /agent-remove            Remove the agent
+TrackVice.exe /agent-check             As administrator: check the installed agent (folder and registry
+                                       permissions, task, exe against the signed version, links, last upload).
+                                       Changes nothing. Exits with 1 when a check fails
 TrackVice.exe /agent-start /upload <location>
                                        In a task sequence: start the agent in the background and return at once.
                                        /customer <code> works here too, instead of /upload

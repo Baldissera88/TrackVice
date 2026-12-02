@@ -94,6 +94,9 @@ namespace TrackVice
             StatusCard.Kinds k = o == CheckLevel.Good ? StatusCard.Kinds.Good : o == CheckLevel.Bad ? StatusCard.Kinds.Problem : o == CheckLevel.Warn ? StatusCard.Kinds.Waiting : StatusCard.Kinds.Note;
             l.Add(new StatusCard(k, SetupCheck.Headline(lines, customer.Name), "Each line says what to do. Checking reads only; nothing is changed.", again));
             foreach (CheckLine line in lines) l.Add(LineRow(line));
+            FlatButton pc = SmallButton("Security check", delegate { if (demo) note.Say("Opens the Security check of this PC.", false); else { After = PcSecurity.DoPc; Close(); } });
+            pc.Outline = true;
+            l.Add(Row(Glyphs.Shield, "This PC", "The permissions of the TrackVice folders, the update key and the kept sign-ins, in the Security check of this PC.", pc));
         }
 
         SettingRow LineRow(CheckLine line)
@@ -128,6 +131,7 @@ namespace TrackVice
             bool signed = IntuneReady;
             WebSignIn g = graphIn;
             bool ownIn = OwnSignedIn;
+            Arm ownArm = ownIn ? OwnArm() : null;
             Work("Checking " + customer.Name + "...", delegate
             {
                 DateTime now = DateTime.UtcNow;
@@ -171,6 +175,20 @@ namespace TrackVice
                 got.Add(SetupCheck.PublishedLine(published, running, pubError));
                 got.Add(SetupCheck.AgentsLine(sessions, published, now));
                 got.Add(SetupCheck.LastLine(sessions, now));
+                string place = SetupCheck.PlaceOf(customer, container != null);
+                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : StorageSecurity.DefaultDays, now);
+                if (kept != null) got.Add(kept);
+                if (place == SetupCheck.PlaceOwn && own != null)
+                {
+                    SecurityCheck sec = null;
+                    Exception secError = null;
+                    if (ownArm != null)
+                    {
+                        try { sec = new StorageSecurity(ownArm).Read(StorageFinder.Locate(ownArm, own)); }
+                        catch (Exception ex) { secError = ex; }
+                    }
+                    got.Add(SetupCheck.StorageSettingsLine(sec, own.RetentionDays, secError, ownArm != null));
+                }
 
                 Exception scriptError = null;
                 if (signed)
@@ -224,6 +242,11 @@ namespace TrackVice
                     if (demo) { note.Say("Opens Customer code for " + customer.Name + ", with New links and Update the script in Intune.", false); break; }
                     CustomerCodeDialog.Open(this, theme, customer);
                     RunChecks();
+                    break;
+                case SetupCheck.DoSecurity:
+                    if (demo) { note.Say("Opens Settings > Your storage and agents, where Check security is.", false); break; }
+                    After = line.ActionId;
+                    Close();
                     break;
                 case SetupCheck.DoAgentLinks:
                     if (demo) { note.Say("Opens Settings > Your storage and agents, where New agent links is.", false); break; }
@@ -352,7 +375,11 @@ namespace TrackVice
                     using (PublishDialog p = PublishDialog.ForCustomer(theme)) p.ShowDialog(this);
                     break;
                 case SetupCheck.DoAgentLinks:
+                case SetupCheck.DoSecurity:
                     OpenSettings(SettingsCatalog.Storage, null);
+                    break;
+                case PcSecurity.DoPc:
+                    OpenPcSecurity();
                     break;
             }
         }
