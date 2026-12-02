@@ -468,8 +468,7 @@ namespace TrackVice
                     return;
                 case RecentSources.File:
                     if (!File.Exists(r.Id)) { Status(r.Id + " is not there any more."); return; }
-                    try { Begin(Engine.ForFile(r.Id), false); }
-                    catch (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); }
+                    BeginFile(r.Id, delegate (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); });
                     return;
                 case RecentSources.Folder:
                     if (!Directory.Exists(r.Id)) { Status(r.Id + " is not there any more."); return; }

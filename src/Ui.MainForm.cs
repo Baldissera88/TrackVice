@@ -153,7 +153,7 @@ namespace TrackVice
                 if (start.Wall && start.Shot == null) { Begin(Settings.NewLive(), true); OpenWall(start.Upload, false); return; }
                 if (start.Remote != null && start.Shot == null) { Begin(Engine.ForDemo("autopilot"), true); OpenRemote(start.Remote, true); return; }
                 if (start.Demo != null) Begin(Engine.ForDemo(start.Demo), true);
-                else if (start.File != null) Begin(Engine.ForFile(start.File), false);
+                else if (start.File != null) BeginFile(start.File, Safe.Report);
                 else if (start.Folder != null) Begin(Engine.ForFolder(start.Folder), false);
                 else
                 {
@@ -626,6 +626,7 @@ namespace TrackVice
 
         void Begin(Engine e, bool watch)
         {
+            fileTicket++;
             HideWelcome();
             StartTrace.Mark("begin: welcome hidden");
             NoteOpened(e);
@@ -1566,9 +1567,47 @@ namespace TrackVice
                 d.Filter = "TrackVice sessions (*.json)|*.json|All files (*.*)|*.*";
                 d.Title = "Open a saved session";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                try { Begin(Engine.ForFile(d.FileName), false); }
-                catch (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); }
+                BeginFile(d.FileName, delegate (Exception ex) { Fail(new Exception("This is not a TrackVice session: " + ex.Message)); });
             }
+        }
+
+        int fileTicket;
+
+        // Reads a saved session away from the window's thread: one with thousands of items and events takes seconds. The
+        // busy bar runs meanwhile; opening something else before it is read drops it.
+        void BeginFile(string path, Action<Exception> failed)
+        {
+            int ticket = ++fileTicket;
+            busyBar.Running = true;
+            Status("Reading " + Txt.FileName(path) + "…");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Engine e = null;
+                Exception err = null;
+                try { e = Engine.ForFile(path); }
+                catch (Exception ex) { err = ex; }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            if (ticket != fileTicket)
+                            {
+                                if (e != null) e.Dispose();
+                                return;
+                            }
+                            busyBar.Running = false;
+                            if (err != null) { Status(""); failed(err); }
+                            else Begin(e, false);
+                        });
+                    });
+                }
+                catch (Exception)
+                {
+                    if (e != null) e.Dispose();
+                }
+            });
         }
 
         void OpenFolder()
