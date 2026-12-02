@@ -438,7 +438,7 @@ Then enroll or reset one Autopilot device of the customer. The script runs durin
 
 ## Follow the devices
 
-Keep the list open on your PC. The device appears during device setup. The list refreshes every 15 seconds, and watching a device reads its session every 5 seconds.
+Keep the list open on your PC. The device appears during device setup. The list refreshes every 15 seconds while a device deploys, and watching a device reads its session every 5 seconds while it changes (less often when it is quiet; Settings > General > Refresh).
 
 | Column | Meaning |
 |---|---|

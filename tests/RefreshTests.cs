@@ -19,6 +19,167 @@ namespace TrackVice.Tests
             Receiver();
             Overview();
             Parallel();
+            IntuneSelect();
+            IntuneWatch();
+            SccmWatch();
+        }
+
+        // A tenant: the list (with or without $select), one deployment by ID, its details. Counts what is asked.
+        sealed class Tenant : IGraph
+        {
+            public bool RefuseSelect, RefuseOne;
+            public GraphException Throw;
+            public readonly List<string> Urls = new List<string>();
+            public readonly List<Dictionary<string, object>> Events = new List<Dictionary<string, object>>();
+
+            public Dictionary<string, object> Get(string url)
+            {
+                Urls.Add(url);
+                if (Throw != null) throw Throw;
+                string ev = IntuneCatalog.EventsUrl;
+                if (url == ev || url.StartsWith(ev + "?", StringComparison.Ordinal))
+                {
+                    if (url.Contains("$select") && RefuseSelect) throw new GraphException("Could not find a property named 'x'.", 400);
+                    List<object> v = new List<object>();
+                    foreach (Dictionary<string, object> x in Events) v.Add(x);
+                    return new Dictionary<string, object> { { "value", v } };
+                }
+                if (url.EndsWith("/policyStatusDetails", StringComparison.Ordinal)) return new Dictionary<string, object> { { "value", new List<object>() } };
+                if (RefuseOne) throw new GraphException("Resource not found for the segment.", 400);
+                return Events[0];
+            }
+
+            public int Lists
+            {
+                get { int n = 0; foreach (string u in Urls) if (u == IntuneCatalog.EventsUrl || u.StartsWith(IntuneCatalog.EventsUrl + "?", StringComparison.Ordinal)) n++; return n; }
+            }
+        }
+
+        static Dictionary<string, object> Event(string id, string state)
+        {
+            Dictionary<string, object> e = new Dictionary<string, object>();
+            e["id"] = id;
+            e["managedDeviceName"] = "CONTOSO-" + id;
+            e["deviceSerialNumber"] = "SN" + id;
+            e["deploymentState"] = state;
+            e["deploymentStartDateTime"] = DateTime.UtcNow.AddMinutes(-20).ToString("o");
+            e["eventDateTime"] = DateTime.UtcNow.AddMinutes(-1).ToString("o");
+            return e;
+        }
+
+        static void IntuneSelect()
+        {
+            bool was = IntuneCatalog.SelectRefused;
+            try
+            {
+                IntuneCatalog.SelectRefused = false;
+                Tenant t = new Tenant();
+                t.Events.Add(Event("a1", "inProgress"));
+                IntuneCatalog c = new IntuneCatalog(t);
+                T.Eq(1, c.List(DateTime.UtcNow.AddDays(-1)).Count, "the list with $select reads the deployment");
+                T.Check(t.Urls[0].Contains("$select=") && t.Urls[0].Contains("deploymentState") && t.Urls[0].Contains("managedDeviceName"), "the list asks only for the fields TrackVice reads");
+                foreach (string f in IntuneNews.SignatureFields) T.Check(Array.IndexOf(IntuneCatalog.Fields, f) >= 0, "the list asks for " + f + ", which says that Intune has news");
+                Tenant r = new Tenant();
+                r.RefuseSelect = true;
+                r.Events.Add(Event("a2", "success"));
+                T.Eq(1, new IntuneCatalog(r).List(DateTime.UtcNow.AddDays(-1)).Count, "a tenant that refuses $select still lists");
+                T.Check(IntuneCatalog.SelectRefused, "and the whole records are read from then on");
+                T.Eq(IntuneCatalog.EventsUrl, IntuneCatalog.ListUrl, "without $select");
+            }
+            finally { IntuneCatalog.SelectRefused = was; }
+        }
+
+        static void IntuneWatch()
+        {
+            Tenant t = new Tenant();
+            t.Events.Add(Event("a1", "inProgress"));
+            t.RefuseOne = true;
+            IntuneFeed f = new IntuneFeed(t, "a1", Event("a1", "inProgress"));
+            T.Eq(30000, f.PollMs, "the watched Intune record is read every 30 s");
+            DateTime now = DateTime.UtcNow;
+            f.Read(now);
+            int lists = f.ListReads;
+            for (int i = 1; i <= 3; i++) f.Read(now.AddSeconds(30 * i));
+            T.Eq(lists, f.ListReads, "when Graph will not return the one deployment, the whole list is not read on every poll");
+            f.Read(now.AddMinutes(3));
+            T.Check(f.ListReads > lists, "but again after a few minutes");
+            Tenant th = new Tenant();
+            th.Events.Add(Event("a1", "inProgress"));
+            IntuneFeed g = new IntuneFeed(th, "a1", null);
+            g.Read(now);
+            GraphException busy = new GraphException("Too many requests", 429);
+            busy.RetryAfter = TimeSpan.FromSeconds(40);
+            th.Throw = busy;
+            th.Urls.Clear();
+            bool threw = false;
+            try { g.Read(now.AddSeconds(30)); }
+            catch (GraphException ex) { threw = ex.RetryAfter.HasValue; }
+            T.Check(threw, "a throttled read says how long to wait");
+            T.Eq(1, th.Urls.Count, "and does not go on to read the whole list");
+        }
+
+        // A site that answers status message rows for one resource, and counts the queries.
+        sealed class Site : ISccmQuery
+        {
+            public readonly List<Dictionary<string, object>> Rows = new List<Dictionary<string, object>>();
+            public readonly List<string> Queries = new List<string>();
+            public bool RefuseLight;
+
+            public List<Dictionary<string, object>> Query(string wql)
+            {
+                Queries.Add(wql);
+                if (RefuseLight && !wql.StartsWith("SELECT *", StringComparison.Ordinal)) throw new InvalidOperationException("Invalid query");
+                List<Dictionary<string, object>> l = new List<Dictionary<string, object>>();
+                if (wql.IndexOf("SMS_TaskSequenceExecutionStatus", StringComparison.Ordinal) < 0) return l;
+                foreach (Dictionary<string, object> r in Rows) l.Add(new Dictionary<string, object>(r, StringComparer.OrdinalIgnoreCase));
+                return l;
+            }
+
+            public void Add(DateTime t, int step, long msg, string action)
+            {
+                Dictionary<string, object> r = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                r["ResourceID"] = 16777301L;
+                r["AdvertisementID"] = "P0120001";
+                r["PackageID"] = "P0100231";
+                r["ExecutionTime"] = t;
+                r["Step"] = (long)step;
+                r["LastStatusMsgID"] = msg;
+                r["ActionName"] = action;
+                r["ExitCode"] = 0L;
+                r["ActionOutput"] = new string('o', 2000);
+                Rows.Add(r);
+            }
+        }
+
+        static void SccmWatch()
+        {
+            Site s = new Site();
+            DateTime t = new DateTime(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc);
+            s.Add(t, 0, 11140, null);
+            s.Add(t.AddSeconds(5), 1, 11130, "Format disk");
+            SccmFeed f = new SccmFeed(s, 16777301, "P0120001", t, "CONTOSO-PC121", "Windows 11", SccmWmi.Dmtf);
+            f.Read(DateTime.UtcNow);
+            T.Eq(1, f.FullReads, "the first read reads the whole run");
+            s.Queries.Clear();
+            Batch b = f.Read(DateTime.UtcNow);
+            T.Eq(1, f.Unchanged, "an unchanged run is found unchanged");
+            T.Check(!RefreshCadence.Changed(b), "and brings nothing");
+            T.Check(s.Queries.Count == 1 && s.Queries[0].StartsWith("SELECT " + SccmFeed.ChangeColumns + " FROM", StringComparison.Ordinal), "with one small query and no SELECT *");
+            T.Check(s.Queries[0].Contains("ResourceID = 16777301") && s.Queries[0].Contains("AdvertisementID = 'P0120001'"), "for the same run");
+            s.Add(t.AddSeconds(2), 1, 11134, "Format disk");
+            f.Read(DateTime.UtcNow);
+            T.Eq(2, f.FullReads, "a status message kept from Windows PE and sent late, with an older time, is read");
+            Site r = new Site();
+            r.Add(t, 0, 11140, null);
+            r.RefuseLight = true;
+            SccmFeed g = new SccmFeed(r, 16777301, "P0120001", t, "CONTOSO-PC121", "Windows 11", SccmWmi.Dmtf);
+            g.Read(DateTime.UtcNow);
+            g.Read(DateTime.UtcNow);
+            g.Read(DateTime.UtcNow);
+            T.Eq(3, g.FullReads, "a site that refuses the small query is read whole, as before");
+            List<Dictionary<string, object>> a = new List<Dictionary<string, object>>(s.Rows), z = new List<Dictionary<string, object>>(s.Rows);
+            z.Reverse();
+            T.Eq(SccmFeed.Signature(a), SccmFeed.Signature(z), "the signature does not depend on the order of the rows");
         }
 
         static readonly DateTime T0 = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
@@ -111,6 +272,29 @@ namespace TrackVice.Tests
             T.Check(inside, "jitter keeps a 15 s wait between 13.5 and 16.5 s");
             T.Check(varies, "jitter spreads the reads");
             T.Check(RefreshCadence.Changed(new Batch()) == false, "an empty batch is no change");
+            // A heartbeat of the agent: the whole session again, only its upload time differs.
+            Engine dev = Engine.ForDemo("autopilot");
+            dev.Apply(dev.DemoTo(10 * 60));
+            RefreshCadence hb = new RefreshCadence(RefreshKind.Watch, Modes.Agent, RefreshMode.Automatic);
+            Batch first = new Batch();
+            first.Replace = AgentData.Unpack(AgentData.Pack(dev.S));
+            hb.Read(first, T0);
+            Batch beat = new Batch();
+            beat.Replace = AgentData.Unpack(AgentData.Pack(dev.S));
+            beat.Replace.SavedUtc = T0.AddMinutes(1);
+            hb.Read(beat, T0.AddMinutes(5));
+            T.Eq(30, Secs(hb, T0.AddMinutes(5), false), "a heartbeat with the same content is no change: the wait keeps growing");
+            dev.Apply(dev.DemoTo(20 * 60));
+            Batch news = new Batch();
+            news.Replace = AgentData.Unpack(AgentData.Pack(dev.S));
+            hb.Read(news, T0.AddMinutes(6));
+            T.Eq(5, Secs(hb, T0.AddMinutes(6), false), "a session with news brings 5 s back");
+            StoreEntry ce = new StoreEntry();
+            ce.Meta["content"] = "0123456789ABCDEF0123456789abcdef";
+            ce.ContentMd5 = "zz==";
+            T.Eq("c:0123456789abcdef0123456789abcdef", StoreVersion.Content(ce), "the content hash of a 2.2.1 agent comes first");
+            ce.Meta["content"] = "not-hex-and-too-long-for-a-hash-value";
+            T.Eq("md5:zz==", StoreVersion.Content(ce), "an odd content value is not taken");
             Batch b = new Batch();
             b.Obs.Add(new Obs());
             T.Check(RefreshCadence.Changed(b), "a batch with observations is a change");
@@ -347,6 +531,19 @@ namespace TrackVice.Tests
                 withSession = 0;
                 foreach (OverviewDevice o in snap.Devices) if (o.S != null) withSession++;
                 T.Eq(12, withSession, "and every device keeps its session");
+                // A 2.2.1 agent's heartbeat: the whole body again (a new upload time inside, so a new MD5), the same content value.
+                Dictionary<string, string> m = AgentData.Summary(s, DateTime.UtcNow.AddMinutes(1), false);
+                m["content"] = "00112233445566778899aabbccddeeff";
+                az.Put(AgentData.BlobName("d5"), packed, m);
+                ol.Read(DateTime.UtcNow, true);
+                T.Eq(reads + 1, ol.SessionReads, "the first upload with a content value is read");
+                s.SavedUtc = DateTime.UtcNow;
+                m = AgentData.Summary(s, DateTime.UtcNow.AddMinutes(2), false);
+                m["content"] = "00112233445566778899aabbccddeeff";
+                az.Put(AgentData.BlobName("d5"), AgentData.Pack(s), m);
+                ol.Read(DateTime.UtcNow, true);
+                T.Eq(reads + 1, ol.SessionReads, "a full heartbeat with the same content value is not read again");
+                reads = ol.SessionReads;
                 s.Computer = "CONTOSO-03";
                 s.Items.RemoveAt(s.Items.Count - 1);
                 az.Put(AgentData.BlobName("d3"), AgentData.Pack(s), AgentData.Summary(s, DateTime.UtcNow.AddMinutes(2), false));

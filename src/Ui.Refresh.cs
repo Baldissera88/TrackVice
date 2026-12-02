@@ -146,7 +146,7 @@ namespace TrackVice
             DateTime now = DateTime.UtcNow;
             if (g != null && g.RetryAfter.HasValue) watchCadence.Throttled(g.RetryAfter, now);
             else if (err != null) watchCadence.Failed(now);
-            else watchCadence.Read(RefreshCadence.Changed(b), now);
+            else watchCadence.Read(b, now);
             watchCadence.Mode = RefreshModes.Current;
             TimeSpan? next = watchCadence.Next(now, true, false, WatchJitter);
             if (next.HasValue) pollTimer.Interval = (int)Math.Max(1000, next.Value.TotalMilliseconds);

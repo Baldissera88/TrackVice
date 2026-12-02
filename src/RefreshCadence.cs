@@ -98,6 +98,22 @@ namespace TrackVice
             return b != null && (b.Replace != null || b.Obs.Count > 0);
         }
 
+        string lastSession;
+
+        // A read of the watched device. A whole new session that only differs in its upload time (a heartbeat of the
+        // agent) is no change: the device is quiet.
+        public void Read(Batch b, DateTime nowUtc)
+        {
+            bool changed = Changed(b);
+            if (b != null && b.Replace != null)
+            {
+                string sig = AgentData.Signature(b.Replace);
+                if (lastSession != null && sig == lastSession && b.Obs.Count == 0) changed = false;
+                lastSession = sig;
+            }
+            Read(changed, nowUtc);
+        }
+
         // A read that worked. changed: it found something new.
         public void Read(bool changed, DateTime nowUtc)
         {

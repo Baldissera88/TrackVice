@@ -36,6 +36,11 @@ namespace TrackVice
         public const string StateWords = "Not known";
 
         static readonly string[] Times = { "eventDateTime", "deploymentStartDateTime", "enrollmentStartDateTime", "deploymentEndDateTime" };
+        public static string[] SignatureFields
+        {
+            get { return (string[])Fields.Clone(); }
+        }
+
         static readonly string[] Fields =
         {
             "deploymentState", "deviceSetupStatus", "accountSetupStatus", "enrollmentState", "deploymentEndDateTime",

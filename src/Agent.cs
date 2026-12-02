@@ -68,6 +68,16 @@ namespace TrackVice
             return v;
         }
 
+        // The summary key of the content hash newer agents upload.
+        public const string ContentKey = "content";
+
+        public static bool IsHex32(string s)
+        {
+            if (s == null || s.Length != 32) return false;
+            foreach (char ch in s) if (!(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f' || ch >= 'A' && ch <= 'F')) return false;
+            return true;
+        }
+
         // The version of a file in a folder: its size and when it was last written.
         public static string OfFile(long size, DateTime modifiedUtc)
         {
@@ -79,6 +89,10 @@ namespace TrackVice
         public static string Content(StoreEntry e)
         {
             if (e == null) return null;
+            // Agents from 2.2.1 say it themselves: a hash of the session without its upload time, the same for every
+            // heartbeat. Taken only as 32 hex characters.
+            string c;
+            if (e.Meta.TryGetValue(ContentKey, out c) && IsHex32(c)) return "c:" + c.ToLowerInvariant();
             if (e.ContentMd5 != null) return "md5:" + e.ContentMd5;
             if (e.ETag != null) return "etag:" + e.ETag;
             if (e.Size > 0 && e.ModifiedUtc.Year > 2000) return OfFile(e.Size, e.ModifiedUtc);

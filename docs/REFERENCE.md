@@ -186,8 +186,8 @@ TrackVice signs in to Microsoft Graph with a device code, read-only, and reads t
 |---|---|
 | Permission | `DeviceManagementManagedDevices.Read.All`, delegated. Your tenant may need an administrator to consent to it |
 | App | Microsoft Graph Command Line Tools, or your own app registration set in Settings |
-| The list | Device, state, user, profile, when it started, how long it has run and when Intune last heard from it. A device without a name in Intune yet shows its serial number. Refreshed every minute |
-| One device | Device setup and account setup with their state and duration, the failure Intune recorded, and every app and policy with its status and error code, split into what the ESP waits for and the rest. Account setup waits until device setup has ended. The percent counts what Intune says is done. Read every minute |
+| The list | Device, state, user, profile, when it started, how long it has run and when Intune last heard from it. A device without a name in Intune yet shows its serial number. Read every minute while a deployment runs, every 2 minutes when none does |
+| One device | Device setup and account setup with their state and duration, the failure Intune recorded, and every app and policy with its status and error code, split into what the ESP waits for and the rest. Account setup waits until device setup has ended. The percent counts what Intune says is done. Read every 30 seconds, every minute when Intune has had no news for 10 minutes |
 | No news | A deployment that is not finished and that Intune has said nothing new about for 45 minutes shows as **Not known**, with its clocks stopped at the last news: Intune reports Autopilot deployments late, sometimes only when they end |
 | Reinstalled | A device that starts over gets a new record in Intune, and the old one stays in progress. When a newer deployment has the same serial number or Intune device ID, the old one shows as **Replaced by a newer deployment** and no longer counts as running. An older one that ended is left out of the list |
 | Sign-in | Kept encrypted for your Windows account, per customer, until you sign out in Settings |
@@ -201,8 +201,8 @@ Intune only knows what a device has reported, so this view lags behind the devic
 | | |
 |---|---|
 | Rights | A role that can read task sequence deployment status, for example Read-only Analyst, and remote WMI access to the SMS Provider |
-| The list | One row per run: device, state with the last step, task sequence, deployment, when the run started and the last status. A run begins at the start message of the task sequence (11140). Only the newest run of each device and deployment shows; **Show earlier runs** lists the others. Refreshed every 30 seconds |
-| One run | Each step of that run under its task sequence group, with its exit code and the step's output as evidence. Read every 15 seconds |
+| The list | One row per run: device, state with the last step, task sequence, deployment, when the run started and the last status. A run begins at the start message of the task sequence (11140). Only the newest run of each device and deployment shows; **Show earlier runs** lists the others. Read every 30 seconds while a run is going, every 2 minutes when none is |
+| One run | Each step of that run under its task sequence group, with its exit code and the step's output as evidence. Read every 15 seconds; a small query first checks whether anything changed, and when nothing did for a while, every 30 seconds to a minute |
 
 Status messages arrive a little after each step, and a step only shows once it has reported. A device sends the messages it kept during Windows PE and restarts when it can, and they show in their run with the time of the step. A device in Windows PE with no network sends nothing until it can reach the management point.
 
@@ -224,8 +224,8 @@ Intune and SCCM only know what a device has reported. With the agent, the device
 | Install | The platform script `agent/Install-TrackViceAgent.ps1` holds one line, the customer code. On the device it downloads the newest signed TrackVice from your storage, checks it and runs `TrackVice.exe /agent-install /customer "<code>"`. A Win32 app can run the same command |
 | On the device | A startup task that runs as SYSTEM, survives restarts and a pre-provisioning reseal, and removes itself 48 hours after the deployment is done, and at most 30 days after it was installed |
 | Location | A container SAS link: Create and Write for the devices, Read and List for the viewer. Or a folder. Setups made with links per customer keep working with `agent/Install-TrackViceAgent-Links.ps1` |
-| The list | Device, progress with the current item, deployment, profile, start, duration and last upload. Refreshed every 15 seconds |
-| One device | Everything the device itself shows. Read every 5 seconds |
+| The list | Device, progress with the current item, deployment, profile, start, duration and last upload. Read every 15 seconds while a device deploys, every minute when none does |
+| One device | Everything the device itself shows. Read every 5 seconds while it changes, then every 15, 30 and 60 seconds as it stays quiet. A read of a session that did not change sends nothing back |
 
 The agent can also run in an **SCCM task sequence**, from Windows PE to the end, as one session. It can send **alerts** to a Teams channel when something fails, and it uploads the **device's logs** beside the session. An installed agent **updates itself** to the version you publish once to your storage, signed with a key only your PC has.
 
@@ -239,7 +239,7 @@ All three have a demo with made-up devices under **Devices > Demos**, so you can
 
 **Devices > Wall view** shows every device with the agent on one screen, made for a screen in the room where devices are set up. It opens full screen; F11 switches, Esc leaves. Each device is a tile with its progress, what runs now or how it ended, how long it has run and its last upload. A device that has not uploaded for 5 minutes says so. The top line counts what runs, and what finished and failed today, with the average time.
 
-Move the mouse to show the filters: All, Running, Failed or Finished today, a search for devices and profiles, and how long finished devices stay (1 to 8 hours). Failed devices stay until midnight. It reads the uploads every 15 seconds, and F5 reads them at once. Click a tile to watch the device. `TrackVice.exe --wall` starts in it.
+Move the mouse to show the filters: All, Running, Failed or Finished today, a search for devices and profiles, and how long finished devices stay (1 to 8 hours). Failed devices stay until midnight. It reads the uploads every 15 seconds while a device deploys and every minute when none does, and F5 reads them at once. Click a tile to watch the device. `TrackVice.exe --wall` starts in it.
 
 ### Check devices before enrollment
 
@@ -360,7 +360,9 @@ ESP and Win32 app states come from the registry, and always carry the time their
 
 ## Settings
 
-**Settings** (Ctrl+,) holds the customers, the theme, how far back to read (6 hours to 30 days, or everything since Windows was installed), whether to read ConfigMgr client WMI and the event logs, whether to start watching when TrackVice opens, how often to read while watching, how long to wait before an item gets a **No progress** finding, and where LogVice is. They are kept in `HKCU\Software\TrackVice`. **Your storage** sets up the storage for all customers and publishes new versions to it, see [AGENT.md](AGENT.md#set-up-once-your-storage). **Agent updates > Publish agent update** publishes a new agent version for setups with links, see [AGENT.md](AGENT.md#agent-updates). **Updates** is described below.
+**Settings** (Ctrl+,) holds the customers, the theme, how far back to read (6 hours to 30 days, or everything since Windows was installed), whether to read ConfigMgr client WMI and the event logs, whether to start watching when TrackVice opens, how often to read while watching, how long to wait before an item gets a **No progress** finding, and where LogVice is. They are kept in `HKCU\Software\TrackVice`.
+
+**Refresh** (General) says how often other devices are read: **Automatic** (the times above, faster while something deploys and slower when it is quiet), **Fast** (always the shortest times) or **Battery saver** (about half as often, and at most every 2 to 5 minutes when nothing changes). In every mode nothing is read while the window is minimised, coming back to it or F5 reads at once, and when Microsoft Graph asks TrackVice to wait (HTTP 429) it waits that long. The status bar and the line under each list say how often it reads now. Administrators can set it for everyone with the value `Refresh` (`Automatic`, `Fast` or `BatterySaver`, REG_SZ) under `HKLM\SOFTWARE\Policies\TrackVice`; Settings then shows it and cannot change it. **Your storage** sets up the storage for all customers and publishes new versions to it, see [AGENT.md](AGENT.md#set-up-once-your-storage). **Agent updates > Publish agent update** publishes a new agent version for setups with links, see [AGENT.md](AGENT.md#agent-updates). **Updates** is described below.
 
 ### Updates
 
