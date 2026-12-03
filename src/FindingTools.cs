@@ -2,6 +2,22 @@ namespace TrackVice
 {
     using System;
 
+    // The texts of the Vice tools menu at the top of the window.
+    public static class ToolsMenu
+    {
+        // The heading over a tool's entries: its name, and its version or that it is not on this PC.
+        public static string Heading(string name, string version, bool found)
+        {
+            if (!found) return name + "  \u00b7  not on this PC yet";
+            return string.IsNullOrEmpty(version) ? name : name + " " + version;
+        }
+
+        public static string PolicyEntry(bool found)
+        {
+            return found ? "Policies on this PC" : "Get PolicyVice and open it\u2026";
+        }
+    }
+
     // Which of the Vice tools help with a finding, and where each one should open.
     public static class FindingTools
     {

@@ -350,7 +350,7 @@ The names and the sign-in are kept on your PC for each customer: the names in `%
 
 ### Logs from the device
 
-When you watch a device with the agent, **LogVice > Logs from the device** downloads the zip of logs the device uploaded, unpacks it under `%LOCALAPPDATA%\TrackVice\Logs` and opens the folder. **Open in LogVice** on an item or an event opens the device's copy of that log. Copies older than 30 days are removed.
+When you watch a device with the agent, **Vice tools > Logs from the device** downloads the zip of logs the device uploaded, unpacks it under `%LOCALAPPDATA%\TrackVice\Logs` and opens the folder. **Open in LogVice** on an item or an event opens the device's copy of that log. Copies older than 30 days are removed.
 
 ## Watch, save and share
 

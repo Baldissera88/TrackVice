@@ -312,6 +312,7 @@ namespace TrackVice
     public static class Glyphs2
     {
         public const string People = "\uE716";
+        public const string Tools = "\uE90F";
         public const string Sync = "";
         public const string Settings = "";
         public const string Back = "";

@@ -239,6 +239,12 @@ namespace TrackVice.Tests
             T.Eq(null, FindingTools.LogLabel(reg), "so no button from the finding itself");
             T.Eq(null, FindingTools.LogTarget(null, out line), "no finding, nothing to open");
             T.Check(!FindingTools.Policy(null) && FindingTools.Hint(null, true) == null, "no finding, no PolicyVice and no hint");
+
+            T.Eq("LogVice 2.1.0", ToolsMenu.Heading("LogVice", "2.1.0", true), "the menu heading has the version of the tool on this PC");
+            T.Eq("PolicyVice", ToolsMenu.Heading("PolicyVice", null, true), "found without a version: the name alone");
+            T.Check(ToolsMenu.Heading("PolicyVice", null, false).StartsWith("PolicyVice") && ToolsMenu.Heading("PolicyVice", null, false).Contains("not on this PC yet"), "not found: the heading says so");
+            T.Eq("Policies on this PC", ToolsMenu.PolicyEntry(true), "PolicyVice is here: the entry opens it");
+            T.Check(ToolsMenu.PolicyEntry(false).StartsWith("Get PolicyVice"), "PolicyVice is not here: the entry gets it first");
         }
     }
 }

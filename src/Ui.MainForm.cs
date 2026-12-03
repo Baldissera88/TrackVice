@@ -212,7 +212,7 @@ namespace TrackVice
             bCustomers = Button("Customers", Glyphs2.People, delegate { ShowCustomersMenu(); });
             bSave = Button("Save", Glyphs.Save, delegate { SaveMenu().Show(bSave, new Point(0, bSave.Height)); });
             bExport = Button("Export", Glyphs.Export, delegate { ExportMenu().Show(bExport, new Point(0, bExport.Height)); });
-            bLogVice = Button("LogVice", Glyphs.Log, delegate { LogViceMenu().Show(bLogVice, new Point(0, bLogVice.Height)); });
+            bLogVice = Button("Vice tools", Glyphs2.Tools, delegate { LogViceMenu().Show(bLogVice, new Point(0, bLogVice.Height)); });
             bCompact = Button("Compact", Glyphs2.Device, delegate { ToggleCompact(); });
             bTheme = Button("", Glyphs.Theme, delegate { CycleTheme(); });
             bSettings = Button("", Glyphs2.Settings, delegate { OpenSettings(); });
@@ -229,7 +229,7 @@ namespace TrackVice
             Tip(bSave, "Save the session, or collect it with its logs in a zip (Ctrl+S)");
             Tip(bCustomers, "Customers: set one up, add Intune or a task sequence, check the setup, publish a new agent version");
             Tip(bExport, "Export an HTML report or every event as CSV (Ctrl+E)");
-            Tip(bLogVice, "Open the deployment logs in LogVice");
+            Tip(bLogVice, "The other Vice tools: the logs of this deployment in LogVice, and the policies of this PC in PolicyVice. One that is not on this PC is downloaded after you say yes.");
             Tip(bCompact, "A small window that stays on top, for OOBE and for watching over a shoulder (Ctrl+M)");
             Tip(bTheme, "Change the theme");
             Tip(bSettings, "Settings: history to read, how often to read, sources, LogVice (Ctrl+,)");
@@ -1451,6 +1451,10 @@ namespace TrackVice
         ContextMenuStrip LogViceMenu()
         {
             ContextMenuStrip m = Menus.New(theme);
+            bool shot = start.Shot != null;
+            string logExe = shot ? null : LogViceLink.Find();
+            string polExe = shot ? null : LogViceLink.Find(ToolGet.PolicyVice);
+            Menus.Header(m, ToolsMenu.Heading("LogVice", shot ? "2.1.0" : ToolGet.VersionOf(logExe), shot || logExe != null), theme.Text3);
             if (engine != null && engine.Mode == Modes.Agent)
             {
                 Menus.Add(m, "Logs from the device\u2026", delegate { FetchDeviceLogs(null, 0); });
@@ -1477,8 +1481,8 @@ namespace TrackVice
             Menus.Add(m, "MDM event log", delegate { OpenInLogVice(LogViceLink.MdmAdmin); });
             Menus.Separator(m);
             // PolicyVice reads the PC it runs on. Not there yet: TrackVice asks, then downloads it, as it does for LogVice.
-            bool hasPolicy = start.Shot != null || LogViceLink.Find(ToolGet.PolicyVice) != null;
-            Menus.Add(m, hasPolicy ? "Policies on this PC in PolicyVice" : "Get PolicyVice: the policies on this PC\u2026", delegate { OpenPolicyVice(); });
+            Menus.Header(m, ToolsMenu.Heading("PolicyVice", shot ? "2.2.0" : ToolGet.VersionOf(polExe), shot || polExe != null), theme.Text3);
+            Menus.Add(m, ToolsMenu.PolicyEntry(shot || polExe != null), delegate { OpenPolicyVice(); });
             return m;
         }
 
@@ -1998,6 +2002,7 @@ namespace TrackVice
             else if (Array.IndexOf(GetStartedPages, start.Page) >= 0) page = ShotGetStarted();
             else if (Array.IndexOf(OverviewPages, start.Page) >= 0) ShotOverview();
             else if (Array.IndexOf(DevicePages, start.Page) >= 0) page = ShotDevices();
+            else if (start.Page == "tools-menu") { LogViceMenu().Show(bLogVice, new Point(0, bLogVice.Height)); }
             else if (start.Page == "devicelogs") { FetchDeviceLogs(null, 0); LogViceMenu().Show(bLogVice, new Point(0, bLogVice.Height)); }
             else if (start.Page != null && start.Page.StartsWith("diagnostics", StringComparison.Ordinal)) page = DiagnosticsDialog.ForShot(theme, start.Page);
             else if (start.Page == "downloads") page = ShotDownloads(false);

@@ -74,6 +74,17 @@ namespace TrackVice
             return i;
         }
 
+        // A small heading over a group of entries. It cannot be chosen.
+        public static ToolStripLabel Header(ContextMenuStrip m, string text, Color color)
+        {
+            ToolStripLabel l = new ToolStripLabel(text);
+            l.Font = Fonts.SmallSemibold;
+            l.ForeColor = color;
+            l.Padding = new Padding(Dpi.S(4), Dpi.S(6), Dpi.S(4), Dpi.S(2));
+            m.Items.Add(l);
+            return l;
+        }
+
         public static void Separator(ContextMenuStrip m)
         {
             if (m.Items.Count > 0 && !(m.Items[m.Items.Count - 1] is ToolStripSeparator)) m.Items.Add(new ToolStripSeparator());

@@ -242,7 +242,7 @@ TrackVice opens the unpacked folder directly.
 - [ ] With an alert link in the customer code, or `$Alert` in a script with links, a failed app gives one card in the channel, with the device, the deployment and what to do. A restart of the device does not send it again.
 - [ ] When the deployment is finished and nothing runs for 30 minutes, a finished card arrives.
 - [ ] Give an app an install command with `/password=Secret123` or a script that prints `token=...`: the uploaded session shows `***`. With `/no-mask` it shows the value.
-- [ ] After a failure, `logs/<id>.zip` appears in the container. **LogVice > Logs from the device** downloads and opens it, and **Open in LogVice** opens the device's copy of a log.
+- [ ] After a failure, `logs/<id>.zip` appears in the container. **Vice tools > Logs from the device** downloads and opens it, and **Open in LogVice** opens the device's copy of a log.
 
 ## 18. The agent in an SCCM task sequence
 

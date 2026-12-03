@@ -669,7 +669,7 @@ Besides its session, the agent uploads the device's logs as one zip, `logs/<id>.
 | What | The session, every log file the session has a line from, every Intune Management Extension log, and the task sequence logs. A log over 20 MB goes in as its last 20 MB |
 | Size | A zip over 60 MB is not uploaded. `agent.log` says so |
 
-On your PC, watch the device from the list, then choose **LogVice > Logs from the device**. TrackVice downloads the zip, unpacks it under `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` and opens the folder. **Open in LogVice** on an item or an event then opens the device's copy of that log. A new download replaces the older copy of that device, and copies older than 30 days are removed.
+On your PC, watch the device from the list, then choose **Vice tools > Logs from the device**. TrackVice downloads the zip, unpacks it under `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` and opens the folder. **Open in LogVice** on an item or an event then opens the device's copy of that log. A new download replaces the older copy of that device, and copies older than 30 days are removed.
 
 The demo devices under **Devices > Demos > Devices with the agent** have logs too, made up like the rest.
 
@@ -1153,7 +1153,7 @@ Remove-Item 'C:\Program Files\TrackVice Agent' -Recurse
 | The agent in a task sequence | `%WINDIR%\Temp\TrackVice\agent.log` | The same. In Windows PE this is on `X:` and is gone after the restart. Open it with F8 |
 | The platform script, on the device | `IntuneManagementExtension.log` of the Intune Management Extension | The output of the script and its exit code |
 | Alerts already sent, on the device | `alerts.txt` in the agent's folder | So a restart does not send them again |
-| The device's logs, on your PC | `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` | The zip from **LogVice > Logs from the device**, unpacked |
+| The device's logs, on your PC | `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` | The zip from **Vice tools > Logs from the device**, unpacked |
 | Copies of task sequences, on your PC | `%LOCALAPPDATA%\TrackVice\task-sequence-copies` | What **Undo** puts back |
 
 ## What is uploaded, and security
