@@ -13,6 +13,7 @@ namespace TrackVice.Tests
         public static void Run()
         {
             StillOld();
+            ScrollBar();
             IUpdatePrefs prefs = AppUpdate.Prefs;
             Func<string> gate = AppUpdate.Gate;
             Func<string, string> fetch = AppUpdate.Fetch;
@@ -52,6 +53,32 @@ namespace TrackVice.Tests
             AppUpdateInfo r = new AppUpdateInfo();
             AppUpdate.Parse(json, current, r);
             return r;
+        }
+
+        static void ScrollBar()
+        {
+            int start, len;
+            T.Check(!ScrollMath.Thumb(400, 500, 500, 0, 28, out start, out len), "everything fits: no thumb");
+            T.Check(!ScrollMath.Thumb(400, 500, 300, 0, 28, out start, out len), "less than the view: no thumb");
+            T.Check(!ScrollMath.Thumb(0, 500, 900, 0, 28, out start, out len), "no track: no thumb");
+            T.Check(ScrollMath.Thumb(400, 400, 800, 0, 28, out start, out len) && start == 0 && len == 200, "half is visible: the thumb is half the track, at the top");
+            T.Check(ScrollMath.Thumb(400, 400, 800, 400, 28, out start, out len) && start == 200 && len == 200, "scrolled to the end: the thumb is at the bottom");
+            T.Check(ScrollMath.Thumb(400, 400, 800, 200, 28, out start, out len) && start == 100, "half way: the thumb is half way");
+            T.Check(ScrollMath.Thumb(400, 400, 800, 9999, 28, out start, out len) && start == 200, "a position past the end is the end");
+            T.Check(ScrollMath.Thumb(400, 400, 800, -5, 28, out start, out len) && start == 0, "a position before the start is the start");
+            T.Check(ScrollMath.Thumb(400, 400, 400000, 0, 28, out start, out len) && len == 28, "very long content: the thumb keeps its shortest length");
+            T.Check(ScrollMath.Thumb(400, 400, 400000, 399600, 28, out start, out len) && start == 372, "and still reaches the bottom");
+            T.Eq(0, ScrollMath.Position(400, 400, 800, 0, 200), "thumb at the top: position 0");
+            T.Eq(400, ScrollMath.Position(400, 400, 800, 200, 200), "thumb at the bottom: the last position");
+            T.Eq(200, ScrollMath.Position(400, 400, 800, 100, 200), "thumb half way: half way");
+            T.Eq(400, ScrollMath.Position(400, 400, 800, 900, 200), "thumb dragged past the bottom: the last position");
+            T.Eq(0, ScrollMath.Position(400, 400, 800, -50, 200), "thumb dragged above the top: position 0");
+            T.Eq(0, ScrollMath.Position(400, 400, 300, 10, 200), "nothing to scroll: position 0");
+            for (int pos = 0; pos <= 1600; pos += 100)
+            {
+                ScrollMath.Thumb(600, 400, 2000, pos, 28, out start, out len);
+                T.Check(Math.Abs(ScrollMath.Position(600, 400, 2000, start, len) - pos) <= 2, "thumb and position agree at " + pos);
+            }
         }
 
         static void StillOld()

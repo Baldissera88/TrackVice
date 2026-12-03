@@ -552,6 +552,7 @@ namespace TrackVice
         {
             Dock = DockStyle.Fill;
             AutoScroll = true;
+            ThemedScroll.Attach(this, delegate { return theme; });
             DoubleBuffered = true;
             bar.WrapContents = true;
             bar.Padding = new Padding(Dpi.S(8), Dpi.S(8), Dpi.S(8), 0);

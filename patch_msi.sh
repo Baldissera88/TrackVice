@@ -8,7 +8,7 @@ msi="$(cd "$(dirname "$msi")" && pwd)/$(basename "$msi")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-for t in Directory File Shortcut CustomAction InstallExecuteSequence; do msiinfo export "$msi" $t > $t.idt; done
+for t in Directory File Shortcut CustomAction InstallExecuteSequence Property; do msiinfo export "$msi" $t > $t.idt; done
 python3 - <<'PY'
 def patch(name, fn):
     lines = open(name + '.idt', newline='').read().split('\r\n')
@@ -46,7 +46,9 @@ if not found:
 # Not in a repair (REINSTALL): a repair is the one run a standard user can start, and nothing as SYSTEM should open
 # a console window then.
 seq = {'CloseTrackVice': '1501', 'RemoveExistingProducts': '6700'}
-cond = {'CloseTrackVice': 'NOT REINSTALL'}
+# Nor when TrackVice's own update runs the MSI (QUIETCLOSE=1): its helper has closed TrackVice already, and the
+# update shows no window but the helper's.
+cond = {'CloseTrackVice': 'NOT REINSTALL AND NOT QUIETCLOSE'}
 placed = []
 def q(c):
     if c[0] in seq: c[2] = seq[c[0]]
@@ -57,8 +59,13 @@ patch('InstallExecuteSequence', q)
 if 'CloseTrackVice' not in placed:
     with open('InstallExecuteSequence.idt', 'a', newline='') as fh:
         fh.write('\t'.join(['CloseTrackVice', cond['CloseTrackVice'], seq['CloseTrackVice']]) + '\r\n')
+# QUIETCLOSE may be passed on the command line to the elevated part of the install.
+def sec(c):
+    if c[0] == 'SecureCustomProperties' and 'QUIETCLOSE' not in c[1].split(';'): c[1] = c[1] + ';QUIETCLOSE'
+    return '\t'.join(c)
+patch('Property', sec)
 PY
-msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt
+msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt Property.idt
 # Stop when the MSI does not hold the command and the condition: a release must never go out with another one.
 msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM TrackVice.exe' || { echo "CloseTrackVice is not in $msi." >&2; exit 1; }
-msiinfo export "$msi" InstallExecuteSequence | grep -q '^CloseTrackVice.NOT REINSTALL.1501' || { echo "CloseTrackVice has no condition in $msi." >&2; exit 1; }
+msiinfo export "$msi" InstallExecuteSequence | grep -q '^CloseTrackVice.NOT REINSTALL AND NOT QUIETCLOSE.1501' || { echo "CloseTrackVice has no condition in $msi." >&2; exit 1; }

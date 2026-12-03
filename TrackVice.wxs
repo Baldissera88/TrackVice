@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="EE79D2AE-EC9D-4FAF-AA41-D8FE84C49E2F"
+  <Product Id="DEA18603-B5DA-4B22-B2CC-A9FB2FED435C"
            Name="TrackVice"
            Language="1033"
            Codepage="1252"
-           Version="2.3.3"
+           Version="2.3.4"
            Manufacturer="Daniel L. Baldissera"
            UpgradeCode="6635DE95-B38E-46BA-A802-22FD5E781A74">
 
@@ -25,9 +25,10 @@
          run of this package a standard user can start, and nothing as SYSTEM should open a console window then.
          patch_msi.sh writes the same command and condition for wixl. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="QUIETCLOSE" Secure="yes" />
     <CustomAction Id="CloseTrackVice" Directory="SystemFolder" ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /IM TrackVice.exe" Execute="deferred" Impersonate="no" Return="ignore" />
     <InstallExecuteSequence>
-      <Custom Action="CloseTrackVice" After="InstallInitialize">NOT REINSTALL</Custom>
+      <Custom Action="CloseTrackVice" After="InstallInitialize">NOT REINSTALL AND NOT QUIETCLOSE</Custom>
     </InstallExecuteSequence>
 
     <Media Id="1" Cabinet="trackvice.cab" EmbedCab="yes" />
@@ -47,7 +48,7 @@
         <Directory Id="INSTALLDIR" Name="TrackVice">
 
           <Component Id="TrackViceExe" Guid="A4093A12-3626-44B2-ADE3-16608812B61F" Win64="yes">
-            <File Id="TrackViceExe" Name="TrackVice.exe" Source="TrackVice.exe" KeyPath="yes" DefaultVersion="2.3.3.0">
+            <File Id="TrackViceExe" Name="TrackVice.exe" Source="TrackVice.exe" KeyPath="yes" DefaultVersion="2.3.4.0">
               <Shortcut Id="StartMenuShortcut"
                         Directory="ProgramMenuFolder"
                         Name="TrackVice"

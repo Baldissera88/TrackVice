@@ -194,6 +194,7 @@ namespace TrackVice
         {
             Dock = DockStyle.Fill;
             AutoScroll = true;
+            ThemedScroll.Attach(this, delegate { return theme; });
             DoubleBuffered = true;
             Controls.Add(col);
             Resize += delegate { Relayout(); };

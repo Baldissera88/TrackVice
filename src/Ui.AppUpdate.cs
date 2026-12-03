@@ -339,7 +339,7 @@ namespace TrackVice
     public sealed class UpdaterForm : Form, IUpdateProgress
     {
         readonly Label heading, status;
-        readonly ProgressBar bar;
+        readonly BusyBar bar;
         readonly Theme theme;
         bool done;
 
@@ -356,32 +356,47 @@ namespace TrackVice
             Icon appIcon = Program.AppIcon();
             if (appIcon != null) Icon = appIcon;
             ClientSize = new Size(Dpi.S(460), Dpi.S(150));
-            Padding = new Padding(Dpi.S(24), Dpi.S(20), Dpi.S(24), Dpi.S(22));
+            Padding = new Padding(Dpi.S(24), Dpi.S(22), Dpi.S(24), Dpi.S(24));
             BackColor = t.Bg;
             ForeColor = t.Text;
 
+            // The mark and the heading on one line, as in the main window.
+            Panel top = new Panel();
+            top.Dock = DockStyle.Top;
+            top.Height = Dpi.S(36);
+            top.BackColor = t.Bg;
+            BrandMark mark = new BrandMark();
+            mark.ApplyTheme(t);
+            mark.Location = new Point(0, (top.Height - mark.Height) / 2);
+
             heading = new Label();
-            heading.Dock = DockStyle.Top;
-            heading.Font = Fonts.UiSemibold;
-            heading.Height = Fonts.UiSemibold.Height + Dpi.S(10);
+            heading.Font = Fonts.Heading;
+            heading.AutoSize = false;
+            heading.TextAlign = ContentAlignment.MiddleLeft;
+            heading.Bounds = new Rectangle(mark.Width + Dpi.S(12), 0, Dpi.S(380), top.Height);
+            heading.BackColor = t.Bg;
+            heading.ForeColor = t.Text;
             heading.Text = "Updating TrackVice" + (string.IsNullOrEmpty(version) ? "" : " to " + version);
             heading.UseMnemonic = false;
+            top.Controls.Add(mark);
+            top.Controls.Add(heading);
 
             status = new Label();
-            status.Dock = DockStyle.Top;
-            status.Height = Fonts.Ui.Height * 2 + Dpi.S(8);
+            status.Dock = DockStyle.Fill;
+            status.Padding = new Padding(0, Dpi.S(10), 0, 0);
+            status.BackColor = t.Bg;
             status.ForeColor = t.Text2;
             status.UseMnemonic = false;
             status.Text = "Starting…";
 
-            bar = new ProgressBar();
+            bar = new BusyBar();
+            bar.ApplyTheme(t);
+            bar.Height = Dpi.S(4);
             bar.Dock = DockStyle.Bottom;
-            bar.Height = Dpi.S(6);
-            bar.Style = ProgressBarStyle.Marquee;
-            bar.MarqueeAnimationSpeed = 30;
+            bar.Running = true;
 
             Controls.Add(status);
-            Controls.Add(heading);
+            Controls.Add(top);
             Controls.Add(bar);
             HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
             FormClosing += delegate (object s, FormClosingEventArgs e)

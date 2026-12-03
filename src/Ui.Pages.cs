@@ -725,6 +725,7 @@ namespace TrackVice
             Controls.Add(footer);
             HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
             HookWheel(scroll);
+            ThemedScroll.Attach(scroll, delegate { return theme; });
         }
 
         public Theme CurrentTheme

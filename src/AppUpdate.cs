@@ -648,7 +648,7 @@ namespace TrackVice
                 using (FileStream held = OpenChecked(file, hash)) { }
                 System.Diagnostics.ProcessStartInfo inst = new System.Diagnostics.ProcessStartInfo(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
-                    "/i " + LogViceLink.Quote(file) + " /passive /norestart");
+                    "/i " + LogViceLink.Quote(file) + " /qn /norestart QUIETCLOSE=1");
                 inst.UseShellExecute = true;
                 inst.Verb = "runas";
                 System.Diagnostics.Process.Start(inst);
@@ -788,6 +788,8 @@ namespace TrackVice
             catch (Exception) { }
         }
 
+        // /qn: Windows Installer shows no window of its own, so the only window is this helper. QUIETCLOSE=1: TrackVice is
+        // closed by the helper already, and the MSI then skips its own step for that, which opens a console window.
         string InstallMsi()
         {
             string log = Path.Combine(Path.GetDirectoryName(file), "install.log");
@@ -795,7 +797,7 @@ namespace TrackVice
             {
                 System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
-                    "/i " + LogViceLink.Quote(file) + " /passive /norestart /l*v " + LogViceLink.Quote(log));
+                    "/i " + LogViceLink.Quote(file) + " /qn /norestart QUIETCLOSE=1 /l*v " + LogViceLink.Quote(log));
                 psi.UseShellExecute = true;
                 psi.Verb = "runas";
                 // Held open for reading only until msiexec has finished, so the checked MSI is the one installed.

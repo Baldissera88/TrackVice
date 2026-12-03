@@ -1,5 +1,12 @@
 # Changelog
 
+## TrackVice 2.3.4
+
+3 December 2026.
+
+- **Updating shows one window**: TrackVice's own, with the mark, what it is doing and a moving bar in the colours of the theme. The window of Windows Installer and the black console window are gone. Windows still asks for administrator rights. The update to this version still shows the old windows, because the version you have runs it; the one after this is the first that looks new.
+- **Scroll bars in the colours of the theme** on Overview, the welcome page and in every window with pages (Settings, Customers, Set up a customer, Check my setup, Update): a slim bar that widens under the mouse and takes the accent colour while dragged. Lists keep the Windows scroll bar.
+
 ## TrackVice 2.3.3
 
 2 December 2026.

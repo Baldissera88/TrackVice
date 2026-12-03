@@ -75,7 +75,7 @@ namespace TrackVice.Tests
             Match ca = Regex.Match(wxs, "<CustomAction Id=\"CloseTrackVice\"[^>]*ExeCommand=\"([^\"]*)\"[^>]*/>");
             T.Check(ca.Success, "TrackVice.wxs has the CloseTrackVice action");
             T.Eq("&quot;[System64Folder]taskkill.exe&quot; /F /IM TrackVice.exe", ca.Groups[1].Value, "taskkill.exe runs as SYSTEM by its full, quoted path");
-            T.Check(Regex.IsMatch(wxs, "<Custom Action=\"CloseTrackVice\"[^>]*>NOT REINSTALL</Custom>"), "CloseTrackVice does not run in a repair a standard user can start");
+            T.Check(Regex.IsMatch(wxs, "<Custom Action=\"CloseTrackVice\"[^>]*>NOT REINSTALL AND NOT QUIETCLOSE</Custom>"), "CloseTrackVice does not run in a repair a standard user can start");
             T.Check(wxs.Contains("InstallScope=\"perMachine\"") && wxs.Contains("<Directory Id=\"ProgramFiles64Folder\">"), "the MSI installs per machine under Program Files");
             T.Check(wxs.Contains("UpgradeCode=\"6635DE95-B38E-46BA-A802-22FD5E781A74\""), "the upgrade code is the one of every release");
             T.Check(!Regex.IsMatch(wxs, "<(CreateFolder|Permission|PermissionEx)\\b"), "the MSI changes no folder permissions");
@@ -84,7 +84,7 @@ namespace TrackVice.Tests
 
             string patch = Repo("patch_msi.sh");
             T.Check(patch.Contains("'\"[System64Folder]taskkill.exe\" /F /IM TrackVice.exe'"), "patch_msi.sh writes the same full, quoted command for wixl");
-            T.Check(patch.Contains("'CloseTrackVice': 'NOT REINSTALL'"), "patch_msi.sh writes the same condition for wixl");
+            T.Check(patch.Contains("'CloseTrackVice': 'NOT REINSTALL AND NOT QUIETCLOSE'"), "patch_msi.sh writes the same condition for wixl");
             T.Check(patch.Contains("grep -qF '\"[System64Folder]taskkill.exe\" /F /IM TrackVice.exe'"), "patch_msi.sh stops when the MSI holds another command");
         }
 
