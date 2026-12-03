@@ -1,5 +1,14 @@
 # Changelog
 
+## TrackVice 2.4.0
+
+3 December 2026.
+
+- **Vice tools at the top**, where LogVice was: one group for LogVice and one for PolicyVice, each with the version on this PC. The LogVice entries are the ones it had.
+- **PolicyVice from TrackVice**: Policies on this PC opens PolicyVice with the theme TrackVice has. When PolicyVice is not on the PC, TrackVice asks first, then downloads it from its GitHub release, checks it against the release's SHA256SUMS.txt, and installs it or keeps the exe, the same way it gets LogVice.
+- **Tools under a finding**: a finding about MDM errors has MDM events in LogVice and Policies in PolicyVice. A finding about an app or a script has Open in LogVice, which opens that item's log at its line.
+- **A device that is not this PC**: PolicyVice reads the PC it runs on, so the button then says PolicyVice on this PC and the text says to run it on the device. For a device with the agent, the finding offers Collect diagnostics, which brings its MDM event log. Opening both for another device in one click is on the roadmap.
+
 ## TrackVice 2.3.6
 
 3 December 2026.

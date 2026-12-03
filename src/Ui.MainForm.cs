@@ -1286,6 +1286,7 @@ namespace TrackVice
 
         void OpenFindingLog(Finding f)
         {
+            if (bFindLog.Text == FindingTools.CollectLabel) { CollectDiagnostics(); return; }
             int line;
             string target = FindingTools.LogTarget(f, out line);
             if (target == null)
@@ -1301,7 +1302,7 @@ namespace TrackVice
         {
             shownFinding = f;
             bool thisPc = engine != null && engine.Mode == Modes.Live;
-            string logLabel = engine == null ? null : FindingTools.LogLabel(f);
+            string logLabel = engine == null ? null : FindingTools.LogLabel(f, thisPc, engine.Mode == Modes.Agent);
             // A finding about an item with a log of its own opens that log, at the item's newest line.
             Item about = engine == null || f == null ? null : engine.S.Find(f.ItemKey);
             if (logLabel == null && about != null && about.LogFile != null) logLabel = "Open in LogVice";

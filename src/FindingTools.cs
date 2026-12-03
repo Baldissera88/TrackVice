@@ -49,6 +49,20 @@ namespace TrackVice
             return t.StartsWith("evt:", StringComparison.Ordinal) ? "Event log in LogVice" : "Open in LogVice";
         }
 
+        public const string CollectLabel = "Collect diagnostics\u2026";
+
+        // The button for a finding on the device TrackVice shows. An event log of this PC opens as it is. A device with
+        // the agent uploads log files and not event logs, so there the button collects diagnostics, which bring the MDM
+        // event log. A saved session or a device read from Intune has no event log to open: no button.
+        public static string LogLabel(Finding f, bool thisPc, bool agent)
+        {
+            int line;
+            string t = LogTarget(f, out line);
+            if (t == null) return null;
+            if (!t.StartsWith("evt:", StringComparison.Ordinal) || thisPc) return LogLabel(f);
+            return agent ? CollectLabel : null;
+        }
+
         // True when PolicyVice helps: the finding is about a policy that MDM could not apply.
         public static bool Policy(Finding f)
         {
@@ -68,7 +82,7 @@ namespace TrackVice
             if (f == null || f.Kind != FindingKinds.MdmErrors) return f == null ? null : f.Hint;
             return thisPc
                 ? "MDM events in LogVice shows each error with its time. Policies in PolicyVice shows every setting this PC got, where it came from, and the ones in conflict or with an error."
-                : "MDM events in LogVice shows each error with its time. PolicyVice reads the PC it runs on: start it on the device itself to see every setting it got and the ones with an error.";
+                : "Collect diagnostics brings the MDM event log of the device, with each error and its time. PolicyVice reads the PC it runs on: start it on the device itself to see every setting it got and the ones with an error.";
         }
     }
 }

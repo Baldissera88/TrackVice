@@ -216,6 +216,11 @@ namespace TrackVice.Tests
             T.Eq("Policies in PolicyVice", FindingTools.PolicyLabel(true), "the button on this PC");
             T.Eq("PolicyVice on this PC", FindingTools.PolicyLabel(false), "the button when TrackVice shows another device");
 
+            T.Eq("MDM events in LogVice", FindingTools.LogLabel(mdm, true, false), "on this PC the MDM event log opens as it is");
+            T.Eq(FindingTools.CollectLabel, FindingTools.LogLabel(mdm, false, true), "a device with the agent: collect diagnostics, which bring its MDM event log");
+            T.Eq(null, FindingTools.LogLabel(mdm, false, false), "a saved session or Intune: no event log to open, no button");
+            T.Check(FindingTools.Hint(mdm, false).StartsWith("Collect diagnostics"), "and the hint for another device starts with what works there");
+
             Finding log = new Finding();
             log.Kind = FindingKinds.Failed;
             log.Hint = "Look at the installer.";
@@ -223,6 +228,7 @@ namespace TrackVice.Tests
             T.Eq(@"C:\Windows\CCM\Logs\AppEnforce.log", FindingTools.LogTarget(log, out line), "a finding with a log line opens that log");
             T.Eq(412, line, "at its line");
             T.Eq("Open in LogVice", FindingTools.LogLabel(log), "with the plain button");
+            T.Eq("Open in LogVice", FindingTools.LogLabel(log, false, true), "a log file opens for a device with the agent too: its logs are uploaded");
             T.Check(!FindingTools.Policy(log), "PolicyVice is not offered for a failed install");
             T.Eq("Look at the installer.", FindingTools.Hint(log, true), "other findings keep their own hint");
 
