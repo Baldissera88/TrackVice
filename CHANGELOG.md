@@ -1,5 +1,11 @@
 # Changelog
 
+## TrackVice 2.3.6
+
+3 December 2026.
+
+- **Publish to your storage**, opened from the note about a new version, was light also on a dark theme. It now has the theme TrackVice has.
+
 ## TrackVice 2.3.5
 
 3 December 2026.

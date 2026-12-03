@@ -414,7 +414,7 @@ namespace TrackVice
                 PageForm pf = f as PageForm;
                 string msg = "Not published.";
                 bool ok = false;
-                using (OwnPublishDialog d = new OwnPublishDialog(pf != null ? pf.CurrentTheme : Theme.Light(), Web, Secrets, Keys, Demo))
+                using (OwnPublishDialog d = new OwnPublishDialog(pf != null ? pf.CurrentTheme : Theme.Named(Theme.SavedName()), Web, Secrets, Keys, Demo))
                 {
                     d.ShowDialog(f);
                     if (d.Message.Length > 0) { msg = d.Message; ok = d.Ok; }
