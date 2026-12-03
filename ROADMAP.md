@@ -36,4 +36,14 @@ Today the files are not code signed, so Windows SmartScreen and the UAC prompt w
 - **Signing in the build**, so no unsigned file is ever released, and a check in TrackVice that an update is signed by the same publisher before it is installed.
 - **What it changes:** the publisher name is shown instead of "Unknown publisher". SmartScreen may still warn for a short time after the first signed release while reputation builds up. Files deployed by Intune or SCCM are not checked by SmartScreen, so devices are not affected either way.
 
+## 4. LogVice and PolicyVice for a device that is not this PC
+
+Under a finding TrackVice offers the Vice tools that help with it. For the PC TrackVice runs on that is one click. For a device followed through the agent it should be the same.
+
+- **The MDM events of the device in LogVice.** Under a finding about MDM errors, the button collects diagnostics from the device and opens its MDM event log from `MDMDiagnostics.cab` in LogVice, at the time of the first error. Today the agent uploads log files and not the Windows event logs, so the button only works for this PC.
+- **The policies of the device in PolicyVice.** The agent makes a PolicyVice snapshot on the device (`PolicyVice.exe /snapshot`) and uploads it with the diagnostics. The button under the finding opens that snapshot in PolicyVice on your PC: every setting the device got, where it came from, and the ones in conflict or with an error. Today PolicyVice only shows the PC it runs on, so you run it on the device and copy the snapshot yourself.
+- **PolicyVice reaches the device through your storage, signed.** Publish agent update also puts PolicyVice.exe in your storage with a manifest signed by your update key. The agent runs only a copy whose signature checks out, the same protection its own updates have. It is not downloaded from GitHub on the device: a program from the internet would then run as SYSTEM with only a checksum as its check.
+- **Only when asked.** The snapshot is made when you choose Collect diagnostics, not on every device. It holds the device's settings and is deleted from storage with the other uploads.
+- **A file share or your own web server** as the place the devices send to gets the same: PolicyVice.exe and its signed manifest are published there too.
+
 Wishes are welcome: in TrackVice, Help > Suggest a feature, or [Discussions](https://github.com/Baldissera88/TrackVice/discussions).
