@@ -26,8 +26,8 @@ namespace TrackVice
             Tip(bMore, "More: the buttons that do not fit in the window");
             toolbar.Controls.Add(bMore);
             toolbar.Controls.SetChildIndex(bMore, toolbar.Controls.GetChildIndex(bSettings));
-            headerButtons = new FlatButton[] { bBack, bForward, bHome, bWatch, bOpen, bDevices, bSave, bExport, bLogVice, bCompact, bTheme, bMore, bSettings, bAbout };
-            foldOrder = new FlatButton[] { bCompact, bLogVice, bExport, bSave, bTheme, bOpen, bWatch, bDevices };
+            headerButtons = new FlatButton[] { bBack, bForward, bHome, bWatch, bOpen, bDevices, bCustomers, bSave, bExport, bLogVice, bCompact, bTheme, bMore, bSettings, bAbout };
+            foldOrder = new FlatButton[] { bCompact, bLogVice, bExport, bSave, bTheme, bOpen, bWatch, bCustomers, bDevices };
             header.Layout += delegate { FitHeader(); };
             foreach (FlatButton b in headerButtons) b.SizeChanged += delegate { FitHeader(); };
             chips.Layout += delegate { FitChips(); };

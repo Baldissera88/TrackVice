@@ -105,7 +105,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 
 **Your storage**
 
-- [ ] **Settings > Your storage** says it is not set up. **Devices > Add customer** opens the Your storage guide first.
+- [ ] **Settings > Your storage** says it is not set up. **Customers > Add customer** opens the Your storage guide first.
 - [ ] Sign in to Azure, pick a subscription, and set up a new account. Before anything is made, TrackVice shows what it will make and asks. The Azure portal then has the account (StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access) and the private container `trackvice-agent`.
 - [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the published version.
 - [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is published again.
@@ -115,7 +115,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 **Add customer, in your storage**
 
 - [ ] **Devices > Demos > Add customer** goes through Customer, Sign in and Create with made-up data.
-- [ ] **Devices > Add customer**: enter a name such as Contoso and an alert link. A link that does not start with `https://` is refused.
+- [ ] **Customers > Add customer**: enter a name such as Contoso and an alert link. A link that does not start with `https://` is refused.
 - [ ] Sign in to the test tenant. Before Create, nothing is in Azure or Intune.
 - [ ] Create: the container `tv-contoso` is in your storage, private. The group **TrackVice - Autopilot devices** is dynamic with the ZTDId rule. The platform script **TrackVice agent** runs in system context, 64-bit, without a signature check, and is assigned to the group.
 - [ ] The result page copies the customer code and the script. No file is written until **Save the script (holds the code)** is chosen; then **Open** opens the saved file. Its only filled line is `$Customer`.
@@ -322,7 +322,7 @@ For a setup with links, as in [docs/AGENT.md](AGENT.md#agent-updates), with a te
 For existing setups. Use a test subscription and a test tenant.
 
 - [ ] **Devices > Demos > New customer** goes through every step with made-up data.
-- [ ] **Devices > New customer with links** with a new storage account: the resource group, the account, both containers and the lifecycle rule are in the Azure portal as the guide said.
+- [ ] **Customers > New customer with links** with a new storage account: the resource group, the account, both containers and the lifecycle rule are in the Azure portal as the guide said.
 - [ ] Again with the same customer and the existing account: the account keeps its settings and other lifecycle rules are kept.
 - [ ] The five links have the permissions in [docs/AGENT.md](AGENT.md#new-customer-with-links), and the account key is not saved anywhere on the PC.
 - [ ] Upload says the download link reads TrackVice.exe. The test alert arrives in Teams.

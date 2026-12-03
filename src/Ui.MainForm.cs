@@ -48,7 +48,7 @@ namespace TrackVice
         readonly GanttPage gantt = new GanttPage();
         readonly List<Control> plain = new List<Control>();
 
-        FlatButton bWatch, bOpen, bDevices, bSave, bExport, bLogVice, bCompact, bTheme, bSettings, bAbout, bAdmin;
+        FlatButton bWatch, bOpen, bDevices, bCustomers, bSave, bExport, bLogVice, bCompact, bTheme, bSettings, bAbout, bAdmin;
         OverallChip overall;
         // What items took on other devices of the customer or in the reference, for the overall percentage.
         ExpectedTimes expected;
@@ -204,6 +204,7 @@ namespace TrackVice
             bWatch = Button("Watch", Glyphs.Watch, delegate { ToggleWatch(); });
             bOpen = Button("Open", Glyphs2.Folder, delegate { OpenMenu().Show(bOpen, new Point(0, bOpen.Height)); });
             bDevices = Button("Devices", Glyphs2.Apps, delegate { ShowDevicesMenu(); });
+            bCustomers = Button("Customers", Glyphs2.People, delegate { ShowCustomersMenu(); });
             bSave = Button("Save", Glyphs.Save, delegate { SaveMenu().Show(bSave, new Point(0, bSave.Height)); });
             bExport = Button("Export", Glyphs.Export, delegate { ExportMenu().Show(bExport, new Point(0, bExport.Height)); });
             bLogVice = Button("LogVice", Glyphs.Log, delegate { LogViceMenu().Show(bLogVice, new Point(0, bLogVice.Height)); });
@@ -221,13 +222,14 @@ namespace TrackVice
             Tip(bOpen, "Watch this device, open a saved session or a folder of logs, or play a demo (Ctrl+O)");
             Tip(bDevices, "Follow other devices: Intune / cloud for Autopilot and devices with the TrackVice agent, SCCM / on-premises for task sequences from your site (Ctrl+D)");
             Tip(bSave, "Save the session, or collect it with its logs in a zip (Ctrl+S)");
+            Tip(bCustomers, "Customers: set one up, add Intune or a task sequence, check the setup, publish a new agent version");
             Tip(bExport, "Export an HTML report or every event as CSV (Ctrl+E)");
             Tip(bLogVice, "Open the deployment logs in LogVice");
             Tip(bCompact, "A small window that stays on top, for OOBE and for watching over a shoulder (Ctrl+M)");
             Tip(bTheme, "Change the theme");
             Tip(bSettings, "Settings: history to read, how often to read, sources, LogVice (Ctrl+,)");
             Tip(bAbout, "Help: getting started, the welcome page, the guide, the command line, keyboard shortcuts and About TrackVice (F1)");
-            foreach (FlatButton b in new FlatButton[] { bWatch, bOpen, bDevices, bSave, bExport, bLogVice, bCompact, bTheme, bSettings, bAbout })
+            foreach (FlatButton b in new FlatButton[] { bWatch, bOpen, bDevices, bCustomers, bSave, bExport, bLogVice, bCompact, bTheme, bSettings, bAbout })
             {
                 b.Margin = new Padding(Dpi.S(2), 0, 0, 0);
                 toolbar.Controls.Add(b);

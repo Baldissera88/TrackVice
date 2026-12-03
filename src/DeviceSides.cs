@@ -179,6 +179,26 @@ namespace TrackVice
             DemoIntune, DemoAgents, DemoSccm, DemoStats, DemoWall, DemoCompare, DemoReadiness, DemoNewCustomer, DemoAddCustomer
         };
 
+        public const string CheckSetup = "checksetup", Publish = "publish", YourStorage = "yourstorage";
+
+        // The Customers menu in the header: everything that sets a customer up or looks after one. It was part of the
+        // Devices menu, which now only follows devices. current: the name of the customer in use, or null.
+        public static List<DeviceMenuEntry> ForCustomers(string current)
+        {
+            List<DeviceMenuEntry> l = new List<DeviceMenuEntry>();
+            l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
+            l.Add(new DeviceMenuEntry(Customers, "Manage customers…"));
+            if (!string.IsNullOrEmpty(current)) l.Add(new DeviceMenuEntry(CheckSetup, "Check my setup: " + current + "…"));
+            l.Add(DeviceMenuEntry.Line());
+            l.Add(new DeviceMenuEntry(TsAgent, "Add the agent to a task sequence…"));
+            l.Add(new DeviceMenuEntry(Publish, "Publish agent update…"));
+            l.Add(new DeviceMenuEntry(YourStorage, "Your storage…"));
+            l.Add(DeviceMenuEntry.Line());
+            l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
+            l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
+            return l;
+        }
+
         public static List<DeviceMenuEntry> For(string side)
         {
             List<DeviceMenuEntry> l = new List<DeviceMenuEntry>();
@@ -188,8 +208,6 @@ namespace TrackVice
                 l.Add(new DeviceMenuEntry(TsAgents, "Devices with the agent in a task sequence…"));
                 l.Add(DeviceMenuEntry.Line());
                 l.Add(new DeviceMenuEntry(SmsProvider, "SMS Provider connection…"));
-                l.Add(new DeviceMenuEntry(TsAgent, "Add the agent to a task sequence…"));
-                l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
             }
             else
             {
@@ -198,11 +216,6 @@ namespace TrackVice
                 l.Add(new DeviceMenuEntry(Readiness, "Check devices before enrollment…"));
                 l.Add(new DeviceMenuEntry(Preflight, "Pre-flight check…"));
                 l.Add(new DeviceMenuEntry(Names, "Names from Intune…"));
-                l.Add(DeviceMenuEntry.Line());
-                l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
-                l.Add(new DeviceMenuEntry(Customers, "Customers…"));
-                l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
-                l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
             }
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(Stats, "Statistics for devices with the agent…"));

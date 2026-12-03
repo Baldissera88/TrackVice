@@ -484,7 +484,7 @@ namespace TrackVice
                 case RecentSources.Agent:
                     {
                         string loc = cu != null ? cu.AgentLocation : string.IsNullOrEmpty(r.Customer) ? Secret.Load("AgentStore") : null;
-                        if (string.IsNullOrWhiteSpace(loc)) { Status("TrackVice does not know where the devices" + who + " upload to any more. Devices > Customers sets it."); return; }
+                        if (string.IsNullOrWhiteSpace(loc)) { Status("TrackVice does not know where the devices" + who + " upload to any more. Customers > Manage customers sets it."); return; }
                         AgentCatalog c = new AgentCatalog(Stores.Open(loc));
                         RemoteDeployment d = DeploymentOf(r);
                         watchedCustomer = cu != null ? cu.Name : null;

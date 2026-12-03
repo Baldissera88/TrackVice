@@ -5,7 +5,7 @@ namespace TrackVice
     using System.Drawing;
     using System.Windows.Forms;
 
-    // Devices > Add the agent to a task sequence: makes the TrackVice package on the site and adds the two steps to a task sequence.
+    // Customers > Add the agent to a task sequence: makes the TrackVice package on the site and adds the two steps to a task sequence.
     sealed class TsAgentDialog : GuideForm
     {
         public const string DemoVersion = "1.5.1";
@@ -390,12 +390,12 @@ namespace TrackVice
                     note.Say(Menus.Copy(target.Command(false)) ? "Copied the command line." : "The command line could not be copied.", false);
                     return;
                 }
-                if (code == null) { note.Say("Devices > Set up a customer makes the customer code.", true); return; }
+                if (code == null) { note.Say("Customers > Set up a customer makes the customer code.", true); return; }
                 if (!demo && !TsAgentPackage.SafeCode(code)) { note.Say(TsAgentPackage.BadCode, true); return; }
                 note.Say(Menus.Copy(TsAgentPackage.CommandLine(code)) ? "Copied the command line." : "The command line could not be copied.", false);
             }));
             l.Add(Row(Glyphs2.Code, "Run Command Line, with the TrackVice package",
-                target.IsShare ? target.Command(false) + "\nIt names the file share of " + customer + "." : code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code.", copy));
+                target.IsShare ? target.Command(false) + "\nIt names the file share of " + customer + "." : code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Customers > Set up a customer makes the customer code.", copy));
             l.Add(new KeyTable(false,
                 new string[] { "After Partition Disk", "Starts the agent in Windows PE. The boot image needs WinPE-NetFx." },
                 new string[] { "After Setup Windows and ConfigMgr", "Starts the agent again in Windows." },

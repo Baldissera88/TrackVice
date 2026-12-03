@@ -1,5 +1,13 @@
 # Changelog
 
+## TrackVice 2.3.5
+
+3 December 2026.
+
+- **Customers has its own place at the top**, next to Devices: Set up a customer, Manage customers, Check my setup for the customer in use, Add the agent to a task sequence, Publish agent update, Your storage, and the two ways by hand, Add customer and New customer with links.
+- **The Devices menu only follows devices**: Autopilot in Intune, devices with the agent, the checks before enrollment, statistics, the wall view and compare, and on the SCCM side the task sequences and the SMS Provider connection.
+- Messages and the guide that pointed to Devices > Set up a customer now point to Customers.
+
 ## TrackVice 2.3.4
 
 3 December 2026.

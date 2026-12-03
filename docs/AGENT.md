@@ -160,7 +160,7 @@ The roles and the consent were checked against Microsoft's documentation: [Azure
 
 ## Set up once: Your storage
 
-**Settings > Your storage > Set up** runs a short guide. **Devices > Add customer** also starts it the first time, when Your storage is not set up.
+**Settings > Your storage > Set up** runs a short guide. **Customers > Add customer** also starts it the first time, when Your storage is not set up.
 
 1. **Sign in to Azure**, in your browser (or with a code). Leave Azure tenant empty for the tenant of your account. Signing in and listing change nothing.
 2. **Pick the subscription.**

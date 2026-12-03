@@ -75,8 +75,8 @@ namespace TrackVice
                     : "One storage account in your Azure for all customers. The devices download TrackVice from it, and each customer's uploads go to a private container. Settings > Your storage.",
                 storage ? "Open" : "Set up", storage));
             l.Add(Step(Customer, own ? "Add your own tenant" : "Add the first customer",
-                own ? "The same three steps as for a customer, with your organization's name: a container, a code and the platform script for your tenant. Devices > Add customer."
-                    : "A container, a customer code and the platform script in the customer's tenant, in three steps. Devices > Add customer.",
+                own ? "The same three steps as for a customer, with your organization's name: a container, a code and the platform script for your tenant. Customers > Add customer."
+                    : "A container, a customer code and the platform script in the customer's tenant, in three steps. Customers > Add customer.",
                 own ? "Add tenant" : "Add customer", f.CustomerMade));
             l.Add(Step(Test, "Test on one VM",
                 "Install the agent on one test PC or virtual machine with the " + (own ? "code" : "customer code") + ", and check that it uploads. The guide says what to look for.",

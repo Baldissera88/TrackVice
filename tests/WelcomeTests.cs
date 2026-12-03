@@ -197,7 +197,17 @@ namespace TrackVice.Tests
         {
             List<string> intune = Ids(DeviceSides.Intune);
             List<string> sccm = Ids(DeviceSides.Sccm);
-            foreach (string id in DeviceMenu.Before) T.Check(intune.Contains(id) || sccm.Contains(id), "still in the Devices menu: " + id);
+            List<string> cust = new List<string>();
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers("Contoso")) if (!e.Separator) cust.Add(e.Id);
+            foreach (string id in DeviceMenu.Before) T.Check(intune.Contains(id) || sccm.Contains(id) || cust.Contains(id), "still in the Devices or the Customers menu: " + id);
+            // Setting up moved to the Customers menu, and is in neither side of the Devices menu any more.
+            foreach (string id in new string[] { DeviceMenu.SetupWizard, DeviceMenu.Customers, DeviceMenu.AddCustomer, DeviceMenu.NewCustomer, DeviceMenu.TsAgent })
+                T.Check(cust.Contains(id) && !intune.Contains(id) && !sccm.Contains(id), "in the Customers menu only: " + id);
+            T.Eq(DeviceMenu.SetupWizard, cust[0], "the Customers menu starts with Set up a customer");
+            T.Check(cust.Contains(DeviceMenu.CheckSetup), "with a customer in use: Check my setup is offered");
+            bool check = false;
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(null)) if (e.Id == DeviceMenu.CheckSetup) check = true;
+            T.Check(!check, "with no customer in use: Check my setup is not offered");
             foreach (string id in new string[] { DeviceMenu.Stats, DeviceMenu.Wall, DeviceMenu.Compare, DeviceMenu.Reference, DeviceMenu.Watch })
             {
                 T.Check(intune.Contains(id), "on the Intune side: " + id);
@@ -212,9 +222,9 @@ namespace TrackVice.Tests
             T.Check(!intune.Contains(DeviceMenu.Sccm), "no task sequences on the Intune side");
             T.Check(!sccm.Contains(DeviceMenu.Intune), "no Autopilot on the SCCM side");
             T.Check(!sccm.Contains(DeviceMenu.AddCustomer), "Add customer is on the Intune side");
-            T.Check(intune.Contains(DeviceMenu.SetupWizard) && sccm.Contains(DeviceMenu.SetupWizard), "Set up a customer is on both sides: the agent works in task sequences too");
-            T.Check(sccm.Contains(DeviceMenu.SmsProvider) && sccm.Contains(DeviceMenu.TsAgent), "SMS Provider and the task sequence agent on the SCCM side");
-            T.Check(intune.Contains(DeviceMenu.Customers), "Customers on the Intune side");
+            T.Check(!intune.Contains(DeviceMenu.SetupWizard) && !sccm.Contains(DeviceMenu.SetupWizard), "Set up a customer is in the Customers menu, on neither side of the Devices menu");
+            T.Check(sccm.Contains(DeviceMenu.SmsProvider) && !sccm.Contains(DeviceMenu.TsAgent), "the SMS Provider on the SCCM side; adding the agent to a task sequence is in the Customers menu");
+            T.Check(!intune.Contains(DeviceMenu.Customers), "Customers is its own menu");
             T.Eq(DeviceMenu.Intune, intune[0], "Intune side starts with Autopilot");
             T.Eq(DeviceMenu.Sccm, sccm[0], "SCCM side starts with task sequences");
         }

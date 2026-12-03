@@ -45,13 +45,13 @@ namespace TrackVice
             Add(new SectionTitle("1. Install the agent on one test PC or VM"));
             FlatButton copy = SmallButton("Copy", delegate
             {
-                if (code == null) { Safe.Say("Add " + (own ? "your tenant" : "a customer") + " first: Devices > Set up a customer makes the code."); return; }
+                if (code == null) { Safe.Say("Add " + (own ? "your tenant" : "a customer") + " first: Customers > Set up a customer makes the code."); return; }
                 string line = AgentCommand.Line(".\\TrackVice.exe /agent-install", code);
-                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Devices > Set up a customer."); return; }
+                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Customers > Set up a customer."); return; }
                 Menus.Copy(line);
             });
             Add(new SettingRow(Glyphs2.Code, "In PowerShell as administrator, in the folder with TrackVice.exe",
-                (code != null ? "With the " + (own ? "code" : "customer code") + " of " + who + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the " + (own ? "code" : "customer code") + ". It is not made yet.")
+                (code != null ? "With the " + (own ? "code" : "customer code") + " of " + who + ". Copy puts the whole command on the clipboard." : "Customers > Set up a customer makes the " + (own ? "code" : "customer code") + ". It is not made yet.")
                 + " This skips the 24-hour check of the platform script, so it also works on a PC enrolled long ago.", copy));
             Add(new KeyTable(true,
                 new string[] { cmd, "Installs the agent and starts it. It prints when it removes itself." },
@@ -128,13 +128,13 @@ namespace TrackVice
                 "Everything the device sees, from Windows PE to the end, as one session in Devices with the TrackVice agent. Nothing is installed on the device. It needs WinPE-NetFx on the boot image for the part in Windows PE, and a package with TrackVice.exe.", null));
             FlatButton copy = SmallButton("Copy", delegate
             {
-                if (code == null) { Safe.Say("Devices > Set up a customer makes the customer code."); return; }
+                if (code == null) { Safe.Say("Customers > Set up a customer makes the customer code."); return; }
                 string line = AgentCommand.Line("TrackVice.exe /agent-start", code);
-                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Devices > Set up a customer."); return; }
+                if (line == null) { Safe.Say("The saved code holds characters a customer code never has, so it was not copied. Make the code again in Customers > Set up a customer."); return; }
                 Menus.Copy(line);
             });
             Add(new SettingRow(Glyphs2.Code, "Run Command Line, with the TrackVice package",
-                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Devices > Set up a customer makes the customer code, also for a site without Intune: choose I use a task sequence.", copy));
+                code != null ? "With the customer code of " + customer + ". Copy puts the whole command on the clipboard." : "Customers > Set up a customer makes the customer code, also for a site without Intune: choose I use a task sequence.", copy));
             Add(new KeyTable(true,
                 new string[] { "TrackVice.exe /agent-start /customer \"<code>\"", "Starts the agent in the background and returns at once." },
                 new string[] { "TrackVice.exe /agent-stop", "Optional, last step: the last upload, and the agent stops at once." }));
@@ -266,6 +266,32 @@ namespace TrackVice
             return f;
         }
 
+        // For a screenshot: the customer the menu names.
+        string shotCustomer;
+
+        void ShowCustomersMenu()
+        {
+            CustomersMenu().Show(bCustomers, new Point(0, bCustomers.Height));
+        }
+
+        // The Customers menu: setting a customer up and looking after it. Following devices is the Devices menu.
+        ContextMenuStrip CustomersMenu()
+        {
+            ContextMenuStrip m = Menus.New(theme);
+            Customer cur = null;
+            try { cur = CustomerUi.Book.Current; } catch (Exception) { }
+            bool first = true;
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(shotCustomer != null ? shotCustomer : cur == null ? null : cur.Name))
+            {
+                if (e.Separator) { Menus.Separator(m); continue; }
+                string id = e.Id;
+                ToolStripMenuItem it = Menus.Add(m, e.Text, delegate { DeviceAction(id); });
+                // The guided way first, and marked as the one to take.
+                if (first) { it.Font = Fonts.UiSemibold; first = false; }
+            }
+            return m;
+        }
+
         void ShowDevicesMenu()
         {
             DevicesMenu().Show(bDevices, new Point(0, bDevices.Height));
@@ -363,6 +389,9 @@ namespace TrackVice
                     else if (check != null) OpenSetupCheck(check);
                     break;
                 case DeviceMenu.SetupWizard: OpenSetupWizard(); break;
+                case DeviceMenu.CheckSetup: OpenSetupCheck(CustomerUi.Book.Current); break;
+                case DeviceMenu.Publish: OpenSettings(null, "agentupdate"); break;
+                case DeviceMenu.YourStorage: OpenSettings(null, "yourstorage"); break;
                 case DeviceMenu.Intune: OpenRemote(RemoteDialog.Intune); break;
                 case DeviceMenu.Agents: OpenRemote(RemoteDialog.Agents); break;
                 case DeviceMenu.TsAgents: OpenAgents(DeviceSides.Sccm); break;
@@ -438,7 +467,7 @@ namespace TrackVice
         }
 
         // --page devices-intune and devices-sccm show the Devices menu on that side, --select empty its empty state.
-        public static readonly string[] DevicePages = { "devices-intune", "devices-sccm", "sccmsetup", "tsagent", "tsagent-setup" };
+        public static readonly string[] DevicePages = { "devices-intune", "devices-sccm", "customers-menu", "sccmsetup", "tsagent", "tsagent-setup" };
 
         Form ShotDevices()
         {
@@ -452,6 +481,7 @@ namespace TrackVice
             }
             if (start.Page == "sccmsetup" || start.Page == "tsagent")
                 return new SccmSetupDialog(theme, start.Page == "tsagent", "Contoso", "tv1:made-up-code-for-the-demo", true);
+            if (start.Page == "customers-menu") { shotCustomer = "Contoso"; ShowCustomersMenu(); return null; }
             shotSide = start.Page == "devices-sccm" ? DeviceSides.Sccm : DeviceSides.Intune;
             shotFacts = new SideFacts();
             if (start.Select != "empty")

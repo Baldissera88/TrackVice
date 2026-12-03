@@ -496,11 +496,11 @@ namespace TrackVice
                 bSetUp.Width += Dpi.S(8);
                 strip.Fit();
                 main.Desc = o == null
-                    ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Devices > Set up a customer uses it."
+                    ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Customers > Set up a customer uses it."
                     : o.Account + (o.Subscription.Length > 0 ? " in " + o.Subscription : "") + ". The links to " + Arm.AgentFiles + " are valid until " + Expires(o) + ". " + (o.KeyKept ? "The account key and the links are kept on this PC, encrypted for your Windows account." : "The read link is kept on this PC, encrypted for your Windows account; the account key is not.");
                 StorageCheck sc = o != null ? Checked(o, main, delegate { show(); }) : null;
                 bool gone = sc != null && sc.Gone;
-                if (gone) main.Desc = sc.Headline + " " + sc.Why + (sc.Confirmed ? " Set up again forgets it on this PC, then finds or makes a storage account. " : " TrackVice keeps it until Azure says it is gone: Devices > Set up a customer signs in and asks. ") + sc.CustomersLine;
+                if (gone) main.Desc = sc.Headline + " " + sc.Why + (sc.Confirmed ? " Set up again forgets it on this PC, then finds or makes a storage account. " : " TrackVice keeps it until Azure says it is gone: Customers > Set up a customer signs in and asks. ") + sc.CustomersLine;
                 bSetUp.Primary = gone;
                 versionBox.Shown = removeBox.Shown = securityBox.Shown = daysBox.Shown = keyBox.Shown = agentLinksBox.Shown = o != null;
                 if (o != null)
@@ -545,7 +545,7 @@ namespace TrackVice
                 else if (sc != null && sc.Gone && !Demo)
                 {
                     // DNS alone is not enough to forget a storage account: it can be a filter or a wrong answer.
-                    MessageBox.Show(f, "DNS cannot find " + sc.Host + ", but Azure has not said the account is gone, so TrackVice keeps it. Devices > Set up a customer signs in to Azure and asks. If you know it was deleted, press Remove first.", "Set up storage again", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(f, "DNS cannot find " + sc.Host + ", but Azure has not said the account is gone, so TrackVice keeps it. Customers > Set up a customer signs in to Azure and asks. If you know it was deleted, press Remove first.", "Set up storage again", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 // The theme may have been changed in Settings since these rows were made.
@@ -853,7 +853,7 @@ namespace TrackVice
             {
                 l.Add(new SectionTitle("Done"));
                 l.Add(Row(Glyphs.Save, "Made", string.Join("\n", run.Done.ToArray()), null));
-                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Devices > Set up a customer. When you update TrackVice, it offers to publish the new version to your storage.", null));
+                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Customers > Set up a customer. When you update TrackVice, it offers to publish the new version to your storage.", null));
                 AddSecurityRows(l, run.Result, ArmApi, secrets);
                 return;
             }

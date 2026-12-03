@@ -311,6 +311,7 @@ namespace TrackVice
     // More glyphs from Segoe Fluent Icons and Segoe MDL2 Assets, by code point.
     public static class Glyphs2
     {
+        public const string People = "\uE716";
         public const string Sync = "";
         public const string Settings = "";
         public const string Back = "";
