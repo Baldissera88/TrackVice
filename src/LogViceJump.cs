@@ -28,6 +28,23 @@ namespace TrackVice
     // The part of LogViceLink that needs no windows, registry or files, so the tests can run it.
     public static partial class LogViceLink
     {
+        // The event channels LogVice opens, as its targets name them.
+        public const string MdmAdmin = "evt:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin";
+        public const string MdmOperational = "evt:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Operational";
+        public const string Aad = "evt:Microsoft-Windows-AAD/Operational";
+        public const string Autopilot = "evt:Microsoft-Windows-ModernDeployment-Diagnostics-Provider/Autopilot";
+        public const string ShellCore = "evt:Microsoft-Windows-Shell-Core/Operational";
+
+        // Starts PolicyVice with the theme TrackVice has. It reads the policies of the PC it runs on.
+        public static string PolicyViceArguments(string theme, string snapshot)
+        {
+            string a = "";
+            if (!string.IsNullOrEmpty(snapshot)) a = Quote(snapshot);
+            string th = ThemeOption(theme);
+            if (th != null) a += (a.Length > 0 ? " " : "") + "--theme " + th;
+            return a;
+        }
+
         // The first LogVice version that knows --line, --time, --find and --theme. Older ones take every argument as a path.
         public static bool SupportsJump(string version)
         {

@@ -42,6 +42,7 @@ namespace TrackVice
         // True for screenshots: nothing is asked or downloaded.
         public bool Demo;
 
+        readonly ToolGet tool;
         readonly LogViceContext ctx;
         readonly bool open;
         readonly FlatButton bGo, bFind, bPage;
@@ -53,20 +54,24 @@ namespace TrackVice
         volatile bool cancel;
         bool working, closeAfter;
 
-        public LogViceDialog(Theme t, LogViceContext c, bool open) : base("Get LogVice", t)
+        public LogViceDialog(Theme t, LogViceContext c, bool open) : this(t, c, open, ToolGet.LogVice) { }
+
+        // The same window for any of the Vice tools.
+        public LogViceDialog(Theme t, LogViceContext c, bool open, ToolGet tool) : base("Get " + tool.Name, t)
         {
+            this.tool = tool;
             ctx = c;
             this.open = open;
             Size = new Size(Dpi.S(700), Dpi.S(430));
-            way = LogViceGet.Way(c, out reason);
+            way = tool.Way(c, out reason);
             bClose.Text = "Cancel";
             bClose.Primary = false;
             bClose.AutoWidth();
             bClose.Width = Math.Max(bClose.Width + Dpi.S(8), Dpi.S(96));
             bClose.ApplyTheme(t);
             // Docked from the right: Cancel, then Find LogVice.exe, then Release page, then Download and open.
-            bFind = Footer("Find LogVice.exe", false, delegate { FindChosen = true; DialogResult = DialogResult.OK; Close(); });
-            bPage = Footer("Release page", false, delegate { try { LaunchGuard.OpenWeb(LaunchGuard.WebLinkOr(rel != null ? rel.Url : null, LogViceGet.ReleasesUrl)); } catch (Exception) { } });
+            bFind = Footer("Find " + tool.ExeName, false, delegate { FindChosen = true; DialogResult = DialogResult.OK; Close(); });
+            bPage = Footer("Release page", false, delegate { try { LaunchGuard.OpenWeb(LaunchGuard.WebLinkOr(rel != null ? rel.Url : null, tool.ReleasesUrl)); } catch (Exception) { } });
             bGo = Footer(open ? "Download and open" : "Download", true, delegate { Start(); });
             bGo.Enabled = false;
             bPage.Visible = false;
@@ -77,10 +82,10 @@ namespace TrackVice
             };
             if (way == LogViceWay.Blocked || way == LogViceWay.NeedsWindows)
             {
-                Card(way == LogViceWay.NeedsWindows ? "This is Windows PE" : "LogVice cannot be downloaded here", reason, false);
+                Card(way == LogViceWay.NeedsWindows ? "This is Windows PE" : tool.Name + " cannot be downloaded here", reason, false);
                 bGo.Visible = false;
             }
-            else Card(LogViceGet.Question(null), "Asking GitHub for the latest version of LogVice…", false);
+            else Card(tool.Question(null), "Asking GitHub for the latest version of " + tool.Name + "…", false);
         }
 
         FlatButton Footer(string text, bool primary, MethodInvoker click)
@@ -106,12 +111,12 @@ namespace TrackVice
         void Card(string title, string text, bool progress)
         {
             ClearItems();
-            Add(new SectionTitle("LogVice"));
-            SettingRow row = new SettingRow(Glyphs.Log, title, text, progress ? bar : null);
+            Add(new SectionTitle(tool.Name));
+            SettingRow row = new SettingRow(tool == ToolGet.LogVice ? Glyphs.Log : Glyphs.Shield, title, text, progress ? bar : null);
             row.WrapAccessory = true;
             Add(row);
             if (!progress && !working && rel != null && rel.Error == null && (way == LogViceWay.Install || way == LogViceWay.Keep || way == LogViceWay.Temp))
-                Add(new SettingRow(Glyphs.Info, "Or find it yourself", "Find LogVice.exe chooses a LogVice that is on this PC or a share. TrackVice remembers it.", null));
+                Add(new SettingRow(Glyphs.Info, "Or find it yourself", "Find " + tool.ExeName + " chooses a " + tool.Name + " that is on this PC or a share. TrackVice remembers it.", null));
             Relayout();
         }
 
@@ -126,7 +131,7 @@ namespace TrackVice
             if (Demo || way == LogViceWay.Blocked || way == LogViceWay.NeedsWindows) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                LogViceRelease r = LogViceGet.Latest();
+                LogViceRelease r = tool.Latest();
                 Ui(delegate { Asked(r); });
             });
         }
@@ -137,11 +142,11 @@ namespace TrackVice
             rel = r;
             if (r.Error != null)
             {
-                Say("LogVice could not be downloaded", r.Error + " Find LogVice.exe, or download it from the release page.", false);
+                Say(tool.Name + " could not be downloaded", r.Error + " Find " + tool.ExeName + ", or download it from the release page.", false);
                 bPage.Visible = true;
                 return;
             }
-            Say(LogViceGet.Question(r), LogViceGet.WhatHappens(way, r, open), false);
+            Say(tool.Question(r), tool.WhatHappens(way, r, open), false);
             bGo.Enabled = true;
         }
 
@@ -153,7 +158,7 @@ namespace TrackVice
             bGo.Enabled = false;
             bFind.Enabled = false;
             Progress(0, 0);
-            string work = way == LogViceWay.Temp ? LogViceGet.NewTempFolder() : Path.Combine(AppUpdate.UpdatesRoot, "LogVice-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            string work = way == LogViceWay.Temp ? tool.NewTempFolder() : Path.Combine(AppUpdate.UpdatesRoot, tool.Name + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             IUpdatePrefs prefs = new PrefsUpdateStore();
             LogViceRelease r = rel;
             LogViceContext c = ctx;
@@ -162,10 +167,10 @@ namespace TrackVice
                 LogViceResult res = null;
                 string err = null;
                 bool stopped = false;
-                try { res = LogViceGet.Get(r, c, work, prefs, delegate (long done, long all) { Ui(delegate { Progress(done, all); }); }, delegate { return cancel; }); }
+                try { res = tool.Get(r, c, work, prefs, delegate (long done, long all) { Ui(delegate { Progress(done, all); }); }, delegate { return cancel; }); }
                 catch (OperationCanceledException) { stopped = true; }
                 catch (LogViceException ex) { err = ex.Message; }
-                catch (Exception ex) { err = "LogVice could not be downloaded: " + ex.Message; }
+                catch (Exception ex) { err = tool.Name + " could not be downloaded: " + ex.Message; }
                 // The download folder is not needed after the exe was copied or the MSI installed.
                 if (res == null || res.Way != LogViceWay.Temp)
                     try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch (Exception) { }
@@ -181,8 +186,8 @@ namespace TrackVice
             bFind.Enabled = false;
             long size = all > 0 ? all : (way == LogViceWay.Install ? SizeOf(rel.Msi) : SizeOf(rel.Exe));
             bar.Value = size > 0 ? (double)done / size : 0;
-            string name = way == LogViceWay.Install ? LogViceGet.MsiName : LogViceGet.ExeName;
-            string text = done == 0 ? "Starting…" : LogViceGet.Bytes(done) + (size > 0 ? " of " + LogViceGet.Bytes(size) : "");
+            string name = way == LogViceWay.Install ? tool.MsiName : tool.ExeName;
+            string text = done == 0 ? "Starting…" : ToolGet.Bytes(done) + (size > 0 ? " of " + ToolGet.Bytes(size) : "");
             Say("Downloading " + name + " " + (rel.Version ?? ""), text + ". Cancel stops the download; nothing is kept.", true);
         }
 
@@ -199,7 +204,7 @@ namespace TrackVice
             {
                 if (closeAfter) { Close(); return; }
                 bGo.Enabled = true;
-                Say("The download was cancelled", "Nothing was kept or installed. " + LogViceGet.WhatHappens(way, rel, open), false);
+                Say("The download was cancelled", "Nothing was kept or installed. " + tool.WhatHappens(way, rel, open), false);
                 return;
             }
             if (err != null)
@@ -211,7 +216,7 @@ namespace TrackVice
             if (res.Way == LogViceWay.Temp && !cleanUpHooked)
             {
                 cleanUpHooked = true;
-                Application.ApplicationExit += delegate { LogViceGet.CleanUpSession(); };
+                Application.ApplicationExit += delegate { ToolGet.LogVice.CleanUpSession(); ToolGet.PolicyVice.CleanUpSession(); };
             }
             DialogResult = DialogResult.OK;
             Close();
@@ -220,7 +225,7 @@ namespace TrackVice
         public void Failed(string err)
         {
             working = false;
-            Say("LogVice was not downloaded", err, false);
+            Say(tool.Name + " was not downloaded", err, false);
             bPage.Visible = true;
             bGo.Enabled = false;
         }
@@ -234,20 +239,27 @@ namespace TrackVice
         // A made-up release, for screenshots.
         public static LogViceRelease DemoRelease()
         {
+            return DemoRelease(ToolGet.LogVice);
+        }
+
+        public static LogViceRelease DemoRelease(ToolGet tool)
+        {
+            string v = tool == ToolGet.LogVice ? "1.5.6" : "2.2.0";
+            string at = tool.ReleasesUrl + "/download/v" + v + "/";
             LogViceRelease r = new LogViceRelease();
-            r.Version = "1.5.6";
-            r.Url = LogViceGet.ReleasesUrl + "/tag/v1.5.6";
+            r.Version = v;
+            r.Url = tool.ReleasesUrl + "/tag/v" + v;
             r.Exe = new GitHubAsset();
-            r.Exe.Name = LogViceGet.ExeName;
-            r.Exe.Url = LogViceGet.ReleasesUrl + "/download/v1.5.6/LogVice.exe";
+            r.Exe.Name = tool.ExeName;
+            r.Exe.Url = at + tool.ExeName;
             r.Exe.Size = 1843200;
             r.Msi = new GitHubAsset();
-            r.Msi.Name = LogViceGet.MsiName;
-            r.Msi.Url = LogViceGet.ReleasesUrl + "/download/v1.5.6/LogVice.msi";
+            r.Msi.Name = tool.MsiName;
+            r.Msi.Url = at + tool.MsiName;
             r.Msi.Size = 2211840;
             r.Sums = new GitHubAsset();
             r.Sums.Name = AppUpdate.SumsName;
-            r.Sums.Url = LogViceGet.ReleasesUrl + "/download/v1.5.6/SHA256SUMS.txt";
+            r.Sums.Url = at + "SHA256SUMS.txt";
             return r;
         }
     }
@@ -286,35 +298,66 @@ namespace TrackVice
         // LogVice is not found: asks first, then downloads it or lets the user find it. Returns the exe, or null.
         string GetLogVice()
         {
+            return GetTool(ToolGet.LogVice);
+        }
+
+        // The same for any of the Vice tools.
+        string GetTool(ToolGet tool)
+        {
             LogViceContext c = LogViceContextNow();
             LogViceResult res;
             bool find;
-            using (LogViceDialog d = new LogViceDialog(theme, c, true))
+            using (LogViceDialog d = new LogViceDialog(theme, c, true, tool))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return null;
                 res = d.Result;
                 find = d.FindChosen;
             }
-            if (find) return FindLogViceExe();
+            if (find) return FindToolExe(tool);
             if (res == null) return null;
-            string exe = LogViceLink.Find() ?? res.Exe;
-            Status(res.Way == LogViceWay.Install ? "LogVice " + res.Version + " is installed." : res.Way == LogViceWay.Temp ? "LogVice " + res.Version + " is in a temporary folder until TrackVice closes." : "LogVice " + res.Version + " is in " + LogViceGet.KeepFolder + ".");
+            string exe = LogViceLink.Find(tool) ?? res.Exe;
+            Status(res.Way == LogViceWay.Install ? tool.Name + " " + res.Version + " is installed." : res.Way == LogViceWay.Temp ? tool.Name + " " + res.Version + " is in a temporary folder until TrackVice closes." : tool.Name + " " + res.Version + " is in " + tool.KeepFolder + ".");
             return exe;
         }
 
         string FindLogViceExe()
         {
+            return FindToolExe(ToolGet.LogVice);
+        }
+
+        string FindToolExe(ToolGet tool)
+        {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Filter = "LogVice|LogVice.exe|Programs (*.exe)|*.exe";
-                d.Title = "Locate LogVice.exe";
+                d.Filter = tool.Name + "|" + tool.ExeName + "|Programs (*.exe)|*.exe";
+                d.Title = "Locate " + tool.ExeName;
                 if (d.ShowDialog(this) != DialogResult.OK) return null;
-                Prefs.Set(LogViceGet.PrefName, d.FileName);
+                Prefs.Set(tool.PrefName, d.FileName);
                 return d.FileName;
             }
         }
 
-        public static readonly string[] LogVicePages = { "logvice-get", "logvice-progress", "logvice-failed", "logvice-pe", "logvice-deploying" };
+        // Opens PolicyVice, which shows the policies of the PC it runs on. Not there yet: asks, then gets it.
+        void OpenPolicyVice()
+        {
+            string exe = LogViceLink.Find(ToolGet.PolicyVice);
+            if (exe == null) exe = GetTool(ToolGet.PolicyVice);
+            if (exe == null) return;
+            try
+            {
+                LogViceLink.OpenPolicyVice(exe, null);
+                Status("PolicyVice shows the policies of this PC" + (PolicyViceIsOtherDevice() ? ", not of the device TrackVice shows." : "."));
+            }
+            catch (Exception ex) { Status("PolicyVice could not be started: " + ex.Message); }
+        }
+
+        // True when TrackVice shows a device that is not this PC: a saved session, or one from the agent or Intune.
+        bool PolicyViceIsOtherDevice()
+        {
+            return engine != null && engine.Mode != Modes.Live;
+        }
+
+        public static readonly string[] LogVicePages = { "policyvice-get", "logvice-get", "logvice-progress", "logvice-failed", "logvice-pe", "logvice-deploying" };
 
         // Screenshots: the question, the download, a failed check, Windows PE and a device that deploys.
         Form ShotLogVice()
@@ -323,9 +366,10 @@ namespace TrackVice
             c.Window = true;
             if (start.Page == "logvice-pe") c.WinPE = true;
             if (start.Page == "logvice-deploying") c.Oobe = true;
-            LogViceDialog d = new LogViceDialog(theme, c, true);
+            ToolGet tool = start.Page == "policyvice-get" ? ToolGet.PolicyVice : ToolGet.LogVice;
+            LogViceDialog d = new LogViceDialog(theme, c, true, tool);
             d.Demo = true;
-            LogViceRelease r = LogViceDialog.DemoRelease();
+            LogViceRelease r = LogViceDialog.DemoRelease(tool);
             d.Shown += delegate
             {
                 if (start.Page == "logvice-pe") return;

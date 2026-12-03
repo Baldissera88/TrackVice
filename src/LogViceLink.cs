@@ -10,12 +10,6 @@ namespace TrackVice
     // Opens logs in LogVice. LogVice takes file paths and event channels ("evt:<channel>") on its command line.
     public static partial class LogViceLink
     {
-        public const string MdmAdmin = "evt:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin";
-        public const string MdmOperational = "evt:Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Operational";
-        public const string Aad = "evt:Microsoft-Windows-AAD/Operational";
-        public const string Autopilot = "evt:Microsoft-Windows-ModernDeployment-Diagnostics-Provider/Autopilot";
-        public const string ShellCore = "evt:Microsoft-Windows-Shell-Core/Operational";
-
         public static string ImeFolder
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Microsoft\IntuneManagementExtension\Logs"); }
@@ -42,53 +36,53 @@ namespace TrackVice
 
         public static string Find()
         {
-            List<string> candidates = new List<string>();
-            // The chosen path is stored per user. When TrackVice runs as administrator it would start that program
-            // as administrator, so only trust it then when it is in a folder that only administrators can change.
-            string custom = Prefs.Get("LogVicePath", null);
-            if (!string.IsNullOrEmpty(custom) && (!Program.IsAdmin || UnderProgramFiles(custom))) candidates.Add(custom);
-            try
-            {
-                using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
-                {
-                    using (RegistryKey k = hklm.OpenSubKey(@"Software\LogVice"))
-                    {
-                        object dir = k == null ? null : k.GetValue("InstallDir");
-                        if (dir != null) candidates.Add(Path.Combine(Convert.ToString(dir), "LogVice.exe"));
-                    }
-                    using (RegistryKey k = hklm.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\LogVice.exe"))
-                    {
-                        object exe = k == null ? null : k.GetValue(null);
-                        if (exe != null) candidates.Add(Convert.ToString(exe).Trim('"'));
-                    }
-                }
-            }
-            catch (Exception) { }
-            try { candidates.Add(Path.Combine(Path.GetDirectoryName(Program.Location), "LogVice.exe")); } catch (Exception) { }
-            candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"LogVice\LogVice.exe"));
-            // The copy Download keeps for this user, and the temporary one on a device that deploys.
-            if (!Program.IsAdmin) candidates.Add(Path.Combine(LogViceGet.KeepFolder, LogViceGet.ExeName));
-            if (LogViceGet.SessionExe != null) candidates.Add(LogViceGet.SessionExe);
-            foreach (string c in candidates)
-            {
-                try { if (!string.IsNullOrEmpty(c) && File.Exists(c)) return c; } catch (Exception) { }
-            }
-            return null;
+            return Find(ToolGet.LogVice);
         }
 
-        static bool UnderProgramFiles(string path)
+        // Where one of the Vice tools is on this PC, or null.
+        public static string Find(ToolGet tool)
+        {
+            string beside = null;
+            try { beside = Path.GetDirectoryName(Program.Location); } catch (Exception) { }
+            return tool.Find(Prefs.Get(tool.PrefName, null), Program.IsAdmin, InstallDir, AppPath, beside, File.Exists);
+        }
+
+        // InstallDir under HKLM\Software\<name>, which the tool's MSI writes.
+        static string InstallDir(string name)
         {
             try
             {
-                string full = Path.GetFullPath(path);
-                foreach (Environment.SpecialFolder f in new Environment.SpecialFolder[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+                using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey k = hklm.OpenSubKey(@"Software\" + name))
                 {
-                    string root = Environment.GetFolderPath(f);
-                    if (!string.IsNullOrEmpty(root) && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+                    object dir = k == null ? null : k.GetValue("InstallDir");
+                    return dir == null ? null : Convert.ToString(dir);
                 }
             }
-            catch (Exception) { }
-            return false;
+            catch (Exception) { return null; }
+        }
+
+        static string AppPath(string exeName)
+        {
+            try
+            {
+                using (RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (RegistryKey k = hklm.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + exeName))
+                {
+                    object exe = k == null ? null : k.GetValue(null);
+                    return exe == null ? null : Convert.ToString(exe);
+                }
+            }
+            catch (Exception) { return null; }
+        }
+
+        public static bool OpenPolicyVice(string exe, string snapshot)
+        {
+            if (string.IsNullOrEmpty(exe)) return false;
+            ProcessStartInfo psi = new ProcessStartInfo(exe, PolicyViceArguments(Theme.SavedName(), snapshot));
+            psi.UseShellExecute = false;
+            Process.Start(psi);
+            return true;
         }
 
         // The version of a LogVice.exe, or null when it cannot be read.

@@ -116,6 +116,7 @@ namespace TrackVice.Tests
             DeviceTimeTests.Run();
             ServerEventTests.Run();
             LogViceGetTests.Run();
+            PolicyViceTests.Run();
             UpdateSafetyTests.Run();
             AgentVersionTests.Run();
             SetupNeedsTests.Run();

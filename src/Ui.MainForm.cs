@@ -77,6 +77,11 @@ namespace TrackVice
 
         readonly Table<Finding> findings = new Table<Finding>();
         readonly RichTextBox findingDetail = Detail();
+        // Under a finding: the Vice tools that help with it.
+        readonly FlatButton bFindLog = new FlatButton("Open in LogVice", Glyphs.Log);
+        readonly FlatButton bFindPolicy = new FlatButton("Policies in PolicyVice", Glyphs.Shield);
+        readonly Panel findingFoot = new Panel();
+        Finding shownFinding;
         readonly RichTextBox sessionView = Detail();
 
         public MainForm(StartOptions o)
@@ -414,7 +419,34 @@ namespace TrackVice
             };
             findings.Grid.CellDoubleClick += delegate { Safe.Run(delegate { Finding f = findings.Current; if (f != null && f.ItemKey != null) GoTo(f.ItemKey); }); };
             themed.Add(findings);
-            views[TabFindings] = Split(findings.Grid, findingDetail, null);
+            Panel findingHost = new Panel();
+            findingHost.Dock = DockStyle.Fill;
+            findingFoot.Dock = DockStyle.Bottom;
+            findingFoot.Height = Dpi.S(52);
+            findingFoot.Padding = new Padding(Dpi.S(12), Dpi.S(10), Dpi.S(12), Dpi.S(10));
+            findingFoot.Tag = "card-foot";
+            findingFoot.Visible = false;
+            bFindLog.Primary = true;
+            bFindLog.Dock = DockStyle.Right;
+            bFindPolicy.Dock = DockStyle.Right;
+            bFindLog.Click += Safe.Wrap(delegate { OpenFindingLog(shownFinding); });
+            bFindPolicy.Click += Safe.Wrap(delegate { OpenPolicyVice(); });
+            Tip(bFindLog, "Open what this finding is about in LogVice. Not on this PC yet: TrackVice asks, then downloads it.");
+            Tip(bFindPolicy, "PolicyVice shows every MDM and Group Policy setting on the PC it runs on, and the ones in conflict or with an error. Not on this PC yet: TrackVice asks, then downloads it.");
+            themed.Add(bFindLog);
+            themed.Add(bFindPolicy);
+            Panel findGap = new Panel();
+            findGap.Width = Dpi.S(8);
+            findGap.Dock = DockStyle.Right;
+            findGap.Tag = "card-foot";
+            bFindPolicy.Outline = true;
+            findingFoot.Controls.Add(bFindPolicy);
+            findingFoot.Controls.Add(findGap);
+            findingFoot.Controls.Add(bFindLog);
+            findingDetail.Dock = DockStyle.Fill;
+            findingHost.Controls.Add(findingDetail);
+            findingHost.Controls.Add(findingFoot);
+            views[TabFindings] = Split(findings.Grid, findingHost, null);
 
             // Session
             Panel host = new Panel();
@@ -1252,8 +1284,36 @@ namespace TrackVice
             End(r);
         }
 
+        void OpenFindingLog(Finding f)
+        {
+            int line;
+            string target = FindingTools.LogTarget(f, out line);
+            if (target == null)
+            {
+                Item about = engine == null || f == null ? null : engine.S.Find(f.ItemKey);
+                if (about != null && about.LogFile != null) OpenItemLog(about);
+                return;
+            }
+            OpenInLogViceAt(line, null, target);
+        }
+
         void ShowFinding(Finding f)
         {
+            shownFinding = f;
+            bool thisPc = engine != null && engine.Mode == Modes.Live;
+            string logLabel = engine == null ? null : FindingTools.LogLabel(f);
+            // A finding about an item with a log of its own opens that log, at the item's newest line.
+            Item about = engine == null || f == null ? null : engine.S.Find(f.ItemKey);
+            if (logLabel == null && about != null && about.LogFile != null) logLabel = "Open in LogVice";
+            // Visible of a child reads false while its panel is hidden, so the two answers are kept here.
+            bool showLog = logLabel != null, showPolicy = engine != null && FindingTools.Policy(f);
+            findingFoot.Visible = showLog || showPolicy;
+            bFindLog.Visible = showLog;
+            if (showLog) { bFindLog.Text = logLabel; bFindLog.AutoWidth(); bFindLog.Width += Dpi.S(8); }
+            bFindPolicy.Visible = showPolicy;
+            bFindPolicy.Text = FindingTools.PolicyLabel(thisPc);
+            bFindPolicy.AutoWidth();
+            bFindPolicy.Width += Dpi.S(8);
             RichTextBox r = findingDetail;
             Begin(r);
             if (f == null || engine == null)
@@ -1267,10 +1327,11 @@ namespace TrackVice
             Line(r, f.SeverityName, Sev(f.Severity), f.Kind + (it != null ? " · " + it.DisplayName : ""), theme.Text3);
             Section(r, "What happened");
             Plain(r, f.Message, Color.Empty, null);
-            if (!string.IsNullOrEmpty(f.Hint))
+            string hint = FindingTools.Hint(f, thisPc);
+            if (!string.IsNullOrEmpty(hint))
             {
                 Section(r, "What to check");
-                Plain(r, f.Hint, Color.Empty, null);
+                Plain(r, hint, Color.Empty, null);
             }
             if (f.Evidence != null)
             {
@@ -1414,6 +1475,10 @@ namespace TrackVice
             Menus.Separator(m);
             Menus.Add(m, "Autopilot event log", delegate { OpenInLogVice(LogViceLink.Autopilot); });
             Menus.Add(m, "MDM event log", delegate { OpenInLogVice(LogViceLink.MdmAdmin); });
+            Menus.Separator(m);
+            // PolicyVice reads the PC it runs on. Not there yet: TrackVice asks, then downloads it, as it does for LogVice.
+            bool hasPolicy = start.Shot != null || LogViceLink.Find(ToolGet.PolicyVice) != null;
+            Menus.Add(m, hasPolicy ? "Policies on this PC in PolicyVice" : "Get PolicyVice: the policies on this PC\u2026", delegate { OpenPolicyVice(); });
             return m;
         }
 
@@ -1908,7 +1973,18 @@ namespace TrackVice
             if (start.Tab >= 0) tabs.Selected = start.Tab;
             if (start.Select != null)
             {
-                if (start.Tab == TabFindings) { foreach (Finding f in findings.Rows) if (f.Title.IndexOf(start.Select, StringComparison.OrdinalIgnoreCase) >= 0) { findings.Select(f); break; } }
+                if (start.Tab == TabFindings && start.Select == "mdm-finding")
+                {
+                    // For a screenshot of the tools under a finding: the demo has no MDM errors of its own.
+                    Finding mf = new Finding();
+                    mf.Kind = FindingKinds.MdmErrors;
+                    mf.Severity = 1;
+                    mf.Title = "45 MDM errors in the event log";
+                    mf.Message = "The DeviceManagement Admin channel logged errors while applying policy. The first: Event 844: MDM PolicyManager: During Inbox found bad enrollment during merge. Requesting merge.";
+                    mf.Evidence = new Evidence(EvidenceKinds.EventRecord, "Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin", 2, "MDM PolicyManager: During Inbox found bad enrollment during merge. Requesting merge. Deleting policies for the enrollment.");
+                    ShowFinding(mf);
+                }
+                else if (start.Tab == TabFindings) { foreach (Finding f in findings.Rows) if (f.Title.IndexOf(start.Select, StringComparison.OrdinalIgnoreCase) >= 0) { findings.Select(f); break; } }
                 else if (start.Tab == TabTimeline) { foreach (TEvent e in timeline.Rows) if (e.Text != null && e.Text.IndexOf(start.Select, StringComparison.OrdinalIgnoreCase) >= 0) { timeline.Select(e); break; } }
                 else list.SelectByName(start.Select);
             }

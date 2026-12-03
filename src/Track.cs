@@ -546,7 +546,7 @@ namespace TrackVice
                 f.Severity = 1;
                 f.Title = mdm + " MDM error" + (mdm == 1 ? "" : "s") + " in the event log";
                 f.Message = "The DeviceManagement Admin channel logged errors while applying policy. The first: " + Txt.Short(firstMdm.Text, 220);
-                f.Hint = "Open the item in PolicyVice or the MDM events in LogVice to see which setting failed.";
+                f.Hint = "Open the MDM events in LogVice to see each error, and PolicyVice on the device to see which setting failed.";
                 f.TimeUtc = firstMdm.TimeUtc;
                 f.Evidence = firstMdm.Evidence;
                 list.Add(f);

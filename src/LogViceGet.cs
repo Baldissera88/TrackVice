@@ -89,57 +89,76 @@ namespace TrackVice
         public string Version;
     }
 
-    // Gets LogVice from its GitHub releases when it is not on this PC, only after the user asked for it.
-    public static class LogViceGet
+    // Gets one of the Vice tools from its GitHub releases when it is not on this PC, only after the user asked for it.
+    // LogVice and PolicyVice have the same kind of release: <Name>.exe, <Name>.msi and SHA256SUMS.txt.
+    public sealed class ToolGet
     {
-        public const string Repo = "Baldissera88/LogVice";
-        public const string ReleasesUrl = "https://github.com/" + Repo + "/releases";
-        public const string ApiUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
-        public const string MsiName = "LogVice.msi";
-        public const string ExeName = "LogVice.exe";
-        public const string PrefName = "LogVicePath";
+        public readonly string Name, Repo, ReleasesUrl, ApiUrl, MsiName, ExeName, PrefName;
+
+        public static readonly ToolGet LogVice = new ToolGet("LogVice");
+        public static readonly ToolGet PolicyVice = new ToolGet("PolicyVice");
+
+        public ToolGet(string name)
+        {
+            Name = name;
+            Repo = "Baldissera88/" + name;
+            ReleasesUrl = "https://github.com/" + Repo + "/releases";
+            ApiUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
+            MsiName = name + ".msi";
+            ExeName = name + ".exe";
+            PrefName = name + "Path";
+            rxUrl = new Regex("\"html_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Repo) + "/releases/tag/[^\"]+)\"", RegexOptions.IgnoreCase);
+            string n = name;
+            InstalledExe = delegate
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), n + "\\" + n + ".exe");
+            };
+        }
 
         public static IReleaseWeb Web = new GitHubReleaseWeb();
         // Installs the MSI and returns the exit code of msiexec. Replaced in the tests.
         public static Func<string, int> RunMsi = InstallMsi;
-        // Where the MSI puts LogVice.exe.
-        public static Func<string> InstalledExe = delegate
-        {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"LogVice\LogVice.exe");
-        };
+        // Where the MSI puts the exe.
+        public Func<string> InstalledExe;
         // A copy in a temporary folder, for this session only, on a device that deploys.
-        public static string SessionExe;
+        public string SessionExe;
 
-        // Says how LogVice can be got here, and why not when it cannot.
-        public static LogViceWay Way(LogViceContext c, out string reason)
+        // Says how the tool can be got here, and why not when it cannot.
+        public LogViceWay Way(LogViceContext c, out string reason)
         {
             reason = null;
-            if (c == null || !c.Window) { reason = "TrackVice downloads LogVice only from its window."; return LogViceWay.Blocked; }
+            if (c == null || !c.Window) { reason = "TrackVice downloads " + Name + " only from its window."; return LogViceWay.Blocked; }
             if (c.Screenshot) { reason = "No download while TrackVice takes a screenshot."; return LogViceWay.Blocked; }
-            if (c.WinPE) { reason = "LogVice needs the full Windows and does not run in Windows PE. Open the logs after Windows is installed, or copy them to another PC."; return LogViceWay.NeedsWindows; }
-            if (c.Policy) { reason = "Your organization has turned off downloads from GitHub with the policy value " + UpdateGate.PolicyValue + ". Find LogVice.exe, or ask for it to be installed."; return LogViceWay.Blocked; }
+            if (c.WinPE) { reason = Name + " needs the full Windows and does not run in Windows PE. " + (Name == "LogVice" ? "Open the logs after Windows is installed, or copy them to another PC." : "Open it after Windows is installed."); return LogViceWay.NeedsWindows; }
+            if (c.Policy) { reason = "Your organization has turned off downloads from GitHub with the policy value " + UpdateGate.PolicyValue + ". Find " + ExeName + ", or ask for it to be installed."; return LogViceWay.Blocked; }
             if (c.DeviceDeploys) return LogViceWay.Temp;
-            if (c.System) { reason = "TrackVice does not download LogVice while it runs as SYSTEM."; return LogViceWay.Blocked; }
+            if (c.System) { reason = "TrackVice does not download " + Name + " while it runs as SYSTEM."; return LogViceWay.Blocked; }
             return c.Admin ? LogViceWay.Install : LogViceWay.Keep;
         }
 
         // The question before anything is downloaded.
-        public static string Question(LogViceRelease r)
+        public string Question(LogViceRelease r)
         {
             string v = r != null && r.Version != null ? " " + r.Version : "";
-            return "LogVice is not on this PC. Download LogVice" + v + " from GitHub?";
+            return Name + " is not on this PC. Download " + Name + v + " from GitHub?";
+        }
+
+        // What it opens, for the sentences below: LogVice opens logs, PolicyVice the policies of this PC.
+        string Opens
+        {
+            get { return Name == "LogVice" ? "opens the logs in it" : "opens it"; }
         }
 
         // What Download and open does, in one or two sentences.
-        public static string WhatHappens(LogViceWay w, LogViceRelease r, bool open)
+        public string WhatHappens(LogViceWay w, LogViceRelease r, bool open)
         {
             string size = r != null ? SizeText(w == LogViceWay.Install ? r.Msi : r.Exe) : null;
             string from = "TrackVice downloads " + (w == LogViceWay.Install ? MsiName : ExeName) + (size != null ? " (" + size + ")" : "") + " from github.com/" + Repo + " and checks it against the release's " + AppUpdate.SumsName + ". ";
             switch (w)
             {
-                case LogViceWay.Install: return from + "Then it installs LogVice for everyone on this PC" + (open ? " and opens the logs in it." : ".");
-                case LogViceWay.Keep: return from + "Then it keeps LogVice.exe in " + KeepFolder + (open ? " and opens the logs in it" : "") + ". Nothing is installed.";
-                case LogViceWay.Temp: return from + "This device is deploying, so nothing is installed: LogVice.exe is kept in a temporary folder until TrackVice closes.";
+                case LogViceWay.Install: return from + "Then it installs " + Name + " for everyone on this PC" + (open ? " and " + Opens + "." : ".");
+                case LogViceWay.Keep: return from + "Then it keeps " + ExeName + " in " + KeepFolder + (open ? " and " + Opens : "") + ". Nothing is installed.";
+                case LogViceWay.Temp: return from + "This device is deploying, so nothing is installed: " + ExeName + " is kept in a temporary folder until TrackVice closes.";
                 default: return null;
             }
         }
@@ -157,42 +176,42 @@ namespace TrackVice
         }
 
         // Asks GitHub for the latest release. Only the release information is read, nothing is downloaded.
-        public static LogViceRelease Latest()
+        public LogViceRelease Latest()
         {
             LogViceRelease r = new LogViceRelease();
             try { Parse(Web.Text(ApiUrl), r); }
             catch (WebException ex)
             {
                 HttpWebResponse hr = ex.Response as HttpWebResponse;
-                r.Error = hr != null && hr.StatusCode == HttpStatusCode.NotFound ? "LogVice has no release on GitHub yet." : "GitHub could not be reached.";
+                r.Error = hr != null && hr.StatusCode == HttpStatusCode.NotFound ? Name + " has no release on GitHub yet." : "GitHub could not be reached.";
             }
             catch (Exception) { r.Error = "GitHub could not be reached."; }
             return r;
         }
 
         static readonly Regex RxTag = new Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
-        static readonly Regex RxUrl = new Regex("\"html_url\"\\s*:\\s*\"(https://github\\.com/" + Regex.Escape(Repo) + "/releases/tag/[^\"]+)\"", RegexOptions.IgnoreCase);
+        readonly Regex rxUrl;
 
-        public static void Parse(string json, LogViceRelease r)
+        public void Parse(string json, LogViceRelease r)
         {
             json = json ?? "";
             Match tag = RxTag.Match(json);
-            if (!tag.Success) { r.Error = "GitHub returned no version of LogVice."; return; }
+            if (!tag.Success) { r.Error = "GitHub returned no version of " + Name + "."; return; }
             r.Version = tag.Groups[1].Value.Trim().TrimStart('v', 'V');
-            Match url = RxUrl.Match(json);
+            Match url = rxUrl.Match(json);
             r.Url = url.Success ? LaunchGuard.WebLinkOr(url.Groups[1].Value, ReleasesUrl) : ReleasesUrl;
             Dictionary<string, GitHubAsset> a = GitHubFiles.Assets(json, Repo, new string[] { MsiName, ExeName, AppUpdate.SumsName });
             a.TryGetValue(MsiName, out r.Msi);
             a.TryGetValue(ExeName, out r.Exe);
             a.TryGetValue(AppUpdate.SumsName, out r.Sums);
-            if (r.Sums == null) r.Error = "The LogVice release has no " + AppUpdate.SumsName + ", so its files cannot be checked.";
-            else if (r.Exe == null && r.Msi == null) r.Error = "The LogVice release has no LogVice.exe or LogVice.msi.";
+            if (r.Sums == null) r.Error = "The " + Name + " release has no " + AppUpdate.SumsName + ", so its files cannot be checked.";
+            else if (r.Exe == null && r.Msi == null) r.Error = "The " + Name + " release has no " + ExeName + " or " + MsiName + ".";
         }
 
-        static string keepFolder;
+        string keepFolder;
 
-        // TrackVice's own folder for LogVice, under %LOCALAPPDATA%. Set in the tests.
-        public static string KeepFolder
+        // TrackVice's own folder for the tool, under %LOCALAPPDATA%. Set in the tests.
+        public string KeepFolder
         {
             set { keepFolder = value; }
             get
@@ -200,16 +219,16 @@ namespace TrackVice
                 if (keepFolder != null) return keepFolder;
                 string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrEmpty(local)) local = Path.GetTempPath();
-                return Path.Combine(Path.Combine(local, "TrackVice"), "LogVice");
+                return Path.Combine(Path.Combine(local, "TrackVice"), Name);
             }
         }
 
         // A new folder for this session under the temporary folder. As SYSTEM in a task sequence that is C:\Windows\Temp,
-        // where every user may add files to new folders, and LogVice.exe would then start as SYSTEM from it. So the folder
+        // where every user may add files to new folders, and the exe would then start as SYSTEM from it. So the folder
         // gets its own access list: only SYSTEM, the administrators and this user, nothing inherited.
-        public static string NewTempFolder()
+        public string NewTempFolder()
         {
-            string dir = Path.Combine(Path.GetTempPath(), "TrackVice-LogVice-" + Guid.NewGuid().ToString("N"));
+            string dir = Path.Combine(Path.GetTempPath(), "TrackVice-" + Name + "-" + Guid.NewGuid().ToString("N"));
             CreatePrivateFolder(dir);
             return dir;
         }
@@ -239,30 +258,30 @@ namespace TrackVice
             Directory.CreateDirectory(dir, ds);
         }
 
-        // Downloads, checks and puts LogVice where the way says. work is an empty folder for the download.
+        // Downloads, checks and puts the tool where the way says. work is an empty folder for the download.
         // Throws LogViceException with a plain message when it stops; OperationCanceledException when cancelled.
-        public static LogViceResult Get(LogViceRelease r, LogViceContext c, string work, IUpdatePrefs prefs, Action<long, long> progress, Func<bool> cancelled)
+        public LogViceResult Get(LogViceRelease r, LogViceContext c, string work, IUpdatePrefs prefs, Action<long, long> progress, Func<bool> cancelled)
         {
             string reason;
             LogViceWay w = Way(c, out reason);
             if (w == LogViceWay.Blocked || w == LogViceWay.NeedsWindows) throw new LogViceException(reason);
-            if (r == null || r.Error != null) throw new LogViceException(r == null ? "There is no LogVice release to download." : r.Error);
+            if (r == null || r.Error != null) throw new LogViceException(r == null ? "There is no " + Name + " release to download." : r.Error);
             // An administrator without an MSI in the release still gets the exe in the folder.
             if (w == LogViceWay.Install && r.Msi == null) w = LogViceWay.Keep;
             GitHubAsset asset = w == LogViceWay.Install ? r.Msi : r.Exe;
-            if (asset == null) throw new LogViceException("The LogVice release has no " + (w == LogViceWay.Install ? MsiName : ExeName) + ". Download it from " + (r.Url ?? ReleasesUrl) + ".");
+            if (asset == null) throw new LogViceException("The " + Name + " release has no " + (w == LogViceWay.Install ? MsiName : ExeName) + ". Download it from " + (r.Url ?? ReleasesUrl) + ".");
             Directory.CreateDirectory(work);
             string sumsPath = Path.Combine(work, AppUpdate.SumsName);
             string file = Path.Combine(work, asset.Name);
             Web.Save(r.Sums.Url, sumsPath, null, cancelled);
             string sums = AppUpdate.ReadSums(sumsPath);
             if (AppUpdate.ExpectedHash(sums, asset.Name) == null)
-                throw new LogViceException(AppUpdate.SumsName + " in the LogVice release does not list " + asset.Name + ", so it cannot be checked. Nothing was installed.");
+                throw new LogViceException(AppUpdate.SumsName + " in the " + Name + " release does not list " + asset.Name + ", so it cannot be checked. Nothing was installed.");
             Web.Save(asset.Url, file, progress, cancelled);
             if (!AppUpdate.Matches(sums, asset.Name, file))
             {
                 try { File.Delete(file); } catch (Exception) { }
-                throw new LogViceException("The downloaded " + asset.Name + " does not match its checksum in " + AppUpdate.SumsName + ", so it was not used and nothing was installed. Try again later, or download LogVice from " + (r.Url ?? ReleasesUrl) + ".");
+                throw new LogViceException("The downloaded " + asset.Name + " does not match its checksum in " + AppUpdate.SumsName + ", so it was not used and nothing was installed. Try again later, or download " + Name + " from " + (r.Url ?? ReleasesUrl) + ".");
             }
             LogViceResult res = new LogViceResult();
             res.Way = w;
@@ -273,11 +292,11 @@ namespace TrackVice
                     // Held open for reading while Windows asks for administrator rights and installs, so the MSI cannot be swapped.
                     int code;
                     using (FileStream held = AppUpdate.OpenChecked(file, AppUpdate.ExpectedHash(sums, asset.Name))) code = RunMsi(file);
-                    if (code == 1223) throw new LogViceException("LogVice was not installed, because administrator rights were not given.");
+                    if (code == 1223) throw new LogViceException(Name + " was not installed, because administrator rights were not given.");
                     if (code == 1618) throw new LogViceException("Another installation is running. Try again when it has finished.");
-                    if (code != 0 && code != 3010 && code != 1641) throw new LogViceException("The LogVice installation ended with code " + code + ".");
+                    if (code != 0 && code != 3010 && code != 1641) throw new LogViceException("The " + Name + " installation ended with code " + code + ".");
                     res.Exe = InstalledExe();
-                    // The MSI registers LogVice, so it is found without a saved path.
+                    // The MSI registers the tool, so it is found without a saved path.
                     if (prefs != null) prefs.Set(PrefName, null);
                     break;
                 case LogViceWay.Keep:
@@ -315,15 +334,15 @@ namespace TrackVice
             catch (System.ComponentModel.Win32Exception ex) { return ex.NativeErrorCode == 1223 ? 1223 : 1603; }
         }
 
-        // Removes the temporary copy when TrackVice closes. LogVice may still have it open, so this only tries.
-        public static void CleanUpSession()
+        // Removes the temporary copy when TrackVice closes. The tool may still have it open, so this only tries.
+        public void CleanUpSession()
         {
             string exe = SessionExe;
             if (exe == null) return;
             try { Directory.Delete(Path.GetDirectoryName(exe), true); } catch (Exception) { }
         }
 
-        // The version of a LogVice.exe, or null.
+        // The version of an exe, or null.
         public static string VersionOf(string exe)
         {
             try
@@ -335,5 +354,80 @@ namespace TrackVice
             }
             catch (Exception) { return null; }
         }
+
+        // Where the tool is on this PC, or null: the path the user chose, where its MSI registered it, beside TrackVice,
+        // Program Files, and the copies Download keeps. tests replace the registry and the file check.
+        public string Find(string custom, bool admin, Func<string, string> installDir, Func<string, string> appPath, string beside, Func<string, bool> exists)
+        {
+            List<string> candidates = new List<string>();
+            // The chosen path is stored per user. When TrackVice runs as administrator it would start that program
+            // as administrator, so only trust it then when it is in a folder that only administrators can change.
+            if (!string.IsNullOrEmpty(custom) && (!admin || UnderProgramFiles(custom))) candidates.Add(custom);
+            try
+            {
+                string dir = installDir == null ? null : installDir(Name);
+                if (!string.IsNullOrEmpty(dir)) candidates.Add(Path.Combine(dir, ExeName));
+                string exe = appPath == null ? null : appPath(ExeName);
+                if (!string.IsNullOrEmpty(exe)) candidates.Add(exe.Trim('"'));
+            }
+            catch (Exception) { }
+            if (!string.IsNullOrEmpty(beside)) candidates.Add(Path.Combine(beside, ExeName));
+            candidates.Add(InstalledExe());
+            if (!admin) candidates.Add(Path.Combine(KeepFolder, ExeName));
+            if (SessionExe != null) candidates.Add(SessionExe);
+            foreach (string c in candidates)
+            {
+                try { if (!string.IsNullOrEmpty(c) && exists(c)) return c; } catch (Exception) { }
+            }
+            return null;
+        }
+
+        public static bool UnderProgramFiles(string path)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                foreach (Environment.SpecialFolder f in new Environment.SpecialFolder[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 })
+                {
+                    string root = Environment.GetFolderPath(f);
+                    if (!string.IsNullOrEmpty(root) && full.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+    }
+
+    // LogVice, as the rest of TrackVice and the tests have always asked for it.
+    public static class LogViceGet
+    {
+        public const string Repo = "Baldissera88/LogVice";
+        public const string ReleasesUrl = "https://github.com/" + Repo + "/releases";
+        public const string ApiUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
+        public const string MsiName = "LogVice.msi";
+        public const string ExeName = "LogVice.exe";
+        public const string PrefName = "LogVicePath";
+
+        static ToolGet T { get { return ToolGet.LogVice; } }
+
+        public static IReleaseWeb Web { get { return ToolGet.Web; } set { ToolGet.Web = value; } }
+        public static Func<string, int> RunMsi { get { return ToolGet.RunMsi; } set { ToolGet.RunMsi = value; } }
+        public static Func<string> InstalledExe { get { return T.InstalledExe; } set { T.InstalledExe = value; } }
+        public static string SessionExe { get { return T.SessionExe; } set { T.SessionExe = value; } }
+        public static string KeepFolder { get { return T.KeepFolder; } set { T.KeepFolder = value; } }
+
+        public static LogViceWay Way(LogViceContext c, out string reason) { return T.Way(c, out reason); }
+        public static string Question(LogViceRelease r) { return T.Question(r); }
+        public static string WhatHappens(LogViceWay w, LogViceRelease r, bool open) { return T.WhatHappens(w, r, open); }
+        public static string SizeText(GitHubAsset a) { return ToolGet.SizeText(a); }
+        public static string Bytes(long n) { return ToolGet.Bytes(n); }
+        public static LogViceRelease Latest() { return T.Latest(); }
+        public static void Parse(string json, LogViceRelease r) { T.Parse(json, r); }
+        public static string NewTempFolder() { return T.NewTempFolder(); }
+        public static string PrivateFolderSddl(string userSid) { return ToolGet.PrivateFolderSddl(userSid); }
+        public static void CreatePrivateFolder(string dir) { ToolGet.CreatePrivateFolder(dir); }
+        public static LogViceResult Get(LogViceRelease r, LogViceContext c, string work, IUpdatePrefs prefs, Action<long, long> progress, Func<bool> cancelled) { return T.Get(r, c, work, prefs, progress, cancelled); }
+        public static void CleanUpSession() { T.CleanUpSession(); }
+        public static string VersionOf(string exe) { return ToolGet.VersionOf(exe); }
     }
 }
