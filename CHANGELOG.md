@@ -1,5 +1,13 @@
 # Changelog
 
+## TrackVice 2.5.0
+
+5 December 2026.
+
+- **Anonymous usage data**, off until you turn it on. TrackVice is made by one person, and this shows how many use it, on which versions and Windows builds, and which features matter most. TrackVice asks once; closing the question is No thanks. Once a day it sends the version, the Windows build, which features were used and how often, how many customers are saved as a range (such as 2-5), the kinds of place they send to (Azure, file share, web server, Intune only), and the type of a crash. Never the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log. Only the TrackVice window sends: the agent on a device sends nothing.
+- **Settings > Data and privacy > What is sent** shows the exact message, with your random install ID. Turning usage data off deletes the ID and everything counted.
+- **Turn off usage data** (`DisableUsageData`), a new policy in the ADMX templates, turns it off for an organisation: TrackVice then counts nothing, sends nothing and does not ask. See [Privacy](docs/PRIVACY.md#anonymous-usage-data).
+
 ## TrackVice 2.4.0
 
 3 December 2026.
