@@ -13,7 +13,8 @@ namespace TrackVice
     public static class Telemetry
     {
         // The Application Insights connection string of this build. It can only send data, not read it. Empty: the feature does not exist in this build.
-        public const string ConnectionString = "";
+        public const string ConnectionString = "InstrumentationKey=79bde6ec-049e-459f-9f16-d927278deb8e;IngestionEndpoint=https://northeurope-2.in.applicationinsights.azure.com/;LiveEndpoint=https://northeurope.livediagnostics.monitor.azure.com/;ApplicationId=3fe6b4a6-4d56-4f7b-b8e4-a7082e3e8829";
+        // The same Application Insights resource as LogVice: one workbook shows all the Vice tools side by side.
         const string DemoString = "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://example.invalid/";
 
         // Screenshots of the usage pages pretend that the build has a connection string.
