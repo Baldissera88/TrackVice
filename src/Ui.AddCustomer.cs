@@ -920,6 +920,7 @@ namespace TrackVice
 
         void OpenAddCustomer(bool demo)
         {
+            if (!demo) Telemetry.Count("add_customer");
             if (demo)
             {
                 using (AddCustomerDialog d = AddCustomerDialog.ForDemo(theme, 0, null)) d.ShowDialog(this);

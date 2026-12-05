@@ -2,7 +2,7 @@
 
 What TrackVice collects about devices and people, where it keeps it, for how long, who can read it, and how to delete it or turn parts off. Written for administrators and consultants who have to answer for it, for example in a record of processing under the GDPR.
 
-TrackVice has no server of its own and sends nothing to its author. Everything below is stored in places you or your customer own: the customer's devices, your PC, your storage account or the customer's, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
+TrackVice has no server of its own. The one thing it can send to its author is anonymous usage data, and only after you turn it on (see [Anonymous usage data](#anonymous-usage-data)). Everything below is stored in places you or your customer own: the customer's devices, your PC, your storage account or the customer's, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
 
 [SECURITY.md](../SECURITY.md) has the trust model. [AGENT.md](AGENT.md#what-is-uploaded-and-security) has the details of the links and tokens.
 
@@ -168,3 +168,16 @@ The agent has no switch to leave out the user or the serial number, and the log 
 - **Check my setup** (per customer): whether old uploads are deleted, the settings of Your storage (public access, HTTPS only, TLS 1.2 minimum, lifecycle rule), and how many more days the customer code works.
 - **Security check of this PC**: the permissions of the TrackVice folders, the update key, the kept sign-ins and what is kept on the PC.
 - **`TrackVice.exe /agent-check`**, as administrator on a device: the permissions of the agent's folder and registry key, its task, its exe against the signed version, its links and its last upload. It changes nothing and exits with 1 when a check fails.
+
+## Anonymous usage data
+
+Off until you turn it on. TrackVice asks once, in a window of its own; closing it is the same as No thanks. You can change the answer at any time under **Settings > Data and privacy**.
+
+- **What is sent**, once a day, for each day TrackVice was used: the TrackVice version, the Windows build and version, the .NET release, the theme, the language of Windows, MSI or exe, which features were used and how often (for example Overview, the wall, a device watched through the agent or Intune, LogVice or PolicyVice opened, Set up a customer started and finished), how many customers are saved as a range (0, 1, 2-5, 6-20, 21+), the kinds of place they send to (azure, share, web, intune) and the ways devices were set up (intune, ts). After a crash, the type of the error and the names of the TrackVice functions it went through, not its message.
+- **What is never sent:** the name of a customer, device, user, tenant or storage account, an address, a link, a serial number, a path or a line of a log. A message can only hold names from a fixed list, and every value is cut down to letters, digits and a few signs before it is sent.
+- **The install ID** is a random number made when you turn usage data on. It is not made from anything on the PC and is deleted when you turn usage data off; turning it on again makes a new one.
+- **Where it goes:** Azure Application Insights of the author, in the EU, over HTTPS. Every message asks the service not to keep the address of the PC. Data is kept for 90 days.
+- **Only the TrackVice window** sends. The command line and the agent on a device never count and never send, and nothing is sent as SYSTEM, in Windows PE, during Windows setup or the ESP, while a task sequence runs, or from a screenshot run.
+- **See it yourself:** Settings > Data and privacy > What is sent shows the next message exactly as it is sent, with Copy the text.
+- **Turn it off for an organisation** with the policy **Turn off usage data** in the ADMX templates (`policy/`), which is the DWORD `DisableUsageData = 1` under `HKLM\SOFTWARE\Policies\TrackVice`. TrackVice then counts nothing, sends nothing, does not ask, and the user cannot turn it on.
+

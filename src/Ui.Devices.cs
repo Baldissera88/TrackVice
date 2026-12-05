@@ -433,6 +433,7 @@ namespace TrackVice
 
         public void OpenTsAgent(Customer cur)
         {
+            Telemetry.Count("ts_agent");
             TsAgentTarget t = null;
             if (cur != null)
             {

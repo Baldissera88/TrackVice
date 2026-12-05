@@ -340,6 +340,7 @@ namespace TrackVice
         // Opens PolicyVice, which shows the policies of the PC it runs on. Not there yet: asks, then gets it.
         void OpenPolicyVice()
         {
+            Telemetry.Count("open_policyvice");
             string exe = LogViceLink.Find(ToolGet.PolicyVice);
             if (exe == null) exe = GetTool(ToolGet.PolicyVice);
             if (exe == null) return;

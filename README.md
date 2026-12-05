@@ -369,7 +369,7 @@ The source layout is in [docs/REFERENCE.md](docs/REFERENCE.md#build-from-source)
 
 ## Using TrackVice? Tell me
 
-TrackVice collects nothing and sends nothing by itself, so the author only knows you use it when you say so.
+TrackVice sends nothing to its author unless you turn on **anonymous usage data** (Settings > Data and privacy, off until you do; see [Privacy](docs/PRIVACY.md#anonymous-usage-data)). Otherwise the author only knows you use it when you say so.
 
 - **Help > Tell the author you use TrackVice**: name, company, e-mail and what you use it for, all optional. It opens an e-mail to [dbal.itx@gmail.com](mailto:dbal.itx@gmail.com) or a [GitHub discussion](https://github.com/Baldissera88/TrackVice/discussions) with the text, and you send it.
 - **Help > Report a problem**: what happened, what you expected and the steps to repeat it. TrackVice fills in its version, the Windows version, what was open and the last errors it showed, and lists them on the page before anything leaves. Customer names, tenants, device names and links in those errors are replaced. It opens a [bug report](https://github.com/Baldissera88/TrackVice/issues/new?template=bug_report.yml) or an e-mail. A log bundle, with secrets masked, is saved for you to look through and attach yourself.

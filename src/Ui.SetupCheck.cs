@@ -362,6 +362,7 @@ namespace TrackVice
         // Check my setup for a customer, then the window its last action asked for.
         void OpenSetupCheck(Customer c)
         {
+            Telemetry.Count("check_setup");
             if (c == null)
             {
                 Status("Choose a customer first: Check my setup looks at one customer.");

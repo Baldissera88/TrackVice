@@ -471,6 +471,65 @@ namespace TrackVice
             return c;
         }
 
+        // What stops usage data here, or null: the same places that stop an update check, but not the update policy.
+        // Usage data has its own policy value, which UsageData reads.
+        string UsageBlocked()
+        {
+            UpdateContext c = UpdateContextNow();
+            c.Policy = false;
+            return UpdateGate.Reason(c);
+        }
+
+        // Screenshots of usage data: the question, and What is sent with made-up counts and a made-up install ID.
+        Form ShotUsage()
+        {
+            if (start.Page == "usage-ask") return new UsageAskForm(theme);
+            MemorySettingStore store = new MemorySettingStore();
+            store.Set(UsageData.StateKey, "on");
+            store.Set(UsageData.IdKey, "7b0c1e52-3f8a-4d19-9a64-5e2d8c01b7f3");
+            store.Set(UsageData.PendingKey, "2026-12-04:starts=2;watch_agent=6;watch_intune=3;follow_this_pc=1;overview=9;wall=1;open_logvice=4;open_policyvice=1;collect_diagnostics=1;check_setup=2;wizard_start=1;wizard_done=1;settings=3");
+            UsageData u = new UsageData(store, new LiveRegistry(), Telemetry.Info, delegate { return new DateTime(2026, 12, 5, 9, 30, 0); });
+            u.Env = delegate
+            {
+                UsageEnvironment e = new UsageEnvironment();
+                e.Version = Program.Version;
+                e.WindowsBuild = "26100";
+                e.WindowsVersion = "24H2";
+                e.DotNetRelease = "533320";
+                e.Theme = "dark";
+                e.Language = "en-US";
+                e.InstallType = "msi";
+                e.Customers = "2-5";
+                e.Destinations = "azure,share";
+                e.Ways = "intune,ts";
+                return e;
+            };
+            return new UsageForm(theme, u, null);
+        }
+
+        // Starts usage data for this run, and asks the question once when nobody has decided.
+        void StartUsage()
+        {
+            Telemetry.Gate = UsageBlocked;
+            Telemetry.Start(start.Shot != null);
+            if (start.Shot != null || start.Demo != null || !Telemetry.CanAsk) return;
+            System.Windows.Forms.Timer ask = new System.Windows.Forms.Timer();
+            ask.Interval = 4000;
+            ask.Tick += Safe.Wrap(delegate
+            {
+                ask.Stop();
+                ask.Dispose();
+                if (IsDisposed || !Telemetry.CanAsk || Form.ActiveForm != this) return;
+                using (UsageAskForm f = new UsageAskForm(theme))
+                {
+                    f.ShowDialog(this);
+                    Telemetry.Data.SetOn(f.TurnOn);
+                    if (f.TurnOn) Telemetry.Count("starts");
+                }
+            });
+            ask.Start();
+        }
+
         // What stops an update check here.
         string UpdateBlocked()
         {
@@ -498,12 +557,14 @@ namespace TrackVice
             UpdatesUi.Install = delegate (AppUpdateInfo r) { UpdateInvoke(delegate { InstallUpdate(r); }); };
             FormClosed += delegate { if (AppUpdate.HandedOff) Environment.Exit(0); };
             ThreadPool.QueueUserWorkItem(delegate { AppUpdate.CleanUp(); });
+            StartUsage();
             // An install was started before this start: say so when it did not change the version.
             string expected = Prefs.Get(AppUpdate.ExpectedPref, "");
             if (expected.Length > 0)
             {
                 Prefs.Set(AppUpdate.ExpectedPref, null);
                 string still = AppUpdate.NotInstalled(expected, Program.Version);
+                if (still == null) Telemetry.Count("update_installed");
                 if (still != null)
                 {
                     System.Windows.Forms.Timer once = new System.Windows.Forms.Timer();

@@ -1976,6 +1976,7 @@ namespace TrackVice
         // With a customer and a way: Customers > Add Intune or Add a task sequence, at that sub-step for that customer.
         void OpenSetupWizard(Customer add, string way)
         {
+            Telemetry.Count("wizard_start");
             string after, name;
             SetupWizardDialog open;
             try { open = add == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, delegate { return SetupWizardDialog.ForAdd(theme, add, way); }); }
@@ -1987,6 +1988,7 @@ namespace TrackVice
                 after = d.After;
                 name = d.CustomerName;
             }
+            if (!string.IsNullOrEmpty(name)) Telemetry.Count("wizard_done");
             if (after == SetupWizardDialog.OpenAgents || after == SetupWizardDialog.OpenIntune)
             {
                 // The device list shows the customer that was just set up.

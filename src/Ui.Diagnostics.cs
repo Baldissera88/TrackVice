@@ -415,6 +415,7 @@ namespace TrackVice
         // Collect diagnostics for the device in the window: only for a device with the TrackVice agent.
         void CollectDiagnostics()
         {
+            Telemetry.Count("collect_diagnostics");
             Engine e = engine;
             AgentFeed feed = e == null ? null : e.Remote as AgentFeed;
             if (feed == null) { Status("Collect diagnostics is there for devices with the TrackVice agent. Open one from Devices > Devices with the TrackVice agent."); return; }

@@ -728,6 +728,24 @@ namespace TrackVice
             ThemedScroll.Attach(scroll, delegate { return theme; });
         }
 
+        // A button in the footer, left of the ones already there.
+        protected FlatButton AddFooterButton(string text, bool primary, MethodInvoker click)
+        {
+            FlatButton b = new FlatButton(text, null);
+            b.Primary = primary;
+            b.AutoWidth();
+            b.Width = Math.Max(b.Width + Dpi.S(8), Dpi.S(96));
+            b.Dock = DockStyle.Right;
+            b.Click += Safe.Wrap(delegate { click(); });
+            b.ApplyTheme(theme);
+            Panel gap = new Panel();
+            gap.Width = Dpi.S(8);
+            gap.Dock = DockStyle.Right;
+            footer.Controls.Add(gap);
+            footer.Controls.Add(b);
+            return b;
+        }
+
         public Theme CurrentTheme
         {
             get { return theme; }

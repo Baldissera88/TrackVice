@@ -27,6 +27,15 @@ If you disable or do not configure this policy, users choose in Settings &gt; In
 The policy is the registry value SignInMethod (string, Browser or DeviceCode) under HKLM\SOFTWARE\Policies\TrackVice.</string>
       <string id="SignInMethod_Browser">Browser</string>
       <string id="SignInMethod_DeviceCode">Code (device code)</string>
+      <string id="SUPPORTED_TrackVice_2_5">TrackVice 2.5.0 or later</string>
+      <string id="DisableUsageData">Turn off usage data</string>
+      <string id="DisableUsageData_Help">From version 2.5.0, TrackVice can send anonymous usage data once a day, but only when the user turns it on under Settings &gt; Data and privacy. It then sends the version, the Windows build, which features were used and how often, how many customers are saved as a range, the kinds of place they send to, and the type of a crash. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or log text. Only the TrackVice window sends it: the agent on a device sends nothing.
+
+If you enable this policy, TrackVice does not count or send usage data, does not ask the user about it, and the user cannot turn it on. Settings says that your organization has turned it off.
+
+If you disable or do not configure this policy, usage data stays off until the user turns it on. There is no policy that turns it on for users.
+
+The policy is the registry value DisableUsageData (DWORD, 1) under HKLM\SOFTWARE\Policies\TrackVice.</string>
     </stringTable>
     <presentationTable>
       <presentation id="SignInMethod">

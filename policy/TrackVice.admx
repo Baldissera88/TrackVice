@@ -9,6 +9,7 @@
     <definitions>
       <definition name="SUPPORTED_TrackVice_2_0" displayName="$(string.SUPPORTED_TrackVice_2_0)" />
       <definition name="SUPPORTED_TrackVice_2_3" displayName="$(string.SUPPORTED_TrackVice_2_3)" />
+      <definition name="SUPPORTED_TrackVice_2_5" displayName="$(string.SUPPORTED_TrackVice_2_5)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -42,6 +43,16 @@
           </item>
         </enum>
       </elements>
+    </policy>
+    <policy name="DisableUsageData" class="Machine" displayName="$(string.DisableUsageData)" explainText="$(string.DisableUsageData_Help)" key="Software\Policies\TrackVice" valueName="DisableUsageData">
+      <parentCategory ref="TrackVice" />
+      <supportedOn ref="SUPPORTED_TrackVice_2_5" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
     </policy>
   </policies>
 </policyDefinitions>

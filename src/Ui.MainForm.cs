@@ -137,6 +137,8 @@ namespace TrackVice
             clockTimer.Interval = 1000;
             clockTimer.Tick += Safe.Wrap(delegate { Tick(); });
             clockTimer.Start();
+            // Screenshots show usage data as a build that has it.
+            Telemetry.ShotDemo = start.Shot != null;
             Shown += Safe.Wrap(delegate
             {
                 StartTrace.Mark("shown");
@@ -690,6 +692,7 @@ namespace TrackVice
             Bind();
             StartTrace.Mark("begin: bound");
             busyBar.Running = true;
+            Telemetry.Count(UsageNames.ModeCounter(e.Mode));
             Status(e.Mode == Modes.Live ? "Reading this device…" : e.Mode == Modes.Demo ? "Starting the demo…" : "Reading…");
             if (start.At >= 0 && e.Mode == Modes.Demo)
             {
@@ -1237,6 +1240,7 @@ namespace TrackVice
 
         void ShowOverview()
         {
+            Telemetry.Count("overview");
             RichTextBox r = itemDetail;
             Begin(r);
             Session s = engine.S;
@@ -1513,6 +1517,7 @@ namespace TrackVice
         // Opens the targets in LogVice, at the line when there is one file and a LogVice that knows how. "about" names the item the line belongs to.
         void OpenInLogViceAt(int line, string about, params string[] targets)
         {
+            Telemetry.Count("open_logvice");
             if (targets == null || targets.Length == 0) return;
             if (engine != null && engine.Mode == Modes.Demo && !targets[0].StartsWith("evt:"))
             {
@@ -1568,6 +1573,7 @@ namespace TrackVice
         // Downloads the logs the device uploaded, in the background. Then opens the targets in LogVice, or the folder when there are none.
         void FetchDeviceLogs(string[] targets, int line)
         {
+            Telemetry.Count("device_logs");
             Engine e = engine;
             AgentFeed feed = e == null ? null : e.Remote as AgentFeed;
             if (feed == null) { Status("Logs from the device are there for devices with the TrackVice agent. Open one from Devices > Devices with the TrackVice agent."); return; }
@@ -1737,6 +1743,7 @@ namespace TrackVice
 
         void SaveSession()
         {
+            Telemetry.Count("save_session");
             if (engine == null) return;
             using (SaveFileDialog d = new SaveFileDialog())
             {
@@ -1765,6 +1772,7 @@ namespace TrackVice
 
         void ExportHtml()
         {
+            Telemetry.Count("export");
             if (engine == null) return;
             using (SaveFileDialog d = new SaveFileDialog())
             {
@@ -1779,6 +1787,7 @@ namespace TrackVice
 
         void ExportCsv()
         {
+            Telemetry.Count("export");
             if (engine == null) return;
             using (SaveFileDialog d = new SaveFileDialog())
             {
@@ -1887,6 +1896,7 @@ namespace TrackVice
         // The current session is A. B is another enrollment from the agents' uploads or a saved file.
         void CompareWith(bool agent)
         {
+            Telemetry.Count("compare");
             if (engine == null) return;
             if (agent) agentCatalog = CompareDialog.FromAgent(this, theme, engine.S, engine.Now, agentCatalog, graph);
             else CompareDialog.FromFile(this, theme, engine.S, engine.Now);
@@ -1900,6 +1910,7 @@ namespace TrackVice
         // A settings subject, and a setting on it to show, or the subject Settings was left on.
         void OpenSettings(string page, string setting)
         {
+            Telemetry.Count("settings");
             using (SettingsDialog d = new SettingsDialog(theme, page))
             {
                 SettingDef def = setting != null ? SettingsCatalog.Find(setting) : null;
@@ -2035,6 +2046,7 @@ namespace TrackVice
             else if (Array.IndexOf(UpdatePages, start.Page) >= 0) page = ShotUpdate();
             else if (Array.IndexOf(FeedbackPages, start.Page) >= 0) page = ShotFeedback();
             else if (Array.IndexOf(LogVicePages, start.Page) >= 0) page = ShotLogVice();
+            else if (start.Page == "usage" || start.Page == "usage-ask") page = ShotUsage();
             else if (start.Remote != null && start.Pick == null)
             {
                 bool sign = start.Select != null && start.Select.StartsWith("signin");

@@ -737,6 +737,7 @@ namespace TrackVice
         // The wall view of the devices with the agent. Without a location it uses the one of this window or the current customer.
         void OpenWall(string upload, bool demo)
         {
+            if (!demo) Telemetry.Count("wall");
             AgentCatalog c = null;
             if (demo) c = new AgentCatalog(new WallDemoStore());
             else if (!string.IsNullOrWhiteSpace(upload))

@@ -950,6 +950,28 @@ namespace TrackVice
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TrackVice"); }
         }
 
+        // The switch for anonymous usage data, or why there is none.
+        SettingRow UsageRow()
+        {
+            UsageData ud = Telemetry.Data;
+            if (!ud.Available)
+            {
+                SettingRow no = new SettingRow(Glyphs.Shield, "Send anonymous usage data", "Not available in this build.", null);
+                no.Value = "Not available";
+                return Bind("usagedata", no);
+            }
+            if (ud.PolicyOff)
+            {
+                SettingRow pol = new SettingRow(Glyphs.Shield, "Send anonymous usage data", "Your organization has turned this off with the policy value " + UsageData.PolicyValue + ".", null);
+                pol.Value = "Off";
+                return Bind("usagedata", pol);
+            }
+            Toggle tog = new Toggle();
+            tog.On = ud.IsOn;
+            tog.Changed += Safe.Wrap(delegate { ud.SetOn(tog.On); });
+            return Bind("usagedata", new SettingRow(Glyphs.Shield, "Send anonymous usage data", null, tog));
+        }
+
         void BuildData(List<Control> l)
         {
             SettingRow store = Bind("settingsstore", new SettingRow(Glyphs2.Settings, "Where settings are stored", null, null));
@@ -980,6 +1002,12 @@ namespace TrackVice
             l.Add(Bind("files", new SettingRow(Glyphs2.Folder, "Files on this PC", null, bFolder)));
             l.Add(new SectionTitle("What leaves this PC"));
             l.Add(Bind("sends", new SettingRow(Glyphs.Info, "What TrackVice sends", null, null)));
+            l.Add(UsageRow());
+            if (Telemetry.Data.Available)
+            {
+                FlatButton bSent = SmallButton("Show", delegate { using (UsageForm f = new UsageForm(theme, Telemetry.Data, Telemetry.ShotDemo ? UsageData.SampleId : null)) f.ShowDialog(this); });
+                l.Add(Bind("usagesent", new SettingRow(Glyphs.Log, "What is sent", null, bSent)));
+            }
             l.Add(new SectionTitle("Forget"));
             l.Add(Bind("signins", new SettingRow(Glyphs.Shield, "Sign-ins", null, bIntune)));
             kept = Bind("keptdata", new SettingRow(Glyphs2.Reset, "Kept names and logs", null, bDelete));

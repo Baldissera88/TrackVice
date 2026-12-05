@@ -141,6 +141,7 @@ namespace TrackVice
             AppDomain.CurrentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
             {
                 Exception ex = e.ExceptionObject as Exception;
+                Telemetry.Crash(ex);
                 MessageBox.Show(LaunchGuard.Details(ex), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
             StartTrace.Begin();
@@ -163,6 +164,7 @@ namespace TrackVice
             try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); } catch (Exception) { }
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
+                Telemetry.Crash(e.Exception);
                 if (Safe.Reporter != null) Safe.Report(e.Exception);
                 else MessageBox.Show(LaunchGuard.Message(e.Exception), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
@@ -206,6 +208,7 @@ namespace TrackVice
                 StartTrace.Mark("window built");
                 Application.Run(f);
             }
+            Telemetry.Exit();
             return 0;
         }
     }
