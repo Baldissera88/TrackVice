@@ -1,6 +1,6 @@
 # The TrackVice agent
 
-**TrackVice 2.0.0.** Intune and SCCM only know what a device has reported. The agent is TrackVice itself, running on the device without a window while it deploys. It reads the device the way the window does and uploads the whole session as it changes: every app, policy and task sequence step, with the log lines, registry values and events behind them.
+**TrackVice 2.5.0.** Intune and SCCM only know what a device has reported. The agent is TrackVice itself, running on the device without a window while it deploys. It reads the device the way the window does and uploads the whole session as it changes: every app, policy and task sequence step, with the log lines, registry values and events behind them.
 
 On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** lists every device that has uploaded and follows one live, and **Devices > Wall view** shows them all on one screen. For task sequences, **Devices > SCCM / on-premises** has the same list for devices with the agent in a task sequence. The switch at the top of the Devices menu chooses the side.
 
@@ -9,7 +9,7 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 ## The big picture
 
 ```text
- YOUR PC (TrackVice 2.0.0)             YOUR AZURE                         THE DEVICE
+ YOUR PC (TrackVice 2.5.0)             YOUR AZURE                         THE DEVICE
  -------------------------             ----------                         ----------
  1. Your storage (once)  ----------->  storage account
  2. Publish TrackVice    ----------->    trackvice-agent/                 (downloads TrackVice from here,
@@ -248,7 +248,7 @@ See also [Maintenance](#maintenance), A new PC or Windows user.
 
 ## Add a customer in three steps
 
-**Devices > Intune / cloud > Add customer…** Nothing is created until you press **Create** in step 3. **Devices > Demos > Add customer** shows it with made-up data. **Getting started** on the welcome page leads to the same steps.
+**Customers > Add customer…** Nothing is created until you press **Create** in step 3. **Devices > Demos > Add customer** shows it with made-up data. **Getting started** on the welcome page leads to the same steps.
 
 <img src="images/trackvice-add-customer.png" width="620" alt="Add customer, step 1">
 
@@ -387,7 +387,7 @@ It makes no secret, no certificate, no application permission and no consent, an
 The customer code is one line that starts with `tv1:`. It is the only value in the platform script:
 
 ```powershell
-$Customer = 'tv1:eyJuIjoiQ29udG9zbyIsInUiOi...'   # The customer code from TrackVice > Devices > Add customer
+$Customer = 'tv1:eyJuIjoiQ29udG9zbyIsInUiOi...'   # The customer code from TrackVice > Customers > Add customer
 ```
 
 It holds, as base64url of a small JSON:
@@ -528,7 +528,7 @@ For each customer TrackVice takes the place from, in this order: the agent link 
 | Turn on | Turned on by itself for a place that this PC can write to and that is behind the TrackVice.exe you publish. A place whose `latest.json` is signed with another update key is never turned on |
 | Add a link | For a place without write access: paste a link with Read, Create and Write for that container, made in the Azure portal under the account > Containers > the container > Shared access tokens. It is checked against the account and container, kept encrypted for the customers of the place, and used from then on. For the account of Your storage, TrackVice signs the link itself when it keeps the account key. Or set up the account as Your storage while signed in to Azure with Storage Account Contributor on it, so TrackVice gets the key itself |
 
-Press **Publish** once. Each turned on place gets its own result line: published, skipped with the reason (no write access, another update key, the same or a newer version there, the same place twice), or failed with the exact error. One place failing does not stop the others. The banner names the places, for example "Published 2.0.4 to 2 places: Your storage, trackvicemansoft2026dlb1/trackvice-agent." **Another link or folder** adds a place that is not listed.
+Press **Publish** once. Each turned on place gets its own result line: published, skipped with the reason (no write access, another update key, the same or a newer version there, the same place twice), or failed with the exact error. One place failing does not stop the others. The banner names the places, for example "Published 2.0.4 to 2 places: Your storage, trackviceadatum2026a1/trackvice-agent." **Another link or folder** adds a place that is not listed.
 
 Publishing puts `agent/TrackVice-<version>.exe` and the signed `agent/latest.json` in each place. A device with a customer code reads these when it is installed, so it gets the new version at once. TrackVice does not replace the plain `TrackVice.exe` that a script from links or from a share downloads: that script fixes its SHA-256, so a new file there would make every new install fail. Devices installed by such a script get that exe, and update themselves within 6 hours. The result line says so. To give them the new version at once, make a customer code for the customer and use **Customer code... > Update the script in Intune**.
 
@@ -723,7 +723,7 @@ The agent can also follow an SCCM task sequence, from Windows PE to the end, as 
 - A package with `TrackVice.exe` in it, distributed to your distribution points. No program is needed.
 - The customer code, or an upload link from [step 3](#step-3-the-three-links) of the setup with links.
 
-**Devices > SCCM / on-premises > Add the agent to a task sequence** shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices with the agent in a task sequence** on the same side lists these devices.
+**Customers > Add the agent to a task sequence** shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
 
 <img src="images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
 
@@ -784,7 +784,7 @@ An installed agent can update itself, so a new TrackVice version reaches the dev
 
 With a customer code this is always on: the code holds the key and the link to `trackvice-agent` in your storage, and you publish as in [New TrackVice versions](#new-trackvice-versions). The rest of this section is for setups with links, and describes what every installed agent does.
 
-**Make the key.** In TrackVice, open **Settings > Agent updates > Publish agent update** and press **Create key**. The key is also made the first time you publish, and by Your storage. The private key stays on your PC in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account, and is used for every customer. The dialog shows its fingerprint, and **Copy** copies the public key.
+**Make the key.** In TrackVice, open **Customers > Publish agent update** and press **Create key**. The key is also made the first time you publish, and by Your storage. The private key stays on your PC in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account, and is used for every customer. The dialog shows its fingerprint, and **Copy** copies the public key.
 
 **Put the key in the script.** Fill in the two lines of `agent/Install-TrackViceAgent-Links.ps1`:
 
@@ -848,7 +848,7 @@ The agent writes as the device's computer account, so the share has to allow tha
 
 ### In New customer
 
-**Devices > Intune / cloud > New customer with links…** offers the choice at the top of step 2: **Azure storage** or **Share (UNC)**. With a share:
+**Customers > New customer with links…** offers the choice at the top of step 2: **Azure storage** or **Share (UNC)**. With a share:
 
 | | |
 |---|---|
@@ -889,7 +889,7 @@ Before customer codes, each customer had its own storage account, and the platfo
 
 <img src="images/trackvice-new-customer.png" width="620" alt="New customer with links, step 1">
 
-**Devices > Intune / cloud > New customer with links…** does the work of steps 1 to 6 below. It goes through Customer, Storage, Links, Upload, Alerts and Script, and nothing is created until you press a step's button. **Devices > Demos > New customer** shows it with made-up data.
+**Customers > New customer with links…** does the work of steps 1 to 6 below. It goes through Customer, Storage, Links, Upload, Alerts and Script, and nothing is created until you press a step's button. **Devices > Demos > New customer** shows it with made-up data.
 
 | | |
 |---|---|

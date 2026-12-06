@@ -80,7 +80,7 @@ namespace TrackVice.Tests
             DeploymentHistory h = new DeploymentHistory();
             double[] scales = { 0.9, 1.0, 1.0, 1.1, 1.2 };
             for (int k = 0; k < scales.Length; k++)
-                T.Check(h.Learn(Done("OLD-" + k, T0.AddDays(-5 + k), scales[k], "Standard"), "Mansoft", T0), "history: finished deployment " + k + " is learned");
+                T.Check(h.Learn(Done("OLD-" + k, T0.AddDays(-5 + k), scales[k], "Standard"), "Adatum", T0), "history: finished deployment " + k + " is learned");
             return h;
         }
 
@@ -123,7 +123,7 @@ namespace TrackVice.Tests
         {
             DeploymentHistory h = Five();
             T.Eq(5, h.Count, "history: five deployments");
-            HistoryStats st = h.Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats st = h.Get("Adatum", "Autopilot", "Standard");
             T.Eq(5, st.Count, "stats: based on five");
             T.Eq("Standard", st.Profile, "stats: of the profile");
             T.Eq(2340.0, st.Total, "stats: the middle total is the median, not the mean");
@@ -157,13 +157,13 @@ namespace TrackVice.Tests
 
             // One or two earlier deployments tell the middle, not the spread.
             DeploymentHistory two = new DeploymentHistory();
-            two.Learn(Done("A", T0.AddDays(-3), 1, "Standard"), "Mansoft", T0);
-            two.Learn(Done("B", T0.AddDays(-2), 1.1, "Standard"), "Mansoft", T0);
-            DeploymentEstimate e2 = DeploymentEstimate.Make(s, now, TimeSpan.Zero, With(two.Get("Mansoft", "Autopilot", "Standard")));
+            two.Learn(Done("A", T0.AddDays(-3), 1, "Standard"), "Adatum", T0);
+            two.Learn(Done("B", T0.AddDays(-2), 1.1, "Standard"), "Adatum", T0);
+            DeploymentEstimate e2 = DeploymentEstimate.Make(s, now, TimeSpan.Zero, With(two.Get("Adatum", "Autopilot", "Standard")));
             T.Check(e2 != null && !e2.HasRange && e2.Basis.StartsWith("Based on 2 earlier deployments"), "estimate: two deployments give no range");
             DeploymentHistory one = new DeploymentHistory();
-            one.Learn(Done("A", T0.AddDays(-3), 1, "Standard"), "Mansoft", T0);
-            T.Check(DeploymentEstimate.Make(s, now, TimeSpan.Zero, With(one.Get("Mansoft", "Autopilot", "Standard"))).Basis.StartsWith("Based on 1 earlier deployment of"), "estimate: one deployment, singular");
+            one.Learn(Done("A", T0.AddDays(-3), 1, "Standard"), "Adatum", T0);
+            T.Check(DeploymentEstimate.Make(s, now, TimeSpan.Zero, With(one.Get("Adatum", "Autopilot", "Standard"))).Basis.StartsWith("Based on 1 earlier deployment of"), "estimate: one deployment, singular");
 
             // The overall percentage uses the same history.
             double with = OverallProgress.Fraction(s, now, exp), without = OverallProgress.Fraction(s, now, null);
@@ -174,7 +174,7 @@ namespace TrackVice.Tests
 
         static void HiddenItems()
         {
-            HistoryStats st = Five().Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats st = Five().Get("Adatum", "Autopilot", "Standard");
             Session s = Running(T0, false);
             DateTime now = T0.AddMinutes(4);
             DeploymentEstimate e = DeploymentEstimate.Make(s, now, TimeSpan.Zero, With(st));
@@ -196,7 +196,7 @@ namespace TrackVice.Tests
 
         static void LongerThanUsual()
         {
-            HistoryStats st = Five().Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats st = Five().Get("Adatum", "Autopilot", "Standard");
             Session s = Running(T0, true);
             DeploymentEstimate e = DeploymentEstimate.Make(s, T0.AddMinutes(60), TimeSpan.Zero, With(st));
             T.Check(e != null && e.Over, "estimate: past the high end it is over");
@@ -213,8 +213,8 @@ namespace TrackVice.Tests
         {
             Session failed = Done("F", T0, 1, "Standard");
             failed.Find("b").State = State.Failed;
-            T.Check(DeploymentHistory.Measure(failed, "Mansoft", T0) == null, "outliers: a failed deployment is not learned");
-            T.Check(DeploymentHistory.Measure(Running(T0, true), "Mansoft", T0) == null, "outliers: a running one is not learned");
+            T.Check(DeploymentHistory.Measure(failed, "Adatum", T0) == null, "outliers: a failed deployment is not learned");
+            T.Check(DeploymentHistory.Measure(Running(T0, true), "Adatum", T0) == null, "outliers: a running one is not learned");
             Session off = Done("O", T0, 1, "Standard");
             // The device was off for 3 hours in a restart.
             Item r = off.Find("r");
@@ -222,13 +222,13 @@ namespace TrackVice.Tests
             r.LastUtc = r.EndUtc.Value;
             foreach (Item i in off.Items) if (i.Key == "b" || i.Key == "o") { i.StartUtc = i.StartUtc.Value.AddHours(3); i.EndUtc = i.EndUtc.Value.AddHours(3); i.FirstUtc = i.StartUtc.Value; i.LastUtc = i.EndUtc.Value; }
             off.Rebuild();
-            T.Check(DeploymentHistory.Measure(off, "Mansoft", T0) == null, "outliers: a deployment with a long time off is not learned");
-            T.Check(DeploymentHistory.Measure(Done("D", T0, 1, "Standard"), "Mansoft", T0) != null, "outliers: a normal one is");
+            T.Check(DeploymentHistory.Measure(off, "Adatum", T0) == null, "outliers: a deployment with a long time off is not learned");
+            T.Check(DeploymentHistory.Measure(Done("D", T0, 1, "Standard"), "Adatum", T0) != null, "outliers: a normal one is");
 
             DeploymentHistory h = new DeploymentHistory();
             double[] totals = { 2300, 2340, 2340, 2400, 2500, 20000 };
             for (int k = 0; k < totals.Length; k++) h.Add(Run("r" + k, "Standard", totals[k], T0.AddDays(-k)));
-            HistoryStats st = h.Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats st = h.Get("Adatum", "Autopilot", "Standard");
             T.Eq(5, st.Count, "outliers: a total of three times the middle is ignored");
             T.Check(st.High < 3000, "outliers: and does not stretch the high end (" + st.High + ")");
             T.Check(!h.Add(Run("r1", "Standard", 2340, T0)), "history: the same deployment is not added twice");
@@ -236,14 +236,14 @@ namespace TrackVice.Tests
             DeploymentHistory many = new DeploymentHistory();
             for (int k = 0; k < 25; k++) many.Add(Run("m" + k, "Standard", 2000 + k, T0.AddDays(-30 + k)));
             T.Eq(20, many.Count, "history: the newest 20 per key are kept");
-            T.Eq(20, many.Get("Mansoft", "Autopilot", "Standard").Count, "history: and used");
+            T.Eq(20, many.Get("Adatum", "Autopilot", "Standard").Count, "history: and used");
         }
 
         static HistoryRun Run(string id, string profile, double total, DateTime end)
         {
             HistoryRun r = new HistoryRun();
             r.Id = id;
-            r.Customer = "Mansoft";
+            r.Customer = "Adatum";
             r.Kind = "Autopilot";
             r.Profile = profile;
             r.EndUtc = end;
@@ -260,13 +260,13 @@ namespace TrackVice.Tests
             DeploymentHistory h = new DeploymentHistory();
             for (int k = 0; k < 3; k++) h.Add(Run("a" + k, "Standard", 2400, T0.AddDays(-k)));
             for (int k = 0; k < 2; k++) h.Add(Run("b" + k, "Kiosk", 1200, T0.AddDays(-k - 5)));
-            HistoryStats a = h.Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats a = h.Get("Adatum", "Autopilot", "Standard");
             T.Check(a.Count == 3 && a.Profile == "Standard" && a.Total == 2400, "profiles: three of the profile are used alone");
-            HistoryStats b = h.Get("Mansoft", "Autopilot", "Kiosk");
+            HistoryStats b = h.Get("Adatum", "Autopilot", "Kiosk");
             T.Check(b.Count == 5 && b.Profile == null, "profiles: two are too few, the kind of the customer is used");
-            T.Check(h.Get("Mansoft", "Autopilot", null).Count == 5, "profiles: no profile known, the kind");
+            T.Check(h.Get("Adatum", "Autopilot", null).Count == 5, "profiles: no profile known, the kind");
             T.Check(h.Get("Other", "Autopilot", "Standard") == null, "profiles: another customer has no history");
-            T.Check(h.Get("Mansoft", "Task sequence", null) == null, "profiles: another kind has no history");
+            T.Check(h.Get("Adatum", "Task sequence", null) == null, "profiles: another kind has no history");
         }
 
         static void Persistence()
@@ -274,7 +274,7 @@ namespace TrackVice.Tests
             DeploymentHistory h = Five();
             DeploymentHistory back = DeploymentHistory.FromJson(h.ToJson());
             T.Eq(5, back.Count, "persistence: five come back");
-            HistoryStats a = h.Get("Mansoft", "Autopilot", "Standard"), b = back.Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats a = h.Get("Adatum", "Autopilot", "Standard"), b = back.Get("Adatum", "Autopilot", "Standard");
             T.Check(a.Total == b.Total && a.Low == b.Low && a.High == b.High && a.Items.Count == b.Items.Count && a.Phases.Count == b.Phases.Count, "persistence: the same numbers");
             T.Check(!back.Dirty, "persistence: just loaded is not changed");
             string dir = Path.Combine(Path.GetTempPath(), "trackvice-history-" + Guid.NewGuid().ToString("N"));
@@ -297,18 +297,18 @@ namespace TrackVice.Tests
         static void Reference()
         {
             Session s = Done("REF", T0, 1, "Standard");
-            Reference r = TrackVice.Reference.From(s, T0.AddHours(2), "Mansoft", "test");
-            HistoryRun run = DeploymentHistory.Measure(r, "Mansoft");
+            Reference r = TrackVice.Reference.From(s, T0.AddHours(2), "Adatum", "test");
+            HistoryRun run = DeploymentHistory.Measure(r, "Adatum");
             T.Check(run != null && run.Kind == "Autopilot" && run.Profile == "Standard", "reference: measured as a deployment of its profile");
             T.Check(run != null && Math.Abs(run.Total - 2340) < 5 && run.Restarts == 1, "reference: the total and the restart");
             DeploymentHistory h = new DeploymentHistory();
-            T.Check(h.Learn(r, "Mansoft") && !h.Learn(r, "Mansoft"), "reference: learned once");
-            T.Eq(1, h.Get("Mansoft", "Autopilot", "Standard").Count, "reference: counts as one deployment");
+            T.Check(h.Learn(r, "Adatum") && !h.Learn(r, "Adatum"), "reference: learned once");
+            T.Eq(1, h.Get("Adatum", "Autopilot", "Standard").Count, "reference: counts as one deployment");
         }
 
         static void Texts()
         {
-            HistoryStats st = Five().Get("Mansoft", "Autopilot", "Standard");
+            HistoryStats st = Five().Get("Adatum", "Autopilot", "Standard");
             DeploymentEstimate e = DeploymentEstimate.Make(Running(T0, true), T0.AddMinutes(4), TimeSpan.Zero, With(st));
             string[] v = e.Variants();
             for (int k = 1; k < v.Length; k++) T.Check(v[k].Length < v[k - 1].Length, "texts: each is shorter than the one before");

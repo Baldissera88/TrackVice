@@ -475,7 +475,7 @@ namespace TrackVice
             if (start.Page == "tsagent-setup")
             {
                 bool shareDemo = start.Select != null && start.Select.StartsWith("share", StringComparison.Ordinal);
-                TsAgentTarget tt = shareDemo ? TsAgentTarget.ForShare("Solr\u00f8dTrackVice", "\\\\SK-SCCM\\TrackViceStorage$", null) : TsAgentTarget.ForCode("Contoso", "tv1:made-up-code-for-the-demo");
+                TsAgentTarget tt = shareDemo ? TsAgentTarget.ForShare("N\u00f8rdvindTrackVice", "\\\\NV-SCCM\\TrackViceStorage$", null) : TsAgentTarget.ForCode("Contoso", "tv1:made-up-code-for-the-demo");
                 TsAgentDialog d = new TsAgentDialog(theme, tt, true, shareDemo ? (start.Select.Length > 5 ? start.Select.Substring(6) : null) : start.Select);
                 if (!start.Size.IsEmpty) d.Size = start.Size;
                 return d;

@@ -135,7 +135,7 @@ namespace TrackVice
         static void Foot(StringBuilder b, string about, DateTime nowUtc)
         {
             b.Append("<footer><p>").Append(H(about)).Append("</p><p>Made ").Append(H(Txt.Local(nowUtc))).Append(" with TrackVice ").Append(H(ToolVersion()))
-             .Append(". Times are in the local time of the PC that made this report (").Append(H(Zone(nowUtc))).Append(").</p><p>TrackVice by Daniel L. Baldissera &middot; MIT license</p></footer></main></body></html>");
+             .Append(". Times are in the local time of the PC that made this report (").Append(H(Zone(nowUtc))).Append(").</p><p>TrackVice by Daniel L. Baldissera &middot; Vice Tools License</p></footer></main></body></html>");
         }
 
         static void Chip(StringBuilder b, string value, string label, string css)

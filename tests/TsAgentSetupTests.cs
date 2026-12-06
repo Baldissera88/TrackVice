@@ -44,15 +44,15 @@ namespace TrackVice.Tests
             ForShare();
         }
 
-        const string Upload = "\\\\SK-SCCM\\TrackViceStorage$";
+        const string Upload = "\\\\NV-SCCM\\TrackViceStorage$";
 
         // A customer that uploads to a file share has no customer code: the steps name the share, the package gets no
         // code file and says so, hand-made steps are not joined by a second one, and the source folder can be changed.
         static void ForShare()
         {
-            TsAgentTarget share = TsAgentTarget.ForShare("Solr\u00f8dTrackVice", Upload, null);
+            TsAgentTarget share = TsAgentTarget.ForShare("N\u00f8rdvindTrackVice", Upload, null);
             T.Eq(null, share.Problem, "share: a share customer can have the steps");
-            T.Check(share.Destination.Contains(Upload) && share.Destination.Contains("Solr\u00f8d"), "share: the window names the customer and the share");
+            T.Check(share.Destination.Contains(Upload) && share.Destination.Contains("N\u00f8rdvind"), "share: the window names the customer and the share");
             T.Eq("TrackVice.exe /agent-start /upload \"" + Upload + "\"", share.Command(true), "share: the command names the share, never a code file");
             T.Check(TsAgentTarget.ForCode("Contoso", null).Problem != null, "share: a code customer without a code still cannot");
             T.Check(TsAgentTarget.ForShare("X", "C:\\TrackVice", null).Problem != null, "share: a local folder is not a share devices can reach");

@@ -4,7 +4,7 @@
 # Assign it in Intune as a platform script: system context, no signature check, 64-bit PowerShell.
 # The customer code is made by TrackVice. It holds the links and settings, and the key the published TrackVice is signed with.
 
-$Customer = ''   # The customer code from TrackVice > Devices > Add customer
+$Customer = ''   # The customer code from TrackVice > Customers > Add customer
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 downloads much more slowly while it draws a progress bar.

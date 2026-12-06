@@ -23,7 +23,7 @@ namespace TrackVice.Tests
             public WebReply Send(WebCall c)
             {
                 string host = new Uri(c.Url).Host;
-                if (host == "management.azure.com") return new WebReply(Status, Status == 200 ? "{\"name\":\"mansoft2026\"}" : "{\"error\":{\"code\":\"" + Code + "\",\"message\":\"x\"}}");
+                if (host == "management.azure.com") return new WebReply(Status, Status == 200 ? "{\"name\":\"adatum2026\"}" : "{\"error\":{\"code\":\"" + Code + "\",\"message\":\"x\"}}");
                 if (host.EndsWith(".blob.core.windows.net", StringComparison.Ordinal)) throw new SetupException("Could not reach " + host + ": The remote name could not be resolved: '" + host + "'");
                 return new WebReply(200, "{}");
             }
@@ -32,11 +32,11 @@ namespace TrackVice.Tests
         static OwnStorage Saved()
         {
             AzureAccount a = new AzureAccount();
-            a.Name = "mansoft2026";
-            a.BlobEndpoint = "https://mansoft2026.blob.core.windows.net/";
+            a.Name = "adatum2026";
+            a.BlobEndpoint = "https://adatum2026.blob.core.windows.net/";
             a.Location = "westeurope";
-            a.Id = Arm.AccountId("2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", "rg-trackvice", "mansoft2026");
-            return OwnStorage.Make(a, Convert.ToBase64String(new byte[64]), "Mansoft", DateTime.UtcNow);
+            a.Id = Arm.AccountId("2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", "rg-trackvice", "adatum2026");
+            return OwnStorage.Make(a, Convert.ToBase64String(new byte[64]), "Adatum", DateTime.UtcNow);
         }
 
         sealed class NoProtect : ICustomerProtector

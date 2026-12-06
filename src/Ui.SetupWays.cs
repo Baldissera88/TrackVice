@@ -118,7 +118,7 @@ namespace TrackVice
             CustomerWays w = new CustomerWays();
             w.RecordIntune("Contoso", AddCustomerRun.GroupName, false, DemoAddCustomerWeb.ScriptId, DemoWizardWeb.TenantId);
             w.RecordTs("Contoso", "Windows 11 24H2 Standard", "P0100231", "cm01.contoso.com", "P0100412", false);
-            w.RecordTs("Solr\u00f8dTrackVice", "Deploy Windows 11 x64 Enterprise", "P0100231", "SK-SCCM", "P0100412", false);
+            w.RecordTs("N\u00f8rdvindTrackVice", "Deploy Windows 11 x64 Enterprise", "P0100231", "NV-SCCM", "P0100412", false);
             return w;
         }
 
@@ -127,9 +127,9 @@ namespace TrackVice
         {
             CustomerBook b = CustomerBook.Demo();
             Customer c = new Customer();
-            c.Name = "Solr\u00f8dTrackVice";
+            c.Name = "N\u00f8rdvindTrackVice";
             c.AgentLocation = SetupWizardDialog.DemoShareUnc;
-            c.SccmServer = "SK-SCCM";
+            c.SccmServer = "NV-SCCM";
             b.Add(c);
             DemoWays = Demo();
             return new CustomersPage(t, b);
@@ -841,7 +841,7 @@ namespace TrackVice
 
         // ---------- demo ----------
 
-        public const string DemoShareUnc = "\\\\SK-SCCM\\TrackViceStorage$";
+        public const string DemoShareUnc = "\\\\NV-SCCM\\TrackViceStorage$";
 
         static string DemoWay(string sel)
         {
@@ -863,7 +863,7 @@ namespace TrackVice
             {
                 Customer x = c.Copy();
                 x.AgentLocation = DemoShareUnc;
-                x.SccmServer = "SK-SCCM";
+                x.SccmServer = "NV-SCCM";
                 book.Update(c.Name, x);
             }
             string temp = state.Share;
@@ -873,8 +873,8 @@ namespace TrackVice
                 m.Detail = m.Detail.Replace(temp, DemoShareUnc);
             }
             state.Share = DemoShareUnc;
-            state.TsServer = "SK-SCCM";
-            if (tServer != null) tServer.Text = "SK-SCCM";
+            state.TsServer = "NV-SCCM";
+            if (tServer != null) tServer.Text = "NV-SCCM";
             Rebuild();
             Nav();
         }
@@ -884,14 +884,14 @@ namespace TrackVice
         {
             CustomerBook b = CustomerBook.Demo();
             Customer c = new Customer();
-            c.Name = "Solr\u00f8dTrackVice";
+            c.Name = "N\u00f8rdvindTrackVice";
             c.AgentLocation = DemoShareUnc;
-            c.SccmServer = "SK-SCCM";
+            c.SccmServer = "NV-SCCM";
             b.Add(c);
             bool ts = sel.StartsWith("add-ts", StringComparison.Ordinal);
             CustomerWays ways = new CustomerWays();
             if (ts) ways.RecordIntune(c.Name, AddCustomerRun.GroupName, false, DemoAddCustomerWeb.ScriptId, DemoWizardWeb.TenantId);
-            else ways.RecordTs(c.Name, "Deploy Windows 11 x64 Enterprise", "P0100231", "SK-SCCM", "P0100412", false);
+            else ways.RecordTs(c.Name, "Deploy Windows 11 x64 Enterprise", "P0100231", "NV-SCCM", "P0100412", false);
             SetupWizardState st = SetupWizardRun.ForAdd(b.Find(c.Name), ts ? SetupWays.TaskSequence : SetupWays.Intune, ways.Find(c.Name), false);
             SetupWizardDialog d = new SetupWizardDialog(t, st, b, w, sec, k, AddCustomerUi.ScriptFolder, true);
             if (ts && sel != "add-ts-connect") d.DemoTs(sel == "add-ts-done" ? "done" : "steps");

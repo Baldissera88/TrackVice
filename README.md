@@ -14,7 +14,7 @@
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-0f7b0f">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-6b4fbb"></a>
+  <a href="LICENSE"><img alt="Vice Tools License" src="https://img.shields.io/badge/license-Vice%20Tools%20License-6b4fbb"></a>
 </p>
 
 TrackVice follows a Windows deployment while it happens: an SCCM task sequence, SCCM applications and updates, Windows Autopilot with the Enrollment Status Page, and Intune Win32 apps. It shows every phase and every step, app, update and policy, what each one is doing now, and the log line behind it.
@@ -25,7 +25,17 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 
 **[Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest)**: `TrackVice.msi` or the portable `TrackVice.exe`. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have. The files are not code signed, so SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file. TrackVice updates itself after that, see [Updates](docs/REFERENCE.md#updates). **Settings > Updates** has Check now, the release page and What's new.
 
-**On this page:** [What's new in 2.1](#whats-new-in-21) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+**On this page:** [What's new in 2.5](#whats-new-in-25) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+
+## What's new in 2.5
+
+- **Anonymous usage data**, off until you turn it on. TrackVice asks once. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log, and the agent sends nothing. **Settings > Data and privacy > What is sent** shows the exact message, and the policy `DisableUsageData` turns it off for an organisation. See [Privacy](docs/PRIVACY.md#anonymous-usage-data).
+- **A Customers menu** at the top, next to Devices: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Your storage, Add customer and New customer with links. The Devices menu only follows devices.
+- **Vice tools** at the top, for LogVice and PolicyVice, each with the version on this PC. A finding offers the tool that helps with it.
+- **Set up a customer asks how your devices are installed**: Intune / Autopilot, SCCM task sequence or both, and adds the task sequence steps inside the guide.
+- **Sign in with the browser** in place of a code, often with one click on a PC joined to Entra ID.
+
+The full list, also for 2.2, 2.3 and 2.4, is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What's new in 2.1
 
@@ -81,9 +91,9 @@ You can follow a task sequence in two ways. Both show up in **Devices > SCCM / o
 - **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to your Azure storage. Follow these steps:
 
 1. **Set up Your storage once.** Choose **Settings > Your storage > Set up**, sign in to Azure, pick the subscription and the storage account. The guide says what it makes and asks first.
-2. **Add your organization as a customer.** Choose **Devices > Intune / cloud > Add customer**. In step 2 you can choose **Skip**, since SCCM needs no Intune script. Create makes a private container and a customer code.
+2. **Add your organization as a customer.** Choose **Customers > Add customer**. In step 2 you can choose **Skip**, since SCCM needs no Intune script. Create makes a private container and a customer code.
 3. **Connect to the SMS Provider.** Choose **Devices > SCCM / on-premises > SMS Provider connection**.
-4. **Add the agent to a task sequence.** Choose **Devices > SCCM / on-premises > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, and adds a step after Partition Disk and one after Setup Windows and ConfigMgr. It shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works. To do it by hand, put the customer code in a file such as `Contoso.customer` next to TrackVice.exe in the package and use a Run Command Line step with `TrackVice.exe /agent-start /customer-file Contoso.customer`.
+4. **Add the agent to a task sequence.** Choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, and adds a step after Partition Disk and one after Setup Windows and ConfigMgr. It shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works. To do it by hand, put the customer code in a file such as `Contoso.customer` next to TrackVice.exe in the package and use a Run Command Line step with `TrackVice.exe /agent-start /customer-file Contoso.customer`.
 5. **Check the boot image.** The Windows PE part needs the **WinPE-NetFx** component on the boot image.
 6. **Run the task sequence on a test device**, and open **Devices > SCCM / on-premises > Devices with the agent in a task sequence**. The device shows up while it runs.
 
@@ -103,7 +113,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
    <img src="docs/images/trackvice-your-storage.png" width="620" alt="Your storage: what you need, then sign in to Azure">
 
-2. **Add the customer.** Choose **Devices > Intune / cloud > Add customer**. Step 1 asks for the customer name. Step 2 signs in to the customer's tenant. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
+2. **Add the customer.** Choose **Customers > Add customer**. Step 1 asks for the customer name. Step 2 signs in to the customer's tenant. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
 
    <img src="docs/images/trackvice-add-customer.png" width="620" alt="Add customer, step 1">
 
@@ -115,9 +125,9 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 5. **Test on one device.** On a test PC, in PowerShell as administrator, run `.\TrackVice.exe /agent-install /customer "<customer code>"`. Check that it appears in the list (next step), then run `TrackVice.exe /agent-remove` to take it off again.
 6. **Follow the devices.** Choose **Devices > Intune / cloud > Devices with the TrackVice agent**, with the customer chosen at the top. A device shows up during device setup. Select it and choose **Watch this device** to see it as if you sat at it.
 
-**A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), **Devices > Intune / cloud > New customer with links** also offers **Share (UNC)** in step 2, such as `\\server\TrackVice\Contoso`. TrackVice checks the share from your PC, shows the permissions the devices need and copies the icacls commands. The Links step is skipped, TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
+**A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), **Customers > New customer with links** also offers **Share (UNC)** in step 2, such as `\\server\TrackVice\Contoso`. TrackVice checks the share from your PC, shows the permissions the devices need and copies the icacls commands. The Links step is skipped, TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
 
-**Without Azure storage.** **Customers > Own web server…** sets up a web server of the customer's own, such as nginx, that the agents upload to; **Intune status…** on a customer's row adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. Both are in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what each gives and leaves out.
+**Without Azure storage.** **Customers > Manage customers… > Own web server…** sets up a web server of the customer's own, such as nginx, that the agents upload to; **Intune status…** on a customer's row adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. Both are in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what each gives and leaves out.
 
 <img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
 
@@ -308,7 +318,7 @@ You chose **New account**, and your account cannot make the resource group. Eith
 The version in your storage was signed with a different update key, often from the first PC, so devices would refuse what this PC makes. Do not make a new key: that would break every customer code. Press **Get my setup from the vault** in Publish (see [Same setup on every PC](#same-setup-on-every-pc)), or publish from the first PC.
 
 **Agents never update, and Overview says "publish here".**
-A customer made with its own storage account or a share checks that place for updates, not Your storage. Open **Settings > Agent updates > Publish agent update**: it lists every place the agents check, what is published there and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Publish**. See [Update locations](docs/AGENT.md#update-locations).
+A customer made with its own storage account or a share checks that place for updates, not Your storage. Open **Customers > Publish agent update**: it lists every place the agents check, what is published there and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Publish**. See [Update locations](docs/AGENT.md#update-locations).
 
 **No names from Intune.**
 Names come from the customer in use, so choose that customer and run **Devices > Names from Intune** for its tenant. Sign in with an account of that tenant and give consent when it asks. Each switch needs its own permission, and a lookup without it fails alone while the others still work. If the sign-in is stale, use **Settings > Intune sign-in > Sign out** and try again.
@@ -329,7 +339,7 @@ TrackVice only reads. It never starts, retries or cancels a deployment, and writ
 - **What is kept, and how.** Upload links, the Intune sign-in, the account key of Your storage and customer codes are encrypted for your Windows account. The update key is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
 - **The agent** is the one exception, and only where you install it: it adds a scheduled task, a folder in Program Files and a registry key, uploads the device's session to the location you gave it (a change within seconds, and every minute while nothing changes, every 10 minutes when idle), and removes itself when its time is up. Passwords, keys and tokens are masked before anything leaves the device.
 - **Checks.** **Security check of this PC** (Settings > Data, or Ctrl+K) checks the TrackVice folders, the update key and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [docs/PRIVACY.md](docs/PRIVACY.md).
-- **Nothing is sent by TrackVice itself.** The Help menu can open a pre-filled GitHub issue or e-mail, and you send it.
+- **Nothing is sent by TrackVice itself**, unless you turn on anonymous usage data (Settings > Data and privacy, off until you do). The Help menu can open a pre-filled GitHub issue or e-mail, and you send it.
 
 The full list of what changes where, and what the agent sends, is in [docs/REFERENCE.md](docs/REFERENCE.md#privacy-and-safety) and [docs/AGENT.md](docs/AGENT.md#what-is-uploaded-and-security).
 
@@ -380,7 +390,9 @@ None of these is offered on the command line, as the agent, in Windows PE, durin
 
 ## License
 
-TrackVice is released under the [MIT license](LICENSE).
+TrackVice is free to use, also at work and for customers, under the [Vice Tools License](LICENSE). The source code is public so you can see what TrackVice does, but it may not be copied, changed or shared without permission. Versions up to 2.5.0 keep the MIT license they were released with.
+
+For other uses or questions, write to [dbal.itx@gmail.com](mailto:dbal.itx@gmail.com).
 
 ## Credits
 

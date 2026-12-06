@@ -1,6 +1,6 @@
 # TrackVice reference
 
-The details behind the [README](../README.md): what TrackVice shows and follows, the findings, every device list and what it needs, settings, the command line, keys, privacy and limits. TrackVice 2.0.0.
+The details behind the [README](../README.md): what TrackVice shows and follows, the findings, every device list and what it needs, settings, the command line, keys, privacy and limits. TrackVice 2.5.0.
 
 Looking for setup? Start with the [Quick start](../README.md#quick-start). The agent has its own guide: [AGENT.md](AGENT.md).
 
@@ -37,7 +37,7 @@ Looking for setup? Start with the [Quick start](../README.md#quick-start). The a
 | Add customer | No Azure role. For the Intune part: in the customer's tenant, a role that can add and assign platform scripts and one that can make groups, and consent to `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All`, which also lists the groups to choose from. See [AGENT.md](AGENT.md#who-signs-in-and-what-they-need) |
 | Setup with links | For existing setups: the roles above in the customer's subscription, and `GroupMember.Read.All` instead of `Group.ReadWrite.All`. `New-TrackViceCustomer.ps1` needs PowerShell 5.1 with Az.Accounts and Az.Storage |
 | Updates | Outbound HTTPS to `api.github.com` at every start and every 6 hours while TrackVice is open, and to `github.com` to download an update. Turned off in Settings > Updates, or for everyone with the policy value `DisableUpdateCheck`, see [Updates](#updates) |
-| LogVice | Optional. When it is not found, its button asks you to locate the exe and keeps your choice. Nothing else needs it |
+| LogVice | Optional. When it is not on the PC, its button asks first, then downloads it from GitHub and checks it against the release's `SHA256SUMS.txt`. Nothing else needs it |
 
 TrackVice reads only. The exceptions are the agent's own folder, task and registry key on the devices, and what Your storage, Add customer and New customer with links create in Azure and Intune when you confirm it.
 
@@ -168,9 +168,11 @@ A switch at the top of the Devices menu chooses one of two sides, and the menu s
 
 | Side | Holds |
 |---|---|
-| Intune / cloud | Autopilot in Intune, devices with the TrackVice agent, Check devices before enrollment, Pre-flight check, Names from Intune, Add customer, Customers and New customer with links |
-| SCCM / on-premises | Task sequences in SCCM, devices with the agent in a task sequence, the SMS Provider connection, and Add the agent to a task sequence |
+| Intune / cloud | Autopilot in Intune, devices with the TrackVice agent, Check devices before enrollment, Pre-flight check and Names from Intune |
+| SCCM / on-premises | Task sequences in SCCM, devices with the agent in a task sequence and the SMS Provider connection |
 | Both | Statistics, Wall view, Compare, the reference, Watch this device, and **Demos** |
+
+Setting up and looking after customers is in the **Customers** menu next to it: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Your storage, Add customer and New customer with links.
 
 A side with nothing set up says what it needs to start: a sign-in or Add customer for Intune, the SMS Provider for SCCM. Statistics and the list of devices with the agent have a filter for Intune, SCCM or both. A task sequence followed by Autopilot counts for both.
 
@@ -485,7 +487,7 @@ The exit code is 0 when done, 1 on an error and 2 when failed items were found (
 
 ## Privacy and safety
 
-TrackVice only reads. It never starts, retries or cancels a deployment, and writes nothing to the device except its own settings in `HKCU\Software\TrackVice` and the files you save. At every start and every 6 hours while it is open it asks `api.github.com` for the latest TrackVice release, unless that is turned off in Settings > Updates or by the policy value `DisableUpdateCheck`; it sends nothing about you or your devices, and downloads an update only when you press Install. Otherwise it makes no network connections unless you open something under **Devices**, **Your storage** or **Publish agent update**: then it talks to Microsoft Graph, to the SMS Provider you name, to the upload location you enter, and in **Your storage**, **Add customer** and **New customer with links** to Azure, and nothing else. The upload locations of your customers and the Intune sign-in are encrypted for your Windows account. Once Your storage is set up, TrackVice also reads `agent/latest.json` from it at start, to offer a newer version for publishing.
+TrackVice only reads. It never starts, retries or cancels a deployment, and writes nothing to the device except its own settings in `HKCU\Software\TrackVice` and the files you save. At every start and every 6 hours while it is open it asks `api.github.com` for the latest TrackVice release, unless that is turned off in Settings > Updates or by the policy value `DisableUpdateCheck`; it sends nothing about you or your devices, and downloads an update only when you press Install. Otherwise it makes no network connections unless you open something under **Devices**, **Your storage** or **Publish agent update**: then it talks to Microsoft Graph, to the SMS Provider you name, to the upload location you enter, and in **Your storage**, **Add customer** and **New customer with links** to Azure, and nothing else. The upload locations of your customers and the Intune sign-in are encrypted for your Windows account. Once Your storage is set up, TrackVice also reads `agent/latest.json` from it at start, to offer a newer version for publishing. Anonymous usage data is sent only when you turn it on, see [PRIVACY.md](PRIVACY.md#anonymous-usage-data).
 
 These change something outside your PC, and only when you press their button: **Your storage** creates the storage account and container in your Azure. **Add customer** and **New customer with links** create the customer's storage, and, if you choose, the group and the platform script in Intune. **Customer code…** replaces the content of the platform script after you confirm. **Publish** and **Publish agent update** write a new version to your storage or the location you give. The account key of your storage and the customer codes are kept encrypted for your Windows account. Check devices before enrollment and Pre-flight check only read. The signing key for agent updates is kept in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account.
 

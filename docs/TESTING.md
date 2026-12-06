@@ -271,7 +271,7 @@ Set up the steps as in [docs/AGENT.md](AGENT.md#sccm-task-sequences), on a boot 
 
 For a setup with links, as in [docs/AGENT.md](AGENT.md#agent-updates), with a test device or a virtual machine. A setup with a customer code is checked in section 9.
 
-- [ ] **Settings > Agent updates > Publish agent update > Create key** shows a fingerprint, and **Copy** copies the public key.
+- [ ] **Customers > Publish agent update > Create key** shows a fingerprint, and **Copy** copies the public key.
 - [ ] Install the agent with `$UpdateKey` and `$UpdateLink`. `agent.log` says "Self-update is on".
 - [ ] Publish a newer TrackVice.exe. The container has `agent/TrackVice-<version>.exe` and `agent/latest.json`.
 - [ ] Restart the device, or wait up to 6 hours: `agent.log` says the version is downloaded and the helper is started, and the agent comes back with the new version as the same row in the list.

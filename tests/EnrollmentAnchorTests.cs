@@ -44,7 +44,7 @@ namespace TrackVice.Tests
         static Session Fake()
         {
             Session s = new Session();
-            s.Computer = "MANSOFT-62132";
+            s.Computer = "ADATUM-62132";
             foreach (string k in new string[] { Phases.DeviceSetup, Phases.IntuneApps, Phases.Policies })
             {
                 Phase p = new Phase();
@@ -205,7 +205,7 @@ namespace TrackVice.Tests
         {
             DateTime now = new DateTime(2026, 11, 25, 12, 0, 0, DateTimeKind.Utc);
             OverviewDevice o = new OverviewDevice();
-            o.Customer = "Mansoft";
+            o.Customer = "Adatum";
             o.Kind = OverviewKinds.Agents;
             RemoteDeployment d = new RemoteDeployment();
             d.Key = "sessions/" + device + startMinAgo + ".json.gz";
@@ -229,11 +229,11 @@ namespace TrackVice.Tests
             DateTime now = new DateTime(2026, 11, 25, 12, 0, 0, DateTimeKind.Utc);
             OverviewSnapshot snap = new OverviewSnapshot();
             snap.Agents = true;
-            OverviewDevice old = Dev("MANSOFT-62132", State.Unknown, 24 * 60, 600, "No upload for 10 h · 2 of 3 done");
-            OverviewDevice fresh = Dev("MANSOFT-62132", State.Installing, 40, 0, "5 of 20 done");
-            OverviewDevice renamed = Dev("MANSOFT-OLDNAME", State.Unknown, 30 * 60, 700, "No upload for 11 h · 1 of 3 done");
-            OverviewDevice renamedNew = Dev("MANSOFT-NEWNAME", State.Installing, 20, 0, "2 of 9 done");
-            renamedNew.D.Serial = "MANSOFT-OLDNAME";
+            OverviewDevice old = Dev("ADATUM-62132", State.Unknown, 24 * 60, 600, "No upload for 10 h · 2 of 3 done");
+            OverviewDevice fresh = Dev("ADATUM-62132", State.Installing, 40, 0, "5 of 20 done");
+            OverviewDevice renamed = Dev("ADATUM-OLDNAME", State.Unknown, 30 * 60, 700, "No upload for 11 h · 1 of 3 done");
+            OverviewDevice renamedNew = Dev("ADATUM-NEWNAME", State.Installing, 20, 0, "2 of 9 done");
+            renamedNew.D.Serial = "ADATUM-OLDNAME";
             OverviewDevice other = Dev("OTHER-PC", State.Unknown, 24 * 60, 600, "No upload for 10 h · 2 of 3 done");
             snap.Devices.AddRange(new OverviewDevice[] { old, fresh, renamed, renamedNew, other });
             OverviewData d = OverviewModel.Build(snap, new OverviewFilter(), now, now.AddHours(-12), null);
@@ -263,12 +263,12 @@ namespace TrackVice.Tests
             DateTime now = new DateTime(2026, 11, 25, 21, 0, 0, DateTimeKind.Utc);
             OverviewSnapshot snap = new OverviewSnapshot();
             snap.Agents = true;
-            OverviewDevice failedOld = Dev("MANSOFT-62132", State.Failed, 300, 72, "No upload for 1 h 12 min · 1 failed");
+            OverviewDevice failedOld = Dev("ADATUM-62132", State.Failed, 300, 72, "No upload for 1 h 12 min · 1 failed");
             failedOld.D.EndUtc = failedOld.D.LastUtc;
-            OverviewDevice doneOld = Dev("MANSOFT-62132", State.Succeeded, 200, 55, "No upload for 55 min · Done, 58 items");
+            OverviewDevice doneOld = Dev("ADATUM-62132", State.Succeeded, 200, 55, "No upload for 55 min · Done, 58 items");
             doneOld.D.EndUtc = doneOld.D.LastUtc;
-            OverviewDevice stopped = Dev("MANSOFT-62132", State.Unknown, 100, 13, "No upload for 13 min · 20 of 64 done");
-            OverviewDevice live = Dev("MANSOFT-62132", State.Installing, 30, 0, "56 of 64 done");
+            OverviewDevice stopped = Dev("ADATUM-62132", State.Unknown, 100, 13, "No upload for 13 min · 20 of 64 done");
+            OverviewDevice live = Dev("ADATUM-62132", State.Installing, 30, 0, "56 of 64 done");
             OverviewDevice doneElsewhere = Dev("PC-9", State.Succeeded, 300, 200, "No upload for 3 h · Done, 40 items");
             doneElsewhere.D.EndUtc = doneElsewhere.D.LastUtc;
             snap.Devices.AddRange(new OverviewDevice[] { failedOld, doneOld, stopped, live, doneElsewhere });

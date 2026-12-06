@@ -211,7 +211,7 @@ namespace TrackVice.Tests
             r.Env.InstallType = "msi";
             r.Env.Customers = "Contoso A/S (12)";
             r.Env.Destinations = "https://contosostore.blob.core.windows.net/tv-contoso?sig=abc";
-            r.Env.Ways = "\\\\SK-SCCM\\share$";
+            r.Env.Ways = "\\\\NV-SCCM\\share$";
             r.Data.SetOn(true);
             r.Data.Count("overview");
             r.Now = r.Now.AddDays(1);
@@ -262,7 +262,7 @@ namespace TrackVice.Tests
             T.Eq("0", UsageNames.Range(-3), "a negative number is none");
 
             T.Eq("azure", UsageFacts.Destination("https://contosostore.blob.core.windows.net/tv-contoso?sv=1&sig=x"), "Azure storage is the word azure");
-            T.Eq("share", UsageFacts.Destination(@"\\SK-SCCM\TrackViceStorage$"), "a file share is the word share");
+            T.Eq("share", UsageFacts.Destination(@"\\NV-SCCM\TrackViceStorage$"), "a file share is the word share");
             T.Eq("web", UsageFacts.Destination("https://trackvice.contoso.dk/up"), "an own web server is the word web");
             T.Eq("intune", UsageFacts.Destination(""), "no place: Intune only");
             T.Eq("intune", UsageFacts.Destination(null), "no place (null): Intune only");

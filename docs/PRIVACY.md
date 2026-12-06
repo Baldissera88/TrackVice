@@ -110,6 +110,7 @@ The **Security check of this PC** (Settings > Data, Check my setup, or Ctrl+K) l
 | Azure Resource Manager, Azure Storage, Key Vault | Your sign-in; reads of the uploads; setup and publishing | When you use those features |
 | Your file share or web server | Reads of the uploads | When you follow those devices |
 | Your SCCM server | WMI queries with your Windows sign-in | When you follow task sequences |
+| The author (Azure Application Insights) | [Anonymous usage data](#anonymous-usage-data) | Once a day, only after you turn it on |
 
 Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browser or mail program; nothing is sent until you send it there.
 

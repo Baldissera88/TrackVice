@@ -146,7 +146,7 @@ namespace TrackVice.Tests
         {
             DateTime now = Whole(DateTime.UtcNow), start = now.AddHours(-5);
             List<RemoteDeployment> l = new List<RemoteDeployment>();
-            l.Add(IntuneCatalog.ToDeployment(Record("e1", "MANSOFT-62132", "4062-8647", start, start, "inProgress", "inProgress", "inProgress")));
+            l.Add(IntuneCatalog.ToDeployment(Record("e1", "ADATUM-62132", "4062-8647", start, start, "inProgress", "inProgress", "inProgress")));
             l.Add(IntuneCatalog.ToDeployment(Record("e2", "CONTOSO-LT0002", "5CG0002", now.AddMinutes(-30), now.AddMinutes(-30), "inProgress", "inProgress", "notAttempted")));
             List<RemoteDeployment> shown = IntuneNews.Shape(l, now);
             T.Eq(2, shown.Count, "Intune quiet: both deployments are listed");
@@ -178,7 +178,7 @@ namespace TrackVice.Tests
         {
             DateTime now = Whole(DateTime.UtcNow), start = now.AddHours(-5).AddMinutes(-2);
             Tenant g = new Tenant();
-            g.Events.Add(Record("e1", "MANSOFT-62132", "4062-8647", start, start, "inProgress", "inProgress", "inProgress"));
+            g.Events.Add(Record("e1", "ADATUM-62132", "4062-8647", start, start, "inProgress", "inProgress", "inProgress"));
             Engine e = Open(g, "e1", now);
             e.Apply(e.Poll());
             Session s = e.S;
@@ -232,14 +232,14 @@ namespace TrackVice.Tests
         {
             DateTime now = Whole(DateTime.UtcNow);
             List<RemoteDeployment> l = new List<RemoteDeployment>();
-            l.Add(IntuneCatalog.ToDeployment(Record("old", "MANSOFT-62132", "4062-8647", now.AddHours(-5), now.AddHours(-5), "inProgress", "inProgress", "inProgress")));
+            l.Add(IntuneCatalog.ToDeployment(Record("old", "ADATUM-62132", "4062-8647", now.AddHours(-5), now.AddHours(-5), "inProgress", "inProgress", "inProgress")));
             l.Add(IntuneCatalog.ToDeployment(Record("new", "", "4062-8647", now.AddMinutes(-20), now.AddMinutes(-1), "inProgress", "inProgress", "notAttempted")));
-            l.Add(IntuneCatalog.ToDeployment(Record("done", "MANSOFT-62132", "4062-8647", now.AddHours(-9), now.AddHours(-8), "failure", "failure", "notAttempted")));
+            l.Add(IntuneCatalog.ToDeployment(Record("done", "ADATUM-62132", "4062-8647", now.AddHours(-9), now.AddHours(-8), "failure", "failure", "notAttempted")));
             Dictionary<string, object> byId = Record("byid", "PC-A", "", now.AddHours(-3), now.AddHours(-3), "inProgress", "inProgress", "inProgress");
             byId["deviceId"] = "11111111-2222-3333-4444-555555555555";
             Dictionary<string, object> byId2 = Record("byid2", "PC-B", "", now.AddMinutes(-5), now.AddMinutes(-1), "inProgress", "inProgress", "inProgress");
             byId2["deviceId"] = "11111111-2222-3333-4444-555555555555";
-            Dictionary<string, object> other = Record("other", "MANSOFT-62132", "9999-0000", now.AddMinutes(-10), now.AddMinutes(-1), "inProgress", "inProgress", "inProgress");
+            Dictionary<string, object> other = Record("other", "ADATUM-62132", "9999-0000", now.AddMinutes(-10), now.AddMinutes(-1), "inProgress", "inProgress", "inProgress");
             l.Add(IntuneCatalog.ToDeployment(byId));
             l.Add(IntuneCatalog.ToDeployment(byId2));
             l.Add(IntuneCatalog.ToDeployment(other));
@@ -263,7 +263,7 @@ namespace TrackVice.Tests
 
             // In the catalog: the list a technician sees, running ones first and the replaced one after them.
             Tenant g = new Tenant();
-            g.Events.Add(Record("old", "MANSOFT-62132", "4062-8647", now.AddHours(-5), now.AddHours(-5), "inProgress", "inProgress", "inProgress"));
+            g.Events.Add(Record("old", "ADATUM-62132", "4062-8647", now.AddHours(-5), now.AddHours(-5), "inProgress", "inProgress", "inProgress"));
             g.Events.Add(Record("new", "", "4062-8647", now.AddMinutes(-20), now.AddMinutes(-1), "inProgress", "inProgress", "notAttempted"));
             IntuneCatalog c = new IntuneCatalog(g);
             c.Clock = delegate { return now; };
@@ -275,7 +275,7 @@ namespace TrackVice.Tests
         {
             DateTime now = Whole(DateTime.UtcNow);
             Tenant g = new Tenant();
-            g.Events.Add(Record("old", "MANSOFT-62132", "4062-8647", now.AddHours(-5), now.AddHours(-5), "inProgress", "inProgress", "inProgress"));
+            g.Events.Add(Record("old", "ADATUM-62132", "4062-8647", now.AddHours(-5), now.AddHours(-5), "inProgress", "inProgress", "inProgress"));
             IntuneFeed f = new IntuneFeed(g, "old");
             Batch b = f.Read(now.AddHours(-4));
             T.Check(b.News != null && b.News.Newer == null, "Intune replaced feed: no newer deployment yet");
@@ -369,7 +369,7 @@ namespace TrackVice.Tests
         {
             T.Eq("Serial 4062-8647", IntuneCatalog.Name("", "4062-8647", "c77f1175-0534-4912-90e4-a78b0b98c862"), "Intune name: no name yet, the serial number");
             T.Eq("Serial 4062-8647", IntuneCatalog.Name("c77f1175-0534-4912-90e4-a78b0b98c862", "4062-8647", "x"), "Intune name: a GUID is not a name");
-            T.Eq("MANSOFT-62132", IntuneCatalog.Name("MANSOFT-62132", "4062-8647", "x"), "Intune name: the name in Intune");
+            T.Eq("ADATUM-62132", IntuneCatalog.Name("ADATUM-62132", "4062-8647", "x"), "Intune name: the name in Intune");
             T.Eq("c77f1175-0534-4912-90e4-a78b0b98c862", IntuneCatalog.Name(null, null, "c77f1175-0534-4912-90e4-a78b0b98c862"), "Intune name: nothing else, the ID");
             Dictionary<string, object> nameless = Record("e1", null, "4062-8647", DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(-1), "inProgress", "inProgress", "notAttempted");
             nameless.Remove("managedDeviceName");
@@ -382,16 +382,16 @@ namespace TrackVice.Tests
             Engine e = Open(g, "e1", now);
             e.Apply(e.Poll());
             T.Eq("Serial 4062-8647", e.S.Computer, "Intune name: the window shows the serial number first");
-            g.Events[0]["managedDeviceName"] = "MANSOFT-62132";
+            g.Events[0]["managedDeviceName"] = "ADATUM-62132";
             e.Apply(e.Poll());
-            T.Eq("MANSOFT-62132", e.S.Computer, "Intune name: and the name when it comes");
+            T.Eq("ADATUM-62132", e.S.Computer, "Intune name: and the name when it comes");
         }
 
         // A realistic finished deployment, as Graph returns it: durations, result and the apps and policies.
         static void Finished()
         {
             DateTime now = Whole(DateTime.UtcNow), start = now.AddHours(-3);
-            Dictionary<string, object> e = Record("f1", "MANSOFT-62140", "4062-8647-0001", start, start.AddMinutes(47), "success", "success", "success");
+            Dictionary<string, object> e = Record("f1", "ADATUM-62140", "4062-8647-0001", start, start.AddMinutes(47), "success", "success", "success");
             e["deviceSetupDuration"] = "PT31M12S";
             e["accountSetupDuration"] = "PT15M40S";
             e["deploymentTotalDuration"] = "PT46M52S";

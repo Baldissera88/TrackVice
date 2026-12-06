@@ -6,7 +6,7 @@ namespace TrackVice.Tests
     public static class PublishAccessTests
     {
         static readonly DateTime Now = new DateTime(2026, 11, 25, 9, 0, 0, DateTimeKind.Utc);
-        const string Acct = "trackvicemansoft2026dlb1";
+        const string Acct = "trackviceadatum2026a1";
         const string Key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==";
         const string SubA = "11111111-1111-1111-1111-111111111111";
         const string SubB = "22222222-2222-2222-2222-222222222222";
@@ -58,7 +58,7 @@ namespace TrackVice.Tests
         static FakeWeb World(bool keyOn)
         {
             FakeWeb w = new FakeWeb();
-            w.On("GET", "/subscriptions?api-version", 200, "{\"value\":[{\"subscriptionId\":\"" + SubA + "\",\"displayName\":\"Dev\",\"state\":\"Enabled\"},{\"subscriptionId\":\"" + SubB + "\",\"displayName\":\"Mansoft Prod\",\"state\":\"Enabled\"}]}");
+            w.On("GET", "/subscriptions?api-version", 200, "{\"value\":[{\"subscriptionId\":\"" + SubA + "\",\"displayName\":\"Dev\",\"state\":\"Enabled\"},{\"subscriptionId\":\"" + SubB + "\",\"displayName\":\"Prod Adatum\",\"state\":\"Enabled\"}]}");
             w.On("GET", "/subscriptions/" + SubA + "/providers/Microsoft.Storage/storageAccounts", 200, "{\"value\":[" + Account("someotheraccount", SubA, true) + "]}");
             w.On("GET", "/subscriptions/" + SubB + "/providers/Microsoft.Storage/storageAccounts", 200, "{\"value\":[" + Account(Acct, SubB, keyOn) + "]}");
             return w;
@@ -66,7 +66,7 @@ namespace TrackVice.Tests
 
         static UpdateLocation Place()
         {
-            UpdateCustomer c = new UpdateCustomer("Mansoft_2026_DLB1", "https://" + Acct + ".blob.core.windows.net/trackvice?sv=2022-11-02&sp=rl&sig=x", "", "");
+            UpdateCustomer c = new UpdateCustomer("Adatum_2026_A1", "https://" + Acct + ".blob.core.windows.net/trackvice?sv=2022-11-02&sp=rl&sig=x", "", "");
             return UpdateLocations.Derive(new UpdateCustomer[] { c }, null, Now)[0];
         }
 
@@ -119,7 +119,7 @@ namespace TrackVice.Tests
             List<string> saved = new List<string>();
             AccessResult r = Run(w, p, false, saved);
             T.Eq(AccessOutcome.Manual, r.Outcome, "403 on listKeys: manual");
-            T.Check(r.Message.Contains("Storage Account Contributor") && r.Message.Contains(AcctId) && r.Message.Contains("Mansoft Prod"), "the role and the scope are named");
+            T.Check(r.Message.Contains("Storage Account Contributor") && r.Message.Contains(AcctId) && r.Message.Contains("Prod Adatum"), "the role and the scope are named");
             T.Check(r.Message.Contains("Shared access tokens") && r.Message.Contains("Read, Create and Write") && r.Message.Contains(Acct + " > Containers > trackvice-agent"), "the steps of the manual link follow");
             T.Check(!p.CanWrite && saved.Count == 0 && w.Writes() == 0, "nothing is saved or changed");
         }

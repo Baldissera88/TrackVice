@@ -10,7 +10,7 @@ namespace TrackVice.Tests
         static readonly DateTime Now = new DateTime(2026, 11, 25, 9, 0, 0, DateTimeKind.Utc);
         const string AccountKey = "bWFkZS11cC1rZXktZm9yLXRoZS10ZXN0cw==";
         const string Own = "contosotrackvice";
-        const string Mansoft = "trackvicemansoft2026dlb1";
+        const string Adatum = "trackviceadatum2026a1";
 
         // A container or folder in memory. A link and the same container with another token reach the same files.
         sealed class Mem : ISessionStore, IFindStore
@@ -112,7 +112,7 @@ namespace TrackVice.Tests
         {
             List<UpdateCustomer> cs = new List<UpdateCustomer>();
             // The customer of the real case: made with its own storage, only the viewer link of trackvice is kept.
-            cs.Add(new UpdateCustomer("Mansoft_2026_DLB1", Link(Mansoft, "trackvice", "rl"), "", ""));
+            cs.Add(new UpdateCustomer("Adatum_2026_A1", Link(Adatum, "trackvice", "rl"), "", ""));
             // Two customers in one container: one with a customer code and a publish link, one with the viewer link only.
             cs.Add(new UpdateCustomer("Contoso", Link("contosoagents", "trackvice", "rl"), Code("Contoso", Link("contosoagents", "trackvice-agent", "r")), Link("contosoagents", "trackvice-agent", "cw")));
             cs.Add(new UpdateCustomer("Woodgrove", Link("contosoagents", "trackvice", "rl"), "", ""));
@@ -123,15 +123,15 @@ namespace TrackVice.Tests
             cs.Add(new UpdateCustomer("Nothing", "", "", ""));
             List<UpdateLocation> l = UpdateLocations.Derive(cs, OwnSt(true), Now);
 
-            T.Eq(4, l.Count, "locations: Your storage with Northwind, Mansoft, Contoso and Woodgrove, the other container; empty customers have none");
+            T.Eq(4, l.Count, "locations: Your storage with Northwind, Adatum, Contoso and Woodgrove, the other container; empty customers have none");
             T.Check(l[0].IsYourStorage && l[0].Short == "Your storage", "Your storage is first");
             T.Check(l[0].Has("Northwind"), "a customer that reads Your storage's container shares its location");
             T.Check(l[0].CanWrite, "Your storage can be written to");
 
-            UpdateLocation m = Find(l, Mansoft + "/trackvice-agent");
-            T.Check(m != null && m.Has("Mansoft_2026_DLB1"), "a customer with only a viewer link has the agent container of its account");
+            UpdateLocation m = Find(l, Adatum + "/trackvice-agent");
+            T.Check(m != null && m.Has("Adatum_2026_A1"), "a customer with only a viewer link has the agent container of its account");
             T.Check(m != null && !m.Confirmed, "which is only taken from the viewer link");
-            T.Check(m != null && !m.CanWrite && m.Missing.Contains("Create and Write") && m.Missing.Contains("Shared access tokens") && m.Missing.Contains(Mansoft) && m.Missing.Contains("trackvice-agent"), "no write access: the row says what to paste and where it is made");
+            T.Check(m != null && !m.CanWrite && m.Missing.Contains("Create and Write") && m.Missing.Contains("Shared access tokens") && m.Missing.Contains(Adatum) && m.Missing.Contains("trackvice-agent"), "no write access: the row says what to paste and where it is made");
             T.Check(m != null && m.Missing.Contains("Storage Account Contributor"), "and the sign-in way");
             T.Check(m != null && !m.CanRead && m.HasFixedScript, "no read link, and the script is the fixed one");
 
@@ -174,18 +174,18 @@ namespace TrackVice.Tests
 
         static void WriteLinks()
         {
-            UpdateLocation m = UpdateLocations.Derive(new UpdateCustomer[] { new UpdateCustomer("Mansoft", Link(Mansoft, "trackvice", "rl"), "", "") }, null, Now)[0];
+            UpdateLocation m = UpdateLocations.Derive(new UpdateCustomer[] { new UpdateCustomer("Adatum", Link(Adatum, "trackvice", "rl"), "", "") }, null, Now)[0];
             T.Check(UpdateLocations.WriteLinkProblem(m, "", Now) != null, "an empty link is refused");
             T.Check(UpdateLocations.WriteLinkProblem(m, "D:\\x", Now) != null, "a folder is not a link");
-            T.Check(UpdateLocations.WriteLinkProblem(m, "https://" + Mansoft + ".blob.core.windows.net/trackvice-agent", Now) != null, "a link without a token is refused");
+            T.Check(UpdateLocations.WriteLinkProblem(m, "https://" + Adatum + ".blob.core.windows.net/trackvice-agent", Now) != null, "a link without a token is refused");
             string wrong = UpdateLocations.WriteLinkProblem(m, Link("other", "trackvice-agent", "rcw"), Now);
-            T.Check(wrong != null && wrong.Contains("other") && wrong.Contains(Mansoft), "a link for another account is refused and says which");
-            T.Check(UpdateLocations.WriteLinkProblem(m, Link(Mansoft, "trackvice", "rcw"), Now) != null, "a link for another container is refused");
-            string rl = UpdateLocations.WriteLinkProblem(m, Link(Mansoft, "trackvice-agent", "rl"), Now);
+            T.Check(wrong != null && wrong.Contains("other") && wrong.Contains(Adatum), "a link for another account is refused and says which");
+            T.Check(UpdateLocations.WriteLinkProblem(m, Link(Adatum, "trackvice", "rcw"), Now) != null, "a link for another container is refused");
+            string rl = UpdateLocations.WriteLinkProblem(m, Link(Adatum, "trackvice-agent", "rl"), Now);
             T.Check(rl != null && rl.Contains("Create and Write"), "a read link is refused");
-            T.Check(UpdateLocations.WriteLinkProblem(m, "https://" + Mansoft + ".blob.core.windows.net/trackvice-agent?sv=2022-11-02&sp=rcw&se=2020-01-01T00%3A00%3A00Z&sig=x", Now).Contains("expired"), "an expired link is refused");
-            T.Check(UpdateLocations.WriteLinkProblem(m, Link(Mansoft, "trackvice-agent", "rcw"), Now) == null, "a link with Read, Create and Write is accepted");
-            UpdateLocations.UseWriteLink(m, Link(Mansoft, "trackvice-agent", "rcw"));
+            T.Check(UpdateLocations.WriteLinkProblem(m, "https://" + Adatum + ".blob.core.windows.net/trackvice-agent?sv=2022-11-02&sp=rcw&se=2020-01-01T00%3A00%3A00Z&sig=x", Now).Contains("expired"), "an expired link is refused");
+            T.Check(UpdateLocations.WriteLinkProblem(m, Link(Adatum, "trackvice-agent", "rcw"), Now) == null, "a link with Read, Create and Write is accepted");
+            UpdateLocations.UseWriteLink(m, Link(Adatum, "trackvice-agent", "rcw"));
             T.Check(m.CanWrite && m.CanRead && m.Missing.Length == 0 && m.Confirmed, "it is used to write and to read");
         }
 
@@ -285,7 +285,7 @@ namespace TrackVice.Tests
             Sign(w.At(k.ReadLink), other, "1.11.11");
             // No write access.
             UpdateLocation n = new UpdateLocation();
-            n.Key = "n"; n.Account = Mansoft; n.Container = "trackvice-agent"; n.Customers.Add("Mansoft");
+            n.Key = "n"; n.Account = Adatum; n.Container = "trackvice-agent"; n.Customers.Add("Adatum");
             n.Missing = UpdateLocations.MissingText(n, null);
             // Fails.
             UpdateLocation f = new UpdateLocation();
@@ -323,7 +323,7 @@ namespace TrackVice.Tests
             T.Check(UpdateManifest.Parse(w.At(k.ReadLink).Files["agent/latest.json"]).Version == "1.11.11" && !w.At(k.ReadLink).Files.ContainsKey("agent/TrackVice-2.0.4.exe"), "publish: nothing is written there");
 
             T.Eq(PublishOutcome.Skipped, lines[2].Outcome, "publish: no write access is skipped");
-            T.Check(lines[2].Text.Contains("Shared access tokens") && lines[2].Text.Contains(Mansoft), "publish: and says how to fix it");
+            T.Check(lines[2].Text.Contains("Shared access tokens") && lines[2].Text.Contains(Adatum), "publish: and says how to fix it");
 
             T.Eq(PublishOutcome.Failed, lines[3].Outcome, "publish: an upload that fails is a failure");
             T.Check(lines[3].Text.Contains("AuthorizationPermissionMismatch") && lines[3].Text.StartsWith("failed: "), "publish: with its exact error");
@@ -392,21 +392,21 @@ namespace TrackVice.Tests
             y.IsYourStorage = true; y.Key = "y"; y.Account = Own; y.Container = "trackvice-agent"; y.Confirmed = true; y.WriteLink = "w"; y.ReadLink = "r";
             y.State = UpdateState.Published; y.Version = "2.0.4";
             UpdateLocation m = new UpdateLocation();
-            m.Key = "m"; m.Account = Mansoft; m.Container = "trackvice-agent"; m.Customers.Add("Mansoft_2026_DLB1"); m.WriteLink = "w"; m.ReadLink = "r";
+            m.Key = "m"; m.Account = Adatum; m.Container = "trackvice-agent"; m.Customers.Add("Adatum_2026_A1"); m.WriteLink = "w"; m.ReadLink = "r";
             m.State = UpdateState.Nothing;
             List<UpdateLocation> places = new List<UpdateLocation>();
             places.Add(y);
             places.Add(m);
 
             List<OverviewDevice> devs = new List<OverviewDevice>();
-            for (int i = 1; i <= 5; i++) devs.Add(Dev("Mansoft_2026_DLB1", "MAN-PC" + i, "1.11.11"));
+            for (int i = 1; i <= 5; i++) devs.Add(Dev("Adatum_2026_A1", "MAN-PC" + i, "1.11.11"));
             devs.Add(Dev("", "OWN-PC1", "2.0.4"));
             string text = Text(devs, places, "2.0.4", "2.0.4");
-            T.Eq("Mansoft_2026_DLB1: 5 agents on 1.11.11; " + Mansoft + "/trackvice-agent has nothing published (publish here). 1 agent on 2.0.4; Your storage has 2.0.4.", text, "overview: a location that has nothing is named and flagged");
+            T.Eq("Adatum_2026_A1: 5 agents on 1.11.11; " + Adatum + "/trackvice-agent has nothing published (publish here). 1 agent on 2.0.4; Your storage has 2.0.4.", text, "overview: a location that has nothing is named and flagged");
 
             m.State = UpdateState.Published; m.Version = "2.0.3";
             text = Text(devs, places, "2.0.4", "2.0.4");
-            T.Check(text != null && text.Contains(Mansoft + "/trackvice-agent has 2.0.3 (publish here)."), "overview: a location that is behind is flagged: " + text);
+            T.Check(text != null && text.Contains(Adatum + "/trackvice-agent has 2.0.3 (publish here)."), "overview: a location that is behind is flagged: " + text);
             T.Check(text != null && text.Contains("Older agents update within 6 hours."), "overview: and older agents are told they update");
 
             m.WriteLink = "";
@@ -416,7 +416,7 @@ namespace TrackVice.Tests
 
             // All current.
             List<OverviewDevice> cur = new List<OverviewDevice>();
-            cur.Add(Dev("Mansoft_2026_DLB1", "MAN-PC1", "2.0.4"));
+            cur.Add(Dev("Adatum_2026_A1", "MAN-PC1", "2.0.4"));
             cur.Add(Dev("", "OWN-PC1", "2.0.4"));
             m.Version = "2.0.4";
             T.Eq("All 2 agents are on 2.0.4, the version published.", Text(cur, places, "2.0.4", "2.0.4"), "overview: all current says so");
@@ -424,16 +424,16 @@ namespace TrackVice.Tests
             // Several customers in one location, and mixed versions.
             m.Customers.Add("Contoso");
             List<OverviewDevice> mix = new List<OverviewDevice>();
-            mix.Add(Dev("Mansoft_2026_DLB1", "A1", "2.0.4"));
+            mix.Add(Dev("Adatum_2026_A1", "A1", "2.0.4"));
             mix.Add(Dev("Contoso", "A2", "2.0.3"));
-            T.Eq("Mansoft_2026_DLB1 and Contoso: 1 on 2.0.4, 1 on 2.0.3; " + Mansoft + "/trackvice-agent has 2.0.4. Older agents update within 6 hours.", Text(mix, places, "2.0.4", "2.0.4"), "overview: customers of one location and mixed versions");
+            T.Eq("Adatum_2026_A1 and Contoso: 1 on 2.0.4, 1 on 2.0.3; " + Adatum + "/trackvice-agent has 2.0.4. Older agents update within 6 hours.", Text(mix, places, "2.0.4", "2.0.4"), "overview: customers of one location and mixed versions");
 
             // Without locations it is the old text, compared with Your storage.
             T.Eq("1 on 2.0.4, 1 on 2.0.3 (they update within 6 hours). Your storage has 2.0.4.", Text(mix, null, "2.0.4", "2.0.4"), "overview: without locations the text is as before");
 
             // The agents of a location are compared with that location, not with Your storage.
             OverviewData d = new OverviewData();
-            d.Devices.Add(Dev("Mansoft_2026_DLB1", "B1", "1.11.11"));
+            d.Devices.Add(Dev("Adatum_2026_A1", "B1", "1.11.11"));
             m.State = UpdateState.Published; m.Version = "1.11.11";
             bool behind = false;
             foreach (AttentionTile t in AgentVersions.Tiles(d, Now, "2.0.4", places, "2.0.4")) if (t.Key == "agents-behind") behind = true;

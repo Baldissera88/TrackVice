@@ -8,7 +8,7 @@ namespace TrackVice.Tests
     // the other way later from Customers; and the words on each step.
     public static partial class SetupWizardTests
     {
-        const string WaysShare = "\\\\SK-SCCM\\TrackViceStorage$";
+        const string WaysShare = "\\\\NV-SCCM\\TrackViceStorage$";
         const string WaysSource = "\\\\cm01.contoso.com\\Sources\\TrackVice";
 
         static void Ways()
@@ -148,10 +148,10 @@ namespace TrackVice.Tests
             T.Check(lines[1].Level == CheckLevel.Good && lines[1].Title == "Task sequence: Deploy Windows 11 x64 Enterprise", "later: a way that is there is good: " + lines[1].Title);
             T.Check(lines[0].Level == CheckLevel.Unknown && lines[0].ActionId == SetupCheck.DoAddIntune, "later: the other way is not a problem, and has its button");
             // A customer without a customer code on this PC: Add Intune cannot work, so it is not offered.
-            lines = SetupCheck.WayLines(null, false, "Mansoft");
-            T.Check(lines[0].ActionId == SetupCheck.DoWizard && lines[0].Action == "Set up a customer" && lines[0].Detail.Contains("Mansoft has no customer code on this PC"), "no code: Intune sends to Set up a customer: " + lines[0].Detail);
+            lines = SetupCheck.WayLines(null, false, "Adatum");
+            T.Check(lines[0].ActionId == SetupCheck.DoWizard && lines[0].Action == "Set up a customer" && lines[0].Detail.Contains("Adatum has no customer code on this PC"), "no code: Intune sends to Set up a customer: " + lines[0].Detail);
             T.Check(lines[1].ActionId == "" && lines[1].Action == "", "no code: the task sequence line has no button that cannot work");
-            foreach (CheckLine cl in SetupCheck.WayLines(null, true, "Mansoft"))
+            foreach (CheckLine cl in SetupCheck.WayLines(null, true, "Adatum"))
                 T.Check(cl.Title.EndsWith("not set up from this PC") && !cl.Detail.Contains("No device gets the agent"), "the record is this PC's: the line does not say that no device gets the agent");
         }
 
@@ -237,7 +237,7 @@ namespace TrackVice.Tests
         static void WaysTsShare()
         {
             Kit k = new Kit("share");
-            k.Run.State.Customer = "Solr\u00f8dTrackVice";
+            k.Run.State.Customer = "N\u00f8rdvindTrackVice";
             k.Run.State.Share = WaysShare;
             k.Run.State.StorageDone = k.Run.State.CustomerDone = true;
             MemorySmsSite site;
@@ -290,9 +290,9 @@ namespace TrackVice.Tests
         static void WaysAddLater()
         {
             Customer share = new Customer();
-            share.Name = "Solr\u00f8dTrackVice";
+            share.Name = "N\u00f8rdvindTrackVice";
             share.AgentLocation = WaysShare;
-            share.SccmServer = "SK-SCCM";
+            share.SccmServer = "NV-SCCM";
             CustomerWays w = new CustomerWays();
             w.RecordIntune(share.Name, "TrackVice - Autopilot devices", false, DemoAddCustomerWeb.ScriptId, DemoWizardWeb.TenantId);
             SetupWizardState s = SetupWizardRun.ForAdd(share, SetupWays.TaskSequence, w.Find(share.Name), false);
@@ -301,7 +301,7 @@ namespace TrackVice.Tests
             T.Eq(SetupWays.Both, s.Way, "add: Intune is there, so the way is both");
             T.Check(s.IntuneDone && !s.TsDone, "add: Intune stays done, the task sequence is open");
             T.Eq(SetupWays.TaskSequence, SetupWays.Current(s), "add: opens at the task sequence sub-step");
-            T.Eq("SK-SCCM", s.TsServer, "add: the SMS Provider of the customer");
+            T.Eq("NV-SCCM", s.TsServer, "add: the SMS Provider of the customer");
             T.Eq(null, SetupWizard.Back(s, "devices"), "add: no Back to steps that are not part of it");
             SetupWizard.Facts f = Facts(false, false, true, false, false);
             f.ShareThere = true;
@@ -331,12 +331,12 @@ namespace TrackVice.Tests
             MemoryFiles files;
             TsAgentSetup setup = WaysSite(out site, out files);
             TsResult p = k.Run.RunTsPackage(setup, setup.Read(null), WaysSource, new List<SmsDpGroup>());
-            k.Run.RunTsSteps(setup, p.PackageId, Seq(site), "SK-SCCM");
+            k.Run.RunTsSteps(setup, p.PackageId, Seq(site), "NV-SCCM");
             int writes = site.Writes.Count;
             SetupWizardRun later = new SetupWizardRun(SetupWizardRun.ForAdd(share, SetupWays.TaskSequence, w.Find(share.Name), false), k.Web, k.Secrets, k.Keys, k.Book);
             TsAgentState st = setup.Read(WaysSource);
             T.Check(SetupWays.PackageCurrent(st, setup, later.TsTarget()), "add: the package is current: not made again");
-            later.RunTsSteps(setup, st.Package.PackageId, Seq(site), "SK-SCCM");
+            later.RunTsSteps(setup, st.Package.PackageId, Seq(site), "NV-SCCM");
             T.Eq(writes, site.Writes.Count, "add: the steps are there, nothing is changed");
             T.Check(later.State.TsDone && later.State.DevicesDone, "add: and the sub-step is done");
 
@@ -399,9 +399,9 @@ namespace TrackVice.Tests
         static void WaysWords()
         {
             SetupWizardState s = State("share", true, true, false);
-            s.Customer = "Solr\u00f8dTrackVice";
-            s.Share = "\\\\SK-SCCM\\TrackViceStorage$";
-            T.Eq("Solr\u00f8dTrackVice \u00b7 file share \\\\SK-SCCM\\TrackViceStorage$", SetupWords.Context(s, "", "", null), "words: the top line of a share customer");
+            s.Customer = "N\u00f8rdvindTrackVice";
+            s.Share = "\\\\NV-SCCM\\TrackViceStorage$";
+            T.Eq("N\u00f8rdvindTrackVice \u00b7 file share \\\\NV-SCCM\\TrackViceStorage$", SetupWords.Context(s, "", "", null), "words: the top line of a share customer");
             SetupWizardState az = State("azure", true, true, false);
             T.Eq("Northwind \u00b7 Your storage northwindtrackvice", SetupWords.Context(az, "Northwind", "northwindtrackvice", null), "words: the top line before the customer is added");
             Customer web = new Customer();
@@ -418,13 +418,13 @@ namespace TrackVice.Tests
                     foreach (bool done in new bool[] { false, true })
                     {
                         SetupWizardState x = State("share", done, done, false);
-                        x.Customer = "Solr\u00f8d";
-                        x.Share = "\\\\SK-SCCM\\TrackViceStorage$";
+                        x.Customer = "N\u00f8rdvind";
+                        x.Share = "\\\\NV-SCCM\\TrackViceStorage$";
                         x.Way = way;
                         string next = SetupWords.Next(x, step, false);
                         T.Check(next.Length > 10 && next.IndexOf("customer code", StringComparison.OrdinalIgnoreCase) < 0, "words: share, " + way + ", " + step + ": " + next);
                         T.Check(SetupWays.Needs(way, SetupDestinations.Share).IndexOf("customer code", StringComparison.OrdinalIgnoreCase) < 0
-                            && SetupWays.Happens(way, "Solr\u00f8d").IndexOf("customer code", StringComparison.OrdinalIgnoreCase) < 0, "words: share needs and happens: " + way);
+                            && SetupWays.Happens(way, "N\u00f8rdvind").IndexOf("customer code", StringComparison.OrdinalIgnoreCase) < 0, "words: share needs and happens: " + way);
                         SetupWizardState y = State("azure", done, done, false);
                         y.Way = way;
                         string an = SetupWords.Next(y, step, false) + SetupWays.Needs(way, SetupDestinations.Azure) + SetupWays.Happens(way, "Contoso");
@@ -449,7 +449,7 @@ namespace TrackVice.Tests
             T.Eq("\\\\cm01.contoso.com\\Sources\\TrackVice", SetupWays.SuggestSource(null, WaysShare, "cm01.contoso.com", WaysShare), "source: never the upload share");
             T.Eq("\\\\cm01.contoso.com\\Sources\\TrackVice", SetupWays.SuggestSource(null, WaysShare + "\\pkg", "cm01.contoso.com", WaysShare), "source: never a folder in it");
             T.Eq("", SetupWays.SuggestSource(null, null, "localhost", WaysShare), "source: no guess for this PC");
-            T.Eq(null, TsAgentSetup.UploadsInSource(SetupWays.SuggestSource(null, null, "SK-SCCM", WaysShare), null, WaysShare), "source: the suggestion is apart from the upload share");
+            T.Eq(null, TsAgentSetup.UploadsInSource(SetupWays.SuggestSource(null, null, "NV-SCCM", WaysShare), null, WaysShare), "source: the suggestion is apart from the upload share");
         }
 
         static void WaysButtons()

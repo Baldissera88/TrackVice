@@ -197,7 +197,7 @@ $localeManifest = @(
     'Author: Daniel L. Baldissera'
     'PackageName: TrackVice'
     "PackageUrl: https://github.com/$repo"
-    'License: MIT'
+    'License: Vice Tools License (free to use)'
     "LicenseUrl: https://github.com/$repo/blob/main/LICENSE"
     'Copyright: Copyright (c) 2026 Daniel L. Baldissera'
     'ShortDescription: Follows SCCM task sequences, SCCM apps and updates, Windows Autopilot and Intune apps on one device as they install.'

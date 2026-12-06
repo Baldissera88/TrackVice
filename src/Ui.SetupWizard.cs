@@ -475,7 +475,7 @@ namespace TrackVice
             // The Customer step of a share with no name yet, and as reported with a name and a tenant ID: the footer
             // says why the main button is disabled, or nothing when it can be pressed.
             if (sel == "share-customer-empty") d.tName.Text = "";
-            if (sel == "share-customer-tenant") { d.tName.Text = "Solr\u00f8dTrackVice"; d.tTenant.Text = "187a735c-5a24-4194-932b-d8363c7c5c41"; }
+            if (sel == "share-customer-tenant") { d.tName.Text = "N\u00f8rdvindTrackVice"; d.tTenant.Text = "187a735c-5a24-4194-932b-d8363c7c5c41"; }
             if (sel == "devices-ts" || sel == "share-ts" || sel == "devices-ts-new" || sel == "devices-ts-connect") d.ShotScrollTo("Task sequence");
             if (sel == "devices-both") d.ShotScrollTo("Two parts");
             if (sel == "share-devices-intune") d.ShotScrollTo("How are your devices installed?");
@@ -526,7 +526,7 @@ namespace TrackVice
             {
                 bool exists = startSelect == "exists" || startSelect == "clash";
                 if (startSelect == "exists") { Customer c = book.Find("Contoso").Copy(); c.Tenant = ""; book.Update("Contoso", c); }
-                tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "Solr\u00f8dTrackVice" : "Northwind Traders";
+                tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "N\u00f8rdvindTrackVice" : "Northwind Traders";
                 if (step == SetupWizard.Customer)
                 {
                     if (exists) Next();

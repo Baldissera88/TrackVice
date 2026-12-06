@@ -159,7 +159,7 @@ namespace TrackVice.Tests
                     g.Step = step;
                     g.Busy = (bits & 1) != 0;
                     g.Question = (bits & 2) != 0;
-                    g.Name = (bits & 4) != 0 ? "Solr\u00f8dTrackVice" : (bits & 8) != 0 ? "   " : "";
+                    g.Name = (bits & 4) != 0 ? "N\u00f8rdvindTrackVice" : (bits & 8) != 0 ? "   " : "";
                     g.Tenant = (bits & 16) != 0 ? "187a735c-5a24-4194-932b-d8363c7c5c41" : (bits & 32) != 0 ? "not a tenant!" : "";
                     g.IsShare = (bits & 64) != 0;
                     g.Share = (bits & 128) != 0 ? @"\\fs01.contoso.com\TrackVice" : "";
@@ -177,7 +177,7 @@ namespace TrackVice.Tests
 
             WizardGate c = new WizardGate();
             c.Step = SetupWizard.Customer;
-            c.Name = "Solr\u00f8dTrackVice";
+            c.Name = "N\u00f8rdvindTrackVice";
             c.Tenant = "187a735c-5a24-4194-932b-d8363c7c5c41";
             c.IsShare = true;
             T.Eq(null, SetupWizard.Blocked(c), "the reported Customer step (share, non-ASCII name, tenant ID) can be left");
@@ -186,7 +186,7 @@ namespace TrackVice.Tests
             c.Tenant = " 187a735c-5a24-4194-932b-d8363c7c5c41 ";
             T.Eq(null, SetupWizard.Blocked(c), "a tenant ID with spaces around it is fine");
             Kit az = new Kit("azure");
-            T.Eq(null, az.Run.NameProblem("Solr\u00f8dTrackVice"), "the name Solrød has no problem for Azure either (its container name is made of ASCII)");
+            T.Eq(null, az.Run.NameProblem("N\u00f8rdvindTrackVice"), "the name Nørdvind has no problem for Azure either (its container name is made of ASCII)");
             c.Tenant = "contoso.onmicrosoft.com";
             T.Eq(null, SetupWizard.Blocked(c), "a domain in the tenant box is fine");
             c.Tenant = "";
@@ -224,14 +224,14 @@ namespace TrackVice.Tests
 
             // A question stands only on its own step and for its own name.
             T.Check(SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "Contoso", " contoso "), "the question stands for its name");
-            T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "Contoso", "Solr\u00f8dTrackVice"), "another name drops it");
+            T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "Contoso", "N\u00f8rdvindTrackVice"), "another name drops it");
             T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Devices, "Contoso", "Contoso"), "a question of Devices does not block Customer");
             T.Check(!SetupWizard.QuestionStands(SetupWizard.Storage, SetupWizard.Storage, "Contoso", "Contoso"), "no question is asked on Storage");
             T.Check(!SetupWizard.QuestionStands(SetupWizard.Customer, SetupWizard.Customer, "", ""), "no question, nothing stands");
         }
 
         // The share destination keeps the customer name on this PC only (the script holds the share path and the
-        // hash, not the name), so a name such as Solrød is fine; the tenant box takes a domain or a tenant ID.
+        // hash, not the name), so a name such as Nørdvind is fine; the tenant box takes a domain or a tenant ID.
         static void ShareTakesAnyNameAndTenantId()
         {
             string dir = Path.Combine(Path.GetTempPath(), "tv-sharename-" + Guid.NewGuid().ToString("N"));
@@ -241,16 +241,16 @@ namespace TrackVice.Tests
                 Kit k = new Kit("share");
                 k.Run.RunningExe = delegate { return Exe; };
                 k.Run.RunShare(dir, Exe, "2.2.0");
-                T.Eq(null, k.Run.NameProblem("Solr\u00f8dTrackVice"), "a non-ASCII name has no problem for a share");
+                T.Eq(null, k.Run.NameProblem("N\u00f8rdvindTrackVice"), "a non-ASCII name has no problem for a share");
                 // An Intune sign-in made earlier in this TrackVice (the main window) is not the share customer's tenant.
                 k.Run.SignedTenantId = "6b1d3a5e-2f48-4c97-a0be-5d7e9f1c3a24";
-                T.Check(!k.Run.UsesSignedTenant && !k.Run.NeedsTenantConfirm("Solr\u00f8dTrackVice"), "a share asks no tenant question for an Intune sign-in");
-                k.Run.RunCustomer("Solr\u00f8dTrackVice", "187a735c-5a24-4194-932b-d8363c7c5c41", null, false);
-                Customer c = k.Book.Find("Solr\u00f8dTrackVice");
+                T.Check(!k.Run.UsesSignedTenant && !k.Run.NeedsTenantConfirm("N\u00f8rdvindTrackVice"), "a share asks no tenant question for an Intune sign-in");
+                k.Run.RunCustomer("N\u00f8rdvindTrackVice", "187a735c-5a24-4194-932b-d8363c7c5c41", null, false);
+                Customer c = k.Book.Find("N\u00f8rdvindTrackVice");
                 T.Check(c != null && c.Tenant == "187a735c-5a24-4194-932b-d8363c7c5c41", "the customer is added with the tenant ID");
                 bool ascii = true;
                 foreach (char ch in k.Run.Script) if (ch > 126 || (ch < 32 && ch != '\r' && ch != '\n' && ch != '\t')) ascii = false;
-                T.Check(ascii && !k.Run.Script.Contains("Solr"), "the share script stays printable ASCII and does not carry the name");
+                T.Check(ascii && !k.Run.Script.Contains("dvind"), "the share script stays printable ASCII and does not carry the name");
                 T.Check(Throws(delegate { k.Run.RunCustomer("Fabrikam", "not a tenant!", null, false); }) && k.Book.Find("Fabrikam") == null, "a tenant that is neither a domain nor an ID is refused");
             }
             finally

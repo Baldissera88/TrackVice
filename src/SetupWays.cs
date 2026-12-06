@@ -242,7 +242,7 @@ namespace TrackVice
     // The line at the top of every step, and the sentence at the bottom of it.
     public static class SetupWords
     {
-        // Who the setup is for and where its devices' progress goes, such as "Solrød · file share \\SK-SCCM\TrackVice$".
+        // Who the setup is for and where its devices' progress goes, such as "Nørdvind · file share \\NV-SCCM\TrackVice$".
         // name is the name typed so far, or empty; account the storage account of Your storage, or empty; c the
         // customer as kept, or null.
         public static string Context(SetupWizardState s, string name, string account, Customer c)

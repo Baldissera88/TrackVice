@@ -111,7 +111,7 @@ namespace TrackVice.Tests
             {
                 if (a[i] == b[i]) continue;
                 changed++;
-                T.Eq("$Customer = '" + code + "'   # The customer code from TrackVice > Devices > Add customer", b[i].TrimEnd('\r'), "Customer script: the $Customer line holds the code");
+                T.Eq("$Customer = '" + code + "'   # The customer code from TrackVice > Customers > Add customer", b[i].TrimEnd('\r'), "Customer script: the $Customer line holds the code");
             }
             T.Eq(1, changed, "Customer script: only the $Customer line changes");
             T.Check(AgentScriptTemplate.Text.Contains("$Customer = ''   # The customer code"), "Customer script: the template has an empty $Customer");

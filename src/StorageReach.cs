@@ -30,7 +30,7 @@ namespace TrackVice
             get { return Gone && AzureSaid; }
         }
 
-        // "The storage account mansoft2026 is no longer in Azure."
+        // "The storage account adatum2026 is no longer in Azure."
         public string Headline
         {
             get { return AzureSaid ? StorageReach.GoneHeadline(Account) : "DNS cannot find the storage account " + Account + ": it may be gone."; }
@@ -120,7 +120,7 @@ namespace TrackVice
             return !string.IsNullOrEmpty(link) && Uri.TryCreate(link.Trim(), UriKind.Absolute, out u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) ? Clean(u.Host) : null;
         }
 
-        // The storage account of a Blob host: mansoft2026 of mansoft2026.blob.core.windows.net.
+        // The storage account of a Blob host: adatum2026 of adatum2026.blob.core.windows.net.
         public static string AccountOf(string host)
         {
             string h = Clean(host) ?? "";
@@ -181,7 +181,7 @@ namespace TrackVice
             return "The storage account " + AccountOf(host) + " does not exist: " + Detail(host);
         }
 
-        // "DNS cannot find mansoft2026.blob.core.windows.net, but it finds Microsoft's sign-in service, so the network works.
+        // "DNS cannot find adatum2026.blob.core.windows.net, but it finds Microsoft's sign-in service, so the network works.
         // The account may have been deleted in Azure, or its name is wrong."
         public static string Detail(string host)
         {

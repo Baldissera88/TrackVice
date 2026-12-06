@@ -12,7 +12,7 @@ The first time, on a PC with nothing set up, TrackVice opens on one choice: **Se
 
 <img src="images/trackvice-setup-first-start.png" width="620" alt="The first start: Set up a customer">
 
-Later, on the welcome page, choose **Follow devices from my PC**, then **Customers** (or **My own organization**), then **Set up a customer**. Later it is in the **Devices** menu, on the **Customers** page, on **Get started**, and in **Ctrl+K** when you type "set up".
+Later, on the welcome page, choose **Follow devices from my PC**, then **Customers** (or **My own organization**), then **Set up a customer**. It is also in the **Customers** menu, on the **Customers** page, on **Get started**, and in **Ctrl+K** when you type "set up".
 
 Each step is one page. The button at the bottom right says what it does, such as **Set up storage**; Enter does the same. You can close the window at any time: it opens again where you stopped, and every step can run twice without making anything twice. Only names are kept for that, never a code, link or sign-in.
 
@@ -37,13 +37,13 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage, found or made with sensible names">
 
-**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in; without one, type the customer's domain (such as `contoso.onmicrosoft.com`) or its tenant ID, or leave it empty. With a file share nothing goes to Intune at this step: the name may have any letters (such as Solrød), and an Intune sign-in made elsewhere in TrackVice is not taken as the customer's tenant. When the main button cannot be pressed, the line next to it says why, such as "Answer the question above" or "Type a name". **Add the customer** makes a private space for it in Your storage and the customer code. For your own organization, use its name. If a customer of that name is kept with another tenant, or TrackVice cannot check its tenant, it stops and asks you to sign in again: it never puts a customer's script in another tenant. For a customer with no tenant yet, it first shows the tenant you signed in to, by name and ID, and asks **Is this the customer's tenant?** before anything is saved or added to it.
+**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in; without one, type the customer's domain (such as `contoso.onmicrosoft.com`) or its tenant ID, or leave it empty. With a file share nothing goes to Intune at this step: the name may have any letters (such as Nørdvind), and an Intune sign-in made elsewhere in TrackVice is not taken as the customer's tenant. When the main button cannot be pressed, the line next to it says why, such as "Answer the question above" or "Type a name". **Add the customer** makes a private space for it in Your storage and the customer code. For your own organization, use its name. If a customer of that name is kept with another tenant, or TrackVice cannot check its tenant, it stops and asks you to sign in again: it never puts a customer's script in another tenant. For a customer with no tenant yet, it first shows the tenant you signed in to, by name and ID, and asks **Is this the customer's tenant?** before anything is saved or added to it.
 
 <img src="images/trackvice-setup-confirm.png" width="620" alt="Is this the customer's tenant?">
 
 <img src="images/trackvice-setup-customer.png" width="620" alt="The customer">
 
-**Every step** names the customer and where its devices send their progress at the top (such as `SolrødTrackVice · file share \\SK-SCCM\TrackViceStorage$`), and ends with one sentence on what happens next. A file share customer never needs a customer code, and an Azure or web server customer never needs a share command.
+**Every step** names the customer and where its devices send their progress at the top (such as `NørdvindTrackVice · file share \\NV-SCCM\TrackViceStorage$`), and ends with one sentence on what happens next. A file share customer never needs a customer code, and an Azure or web server customer never needs a share command.
 
 **Devices.** One question: **How are your devices installed?** Each choice says what it needs and what happens.
 
@@ -144,6 +144,6 @@ The same word means the same thing in every window.
 | **Update key** | A key made on this PC that signs the TrackVice versions the devices accept. It is not the account key of the storage. |
 | **Publish** | Put this version of TrackVice in Your storage, so the agents update to it. Set up storage does it the first time. |
 | **Device list** | **Devices > Devices with the TrackVice agent**, with the customer chosen at the top. |
-| **Your own web server** | A web server of the customer's own, such as nginx, that the agents upload to instead of Azure (**Customers > Own web server…**). TrackVice, its updates and Collect diagnostics still go through Your storage. |
+| **Your own web server** | A web server of the customer's own, such as nginx, that the agents upload to instead of Azure (**Customers > Manage customers… > Own web server…**). TrackVice, its updates and Collect diagnostics still go through Your storage. |
 | **Status through Intune** | The Intune remediation **TrackVice status**: no agent, one status line per device about once an hour (**Intune status…** on a customer's row). |
 | **Agent links** | The links in every customer code that the agents read updates and Collect diagnostics requests with. **New agent links** in **Settings > Your storage and agents** makes links that can be stopped; then the script of each customer must be updated. |

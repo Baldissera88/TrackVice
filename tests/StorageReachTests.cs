@@ -26,7 +26,7 @@ namespace TrackVice.Tests
             }
         }
 
-        const string Host = "mansoft2026.blob.core.windows.net";
+        const string Host = "adatum2026.blob.core.windows.net";
         const string Dns = "Could not reach " + Host + ": The remote name could not be resolved: '" + Host + "'";
 
         sealed class Plain : ICustomerProtector
@@ -49,7 +49,7 @@ namespace TrackVice.Tests
                 string host = new Uri(c.Url).Host;
                 if (!Network) throw new SetupException("Could not reach " + host + ": The remote name could not be resolved: '" + host + "'");
                 if (Gone.Contains(host)) throw new SetupException("Could not reach " + host + ": The remote name could not be resolved: '" + host + "'");
-                if (host == "management.azure.com") return new WebReply(ArmStatus, ArmStatus == 404 ? "{\"error\":{\"code\":\"ResourceNotFound\",\"message\":\"Not found.\"}}" : "{\"name\":\"mansoft2026\"}");
+                if (host == "management.azure.com") return new WebReply(ArmStatus, ArmStatus == 404 ? "{\"error\":{\"code\":\"ResourceNotFound\",\"message\":\"Not found.\"}}" : "{\"name\":\"adatum2026\"}");
                 if (c.Method == "HEAD") return new WebReply(400, "");
                 return new WebReply(200, "{}");
             }
@@ -65,14 +65,14 @@ namespace TrackVice.Tests
             T.Check(StorageReach.IsStorageHost(Host, null) && !StorageReach.IsStorageHost("login.microsoftonline.com", null), "Storage words: Blob hosts only");
             T.Check(StorageReach.IsStorageHost("files.contoso.example", new string[] { "https://files.contoso.example/tv-contoso?sv=x" }), "Storage words: the customer's own storage host");
             T.Check(!StorageReach.IsStorageHost(".blob.core.windows.net", null), "Storage words: not the suffix alone");
-            T.Eq("mansoft2026", StorageReach.AccountOf(Host), "Storage words: the account");
+            T.Eq("adatum2026", StorageReach.AccountOf(Host), "Storage words: the account");
         }
 
         static void Explain()
         {
             FakeWeb up = new FakeWeb();
             string s = StorageReach.Explain(Dns, null, up);
-            T.Check(s != null && s.StartsWith("The storage account mansoft2026 does not exist", StringComparison.Ordinal) && s.IndexOf("internet connection", StringComparison.OrdinalIgnoreCase) < 0, "Storage explain: the account does not exist: " + s);
+            T.Check(s != null && s.StartsWith("The storage account adatum2026 does not exist", StringComparison.Ordinal) && s.IndexOf("internet connection", StringComparison.OrdinalIgnoreCase) < 0, "Storage explain: the account does not exist: " + s);
             T.Check(up.Calls.Count == 1 && up.Calls[0].Url == StorageReach.ControlUrl, "Storage explain: one lookup of Microsoft's sign-in service tells the network works");
             FakeWeb down = new FakeWeb();
             down.Network = false;
@@ -81,7 +81,7 @@ namespace TrackVice.Tests
             T.Check(StorageReach.Explain("Could not reach " + Host + ": The operation has timed out", null, up) == null, "Storage explain: not for a timeout");
             T.Eq("Could not reach x: timed out", StorageReach.Message("Could not reach x: timed out"), "Storage explain: other messages are kept");
             T.Eq("No customer on this PC uses it.", StorageReach.CustomersLine(new List<string>()), "Storage explain: no customers");
-            T.Eq("Mansoft and Contoso used it: each needs a new customer code after the storage is set up again.", StorageReach.CustomersLine(new List<string> { "Mansoft", "Contoso" }), "Storage explain: the customers that need a new code");
+            T.Eq("Adatum and Contoso used it: each needs a new customer code after the storage is set up again.", StorageReach.CustomersLine(new List<string> { "Adatum", "Contoso" }), "Storage explain: the customers that need a new code");
         }
 
         // The message of the owner's screenshot, through the wizard's error map.
@@ -90,14 +90,14 @@ namespace TrackVice.Tests
             FakeWeb up = new FakeWeb();
             StorageReach.ControlWeb = up;
             StorageReach.Reset();
-            SetupProblem p = SetupErrorMap.Explain(new SetupException(Dns), "add Mansoft");
+            SetupProblem p = SetupErrorMap.Explain(new SetupException(Dns), "add Adatum");
             T.Check(p.StorageGone && p.Why.Contains("does not exist") && p.Text.IndexOf("internet connection", StringComparison.OrdinalIgnoreCase) < 0, "Storage error map: the wizard says the account does not exist: " + p.Text);
             T.Check(p.Do.Contains("set up the storage again") && p.Do.Contains("new customer code"), "Storage error map: and what to do");
             FakeWeb down = new FakeWeb();
             down.Network = false;
             StorageReach.ControlWeb = down;
             StorageReach.Reset();
-            p = SetupErrorMap.Explain(new SetupException(Dns), "add Mansoft");
+            p = SetupErrorMap.Explain(new SetupException(Dns), "add Adatum");
             T.Check(!p.StorageGone && p.Do.StartsWith("Check the internet connection", StringComparison.Ordinal), "Storage error map: no network is still the network");
             StorageReach.ControlWeb = up;
             StorageReach.Reset();
@@ -106,18 +106,18 @@ namespace TrackVice.Tests
         static OwnStorage Saved()
         {
             AzureAccount a = new AzureAccount();
-            a.Name = "mansoft2026";
+            a.Name = "adatum2026";
             a.BlobEndpoint = "https://" + Host + "/";
             a.Location = "westeurope";
-            a.Id = Arm.AccountId("2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", "rg-trackvice", "mansoft2026");
-            return OwnStorage.Make(a, Convert.ToBase64String(new byte[64]), "Mansoft", DateTime.UtcNow);
+            a.Id = Arm.AccountId("2f6c1e8a-4b3d-4e5f-9a7c-1d2e3f4a5b6c", "rg-trackvice", "adatum2026");
+            return OwnStorage.Make(a, Convert.ToBase64String(new byte[64]), "Adatum", DateTime.UtcNow);
         }
 
         static List<Customer> Customers()
         {
             Customer m = new Customer();
-            m.Name = "Mansoft";
-            m.AgentLocation = "https://" + Host + "/tv-mansoft?sv=2023-01-03&sig=x";
+            m.Name = "Adatum";
+            m.AgentLocation = "https://" + Host + "/tv-adatum?sv=2023-01-03&sig=x";
             Customer o = new Customer();
             o.Name = "Other";
             o.AgentLocation = "https://othertrackvice.blob.core.windows.net/tv-other?sig=y";
@@ -133,8 +133,8 @@ namespace TrackVice.Tests
             T.Check(c.Health == StorageHealth.Ok, "Storage check: Azure has it");
             w.ArmStatus = 404;
             c = StorageReach.Check(own, w, arm, Customers());
-            T.Check(c.Gone && c.AzureSaid && c.Headline == "The storage account mansoft2026 is no longer in Azure.", "Storage check: Azure says it is gone");
-            T.Check(c.Customers.Count == 1 && c.Customers[0] == "Mansoft", "Storage check: the customers that used it");
+            T.Check(c.Gone && c.AzureSaid && c.Headline == "The storage account adatum2026 is no longer in Azure.", "Storage check: Azure says it is gone");
+            T.Check(c.Customers.Count == 1 && c.Customers[0] == "Adatum", "Storage check: the customers that used it");
             bool keySent = false;
             foreach (WebCall x in w.Calls) if (x.Url.Contains("sig=") || x.Headers.ContainsKey("x-ms-version")) keySent = true;
             T.Check(!keySent, "Storage check: no link or key is sent to check");
@@ -174,7 +174,7 @@ namespace TrackVice.Tests
             check = run.CheckStorage(new Arm(w, delegate { return "token"; }));
             T.Check(check.Confirmed && !run.State.StorageDone, "Storage wizard: Azure's answer takes the Storage step back");
             string forget = SetupWizardRun.ForgetText(run.Own, check);
-            T.Check(forget.Contains("mansoft2026") && forget.Contains("account key") && forget.Contains("Nothing in Azure is changed") && forget.Contains("Mansoft used it"), "Storage wizard: the question names what is forgotten and who needs a new code");
+            T.Check(forget.Contains("adatum2026") && forget.Contains("account key") && forget.Contains("Nothing in Azure is changed") && forget.Contains("Adatum used it"), "Storage wizard: the question names what is forgotten and who needs a new code");
             T.Check(run.ForgetStorage(check), "Storage wizard: forgotten after Azure said so");
             T.Check(run.Own == null, "Storage wizard: Set up storage again forgets the saved storage");
             f.StorageSaved = false;

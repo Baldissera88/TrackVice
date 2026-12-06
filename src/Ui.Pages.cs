@@ -1008,7 +1008,7 @@ namespace TrackVice
                 hero.Detail = "Built " + Program.BuildDate;
                 hero.Developer = Program.Developer;
                 hero.Blurb = "Follows a deployment on a Windows device as it happens: SCCM task sequences, applications, packages and updates, Windows Autopilot with the Enrollment Status Page, and Intune apps, on one timeline with the log line behind every step. It also follows other devices: Autopilot deployments as Intune reports them, task sequences from the status messages they send to an SCCM site, and devices that run the TrackVice agent, with statistics and comparisons over their enrollments. A companion to LogVice and PolicyVice.";
-                hero.License = "Released under the MIT license.";
+                hero.License = "Free to use under the Vice Tools License.";
                 Add(hero);
                 Add(new SectionTitle("Privacy"));
                 Add(new SettingRow(Glyphs.Shield, "TrackVice only reads", "It reads logs, the registry, WMI and event logs, and writes nothing to the device except its own settings in " + Prefs.Location + " and the files you save. It never starts, retries or cancels a deployment.", null));
