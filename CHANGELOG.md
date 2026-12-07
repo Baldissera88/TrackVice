@@ -2,7 +2,7 @@
 
 ## TrackVice 2.7.0
 
-Not released yet.
+7 December 2026.
 
 - **Set up a customer keeps the data in the customer's own Azure.** The Storage step now starts on **In the customer's own Azure (recommended)**: a storage account in the customer's subscription, for that customer only. The devices' sessions, logs, MDM packs and diagnostics, and the TrackVice versions, `agent/settings.json` and Collect diagnostics requests they read, all stay there. Nothing of the customer's devices goes to your Azure.
 - The Storage step signs in to Azure in the customer's tenant, the one of the Intune sign-in (a guest account there works when it has the role), suggests a subscription and shows whether your account may make the storage account, with **Copy request** when a role is missing. It finds the account the customer uses, one named after it, or one it made before in `rg-trackvice`, and otherwise makes `<customer>trackvice` in `rg-trackvice` with the settings of Your storage: private, HTTPS only, TLS 1.2, no anonymous access, uploads deleted after 30 days. It publishes this TrackVice there and signs the links with access policies.
