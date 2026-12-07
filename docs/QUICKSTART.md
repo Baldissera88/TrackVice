@@ -12,7 +12,7 @@ The first time, on a PC with nothing set up, TrackVice opens on one choice: **Se
 
 <img src="images/trackvice-setup-first-start.png" width="620" alt="The first start: Set up a customer">
 
-Later, on the welcome page, choose **Follow devices from my PC**, then **Customers** (or **My own organization**), then **Set up a customer**. It is also in the **Customers** menu, on the **Customers** page, on **Get started**, and in **Ctrl+K** when you type "set up".
+Later, on the welcome page, choose **Follow devices from my PC**, then **Customers** (or **My own organization**), then **Set up a customer**. It is also in the **Customers** menu, on the **Customers** page, on **Get started**, and in **Ctrl+K** when you type "set up". **Get started** (Devices > Get started) lists the same steps one at a time and ticks each one when it is done; its storage step starts with the customer's own Azure, through Set up a customer, and offers Your storage below it.
 
 Each step is one page. The button at the bottom right says what it does, such as **Set up storage**; Enter does the same. You can close the window at any time: it opens again where you stopped, and every step can run twice without making anything twice. Only names are kept for that, never a code, link or sign-in.
 

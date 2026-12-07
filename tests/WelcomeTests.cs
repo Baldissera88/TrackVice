@@ -89,8 +89,12 @@ namespace TrackVice.Tests
             List<SetupStep> s = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false));
             T.Eq(4, s.Count, "four steps");
             T.Eq(0, GettingStarted.DoneCount(s), "nothing done");
-            T.Eq(GettingStarted.Storage, GettingStarted.Next(s).Id, "Your storage first");
+            T.Eq(GettingStarted.Storage, GettingStarted.Next(s).Id, "the storage first");
+            T.Eq("Storage for the devices' data", s[0].Title, "the storage step, as on Get started");
+            T.Check(s[0].Text.StartsWith("Recommended: a storage account in each customer's own Azure") && s[0].Text.Contains("Or Your storage"), "the customer's own Azure first, Your storage as the alternative");
             T.Eq("Add the first customer", s[1].Title, "customer words");
+            T.Eq("Set up a customer", s[1].Action, "the customer step opens Set up a customer");
+            T.Check(s[1].Text.Contains("Set up a customer") && !s[1].Text.Contains("Add customer"), "and says so");
             s = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(true, true, false, true));
             T.Eq(3, GettingStarted.DoneCount(s), "three done");
             T.Eq(GettingStarted.Test, GettingStarted.Next(s).Id, "the test is what is left, though the list was opened");

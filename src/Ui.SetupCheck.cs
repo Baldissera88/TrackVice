@@ -160,7 +160,7 @@ namespace TrackVice
                     try { policies = ContainerAcl.Get(web, OwnWithKey(own), container, now); }
                     catch (Exception) { policies = null; }
                 }
-                got.Add(SetupCheck.LinksLine(upload, policies, canRead || container == null, now));
+                got.Add(SetupCheck.LinksLine(upload, policies, canRead || container == null, now, container == null ? SetupCheck.LinkEnds.Load(secrets, customer.Name) : null));
                 CheckLine agentLine = SetupCheck.AgentLinksLine(own, code, StaleScriptsUi.Has(customer.Name), now);
                 if (agentLine != null) got.Add(agentLine);
 

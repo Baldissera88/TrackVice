@@ -96,6 +96,13 @@ namespace TrackVice
         // or null when they could not be read (then the link itself is looked at).
         public static CheckLine LinksLine(string uploadLink, List<AccessPolicy> policies, bool canRead, DateTime nowUtc)
         {
+            return LinksLine(uploadLink, policies, canRead, nowUtc, null);
+        }
+
+        // known: the end the links were signed with, as kept on this PC when they were made (LinkEnds), or null. It is
+        // used when neither the policies nor the link say it, as for a customer's own storage account.
+        public static CheckLine LinksLine(string uploadLink, List<AccessPolicy> policies, bool canRead, DateTime nowUtc, DateTime? known)
+        {
             if (string.IsNullOrEmpty(uploadLink))
                 return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", "No customer code is kept on this PC for this customer.", "Set up a customer", DoWizard);
             if (ReceiverStore.IsReceiver(uploadLink))
@@ -108,6 +115,7 @@ namespace TrackVice
                     if (id != null && p.Id == id) end = Time(p.Expiry);
             }
             if (end == null) end = Time(Query(uploadLink, "se"));
+            if (end == null) end = known;
             if (end == null)
                 return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", canRead ? "TrackVice could not tell when the code stops working." : "Sign in to Azure to see when the code stops working: the account key of Your storage is not kept on this PC.", canRead ? "" : "Sign in", canRead ? "" : DoSignIn);
             string day = end.Value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
@@ -144,6 +152,30 @@ namespace TrackVice
             if (!own.AgentLinksRevocable)
                 return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "Devices find updates and diagnostics requests through them. They were made without an access policy, so a copied one works until it expires. New agent links makes links you can stop; then update each customer's script in Intune.", "New agent links", DoAgentLinks);
             return CheckLine.Make(AgentLinks, CheckLevel.Good, "The agent links can be stopped", own.ExpiresUtc > DateTime.MinValue ? "Until " + day + "." : "", "", "");
+        }
+
+        // ---------- when the links of a customer's own storage end ----------
+
+        // The day the links in a customer code end, kept with the secrets of this PC when Set up a customer signs them in
+        // the customer's own storage account: those links name an access policy, which only the account key can read.
+        public static class LinkEnds
+        {
+            static string Name(string customer) { return "CustomerLinksEnd." + (customer ?? "").Trim(); }
+
+            public static void Save(ISecretStore s, string customer, DateTime endUtc)
+            {
+                s.Save(Name(customer), endUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+            }
+
+            public static DateTime? Load(ISecretStore s, string customer)
+            {
+                DateTime t;
+                string v = null;
+                try { v = s.Load(Name(customer)); }
+                catch (Exception) { v = null; }
+                if (string.IsNullOrEmpty(v) || !DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) return null;
+                return DateTime.SpecifyKind(t, DateTimeKind.Utc);
+            }
         }
 
         // The place of a customer's uploads: Your storage (own), the customer's own Azure (azure), a share or your own web server.

@@ -221,11 +221,75 @@ namespace TrackVice.Tests
             T.Check(diag == mine, "locations: a Collect diagnostics request goes to the customer's account: " + why);
             T.Eq(null, SetupCheck.AgentLinksLine(OwnStorage.Load(k.Secrets), k.Run.Code, false, Now), "locations: Check my setup does not judge the customer by the agent links of Your storage");
 
+            // Check my setup knows when the links end, though their access policy can only be read with the key.
+            DateTime? end = SetupCheck.LinkEnds.Load(k.Secrets, "Northwind Traders");
+            T.Check(end.HasValue && end.Value > Now.AddDays(700), "links: their end is kept on this PC: " + end);
+            // A link signed with an access policy has no end of its own, as made when the policies can be set.
+            string policyLink = "https://" + CustomerAccount + ".blob.core.windows.net/trackvice?sv=2022-11-02&si=upload&sr=c&sig=x";
+            CheckLine links = SetupCheck.LinksLine(policyLink, null, true, Now, end);
+            T.Check(links.Level == CheckLevel.Good && links.Detail.Contains(end.Value.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)), "links: Check my setup says until when they work: " + links.Detail);
+            T.Eq(CheckLevel.Warn, SetupCheck.LinksLine(policyLink, null, true, end.Value.AddDays(-10), end).Level, "links: and warns before they stop");
+            T.Eq(CheckLevel.Unknown, SetupCheck.LinksLine(policyLink, null, true, Now).Level, "links: without the kept end it cannot tell");
+            T.Eq(null, SetupCheck.LinkEnds.Load(k.Secrets, "Contoso"), "links: nothing kept for another customer");
+
+            CustomerStorageNewLinks(k);
+
             // What is kept between runs holds no secret.
             string kept = st.Text();
             foreach (string secret in new string[] { "tv1:", "sig=", "sv=", "eyJ", "AccountKey" })
                 T.Check(kept.IndexOf(secret, StringComparison.OrdinalIgnoreCase) < 0, "flow: the kept state holds no secret: " + secret);
             T.Check(kept.Contains(CustomerAccount) && kept.Contains("\"Place\":\"customer\""), "flow: it holds the place and the account name");
+        }
+
+        // Check my setup > New links (Customer code) for such a customer: new links in its own account, never in Your storage.
+        static void CustomerStorageNewLinks(Kit k)
+        {
+            OwnStorage own = OwnStorage.Load(k.Secrets);
+            string old = k.Run.Code;
+            T.Eq(CustomerAccount, CustomerStorageRenewal.AccountOf(old, own), "new links: the code is of the customer's own account");
+            T.Eq(null, CustomerAccess.ContainerOf(own, CustomerCode.Parse(old).Upload), "new links: it has no container in Your storage");
+            IWeb acl = new Answer(k.Web, "comp=acl", 200, "<?xml version=\"1.0\" encoding=\"utf-8\"?><SignedIdentifiers />");
+            IWeb listed = new Answer(acl, "/providers/Microsoft.Storage/storageAccounts?", 200, "{\"value\":[" + AccountJson("adatumlogs", "rg-x") + "," + AccountJson(CustomerAccount, "rg-trackvice") + "]}");
+            Arm b = new Arm(listed, delegate { return DemoWizardWeb.Token("user_impersonation"); });
+            Recorder seen = new Recorder(listed);
+            listed = seen;
+            DateTime later = Now.AddDays(600);
+            CustomerStorageRenewal r = CustomerStorageRenewal.Make(b, listed, own, old, later);
+            T.Eq(CustomerAccount, r.Account, "new links: in the customer's account");
+            CustomerCode c = r.Code;
+            T.Check(c.Upload != CustomerCode.Parse(old).Upload && StorageFinder.AccountOf(c.Upload) == CustomerAccount && c.Upload.Contains("/" + Arm.Sessions + "?") && c.Upload.Contains("si="), "new links: a new upload link to its trackvice, signed with a policy");
+            T.Check(StorageFinder.AccountOf(c.Agent) == CustomerAccount && c.Agent.Contains("/" + Arm.AgentFiles + "?") && c.Agent.Contains("si="), "new links: and a new read link to its trackvice-agent");
+            T.Check(StorageFinder.AccountOf(r.Publish) == CustomerAccount && r.Publish.Contains("/" + Arm.AgentFiles + "?"), "new links: and a new publish link");
+            T.Eq(CustomerCode.Parse(old).Key, c.Key, "new links: the update key stays");
+            List<WebCall> made = seen.Calls;
+            T.Check(!made.Exists(delegate (WebCall x) { return x.Url.IndexOf("contosotrackvice", StringComparison.OrdinalIgnoreCase) >= 0; }), "new links: nothing is sent to Your storage");
+            int acls = 0;
+            foreach (WebCall x in made) if (x.Method == "PUT" && x.Url.Contains("comp=acl")) { acls++; T.Check(x.Url.StartsWith("https://" + CustomerAccount + ".blob.core.windows.net/", StringComparison.Ordinal), "new links: policies set in the customer's account"); }
+            T.Eq(2, acls, "new links: on trackvice and on trackvice-agent");
+            r.Keep(k.Secrets, k.Book, "Northwind Traders");
+            T.Eq(c.ToString(), CustomerCodes.Load(k.Secrets, "Northwind Traders"), "new links: the new code is kept");
+            T.Eq(r.Publish, k.Secrets.Load(UpdateLocations.PublishSecret("Northwind Traders")), "new links: so is the publish link for Publish agent update");
+            T.Eq(r.Links.Viewer, k.Book.Find("Northwind Traders").AgentLocation, "new links: the device list reads with the new viewer link");
+            DateTime? end = SetupCheck.LinkEnds.Load(k.Secrets, "Northwind Traders");
+            T.Check(end.HasValue && Math.Abs((end.Value - later.AddDays(AddCustomerRun.LinkDays)).TotalMinutes) < 1, "new links: the kept end is the new one: " + end);
+            T.Eq("https://contosotrackvice.blob.core.windows.net/tv-contoso?sp=rl&sig=x", k.Book.Find("Contoso").AgentLocation, "new links: Your storage's customer is not changed");
+
+            // A customer of Your storage is not renewed here, and an account the sign-in cannot see says so.
+            CustomerCode yours = CustomerCode.Parse(old);
+            yours.Upload = "https://contosotrackvice.blob.core.windows.net/tv-contoso?sp=cw&sig=x";
+            T.Eq(null, CustomerStorageRenewal.AccountOf(yours.ToString(), own), "new links: a code in Your storage is not the customer's own");
+            T.Check(Throws(delegate { CustomerStorageRenewal.Make(b, listed, own, yours.ToString(), later); }), "new links: and is refused");
+            IWeb none = new Answer(acl, "/providers/Microsoft.Storage/storageAccounts?", 200, "{\"value\":[]}");
+            SetupProblem p = SetupErrorMap.Explain(Catch(delegate { CustomerStorageRenewal.Make(new Arm(none, delegate { return "t"; }), none, own, c.ToString(), later); }), "make new links");
+            T.Check(p != null && p.Why.Contains(CustomerAccount), "new links: an account that is not seen is named: " + (p == null ? "" : p.Text));
+        }
+
+        sealed class Recorder : IWeb
+        {
+            readonly IWeb inner;
+            public readonly List<WebCall> Calls = new List<WebCall>();
+            public Recorder(IWeb inner) { this.inner = inner; }
+            public WebReply Send(WebCall c) { Calls.Add(c); return inner.Send(c); }
         }
 
         // Running the guide again for the customer finds its account and changes nothing of what its devices use.

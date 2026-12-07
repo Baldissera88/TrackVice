@@ -2089,6 +2089,7 @@ namespace TrackVice
             SaveBook();
             CustomerCodes.Save(secrets, n, code);
             secrets.Save(UpdateLocations.PublishSecret(n), links.Publish);
+            SetupCheck.LinkEnds.Save(secrets, n, links.ExpiresUtc);
             State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to its own storage account " + account + ", in the customer's Azure.", "", false);
             State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
             State.Note(SetupWizard.Customer, "Agent updates", "Publish agent update lists " + account + "/" + Arm.AgentFiles + " for " + n + ". The agents get new versions and Collect diagnostics requests from there.", "", false);

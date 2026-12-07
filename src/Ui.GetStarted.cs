@@ -284,7 +284,7 @@ namespace TrackVice
     // The guide step does not close it: it asks Link to open the guide.
     public sealed partial class GetStartedDialog : PageForm
     {
-        public const string WizardId = "wizard";
+        public const string WizardId = "wizard", YourStorageId = "yourstorage";
         public string Chosen;
         public readonly TickBox NotAgain;
         public event Action<string> Guide;
@@ -312,7 +312,7 @@ namespace TrackVice
                 c.NeedsToggled += delegate { Relayout(); };
                 cards.Add(c);
                 Add(c);
-                if (i == 0) AddVaultLink(s);
+                if (i == 0) { AddYourStorageLink(s); AddVaultLink(s); }
             }
             NotAgain = new TickBox("Do not show again");
             NotAgain.On = hidden;
@@ -323,6 +323,15 @@ namespace TrackVice
             if (next == null) bClose.Primary = true;
             else bClose.Primary = false;
             bClose.ApplyTheme(t);
+        }
+
+        // Your storage is the alternative to the customer's own Azure: a link under the first step while neither is there.
+        void AddYourStorageLink(GetStartedStep first)
+        {
+            if (first.Id != GetStarted.Storage || first.Status != StepStatus.ToDo) return;
+            LinkLine l = new LinkLine("Or keep the data of every customer in your own Azure: set up Your storage");
+            l.Click += Safe.Wrap(delegate { Chosen = YourStorageId; Close(); });
+            Add(l);
         }
 
         void Pick(string id)
@@ -364,6 +373,10 @@ namespace TrackVice
                 {
                     s.Customers++;
                     if (!string.IsNullOrEmpty(c.AgentLocation)) s.CustomersWithLocation++;
+                    // A storage account that is not Your storage: the customer's own (Set up a customer, Add customer).
+                    string acct = StorageFinder.AccountOf(c.AgentLocation);
+                    OwnStorage yours = YourStorageUi.Load();
+                    if (acct != null && (yours == null || !string.Equals(acct, yours.Account, StringComparison.OrdinalIgnoreCase))) s.CustomerStorages++;
                     if (CustomerCodes.Load(YourStorageUi.Secrets, c.Name) != null) s.ScriptMade = true;
                 }
             }
@@ -402,13 +415,18 @@ namespace TrackVice
             {
                 case GetStarted.Storage:
                     if (YourStorageUi.Load() != null) OpenSettings();
+                    else OpenSetupWizard();
+                    break;
+                case GetStartedDialog.YourStorageId:
+                    if (YourStorageUi.Load() != null) OpenSettings();
                     else using (YourStorageDialog d = YourStorageDialog.ForLive(theme)) d.ShowDialog(this);
                     break;
                 case GetStarted.Publish:
                     if (YourStorageUi.Load() == null)
                     {
-                        using (YourStorageDialog d = YourStorageDialog.ForLive(theme)) d.ShowDialog(this);
-                        if (YourStorageUi.Load() == null) break;
+                        // Each customer's own storage account, a share: Publish agent update lists every place.
+                        using (PublishDialog p = PublishDialog.ForCustomer(theme)) p.ShowDialog(this);
+                        break;
                     }
                     Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to your storage...");
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
@@ -421,7 +439,7 @@ namespace TrackVice
                     Status(VaultSetupUi.RunGet(this, YourStorageUi.Keys, YourStorageUi.Secrets));
                     break;
                 case GetStarted.Customer:
-                    OpenAddCustomer(false);
+                    OpenSetupWizard();
                     break;
                 case GetStartedDialog.WizardId:
                     OpenSetupWizard();
@@ -450,20 +468,23 @@ namespace TrackVice
             BeginInvoke((MethodInvoker)delegate { Safe.Run(OpenGetStarted); });
         }
 
-        // --page getstarted and getstarted-done, with made-up progress. --select attention shows a step that needs attention.
+        // --page getstarted and getstarted-done, with made-up progress: nothing set up yet. --select attention shows a step
+        // that needs attention, theirs a customer with its own storage, yourstorage Your storage set up and published.
         public static readonly string[] GetStartedPages = { "getstarted", "getstarted-done" };
 
         Form ShotGetStarted()
         {
             GetStartedState s = new GetStartedState();
-            s.StorageSet = s.PublishedKnown = start.Select != "vault";
+            // The default since 2.7.0: the customers' data in their own Azure, and no Your storage.
+            if (start.Select == "yourstorage") s.StorageSet = s.PublishedKnown = true;
             if (start.Select == "vault") VaultSetupUi.DemoAddress = true;
             if (start.Page == "getstarted-done")
             {
-                s.Customers = s.CustomersWithLocation = 1;
+                s.Customers = s.CustomersWithLocation = s.CustomerStorages = 1;
                 s.ScriptMade = s.UploadSeen = true;
             }
             else if (start.Select == "attention") s.Customers = 1;
+            else if (start.Select == "theirs") s.Customers = s.CustomersWithLocation = s.CustomerStorages = 1;
             shotGetStarted = s;
             return new GetStartedDialog(theme, GetStarted.Steps(s), false);
         }

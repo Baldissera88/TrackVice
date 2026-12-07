@@ -477,7 +477,15 @@ namespace TrackVice
         {
             get
             {
-                try { return YourStorageUi.Load() != null; }
+                // Your storage, or a customer whose data is in a storage account of its own (Set up a customer's default).
+                try
+                {
+                    OwnStorage yours = YourStorageUi.Load();
+                    if (yours != null) return true;
+                    foreach (Customer c in CustomerUi.Book.All)
+                        if (StorageFinder.AccountOf(c.AgentLocation) != null) return true;
+                    return false;
+                }
                 catch (Exception) { return false; }
             }
         }
@@ -692,11 +700,11 @@ namespace TrackVice
             switch (id)
             {
                 case GettingStarted.Storage:
-                    if (SetupFacts.StorageReady) { OpenSettings(); Status("Your storage is in Settings > Your storage and agents."); }
-                    else using (YourStorageDialog d = YourStorageDialog.ForLive(theme)) d.ShowDialog(this);
+                    if (YourStorageUi.Load() != null) { OpenSettings(); Status("Your storage is in Settings > Your storage and agents."); }
+                    else OpenSetupWizard();
                     break;
                 case GettingStarted.Customer:
-                    OpenAddCustomer(false);
+                    OpenSetupWizard();
                     break;
                 case GettingStarted.Test:
                     using (TestVmDialog d = new TestVmDialog(theme, a == GettingStarted.Own, TestCode()))

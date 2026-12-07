@@ -112,7 +112,7 @@ The details are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-
 
 This is the full setup with the separate windows and Your storage: once for Your storage, and then once for each customer. **Set up a customer** does the same in one window, and by default puts each customer's data in the customer's own Azure instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)).
 
-The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done.
+The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done. Its first step is the storage for the devices' data: by default a storage account in each customer's own Azure, made by **Set up a customer**, with **set up Your storage** under it as the alternative.
 
 <img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
 

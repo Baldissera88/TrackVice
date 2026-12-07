@@ -9,6 +9,10 @@ Not released yet.
 - **Publish agent update** lists the customer's `trackvice-agent` as the place of that customer and publishes to it with the others. Check my setup reads the version published there.
 - **Your storage (one account for all customers)** is the second choice, as before. The page says that the data of every customer is then kept in your subscription, so you are their data processor.
 - Running the guide again finds the customer's account and keeps its customer code, so the devices keep sending. Customers you set up before are not changed, and a setup started with 2.6.0 goes on with Your storage.
+- **Get started** starts with the storage for the devices' data: a storage account in each customer's own Azure, through Set up a customer, with **set up Your storage** under it as the alternative. A customer in its own Azure ticks the storage and publish steps, and Add a customer opens Set up a customer.
+- **Check my setup** says until when the customer code of a customer in its own Azure works, from the end kept on this PC when Set up a customer signed its links.
+- **New links** (Check my setup, Customer code…) for a customer in its own Azure signs in to the customer's tenant and makes new links in its own storage account, for the uploads and for its agent updates, and keeps their new end. Before, it could not make new links for such a customer.
+- The welcome checklist matches Get started: the storage step starts with the customer's own Azure, and the customer step opens Set up a customer.
 - **Advanced > Publish** opens Publish agent update when Your storage is not set up.
 
 ## TrackVice 2.6.0

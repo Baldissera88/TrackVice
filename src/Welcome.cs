@@ -70,14 +70,15 @@ namespace TrackVice
             bool own = audience == Own;
             List<SetupStep> l = new List<SetupStep>();
             bool storage = f.StorageReady;
-            l.Add(Step(Storage, "Your storage",
-                own ? "One storage account in your Azure. The devices download TrackVice from it and upload what they see to it. Settings > Your storage and agents."
-                    : "One storage account in your Azure for all customers. The devices download TrackVice from it, and each customer's uploads go to a private container. Settings > Your storage and agents.",
+            // As Get started: the customer's own Azure first, through Set up a customer; Your storage is the alternative.
+            l.Add(Step(Storage, "Storage for the devices' data",
+                own ? "A storage account in your organization's own Azure, made in the guided setup window. The devices download TrackVice from it and upload what they see to it. Or Your storage, in Settings > Your storage and agents."
+                    : "Recommended: a storage account in each customer's own Azure, which Set up a customer makes, so the customer holds its devices' data. Or Your storage: one account in your Azure for all customers (Settings > Your storage and agents), and you hold the data of every customer.",
                 storage ? "Open" : "Set up", storage));
             l.Add(Step(Customer, own ? "Add your own tenant" : "Add the first customer",
-                own ? "The same three steps as for a customer, with your organization's name: a container, a code and the platform script for your tenant. Customers > Add customer."
-                    : "A container, a customer code and the platform script in the customer's tenant, in three steps. Customers > Add customer.",
-                own ? "Add tenant" : "Add customer", f.CustomerMade));
+                own ? "The same guided steps as for a customer, with your organization's name: the storage, a code and the platform script for your tenant. Customers > Set up a customer."
+                    : "Its storage, a customer code and the platform script in the customer's tenant, in one window. Customers > Set up a customer.",
+                own ? "Add tenant" : "Set up a customer", f.CustomerMade));
             l.Add(Step(Test, "Test on one VM",
                 "Install the agent on one test PC or virtual machine with the " + (own ? "code" : "customer code") + ", and check that it uploads. The guide says what to look for.",
                 "Open the guide", f.UploadSeen));

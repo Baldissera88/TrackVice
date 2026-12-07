@@ -546,6 +546,79 @@ namespace TrackVice
         }
     }
 
+    // New links for a customer whose data is in its own Azure, as Set up a customer makes it: signed in to Azure in the
+    // customer's tenant, new policies on trackvice (upload, viewer) and on trackvice-agent (agent-read, agent-publish) of
+    // its storage account, as the Storage step signs them, and a new customer code. Nothing goes to Your storage.
+    public sealed class CustomerStorageRenewal
+    {
+        public CustomerCode Code;
+        public CustomerLinks Links;
+        // The new publish link of trackvice-agent, for Publish agent update, or empty when the code reads updates elsewhere.
+        public string Publish = "";
+        public string Account = "";
+        public bool OldLinksWithoutPolicy;
+
+        // The storage account in the customer's Azure that the code uploads to, or null when it is not one of those:
+        // a link to the container trackvice of an account that is not Your storage.
+        public static string AccountOf(string code, OwnStorage own)
+        {
+            CustomerCode c;
+            try { c = CustomerCode.Parse(code); }
+            catch (Exception) { return null; }
+            string a = StorageFinder.AccountOf(c.Upload);
+            if (a == null || (own != null && string.Equals(a, own.Account, StringComparison.OrdinalIgnoreCase))) return null;
+            Uri u;
+            if (!Uri.TryCreate(c.Upload, UriKind.Absolute, out u) || u.AbsolutePath.Trim('/') != Arm.Sessions) return null;
+            return a;
+        }
+
+        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc)
+        {
+            string name = AccountOf(code, own);
+            if (name == null) throw new SetupException("This customer's data is not in a storage account of its own, so these are not its links.");
+            AzureAccount acct = null;
+            foreach (AzureSubscription s in arm.Subscriptions())
+            {
+                List<AzureAccount> l;
+                try { l = arm.StorageAccounts(s.Id); }
+                catch (SetupException) { continue; }
+                foreach (AzureAccount a in l) if (string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase)) acct = a;
+                if (acct != null) break;
+            }
+            if (acct == null) throw new SetupException("The storage account " + name + " is not in the subscriptions your account sees in this tenant. Sign in to the customer's tenant with an account that has Storage Account Contributor on it.");
+            OwnStorage o = AgentAccess.Account(acct, arm.Key(acct));
+            CustomerCode c = CustomerCode.Parse(code);
+            CustomerStorageRenewal r = new CustomerStorageRenewal();
+            r.Account = acct.Name;
+            r.OldLinksWithoutPolicy = !CustomerAccess.UsesPolicy(c.Upload);
+            r.Links = CustomerAccess.Grant(web, o, Arm.Sessions, false, nowUtc, AddCustomerRun.LinkDays);
+            c.Upload = r.Links.Upload;
+            if (string.Equals(StorageFinder.AccountOf(c.Agent), acct.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                AgentAccessLinks g = AgentAccess.Grant(web, o, Arm.AgentFiles, nowUtc, AddCustomerRun.LinkDays);
+                c.Agent = g.Read;
+                r.Publish = g.Write;
+            }
+            string p = c.Problem();
+            if (p != null) throw new SetupException(p);
+            r.Code = c;
+            return r;
+        }
+
+        // Keeps the new code, the viewer link, the publish link and the end of the links on this PC. The book is saved by the caller.
+        public void Keep(ISecretStore secrets, CustomerBook book, string customer)
+        {
+            CustomerCodes.Save(secrets, customer, Code.ToString());
+            if (Publish.Length > 0) secrets.Save(UpdateLocations.PublishSecret(customer), Publish);
+            SetupCheck.LinkEnds.Save(secrets, customer, Links.ExpiresUtc);
+            Customer have = book != null ? book.Find(customer) : null;
+            if (have == null) return;
+            Customer c = have.Copy();
+            c.AgentLocation = Links.Viewer;
+            book.Update(have.Name, c);
+        }
+    }
+
     // New links for a customer of your storage: new policies, and a new customer code with the new upload link.
     public sealed class CustomerRenewal
     {
