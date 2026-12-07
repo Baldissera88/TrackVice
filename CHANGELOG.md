@@ -2,7 +2,7 @@
 
 ## TrackVice 2.6.0
 
-Not released yet.
+7 December 2026.
 
 - **The MDM pack.** When the agent sees MDM errors on a device, it sends the device's MDM event logs (the DeviceManagement Admin and Operational channels, as `.evtx`) and a PolicyVice snapshot of its policies by itself, as `logs/<id>-mdm.zip` beside the session. It goes about a minute after the first errors, and again when there are more, at most every 30 minutes and 12 times in a session. It is at most 16 MB, usually a few hundred KB. The event logs and the snapshot are uploaded as Windows and PolicyVice wrote them, like the cab of Collect diagnostics: they cannot be masked line by line.
 - **PolicyVice on the device**: one installed under Program Files is used as it is. Otherwise the agent downloads `PolicyVice.exe` from its GitHub release once, into a folder only SYSTEM and administrators can use, checks it against the release's `SHA256SUMS.txt`, and checks it again before each run. With `DisableUpdateCheck`, or when GitHub cannot be reached, the pack goes without the snapshot and its notes say why.

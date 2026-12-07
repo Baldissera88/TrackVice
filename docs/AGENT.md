@@ -698,7 +698,11 @@ On your PC, watch the device and open the finding on **Findings**:
 
 The demo device CONTOSO-LT0433 under **Devices > Demos > Devices with the agent** has MDM errors and a pack, made up like the rest.
 
+<img src="images/trackvice-mdm-pack.png" width="620" alt="The finding MDM errors in the event log on a device with the agent, with MDM events in LogVice and Policies in PolicyVice">
+
 **Turn it off for all devices.** In **Publish agent update**, turn **Send the MDM pack** off and press **Save to the places** (or Publish). TrackVice writes `agent/settings.json`, signed with the update key, to each place turned on there. Every agent from 2.6.0 that reads its updates from that place follows it within 10 minutes, also one that runs already: it sends no pack, Collect diagnostics leaves the event logs and the snapshot out, and the session says it is off. A place is shared by the customers that use it: Your storage by every customer made with it, a customer's own storage or share by that customer. Turn it on again the same way. An older `settings.json` put back in the place is ignored, and a file that is not signed with the update key is never followed. Agents without an update link (a script with links and no `$UpdateKey`) only have the switch on the device.
+
+<img src="images/trackvice-agent-settings.png" width="620" alt="Publish agent update with Agent settings: Send the MDM pack and Save to the places">
 
 **Turn it off on the devices that enroll.** Set `$MdmPack = $false` at the top of the platform script, which adds `/no-mdm-pack` to `/agent-install`, or give `/no-mdm-pack` yourself. The agent saves it as `MdmPack` = `0` under `HKLM\SOFTWARE\TrackVice\Agent` and reads it at every start. The script does nothing on a device where the agent is installed already, so a change reaches the devices that enroll after it; on an agent that runs, set the value yourself and it counts from its next start. With it off, the agent sends no pack and does not download PolicyVice, Collect diagnostics brings no event logs or snapshot (the cab still has its own copy of the MDM logs), and the session says it is off, so the finding says so too. The agent in a task sequence (`/agent-start`) sends no pack.
 
