@@ -319,7 +319,7 @@ namespace TrackVice
             int days = own != null ? own.RetentionDays : StorageSecurity.DefaultDays;
             string delete = own != null && own.RuleDays > 0
                 ? "Data is deleted after " + own.RuleDays + " days."
-                : "Data is kept until it is deleted: Check security in Settings > Your storage adds the rule that deletes it after " + days + " days.";
+                : "Data is kept until it is deleted: Check security in Settings > Your storage and agents adds the rule that deletes it after " + days + " days.";
             return "The device data of this customer goes to a private container only for them in " + where + ". The devices can only add files there; only TrackVice on this PC can read them. " + delete + " You can stop it at any time with Remove customer.";
         }
 
@@ -554,7 +554,7 @@ namespace TrackVice
         {
             if (busy) return;
             own = OwnStorage.Load(secrets);
-            if (own == null) { note.Say("Your storage is not set up. Set it up in Settings > Your storage.", true); return; }
+            if (own == null) { note.Say("Your storage is not set up. Set it up in Settings > Your storage and agents.", true); return; }
             string problem = run.CreateProblem(IntuneReady);
             if (problem != null) { note.Say(problem, true); return; }
             string key = AddCustomerUi.PublicKey(keys);

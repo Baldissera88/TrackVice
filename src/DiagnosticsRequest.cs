@@ -354,7 +354,8 @@ namespace TrackVice
         {
             return "The logs the agent uploads already, the cab of MdmDiagnosticsTool for Autopilot, device enrollment, device provisioning and TPM, "
                 + "the output of dsregcmd /status, and the Intune Management Extension registry keys Win32Apps and SideCarPolicies. "
-                + "Secrets are masked in the session, the text files and the log files. The cab is as Windows made it: nothing in it is masked.";
+                + "Agents from " + MdmPack.FirstVersion + " add the MDM event logs (Admin and Operational) and a PolicyVice snapshot of the device's policies, unless the MDM pack is turned off there. "
+                + "Secrets are masked in the session, the text files and the log files. The cab, the event logs and the snapshot are as Windows and PolicyVice made them: nothing in them is masked.";
         }
 
         public static string WhenItIsRead()

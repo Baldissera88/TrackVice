@@ -237,7 +237,7 @@ namespace TrackVice
             string[] glyphs = { Glyphs2.Sync, Glyphs2.Apps, Glyphs.Shield, Glyphs2.Back };
             string[][] s = PublishExplain.Sections();
             for (int i = 0; i < s.Length; i++) Add(new SettingRow(glyphs[i % glyphs.Length], s[i][0], s[i][1], null));
-            Add(new SettingRow(Glyphs.Info, "It never publishes by itself", "Only Publish in the banner, the status bar or Settings > Your storage publishes, and only when you click it.", null));
+            Add(new SettingRow(Glyphs.Info, "It never publishes by itself", "Only Publish in the banner, the status bar or Settings > Your storage and agents publishes, and only when you click it.", null));
         }
 
         // A small button for next to a Publish button.

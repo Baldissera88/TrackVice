@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Writes the version to TrackVice.wxs with a new product code (the upgrade code stays the same),
-    src/AssemblyInfo.cs and tests/Stubs.cs, and adds an empty dated section for it at the top of CHANGELOG.md.
+    src/AssemblyInfo.cs and tests/Stubs.cs, and adds an empty dated section for it at the top of CHANGELOG.md, or dates the section that is there with "Not released yet.".
     It refuses a version that is not higher than the one in TrackVice.wxs.
 
 .PARAMETER Version
@@ -52,8 +52,16 @@ if ([version]$Version -le [version]$current) {
     throw "$Version is not higher than the current version $current."
 }
 $changelog = [System.IO.File]::ReadAllText((Join-Path -Path $PSScriptRoot -ChildPath 'CHANGELOG.md'))
+# A section written before the version is set has "Not released yet." as its date line: it gets the date instead of a
+# new section. Any other section for the version is refused.
+$premade = $false
 if ($changelog -match ('(?m)^## TrackVice ' + [regex]::Escape($Version) + '\s*$')) {
-    throw "CHANGELOG.md already has a section for $Version."
+    if ($changelog -match ('(?m)^## TrackVice ' + [regex]::Escape($Version) + '\r?\n\r?\nNot released yet\.\r?$')) {
+        $premade = $true
+    }
+    else {
+        throw "CHANGELOG.md already has a section for $Version."
+    }
 }
 
 $guid = [guid]::NewGuid().ToString().ToUpperInvariant()
@@ -74,8 +82,13 @@ if ($PSCmdlet.ShouldProcess('TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs,
     if ($changelog.Contains("`r`n")) {
         $newline = "`r`n"
     }
-    $section = "## TrackVice $Version$newline$newline$date.$newline$newline"
-    Update-TextFile -Path 'CHANGELOG.md' -Pattern '^## ' -Replacement ($section.Replace('$', '$$') + '## ')
+    if ($premade) {
+        Update-TextFile -Path 'CHANGELOG.md' -Pattern ('^(## TrackVice ' + [regex]::Escape($Version) + '\r?\n\r?\n)Not released yet\.') -Replacement ('${1}' + $date + '.')
+    }
+    else {
+        $section = "## TrackVice $Version$newline$newline$date.$newline$newline"
+        Update-TextFile -Path 'CHANGELOG.md' -Pattern '^## ' -Replacement ($section.Replace('$', '$$') + '## ')
+    }
 
     Write-Output "TrackVice $current -> $Version, product code {$guid}"
     Write-Output 'Changed TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs and CHANGELOG.md.'

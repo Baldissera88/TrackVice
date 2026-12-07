@@ -29,10 +29,10 @@ namespace TrackVice
         readonly bool reads;
         readonly Dictionary<string, bool> ticks = new Dictionary<string, bool>();
         readonly List<PlaceRow> rows = new List<PlaceRow>();
-        readonly SettingRow keyRow, keyDetails, exeRow, publishRow, noneRow, haveRow, otherRow, boxRow;
+        readonly SettingRow keyRow, keyDetails, exeRow, publishRow, noneRow, haveRow, otherRow, boxRow, mdmRow;
         readonly Collapsible detailsBox, noneBox, haveBox, boxBox;
-        readonly FlatButton bKey, bCopy, bPublish;
-        readonly Toggle tOther;
+        readonly FlatButton bKey, bCopy, bPublish, bMdm;
+        readonly Toggle tOther, tMdm;
         readonly TextBox link;
         string exePath, publicKey, note;
         bool busy, touched, building, reading, getting;
@@ -99,6 +99,14 @@ namespace TrackVice
             bPublish = SmallButton("Publish", delegate { Run(true); });
             bPublish.Primary = true;
             publishRow = new SettingRow(Glyphs2.Sync, "Publish", "", new ButtonStrip(PublishExplainDialog.Button(t), bPublish));
+
+            // The MDM pack for every agent of the chosen places, in agent/settings.json signed with the update key.
+            tMdm = new Toggle();
+            tMdm.On = Prefs.Get(MdmPref, "1") != "0";
+            tMdm.Changed += delegate { if (!building) { Prefs.Set(MdmPref, tMdm.On ? "1" : "0"); ShowMdm(); } };
+            bMdm = SmallButton("Save to the places", delegate { RunSettings(); });
+            mdmRow = new SettingRow(Glyphs.Shield, "Send the MDM pack", "", new ButtonStrip(bMdm, tMdm));
+            ShowMdm();
 
             ShowKey();
             ShowExe0();
@@ -233,6 +241,8 @@ namespace TrackVice
             boxBox.Shown = AnotherOn;
             Add(boxBox);
             Add(publishRow);
+            Add(new SectionTitle("Agent settings"));
+            Add(mdmRow);
             AddVaultRow();
             building = false;
             Refresh2();
@@ -479,6 +489,7 @@ namespace TrackVice
                 if (problem != null) { Say(problem); return; }
             }
             bool other = AnotherOn;
+            bool mdm = tMdm.On;
             string exe = exePath;
             busy = true;
             bPublish.Enabled = bKey.Enabled = false;
@@ -498,8 +509,13 @@ namespace TrackVice
                         {
                             version = SemVer.OfFile(exe);
                             if (version == null) throw new ArgumentException("The version of " + exe + " could not be read.");
-                            lines = UpdateLocations.PublishTo(chosen, File.ReadAllBytes(exe), version, key, DateTime.UtcNow, open ?? UpdateLocations.OpenWith(YourStorageUi.Web));
+                            Func<string, ISessionStore> to = open ?? UpdateLocations.OpenWith(YourStorageUi.Web);
+                            lines = UpdateLocations.PublishTo(chosen, File.ReadAllBytes(exe), version, key, DateTime.UtcNow, to);
                             result = UpdateLocations.Summary(lines, version);
+                            // The setting goes with every publish, so a place has the one that is shown here.
+                            List<UpdateLocation> done = new List<UpdateLocation>();
+                            foreach (PublishLine l in lines) if (l.Outcome == PublishOutcome.Published || l.Already) done.Add(l.Place);
+                            if (done.Count > 0) UpdateLocations.SaveSettings(done, mdm, key, DateTime.UtcNow, to);
                             if (created) result += " A new key was made: copy it into $UpdateKey, or the agents ignore this version.";
                             foreach (PublishLine l in lines) result += "\n" + l.Full;
                         }
@@ -518,6 +534,62 @@ namespace TrackVice
                         ShowKey();
                         ShowExe0();
                         BuildAll();
+                        Say(result);
+                    });
+                }
+                catch (Exception) { }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        public const string MdmPref = "AgentMdmPack";
+
+        void ShowMdm()
+        {
+            mdmRow.Desc = tMdm.On
+                ? "On: agents from 2.6.0 send their MDM event logs and a PolicyVice snapshot by themselves when MDM errors appear. Publish, or Save to the places, writes this to agent/settings.json in the places turned on above, signed with the update key."
+                : "Off: the agents of the places turned on above send no MDM pack, and Collect diagnostics leaves the event logs and the snapshot out. Agents that run follow it within 10 minutes once it is saved. Publish, or Save to the places, writes it.";
+            mdmRow.Invalidate();
+            Relayout();
+        }
+
+        // Writes only agent/settings.json to the chosen places.
+        void RunSettings()
+        {
+            if (busy) return;
+            string problem;
+            List<UpdateLocation> chosen = Chosen(out problem);
+            if (problem == null && chosen.Count == 0) problem = "Turn on at least one place to save the setting to.";
+            if (problem != null) { Say(problem); return; }
+            bool mdm = tMdm.On;
+            busy = true;
+            bPublish.Enabled = bKey.Enabled = bMdm.Enabled = false;
+            Say("Saving the setting...");
+            Thread th = new Thread(delegate ()
+            {
+                string result;
+                try
+                {
+                    bool created;
+                    using (RSACryptoServiceProvider key = UpdateKeys.LoadOrCreate(keys, out created))
+                    {
+                        List<PublishLine> lines = UpdateLocations.SaveSettings(chosen, mdm, key, DateTime.UtcNow, open ?? UpdateLocations.OpenWith(YourStorageUi.Web));
+                        int ok = 0;
+                        foreach (PublishLine l in lines) if (l.Outcome == PublishOutcome.Published) ok++;
+                        result = "The MDM pack is " + (mdm ? "on" : "off") + " in " + ok + " of " + lines.Count + (lines.Count == 1 ? " place." : " places.");
+                        foreach (PublishLine l in lines) result += "\n" + l.Full;
+                    }
+                }
+                catch (Exception ex) { result = "Not saved: " + ex.Message; }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        busy = false;
+                        bKey.Enabled = bMdm.Enabled = true;
+                        note = null;
+                        Refresh2();
                         Say(result);
                     });
                 }

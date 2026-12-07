@@ -183,10 +183,31 @@ namespace TrackVice
             catch (WebException ex)
             {
                 HttpWebResponse hr = ex.Response as HttpWebResponse;
-                r.Error = hr != null && hr.StatusCode == HttpStatusCode.NotFound ? Name + " has no release on GitHub yet." : "GitHub could not be reached.";
+                string limit = hr == null ? null : RateLimit((int)hr.StatusCode, hr.Headers["X-RateLimit-Remaining"], hr.Headers["Retry-After"], hr.Headers["X-RateLimit-Reset"]);
+                r.Error = limit ?? (hr != null && hr.StatusCode == HttpStatusCode.NotFound ? Name + " has no release on GitHub yet." : "GitHub could not be reached.");
             }
             catch (Exception) { r.Error = "GitHub could not be reached."; }
             return r;
+        }
+
+        // GitHub answers 403 or 429 when the hourly limit of questions without a sign-in is used up, from this network
+        // address. Then it says so, with the time it ends when GitHub gives it. Null for any other answer.
+        public static string RateLimit(int status, string remaining, string retryAfter, string resetEpoch)
+        {
+            if (status != 403 && status != 429) return null;
+            bool limited = (remaining != null && remaining.Trim() == "0") || !string.IsNullOrEmpty(retryAfter) || status == 429;
+            if (!limited) return null;
+            string when = "";
+            long epoch;
+            if (resetEpoch != null && long.TryParse(resetEpoch.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out epoch) && epoch > 0 && epoch < 32503680000L)
+                when = " It ends at " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(epoch).ToString("HH:mm", CultureInfo.InvariantCulture) + " UTC.";
+            else
+            {
+                int seconds;
+                if (retryAfter != null && int.TryParse(retryAfter.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out seconds) && seconds > 0)
+                    when = " Try again in " + Math.Max(1, (seconds + 59) / 60) + " minutes.";
+            }
+            return "GitHub's rate limit for this network address is used up for now." + when;
         }
 
         static readonly Regex RxTag = new Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
@@ -313,6 +334,30 @@ namespace TrackVice
                     break;
             }
             return res;
+        }
+
+        // For the agent, which has no window and asks no one: downloads <Name>.exe of the release into work, an empty
+        // folder made for it, and checks it against the release's SHA256SUMS.txt. Returns the file; hash is the one it was
+        // checked against, to check it again before it runs. Throws LogViceException when it stops.
+        public string GetExe(LogViceRelease r, string work, Func<bool> cancelled, out string hash)
+        {
+            hash = null;
+            if (r == null || r.Error != null) throw new LogViceException(r == null ? "There is no " + Name + " release to download." : r.Error);
+            if (r.Exe == null) throw new LogViceException("The " + Name + " release has no " + ExeName + ".");
+            string sumsPath = Path.Combine(work, AppUpdate.SumsName);
+            string file = Path.Combine(work, ExeName);
+            Web.Save(r.Sums.Url, sumsPath, null, cancelled);
+            string sums = AppUpdate.ReadSums(sumsPath);
+            string want = AppUpdate.ExpectedHash(sums, r.Exe.Name);
+            if (want == null) throw new LogViceException(AppUpdate.SumsName + " in the " + Name + " release does not list " + r.Exe.Name + ", so it cannot be checked.");
+            Web.Save(r.Exe.Url, file, null, cancelled);
+            if (!AppUpdate.Matches(sums, r.Exe.Name, file))
+            {
+                try { File.Delete(file); } catch (Exception) { }
+                throw new LogViceException("The downloaded " + r.Exe.Name + " does not match its checksum in " + AppUpdate.SumsName + ", so it was not used.");
+            }
+            hash = want;
+            return file;
         }
 
         static int InstallMsi(string file)

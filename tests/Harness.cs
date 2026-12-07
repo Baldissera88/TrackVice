@@ -37,6 +37,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "tsagent") { TsAgentSetupTests.Run(); Round4Tests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "wizard") { SetupWizardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "third") { ThirdPassTests.Run(); StorageReachTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "mdmpack") { MdmPackTests.Run(); PolicyViceTests.Run(); DiagnosticsTests.Run(); DeviceLogTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
             if (args.Length > 0 && args[0] == "cadence") { AgentTests.Run(); AgentCadenceTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
@@ -143,6 +144,7 @@ namespace TrackVice.Tests
             PreflightTests.Run();
             CustomerReportTests.Run();
             DiagnosticsTests.Run();
+            MdmPackTests.Run();
             LogSafetyTests.Run();
             ViewerInputTests.Run();
             DiagnosticsHardeningTests.Run();

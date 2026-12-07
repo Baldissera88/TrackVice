@@ -40,7 +40,9 @@ IP addresses, Wi-Fi names (SSIDs) and e-mail addresses are not collected as fiel
 
 Besides the session, the agent uploads a zip of the device's logs when something fails, when it goes idle and at the end: every log file the session has a line from, every Intune Management Extension log and the task sequence logs (a log over 20 MB goes in as its last 20 MB; a zip over 60 MB is not uploaded). These are the logs as Windows, Intune and SCCM wrote them, masked line by line. They can hold user names, e-mail addresses, IP addresses, server names and paths.
 
-**Collect diagnostics** adds, only when an administrator asks for one device: the MDM diagnostics cab (Autopilot, enrollment, provisioning, TPM), `dsregcmd /status` and two Intune Management Extension registry keys. The cab is uploaded as Windows made it, without masking. [Collect diagnostics](AGENT.md#collect-diagnostics).
+**The MDM pack** (agents from 2.6.0) is sent by itself when the device has MDM errors: the two DeviceManagement event channels (Admin and Operational) from an hour before the deployment started, as `.evtx` files, and a PolicyVice snapshot of the device's policies. At most every 30 minutes and 12 times per session, at most 16 MB. Agents that update themselves to 2.6.0 start sending it too. They hold policy names and values, enrollment IDs and the device's settings, and can hold user names and server addresses where a policy names them. They are uploaded as Windows and PolicyVice wrote them, without masking. **Publish agent update > Send the MDM pack** turns it off for all devices of a place, and `/no-mdm-pack`, or `$MdmPack = $false` in the platform script, on the devices that enroll. [The MDM pack](AGENT.md#the-mdm-pack).
+
+**Collect diagnostics** adds, only when an administrator asks for one device: the MDM diagnostics cab (Autopilot, enrollment, provisioning, TPM), the same event logs and snapshot as the MDM pack (unless it is turned off), `dsregcmd /status` and two Intune Management Extension registry keys. The cab, the event logs and the snapshot are uploaded as Windows and PolicyVice made them, without masking. [Collect diagnostics](AGENT.md#collect-diagnostics).
 
 ### On the device itself
 
@@ -48,7 +50,8 @@ Besides the session, the agent uploads a zip of the device's logs when something
 |---|---|---|
 | The upload link or token, the alert link, the update key and link, the customer name, the session ID and times | `HKLM\SOFTWARE\TrackVice\Agent`, readable by SYSTEM and administrators only | Removed when the agent ends |
 | The scheduled task **TrackVice Agent** | Task Scheduler | Removed when the agent ends |
-| TrackVice.exe and `agent.log` (starts, uploads, errors; at most 256 KB, then started again), `alerts.txt`, `diagnostics.txt`, `update-seen.txt` | `C:\Program Files\TrackVice Agent` | **Stays** after the agent ends, until the folder is deleted |
+| TrackVice.exe and `agent.log` (starts, uploads, errors; at most 256 KB, then started again), `alerts.txt`, `diagnostics.txt`, `mdm-pack.txt`, `update-seen.txt` | `C:\Program Files\TrackVice Agent` | **Stays** after the agent ends, until the folder is deleted |
+| PolicyVice.exe for the MDM pack, and the files of a pack or of Collect diagnostics while they are made | `C:\Program Files\TrackVice Agent\diagnostics-tmp`, for SYSTEM and administrators only | The files of a pack are deleted when it is made; PolicyVice.exe at the next start of the agent |
 | The same, for a task sequence | `%WINDIR%\Temp\TrackVice` | Until Windows cleans its temp folder; in Windows PE gone at the restart |
 
 The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). To remove the folder too, run `TrackVice.exe /agent-remove` and delete `C:\Program Files\TrackVice Agent` ([Maintenance](AGENT.md#maintenance)).
@@ -57,7 +60,7 @@ The agent ends 48 hours after the deployment is done (`keep` in the customer cod
 
 | Destination | Where | Who can read | Kept |
 |---|---|---|---|
-| **Your storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Your storage > Check security, 7 to 90 days). Set up Your storage adds it; Check my setup says when old uploads are kept |
+| **Your storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Your storage and agents > Check security, 7 to 90 days). Set up Your storage adds it; Check my setup says when old uploads are kept |
 | **The customer's own Azure** | Container `trackvice` in the customer's account | As above, for the customer's account | The rule `trackvice-cleanup` deletes `sessions/` and `logs/` after 30 days |
 | **A file share** | `<share>\sessions`, `<share>\logs` | The accounts the share and folder permissions allow ([the icacls lines](AGENT.md#alternative-a-folder-instead-of-a-storage-account)) | Until deleted. Delete files older than 30 days once a day, for example with a scheduled task; Check my setup says when old uploads are kept |
 | **Your own web server** | `<root>/<folder>/sessions`, `/logs` | Whoever has the viewer token, and the server's administrators | Until deleted: `find <root>/<folder> -type f -mtime +30 -delete` once a day ([WITHOUT-AZURE.md](WITHOUT-AZURE.md)) |
@@ -87,7 +90,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 | `history.json` | Times of finished deployments per customer and profile, for the time left. From 2.2.1 it holds no device names: each deployment is kept as a hash | The newest 20 per profile |
 | `recent.txt` | Recent devices: name, serial number, user, profile and state | Up to 100 that are not pinned. A device that is not pinned leaves the list 90 days after it was last opened |
 | `notes.txt` | Your notes per device name | Until you clear the note |
-| `Logs\<device>-<id>` | Log files downloaded with **Logs from the device** or Collect diagnostics | 30 days after the download; removed at the next start or download |
+| `Logs\<device>-<id>` | Log files downloaded with **Logs from the device** or Collect diagnostics, and the MDM pack (`<device>-<id>-mdm`) opened from a finding | 30 days after the download; removed at the next start or download |
 | `Names` | Names of apps, scripts and profiles read from Intune, per customer | Until you sign out of that customer, or Settings > Data > Kept names and logs > Delete |
 | `References` | The reference deployment of each customer, with the name of the device it came from | Until you remove it |
 | `task-sequence-copies` | Task sequences as they were before TrackVice changed them, for Undo | Until you delete them |
@@ -111,6 +114,7 @@ The **Security check of this PC** (Settings > Data, Check my setup, or Ctrl+K) l
 | Your file share or web server | Reads of the uploads | When you follow those devices |
 | Your SCCM server | WMI queries with your Windows sign-in | When you follow task sequences |
 | The author (Azure Application Insights) | [Anonymous usage data](#anonymous-usage-data) | Once a day, only after you turn it on |
+| GitHub, from the agent on a device | A request for the newest PolicyVice release, and the download of `PolicyVice.exe` and its `SHA256SUMS.txt`. Nothing about the device is sent | For the MDM pack, when the device has MDM errors and no PolicyVice 2.1.0 or later is installed: at most once per start of the agent (a restart of the device starts it again), and after a failed download again after 25 minutes at the earliest, for at most 3 more packs. Not when the pack is turned off or with `DisableUpdateCheck` |
 
 Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browser or mail program; nothing is sent until you send it there.
 
@@ -146,7 +150,7 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 ### Everything on a PC
 
 1. Security check of this PC > **Sign out everywhere** (the Intune sign-ins of every customer).
-2. Settings > Your storage > **Remove** (forgets the account key and links on this PC; nothing in Azure is deleted).
+2. Settings > Your storage and agents > **Remove** (forgets the account key and links on this PC; nothing in Azure is deleted).
 3. Close TrackVice, then delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
 
 ## Turning parts off
@@ -155,14 +159,16 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 |---|---|
 | Collect nothing on devices | Use Intune and SCCM without the agent: TrackVice then only reads what you can read there |
 | Collect less than the full agent | **Status through Intune**: one status line of IDs and states, no names, no user |
-| Keep uploads shorter | Settings > Your storage > Check security: 7, 14, 30, 60 or 90 days |
+| Keep uploads shorter | Settings > Your storage and agents > Check security: 7, 14, 30, 60 or 90 days |
 | Not send alerts | Leave the alert link empty, or clear it in Customer code… |
 | Not collect diagnostics | Do not press Collect diagnostics. Nothing is collected without a request signed with your update key |
-| Not keep the account key on your PC | Settings > Your storage: **Ask for Azure sign-in when adding a customer** |
+| Not send the MDM pack, for all devices of a place | **Publish agent update** > **Send the MDM pack** off > **Save to the places**. Agents from 2.6.0 that read their updates there follow it within 10 minutes, also the ones that run already. Collect diagnostics then also leaves out the event logs and the snapshot |
+| Not send the MDM pack, on the devices that enroll | `$MdmPack = $false` at the top of the platform script, or `/no-mdm-pack` with `/agent-install` (saved as `MdmPack = 0` under `HKLM\SOFTWARE\TrackVice\Agent`) |
+| Not keep the account key on your PC | Settings > Your storage and agents: **Ask for Azure sign-in when adding a customer** |
 | Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, or Sign out everywhere |
 | No update check | Settings > Updates, or for everyone the DWORD `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\TrackVice` |
 
-The agent has no switch to leave out the user or the serial number, and the log zip cannot be turned off. `/no-mask` and `/raw-logs` upload more, not less.
+The agent has no switch to leave out the user or the serial number, and the log zip cannot be turned off. `/no-mask` and `/raw-logs` upload more, not less; `/no-mdm-pack` uploads less.
 
 ## Checking it
 

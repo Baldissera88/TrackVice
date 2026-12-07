@@ -2,7 +2,6 @@ namespace TrackVice
 {
     using System;
     using System.Collections.Generic;
-    using System.Diagnostics;
     using System.Globalization;
     using System.IO;
     using System.IO.Compression;
@@ -112,37 +111,7 @@ namespace TrackVice
 
         public int Run(DiagTool tool, string cabFolder, out string output)
         {
-            int timeoutMs = DiagCommands.TimeoutMs(tool);
-            ProcessStartInfo psi = new ProcessStartInfo(PathOf(tool), DiagCommands.Arguments(tool, cabFolder));
-            // No shell: the arguments go to the program as they are.
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.WorkingDirectory = Environment.SystemDirectory;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            StringBuilder sb = new StringBuilder();
-            object gate = new object();
-            using (Process p = Process.Start(psi))
-            {
-                DataReceivedEventHandler got = delegate (object s, DataReceivedEventArgs e)
-                {
-                    if (e.Data == null) return;
-                    lock (gate) AddLine(sb, e.Data, MaxOutputChars);
-                };
-                p.OutputDataReceived += got;
-                p.ErrorDataReceived += got;
-                p.BeginOutputReadLine();
-                p.BeginErrorReadLine();
-                if (!p.WaitForExit(timeoutMs))
-                {
-                    try { p.Kill(); } catch (Exception) { }
-                    throw new TimeoutException(DiagCommands.Exe(tool) + " did not finish in " + (timeoutMs / 1000) + " seconds.");
-                }
-                // Lets the readers deliver what is left.
-                p.WaitForExit();
-                lock (gate) output = sb.ToString();
-                return p.ExitCode;
-            }
+            return ProgramRun.Run(PathOf(tool), DiagCommands.Arguments(tool, cabFolder), Environment.SystemDirectory, DiagCommands.TimeoutMs(tool), DiagCommands.Exe(tool), out output);
         }
     }
 
@@ -188,6 +157,12 @@ namespace TrackVice
         DateTime workStartedUtc;
         // False in tests: the programs then run inside Cycle.
         public bool Background = true;
+        // The MDM pack: its files go into every bundle that asks for the MDM diagnostics. Null when it is turned off.
+        public MdmPackMaker Pack;
+        // False while the MDM pack is turned off in agent/settings.json. Null: always allowed.
+        public Func<bool> PackAllowed;
+        // Told of a bundle that had the files of the MDM pack in it, so the session says where they are.
+        public Action<MdmPackEntry> PackSent;
 
         // requests: where the agent reads updates. upload: where it uploads sessions and logs. logs: the log bundle the agent uploads
         // anyway, or null when there is nothing to send or it is too large. statePath may be null: the requests that were
@@ -434,6 +409,9 @@ namespace TrackVice
                 workStartedUtc = nowUtc;
                 Extras x = new Extras();
                 x.Folder = Path.Combine(tempDir, "TrackVice-diag-" + Guid.NewGuid().ToString("N"));
+                // Read here, on the agent's own thread: the session changes while the programs run.
+                x.MdmSince = MdmPack.Since(s);
+                x.MdmErrors = MdmPack.Errors(s);
                 work = x;
                 DiagnosticsRequest r = active;
                 if (Background)
@@ -450,11 +428,14 @@ namespace TrackVice
             if (!done.Done)
             {
                 if (nowUtc < workStartedUtc) workStartedUtc = nowUtc;
-                if (nowUtc - workStartedUtc < DiagCommands.Longest) return false;
-                // Every program has its own time limit, so this is not expected. The thread is left to end by itself.
+                TimeSpan longest = DiagCommands.Longest + (Pack != null ? AgentMdmPack.Longest : TimeSpan.Zero);
+                if (nowUtc - workStartedUtc < longest) return false;
+                // Every program has its own time limit, so this is not expected. The thread is left to end by itself,
+                // and a PolicyVice or wevtutil of the MDM pack that still runs is stopped.
+                if (Pack != null) Pack.Stop();
                 string id = active.RequestId;
                 Drop();
-                Set(id, DiagnosticsStatus.Failed, nowUtc, null, "Collecting took more than " + (int)DiagCommands.Longest.TotalMinutes + " minutes and was given up.");
+                Set(id, DiagnosticsStatus.Failed, nowUtc, null, "Collecting took more than " + (int)longest.TotalMinutes + " minutes and was given up.");
                 log("Diagnostics not uploaded: collecting took too long.");
                 return true;
             }
@@ -508,6 +489,11 @@ namespace TrackVice
             public readonly List<KeyValuePair<string, byte[]>> Files = new List<KeyValuePair<string, byte[]>>();
             public readonly List<string> Notes = new List<string>();
             public byte[] Cab;
+            // The files of the MDM pack, what the index names them by, and their lines for the notes.
+            public MdmPackParts Mdm;
+            public DateTime? MdmSince;
+            public int MdmErrors;
+            public readonly Dictionary<string, string> Paths = new Dictionary<string, string>();
             public volatile bool Done;
         }
 
@@ -526,6 +512,7 @@ namespace TrackVice
                 if (r.Wants(DiagnosticsRequest.Dsreg)) GetDsreg(x);
                 if (r.Wants(DiagnosticsRequest.Ime)) GetIme(x);
                 if (r.Wants(DiagnosticsRequest.MdmDiag)) GetMdm(x);
+                if (r.Wants(DiagnosticsRequest.MdmDiag) && Pack != null && (PackAllowed == null || PackAllowed())) GetPack(x);
             }
             catch (Exception ex) { x.Notes.Add("Collecting stopped early: " + Short(ex.Message)); }
             finally
@@ -593,6 +580,19 @@ namespace TrackVice
             }
             catch (TimeoutException) { x.Notes.Add("MdmDiagnosticsTool.exe did not finish in " + DiagCommands.MdmSeconds + " seconds and was stopped" + none); }
             catch (Exception ex) { x.Notes.Add("MdmDiagnosticsTool.exe was skipped: " + Short(ex.Message)); }
+        }
+
+        // The MDM event logs and the PolicyVice snapshot, at the top of the bundle, as the MDM pack has them.
+        void GetPack(Extras x)
+        {
+            MdmPackParts p = Pack.Collect(x.MdmSince);
+            x.Mdm = p;
+            foreach (KeyValuePair<string, byte[]> f in p.Files)
+            {
+                x.Files.Add(f);
+                x.Paths[f.Key] = MdmPack.PathOf(f.Key);
+            }
+            if (p.Missing.Length > 0) x.Notes.Add(p.Missing);
         }
 
         // The folder the cab is written to. The cab is not masked, and the folder of the agent can be read by every user
@@ -674,6 +674,7 @@ namespace TrackVice
                 string note = string.Join(" ", x.Notes.ToArray());
                 Set(r.RequestId, DiagnosticsStatus.Uploaded, nowUtc, name, Short(note));
                 log("Diagnostics uploaded, " + (zip.Length / 1024) + " KB." + (note.Length > 0 ? " " + note : ""));
+                if (x.Mdm != null && x.Mdm.Any && PackSent != null) PackSent(x.Mdm.Entry(r.RequestId, nowUtc, x.MdmErrors));
             }
             catch (Exception ex)
             {
@@ -686,7 +687,12 @@ namespace TrackVice
         static byte[] Assemble(byte[] baseZip, Extras x, bool withCab, List<string> more, DiagnosticsRequest r, DateTime nowUtc)
         {
             StringBuilder index = new StringBuilder();
-            foreach (KeyValuePair<string, byte[]> f in x.Files) index.Append(f.Key).Append('\t').Append("diagnostics\\").Append(f.Key).Append("\r\n");
+            foreach (KeyValuePair<string, byte[]> f in x.Files)
+            {
+                string path;
+                if (!x.Paths.TryGetValue(f.Key, out path)) path = "diagnostics\\" + f.Key;
+                index.Append(f.Key).Append('\t').Append(path).Append("\r\n");
+            }
             index.Append(NotesName).Append('\t').Append("diagnostics\\").Append(NotesName).Append("\r\n");
             if (withCab) index.Append(DiagCommands.CabName).Append('\t').Append("diagnostics\\").Append(DiagCommands.CabName).Append("\r\n");
 
@@ -698,6 +704,8 @@ namespace TrackVice
             notes.Append("Agent: ").Append(Program.Version).Append("\r\n");
             foreach (string n in x.Notes) notes.Append(n).Append("\r\n");
             foreach (string n in more) notes.Append(n).Append("\r\n");
+            if (x.Mdm != null)
+                foreach (string n in x.Mdm.Notes) if (n != x.Mdm.Missing) notes.Append(n).Append("\r\n");
             if (withCab) notes.Append(DiagCommands.CabName).Append(" is from MdmDiagnosticsTool.exe -area \"").Append(DiagCommands.MdmArea).Append("\". It is as Windows made it: nothing in it is masked.\r\n");
 
             using (MemoryStream o = new MemoryStream())

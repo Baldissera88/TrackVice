@@ -90,7 +90,7 @@ You can follow a task sequence in two ways. Both show up in **Devices > SCCM / o
 - **Without the agent (read only).** Choose **Devices > SCCM / on-premises > SMS Provider connection** and enter the server, usually the site server. TrackVice connects with your Windows account and reads the status message each step sends to the site. You need a role that can read task sequence deployment status, such as Read-only Analyst. Then open **Task sequences in SCCM**. A step shows only after it has reported.
 - **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to your Azure storage. Follow these steps:
 
-1. **Set up Your storage once.** Choose **Settings > Your storage > Set up**, sign in to Azure, pick the subscription and the storage account. The guide says what it makes and asks first.
+1. **Set up Your storage once.** Choose **Settings > Your storage and agents > Set up**, sign in to Azure, pick the subscription and the storage account. The guide says what it makes and asks first.
 2. **Add your organization as a customer.** Choose **Customers > Add customer**. In step 2 you can choose **Skip**, since SCCM needs no Intune script. Create makes a private container and a customer code.
 3. **Connect to the SMS Provider.** Choose **Devices > SCCM / on-premises > SMS Provider connection**.
 4. **Add the agent to a task sequence.** Choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, and adds a step after Partition Disk and one after Setup Windows and ConfigMgr. It shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works. To do it by hand, put the customer code in a file such as `Contoso.customer` next to TrackVice.exe in the package and use a Run Command Line step with `TrackVice.exe /agent-start /customer-file Contoso.customer`.
@@ -109,7 +109,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
 <img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
 
-1. **Set up Your storage once.** Choose **Settings > Your storage > Set up**. It makes one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
+1. **Set up Your storage once.** Choose **Settings > Your storage and agents > Set up**. It makes one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
 
    <img src="docs/images/trackvice-your-storage.png" width="620" alt="Your storage: what you need, then sign in to Azure">
 
@@ -182,7 +182,11 @@ The finding types, and what each deployment type reads from, are in [docs/REFERE
 
 ### Collect diagnostics
 
-On a device with the TrackVice agent, **Collect diagnostics** asks the agent for its logs, the MDM diagnostics of Windows (Autopilot, enrollment, provisioning and TPM), `dsregcmd /status` and the Intune Management Extension registry keys. The request is signed with your update key, is for that one device, is valid for 2 hours and is used once, and the agent only runs its own fixed list of tools. The result opens in LogVice or is saved as a zip. See [docs/AGENT.md](docs/AGENT.md#collect-diagnostics).
+On a device with the TrackVice agent, **Collect diagnostics** asks the agent for its logs, the MDM diagnostics of Windows (Autopilot, enrollment, provisioning and TPM), the MDM event logs, a PolicyVice snapshot, `dsregcmd /status` and the Intune Management Extension registry keys. The request is signed with your update key, is for that one device, is valid for 2 hours and is used once, and the agent only runs its own fixed list of tools. The result opens in LogVice and PolicyVice or is saved as a zip. See [docs/AGENT.md](docs/AGENT.md#collect-diagnostics).
+
+### MDM errors on a device with the agent
+
+When the agent sees MDM errors, it sends an MDM pack by itself: the device's MDM event logs and a PolicyVice snapshot of its policies. Under the finding, **MDM events in LogVice** opens the device's MDM event log at the first error, and **Policies in PolicyVice** opens every setting the device got, the same two buttons as for the PC TrackVice runs on. `/no-mdm-pack` turns it off. See [docs/AGENT.md](docs/AGENT.md#the-mdm-pack).
 
 <img src="docs/images/trackvice-diagnostics.png" width="620" alt="Collect diagnostics, uploaded">
 

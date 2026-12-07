@@ -1,5 +1,20 @@
 # Changelog
 
+## TrackVice 2.6.0
+
+Not released yet.
+
+- **The MDM pack.** When the agent sees MDM errors on a device, it sends the device's MDM event logs (the DeviceManagement Admin and Operational channels, as `.evtx`) and a PolicyVice snapshot of its policies by itself, as `logs/<id>-mdm.zip` beside the session. It goes about a minute after the first errors, and again when there are more, at most every 30 minutes and 12 times in a session. It is at most 16 MB, usually a few hundred KB. The event logs and the snapshot are uploaded as Windows and PolicyVice wrote them, like the cab of Collect diagnostics: they cannot be masked line by line.
+- **PolicyVice on the device**: one installed under Program Files is used as it is. Otherwise the agent downloads `PolicyVice.exe` from its GitHub release once, into a folder only SYSTEM and administrators can use, checks it against the release's `SHA256SUMS.txt`, and checks it again before each run. With `DisableUpdateCheck`, or when GitHub cannot be reached, the pack goes without the snapshot and its notes say why.
+- **MDM errors on a device with the agent** have the same two buttons as on this PC. **MDM events in LogVice** opens the device's MDM event log at the first error, and **Policies in PolicyVice** opens its snapshot. Until the pack has come the button is Collect diagnostics…, and the text says the pack comes by itself.
+- **Collect diagnostics** also brings the MDM event logs and the PolicyVice snapshot, at the top of the zip, and its window has **Open in PolicyVice**.
+- **Agents you have now start sending the MDM pack when they update to 2.6.0.** To stop that for all devices of a place, turn **Send the MDM pack** off in **Publish agent update** and press **Save to the places** before or when you publish 2.6.0: agents follow `agent/settings.json`, signed with your update key, within 10 minutes. For the devices that enroll, set `$MdmPack = $false` at the top of the platform script, or give `/no-mdm-pack` with `/agent-install`; the agent keeps it as `MdmPack` = `0` under `HKLM\SOFTWARE\TrackVice\Agent`. Either way Collect diagnostics then leaves the event logs and the snapshot out too.
+- A pack without the snapshot, for a reason that can pass, is sent again after 30 minutes, at most 3 times. GitHub's rate limit is named as such. A PolicyVice older than 2.1.0 on the device is passed over for the download.
+- The demo device CONTOSO-LT0433 has MDM errors and a pack that has arrived.
+- The details of a finding have their margin again when there are buttons under them.
+- Messages and docs name the settings page Your storage and agents.
+- **License**: TrackVice is now free to use under the Vice Tools License; the source may not be copied, changed or shared without permission. Versions up to 2.5.0 keep the MIT license.
+
 ## TrackVice 2.5.0
 
 5 December 2026.

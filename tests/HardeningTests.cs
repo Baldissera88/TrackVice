@@ -87,7 +87,7 @@ namespace TrackVice.Tests
             T.Check(d.Contains("Up to " + RecentStore.MaxUnpinned + " that are not pinned") && d.Contains(RecentStore.MaxAgeDays + " days after it was last opened"), "privacy doc: recent devices");
             T.Check(d.Contains(DeviceLogs.KeepDays + " days after the download"), "privacy doc: log copies");
             T.Check(d.Contains(LocalData.DownloadLogDays + " days, at most 5,000 lines") && LocalData.DownloadLogLines == 5000, "privacy doc: downloads.log");
-            T.Check(d.Contains(StorageSecurity.DefaultDays + " days after they last changed (Settings > Your storage > Check security, 7 to 90 days)") && StorageSecurity.DayChoices[0] == 7 && StorageSecurity.DayChoices[StorageSecurity.DayChoices.Length - 1] == 90, "privacy doc: storage retention");
+            T.Check(d.Contains(StorageSecurity.DefaultDays + " days after they last changed (Settings > Your storage and agents > Check security, 7 to 90 days)") && StorageSecurity.DayChoices[0] == 7 && StorageSecurity.DayChoices[StorageSecurity.DayChoices.Length - 1] == 90, "privacy doc: storage retention");
             T.Check(d.Contains("at most 256 KB"), "privacy doc: agent.log size");
             T.Check(d.Contains("`" + Agent.TaskName + "`") || d.Contains("**" + Agent.TaskName + "**"), "privacy doc: the task name");
         }

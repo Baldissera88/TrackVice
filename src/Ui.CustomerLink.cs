@@ -56,7 +56,7 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle(customer));
-            if (own == null) { l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage first.", null)); return; }
+            if (own == null) { l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage and agents first.", null)); return; }
             if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this step; it is not kept."));
             string container = BlobContainers.NameFor(customer);
             string what = "Makes the private container " + container + " in " + own.Account + ", or uses the one that is there. Replaces TrackVice's access policies on it, " + CustomerAccess.Upload + " and " + CustomerAccess.Viewer + ", and signs a viewer link and an upload link, valid for 2 years. Other policies are kept. Links made for this customer before stop within 30 seconds.";

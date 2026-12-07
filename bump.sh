@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sets a new TrackVice version: TrackVice.wxs (with a new product code), src/AssemblyInfo.cs, tests/Stubs.cs, the README badge and the latest version in ROADMAP.md,
-# and adds an empty dated section for it at the top of CHANGELOG.md.
+# and adds an empty dated section for it at the top of CHANGELOG.md, or dates the section that is there with "Not released yet.".
 # Usage: ./bump.sh <major.minor.patch>
 set -e
 cd "$(dirname "$0")"
@@ -23,9 +23,16 @@ if [ "$new" = "$current" ] || [ "$highest" != "$new" ]; then
   echo "$new is not higher than the current version $current." >&2
   exit 1
 fi
+# A section written before the version is set has "Not released yet." as its date line: it gets the date instead of a
+# new section. Any other section for the version is refused.
+premade=0
 if grep -q "^## TrackVice $new\$" CHANGELOG.md; then
-  echo "CHANGELOG.md already has a section for $new." >&2
-  exit 1
+  if awk -v v="## TrackVice $new" '$0 == v { getline; getline; found = ($0 == "Not released yet.") ; exit } END { exit found ? 0 : 1 }' CHANGELOG.md; then
+    premade=1
+  else
+    echo "CHANGELOG.md already has a section for $new." >&2
+    exit 1
+  fi
 fi
 
 if [ -r /proc/sys/kernel/random/uuid ]; then
@@ -54,10 +61,18 @@ sed -i \
 sed -i -e "s/(latest: TrackVice [0-9.]*)/(latest: TrackVice $new)/" ROADMAP.md
 
 date=$(LC_ALL=C date +'%-d %B %Y')
-awk -v v="$new" -v d="$date" '
-  !done && /^## / { print "## TrackVice " v; print ""; print d "."; print ""; done = 1 }
-  { print }
-' CHANGELOG.md > CHANGELOG.md.new
+if [ "$premade" = 1 ]; then
+  awk -v v="## TrackVice $new" -v d="$date" '
+    state == 1 && $0 == "Not released yet." { print d "."; state = 2; next }
+    state == 0 && $0 == v { state = 1 }
+    { print }
+  ' CHANGELOG.md > CHANGELOG.md.new
+else
+  awk -v v="$new" -v d="$date" '
+    !done && /^## / { print "## TrackVice " v; print ""; print d "."; print ""; done = 1 }
+    { print }
+  ' CHANGELOG.md > CHANGELOG.md.new
+fi
 mv CHANGELOG.md.new CHANGELOG.md
 
 for f in TrackVice.wxs src/AssemblyInfo.cs tests/Stubs.cs README.md ROADMAP.md; do

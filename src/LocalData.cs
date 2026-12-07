@@ -58,7 +58,7 @@ namespace TrackVice
             l.Add(Item(root, "history.json", false, "Times of finished deployments per customer and profile, for the time left. No device names", "The newest " + DeploymentHistory.MaxPerKey + " per profile"));
             l.Add(Item(root, "recent.txt", false, "Recent devices: name, serial number, user, profile and state", "Up to " + RecentStore.MaxUnpinned + "; not pinned ones for " + RecentStore.MaxAgeDays + " days"));
             l.Add(Item(root, "notes.txt", false, "Your notes per device name", "Until you clear the note"));
-            l.Add(Item(root, "Logs", true, "Log files downloaded from devices, unmasked where the agent ran with /raw-logs", DeviceLogs.KeepDays + " days"));
+            l.Add(Item(root, "Logs", true, "Log files downloaded from devices, unmasked where the agent ran with /raw-logs, and MDM packs, whose event logs and snapshot are never masked", DeviceLogs.KeepDays + " days"));
             l.Add(Item(root, "Names", true, "Names of apps, scripts and profiles read from Intune, per customer", "Until you sign out of that customer"));
             l.Add(Item(root, "References", true, "The reference deployment of each customer", "Until you remove it"));
             l.Add(Item(root, "task-sequence-copies", true, "Copies of task sequences before TrackVice changed them, for Undo", "Until you delete them"));

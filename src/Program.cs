@@ -275,8 +275,9 @@ namespace TrackVice
                         case "once": ao.Once = true; break;
                         case "alert": ao.Alert = Next(args, ref i); break;
                         case "alert-test": ao.AlertTest = true; break;
-                        case "no-mask": ao.Mask = false; break;
-                        case "raw-logs": ao.RawLogs = true; break;
+                        case "no-mask":
+                        case "raw-logs":
+                        case "no-mdm-pack": ao.Flag(a); break;
                         case "auto-timezone": ao.AutoTimeZone = true; break;
                         case "title": title = Next(args, ref i); break;
                         case "fleet-report": fleet = Next(args, ref i); break;

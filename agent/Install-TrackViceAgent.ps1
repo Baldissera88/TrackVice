@@ -5,6 +5,7 @@
 # The customer code is made by TrackVice. It holds the links and settings, and the key the published TrackVice is signed with.
 
 $Customer = ''   # The customer code from TrackVice > Customers > Add customer
+$MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 downloads much more slowly while it draws a progress bar.
@@ -156,7 +157,7 @@ try {
             Invoke-WithRetry -HostName $storageHost -Path $json -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing }
         }
         catch {
-            throw "agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Your storage, and check that the device can reach the storage account."
+            throw "agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Your storage and agents, and check that the device can reach the storage account."
         }
         $raw = [IO.File]::ReadAllText($json, [Text.Encoding]::UTF8)
         $manifest = $raw | ConvertFrom-Json
@@ -204,6 +205,9 @@ try {
     }
 
     $arguments = '/agent-install', '/customer', "`"$Customer`""
+    if (-not $MdmPack) {
+        $arguments += '/no-mdm-pack'
+    }
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
     $message = (Get-Content -Path $out, $err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) -join ' '
 }

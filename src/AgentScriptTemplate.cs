@@ -12,6 +12,7 @@ namespace TrackVice
 # The customer code is made by TrackVice. It holds the links and settings, and the key the published TrackVice is signed with.
 
 $Customer = ''   # The customer code from TrackVice > Customers > Add customer
+$MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 downloads much more slowly while it draws a progress bar.
@@ -163,7 +164,7 @@ try {
             Invoke-WithRetry -HostName $storageHost -Path $json -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing }
         }
         catch {
-            throw ""agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Your storage, and check that the device can reach the storage account.""
+            throw ""agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Your storage and agents, and check that the device can reach the storage account.""
         }
         $raw = [IO.File]::ReadAllText($json, [Text.Encoding]::UTF8)
         $manifest = $raw | ConvertFrom-Json
@@ -211,6 +212,9 @@ try {
     }
 
     $arguments = '/agent-install', '/customer', ""`""$Customer`""""
+    if (-not $MdmPack) {
+        $arguments += '/no-mdm-pack'
+    }
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
     $message = (Get-Content -Path $out, $err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) -join ' '
 }
@@ -241,6 +245,7 @@ $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
 $UpdateKey = ''   # Optional: the public key from TrackVice > Settings > Publish agent update. With it the agent installs new versions you publish
 $UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads published versions: a container SAS link with Read, or a folder
+$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -373,6 +378,9 @@ if ($UpdateKey) {
 if ($UpdateLink) {
     $arguments += '/update', ""`""$UpdateLink`""""
 }
+if (-not $MdmPack) {
+    $arguments += '/no-mdm-pack'
+}
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
 
 $message = (Get-Content -Path $out, $err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) -join ' '
@@ -401,6 +409,7 @@ $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
 $UpdateKey = ''   # Optional: the public key from TrackVice > Settings > Publish agent update. With it the agent installs new versions you publish
 $UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads published versions: the share folder, which has agent\latest.json
+$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -533,6 +542,9 @@ if ($UpdateKey) {
 }
 if ($UpdateLink) {
     $arguments += '/update', ""`""$UpdateLink`""""
+}
+if (-not $MdmPack) {
+    $arguments += '/no-mdm-pack'
 }
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
 

@@ -71,8 +71,8 @@ namespace TrackVice
             List<SetupStep> l = new List<SetupStep>();
             bool storage = f.StorageReady;
             l.Add(Step(Storage, "Your storage",
-                own ? "One storage account in your Azure. The devices download TrackVice from it and upload what they see to it. Settings > Your storage."
-                    : "One storage account in your Azure for all customers. The devices download TrackVice from it, and each customer's uploads go to a private container. Settings > Your storage.",
+                own ? "One storage account in your Azure. The devices download TrackVice from it and upload what they see to it. Settings > Your storage and agents."
+                    : "One storage account in your Azure for all customers. The devices download TrackVice from it, and each customer's uploads go to a private container. Settings > Your storage and agents.",
                 storage ? "Open" : "Set up", storage));
             l.Add(Step(Customer, own ? "Add your own tenant" : "Add the first customer",
                 own ? "The same three steps as for a customer, with your organization's name: a container, a code and the platform script for your tenant. Customers > Add customer."

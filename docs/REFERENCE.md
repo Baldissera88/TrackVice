@@ -99,7 +99,7 @@ A folder you open can also hold registry exports (`.reg`) of those keys. TrackVi
 | **Hybrid join** | The domain join blob did not arrive or could not be applied, or no domain controller could be reached, with where to look |
 | **No progress** | While watching: an item has been downloading or installing for 15 minutes without any source saying anything about it |
 | **Task sequence failed** | The task sequence ended with an error |
-| **MDM errors** | The DeviceManagement Admin event log has errors from the deployment |
+| **MDM errors** | The DeviceManagement Admin event log has errors from the deployment. **MDM events in LogVice** opens that log at the first error, and **Policies in PolicyVice** shows the device's policies. On this PC they read this PC. On a device with the agent they open the [MDM pack](AGENT.md#the-mdm-pack) the agent sends by itself; until it has come, **Collect diagnostics…** asks for it |
 | **Slow download** | A Win32 app took over 5 minutes to download, at under 5 Mbit/s on average |
 | **Differs from the reference** | The enrollment is missing items the [reference](#reference-enrollment) has, has items it does not, or failed or ran clearly slower where the reference did not |
 
@@ -222,7 +222,7 @@ Intune and SCCM only know what a device has reported. With the agent, the device
 
 | | |
 |---|---|
-| Set up | **Settings > Your storage** once: one storage account in your Azure, where TrackVice versions are published. Then **Customers > Add customer** in three steps: a private container per customer, a customer code, and in Intune a dynamic group of Autopilot devices with the platform script assigned to it |
+| Set up | **Settings > Your storage and agents** once: one storage account in your Azure, where TrackVice versions are published. Then **Customers > Add customer** in three steps: a private container per customer, a customer code, and in Intune a dynamic group of Autopilot devices with the platform script assigned to it |
 | Install | The platform script `agent/Install-TrackViceAgent.ps1` holds one line, the customer code. On the device it downloads the newest signed TrackVice from your storage, checks it and runs `TrackVice.exe /agent-install /customer "<code>"`. A Win32 app can run the same command |
 | On the device | A startup task that runs as SYSTEM, survives restarts and a pre-provisioning reseal, and removes itself 48 hours after the deployment is done, and at most 30 days after it was installed |
 | Location | A container SAS link: Create and Write for the devices, Read and List for the viewer. Or a folder. Setups made with links per customer keep working with `agent/Install-TrackViceAgent-Links.ps1` |
@@ -453,6 +453,8 @@ TrackVice.exe /agent /upload <location>
                                        tokens as they are, without hiding them
   /raw-logs                            With /agent, /agent-install or /agent-start: upload the log files in the
                                        log zip as they are on the device. The session and the alerts stay masked
+  /no-mdm-pack                         With /agent-install: send no MDM pack (the MDM event logs and a PolicyVice
+                                       snapshot) when MDM errors appear, and leave them out of Collect diagnostics
 TrackVice.exe /agent /alert <link> /alert-test
                                        Send one test alert and exit
 TrackVice.exe /publish-agent /to <location> [/exe <path>]

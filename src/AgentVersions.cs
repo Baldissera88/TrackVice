@@ -29,7 +29,7 @@ namespace TrackVice
 
         public static bool IsKey(string key)
         {
-            return key == InstalledKey || key == UpdatedKey || key == StateKey || key == CheckedKey || key == DiagnosticsStatus.InfoKey;
+            return key == InstalledKey || key == UpdatedKey || key == StateKey || key == CheckedKey || key == DiagnosticsStatus.InfoKey || key == MdmPackInfo.InfoKey;
         }
 
         static string Iso(DateTime t)

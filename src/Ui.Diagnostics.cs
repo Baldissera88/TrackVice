@@ -37,6 +37,9 @@ namespace TrackVice
         // The zip as uploaded (worker thread), or null.
         public Func<string, byte[]> GetZip;
         public Action<DeviceLogCopy> OpenInLogVice;
+        // True when the bundle of a request has a PolicyVice snapshot, as the agent reports it. Null: never.
+        public Func<string, bool> HasSnapshot;
+        public Action<DeviceLogCopy> OpenInPolicyVice;
         public Action<string> Say;
     }
 
@@ -44,7 +47,7 @@ namespace TrackVice
     public sealed class DiagnosticsDialog : PageForm
     {
         readonly DiagnosticsHooks h;
-        readonly FlatButton bGo, bOpen, bSave;
+        readonly FlatButton bGo, bOpen, bPolicy, bSave;
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
         readonly ThinBar bar = new ThinBar();
         // The request that is followed: one made here, or the newest the device reports.
@@ -65,9 +68,10 @@ namespace TrackVice
             bClose.Width = Math.Max(bClose.Width + Dpi.S(8), Dpi.S(96));
             bClose.Primary = false;
             bClose.ApplyTheme(t);
-            // Docked from the right: Close, then Save zip, Open in LogVice, and Collect diagnostics.
+            // Docked from the right: Close, then Save zip, Open in PolicyVice, Open in LogVice, and Collect diagnostics.
             bSave = Footer("Save zip", false, delegate { SaveZip(); });
-            bOpen = Footer("Open in LogVice", true, delegate { OpenCopy(); });
+            bPolicy = Footer("Open in PolicyVice", false, delegate { OpenCopy(true); });
+            bOpen = Footer("Open in LogVice", true, delegate { OpenCopy(false); });
             bGo = Footer("Collect diagnostics", true, delegate { Ask(); });
             tick.Interval = 1000;
             tick.Tick += delegate { Safe.Run(Refresh2); };
@@ -221,7 +225,8 @@ namespace TrackVice
             bGo.Width = Math.Max(bGo.Width + Dpi.S(8), Dpi.S(96));
             bOpen.Visible = done;
             bSave.Visible = done;
-            bOpen.Enabled = bSave.Enabled = !busyFiles;
+            bPolicy.Visible = done && h.HasSnapshot != null && h.HasSnapshot(requestId);
+            bOpen.Enabled = bSave.Enabled = bPolicy.Enabled = !busyFiles;
             if (h.Blocked != null)
             {
                 Add(Row(Glyphs.Info, "Not possible for " + h.Computer, h.Blocked));
@@ -257,7 +262,7 @@ namespace TrackVice
                 return;
             }
             string[] titles = new string[] { "Requested", "Received by the agent", "Collecting on the device", "Uploaded" };
-            string[] now = new string[] { "", DiagnosticsSupport.WhenItIsRead(), "It collects the logs, the MDM diagnostics, dsregcmd and the Intune Management Extension keys. This takes a few minutes.", "" };
+            string[] now = new string[] { "", DiagnosticsSupport.WhenItIsRead(), "It collects the logs, the MDM diagnostics and event logs, a PolicyVice snapshot, dsregcmd and the Intune Management Extension keys. This takes a few minutes.", "" };
             for (int k = 0; k < 4; k++)
             {
                 string line;
@@ -281,11 +286,13 @@ namespace TrackVice
             return r;
         }
 
-        // Downloads the bundle once, then opens it in LogVice.
-        void OpenCopy()
+        // Downloads the bundle once, then opens it in LogVice, or its snapshot in PolicyVice.
+        void OpenCopy(bool policies)
         {
             if (requestId == null || busyFiles) return;
-            if (copy != null) { h.OpenInLogVice(copy); return; }
+            Action<DeviceLogCopy> open = policies ? h.OpenInPolicyVice : h.OpenInLogVice;
+            if (open == null) return;
+            if (copy != null) { open(copy); return; }
             busyFiles = true;
             Build();
             string id = requestId;
@@ -302,7 +309,7 @@ namespace TrackVice
                     if (err != null) { h.Say("The diagnostics of " + h.Computer + " could not be downloaded: " + err); return; }
                     if (c == null) { h.Say(h.Demo ? "The demo has no real diagnostics to open." : "The diagnostics of " + h.Computer + " are not in the storage. They may have been removed there."); return; }
                     if (id == requestId) copy = c;
-                    h.OpenInLogVice(c);
+                    open(c);
                 });
             });
         }
@@ -359,6 +366,7 @@ namespace TrackVice
             h.Say = delegate (string s) { };
             h.Send = delegate { return DiagnosticsRequest.Create("demo", DateTime.UtcNow); };
             h.Session = delegate { return null; };
+            h.HasSnapshot = delegate (string id) { return true; };
             if (page == "diagnostics-old") h.Blocked = DiagnosticsSupport.AgentGate("2.0.0", Program.Version);
             int step = page == "diagnostics-requested" ? 0 : page == "diagnostics-running" ? 2 : page == "diagnostics-done" ? 3 : -1;
             if (step >= 0 || page == "diagnostics-failed")
@@ -467,7 +475,13 @@ namespace TrackVice
             };
             h.OpenInLogVice = delegate (DeviceLogCopy c)
             {
+                // The MDM event logs first, so the limit of 20 files never leaves them out.
                 List<string> files = new List<string>();
+                foreach (string t in new string[] { MdmPack.AdminPath, MdmPack.OperationalPath })
+                {
+                    string m = DeviceLogs.Map(c, t);
+                    if (m != null && m.EndsWith(".evtx", StringComparison.OrdinalIgnoreCase)) files.Add(m);
+                }
                 foreach (KeyValuePair<string, string> kv in c.Files)
                 {
                     string ext = Path.GetExtension(kv.Value).ToLowerInvariant();
@@ -479,6 +493,14 @@ namespace TrackVice
                 finally { openingDeviceCopy = false; }
                 Status("The diagnostics of " + computer + " are in " + c.Folder + ". The MDM diagnostics cab is there too.");
             };
+            // The snapshot is there when the agent says the bundle of that request has one.
+            h.HasSnapshot = delegate (string id)
+            {
+                if (demo) return true;
+                MdmPackEntry p = MdmPackInfo.ForRequest(e.S, id);
+                return p != null && p.Snapshot;
+            };
+            h.OpenInPolicyVice = delegate (DeviceLogCopy c) { OpenSnapshotCopy(c, computer, c.UploadedUtc); };
             diagnostics = new DiagnosticsDialog(theme, h);
             diagnostics.Show(this);
         }

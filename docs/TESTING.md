@@ -105,7 +105,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 
 **Your storage**
 
-- [ ] **Settings > Your storage** says it is not set up. **Customers > Add customer** opens the Your storage guide first.
+- [ ] **Settings > Your storage and agents** says it is not set up. **Customers > Add customer** opens the Your storage guide first.
 - [ ] Sign in to Azure, pick a subscription, and set up a new account. Before anything is made, TrackVice shows what it will make and asks. The Azure portal then has the account (StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access) and the private container `trackvice-agent`.
 - [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the published version.
 - [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is published again.
@@ -146,7 +146,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 **A new version**
 
 - [ ] Start a newer TrackVice. The status bar says it is not published to your storage, with **Publish**. Nothing is published before the click.
-- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Your storage** shows the new published version.
+- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Your storage and agents** shows the new published version.
 - [ ] An installed agent takes the new version after a restart, or within 6 hours, and stays the same row in the list.
 - [ ] A new device gets the new version directly from the script.
 - [ ] An older TrackVice does not offer to publish.
@@ -413,6 +413,18 @@ Use the Autopilot in Intune window (Devices > Intune / cloud) unless a check say
 14. **MFA.** An account that needs multifactor authentication: finish it in the browser. TrackVice waits and signs in when it is done.
 15. **Stay signed in.** After a sign-in in the browser, close TrackVice and start it again: Autopilot in Intune signs in without asking, as it did with a code. Sign out in Settings removes it.
 16. **Other clouds.** A Key Vault in Azure Government (`.vault.usgovcloudapi.net`) shows a code, as before.
+
+## 33. The MDM pack (TrackVice 2.6.0)
+
+Use a device with the agent of this version, a test policy that fails on purpose (such as `Update/ActiveHoursStart` set to 25 in a custom OMA-URI profile), and your PC with LogVice 2.0 or later.
+
+1. **Sent by itself.** When the finding **MDM errors in the event log** appears in the session, `agent.log` says "MDM errors found" and, about a minute later, "MDM pack uploaded". `logs/<id>-mdm.zip` is in the container, with `mdm-admin.evtx`, `mdm-operational.evtx`, `policyvice-snapshot.json`, `mdm-pack-notes.txt` and `trackvice-paths.txt`.
+2. **The buttons.** On your PC, watch the device and open the finding. The buttons are **Policies in PolicyVice** and **MDM events in LogVice**. LogVice opens both event logs at the time of the first error. PolicyVice opens the snapshot and shows the device's name and the failing setting. Before the pack has come, the buttons are **PolicyVice on this PC** and **Collect diagnostics…**, and the text says the pack comes by itself.
+3. **Not again for the same errors.** Restart the device: no new pack. Make the policy fail again: a new pack comes 30 minutes after the first at the earliest.
+4. **Without PolicyVice.** Set `DisableUpdateCheck` = 1 under `HKLM\SOFTWARE\Policies\TrackVice` on the device before the first errors, or block github.com: the pack has the event logs and no snapshot, the notes say why, and on your PC the PolicyVice button says PolicyVice on this PC and the text says why there is no snapshot. Install PolicyVice with its MSI on the device: the next pack has a snapshot made with it.
+5. **Collect diagnostics.** The zip has the two event logs and the snapshot at the top. The window has **Open in PolicyVice**, which opens the snapshot, and **Open in LogVice** opens the event logs with the text files.
+6. **Turned off.** Install the agent with `$MdmPack = $false` in the platform script. `HKLM\SOFTWARE\TrackVice\Agent` has `MdmPack` = `0`, `agent.log` says "The MDM pack is turned off.", no pack is uploaded, Collect diagnostics has no event logs or snapshot, and the text under the finding says the pack is turned off.
+7. **Rights.** While a pack is made, `C:\Program Files\TrackVice Agent\diagnostics-tmp` and the folders in it are readable by SYSTEM and administrators only. No PolicyVice process is left running afterwards.
 
 ## What to send back
 

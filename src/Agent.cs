@@ -920,6 +920,38 @@ namespace TrackVice
         public string CustomerName;
         // /auto-timezone, or the customer code: turn on automatic time zone at install.
         public bool AutoTimeZone;
+        // /no-mdm-pack: no MDM pack when MDM errors appear, and no MDM event logs or PolicyVice snapshot in Collect diagnostics.
+        public bool MdmPack = true;
+
+        // A switch of the command line without a value, as /no-mask. False when it is not one of these.
+        public bool Flag(string name)
+        {
+            switch ((name ?? "").TrimStart('/', '-').ToLowerInvariant())
+            {
+                case "no-mask": Mask = false; return true;
+                case "raw-logs": RawLogs = true; return true;
+                case "no-mdm-pack": MdmPack = false; return true;
+                default: return false;
+            }
+        }
+
+        // The switches /agent-install keeps under the agent's registry key: a value to write, or null to delete it.
+        public Dictionary<string, string> Saved()
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>();
+            d["Mask"] = Mask ? null : "0";
+            d["RawLogs"] = RawLogs ? "1" : null;
+            d[TrackVice.MdmPack.RegValue] = MdmPack ? null : "0";
+            return d;
+        }
+
+        // The switches the installed agent reads back at its start.
+        public void ReadSaved(Func<string, string> reg)
+        {
+            if (reg("Mask") == "0") Mask = false;
+            if (reg("RawLogs") == "1") RawLogs = true;
+            if (reg(TrackVice.MdmPack.RegValue) == "0") MdmPack = false;
+        }
     }
 
     // Runs on the device while it deploys: reads it like the window does, and uploads the session as it changes.
@@ -1106,8 +1138,7 @@ namespace TrackVice
                 if (installed && DateTime.TryParse(Reg("StartedUtc"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) started = t;
                 else if (installed) SetReg("StartedUtc", started.ToString("o", CultureInfo.InvariantCulture));
                 if (installed && o.Alert == null) o.Alert = Reg("Alert");
-                if (installed && Reg("Mask") == "0") o.Mask = false;
-                if (installed && Reg("RawLogs") == "1") o.RawLogs = true;
+                if (installed) o.ReadSaved(Reg);
                 if (installed && !string.IsNullOrEmpty(Reg("Version")) && Reg("Version") != Program.Version) SetReg("UpdatedUtc", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
                 if (installed && Reg("Version") != Program.Version) SetReg("Version", Program.Version);
                 AgentLifetime life = installed ? AgentLifetime.FromSettings(Reg, started) : new AgentLifetime(started, o.KeepHours, o.MaxDays);
@@ -1145,6 +1176,17 @@ namespace TrackVice
                 string offState = installed && self == null && !o.Once ? AgentVersions.OffState(Reg("UpdateKey"), Reg("UpdateLink")) : null;
                 // Collect diagnostics: requests the viewer signed with the update key are read from the place updates come from.
                 AgentDiagnostics diag = installed && !o.Once ? AgentDiagnostics.For(Reg("UpdateKey"), Reg("UpdateLink"), store, sid, delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, mask, InstallDir, Log) : null;
+                // The MDM pack: the MDM event logs and a PolicyVice snapshot, sent by itself when MDM errors appear.
+                // It also follows agent/settings.json, signed with the update key, where the administrator can turn it off for every device.
+                AgentMdmPack pack = installed && !o.Once ? AgentMdmPack.For(o.MdmPack, store, sid, InstallDir, Reg("UpdateKey"), Reg("UpdateLink"), Log) : null;
+                if (pack != null && pack.Maker == null) Log("The MDM pack is turned off on this device.");
+                if (diag != null && pack != null && pack.Maker != null)
+                {
+                    diag.Pack = pack.Maker;
+                    diag.PackAllowed = delegate { return !pack.IsOff; };
+                    diag.PackSent = pack.Record;
+                    pack.Hold = delegate { return diag.Busy; };
+                }
                 AgentCostLog cost = new AgentCostLog(Log);
                 // Everything since Windows was installed: after a restart the session is read again in full.
                 using (Engine e = Engine.ForLive(0, true, true, 2000))
@@ -1157,6 +1199,7 @@ namespace TrackVice
                         cost.Cycle(e, a, now, false);
                         if (installed) AgentVersions.Stamp(e.S, started, updatedAt, self != null ? self.State : offState, self != null ? self.CheckedUtc : null);
                         if (diag != null) diag.Stamp(e.S);
+                        if (pack != null) pack.Stamp(e.S);
                         LifetimeDecision decision = life.Check(e.S, a.Idle(e.S, now, o.IdleMinutes), now);
                         a.Paused = life.Waiting;
                         bool last = o.Once || decision.Remove;
@@ -1182,6 +1225,12 @@ namespace TrackVice
                         if (diag != null && !last && diag.Cycle(e.S, !life.DoneUtc.HasValue, now))
                         {
                             diag.Stamp(e.S);
+                            if (pack != null) pack.Stamp(e.S);
+                            a.Cycle(e.S, now, o, true);
+                        }
+                        if (pack != null && !last && pack.Cycle(e.S, now))
+                        {
+                            pack.Stamp(e.S);
                             a.Cycle(e.S, now, o, true);
                         }
                         if (last)
@@ -1189,7 +1238,7 @@ namespace TrackVice
                             cost.Cycle(e, a, now, true);
                             break;
                         }
-                        if (self != null && (diag == null || !diag.Busy) && self.Cycle(now, !life.DoneUtc.HasValue))
+                        if (self != null && (diag == null || !diag.Busy) && (pack == null || !pack.Busy) && self.Cycle(now, !life.DoneUtc.HasValue))
                         {
                             a.Cycle(e.S, now, o, true);
                             updating = true;
@@ -1270,10 +1319,11 @@ namespace TrackVice
                 // Installed again while it runs, as when the platform script is changed in Intune: the same session goes on.
                 if (!string.IsNullOrWhiteSpace(o.Alert)) k.SetValue("Alert", o.Alert.Trim());
                 else k.DeleteValue("Alert", false);
-                if (!o.Mask) k.SetValue("Mask", "0");
-                else k.DeleteValue("Mask", false);
-                if (o.RawLogs) k.SetValue("RawLogs", "1");
-                else k.DeleteValue("RawLogs", false);
+                foreach (KeyValuePair<string, string> v in o.Saved())
+                {
+                    if (v.Value != null) k.SetValue(v.Key, v.Value);
+                    else k.DeleteValue(v.Key, false);
+                }
                 if (!string.IsNullOrWhiteSpace(o.UpdateKey)) k.SetValue("UpdateKey", o.UpdateKey.Trim());
                 else k.DeleteValue("UpdateKey", false);
                 if (!string.IsNullOrWhiteSpace(o.UpdateLink)) k.SetValue("UpdateLink", o.UpdateLink.Trim());
@@ -1434,6 +1484,7 @@ namespace TrackVice
             DemoFacts.Vary(d.Engine.S, computer);
             AgentVersions.Demo(d.Engine.S, computer, DateTime.UtcNow);
             NetworkOutages.Demo(d.Engine.S, computer, DateTime.UtcNow);
+            MdmPackDemo.Apply(d.Engine.S, computer, DateTime.UtcNow);
             devices.Add(d);
         }
 

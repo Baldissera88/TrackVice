@@ -961,6 +961,7 @@ namespace TrackVice
             new string[] { "/auto-timezone", "With /agent-install: turn on automatic time zone (the tzautoupdate service and location) and sync the clock. The customer code has its own setting for it" },
             new string[] { "/no-mask", "With /agent, /agent-install or /agent-start: upload passwords, keys and tokens as they are, without hiding them" },
             new string[] { "/raw-logs", "With /agent, /agent-install or /agent-start: upload the log files in the log zip as they are on the device. The session and the alerts stay masked" },
+            new string[] { "/no-mdm-pack", "With /agent-install: send no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear, and leave them out of Collect diagnostics" },
             new string[] { "--wall [/upload <location>]", "Start in the wall view: every device with the agent on one screen. Without /upload it uses the upload location of the current customer" },
             new string[] { "--demo", "Play a sample Autopilot deployment" },
             new string[] { "--demo osd", "Play a sample SCCM task sequence" },

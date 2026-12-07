@@ -13,6 +13,7 @@ $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
 $UpdateKey = ''   # Optional: the public key from TrackVice > Settings > Publish agent update. With it the agent installs new versions you publish
 $UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads published versions: a container SAS link with Read, or a folder
+$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -144,6 +145,9 @@ if ($UpdateKey) {
 }
 if ($UpdateLink) {
     $arguments += '/update', "`"$UpdateLink`""
+}
+if (-not $MdmPack) {
+    $arguments += '/no-mdm-pack'
 }
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
 

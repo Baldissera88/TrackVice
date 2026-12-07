@@ -692,7 +692,7 @@ namespace TrackVice
             switch (id)
             {
                 case GettingStarted.Storage:
-                    if (SetupFacts.StorageReady) { OpenSettings(); Status("Your storage is in Settings > Your storage."); }
+                    if (SetupFacts.StorageReady) { OpenSettings(); Status("Your storage is in Settings > Your storage and agents."); }
                     else using (YourStorageDialog d = YourStorageDialog.ForLive(theme)) d.ShowDialog(this);
                     break;
                 case GettingStarted.Customer:

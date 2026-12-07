@@ -625,6 +625,43 @@ namespace TrackVice
             return lines;
         }
 
+        // Writes agent/settings.json, signed with the update key, to each place: the agents that read their updates there
+        // follow it at their next check, within 10 minutes. The same checks as PublishTo: a place this PC cannot write, or
+        // whose agents follow another key, is skipped.
+        public static List<PublishLine> SaveSettings(IList<UpdateLocation> places, bool mdmPack, RSACryptoServiceProvider key, DateTime nowUtc, Func<string, ISessionStore> open)
+        {
+            List<PublishLine> lines = new List<PublishLine>();
+            string publicKey = UpdateKeys.PublicKey(key);
+            AgentSettings st = AgentSettings.Make(mdmPack, nowUtc);
+            st.Sign(key);
+            byte[] json = st.ToJson();
+            List<string> keys = new List<string>();
+            foreach (UpdateLocation l in places)
+            {
+                PublishLine line = new PublishLine();
+                line.Place = l;
+                lines.Add(line);
+                try
+                {
+                    if (keys.Contains(l.Key)) { Skip(line, "it is the same place as one above."); continue; }
+                    keys.Add(l.Key);
+                    if (!l.CanWrite) { Skip(line, l.Missing.Length > 0 ? l.Missing : "this PC cannot write there."); continue; }
+                    Refresh(l, open, publicKey);
+                    if (l.State == UpdateState.Failed) { Skip(line, "could not read " + UpdateManifest.Name + " to check its update key: " + l.Problem); continue; }
+                    if (l.OtherKey) { Skip(line, OtherKeyText(l)); continue; }
+                    open(l.WriteLink).Put(AgentSettings.Name, json, null);
+                    line.Outcome = PublishOutcome.Published;
+                    line.Text = "the MDM pack is " + (mdmPack ? "on" : "off") + " for its agents from their next check, within 10 minutes.";
+                }
+                catch (Exception ex)
+                {
+                    line.Outcome = PublishOutcome.Failed;
+                    line.Text = "failed: " + ex.Message;
+                }
+            }
+            return lines;
+        }
+
         static void Skip(PublishLine line, string why)
         {
             line.Outcome = PublishOutcome.Skipped;

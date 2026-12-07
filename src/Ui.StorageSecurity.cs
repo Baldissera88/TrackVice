@@ -115,7 +115,7 @@ namespace TrackVice
         }
     }
 
-    // Settings > Your storage > Check security: sign in to Azure, read the account, and fix one setting at a time.
+    // Settings > Your storage and agents > Check security: sign in to Azure, read the account, and fix one setting at a time.
     sealed class StorageSecurityDialog : GuideForm
     {
         readonly ISecretStore secrets;
@@ -156,7 +156,7 @@ namespace TrackVice
             l.Add(new SectionTitle("Check security"));
             if (own == null)
             {
-                l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage first.", null));
+                l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage and agents first.", null));
                 return;
             }
             l.Add(Row(Glyphs.Info, "What this does", "Reads the storage account " + own.Account + " through Azure: anonymous blob access, HTTPS only, the minimum TLS version, soft delete of blobs and containers, and the lifecycle rule that deletes old uploads. Reading changes nothing. A setting that is not in order has a button that changes only that setting, after you confirm.", null));
@@ -402,7 +402,7 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle("Publish TrackVice " + YourStorageUi.RunningVersion));
-            if (own == null) { l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage first.", null)); return; }
+            if (own == null) { l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage and agents first.", null)); return; }
             l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this publish; it is not kept."));
             l.Add(Row(Glyphs.Save, "Publish", Message.Length > 0 ? Message : "Uploads this TrackVice with a signed agent/latest.json to " + Arm.AgentFiles + ". Agents install it within 6 hours.", bPublish));
         }

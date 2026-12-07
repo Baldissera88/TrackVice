@@ -165,6 +165,7 @@ namespace TrackVice
                 }
                 if (start.Wall && start.Shot == null) { Begin(Settings.NewLive(), true); OpenWall(start.Upload, false); return; }
                 if (start.Remote != null && start.Shot == null) { Begin(Engine.ForDemo("autopilot"), true); OpenRemote(start.Remote, true); return; }
+                if (start.Demo != null && ShotMdmDevice()) return;
                 if (start.Demo != null) Begin(Engine.ForDemo(start.Demo), true);
                 else if (start.File != null) BeginFile(start.File, Safe.Report);
                 else if (start.Folder != null) Begin(Engine.ForFolder(start.Folder), false);
@@ -432,7 +433,7 @@ namespace TrackVice
             bFindLog.Dock = DockStyle.Right;
             bFindPolicy.Dock = DockStyle.Right;
             bFindLog.Click += Safe.Wrap(delegate { OpenFindingLog(shownFinding); });
-            bFindPolicy.Click += Safe.Wrap(delegate { OpenPolicyVice(); });
+            bFindPolicy.Click += Safe.Wrap(delegate { OpenFindingPolicy(shownFinding); });
             Tip(bFindLog, "Open what this finding is about in LogVice. Not on this PC yet: TrackVice asks, then downloads it.");
             Tip(bFindPolicy, "PolicyVice shows every MDM and Group Policy setting on the PC it runs on, and the ones in conflict or with an error. Not on this PC yet: TrackVice asks, then downloads it.");
             themed.Add(bFindLog);
@@ -445,8 +446,8 @@ namespace TrackVice
             findingFoot.Controls.Add(bFindPolicy);
             findingFoot.Controls.Add(findGap);
             findingFoot.Controls.Add(bFindLog);
-            findingDetail.Dock = DockStyle.Fill;
-            findingHost.Controls.Add(findingDetail);
+            // Padded as the other details are: the card pads only a text box it holds itself.
+            findingHost.Controls.Add(Padded(findingDetail));
             findingHost.Controls.Add(findingFoot);
             views[TabFindings] = Split(findings.Grid, findingHost, null);
 
@@ -1291,6 +1292,7 @@ namespace TrackVice
         void OpenFindingLog(Finding f)
         {
             if (bFindLog.Text == FindingTools.CollectLabel) { CollectDiagnostics(); return; }
+            if (engine != null && engine.Mode == Modes.Agent && FindingTools.OpensPack(f, false, true, MdmPackInfo.Newest(engine.S, false))) { OpenMdmPack(f, false); return; }
             int line;
             string target = FindingTools.LogTarget(f, out line);
             if (target == null)
@@ -1306,7 +1308,10 @@ namespace TrackVice
         {
             shownFinding = f;
             bool thisPc = engine != null && engine.Mode == Modes.Live;
-            string logLabel = engine == null ? null : FindingTools.LogLabel(f, thisPc, engine.Mode == Modes.Agent);
+            bool agent = engine != null && engine.Mode == Modes.Agent;
+            // What the agent sent in its MDM pack, for a finding about MDM errors on a device with the agent.
+            MdmPackEntry events = agent ? MdmPackInfo.Newest(engine.S, false) : null, snapshot = agent ? MdmPackInfo.Newest(engine.S, true) : null;
+            string logLabel = engine == null ? null : FindingTools.LogLabel(f, thisPc, agent, events);
             // A finding about an item with a log of its own opens that log, at the item's newest line.
             Item about = engine == null || f == null ? null : engine.S.Find(f.ItemKey);
             if (logLabel == null && about != null && about.LogFile != null) logLabel = "Open in LogVice";
@@ -1316,7 +1321,7 @@ namespace TrackVice
             bFindLog.Visible = showLog;
             if (showLog) { bFindLog.Text = logLabel; bFindLog.AutoWidth(); bFindLog.Width += Dpi.S(8); }
             bFindPolicy.Visible = showPolicy;
-            bFindPolicy.Text = FindingTools.PolicyLabel(thisPc);
+            bFindPolicy.Text = FindingTools.PolicyLabel(thisPc, FindingTools.OpensPack(f, thisPc, agent, snapshot) ? snapshot : null);
             bFindPolicy.AutoWidth();
             bFindPolicy.Width += Dpi.S(8);
             RichTextBox r = findingDetail;
@@ -1332,7 +1337,7 @@ namespace TrackVice
             Line(r, f.SeverityName, Sev(f.Severity), f.Kind + (it != null ? " · " + it.DisplayName : ""), theme.Text3);
             Section(r, "What happened");
             Plain(r, f.Message, Color.Empty, null);
-            string hint = FindingTools.Hint(f, thisPc);
+            string hint = FindingTools.Hint(f, thisPc, agent, events, snapshot, agent && MdmPackInfo.IsOff(engine.S), engine.S.AppVersion);
             if (!string.IsNullOrEmpty(hint))
             {
                 Section(r, "What to check");
@@ -1517,6 +1522,13 @@ namespace TrackVice
         // Opens the targets in LogVice, at the line when there is one file and a LogVice that knows how. "about" names the item the line belongs to.
         void OpenInLogViceAt(int line, string about, params string[] targets)
         {
+            OpenInLogViceWith(new LogViceJump(line, null), about, targets);
+        }
+
+        // The same with a place to land of any kind: a line, or a time.
+        void OpenInLogViceWith(LogViceJump jump, string about, params string[] targets)
+        {
+            int line = jump.Line;
             Telemetry.Count("open_logvice");
             if (targets == null || targets.Length == 0) return;
             if (engine != null && engine.Mode == Modes.Demo && !targets[0].StartsWith("evt:"))
@@ -1547,7 +1559,7 @@ namespace TrackVice
             if (exe == null) return;
             try
             {
-                LogViceLink.Open(exe, new LogViceJump(line, null), targets);
+                LogViceLink.Open(exe, jump, targets);
                 List<string> names = new List<string>();
                 foreach (string t in targets) names.Add(t.StartsWith("evt:") ? t.Substring(4) : Txt.FileName(t));
                 bool one = line > 0 && targets.Length == 1 && !targets[0].StartsWith("evt:");
@@ -1979,6 +1991,18 @@ namespace TrackVice
 
         // ---------- screenshots for the README (--shot) ----------
 
+        // For a screenshot of the tools under a finding where the session has no MDM errors of its own.
+        static Finding MadeUpMdmFinding()
+        {
+            Finding mf = new Finding();
+            mf.Kind = FindingKinds.MdmErrors;
+            mf.Severity = 1;
+            mf.Title = "45 MDM errors in the event log";
+            mf.Message = "The DeviceManagement Admin channel logged errors while applying policy. The first: Event 844: MDM PolicyManager: During Inbox found bad enrollment during merge. Requesting merge.";
+            mf.Evidence = new Evidence(EvidenceKinds.EventRecord, "Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin", 2, "MDM PolicyManager: During Inbox found bad enrollment during merge. Requesting merge. Deleting policies for the enrollment.");
+            return mf;
+        }
+
         bool shotStarted;
 
         void Shot()
@@ -1989,16 +2013,9 @@ namespace TrackVice
             if (start.Tab >= 0) tabs.Selected = start.Tab;
             if (start.Select != null)
             {
-                if (start.Tab == TabFindings && start.Select == "mdm-finding")
+                if (start.Tab == TabFindings && start.Select == MdmShotSelect)
                 {
-                    // For a screenshot of the tools under a finding: the demo has no MDM errors of its own.
-                    Finding mf = new Finding();
-                    mf.Kind = FindingKinds.MdmErrors;
-                    mf.Severity = 1;
-                    mf.Title = "45 MDM errors in the event log";
-                    mf.Message = "The DeviceManagement Admin channel logged errors while applying policy. The first: Event 844: MDM PolicyManager: During Inbox found bad enrollment during merge. Requesting merge.";
-                    mf.Evidence = new Evidence(EvidenceKinds.EventRecord, "Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin", 2, "MDM PolicyManager: During Inbox found bad enrollment during merge. Requesting merge. Deleting policies for the enrollment.");
-                    ShowFinding(mf);
+                    if (!SelectMdmFinding()) ShowFinding(MadeUpMdmFinding());
                 }
                 else if (start.Tab == TabFindings) { foreach (Finding f in findings.Rows) if (f.Title.IndexOf(start.Select, StringComparison.OrdinalIgnoreCase) >= 0) { findings.Select(f); break; } }
                 else if (start.Tab == TabTimeline) { foreach (TEvent e in timeline.Rows) if (e.Text != null && e.Text.IndexOf(start.Select, StringComparison.OrdinalIgnoreCase) >= 0) { timeline.Select(e); break; } }

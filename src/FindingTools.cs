@@ -63,6 +63,22 @@ namespace TrackVice
             return agent ? CollectLabel : null;
         }
 
+        public const string MdmEventsLabel = "MDM events in LogVice", PoliciesLabel = "Policies in PolicyVice";
+
+        // The same, for a device with the agent that sent its MDM pack. events: the newest pack with the MDM event log, or
+        // null. With one, an MDM errors finding opens that event log; without one it still collects diagnostics.
+        public static string LogLabel(Finding f, bool thisPc, bool agent, MdmPackEntry events)
+        {
+            if (OpensPack(f, thisPc, agent, events)) return MdmEventsLabel;
+            return LogLabel(f, thisPc, agent);
+        }
+
+        // True when the button opens what the device sent, and not this PC's own event log or PolicyVice.
+        public static bool OpensPack(Finding f, bool thisPc, bool agent, MdmPackEntry pack)
+        {
+            return f != null && f.Kind == FindingKinds.MdmErrors && !thisPc && agent && pack != null;
+        }
+
         // True when PolicyVice helps: the finding is about a policy that MDM could not apply.
         public static bool Policy(Finding f)
         {
@@ -74,6 +90,40 @@ namespace TrackVice
         public static string PolicyLabel(bool thisPc)
         {
             return thisPc ? "Policies in PolicyVice" : "PolicyVice on this PC";
+        }
+
+        // The PolicyVice button for a device with the agent. snapshot: the newest pack with a PolicyVice snapshot, or null.
+        public static string PolicyLabel(bool thisPc, MdmPackEntry snapshot)
+        {
+            return thisPc || snapshot != null ? PoliciesLabel : PolicyLabel(false);
+        }
+
+        // What to check, on this PC, on a device with the agent, or on a device TrackVice read some other way. events and
+        // snapshot: the newest packs the agent sent with each, or null. off: the agent says the MDM pack is turned off.
+        public static string Hint(Finding f, bool thisPc, bool agent, MdmPackEntry events, MdmPackEntry snapshot, bool off, string agentVersion)
+        {
+            if (f == null || f.Kind != FindingKinds.MdmErrors || thisPc) return Hint(f, thisPc);
+            if (!agent) return "The MDM event log and the policies are on the device itself. PolicyVice reads the PC it runs on: start it there to see every setting the device got and the ones with an error.";
+            const string cab = "Collect diagnostics brings the MDM event log in MDMDiagnostics.cab.";
+            if (events != null || snapshot != null)
+            {
+                if (events != null && snapshot != null && events.Utc == snapshot.Utc)
+                    return MdmEventsLabel + " and " + PoliciesLabel + " open what the device sent at " + Txt.LocalTime(events.Utc) + ": its MDM event log, at the first error, and a snapshot of every setting it got, with the ones in conflict or with an error.";
+                string t = "";
+                if (events != null) t += MdmEventsLabel + " opens the MDM event log the device sent at " + Txt.LocalTime(events.Utc) + ", at the first error. ";
+                if (snapshot != null) t += PoliciesLabel + " opens the snapshot of its policies from " + Txt.LocalTime(snapshot.Utc) + ": every setting it got, where it came from, and the ones in conflict or with an error.";
+                else
+                {
+                    string why = events.Note.StartsWith("No PolicyVice snapshot: ", StringComparison.Ordinal) ? events.Note.Substring(24).TrimEnd('.') : "";
+                    t += "The device sent no PolicyVice snapshot" + (why.Length > 0 ? " (" + why + ")" : "") + ". PolicyVice on this PC shows this PC, not the device.";
+                }
+                if (events == null) t += " " + cab;
+                return t.Trim();
+            }
+            if (off) return "The MDM pack is turned off for this device, on the device or in Publish agent update, so it sends no MDM event log or PolicyVice snapshot by itself. " + cab;
+            if (SemVer.IsValid(agentVersion) && SemVer.Compare(agentVersion, MdmPack.FirstVersion) < 0)
+                return "This agent is " + agentVersion + ". Agents from " + MdmPack.FirstVersion + " send the MDM event log and a PolicyVice snapshot by themselves when MDM errors appear; Publish agent update brings them there. " + cab;
+            return "The agent sends the MDM event log and a PolicyVice snapshot by itself when MDM errors appear, about a minute after it sees them. When they have come, these buttons open them. Collect diagnostics asks for them now, with the rest of the diagnostics.";
         }
 
         // What to check, for a finding where the tools help. thisPc: TrackVice follows the PC it runs on.
