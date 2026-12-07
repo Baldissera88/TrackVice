@@ -69,7 +69,8 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 
 **New: Set up a customer.** One window takes you from download to the first device in about 10 minutes: where devices send their progress, sign in, storage, customer and devices.
 It checks what your account may do first, continues where you stopped, and every step is safe to run twice.
-Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time.
+By default it keeps each customer's data in a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. **Your storage**, one account in your Azure for all customers, is the second choice; then the data of every customer is in your subscription and you are their data processor.
+Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time, with Your storage.
 
 Pick the path that fits. Each one stands on its own.
 
@@ -109,7 +110,7 @@ The details are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-
 
 ### C. Follow Intune Autopilot devices at customers
 
-This is the full setup. You do it once for Your storage, and then once for each customer.
+This is the full setup with the separate windows and Your storage: once for Your storage, and then once for each customer. **Set up a customer** does the same in one window, and by default puts each customer's data in the customer's own Azure instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)).
 
 The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done.
 
@@ -298,6 +299,7 @@ TrackVice only reads, except where you press a button that creates something. Th
 | Your storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
 | Your storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
 | Add customer, in your storage | **Storage Account Contributor** on Your storage account, only when the key is not kept on this PC | None | |
+| Set up a customer, the storage in the customer's own Azure (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
 | Add customer, in the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
 | Add customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
 | Customer code…, Update the script in Intune | None | `DeviceManagementScripts.ReadWrite.All` | The same Intune role |

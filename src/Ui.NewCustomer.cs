@@ -362,7 +362,7 @@ namespace TrackVice
                 }
                 catch (Exception) { return ""; }
             };
-            d.SavePublishLink = delegate (string customer, string link) { Secret.Save("AgentUpdateStore." + customer, link); };
+            d.SavePublishLink = delegate (string customer, string link) { Secret.Save(UpdateLocations.PublishSecret(customer), link); };
             return d;
         }
 

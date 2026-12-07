@@ -42,7 +42,7 @@ namespace TrackVice
                 "Admin consent for the delegated permissions DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All", ConsentWho + " gives the consent. " + IntuneRoleWho),
             Need("intune-code", "Customer code, Update the script in Intune", "An account in the customer's tenant",
                 IntuneRole, "Admin consent for DeviceManagementScripts.ReadWrite.All", ConsentWho + " gives the consent. " + IntuneRoleWho),
-            Need("own-azure", "Add customer with the customer's own Azure", "An account in the customer's tenant",
+            Need("own-azure", "Set up a customer or Add customer, in the customer's own Azure", "An account in the customer's tenant, a guest account there too",
                 "Contributor on a subscription or resource group for a new account, or Storage Account Contributor on an existing one", "None to ask for", "An Owner of the customer's subscription gives the role"),
             Need("links-guide", "The guide with links, the Intune part", "An account in the customer's tenant",
                 IntuneRole, "Admin consent for DeviceManagementScripts.ReadWrite.All and GroupMember.Read.All", ConsentWho + " gives the consent. " + IntuneRoleWho),

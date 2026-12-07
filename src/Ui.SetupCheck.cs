@@ -166,7 +166,17 @@ namespace TrackVice
 
                 string published = null;
                 Exception pubError = null;
-                if (own != null)
+                string agentRead = null;
+                try { if (code != null) agentRead = CustomerCode.Parse(CustomerCodes.Checked(code)).Agent; }
+                catch (Exception) { agentRead = null; }
+                string agentAccount = StorageFinder.AccountOf(agentRead);
+                if (agentAccount != null && (own == null || !string.Equals(agentAccount, own.Account, StringComparison.OrdinalIgnoreCase)))
+                {
+                    // The agents of this customer read their updates from its own storage account.
+                    try { published = OwnPublish.Published(web, agentRead); }
+                    catch (Exception ex) { pubError = ex; }
+                }
+                else if (own != null)
                 {
                     try { published = OwnPublish.Published(web, own.AgentRead); }
                     catch (Exception ex) { pubError = ex; }

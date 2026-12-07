@@ -143,6 +143,7 @@ namespace TrackVice.Tests
             PrimaryButtonSaysWhy();
             ShareTakesAnyNameAndTenantId();
             Ways();
+            CustomerStorage();
         }
 
         // Whenever the main button of a step is disabled, the footer says why in one sentence; when nothing blocks, it is
@@ -1163,7 +1164,10 @@ namespace TrackVice.Tests
             T.Check(!k.Run.State.HasStarted && k.Run.State.Made.Count == 0 && k.Run.State.Customer.Length == 0, "starting over forgets the setup");
             T.Check(OwnStorage.Load(k.Secrets) != null && k.Book.Find("Northwind Traders") != null, "but keeps the storage and the customer");
             k.Run.Choose("azure");
-            T.Eq("customer", SetupWizard.Resume(k.Run.State, Facts(true, true, false, false, false)), "the next customer starts at Customer");
+            T.Eq(SetupWizard.PlaceCustomer, k.Run.State.Place, "the next customer keeps its data in its own Azure by default");
+            T.Eq("signin", SetupWizard.Resume(k.Run.State, Facts(true, true, false, false, false)), "so it signs in first, for the customer's tenant");
+            k.Run.ChoosePlace(SetupWizard.PlaceYours);
+            T.Eq("customer", SetupWizard.Resume(k.Run.State, Facts(true, true, false, false, false)), "with Your storage chosen the next customer starts at Customer");
         }
 
         static void TestSteps()

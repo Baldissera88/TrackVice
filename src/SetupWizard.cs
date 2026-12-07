@@ -75,7 +75,7 @@ namespace TrackVice
         static readonly List<ISetupDestination> list = new List<ISetupDestination>(new ISetupDestination[]
         {
             new SetupDestination(Azure, "Azure",
-                "An Azure subscription where you may create a storage account.",
+                "An Azure subscription, the customer's or yours, where you may create a storage account.",
                 "Every step and log line from each device, wherever it is, also during Autopilot at home.",
                 true, true, SetupWizard.Where, SetupWizard.SignIn, SetupWizard.Storage, SetupWizard.Customer, SetupWizard.Devices, SetupWizard.Done),
             new SetupDestination(Share, "A file share in your network",
@@ -183,6 +183,12 @@ namespace TrackVice
         [DataMember(Order = 29, EmitDefaultValue = false)] public string TsSequenceId = "";
         [DataMember(Order = 30, EmitDefaultValue = false)] public string TsPackageId = "";
         [DataMember(Order = 31, EmitDefaultValue = false)] public string TsSource = "";
+        // Azure only: where the storage is, SetupWizard.PlaceCustomer (a storage account in the customer's own Azure) or
+        // SetupWizard.PlaceYours (Your storage). Empty in a state kept by 2.6.0 or before, which used Your storage.
+        [DataMember(Order = 32, EmitDefaultValue = false)] public string Place = "";
+        // The storage account in the customer's Azure and the tenant ID the Azure sign-in for it went to. Names only.
+        [DataMember(Order = 33, EmitDefaultValue = false)] public string StorageAccount = "";
+        [DataMember(Order = 34, EmitDefaultValue = false)] public string StorageTenant = "";
 
         public DateTime StartedUtc
         {
@@ -238,6 +244,9 @@ namespace TrackVice
             s.TsSequenceId = TsReader.SafeId(s.TsSequenceId) ? s.TsSequenceId : "";
             s.TsPackageId = TsReader.SafeId(s.TsPackageId) ? s.TsPackageId : "";
             s.TsSource = (s.TsSource ?? "").Length > 260 ? "" : s.TsSource ?? "";
+            s.Place = s.Place == SetupWizard.PlaceCustomer || s.Place == SetupWizard.PlaceYours ? s.Place : "";
+            s.StorageAccount = Arm.NameRule(s.StorageAccount) == null ? s.StorageAccount : "";
+            s.StorageTenant = GraphClient.IsGuid(s.StorageTenant) ? s.StorageTenant.Trim() : "";
             // A state kept by 2.2.0 or before has only the target: a task sequence there was the command to copy.
             if (s.Way.Length == 0 && s.Destination.Length > 0 && s.Target.Length > 0)
             {
@@ -320,6 +329,15 @@ namespace TrackVice
         // Which devices get the agent.
         public const string TargetAutopilot = "autopilot", TargetGroup = "group", TargetTaskSequence = "ts", TargetNone = "none";
         public const string StatePref = "SetupWizard";
+        // Where the storage of an Azure customer is: a storage account in the customer's own Azure (the default), or
+        // Your storage, one account in your Azure for all customers.
+        public const string PlaceCustomer = "customer", PlaceYours = "yours";
+
+        // True when the run keeps the devices' data in a storage account in the customer's own Azure.
+        public static bool InCustomerAzure(SetupWizardState s)
+        {
+            return s != null && s.Destination == SetupDestinations.Azure && s.Place == PlaceCustomer;
+        }
         // One read in each pre-flight: one platform script, and one managed device. Nothing is changed.
         public const string ScriptsProbe = IntuneScripts.ScriptsUrl + "?$select=id&$top=1";
         public const string DevicesProbe = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$select=id&$top=1";
@@ -411,6 +429,9 @@ namespace TrackVice
             public bool CustomerSaved;
             // The sign-ins of this run. They are never kept between runs.
             public bool AzureSignedIn, IntuneSignedIn;
+            // The links of the storage account in the customer's Azure are held by this run. They are made in the Storage
+            // step and kept in memory only, until the customer step puts them in the customer code.
+            public bool CustomerStorageHeld;
         }
 
         // Puts the remembered state in line with what is really there, and returns the step to open: the first one whose
@@ -428,8 +449,18 @@ namespace TrackVice
                 s.Step = s.DevicesDone ? Done : Devices;
                 return s.Step;
             }
-            if (d.Id == SetupDestinations.Azure && !f.StorageSaved) s.StorageDone = false;
-            if (d.Id == SetupDestinations.Azure && f.StorageSaved) s.StorageDone = true;
+            if (InCustomerAzure(s))
+            {
+                // The customer's own storage: done with the customer that holds its code, else only while this run holds
+                // the links. A run opened again finds the account and makes them again in the Storage step.
+                if (s.CustomerDone && f.CustomerSaved) s.StorageDone = true;
+                else if (!f.CustomerStorageHeld) s.StorageDone = false;
+            }
+            else
+            {
+                if (d.Id == SetupDestinations.Azure && !f.StorageSaved) s.StorageDone = false;
+                if (d.Id == SetupDestinations.Azure && f.StorageSaved) s.StorageDone = true;
+            }
             if (d.Id == SetupDestinations.Share && (!f.ShareThere || s.Share.Length == 0)) s.StorageDone = false;
             if (!f.CustomerSaved) s.CustomerDone = false;
             if (!s.CustomerDone) s.DevicesDone = false;
@@ -459,6 +490,14 @@ namespace TrackVice
         // True when the step cannot do its work without a sign-in that is not there.
         public static bool NeedsSignIn(SetupWizardState s, string step, Facts f)
         {
+            if (InCustomerAzure(s))
+            {
+                // The Storage step has its own sign-in to the customer's Azure. Before it, the Intune sign-in gives the
+                // customer's tenant; without it (a task sequence only) the Storage step asks for the tenant.
+                if (step == Storage) return !f.AzureSignedIn && !f.IntuneSignedIn && s.StorageTenant.Length == 0 && !s.StorageDone;
+                if (step == Devices) return IntuneAtDevices(s) && !f.IntuneSignedIn;
+                return false;
+            }
             if (s.Destination == SetupDestinations.Azure)
             {
                 bool azure = !f.StorageSaved || !f.KeyKept;
@@ -563,6 +602,19 @@ namespace TrackVice
 
         // The sign-ins the Sign in page asks for. Azure is left out when Your storage is saved with its key, since
         // nothing in Azure Resource Manager is needed then.
+        // The same for a run: in the customer's own Azure the Sign in page asks for Intune only, which gives the tenant;
+        // the Storage step signs in to Azure in that tenant.
+        public static List<string> SignIns(SetupWizardState s, bool storageSaved, bool keyKept)
+        {
+            if (InCustomerAzure(s))
+            {
+                List<string> l = new List<string>();
+                l.Add("intune");
+                return l;
+            }
+            return SignIns(s == null ? null : s.Destination, storageSaved, keyKept);
+        }
+
         public static List<string> SignIns(string destination, bool storageSaved, bool keyKept)
         {
             List<string> l = new List<string>();
@@ -587,6 +639,7 @@ namespace TrackVice
                 case Storage:
                     if (g.IsShare) return (g.Share ?? "").Trim().Length > 0 ? null : "Type the path of the file share.";
                     if (g.StorageGone) return "Choose Set up storage again above.";
+                    if (g.NeedsAzure) return g.CustomerAzure ? "Sign in to the customer's Azure above." : "Sign in to Azure above.";
                     return g.StorageReady ? null : "Choose a subscription for the storage above.";
                 case Customer:
                     if (g.Question) return AnswerAbove;
@@ -637,7 +690,7 @@ namespace TrackVice
                 case Where: return "Next";
                 case SignIn: return "Next";
                 case Storage:
-                    if (s.StorageDone || storageSaved) return "Next";
+                    if (s.StorageDone || (storageSaved && !InCustomerAzure(s))) return "Next";
                     return s.Destination == SetupDestinations.Share ? "Use this share" : "Set up storage";
                 case Customer: return s.CustomerDone ? "Next" : "Add the customer";
                 case Devices:
@@ -685,6 +738,28 @@ namespace TrackVice
             StringBuilder b = new StringBuilder();
             foreach (char c in label.ToLowerInvariant()) if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) b.Append(c);
             return b.ToString();
+        }
+
+        // The label of the domain in a tenant's name as TenantName gives it: "Northwind Traders (northwind.onmicrosoft.com)"
+        // gives northwind. Empty when there is no domain in it.
+        public static string DomainLabel(string tenantName)
+        {
+            string t = (tenantName ?? "").Trim();
+            int open = t.LastIndexOf('('), close = t.LastIndexOf(')');
+            if (open < 0 || close <= open + 1) return "";
+            return OrganizationOf("x@" + t.Substring(open + 1, close - open - 1).Trim());
+        }
+
+        // What the storage account in the customer's Azure is named after, the first that is known: the customer's name,
+        // the domain of the tenant (right for a guest account too), then the domains of the Intune and the Azure accounts.
+        public static string StorageHint(string customer, string tenantName, string intuneAccount, string azureAccount)
+        {
+            string c = SetupStorage.CustomerLabel(customer);
+            if (c.Length > 0) return c;
+            string d = DomainLabel(tenantName);
+            if (d.Length > 0) return d;
+            d = OrganizationOf(intuneAccount);
+            return d.Length > 0 ? d : OrganizationOf(azureAccount);
         }
 
         public static string DomainOf(string account)
@@ -1137,6 +1212,10 @@ namespace TrackVice
         public int RetentionDays = StorageSecurity.DefaultDays;
         public List<string> Groups = new List<string>();
         public List<AzureAccount> Accounts = new List<AzureAccount>();
+        // A storage account in the customer's own Azure, for this customer only (SetupStorage.PlanForCustomer).
+        public bool ForCustomer;
+        // The name the new account is made from, such as northwind for northwindtrackvice.
+        public string Customer = "";
 
         public bool Ready
         {
@@ -1154,6 +1233,8 @@ namespace TrackVice
             get
             {
                 if (Saved != null) return "Your storage is set up: " + Saved.Account + ".";
+                if (ForCustomer && Existing != null) return "Found the storage account " + Existing.Name + " in the customer's Azure. TrackVice uses it.";
+                if (ForCustomer) return "TrackVice makes the storage account " + AccountName + " in the customer's Azure.";
                 if (Existing != null) return "Found the storage account " + Existing.Name + ". TrackVice uses it.";
                 return "TrackVice makes the storage account " + AccountName + ".";
             }
@@ -1183,6 +1264,7 @@ namespace TrackVice
         public string Problem()
         {
             if (Saved != null || Existing != null) return null;
+            if (Subscription == null && ForCustomer) return "Your account sees no Azure subscription in the customer's tenant. Ask the customer for Contributor on a subscription, then sign in again.";
             if (Subscription == null) return "Your account sees no Azure subscription. Ask for Contributor on a subscription, then sign in again.";
             string rule = Arm.NameRule(AccountName);
             if (rule != null) return rule;
@@ -1256,6 +1338,95 @@ namespace TrackVice
             return p;
         }
 
+        // The name a customer's own storage account gets from a customer name or a domain label: letters and digits,
+        // lower case, such as northwind from Northwind Traders' northwind.onmicrosoft.com.
+        public static string CustomerLabel(string name)
+        {
+            // As the container names of Your storage: Nørdvind gives nordvind, Æble gives aeble.
+            string t = (name ?? "").ToLowerInvariant().Replace("æ", "ae").Replace("ø", "o").Replace("ß", "ss").Normalize(NormalizationForm.FormD);
+            StringBuilder b = new StringBuilder();
+            foreach (char c in t) if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) b.Append(c);
+            return b.ToString();
+        }
+
+        // Finds the storage account in the customer's own Azure, or the names for a new one. subs are the subscriptions
+        // the Azure sign-in to the customer's tenant sees; own is Your storage, which is never used for this; customer
+        // is the customer's name or a label of its domain. Reads only. In order:
+        // 1. the account a customer of that name on this PC uploads to;
+        // 2. the account with the name TrackVice gives the customer;
+        // 3. an account TrackVice most likely made (rg-trackvice, or a name that ends in trackvice) that no other
+        //    customer on this PC uses;
+        // 4. a new one in rg-trackvice, named after the customer.
+        public static StoragePlan PlanForCustomer(Arm arm, List<AzureSubscription> subs, OwnStorage own, IEnumerable<Customer> customers, string customer)
+        {
+            StoragePlan p = new StoragePlan();
+            p.ForCustomer = true;
+            string label = CustomerLabel(customer);
+            p.Customer = label;
+            p.Subscriptions = subs ?? new List<AzureSubscription>();
+            if (p.Subscriptions.Count == 0) return p;
+            p.Subscription = p.Subscriptions[0];
+            string yours = own != null ? (own.Account ?? "").ToLowerInvariant() : "";
+            List<Customer> all = new List<Customer>(customers ?? new List<Customer>());
+            Dictionary<string, List<AzureAccount>> bySub = new Dictionary<string, List<AzureAccount>>();
+            int read = 0;
+            foreach (AzureSubscription s in p.Subscriptions)
+            {
+                if (read++ >= MaxSubscriptions) break;
+                try
+                {
+                    List<AzureAccount> accts = arm.StorageAccounts(s.Id);
+                    accts.RemoveAll(delegate (AzureAccount a) { return string.Equals(a.Name, yours, StringComparison.OrdinalIgnoreCase); });
+                    bySub[s.Id] = accts;
+                }
+                catch (SetupException) { }
+            }
+            Customer named = null;
+            foreach (Customer c in all) if (CustomerLabel(c.Name) == label && label.Length > 0) named = c;
+            string usedByNamed = named != null ? StorageFinder.AccountOf(named.AgentLocation) : null;
+            string want = Arm.Suggest(label, 0);
+            for (int pass = 0; pass < 3; pass++)
+                foreach (AzureSubscription s in p.Subscriptions)
+                {
+                    List<AzureAccount> accts;
+                    if (!bySub.TryGetValue(s.Id, out accts)) continue;
+                    foreach (AzureAccount a in accts)
+                    {
+                        string n = (a.Name ?? "").ToLowerInvariant();
+                        if (pass == 0 && usedByNamed != null && n == usedByNamed)
+                        {
+                            Take(p, s, a, accts, StorageFinder.UsedLine(new List<string>(new string[] { named.Name })));
+                            return p;
+                        }
+                        if (pass == 1 && n == want)
+                        {
+                            Take(p, s, a, accts, "It has the name TrackVice gives this customer.");
+                            return p;
+                        }
+                        if (pass == 2 && LooksOurs(a) && UsedBy(all, n).Count == 0)
+                        {
+                            Take(p, s, a, accts, "It is in the resource group " + a.ResourceGroup + ".");
+                            return p;
+                        }
+                    }
+                }
+            List<AzureAccount> have;
+            if (bySub.TryGetValue(p.Subscription.Id, out have)) p.Accounts = have;
+            NamesFrom(arm, p, label);
+            return p;
+        }
+
+        // The customers on this PC whose devices upload to the storage account with this name.
+        public static List<string> UsedBy(IEnumerable<Customer> customers, string account)
+        {
+            List<string> l = new List<string>();
+            string a = (account ?? "").ToLowerInvariant();
+            if (a.Length == 0 || customers == null) return l;
+            foreach (Customer c in customers)
+                if (StorageFinder.AccountOf(c.AgentLocation) == a && !l.Contains(c.Name)) l.Add(c.Name);
+            return l;
+        }
+
         static void Take(StoragePlan p, AzureSubscription s, AzureAccount a, List<AzureAccount> accts, string why)
         {
             p.Subscription = s;
@@ -1270,6 +1441,12 @@ namespace TrackVice
         // The names of a new account in the plan's subscription: the resource group rg-trackvice, used when it is there,
         // and an account name made from the organization of the sign-in, with a number when the name is taken.
         public static void Names(Arm arm, StoragePlan p, string account)
+        {
+            NamesFrom(arm, p, SetupWizard.OrganizationOf(account));
+        }
+
+        // The same with the name made from org, such as northwind for northwindtrackvice.
+        public static void NamesFrom(Arm arm, StoragePlan p, string org)
         {
             p.Existing = null;
             p.FoundWhy = "";
@@ -1290,7 +1467,6 @@ namespace TrackVice
                 }
             }
             catch (SetupException) { }
-            string org = SetupWizard.OrganizationOf(account);
             p.AccountName = Arm.Suggest(org, 0);
             for (int n = 0; n < 5; n++)
             {
@@ -1326,6 +1502,12 @@ namespace TrackVice
         public string ScriptFolder;
         // Kept between tries, so that a storage account made before a failure is not made again.
         OwnStorageRun storageRun;
+        // The storage account in the customer's own Azure: kept between tries, so an account made before a failure is
+        // not made again, and until the Customer step, which puts its links in the customer code. In memory only.
+        NewCustomerRun customerStorage;
+        bool customerStorageOk;
+        // Whether agent/settings.json, written once to the customer's storage, turns the MDM pack on.
+        public bool MdmPackOn = true;
         public string Script = "";
         // The tenant ID of the Intune sign-in of this run, or empty. A customer kept with another tenant is refused.
         public string SignedTenantId = "";
@@ -1382,6 +1564,11 @@ namespace TrackVice
                 State.Made.Clear();
                 State.Target = SetupWizard.TargetAutopilot;
                 State.Way = SetupWays.Default(d.Id);
+                // Azure keeps the devices' data in the customer's own Azure unless Your storage is chosen.
+                State.Place = d.Id == SetupDestinations.Azure ? SetupWizard.PlaceCustomer : "";
+                State.StorageAccount = State.StorageTenant = "";
+                customerStorage = null;
+                customerStorageOk = false;
             }
             if (State.Target.Length == 0 || State.Target == SetupWizard.TargetTaskSequence) State.Target = SetupWizard.TargetAutopilot;
             if (State.Way.Length == 0) State.Way = SetupWays.Default(d.Id);
@@ -1389,6 +1576,28 @@ namespace TrackVice
         }
 
         // ---------- storage ----------
+
+        // Where the storage of an Azure customer is: SetupWizard.PlaceCustomer or SetupWizard.PlaceYours. Another place
+        // starts the Storage step again; what the other one made stays where it is. Not after the customer is added.
+        public void ChoosePlace(string place)
+        {
+            if (State.Destination != SetupDestinations.Azure) return;
+            if (place != SetupWizard.PlaceCustomer && place != SetupWizard.PlaceYours) throw new SetupException("Choose where the storage is.");
+            if (State.Place == place) return;
+            if (State.CustomerDone) throw new SetupException(State.Customer + " is added already. Start over to keep its data somewhere else.");
+            State.Place = place;
+            State.StorageDone = false;
+            State.StorageAccount = "";
+            State.Forget(SetupWizard.Storage);
+            customerStorage = null;
+            customerStorageOk = false;
+        }
+
+        // True when this run holds what the Customer step needs of the storage account in the customer's Azure.
+        public bool HoldsCustomerStorage
+        {
+            get { return customerStorageOk && customerStorage != null && customerStorage.StorageReady; }
+        }
 
         public static string PortalLink(string resourceId)
         {
@@ -1435,6 +1644,7 @@ namespace TrackVice
         // Sets up Your storage as the plan says. With Your storage saved already it changes nothing.
         public void RunStorage(Arm arm, StoragePlan plan, byte[] exe, string version)
         {
+            if (State.Destination == SetupDestinations.Azure) State.Place = SetupWizard.PlaceYours;
             OwnStorage own = Own;
             if (own != null)
             {
@@ -1482,6 +1692,142 @@ namespace TrackVice
             State.StorageDone = true;
         }
 
+        // Sets up the storage account in the customer's own Azure as the plan says, signed in to the customer's tenant:
+        // the account (StorageV2, private, HTTPS only, TLS 1.2, no anonymous access), the containers trackvice for the
+        // devices' uploads and trackvice-agent for the TrackVice versions, the lifecycle rule, and the links for the
+        // customer code, signed with access policies. TrackVice and agent/settings.json are published there, signed with
+        // the update key of this PC. Nothing goes to Your storage. Running it again finds and uses what is there; an
+        // account whose customer code is kept on this PC gets no new links, so its devices keep sending.
+        public void RunCustomerStorage(Arm arm, StoragePlan plan, byte[] exe, string version)
+        {
+            if (plan == null || arm == null) throw new SetupException("Not signed in.");
+            if (State.Destination != SetupDestinations.Azure) throw new SetupException("Choose Azure first.");
+            string problem = plan.Problem();
+            if (problem != null) throw new SetupException(problem);
+            string name = plan.Existing != null ? plan.Existing.Name : (plan.AccountName ?? "").Trim();
+            OwnStorage own = Own;
+            if (own != null && string.Equals(own.Account, name, StringComparison.OrdinalIgnoreCase))
+                throw new SetupException(name + " is Your storage, which holds the data of all your customers. Choose Change and pick or name another storage account in the customer's Azure.");
+            State.Place = SetupWizard.PlaceCustomer;
+            customerStorageOk = false;
+            NewCustomerRun st = customerStorage;
+            if (st == null || !SameCustomerPlan(st, plan))
+            {
+                st = new NewCustomerRun();
+                st.Subscription = plan.Subscription;
+                st.RetentionDays = plan.RetentionDays;
+                st.AgentContainer = true;
+                st.LinkDays = AddCustomerRun.LinkDays;
+                if (plan.Existing != null)
+                {
+                    st.NewAccount = false;
+                    st.Account = plan.Existing;
+                }
+                else
+                {
+                    st.NewAccount = true;
+                    st.AccountName = name;
+                    st.ResourceGroup = plan.ResourceGroup.Trim();
+                    st.NewGroup = plan.NewGroup;
+                    st.Region = plan.Region;
+                }
+                customerStorage = st;
+            }
+            if (!st.StorageReady) st.SetUpStorage(arm, Progress);
+            AzureAccount acct = st.Account;
+            List<string> users = KeptOn(acct.Name);
+            if (users.Count == 0 && st.Links == null)
+            {
+                Progress("Signing the links...");
+                st.MakeLinks(arm, Now());
+            }
+            Progress("Reading the account key...");
+            string key = arm.Key(acct);
+            DateTime now = Now();
+            // A link for this setup only, signed with the key: new access policies take up to 30 seconds to work.
+            WebContainer box = new WebContainer(web, SasLinks.Container(acct.BlobEndpoint, acct.Name, Arm.AgentFiles, "rcw", now.AddMinutes(-15), now.AddHours(2), key));
+            key = null;
+            bool keyCreated, publishedNow = false;
+            string published = "";
+            try
+            {
+                using (RSACryptoServiceProvider k = UpdateKeys.LoadOrCreate(keys, out keyCreated))
+                {
+                    Progress("Reading " + UpdateManifest.Name + "...");
+                    byte[] have = box.Find(UpdateManifest.Name, UpdateManifest.MaxJson);
+                    if (have != null)
+                    {
+                        UpdateManifest m;
+                        bool signed;
+                        try { m = UpdateManifest.Parse(have); signed = m.Verify(UpdateKeys.PublicKey(k)); }
+                        catch (Exception) { m = null; signed = false; }
+                        if (!signed)
+                            throw new SetupException(UpdateManifest.Name + " in " + acct.Name + " is signed with another update key than the one on this PC, so devices would refuse what this PC makes. Set up this customer on the PC that has that key.");
+                        published = SemVer.IsValid(m.Version) ? m.Version : "";
+                    }
+                    else if (exe != null && SemVer.IsValid(version))
+                    {
+                        Progress("Publishing TrackVice " + version + "...");
+                        published = UpdatePublisher.Publish(box, exe, version, k, now).Version;
+                        publishedNow = true;
+                    }
+                    if (box.Find(AgentSettings.Name, AgentSettings.MaxJson) == null)
+                    {
+                        AgentSettings set = AgentSettings.Make(MdmPackOn, now);
+                        set.Sign(k);
+                        box.Put(AgentSettings.Name, set.ToJson(), null);
+                    }
+                }
+            }
+            catch (StoreException ex) { throw new SetupException(ex.Message); }
+            State.StorageAccount = acct.Name;
+            State.Forget(SetupWizard.Storage);
+            bool there = plan.Existing != null;
+            State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Uploads are deleted after " + st.RetentionDays + " days. Nothing of this customer goes to Your storage.", PortalLink(acct.Id), there);
+            if (keyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
+            if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "In " + acct.Name + ": the devices download it from the customer's storage. Publish agent update lists it.", "", false);
+            else if (published.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "It was there already.", "", true);
+            if (users.Count > 0)
+                State.Note(SetupWizard.Storage, "Customer code", "Kept: " + string.Join(", ", users.ToArray()) + (users.Count == 1 ? " uses" : " use") + " this storage account already, so no new links were made and the devices keep sending.", "", true);
+            else if (st.Links != null)
+                State.Note(SetupWizard.Storage, "Links for the customer code", st.Links.Revocable
+                    ? "Signed with access policies, so they can be stopped. They work until " + st.Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "."
+                    : "Signed without an access policy, so they cannot be stopped before they expire on " + st.Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".", "", false);
+            customerStorageOk = true;
+            State.StorageDone = true;
+        }
+
+        static bool SameCustomerPlan(NewCustomerRun r, StoragePlan p)
+        {
+            if (r.Subscription == null || p.Subscription == null || r.Subscription.Id != p.Subscription.Id) return false;
+            if (p.Existing != null) return r.Account != null && string.Equals(r.Account.Name, p.Existing.Name, StringComparison.OrdinalIgnoreCase);
+            return r.NewAccount && string.Equals(r.AccountName, (p.AccountName ?? "").Trim(), StringComparison.OrdinalIgnoreCase) && string.Equals(r.ResourceGroup, (p.ResourceGroup ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The customers on this PC whose devices upload to the storage account with this name, with their customer code kept.
+        List<string> KeptOn(string account)
+        {
+            List<string> l = new List<string>();
+            foreach (Customer c in book.All) if (KeptCodeOn(c, account) != null) l.Add(c.Name);
+            return l;
+        }
+
+        // The customer code kept for a customer whose devices upload to the storage account with this name, or null.
+        CustomerCode KeptCodeOn(Customer have, string account)
+        {
+            string a = (account ?? "").ToLowerInvariant();
+            if (have == null || a.Length == 0) return null;
+            string text = CustomerCodes.Load(secrets, have.Name);
+            if (text == null) return null;
+            try
+            {
+                CustomerCode c = CustomerCode.Parse(CustomerCodes.Checked(text));
+                if (StorageFinder.AccountOf(c.Upload) != a || StorageFinder.AccountOf(have.AgentLocation) != a) return null;
+                return c;
+            }
+            catch (Exception) { return null; }
+        }
+
         static bool SamePlan(OwnStorageRun r, StoragePlan p)
         {
             if (r.Subscription == null || p.Subscription == null || r.Subscription.Id != p.Subscription.Id) return false;
@@ -1523,7 +1869,7 @@ namespace TrackVice
                 if (p != null) return p;
             }
             if (!CustomerRules.NameOk(n)) return "The name has a character that cannot be shown. Type it again.";
-            if (State.Destination == SetupDestinations.Azure) return AddCustomerRun.ContainerClash(book, n, null);
+            if (State.Destination == SetupDestinations.Azure && !SetupWizard.InCustomerAzure(State)) return AddCustomerRun.ContainerClash(book, n, null);
             return null;
         }
 
@@ -1536,7 +1882,8 @@ namespace TrackVice
             if (!HasAgent) return CustomerSituation.Reuse;
             if (State.Destination == SetupDestinations.Share)
                 return string.Equals(ShareStorage.Normalize(have.AgentLocation), State.Share, StringComparison.OrdinalIgnoreCase) || Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
-            return KeptCode(have) != null ? CustomerSituation.Reuse : Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
+            CustomerCode kept = SetupWizard.InCustomerAzure(State) ? KeptCodeOn(have, State.StorageAccount) : KeptCode(have);
+            return kept != null ? CustomerSituation.Reuse : Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
         }
 
         // The customer code kept for a customer whose data is in Your storage, or null.
@@ -1629,6 +1976,10 @@ namespace TrackVice
                 SaveBook();
                 State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Was in your list. " : "Added to your list. ") + (State.Destination == SetupDestinations.Share ? "Its devices upload to " + State.Share + "." : State.Destination == SetupDestinations.Intune ? "TrackVice reads its devices from Intune." : ""), "", have != null);
             }
+            else if (SetupWizard.InCustomerAzure(State))
+            {
+                CustomerInOwnAzure(n, t, have, sit);
+            }
             else
             {
                 OwnStorage own = Own;
@@ -1688,6 +2039,60 @@ namespace TrackVice
             if (t.Length > 0) State.Tenant = t;
             State.CustomerDone = true;
             SetupWays.Sync(State);
+        }
+
+        // The customer step of the customer's own storage: the customer code holds the links of its storage account, for
+        // the uploads (trackvice) and for TrackVice versions, Collect diagnostics requests and agent/settings.json
+        // (trackvice-agent). The publish link is kept for Publish agent update. A customer whose code is kept is used as it is.
+        void CustomerInOwnAzure(string n, string t, Customer have, CustomerSituation sit)
+        {
+            string account = State.StorageAccount;
+            if (account.Length == 0 || !State.StorageDone) throw new SetupException("The storage is not set up. Go back to Storage and set it up.");
+            CustomerCode kept = sit == CustomerSituation.Reuse ? KeptCodeOn(have, account) : null;
+            if (kept != null)
+            {
+                Script = CustomerScript.For(kept.ToString());
+                if (t.Length > 0 && Customer.Blank(have.Tenant))
+                {
+                    Customer d = have.Copy();
+                    d.Tenant = t;
+                    book.Update(have.Name, d);
+                    SaveBook();
+                }
+                State.Note(SetupWizard.Customer, "Customer " + n, "Was in your list, with its customer code for " + account + ". Nothing was changed.", "", true);
+                return;
+            }
+            AgentLinks links = HoldsCustomerStorage ? customerStorage.Links : null;
+            if (links == null)
+            {
+                List<string> users = KeptOn(account);
+                throw new SetupException(users.Count > 0
+                    ? "The storage account " + account + " is used by " + string.Join(", ", users.ToArray()) + " already. Give that name to keep its customer code, or go back to Storage and choose Change for another storage account."
+                    : "The links of the storage account " + account + " are not held any more. Go back to Storage and choose Set up storage: it finds the account.");
+            }
+            string key = PublicKey();
+            if (key.Length == 0) throw new SetupException("This PC has no update key. Go back to Storage and choose Set up storage.");
+            CustomerCode c = new CustomerCode();
+            c.Name = n;
+            c.Upload = links.Upload;
+            c.Agent = links.UpdateRead;
+            c.Key = key;
+            string p = c.Problem();
+            if (p != null) throw new SetupException(p);
+            string code = c.ToString();
+            Script = CustomerScript.For(code);
+            Customer x = have != null ? have.Copy() : new Customer();
+            x.Name = n;
+            if (t.Length > 0) x.Tenant = t;
+            x.AgentLocation = links.Viewer;
+            if (have != null) book.Update(have.Name, x); else book.Add(x);
+            SaveBook();
+            CustomerCodes.Save(secrets, n, code);
+            secrets.Save(UpdateLocations.PublishSecret(n), links.Publish);
+            State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to its own storage account " + account + ", in the customer's Azure.", "", false);
+            State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
+            State.Note(SetupWizard.Customer, "Agent updates", "Publish agent update lists " + account + "/" + Arm.AgentFiles + " for " + n + ". The agents get new versions and Collect diagnostics requests from there.", "", false);
+            State.DevicesDone = State.IntuneDone = State.TsDone = false;
         }
 
         // The SHA-256 the script pins: that of the TrackVice.exe that runs, which RunShare put on the share.
@@ -1909,9 +2314,12 @@ namespace TrackVice
             State.StorageDone = State.CustomerDone = State.DevicesDone = State.FirstDeviceSeen = false;
             State.Way = State.TsServer = State.TsSequence = State.TsSequenceId = State.TsPackageId = State.TsSource = "";
             State.IntuneDone = State.TsDone = State.ShareIntuneOk = State.AddOnly = false;
+            State.Place = State.StorageAccount = State.StorageTenant = "";
             State.Made.Clear();
             Script = "";
             storageRun = null;
+            customerStorage = null;
+            customerStorageOk = false;
         }
     }
 
@@ -1992,6 +2400,8 @@ namespace TrackVice
         public bool StorageGone;
         public bool StorageReady;
         public bool NeedsAzure;
+        // The Azure sign-in the Storage step needs is the one to the customer's tenant.
+        public bool CustomerAzure;
         public bool NeedsIntune;
         public bool NeedsGroup;
         // The Devices step asks how the devices are installed (SetupWays): the way, its open sub-step, and the

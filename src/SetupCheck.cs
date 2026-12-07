@@ -129,6 +129,9 @@ namespace TrackVice
             try { agent = CustomerCode.Parse(code).Agent; }
             catch (Exception) { return null; }
             if (string.IsNullOrEmpty(agent) || agent.StartsWith("\\\\", StringComparison.Ordinal)) return null;
+            // A customer whose agents read updates from its own storage account does not use the links of Your storage.
+            string at = StorageFinder.AccountOf(agent);
+            if (at != null && !string.Equals(at, own.Account, StringComparison.OrdinalIgnoreCase)) return null;
             if (staleScript)
                 return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The script in Intune has the old agent link",
                     "New agent links changed the customer code on this PC. Until the script in Intune has the new one, devices that get it find no updates and no Collect diagnostics requests.", "Open the customer code", DoCustomerCode);
@@ -209,7 +212,7 @@ namespace TrackVice
             if (error != null)
                 return CheckLine.Make(Published, CheckLevel.Unknown, "The version for the devices", "Could not be read: " + Plain(error.Message), "", "");
             if (string.IsNullOrEmpty(published))
-                return CheckLine.Make(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published to Your storage.", "Publish", DoPublish);
+                return CheckLine.Make(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published where its agents read updates. Publish lists that place.", "Publish", DoPublish);
             if (SemVer.IsValid(running) && SemVer.IsValid(published) && SemVer.Compare(published, running) < 0)
                 return CheckLine.Make(Published, CheckLevel.Warn, "An older version is published", "Devices get TrackVice " + published + "; this PC has " + running + ". Publish, and agents update within 6 hours of their next start.", "Publish", DoPublish);
             return CheckLine.Make(Published, CheckLevel.Good, "TrackVice " + published + " is published", "Devices install it and update to it.", "", "");

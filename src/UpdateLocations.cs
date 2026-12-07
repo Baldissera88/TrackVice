@@ -187,6 +187,13 @@ namespace TrackVice
     public static class UpdateLocations
     {
         public const string OtherKeyMarker = "is signed with another update key than the one on this PC";
+        // The name the link to publish with is kept under, encrypted, for each customer (UpdateCustomer.PublishLink).
+        public const string PublishSecretPrefix = "AgentUpdateStore.";
+
+        public static string PublishSecret(string customer)
+        {
+            return PublishSecretPrefix + (customer ?? "");
+        }
         public const string UnreadableVersion = "a version that cannot be read";
         static readonly TimeSpan SignedFor = TimeSpan.FromHours(12);
 

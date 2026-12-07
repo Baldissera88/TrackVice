@@ -263,7 +263,8 @@ namespace TrackVice
                     break;
                 case SetupDestinations.Azure:
                     if (c != null && !Customer.Blank(c.AgentLocation) && ReceiverStore.IsReceiver(c.AgentLocation)) where = "your own web server " + Host(c.AgentLocation);
-                    else if (c != null && s.AddOnly && !Customer.Blank(c.AgentLocation) && account.Length > 0 && StorageFinder.AccountOf(c.AgentLocation) != account.ToLowerInvariant()) where = "Azure storage " + Host(c.AgentLocation);
+                    else if (c != null && s.AddOnly && !Customer.Blank(c.AgentLocation) && StorageFinder.AccountOf(c.AgentLocation) != (account ?? "").ToLowerInvariant()) where = "Azure storage " + Host(c.AgentLocation);
+                    else if (SetupWizard.InCustomerAzure(s)) where = s.StorageAccount.Length > 0 ? "the customer's Azure, " + s.StorageAccount : "the customer's own Azure";
                     else where = account.Length > 0 ? "Your storage " + account : "Azure, Your storage";
                     break;
                 default:
@@ -292,10 +293,13 @@ namespace TrackVice
                 case SetupWizard.Storage:
                     if (s.Destination == SetupDestinations.Share)
                         return s.StorageDone ? "Next: " + after : "Use this share checks that this PC can write there and copies TrackVice to it; then " + after;
+                    if (SetupWizard.InCustomerAzure(s))
+                        return s.StorageDone ? "Next: " + after : "Set up storage finds or makes the storage account in the customer's subscription and publishes TrackVice there, in about a minute; then " + after;
                     return s.StorageDone || storageSaved ? "Next: " + after : "Set up storage makes the storage account and publishes TrackVice for the devices, in about a minute; then " + after;
                 case SetupWizard.Customer:
                     if (s.CustomerDone) return "Next: " + after;
                     if (s.Destination == SetupDestinations.Share) return "Add the customer saves it with the share and makes the script for its devices; then " + after;
+                    if (SetupWizard.InCustomerAzure(s)) return "Add the customer saves it with the links of its own storage account in its customer code; then " + after;
                     if (s.Destination == SetupDestinations.Azure) return "Add the customer makes its private space in Your storage and its customer code; then " + after;
                     return "Add the customer saves it in your list; then " + after;
                 case SetupWizard.Devices:

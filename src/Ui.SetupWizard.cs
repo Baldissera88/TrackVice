@@ -213,7 +213,9 @@ namespace TrackVice
         string armText = "", graphText = "";
         List<AzureSubscription> subs;
         List<PreflightLine> azureLines, intuneLines;
-        StoragePlan plan;
+        // Your storage, and the storage account in the customer's own Azure with what the account may do there.
+        StoragePlan plan, cplan;
+        List<PreflightLine> storageLines;
         // The check of the saved storage in this window, or null before it ran.
         StorageCheck storageCheck;
         // Set up storage again was pressed before Azure confirmed the account is gone: it goes on after the check.
@@ -353,18 +355,15 @@ namespace TrackVice
             };
 
             // Sign-ins made earlier in this run of TrackVice are used again.
-            if (SignIns.Has(web, Arm.ClientId, "", Arm.Scope))
-            {
-                WebSignIn a = SignIns.Get(web, Arm.ClientId, "", Arm.Scope);
-                if (a.SignedIn) armIn = a;
-            }
             string gs = state.Destination == SetupDestinations.Intune ? GraphClient.Scope : IntuneSetup.Scopes;
             if (SignIns.Has(web, null, "", gs))
             {
                 WebSignIn g = SignIns.Get(web, null, "", gs);
                 if (g.SignedIn) { graphIn = g; graphText = "Signed in" + (string.IsNullOrEmpty(g.Account) ? "." : " as " + g.Account + "."); }
             }
-            if (armIn != null) armText = "Signed in" + (string.IsNullOrEmpty(armIn.Account) ? "." : " as " + armIn.Account + ".");
+            PickArm();
+            // The MDM pack setting of Publish agent update goes to the customer's storage with its first agent/settings.json.
+            if (live) run.MdmPackOn = Prefs.Get(PublishDialog.MdmPref, "1") != "0";
             string open = SetupWizard.Resume(state, Facts());
             resumed = state.HasStarted && open != SetupWizard.Where && !state.AddOnly;
             if (state.Customer.Length > 0) tName.Text = state.Customer;
@@ -488,7 +487,7 @@ namespace TrackVice
             switch (sel)
             {
                 case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
-                case "storage": case "storage-change": case "error": case "share": case "storage-gone": return SetupWizard.Storage;
+                case "storage": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices":
                 case "devices-ts": case "devices-ts-new": case "devices-ts-connect": case "devices-both": case "devices-later":
@@ -503,17 +502,21 @@ namespace TrackVice
             where = dest;
             Next();
             if (step == SetupWizard.Where) return;
+            // Your storage, as 2.6.0 had it by default: the page of Your storage and the one of a deleted account.
+            if (startSelect == "storage-yours" || startSelect == "storage-gone") { run.ChoosePlace(SetupWizard.PlaceYours); Go(SetupWizard.Resume(state, Facts())); }
             // The screenshot of the share step shows a UNC path; the later steps need a folder that this PC can write to.
             if (dest == SetupDestinations.Share) tShare.Text = step == SetupWizard.Storage ? @"\\fs01\TrackVice\Northwind" : DemoShare();
             if (state.Step == SetupWizard.SignIn)
             {
-                if (SetupWizard.SignIns(dest, run.Own != null, run.Own != null && run.Own.KeyKept).Contains("azure")) SignInAzure();
+                if (SetupWizard.SignIns(state, run.Own != null, run.Own != null && run.Own.KeyKept).Contains("azure")) SignInAzure();
                 SignInIntune();
                 if (step == SetupWizard.SignIn) return;
                 Next();
             }
             if (state.Step == SetupWizard.Storage)
             {
+                // The customer's own Azure: the Storage step signs in to Azure in the customer's tenant.
+                if (CustomerPlace && !AzureReady && startSelect != "storage-signin") SignInAzure();
                 if (step == SetupWizard.Storage)
                 {
                     if (startSelect == "storage-change") { changing = true; Rebuild(); Nav(); }
@@ -614,6 +617,7 @@ namespace TrackVice
             }
             f.AzureSignedIn = AzureReady;
             f.IntuneSignedIn = IntuneReady;
+            f.CustomerStorageHeld = run.HoldsCustomerStorage;
             return f;
         }
 
@@ -641,9 +645,47 @@ namespace TrackVice
             if (!InvokeRequired) CustomerUi.Edited(beforeEdit);
         }
 
+        // Signed in to Azure in the tenant the storage needs: the customer's for its own storage, your own for Your storage.
         bool AzureReady
         {
-            get { return armIn != null && armIn.SignedIn; }
+            get { return armIn != null && armIn.SignedIn && SameTenant(armIn.Tenant, ArmTenant()); }
+        }
+
+        bool CustomerPlace
+        {
+            get { return SetupWizard.InCustomerAzure(state); }
+        }
+
+        // The tenant of the Azure sign-in: for the customer's own storage the tenant of the Intune sign-in, else the one
+        // the storage was made in, else the one typed; empty for Your storage (the tenant of the account).
+        string ArmTenant()
+        {
+            if (!CustomerPlace) return "";
+            string tid = SignedTenantId();
+            if (tid.Length > 0) return tid;
+            if (state.StorageTenant.Length > 0) return state.StorageTenant;
+            return tTenant.Text.Trim();
+        }
+
+        static bool SameTenant(string a, string b)
+        {
+            string x = (a ?? "").Trim(), y = (b ?? "").Trim();
+            if (x.Length == 0) x = "organizations";
+            if (y.Length == 0) y = "organizations";
+            return string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Takes a sign-in to Azure made earlier in this run of TrackVice for the tenant the storage needs.
+        void PickArm()
+        {
+            if (AzureReady) return;
+            string t = ArmTenant();
+            if (!SignIns.Has(web, Arm.ClientId, t, Arm.Scope)) return;
+            WebSignIn a = SignIns.Get(web, Arm.ClientId, t, Arm.Scope);
+            if (!a.SignedIn) return;
+            armIn = a;
+            subs = null;
+            armText = "Signed in" + (string.IsNullOrEmpty(a.Account) ? "." : " as " + a.Account + ".");
         }
 
         bool IntuneReady
@@ -668,9 +710,9 @@ namespace TrackVice
             Rebuild();
             Nav();
             SaveState();
-            if (step == SetupWizard.Storage && Dest == SetupDestinations.Azure && run.Own == null && plan == null && AzureReady) FindStorage();
+            if (step == SetupWizard.Storage && Dest == SetupDestinations.Azure) LookForStorage();
             // The saved storage is checked before it is trusted: the account may have been deleted in Azure since.
-            if ((step == SetupWizard.Storage || step == SetupWizard.Customer || step == SetupWizard.Devices) && Dest == SetupDestinations.Azure && run.Own != null && storageCheck == null) CheckStorage();
+            if ((step == SetupWizard.Customer || step == SetupWizard.Devices) && Dest == SetupDestinations.Azure && !CustomerPlace && run.Own != null && storageCheck == null) CheckStorage();
             if (step == SetupWizard.Done) StartPolling();
             if (step == SetupWizard.Customer && tName.Text.Trim().Length == 0) tName.Text = SuggestedName();
             BeginInvokeSafe(FocusStep);
@@ -731,7 +773,7 @@ namespace TrackVice
         List<string> NeededSignIns()
         {
             OwnStorage own = run.Own;
-            List<string> l = SetupWizard.SignIns(Dest, own != null, own != null && own.KeyKept);
+            List<string> l = SetupWizard.SignIns(state, own != null, own != null && own.KeyKept);
             return l;
         }
 
@@ -758,10 +800,17 @@ namespace TrackVice
                     if (s == "azure" && !AzureReady) g.NeedsAzure = true;
                     if (s == "intune" && !IntuneReady && (Dest == SetupDestinations.Intune || IntuneLater())) g.NeedsIntune = true;
                 }
-            if (step == SetupWizard.Storage && !g.IsShare)
+            if (step == SetupWizard.Storage && !g.IsShare && CustomerPlace)
+            {
+                g.CustomerAzure = true;
+                g.NeedsAzure = !state.StorageDone && !AzureReady;
+                g.StorageReady = state.StorageDone || (cplan != null && cplan.Subscription != null);
+            }
+            else if (step == SetupWizard.Storage && !g.IsShare)
             {
                 OwnStorage own = run.Own;
                 g.StorageGone = own != null && storageCheck != null && storageCheck.Confirmed;
+                g.NeedsAzure = own == null && !AzureReady;
                 g.StorageReady = own != null || (plan != null && plan.Subscription != null);
             }
             if (step == SetupWizard.Devices && UsesWays) WayGate(g);
@@ -816,7 +865,7 @@ namespace TrackVice
                         string id = ChosenWhere();
                         bool other = state.Destination.Length > 0 && state.Destination != id;
                         run.Choose(id);
-                        if (other) { plan = null; asking = false; }
+                        if (other) { plan = cplan = null; storageLines = null; asking = false; }
                         resumed = false;
                         string to = SetupWizard.Resume(state, Facts());
                         Go(to == SetupWizard.Where ? SetupWizard.Next(Dest, SetupWizard.Where) : to);
@@ -1007,7 +1056,9 @@ namespace TrackVice
             if (busy) return;
             run.StartOver();
             resumed = false;
-            plan = null;
+            plan = cplan = null;
+            storageLines = null;
+            tenantLabel = "";
             asking = false;
             confirmed = "";
             chosen = null;
@@ -1043,7 +1094,9 @@ namespace TrackVice
             List<string> need = NeededSignIns();
             l.Add(Row(Glyphs.Info, "Signing in changes nothing", need.Count > 1
                 ? "Microsoft asks twice, once for Azure and once for Intune: two apps, two codes. Each button shows a code to enter in the browser."
-                : "The button shows a code to enter in the browser. TrackVice keeps the sign-in until it closes.", null));
+                : CustomerPlace
+                    ? "The button shows a code to enter in the browser. The next step, Storage, signs in to Azure in the same tenant. TrackVice keeps the sign-ins until it closes."
+                    : "The button shows a code to enter in the browser. TrackVice keeps the sign-in until it closes.", null));
             if (need.Contains("azure"))
             {
                 bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
@@ -1118,22 +1171,42 @@ namespace TrackVice
         {
             if (busy && pending != null && armIn != null && !armIn.SignedIn) { ShowCode(pending); return; }
             if (busy) return;
-            WebSignIn s = SignIns.Get(web, Arm.ClientId, "", Arm.Scope);
+            bool customer = CustomerPlace;
+            string want = ArmTenant();
+            WebSignIn s = SignIns.Get(web, Arm.ClientId, want, Arm.Scope);
             armIn = s;
             problem = null;
             List<AzureSubscription> got = null;
             List<PreflightLine> lines = null;
-            signInDoing = "sign in to Azure";
+            string tid = "";
+            signInDoing = customer ? "sign in to the customer's Azure" : "sign in to Azure";
             SignIn(s, delegate (string text) { armText = text; }, delegate
             {
                 Arm a = ArmApi();
+                if (customer)
+                {
+                    // The storage goes in the tenant of the customer: a sign-in that landed in another tenant is not used.
+                    tid = AddCustomerRun.TenantOf(s.Token()) ?? "";
+                    if (GraphClient.IsGuid(want) && !string.Equals(tid, want, StringComparison.OrdinalIgnoreCase))
+                        throw new SetupException("The Azure sign-in went to the tenant " + (tid.Length > 0 ? tid : "that could not be read") + ", not to the customer's tenant " + want + ". Sign in again with an account of the customer's tenant, or a guest account there.");
+                }
                 got = a.Subscriptions();
-                lines = SetupPreflight.Azure(a, got, got.Count > 0 ? got[0] : null);
+                if (!customer) lines = SetupPreflight.Azure(a, got, got.Count > 0 ? got[0] : null);
             }, delegate
             {
                 subs = got;
-                azureLines = lines;
-                plan = null;
+                if (customer)
+                {
+                    if (GraphClient.IsGuid(tid)) state.StorageTenant = tid;
+                    cplan = null;
+                    SaveState();
+                }
+                else
+                {
+                    azureLines = lines;
+                    plan = null;
+                }
+                if (state.Step == SetupWizard.Storage) LookForStorage();
             }, delegate { armText = ""; armIn = null; signInFailed = true; });
         }
 
@@ -1192,7 +1265,9 @@ namespace TrackVice
         // 3. Storage
         void BuildStorage(List<Control> l)
         {
-            l.Add(new SectionTitle("Storage"));
+            l.Add(new SectionTitle("Where the devices' data is kept"));
+            if (!state.CustomerDone) AddPlaceCards(l);
+            if (CustomerPlace) { BuildCustomerStorage(l); return; }
             OwnStorage own = run.Own;
             if (own != null && storageCheck != null && storageCheck.Gone && !storageCheck.Confirmed)
             {
@@ -1217,11 +1292,15 @@ namespace TrackVice
                 AddMadeRows(l, SetupWizard.Storage);
                 return;
             }
-            l.Add(Row(Glyphs.Info, "What this is", "One storage account in your Azure, for all customers. Devices upload to it and download TrackVice from it. For files this small, Azure usually bills very little.", null));
+            if (!AzureReady)
+            {
+                ArmButton();
+                l.Add(Row(Glyphs2.Sync, "Sign in to your Azure", armText.Length > 0 ? armText : "For the storage account in your own subscription. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), bArm));
+                return;
+            }
             if (plan == null)
             {
-                if (!AzureReady) l.Add(Row(Glyphs2.Sync, "Sign in to Azure first", "Go Back to Sign in.", null));
-                else l.Add(Row(Glyphs2.Sync, "Looking for your storage", busy ? "Reading your subscriptions..." : "Not read yet.", busy ? null : SmallButton("Look again", delegate { FindStorage(); })));
+                l.Add(Row(Glyphs2.Sync, "Looking for your storage", busy ? "Reading your subscriptions..." : "Not read yet.", busy ? null : SmallButton("Look again", delegate { FindStorage(); })));
                 return;
             }
             if (plan.Subscription == null)
@@ -1229,23 +1308,159 @@ namespace TrackVice
                 l.Add(new StatusCard(StatusCard.Kinds.Problem, "No Azure subscription", plan.Problem()));
                 return;
             }
+            PlanRows(l, plan);
+            AddMadeRows(l, SetupWizard.Storage);
+        }
+
+        // The plan of the storage with Change, and the boxes Change opens.
+        void PlanRows(List<Control> l, StoragePlan p)
+        {
             bChange.Text = changing ? "Done" : "Change";
             bChange.AutoWidth();
             bChange.Width += Dpi.S(8);
-            l.Add(Row(Glyphs2.Folder, plan.Headline, string.Join("\n", plan.Lines().ToArray()) + (plan.FoundWhy.Length > 0 ? "\n" + plan.FoundWhy : ""), bChange));
-            if (changing)
+            l.Add(Row(Glyphs2.Folder, p.Headline, string.Join("\n", p.Lines().ToArray()) + (p.FoundWhy.Length > 0 ? "\n" + p.FoundWhy : ""), bChange));
+            if (!changing) return;
+            FillChange();
+            l.Add(Row(Glyphs2.Settings, "Subscription", p.ForCustomer ? "The customer's subscription where the storage account is." : "Where the storage account is.", cSub));
+            l.Add(Row(Glyphs2.Apps, "Storage account", "Pick one that is there, or type a new name: 3 to 24 lowercase letters and digits.", cAccountBox()));
+            if (p.Existing == null)
             {
-                FillChange();
-                l.Add(Row(Glyphs2.Settings, "Subscription", "Where the storage account is.", cSub));
-                l.Add(Row(Glyphs2.Apps, "Storage account", "Pick one that is there, or type a new name: 3 to 24 lowercase letters and digits.", cAccountBox()));
-                if (plan.Existing == null)
-                {
-                    l.Add(Row(Glyphs2.Folder, "Resource group", "Pick one, or type a new name.", cGroup));
-                    l.Add(Row(Glyphs.Info, "Region", "Where the data is kept.", cRegion));
-                }
+                l.Add(Row(Glyphs2.Folder, "Resource group", "Pick one, or type a new name.", cGroup));
+                l.Add(Row(Glyphs.Info, "Region", p.ForCustomer ? "Where the customer's data is kept." : "Where the data is kept.", cRegion));
+            }
+        }
+
+        void ArmButton()
+        {
+            bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
+            bArm.AutoWidth();
+            bArm.Width += Dpi.S(8);
+            bArm.Primary = !AzureReady;
+        }
+
+        public const string CustomerChoice = "In the customer's own Azure (recommended)";
+        public const string YoursChoice = "Your storage (one account for all customers)";
+
+        // The two places for the data of an Azure customer. The customer's own Azure comes first and is the default.
+        void AddPlaceCards(List<Control> l)
+        {
+            List<ChoiceCard> group = new List<ChoiceCard>();
+            ChoiceCard theirs = new ChoiceCard(CustomerChoice, "A storage account in the customer's subscription, for this customer only. The customer owns the devices' data and where it is kept, and pays for it: usually a few kroner a month.");
+            ChoiceCard yours = new ChoiceCard(YoursChoice, "One account in your Azure, with a private space per customer. The data of every customer is then kept in your subscription, so you are their data processor.");
+            theirs.IsChosen = CustomerPlace;
+            yours.IsChosen = !CustomerPlace;
+            theirs.Group = yours.Group = group;
+            group.Add(theirs);
+            group.Add(yours);
+            theirs.Chosen += delegate { ChoosePlace(SetupWizard.PlaceCustomer); };
+            yours.Chosen += delegate { ChoosePlace(SetupWizard.PlaceYours); };
+            l.Add(theirs);
+            l.Add(yours);
+        }
+
+        void ChoosePlace(string place)
+        {
+            if (busy || state.Place == place) return;
+            try { run.ChoosePlace(place); }
+            catch (SetupException ex) { note.Say(ex.Message, true); return; }
+            problem = null;
+            retry = null;
+            changing = false;
+            SaveState();
+            // The card that was clicked is thrown away by the new page, so the page is drawn after the click.
+            if (!IsHandleCreated) { LookForStorage(); Rebuild(); Nav(); return; }
+            BeginInvokeSafe(delegate { LookForStorage(); Rebuild(); Nav(); });
+        }
+
+        // Finds what the chosen place has, when the sign-in it needs is there: the account in the customer's Azure, or
+        // Your storage, which is checked before it is trusted.
+        void LookForStorage()
+        {
+            if (busy || state.Step != SetupWizard.Storage || Dest != SetupDestinations.Azure) return;
+            PickArm();
+            if (CustomerPlace)
+            {
+                if (!state.StorageDone && cplan == null && AzureReady) FindCustomerStorage();
+                return;
+            }
+            if (run.Own == null && plan == null && AzureReady) FindStorage();
+            else if (run.Own != null && storageCheck == null) CheckStorage();
+        }
+
+        // The storage in the customer's own Azure: sign in to its tenant, the account found or made, and what the account
+        // may do there.
+        void BuildCustomerStorage(List<Control> l)
+        {
+            if (state.StorageDone)
+            {
+                l.Add(Row(Glyphs2.Folder, "The customer's storage is set up", "Storage account " + state.StorageAccount + " in the customer's Azure. Its devices send their progress there and download TrackVice from there.", null));
+                AddMadeRows(l, SetupWizard.Storage);
+                return;
+            }
+            if (!AzureReady)
+            {
+                ArmButton();
+                string tenant = ArmTenant();
+                string where = SignedTenantId().Length > 0 ? "In the customer's tenant " + tenant + ", the one of the Intune sign-in. " : tenant.Length > 0 ? "In the tenant " + tenant + ". " : "In the tenant of the account you use; type the customer's tenant below when your account is a guest there. ";
+                l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Azure", armText.Length > 0 ? armText : where + SignInText.For(Arm.ClientId), bArm));
+                l.Add(Row(Glyphs.Shield, "The role it needs", CustomerRole, null));
+                if (SignedTenantId().Length == 0) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, or its tenant ID. Empty: the tenant of your account.", tTenant));
+                AddMadeRows(l, SetupWizard.Storage);
+                return;
+            }
+            if (cplan == null)
+            {
+                l.Add(Row(Glyphs2.Sync, "Looking for the storage in the customer's Azure", busy ? "Reading the customer's subscriptions..." : "Not read yet.", busy ? null : SmallButton("Look again", delegate { FindCustomerStorage(); })));
+                return;
+            }
+            if (cplan.Subscription == null)
+            {
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, "No Azure subscription in the customer's tenant", cplan.Problem() + "\n" + NoSubscription, SmallButton("Look again", delegate { FindCustomerStorage(); })));
+                return;
+            }
+            PlanRows(l, cplan);
+            if (storageLines != null)
+                foreach (PreflightLine p in storageLines)
+                    if (p.Id == "storage") l.Add(PreflightRow(p));
+            if (storageLines != null && SetupPreflight.AnyMissing(storageLines))
+            {
+                string req = SetupPreflight.Request(armIn != null ? armIn.Account : "", storageLines);
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, "Ask the customer for the role", "Ask for what is marked Missing, or choose Your storage above. Copy request puts a short message with the exact role on the clipboard.", CopyButtonText("Copy request", "request", req)));
             }
             AddMadeRows(l, SetupWizard.Storage);
         }
+
+        public const string CustomerRole = "An account in the customer's tenant, or a guest account there, with Contributor on a subscription or on the resource group rg-trackvice. For a storage account that is there, Storage Account Contributor on it is enough.";
+        public const string NoSubscription = "If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go), or choose Your storage above.";
+
+        void FindCustomerStorage()
+        {
+            if (busy || !AzureReady) return;
+            StoragePlan got = null;
+            List<PreflightLine> lines = null;
+            string name = state.Customer.Length > 0 ? state.Customer : tName.Text.Trim();
+            WebSignIn graph = IntuneReady ? graphIn : null;
+            string intuneAccount = graph != null ? graph.Account : "", azureAccount = armIn.Account;
+            OwnStorage own = run.Own;
+            List<Customer> all = new List<Customer>(book.All);
+            Step("Looking for the storage in the customer's Azure...", "look for the storage in the customer's Azure", delegate
+            {
+                Arm a = ArmApi();
+                List<AzureSubscription> s = a.Subscriptions();
+                string tenantName = null;
+                if (SetupStorage.CustomerLabel(name).Length == 0 && graph != null)
+                {
+                    try { tenantName = SetupWizard.TenantName(web, graph.Token()); }
+                    catch (Exception) { tenantName = null; }
+                }
+                got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount));
+                lines = SetupPreflight.Azure(a, s, got.Subscription);
+                if (tenantName != null) tenantLabel = SetupWizard.DomainLabel(tenantName);
+            }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
+        }
+
+        // The label of the customer's domain, read from its tenant, for the name of the customer.
+        string tenantLabel = "";
 
         ComboBox accountBox;
 
@@ -1260,8 +1475,15 @@ namespace TrackVice
             return accountBox;
         }
 
+        // The plan of the place chosen: the customer's own Azure or Your storage.
+        StoragePlan ActivePlan
+        {
+            get { return CustomerPlace ? cplan : plan; }
+        }
+
         void FillChange()
         {
+            StoragePlan plan = ActivePlan;
             if (plan == null) return;
             filling = true;
             cSub.Items.Clear();
@@ -1281,6 +1503,7 @@ namespace TrackVice
         // Reads the boxes of Change into the plan.
         void TakeChanges()
         {
+            StoragePlan plan = ActivePlan;
             if (plan == null || plan.Ready || accountBox == null) return;
             string name = (accountBox.Text ?? "").Trim().ToLowerInvariant();
             AzureAccount there = null;
@@ -1309,16 +1532,25 @@ namespace TrackVice
         void SubscriptionChanged()
         {
             AzureSubscription s = cSub.SelectedItem as AzureSubscription;
-            if (s == null || plan == null || plan.Subscription == s || busy) return;
-            plan.Subscription = s;
-            StoragePlan p = plan;
+            StoragePlan p = ActivePlan;
+            if (s == null || p == null || p.Subscription == s || busy) return;
+            p.Subscription = s;
             string account = armIn != null ? armIn.Account : "";
+            string yours = run.Own != null ? run.Own.Account : "";
+            List<PreflightLine> lines = null;
             Step("Reading " + s.Name + "...", "read the subscription", delegate
             {
                 Arm a = ArmApi();
                 p.Accounts = a.StorageAccounts(s.Id);
-                SetupStorage.Names(a, p, account);
-            }, delegate { FillChange(); });
+                if (p.ForCustomer)
+                {
+                    // Your storage is never offered as the customer's account.
+                    p.Accounts.RemoveAll(delegate (AzureAccount x) { return string.Equals(x.Name, yours, StringComparison.OrdinalIgnoreCase); });
+                    SetupStorage.NamesFrom(a, p, p.Customer);
+                    lines = SetupPreflight.Azure(a, p.Subscriptions, s);
+                }
+                else SetupStorage.Names(a, p, account);
+            }, delegate { if (p.ForCustomer) storageLines = lines; FillChange(); });
         }
 
         void FindStorage()
@@ -1388,6 +1620,7 @@ namespace TrackVice
 
         void TakeStorage()
         {
+            if (CustomerPlace) { TakeCustomerStorage(); return; }
             OwnStorage own = run.Own;
             if (own != null && storageCheck != null && storageCheck.Confirmed) { Rebuild(); Nav(); return; }
             if (own != null)
@@ -1405,6 +1638,24 @@ namespace TrackVice
             byte[] exe = Exe();
             string version = Version();
             Step("Setting up the storage. This takes about a minute...", "set up the storage", delegate { run.RunStorage(arm, pl, exe, version); }, delegate
+            {
+                Go(SetupWizard.Next(Dest, SetupWizard.Storage));
+            });
+        }
+
+        void TakeCustomerStorage()
+        {
+            if (state.StorageDone) { Go(SetupWizard.Next(Dest, SetupWizard.Storage)); return; }
+            if (!AzureReady) { SignInAzure(); return; }
+            if (cplan == null) { FindCustomerStorage(); return; }
+            if (changing) { TakeChanges(); changing = false; }
+            string p = cplan.Problem();
+            if (p != null) { problem = SetupErrorMap.Explain(new SetupException(p), "set up the storage"); retry = null; Rebuild(); note.Say(problem.What, true); return; }
+            Arm arm = ArmApi();
+            StoragePlan pl = cplan;
+            byte[] exe = Exe();
+            string version = Version();
+            Step("Setting up the storage in the customer's Azure. This takes about a minute...", "set up the storage in the customer's Azure", delegate { run.RunCustomerStorage(arm, pl, exe, version); }, delegate
             {
                 Go(SetupWizard.Next(Dest, SetupWizard.Storage));
             });
@@ -1504,6 +1755,7 @@ namespace TrackVice
             if (Dest == SetupDestinations.Intune) return "The customer in your list, with its tenant. Nothing is installed and nothing is changed in Intune.";
             if (!run.HasAgent) return "The customer in your list, with its tenant.";
             if (Dest == SetupDestinations.Share) return "The customer in your list, reading the share, and the script for its devices, saved on this PC.";
+            if (CustomerPlace) return "The customer in your list, and the customer code: one line that tells the devices to send their progress to " + (state.StorageAccount.Length > 0 ? state.StorageAccount : "its storage account") + " in the customer's Azure and to get TrackVice from there. It is kept on this PC, encrypted.";
             OwnStorage own = run.Own;
             return "A private space for this customer in " + (own != null ? own.Account : "your storage") + ", and the customer code: one line that tells the devices where to send their progress. It is kept on this PC, encrypted.";
         }
@@ -1511,8 +1763,8 @@ namespace TrackVice
         string SuggestedName()
         {
             if (state.Customer.Length > 0) return state.Customer;
-            if (!IntuneReady) return "";
-            string org = SetupWizard.OrganizationOf(graphIn.Account);
+            // The domain of the customer's tenant, read for its storage, is right for a guest account too.
+            string org = tenantLabel.Length > 0 ? tenantLabel : IntuneReady ? SetupWizard.OrganizationOf(graphIn.Account) : "";
             return org.Length == 0 ? "" : char.ToUpperInvariant(org[0]) + org.Substring(1);
         }
 
@@ -1881,7 +2133,7 @@ namespace TrackVice
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);
             FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
-            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? " Your storage is used again." : ""), another));
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " Your storage is used again.") : ""), another));
         }
 
         // The checklist of what a step made, or of all steps.
@@ -2007,7 +2259,14 @@ namespace TrackVice
                 case "tsagent": OpenTsAgent(); break;
                 case "receiver": ReceiverDialog.Open(this, theme); break;
                 case "publish":
-                    if (YourStorageUi.Load() == null) { Status("Set up a customer with Azure first: it sets up Your storage and publishes TrackVice."); break; }
+                    if (YourStorageUi.Load() == null)
+                    {
+                        // Customers with their own storage account or a share: Publish agent update lists each place.
+                        bool setUp;
+                        using (PublishDialog p = PublishDialog.ForCustomer(theme)) { p.ShowDialog(this); setUp = p.WantsSetUp; }
+                        if (setUp) using (YourStorageDialog s = YourStorageDialog.ForLive(theme)) s.ShowDialog(this);
+                        break;
+                    }
                     Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to your storage...");
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok) { Status(msg); });
                     break;

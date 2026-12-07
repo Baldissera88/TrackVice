@@ -162,6 +162,8 @@ namespace TrackVice.Tests
             foreach (Customer c in Customers()) book.Add(c);
             SetupWizardRun run = new SetupWizardRun(new SetupWizardState(), w, sec, new MemoryKeyStore(), book);
             run.Choose(SetupDestinations.Azure);
+            // Your storage is the second choice of the Storage step; the customer's own Azure is the default.
+            run.ChoosePlace(SetupWizard.PlaceYours);
             SetupWizard.Facts f = new SetupWizard.Facts();
             f.StorageSaved = true;
             f.KeyKept = true;

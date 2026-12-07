@@ -9,7 +9,6 @@ namespace TrackVice
     // The update locations of this PC's customers, for Publish agent update and Overview.
     public static class UpdatePlacesUi
     {
-        const string PublishSecret = "AgentUpdateStore.";
         static readonly TimeSpan Stale = TimeSpan.FromMinutes(10);
         static readonly object gate = new object();
         static bool reading;
@@ -17,7 +16,7 @@ namespace TrackVice
 
         public static string SecretName(string customer)
         {
-            return PublishSecret + customer;
+            return UpdateLocations.PublishSecret(customer);
         }
 
         // Derived from the customers, their saved links and codes, and Your storage, with what was read last.

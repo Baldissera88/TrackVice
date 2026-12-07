@@ -116,7 +116,7 @@ namespace TrackVice
 
         public static PublishDialog ForCustomer(Theme t)
         {
-            string name = "AgentUpdateStore." + (CustomerUi.CurrentName ?? CustomerBook.DefaultName);
+            string name = UpdateLocations.PublishSecret(CustomerUi.CurrentName ?? CustomerBook.DefaultName);
             return new PublishDialog(t, new DpapiKeyStore(), Program.Location, UpdatePlacesUi.Build(), UpdateLocations.OpenWith(YourStorageUi.Web), true,
                 delegate (string v) { Secret.Save(name, v); },
                 delegate (UpdateLocation p, string v) { UpdatePlacesUi.SaveLink(p, v); });

@@ -1,6 +1,6 @@
 # Quick start: from download to the first device
 
-About 10 minutes, in one window. You need an account that may make things in Azure and in the customer's Intune (see [What you need](#what-you-need)); TrackVice checks it for you after the sign-in.
+About 10 minutes, in one window. You need an account that may make things in Azure (the customer's subscription, or yours) and in the customer's Intune (see [What you need](#what-you-need)); TrackVice checks it for you after the sign-in.
 
 ## 1. Download and start
 
@@ -22,22 +22,33 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 | Choice | Needs | You get |
 |---|---|---|
-| **Azure** (recommended) | An Azure subscription where you may make a storage account | Every step and log line from each device, wherever it is, also during Autopilot at home |
+| **Azure** (recommended) | An Azure subscription, the customer's or yours, where you may make a storage account | Every step and log line from each device, wherever it is, also during Autopilot at home |
 | **A file share in your network** | A folder on a file server the devices can write to | The same, for devices on the company network: task sequences and Hybrid Autopilot |
 | **No agent: Intune only** | An account that can read devices in Intune | What Intune reports about each Autopilot device. Nothing is installed |
 | **Status through Intune** | Intune Remediations: Windows Enterprise E3 or E5, Microsoft 365 F3, E3 or E5, Education A3 or A5, or VDA | The status of each device's apps and setup steps, about once an hour. No storage, and nothing secret on the devices |
 
 <img src="images/trackvice-setup-where.png" width="620" alt="Where should devices send their progress?">
 
-**Sign in.** Each button opens your browser on the Microsoft sign-in page, often with no password or code on a PC joined to Entra ID. Azure and Intune are two apps at Microsoft, so there are two sign-ins. **Sign in with a code instead** shows a code to enter in the browser. Signing in changes nothing. For Azure, Microsoft shows the app name **Microsoft Azure PowerShell**; for Intune, **Microsoft Graph Command Line Tools**, or the name of your own app registration when one is set for the customer. That is expected: TrackVice uses Microsoft's own sign-in apps, so your tenant needs no app registration. Only approve a sign-in you started in TrackVice. TrackVice then shows **what your account can do**: each line is Ready, Missing or Checked later. For a missing role it names the exact role and who can give it, and **Copy request** puts that as a short message on the clipboard. If you only use SCCM task sequences, choose **Skip: I use a task sequence**: the Devices step then starts on the task sequence.
+**Sign in.** Each button opens your browser on the Microsoft sign-in page, often with no password or code on a PC joined to Entra ID. Azure and Intune are two apps at Microsoft, so there are two sign-ins. With the storage in the customer's own Azure (the default), this page signs in to the customer's Intune only, which gives the customer's tenant; the Storage step then signs in to Azure in that tenant. If your account is a guest in the customer's tenant, choose **Other tenant** and type the customer's domain. **Sign in with a code instead** shows a code to enter in the browser. Signing in changes nothing. For Azure, Microsoft shows the app name **Microsoft Azure PowerShell**; for Intune, **Microsoft Graph Command Line Tools**, or the name of your own app registration when one is set for the customer. That is expected: TrackVice uses Microsoft's own sign-in apps, so your tenant needs no app registration. Only approve a sign-in you started in TrackVice. TrackVice then shows **what your account can do**: each line is Ready, Missing or Checked later. For a missing role it names the exact role and who can give it, and **Copy request** puts that as a short message on the clipboard. If you only use SCCM task sequences, choose **Skip: I use a task sequence**: the Devices step then starts on the task sequence.
 
 <img src="images/trackvice-setup-signin.png" width="620" alt="Sign in, and what your account can do">
 
-**Storage.** TrackVice looks for your storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. Storage saved on this PC is checked first: if the account was deleted in Azure, the page says so and offers **Set up storage again** (it forgets the saved storage on this PC, then finds or makes one; the customers that used it need a new customer code) and **Look again** (after a restore in the Azure portal). With a file share, this step asks for the path instead, copies this TrackVice.exe there and copies the permission commands for the file server. The script for the devices pins the SHA-256 of that exact file; if TrackVice.exe on the share is changed later, TrackVice refuses to make the script and asks you to choose **Use this share** again.
+**Storage.** First, where the devices' data is kept:
 
-<img src="images/trackvice-setup-storage.png" width="620" alt="Storage, found or made with sensible names">
+| Choice | What it is | Who holds the data |
+|---|---|---|
+| **In the customer's own Azure** (recommended, the default) | A storage account in the customer's subscription, for this customer only: the container `trackvice` for the uploads, and `trackvice-agent` for the TrackVice versions, the agent settings and Collect diagnostics requests | The customer. Nothing of its devices goes to your Azure. The customer pays for the account, usually a few kroner a month |
+| **Your storage** (one account for all customers) | One storage account in your own subscription, with a private container `tv-<customer>` for each customer | You: the data of every customer is kept in your subscription, so you are their data processor |
 
-**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in; without one, type the customer's domain (such as `contoso.onmicrosoft.com`) or its tenant ID, or leave it empty. With a file share nothing goes to Intune at this step: the name may have any letters (such as Nørdvind), and an Intune sign-in made elsewhere in TrackVice is not taken as the customer's tenant. When the main button cannot be pressed, the line next to it says why, such as "Answer the question above" or "Type a name". **Add the customer** makes a private space for it in Your storage and the customer code. For your own organization, use its name. If a customer of that name is kept with another tenant, or TrackVice cannot check its tenant, it stops and asks you to sign in again: it never puts a customer's script in another tenant. For a customer with no tenant yet, it first shows the tenant you signed in to, by name and ID, and asks **Is this the customer's tenant?** before anything is saved or added to it.
+*In the customer's own Azure.* **Sign in** signs in to Azure in the customer's tenant, the one of your Intune sign-in; without one (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group `rg-trackvice`, or **Storage Account Contributor** on a storage account that is there. A guest account works when the customer has given it the role. TrackVice suggests the first subscription (**Change** picks another) and shows whether your account may make the storage account there; when a role is missing, **Copy request** puts the request to the customer on the clipboard. It looks for the account first: the one this customer uses on this PC, one with the name TrackVice gives the customer, or one it made before in `rg-trackvice` that no other customer uses. Your storage is never used for it. Otherwise it suggests a new account named after the customer, such as `northwindtrackvice`, in `rg-trackvice`, with the settings of Your storage: private, HTTPS only, TLS 1.2, no anonymous access, uploads deleted after 30 days. **Set up storage** makes it, publishes this TrackVice there, signed with the update key of this PC, and signs the links for the customer code with access policies. Run again for a customer whose code is on this PC, it makes no new links, so its devices keep sending. If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go) and give you the role, or you choose Your storage.
+
+<img src="images/trackvice-setup-storage.png" width="620" alt="Storage: in the customer's own Azure, found or made with sensible names">
+
+*Your storage.* TrackVice looks for your storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. Storage saved on this PC is checked first: if the account was deleted in Azure, the page says so and offers **Set up storage again** (it forgets the saved storage on this PC, then finds or makes one; the customers that used it need a new customer code) and **Look again** (after a restore in the Azure portal).
+
+*A file share.* This step asks for the path instead, copies this TrackVice.exe there and copies the permission commands for the file server. The script for the devices pins the SHA-256 of that exact file; if TrackVice.exe on the share is changed later, TrackVice refuses to make the script and asks you to choose **Use this share** again.
+
+**Customer.** The name, shown at the top of the device lists. The tenant comes from your Intune sign-in; without one, type the customer's domain (such as `contoso.onmicrosoft.com`) or its tenant ID, or leave it empty. With a file share nothing goes to Intune at this step: the name may have any letters (such as Nørdvind), and an Intune sign-in made elsewhere in TrackVice is not taken as the customer's tenant. When the main button cannot be pressed, the line next to it says why, such as "Answer the question above" or "Type a name". **Add the customer** makes the customer code: with the customer's own storage it holds the links of that account, and Publish agent update lists the account as the customer's update place; with Your storage, TrackVice first makes a private space for the customer there. For your own organization, use its name. If a customer of that name is kept with another tenant, or TrackVice cannot check its tenant, it stops and asks you to sign in again: it never puts a customer's script in another tenant. For a customer with no tenant yet, it first shows the tenant you signed in to, by name and ID, and asks **Is this the customer's tenant?** before anything is saved or added to it.
 
 <img src="images/trackvice-setup-confirm.png" width="620" alt="Is this the customer's tenant?">
 
@@ -103,7 +114,7 @@ After the first device, a small **What next** bar offers the rest: publish updat
 
 ## Check my setup
 
-For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether Your storage (or the file share or your own web server) can be read, when the customer code stops working, whether the agent links can be stopped and whether the script in Intune still has the agent link from before **New agent links**, the version published for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing.
+For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether the customer's storage (its own storage account, Your storage, the file share or your own web server) can be read, when the customer code stops working, whether the agent links can be stopped and whether the script in Intune still has the agent link from before **New agent links**, the version published for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing.
 
 <img src="images/trackvice-setup-check.png" width="620" alt="Check my setup">
 
@@ -117,7 +128,8 @@ The page says what happened, why, and the one thing to do, with **Retry**. Retry
 
 | For | Role | Who gives it |
 |---|---|---|
-| Storage (Azure) | **Contributor** on the subscription | An Owner of the subscription: Azure portal > the subscription > Access control (IAM) > Add role assignment |
+| Storage in the customer's own Azure (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`; **Storage Account Contributor** for an account that is there. Your own account, or a guest account in the customer's tenant | An Owner of the customer's subscription: Azure portal > the subscription > Access control (IAM) > Add role assignment |
+| Your storage | **Contributor** on your subscription | An Owner of the subscription, in the same way |
 | The platform script and the group | **Intune Administrator**, or an Intune role that can add and assign platform scripts | A Global Administrator or Privileged Role Administrator |
 | Consent, once per tenant | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` for Microsoft Graph Command Line Tools | A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator |
 | No agent: Intune only | An Intune role that can read devices, and `DeviceManagementManagedDevices.Read.All` | As above |
@@ -127,7 +139,7 @@ The full table is in [Permissions](../README.md#permissions).
 
 ## Advanced
 
-The separate windows are still there, under **Advanced** on the first page of Set up a customer: Your storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish. They offer what the guided window leaves out, such as a storage account in the customer's own Azure, an alert link, or keeping no account key on this PC. The [agent guide](AGENT.md) describes each of them.
+The separate windows are still there, under **Advanced** on the first page of Set up a customer: Your storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish. They offer what the guided window leaves out, such as an alert link, or keeping no account key of Your storage on this PC. The [agent guide](AGENT.md) describes each of them.
 
 ## Words used
 
@@ -136,13 +148,14 @@ The same word means the same thing in every window.
 | Word | Meaning |
 |---|---|
 | **Agent** | `TrackVice.exe` running on a device as a scheduled task. It sends the device's progress and updates itself. |
-| **Your storage** | The one Azure storage account in your own subscription for all customers. It holds TrackVice for the devices (container `trackvice-agent`) and one private container per customer (`tv-<customer>`). |
-| **File share** | A folder on a file server used instead of Your storage, for devices on the company network. |
+| **Customer storage** | A storage account in the customer's own Azure subscription, for that customer only, the default in Set up a customer: container `trackvice` for the uploads, and `trackvice-agent` for TrackVice, the agent settings and Collect diagnostics requests. The customer holds the data. |
+| **Your storage** | The one Azure storage account in your own subscription for all customers, the second choice in Set up a customer. It holds TrackVice for the devices (container `trackvice-agent`) and one private container per customer (`tv-<customer>`). The data of every customer that uses it is in your subscription. |
+| **File share** | A folder on a file server used instead of Azure storage, for devices on the company network. |
 | **Customer** | One tenant you follow devices in. Your own organization is a customer too. |
 | **Customer code** | One line that starts with `tv1:` and tells the agent where to upload and where to get updates. It holds an upload link, so keep it like a password. |
 | **Script for the devices** | The PowerShell script with the customer code in it, `Install-TrackViceAgent-<customer>.ps1`. In Intune it is the platform script **TrackVice agent**. |
 | **Update key** | A key made on this PC that signs the TrackVice versions the devices accept. It is not the account key of the storage. |
-| **Publish** | Put this version of TrackVice in Your storage, so the agents update to it. Set up storage does it the first time. |
+| **Publish** | Put this version of TrackVice where the agents read updates: Your storage, each customer storage and each share. Set up storage does it the first time; Publish agent update lists every place. |
 | **Device list** | **Devices > Devices with the TrackVice agent**, with the customer chosen at the top. |
 | **Your own web server** | A web server of the customer's own, such as nginx, that the agents upload to instead of Azure (**Customers > Manage customers… > Own web server…**). TrackVice, its updates and Collect diagnostics still go through Your storage. |
 | **Status through Intune** | The Intune remediation **TrackVice status**: no agent, one status line per device about once an hour (**Intune status…** on a customer's row). |
