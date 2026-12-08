@@ -67,13 +67,22 @@ namespace TrackVice
 
         public static List<SetupStep> Steps(string audience, ISetupFacts f)
         {
+            return Steps(audience, f, Features.HostedStorageForNew);
+        }
+
+        // hostedOffered: Hosted storage is set up on this PC or offered for new setups (Features.HostedOffered). When
+        // not, the storage step says it is coming later instead of offering it.
+        public static List<SetupStep> Steps(string audience, ISetupFacts f, bool hostedOffered)
+        {
             bool own = audience == Own;
             List<SetupStep> l = new List<SetupStep>();
             bool storage = f.StorageReady;
             // As Get started: customer storage first, through Set up a customer; Hosted storage is the alternative.
             l.Add(Step(Storage, "Storage for the devices' data",
-                own ? "Your organization's storage: a storage account in your own Azure, for your own devices, made in the guided setup window. The devices download TrackVice from it and upload what they see to it. Or Hosted storage, in Settings > Hosted storage and agents."
-                    : "Recommended: customer storage, a storage account in each customer's own Azure that Set up a customer makes, so the customer owns its devices' data and pays for it: usually less than 1 USD or EUR a month. Or Hosted storage: one storage account in your Azure that holds all your customers (Settings > Hosted storage and agents), and you keep every customer's data.",
+                own ? "Your organization's storage: a storage account in your own Azure, for your own devices, made in the guided setup window. The devices download TrackVice from it and upload what they see to it. "
+                        + (hostedOffered ? "Or Hosted storage, in Settings > Hosted storage and agents." : Features.HostedLaterOwn)
+                    : "Recommended: customer storage, a storage account in each customer's own Azure that Set up a customer makes, so the customer owns its devices' data and pays for it: usually less than 1 USD or EUR a month. "
+                        + (hostedOffered ? "Or Hosted storage: one storage account in your Azure that holds all your customers (Settings > Hosted storage and agents), and you keep every customer's data." : Features.HostedLater),
                 storage ? "Open" : "Set up", storage));
             l.Add(Step(Customer, own ? "Add your own tenant" : "Add the first customer",
                 own ? "The same guided steps as for a customer, with your organization's name: the storage, a code and the platform script for your tenant. Customers > Set up a customer."

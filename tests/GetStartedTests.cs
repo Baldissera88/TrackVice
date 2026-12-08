@@ -41,7 +41,10 @@ namespace TrackVice.Tests
             T.Eq(GetStarted.Storage, GetStarted.Next(l).Id, "storage is next");
             foreach (GetStartedStep s in l) T.Eq(StepStatus.ToDo, s.Status, s.Id + " is to do");
             T.Eq("Set up a customer", l[0].Button, "storage button: the customer's own Azure first, through Set up a customer");
-            T.Check(l[0].Text.StartsWith("Recommended: customer storage, a storage account in each customer's own Azure") && l[0].Text.Contains("Or Hosted storage"), "storage text: customer storage first, Hosted storage as the alternative");
+            T.Check(l[0].Text.StartsWith("Recommended: customer storage, a storage account in each customer's own Azure") && l[0].Text.Contains(Features.HostedLater) && !l[0].Text.Contains("Or Hosted storage"), "storage text: customer storage first, Hosted storage coming later");
+            GetStartedState offered = new GetStartedState();
+            offered.HostedForNew = true;
+            T.Check(GetStarted.Steps(offered)[0].Text.Contains("Or Hosted storage"), "storage text: Hosted storage as the alternative when it is offered");
             T.Eq("Set up a customer", l[2].Button, "customer button: Set up a customer");
         }
 
@@ -153,7 +156,12 @@ namespace TrackVice.Tests
             T.Eq("Set up a customer", l[0].Button, "customer storage: no Hosted storage to open");
             bool own = false, yours = false;
             foreach (string n in l[0].Needs) { if (n.StartsWith("For customer storage:")) own = true; if (n.StartsWith("For Hosted storage:")) yours = true; }
-            T.Check(own && yours, "customer storage: what is needed, for customer storage first and for Hosted storage");
+            T.Check(own && !yours, "customer storage: what is needed, for customer storage, and nothing for Hosted storage while it is coming later");
+            s.HostedForNew = true;
+            yours = false;
+            foreach (string n in GetStarted.Steps(s)[0].Needs) if (n.StartsWith("For Hosted storage:")) yours = true;
+            T.Check(yours, "customer storage: and for Hosted storage too when it is offered");
+            s.HostedForNew = false;
             T.Check(l[0].Needs[0].Contains("guest account"), "customer storage: a guest account in the customer's tenant is named");
             s.StorageSet = s.StorageExpired = true;
             T.Eq(StepStatus.Attention, Of(GetStarted.Steps(s), GetStarted.Storage), "customer storage: Hosted storage's expired agent links still need attention");

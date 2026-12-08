@@ -86,9 +86,14 @@ namespace TrackVice
             tOther = new Toggle();
             tOther.Changed += delegate { if (!building) { note = null; BuildAll(); } };
             otherRow = new SettingRow(Glyphs2.Folder, "Another link or folder", "A place that is not listed above: the link of the container the agents read updates from, with Create and Write, or a folder.", tOther);
-            FlatButton bSetUp = SmallButton("Set up Hosted storage", delegate { WantsSetUp = true; Close(); });
-            bSetUp.Primary = true;
-            noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Hosted storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Publish needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
+            // No place at all means no Hosted storage on this PC. While it is not offered for new setups, no button.
+            if (Features.HostedOffered(false))
+            {
+                FlatButton bSetUp = SmallButton("Set up Hosted storage", delegate { WantsSetUp = true; Close(); });
+                bSetUp.Primary = true;
+                noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Hosted storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Publish needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
+            }
+            else noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "A customer made with Set up a customer has its own storage, and it is listed here, as is a share. " + Features.HostedLater, null);
             FlatButton bHave = SmallButton("I have a link or folder already", delegate { SetAnother(true); });
             haveRow = new SettingRow(Glyphs2.Folder, "Already have a place to publish to?", "", bHave);
             boxRow = new SettingRow(Glyphs2.Folder, "Link or folder", "The link of the container the agents read updates from, with Create and Write, or a folder. Use a container only you write to, such as trackvice-agent. It is saved encrypted for the customer in use.", link);

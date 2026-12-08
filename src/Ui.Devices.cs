@@ -281,11 +281,14 @@ namespace TrackVice
             Customer cur = null;
             try { cur = CustomerUi.Book.Current; } catch (Exception) { }
             bool first = true;
-            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(shotCustomer != null ? shotCustomer : cur == null ? null : cur.Name))
+            bool hosted = false;
+            try { hosted = YourStorageUi.Load() != null; } catch (Exception) { }
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(shotCustomer != null ? shotCustomer : cur == null ? null : cur.Name, Features.HostedOffered(hosted)))
             {
                 if (e.Separator) { Menus.Separator(m); continue; }
                 string id = e.Id;
                 ToolStripMenuItem it = Menus.Add(m, e.Text, delegate { DeviceAction(id); });
+                if (e.Later) Menus.Later(it);
                 // The guided way first, and marked as the one to take.
                 if (first) { it.Font = Fonts.UiSemibold; first = false; }
             }

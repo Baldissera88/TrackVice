@@ -326,11 +326,14 @@ namespace TrackVice
         }
 
         // Hosted storage is the alternative to the customer's own Azure: a link under the first step while neither is there.
+        // While it is not offered for new setups (Features.HostedStorageForNew), the line is greyed out with Coming later.
         void AddYourStorageLink(GetStartedStep first)
         {
             if (first.Id != GetStarted.Storage || first.Status != StepStatus.ToDo) return;
-            LinkLine l = new LinkLine("Or keep the data of every customer in your own Azure: set up Hosted storage");
-            l.Click += Safe.Wrap(delegate { Chosen = YourStorageId; Close(); });
+            bool offered = Features.HostedOffered(false);
+            LinkLine l = new LinkLine(offered ? "Or keep the data of every customer in your own Azure: set up Hosted storage" : "Or keep the data of every customer in your own Azure: Hosted storage");
+            if (offered) l.Click += Safe.Wrap(delegate { Chosen = YourStorageId; Close(); });
+            else l.Later = true;
             Add(l);
         }
 

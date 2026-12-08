@@ -491,11 +491,16 @@ namespace TrackVice
             {
                 OwnStorage o = Load();
                 string running = RunningVersion;
-                bSetUp.Text = o == null ? "Set up" : "Set up again";
+                // Not set up and not offered for new setups: the button is greyed out and says Coming later.
+                bool later = o == null && !Features.HostedOffered(false);
+                bSetUp.Text = later ? Features.ComingLater : o == null ? "Set up" : "Set up again";
+                bSetUp.Enabled = !later;
                 bSetUp.AutoWidth();
                 bSetUp.Width += Dpi.S(8);
                 strip.Fit();
-                main.Desc = o == null
+                main.Desc = later
+                    ? "Not set up. " + Features.HostedLater + " Customers > Set up a customer keeps each customer's data in a storage account in the customer's own Azure."
+                    : o == null
                     ? "Not set up. One storage account in your Azure for all customers: TrackVice versions for the devices in " + Arm.AgentFiles + ", and a private container for each customer's uploads. Customers > Set up a customer uses it."
                     : o.Account + (o.Subscription.Length > 0 ? " in " + o.Subscription : "") + ". The links to " + Arm.AgentFiles + " are valid until " + Expires(o) + ". " + (o.KeyKept ? "The account key and the links are kept on this PC, encrypted for your Windows account." : "The read link is kept on this PC, encrypted for your Windows account; the account key is not.");
                 StorageCheck sc = o != null ? Checked(o, main, delegate { show(); }) : null;
@@ -535,6 +540,7 @@ namespace TrackVice
             {
                 Form f = bSetUp.FindForm();
                 OwnStorage had = Load();
+                if (had == null && !Features.HostedOffered(false)) return;
                 StorageCheck sc = had != null && lastCheck != null && lastCheckFor == had.Account ? lastCheck : null;
                 if (sc != null && sc.Confirmed)
                 {
@@ -550,7 +556,7 @@ namespace TrackVice
                 }
                 // The theme may have been changed in Settings since these rows were made.
                 PageForm page = f as PageForm;
-                using (YourStorageDialog d = YourStorageDialog.ForLive(page != null ? page.CurrentTheme : theme)) d.ShowDialog(f);
+                using (YourStorageDialog d = YourStorageDialog.ForLive(page != null ? page.CurrentTheme : theme, had != null)) d.ShowDialog(f);
                 show();
             });
             bPublish = Small(theme, "Publish", delegate
@@ -767,10 +773,20 @@ namespace TrackVice
         // What is ticked in the What you need box.
         readonly HashSet<string> ticks = new HashSet<string>();
 
-        public YourStorageDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, Func<byte[]> exe, string version, bool isDemo, IEnumerable<Customer> customers) : base("Hosted storage", t, web, isDemo)
+        // Hosted storage is not set up on this PC and not offered for new setups: the window says it is coming later.
+        readonly bool later;
+
+        public YourStorageDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, Func<byte[]> exe, string version, bool isDemo, IEnumerable<Customer> customers)
+            : this(t, web, secrets, keys, exe, version, isDemo, customers, false)
+        {
+        }
+
+        // again: Set up storage again, after the account was deleted in Azure and forgotten on this PC.
+        public YourStorageDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, Func<byte[]> exe, string version, bool isDemo, IEnumerable<Customer> customers, bool again) : base("Hosted storage", t, web, isDemo)
         {
             used = StorageFinder.Used(customers ?? new List<Customer>());
             OwnStorage before = OwnStorage.Load(secrets);
+            later = !isDemo && !again && !Features.HostedOffered(before != null);
             gAsk = Kept(new Toggle());
             gAsk.On = before != null && before.AskKey;
             string[] dayNames = new string[StorageSecurity.DayChoices.Length];
@@ -816,8 +832,13 @@ namespace TrackVice
 
         public static YourStorageDialog ForLive(Theme t)
         {
-            YourStorageDialog d = new YourStorageDialog(t, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, delegate { return File.ReadAllBytes(Program.Location); }, YourStorageUi.RunningVersion, false, CustomerUi.Book.All);
-            d.Shown += delegate { if (SignIns.Has(d.web, Arm.ClientId, d.tTenant.Text, Arm.Scope)) d.SignInAzure(); };
+            return ForLive(t, false);
+        }
+
+        public static YourStorageDialog ForLive(Theme t, bool again)
+        {
+            YourStorageDialog d = new YourStorageDialog(t, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, delegate { return File.ReadAllBytes(Program.Location); }, YourStorageUi.RunningVersion, false, CustomerUi.Book.All, again);
+            d.Shown += delegate { if (!d.later && SignIns.Has(d.web, Arm.ClientId, d.tTenant.Text, Arm.Scope)) d.SignInAzure(); };
             return d;
         }
 
@@ -842,6 +863,11 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle("Hosted storage"));
+            if (later && run.Result == null)
+            {
+                l.Add(Row(Glyphs.Info, Features.ComingLater, Features.HostedLater + " Customers > Set up a customer keeps each customer's data in a storage account in the customer's own Azure.", null));
+                return;
+            }
             l.Add(Row(Glyphs.Info, "What this does", "Sets up one storage account in your Azure for all customers. TrackVice versions go in the container " + Arm.AgentFiles + ", where devices download them, and Add customer makes a private container for each customer's uploads. The account key is kept on this PC, encrypted for your Windows account, to make those containers and their links, unless you choose below to sign in each time. Signing in and listing change nothing.", null));
             if (run.Result == null)
             {

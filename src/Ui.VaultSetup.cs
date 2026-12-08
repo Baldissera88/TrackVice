@@ -123,9 +123,24 @@ namespace TrackVice
         protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
+        // Shown but not offered yet: soft text that cannot be clicked or reached with Tab, and the label Coming later after it.
+        public bool Later
+        {
+            get { return !Enabled; }
+            set { Enabled = !value; TabStop = !value; Cursor = value ? Cursors.Default : Cursors.Hand; AccessibleName = text + (value ? ", " + Features.ComingLater.ToLowerInvariant() : ""); Invalidate(); }
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(Parent != null ? Parent.BackColor : T.Bg);
+            Color bg = Parent != null ? Parent.BackColor : T.Bg;
+            e.Graphics.Clear(bg);
+            if (Later)
+            {
+                int w = Math.Min(Width - Dpi.S(4), Draw.Measure(text, Fonts.Ui).Width);
+                Draw.Text(e.Graphics, text, Fonts.Ui, new Rectangle(Dpi.S(4), 0, w + 2, Height), Theme.Mix(T.Text2, bg, 0.3f), Draw.Line);
+                LaterLabel.Paint(e.Graphics, T, bg, Dpi.S(4) + w + Dpi.S(10), Height / 2);
+                return;
+            }
             Font f = new Font(Fonts.Ui, hover || Focused ? FontStyle.Underline : FontStyle.Regular);
             try { Draw.Text(e.Graphics, text, f, new Rectangle(Dpi.S(4), 0, Width - Dpi.S(4), Height), T.Accent, Draw.Line); }
             finally { f.Dispose(); }

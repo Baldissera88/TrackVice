@@ -635,7 +635,9 @@ namespace TrackVice
         void ShowChecklist(string audience)
         {
             BuildWelcome();
-            welcome.ShowChecklist(audience, GettingStarted.Steps(audience, SetupFacts));
+            bool hosted = false;
+            try { hosted = YourStorageUi.Load() != null; } catch (Exception) { }
+            welcome.ShowChecklist(audience, GettingStarted.Steps(audience, SetupFacts, Features.HostedOffered(hosted)));
         }
 
         bool WelcomeVisible

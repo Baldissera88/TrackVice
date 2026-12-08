@@ -297,10 +297,18 @@ namespace TrackVice
         public const string HostedText = "One storage account in your Azure that holds all your customers, each in a private space. You then keep every customer's data and are their data processor.";
         public const string HostedOwnText = "One storage account in your Azure for every organization you follow, each in a private space of its own.";
 
+        public const string HostedLaterText = "One storage account in your Azure that holds all your customers. Not available yet.";
+
         // The title and text of a place card: SetupWizard.PlaceCustomer or PlaceYours, in the words for ownOrg.
         public static string[] PlaceCard(string place, bool ownOrg)
         {
-            if (place == SetupWizard.PlaceYours) return new string[] { Hosted, ownOrg ? HostedOwnText : HostedText };
+            return PlaceCard(place, ownOrg, true);
+        }
+
+        // hostedOffered false: the Hosted storage card is shown greyed out, with the text that says it is not available yet.
+        public static string[] PlaceCard(string place, bool ownOrg, bool hostedOffered)
+        {
+            if (place == SetupWizard.PlaceYours) return new string[] { Hosted, !hostedOffered ? HostedLaterText : ownOrg ? HostedOwnText : HostedText };
             return ownOrg ? new string[] { OwnStorage, OwnStorageText } : new string[] { CustomerStorage, CustomerStorageText };
         }
 

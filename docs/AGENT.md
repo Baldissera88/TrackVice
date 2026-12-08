@@ -6,7 +6,7 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 
 ![Devices with the TrackVice agent](images/trackvice-agent-list.png)
 
-**Two places for the data.** **Set up a customer** keeps each customer's data, by default, in customer storage: a storage account in the customer's own Azure. Its uploads, the TrackVice versions its agents install, `agent/settings.json` and Collect diagnostics requests all stay there, and nothing of its devices goes to your Azure. See [Customer storage](#customer-storage). The second choice is **Hosted storage**: one storage account in your Azure that holds all your customers, which the separate windows (Hosted storage, Add customer) set up as well. With Hosted storage the data of every customer is kept in your subscription, so you are their data processor. The picture below, and most of this guide, show Hosted storage; the customer code, the script and the agent work the same with both.
+**Two places for the data.** **Set up a customer** keeps each customer's data, by default, in customer storage: a storage account in the customer's own Azure. Its uploads, the TrackVice versions its agents install, `agent/settings.json` and Collect diagnostics requests all stay there, and nothing of its devices goes to your Azure. See [Customer storage](#customer-storage). The other is **Hosted storage**: one storage account in your Azure that holds all your customers, which the separate windows (Hosted storage, Add customer) set up. With Hosted storage the data of every customer is kept in your subscription, so you are their data processor. **Hosted storage is coming later for new setups**: where it would be set up it is shown greyed out with **Coming later**, and Add customer, which needs it, is greyed out too. A PC that has Hosted storage set up keeps all of it: Settings, Publish, Check my setup, New links, agent updates and its customers work as before. The picture below, and most of this guide, show Hosted storage; the customer code, the script and the agent work the same with both.
 
 ## The big picture
 
@@ -164,7 +164,7 @@ The roles and the consent were checked against Microsoft's documentation: [Azure
 
 ## Set up once: Hosted storage
 
-**Settings > Hosted storage and agents > Set up** runs a short guide. **Customers > Add customer** also starts it the first time, when Hosted storage is not set up.
+For a PC that has Hosted storage set up; it is coming later for new setups. **Settings > Hosted storage and agents > Set up again** runs a short guide.
 
 1. **Sign in to Azure**, in your browser (or with a code). Leave Azure tenant empty for the tenant of your account. Signing in and listing change nothing.
 2. **Pick the subscription.**
@@ -252,7 +252,7 @@ See also [Maintenance](#maintenance), A new PC or Windows user.
 
 ## Add a customer in three steps
 
-**Customers > Add customer…** Nothing is created until you press **Create** in step 3. **Devices > Demos > Add customer** shows it with made-up data. **Getting started** on the welcome page leads to the same steps.
+**Customers > Add customer…**, on a PC that has Hosted storage set up. Without it, Add customer is greyed out as coming later; use **Set up a customer**. Nothing is created until you press **Create** in step 3. **Devices > Demos > Add customer** shows it with made-up data. **Getting started** on the welcome page leads to the same steps.
 
 <img src="images/trackvice-add-customer.png" width="620" alt="Add customer, step 1">
 
@@ -575,7 +575,7 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 
 ## Customer storage
 
-**Set up a customer** keeps the data here by default: its Storage step starts on **Customer storage (recommended)**: a storage account in the customer's own Azure, for this customer only. The customer owns the data and pays for it, usually less than 1 USD or EUR a month. The second choice there, **Hosted storage**, is one storage account in your Azure that holds all your customers, each in a private space; you then keep every customer's data and are their data processor. When the customer is your own organization (**My own organization** on the welcome page, or the same tenant as Hosted storage), the first choice reads **Your organization's storage (recommended)** and the page names no customer.
+**Set up a customer** keeps the data here by default: its Storage step starts on **Customer storage (recommended)**: a storage account in the customer's own Azure, for this customer only. The customer owns the data and pays for it, usually less than 1 USD or EUR a month. **Hosted storage**, one storage account in your Azure that holds all your customers, is shown under it, greyed out as coming later; on a PC that has Hosted storage set up it can still be chosen. When the customer is your own organization (**My own organization** on the welcome page, or the same tenant as Hosted storage), the first choice reads **Your organization's storage (recommended)** and the page names no customer.
 
 1. **Sign in** asks for the customer's Intune, which gives the customer's tenant.
 2. **Storage** signs in to Azure in that tenant, with the public client of Azure PowerShell. Without an Intune sign-in (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group `rg-trackvice`, or **Storage Account Contributor** on a storage account that is there. It can be a guest account in the customer's tenant: the sign-in goes to that tenant by its ID, and a sign-in that lands in another tenant is refused.
@@ -593,9 +593,9 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 
 6. **Add the customer** puts the upload link and the read link of `trackvice-agent` in the customer code, keeps the viewer link for the device list, and keeps the publish link, encrypted, for Publish agent update, which lists `<account>/trackvice-agent` as the place of this customer. The devices only reach the customer's storage account.
 
-Running the guide again for a customer whose customer code is on this PC finds its account and makes no new links, so its devices keep sending. Customers you set up before are not changed, and a setup started with 2.6.0 goes on with Hosted storage.
+Running the guide again for a customer whose customer code is on this PC finds its account and makes no new links, so its devices keep sending. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
 
-**If the customer has no Azure subscription**, they can make one in the Azure portal (pay as you go) and give your account the role, or you choose Hosted storage.
+**If the customer has no Azure subscription**, they can make one in the Azure portal (pay as you go) and give your account the role.
 
 **Add customer** (Advanced) has this as the choice **Customer storage** in step 1. Step 2 then also signs in to Azure in the same tenant, where you pick the subscription and a new or existing storage account, as in the [New customer with links](#new-customer-with-links) guide. Create makes the containers `trackvice` and `trackvice-agent`, the rule `trackvice-cleanup` and the upload and viewer links, valid 2 years. There `trackvice-agent` stays empty: the code holds the Read link to your `trackvice-agent`, so the devices of such a customer download TrackVice and read Collect diagnostics requests from Hosted storage, and need to reach both storage accounts.
 

@@ -92,6 +92,15 @@ namespace TrackVice
     // The subjects of the Settings window and every setting on them, in the order they are shown.
     public static class SettingsCatalog
     {
+        // The rows of Hosted storage itself. While Hosted storage is not set up on this PC and not offered for new
+        // setups, the command palette leaves them out: Settings shows Hosted storage as coming later.
+        public static readonly string[] HostedOnly = { "yourstorage", "publish", "security", "retention", "accountkey", "agentlinks", "removestorage" };
+
+        public static bool IsHostedOnly(string id)
+        {
+            return Array.IndexOf(HostedOnly, id) >= 0;
+        }
+
         public const string General = "general", ThisDevice = "device", Customers = "customers", Intune = "intune",
             Sccm = "sccm", Storage = "storage", LogVice = "logvice", Updates = "updates", Data = "data";
 

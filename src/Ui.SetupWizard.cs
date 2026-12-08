@@ -365,12 +365,16 @@ namespace TrackVice
             PickArm();
             // The MDM pack setting of Publish agent update goes to the customer's storage with its first agent/settings.json.
             if (live) run.MdmPackOn = Prefs.Get(PublishDialog.MdmPref, "1") != "0";
+            // A setup kept with Hosted storage, on a PC where Hosted storage is not offered, goes on with customer storage.
+            string switched = run.SettleHostedPlace();
+            if (switched != null) SaveState();
             string open = SetupWizard.Resume(state, Facts());
             resumed = state.HasStarted && open != SetupWizard.Where && !state.AddOnly;
             if (state.Customer.Length > 0) tName.Text = state.Customer;
             if (state.Share.Length > 0) tShare.Text = state.Share;
             if (state.Destination.Length > 0) where = state.Destination;
             Go(open);
+            if (switched != null) note.Say(switched, false);
         }
 
         bool filling;
@@ -506,7 +510,8 @@ namespace TrackVice
             Next();
             if (step == SetupWizard.Where) return;
             // Hosted storage, as 2.6.0 had it by default: the page of Hosted storage and the one of a deleted account.
-            if (startSelect == "storage-yours" || startSelect == "storage-gone") { run.ChoosePlace(SetupWizard.PlaceYours); Go(SetupWizard.Resume(state, Facts())); }
+            // Shown as on a PC that has Hosted storage, where it can still be chosen.
+            if (startSelect == "storage-yours" || startSelect == "storage-gone") { run.HostedOffered = true; run.ChoosePlace(SetupWizard.PlaceYours); Go(SetupWizard.Resume(state, Facts())); }
             // The screenshot of the share step shows a UNC path; the later steps need a folder that this PC can write to.
             if (dest == SetupDestinations.Share) tShare.Text = step == SetupWizard.Storage ? @"\\fs01\TrackVice\Northwind" : DemoShare();
             if (state.Step == SetupWizard.SignIn)
@@ -1076,8 +1081,10 @@ namespace TrackVice
         void AdvancedMenu()
         {
             ContextMenuStrip m = Menus.New(theme);
-            Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
-            Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
+            ToolStripMenuItem hosted = Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
+            ToolStripMenuItem add = Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
+            // Both need Hosted storage. Not offered on this PC: greyed out, with Coming later at the right.
+            if (!run.HostedOffered) { Menus.Later(hosted); Menus.Later(add); }
             Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
             Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
@@ -1364,11 +1371,14 @@ namespace TrackVice
         {
             List<ChoiceCard> group = new List<ChoiceCard>();
             bool ownOrg = OwnOrg;
-            string[] t = SetupWords.PlaceCard(SetupWizard.PlaceCustomer, ownOrg), y = SetupWords.PlaceCard(SetupWizard.PlaceYours, ownOrg);
+            bool offered = run.HostedOffered;
+            string[] t = SetupWords.PlaceCard(SetupWizard.PlaceCustomer, ownOrg), y = SetupWords.PlaceCard(SetupWizard.PlaceYours, ownOrg, offered);
             ChoiceCard theirs = new ChoiceCard(t[0], t[1]);
             ChoiceCard yours = new ChoiceCard(y[0], y[1]);
             theirs.IsChosen = CustomerPlace;
             yours.IsChosen = !CustomerPlace;
+            // Not offered for new setups yet: shown greyed out with Coming later, and never chosen.
+            if (!offered) yours.Later = true;
             theirs.Group = yours.Group = group;
             group.Add(theirs);
             group.Add(yours);
@@ -1436,7 +1446,7 @@ namespace TrackVice
             }
             if (cplan.Subscription == null)
             {
-                l.Add(new StatusCard(StatusCard.Kinds.Problem, "No Azure subscription in " + SetupWords.Whose(OwnOrg) + " tenant", cplan.Problem() + "\n" + (OwnOrg ? OwnNoSubscription : NoSubscription), SmallButton("Look again", delegate { FindCustomerStorage(); })));
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, "No Azure subscription in " + SetupWords.Whose(OwnOrg) + " tenant", cplan.Problem() + "\n" + NoSubscriptionText(OwnOrg, run.HostedOffered), SmallButton("Look again", delegate { FindCustomerStorage(); })));
                 return;
             }
             cplan.OwnOrganization = OwnOrg;
@@ -1447,7 +1457,7 @@ namespace TrackVice
             if (storageLines != null && SetupPreflight.AnyMissing(storageLines))
             {
                 string req = SetupPreflight.Request(armIn != null ? armIn.Account : "", storageLines);
-                l.Add(new StatusCard(StatusCard.Kinds.Problem, OwnOrg ? "Ask for the role" : "Ask the customer for the role", "Ask for what is marked Missing, or choose Hosted storage above. Copy request puts a short message with the exact role on the clipboard.", CopyButtonText("Copy request", "request", req)));
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, OwnOrg ? "Ask for the role" : "Ask the customer for the role", "Ask for what is marked Missing" + (run.HostedOffered ? ", or choose Hosted storage above" : "") + ". Copy request puts a short message with the exact role on the clipboard.", CopyButtonText("Copy request", "request", req)));
             }
             AddMadeRows(l, SetupWizard.Storage);
         }
@@ -1456,6 +1466,13 @@ namespace TrackVice
         public const string OwnRole = "An account in your tenant with Contributor on a subscription or on the resource group rg-trackvice. For a storage account that is there, Storage Account Contributor on it is enough.";
         public const string OwnNoSubscription = "If your organization has no Azure subscription, make one in the Azure portal (pay as you go), or choose Hosted storage above.";
         public const string NoSubscription = "If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go), or choose Hosted storage above.";
+
+        // Without "or choose Hosted storage above" while Hosted storage is not offered.
+        static string NoSubscriptionText(bool ownOrg, bool hostedOffered)
+        {
+            string t = ownOrg ? OwnNoSubscription : NoSubscription;
+            return hostedOffered ? t : t.Replace(", or choose Hosted storage above.", ".");
+        }
 
         void FindCustomerStorage()
         {

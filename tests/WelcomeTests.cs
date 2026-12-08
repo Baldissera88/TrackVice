@@ -91,7 +91,8 @@ namespace TrackVice.Tests
             T.Eq(0, GettingStarted.DoneCount(s), "nothing done");
             T.Eq(GettingStarted.Storage, GettingStarted.Next(s).Id, "the storage first");
             T.Eq("Storage for the devices' data", s[0].Title, "the storage step, as on Get started");
-            T.Check(s[0].Text.StartsWith("Recommended: customer storage, a storage account in each customer's own Azure") && s[0].Text.Contains("Or Hosted storage"), "customer storage first, Hosted storage as the alternative");
+            T.Check(s[0].Text.StartsWith("Recommended: customer storage, a storage account in each customer's own Azure") && s[0].Text.Contains(Features.HostedLater), "customer storage first, Hosted storage coming later");
+            T.Check(GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false), true)[0].Text.Contains("Or Hosted storage"), "Hosted storage as the alternative when it is offered");
             T.Eq("Add the first customer", s[1].Title, "customer words");
             T.Eq("Set up a customer", s[1].Action, "the customer step opens Set up a customer");
             T.Check(s[1].Text.Contains("Set up a customer") && !s[1].Text.Contains("Add customer"), "and says so");

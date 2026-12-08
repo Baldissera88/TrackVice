@@ -338,6 +338,22 @@ namespace TrackVice
         {
             return s != null && s.Destination == SetupDestinations.Azure && s.Place == PlaceCustomer;
         }
+
+        public const string SwitchedToCustomer = "Hosted storage is coming later, so this setup goes on with customer storage.";
+
+        // A kept Azure setup with Hosted storage (or no place, as 2.6.0 kept it) goes on with customer storage when
+        // Hosted storage is not offered on this PC. Not once the customer is added: it stays as it was made. The line
+        // to show, or null when nothing changed.
+        public static string SettleHosted(SetupWizardState s, bool hostedOffered)
+        {
+            if (hostedOffered || s == null || s.Destination != SetupDestinations.Azure || s.Place == PlaceCustomer) return null;
+            if (s.CustomerDone || s.AddOnly) return null;
+            s.Place = PlaceCustomer;
+            s.StorageDone = false;
+            s.StorageAccount = "";
+            s.Forget(Storage);
+            return SwitchedToCustomer;
+        }
         // One read in each pre-flight: one platform script, and one managed device. Nothing is changed.
         public const string ScriptsProbe = IntuneScripts.ScriptsUrl + "?$select=id&$top=1";
         public const string DevicesProbe = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$select=id&$top=1";
@@ -1526,6 +1542,20 @@ namespace TrackVice
             this.secrets = secrets;
             this.keys = keys;
             this.book = book;
+            // Read once, so a run that sets up storage again after the account was deleted keeps Hosted storage.
+            HostedOffered = Features.HostedOffered(OwnStorage.Load(secrets) != null);
+        }
+
+        // Whether Hosted storage can be chosen in this run: it is set up on this PC, or offered for new setups
+        // (Features.HostedStorageForNew). Otherwise its card is shown greyed out and customer storage is used.
+        public bool HostedOffered;
+
+        // A setup in progress with Hosted storage on a PC that has none, while Hosted storage is not offered for new
+        // setups: it goes on with customer storage. A customer that was added already is left as it is. The line to
+        // show, or null when nothing changed.
+        public string SettleHostedPlace()
+        {
+            return SetupWizard.SettleHosted(State, HostedOffered);
         }
 
         // True when the devices of this destination get the agent and its customer code or share.
@@ -1587,6 +1617,7 @@ namespace TrackVice
             if (State.Destination != SetupDestinations.Azure) return;
             if (place != SetupWizard.PlaceCustomer && place != SetupWizard.PlaceYours) throw new SetupException("Choose where the storage is.");
             if (State.Place == place) return;
+            if (place == SetupWizard.PlaceYours && !HostedOffered) throw new SetupException(Features.HostedLater + " Use customer storage.");
             if (State.CustomerDone) throw new SetupException(State.Customer + " is added already. Start over to keep its data somewhere else.");
             State.Place = place;
             State.StorageDone = false;
@@ -1647,8 +1678,9 @@ namespace TrackVice
         // Sets up Hosted storage as the plan says. With Hosted storage saved already it changes nothing.
         public void RunStorage(Arm arm, StoragePlan plan, byte[] exe, string version)
         {
-            if (State.Destination == SetupDestinations.Azure) State.Place = SetupWizard.PlaceYours;
             OwnStorage own = Own;
+            if (own == null && !HostedOffered) throw new SetupException(Features.HostedLater + " Use customer storage.");
+            if (State.Destination == SetupDestinations.Azure) State.Place = SetupWizard.PlaceYours;
             if (own != null)
             {
                 State.Forget(SetupWizard.Storage);

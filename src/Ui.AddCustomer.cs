@@ -973,6 +973,13 @@ namespace TrackVice
                 using (AddCustomerDialog d = AddCustomerDialog.ForDemo(theme, 0, null)) d.ShowDialog(this);
                 return;
             }
+            if (YourStorageUi.Load() == null && !Features.HostedOffered(false))
+            {
+                // Add customer needs Hosted storage, which is coming later: Set up a customer makes the customer with its own storage.
+                Status("Add customer needs Hosted storage. " + Features.HostedLater + " Set up a customer keeps the data in the customer's own Azure.");
+                OpenSetupWizard();
+                return;
+            }
             if (YourStorageUi.Load() == null)
             {
                 using (YourStorageDialog s = YourStorageDialog.ForLive(theme)) s.ShowDialog(this);

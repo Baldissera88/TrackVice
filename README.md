@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.7.1" src="https://img.shields.io/badge/version-2.7.1-005fb8">
+  <img alt="Version 2.7.2" src="https://img.shields.io/badge/version-2.7.2-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -30,7 +30,7 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 ## What's new in 2.7
 
 - **Customer storage is the default.** Set up a customer makes a storage account in the customer's own Azure, for that customer only. The devices' sessions, logs, MDM packs and diagnostics, and the TrackVice versions for its agents, stay there. The customer owns the data and pays for it: usually less than 1 USD or EUR a month.
-- **Hosted storage**, one storage account in your Azure that holds all your customers, each in a private space, is the second choice; then you keep every customer's data and are their data processor. It was called Your storage before 2.7.1; the settings and saved setups are the same.
+- **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups: the Storage step shows it greyed out. A PC that has it set up keeps using it, and its customers keep working. It was called Your storage before 2.7.1.
 - **Your own organization.** When the customer is your own organization, the first choice reads **Your organization's storage** and the Storage step names no customer.
 - **Get started** and the welcome checklist start with customer storage.
 - **Check my setup** says until when the customer code of such a customer works, and **New links** renews its links in the customer's own account.
@@ -77,8 +77,8 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 
 **New: Set up a customer.** One window takes you from download to the first device in about 10 minutes: where devices send their progress, sign in, storage, customer and devices.
 It checks what your account may do first, continues where you stopped, and every step is safe to run twice.
-By default it keeps each customer's data in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. **Hosted storage**, one storage account in your Azure that holds all your customers, is the second choice; then the data of every customer is in your subscription and you are their data processor.
-Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time, with Hosted storage.
+It keeps each customer's data in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups; a PC that has it set up already keeps using it.
+Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time, with Hosted storage, for a PC that has it set up. On a new PC, use **Set up a customer**.
 
 Pick the path that fits. Each one stands on its own.
 
@@ -118,9 +118,9 @@ The details are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-
 
 ### C. Follow Intune Autopilot devices at customers
 
-This is the full setup with the separate windows and Hosted storage: once for Hosted storage, and then once for each customer. **Set up a customer** does the same in one window, and by default puts each customer's data in customer storage instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)).
+This is the full setup with the separate windows and Hosted storage, for a PC that has Hosted storage set up: once for Hosted storage, and then once for each customer. **Set up a customer** does the same in one window, and puts each customer's data in customer storage instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). Hosted storage is coming later for new setups.
 
-The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done. Its first step is the storage for the devices' data: by default customer storage, a storage account in each customer's own Azure made by **Set up a customer**, with **set up Hosted storage** under it as the alternative.
+The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done. Its first step is the storage for the devices' data: customer storage, a storage account in each customer's own Azure made by **Set up a customer**. Hosted storage is under it, greyed out as coming later.
 
 <img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
 

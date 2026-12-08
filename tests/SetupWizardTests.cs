@@ -80,6 +80,8 @@ namespace TrackVice.Tests
             public Kit(string destination)
             {
                 Run = new SetupWizardRun(new SetupWizardState(), Web, Secrets, Keys, Book);
+                // The Hosted storage flows here are those of a PC where it is offered; HostedLater tests the default.
+                Run.HostedOffered = true;
                 Run.Now = delegate { return Now; };
                 Run.SaveBook = delegate { Saves++; };
                 if (destination != null) Run.Choose(destination);

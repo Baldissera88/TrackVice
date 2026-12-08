@@ -19,6 +19,13 @@ namespace TrackVice
         public bool SccmSide;
         // The "Do not show again" tick, and whether the page has opened by itself before.
         public bool Hidden, AutoShown;
+        // Hosted storage is offered for new setups (Features.HostedStorageForNew). With StorageSet it is always offered.
+        public bool HostedForNew = Features.HostedStorageForNew;
+
+        public bool HostedOffered
+        {
+            get { return StorageSet || HostedForNew; }
+        }
     }
 
     public enum StepStatus { Done, ToDo, Attention, Check }
@@ -46,19 +53,19 @@ namespace TrackVice
         {
             List<GetStartedStep> l = new List<GetStartedStep>();
 
-            bool theirs = s.CustomerStorages > 0;
+            bool theirs = s.CustomerStorages > 0, hosted = s.HostedOffered;
             GetStartedStep st = Make(Storage, "Storage for the devices' data", "Recommended: customer storage, a storage account in each customer's own Azure that Set up a customer makes. The customer owns its devices' data and pays for it: usually less than 1 USD or EUR a month. "
-                + "Or Hosted storage: one storage account in your Azure that holds all your customers, and you keep every customer's data.",
+                + (hosted ? "Or Hosted storage: one storage account in your Azure that holds all your customers, and you keep every customer's data." : Features.HostedLater),
                 s.StorageSet ? "Open Hosted storage" : "Set up a customer");
             if (s.StorageSet && s.StorageExpired) { st.Status = StepStatus.Attention; st.Reason = "The agent links of Hosted storage have run out. New agent links make them again."; }
             else if (s.StorageSet || theirs) st.Status = StepStatus.Done;
             else st.Status = StepStatus.ToDo;
             SignInNeed own = SetupNeeds.Find("own-azure");
             if (own != null) st.Needs.Add("For customer storage: " + own.Account + ", with " + own.Role + ". " + own.Who + ".");
-            foreach (NeedItem n in SetupNeeds.StorageChecklist()) st.Needs.Add("For Hosted storage: " + char.ToLowerInvariant(n.Text[0]) + n.Text.Substring(1));
+            if (hosted) foreach (NeedItem n in SetupNeeds.StorageChecklist()) st.Needs.Add("For Hosted storage: " + char.ToLowerInvariant(n.Text[0]) + n.Text.Substring(1));
             l.Add(st);
 
-            st = Make(Publish, "Publish TrackVice for the devices", "Puts this version of TrackVice where the agents read updates: customer storage and Hosted storage. Setting up the storage does it the first time; the devices update themselves from there later.",
+            st = Make(Publish, "Publish TrackVice for the devices", "Puts this version of TrackVice where the agents read updates: " + (hosted ? "customer storage and Hosted storage" : "each customer's storage") + ". Setting up the storage does it the first time; the devices update themselves from there later.",
                 "Publish");
             if (s.PublishedKnown && s.PublishedOlder) { st.Status = StepStatus.Attention; st.Reason = "This TrackVice is newer than the one published in Hosted storage."; }
             else if (s.PublishedKnown || (theirs && !s.StorageSet)) st.Status = StepStatus.Done;
@@ -66,7 +73,7 @@ namespace TrackVice
             st.Needs.Add("A storage set up in step 1.");
             st.Needs.Add("The update key on this PC, made when the storage is set up. It signs the version, so devices accept only versions from you.");
             SignInNeed key = SetupNeeds.Find("storage-key");
-            if (key != null) st.Needs.Add("For Hosted storage, if you chose not to keep the account key on this PC: " + key.Role + ". " + key.Who + ".");
+            if (key != null && hosted) st.Needs.Add("For Hosted storage, if you chose not to keep the account key on this PC: " + key.Role + ". " + key.Who + ".");
             l.Add(st);
 
             st = Make(Customer, "Add a customer", "Set up a customer adds it with its storage and a customer code with the links the devices use. Use your own organization as the customer if you follow your own devices.",

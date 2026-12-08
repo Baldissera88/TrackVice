@@ -508,8 +508,12 @@ namespace TrackVice
             if (CommandSearch.Words(query).Length > 0)
             {
                 int n = 0;
+                bool hosted = false;
+                try { hosted = YourStorageUi.Load() != null; } catch (Exception) { }
+                bool hostedOffered = Features.HostedOffered(hosted);
                 foreach (SettingDef d in SettingsCatalog.Search(query))
                 {
+                    if (!hostedOffered && SettingsCatalog.IsHostedOnly(d.Id)) continue;
                     if (++n > 8) break;
                     SettingDef def = d;
                     SettingPage sp = SettingsCatalog.Page(d.Page);

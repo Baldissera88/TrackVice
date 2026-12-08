@@ -1,5 +1,14 @@
 # Changelog
 
+## TrackVice 2.7.2
+
+8 December 2026.
+
+- **Hosted storage is coming later for new setups.** The Storage step of Set up a customer shows the Hosted storage card greyed out with **Coming later**: it cannot be chosen, and customer storage is always selected.
+- A setup in progress with Hosted storage goes on with customer storage, and says so in one line, unless Hosted storage is set up on this PC.
+- Where a new Hosted storage would be set up, it is greyed out with Coming later: the line under Get started's storage step, Customers > Hosted storage… and Add customer…, and the same two under Advanced in Set up a customer. Settings > Hosted storage and agents shows Set up as Coming later. Ctrl+K leaves the Hosted storage settings out, and Overview, the welcome checklist and Publish agent update no longer ask for it.
+- **A PC with Hosted storage set up keeps all of it**: Settings, Publish, Check my setup, New links, agent updates, its customers, and a setup in progress with Hosted storage.
+
 ## TrackVice 2.7.1
 
 8 December 2026.

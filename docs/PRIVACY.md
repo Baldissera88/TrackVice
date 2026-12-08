@@ -76,7 +76,7 @@ The agent ends 48 hours after the deployment is done (`keep` in the customer cod
 | **Hosted storage** | You. One storage account in your subscription holds the uploads of every customer that uses it, each in its own container, and the Collect diagnostics requests for their devices | You keep the customer's personal data for it, so you are its data processor. You need a data processing agreement with each customer, and you answer for the account: its region, who can read it and how long uploads are kept |
 | **A file share or your own web server** | Whoever runs the server | As Hosted storage when the server is yours, as customer storage when it is the customer's |
 
-Set up a customer starts on **Customer storage**. **Hosted storage**, one storage account in your Azure that holds all your customers, is the second choice there, and says that you then keep every customer's data and are their data processor.
+Set up a customer uses **Customer storage**. **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups, so a new customer's data is not kept in your Azure. A PC that has Hosted storage set up keeps using it, and the table above still applies to its customers.
 
 The agent overwrites its session while it runs, so a device has one session file per deployment, not a history of copies (do not turn on blob soft delete for this account: it would keep every copy).
 

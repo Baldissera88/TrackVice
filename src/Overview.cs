@@ -913,13 +913,20 @@ namespace TrackVice
         // or nothing is set up at all, so someone who uses only SCCM is not asked for Hosted storage.
         public static List<SetupNeed> SetupNeeds(bool storage, bool customer, bool sccm, string side)
         {
+            return SetupNeeds(storage, customer, sccm, side, Features.HostedOffered(storage));
+        }
+
+        // hostedOffered false: Hosted storage is not asked for, since it is coming later; the first customer, made with
+        // Set up a customer, brings its own storage.
+        public static List<SetupNeed> SetupNeeds(bool storage, bool customer, bool sccm, string side, bool hostedOffered)
+        {
             List<SetupNeed> l = new List<SetupNeed>();
             bool intuneAny = storage || customer;
             bool showIntune = side == DeviceSides.Intune || (side != DeviceSides.Sccm && (intuneAny || !sccm));
             bool showSccm = side == DeviceSides.Sccm || (side != DeviceSides.Intune && !intuneAny);
             if (showIntune)
             {
-                if (!storage) l.Add(Need(Storage, "Hosted storage", "One storage account in your Azure. Devices download TrackVice from it and upload what they see to it.", "Set up Hosted storage"));
+                if (!storage && hostedOffered) l.Add(Need(Storage, "Hosted storage", "One storage account in your Azure. Devices download TrackVice from it and upload what they see to it.", "Set up Hosted storage"));
                 if (!customer) l.Add(Need(Customer, "A first customer", "A customer or your own tenant, with the platform script that installs the agent on new devices.", "Add customer"));
             }
             if (showSccm && !sccm) l.Add(Need(Sccm, "An SCCM site", "The SMS Provider of your site, to see task sequences from the status messages they send.", "Enter the SMS Provider"));

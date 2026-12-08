@@ -74,6 +74,17 @@ namespace TrackVice
             return i;
         }
 
+        // An entry that is shown but not offered yet: greyed out, with Coming later at the right where shortcuts go.
+        public static void Later(ToolStripMenuItem i)
+        {
+            i.Enabled = false;
+            // Dimmed by hand too: a menu with its own colours does not always grey a disabled entry.
+            if (i.Owner != null) i.ForeColor = Theme.Mix(i.ForeColor, i.Owner.BackColor, 0.5f);
+            i.ShortcutKeyDisplayString = Features.ComingLater;
+            i.ShowShortcutKeys = true;
+            i.ToolTipText = Features.HostedLater;
+        }
+
         // A small heading over a group of entries. It cannot be chosen.
         public static ToolStripLabel Header(ContextMenuStrip m, string text, Color color)
         {

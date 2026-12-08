@@ -2,7 +2,7 @@
 
 What is planned for the next version of TrackVice.
 
-Everything released so far is in CHANGELOG.md (latest: TrackVice 2.7.1).
+Everything released so far is in CHANGELOG.md (latest: TrackVice 2.7.2).
 
 ## 1. First use in a few minutes: Quick start
 
@@ -37,5 +37,9 @@ LogVice and PolicyVice for a device that is not this PC are done in 2.6.0: the a
 
 - **PolicyVice reaches the device through Hosted storage, signed.** Today the agent uses a PolicyVice installed on the device, or downloads `PolicyVice.exe` from its GitHub release and checks it against that release's `SHA256SUMS.txt`. Publish agent update should also put PolicyVice.exe in Hosted storage with a manifest signed by your update key, and the agent should run only a copy whose signature checks out, the same protection its own updates have.
 - **A file share or your own web server** as the place the devices send to gets the same: PolicyVice.exe and its signed manifest are published there too.
+
+## 5. Hosted storage for new customers
+
+Planned. Hosted storage, one storage account in your Azure for all your customers, is shown as coming later for new setups in 2.7.2. It is offered again when it is ready; PCs that have it set up keep using it until then.
 
 Wishes are welcome: in TrackVice, Help > Suggest a feature, or [Discussions](https://github.com/Baldissera88/TrackVice/discussions).

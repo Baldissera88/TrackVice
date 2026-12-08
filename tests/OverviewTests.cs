@@ -525,8 +525,11 @@ namespace TrackVice.Tests
 
         static void SetupNeedsBySide()
         {
-            T.Eq(3, OverviewModel.SetupNeeds(false, false, false, DeviceSides.Both).Count, "setup: all missing");
-            T.Eq(2, OverviewModel.SetupNeeds(false, false, false, DeviceSides.Intune).Count, "setup: Intune leaves SCCM out");
+            T.Eq(3, OverviewModel.SetupNeeds(false, false, false, DeviceSides.Both, true).Count, "setup: all missing");
+            T.Eq(2, OverviewModel.SetupNeeds(false, false, false, DeviceSides.Intune, true).Count, "setup: Intune leaves SCCM out");
+            List<SetupNeed> later = OverviewModel.SetupNeeds(false, false, false, DeviceSides.Both);
+            T.Eq(2, later.Count, "setup: Hosted storage is not asked for while it is coming later");
+            foreach (SetupNeed n in later) T.Check(n.Id != OverviewModel.Storage, "setup: no Hosted storage need while it is coming later");
             List<SetupNeed> sccm = OverviewModel.SetupNeeds(false, false, false, DeviceSides.Sccm);
             T.Eq(1, sccm.Count, "setup: SCCM needs only the site");
             T.Eq(OverviewModel.Sccm, sccm[0].Id, "setup: the SMS Provider");
