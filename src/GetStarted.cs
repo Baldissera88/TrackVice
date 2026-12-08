@@ -6,11 +6,11 @@ namespace TrackVice
     // What the Get started page looks at. Each value comes from real state on this PC, so a test can set it.
     public sealed class GetStartedState
     {
-        // Your storage is saved on this PC; StorageExpired: its agent links have run out.
+        // Hosted storage is saved on this PC; StorageExpired: its agent links have run out.
         public bool StorageSet, StorageExpired;
         // Customers whose devices upload to a storage account in their own Azure, as Set up a customer makes by default.
         public int CustomerStorages;
-        // The version published to Your storage is known, and this TrackVice is newer than it.
+        // The version published to Hosted storage is known, and this TrackVice is newer than it.
         public bool PublishedKnown, PublishedOlder;
         public int Customers, CustomersWithLocation;
         // A customer code was made on this PC, or the agent was added to a task sequence.
@@ -47,26 +47,26 @@ namespace TrackVice
             List<GetStartedStep> l = new List<GetStartedStep>();
 
             bool theirs = s.CustomerStorages > 0;
-            GetStartedStep st = Make(Storage, "Storage for the devices' data", "Recommended: a storage account in each customer's own Azure, which Set up a customer makes, so the customer holds its devices' data. "
-                + "Or Your storage: one account in your Azure for all customers, and you hold the data of every customer.",
-                s.StorageSet ? "Open Your storage" : "Set up a customer");
-            if (s.StorageSet && s.StorageExpired) { st.Status = StepStatus.Attention; st.Reason = "The agent links of Your storage have run out. New agent links make them again."; }
+            GetStartedStep st = Make(Storage, "Storage for the devices' data", "Recommended: customer storage, a storage account in each customer's own Azure that Set up a customer makes. The customer owns its devices' data and pays for it: usually less than 1 USD or EUR a month. "
+                + "Or Hosted storage: one storage account in your Azure that holds all your customers, and you keep every customer's data.",
+                s.StorageSet ? "Open Hosted storage" : "Set up a customer");
+            if (s.StorageSet && s.StorageExpired) { st.Status = StepStatus.Attention; st.Reason = "The agent links of Hosted storage have run out. New agent links make them again."; }
             else if (s.StorageSet || theirs) st.Status = StepStatus.Done;
             else st.Status = StepStatus.ToDo;
             SignInNeed own = SetupNeeds.Find("own-azure");
-            if (own != null) st.Needs.Add("In the customer's own Azure: " + own.Account + ", with " + own.Role + ". " + own.Who + ".");
-            foreach (NeedItem n in SetupNeeds.StorageChecklist()) st.Needs.Add("For Your storage: " + char.ToLowerInvariant(n.Text[0]) + n.Text.Substring(1));
+            if (own != null) st.Needs.Add("For customer storage: " + own.Account + ", with " + own.Role + ". " + own.Who + ".");
+            foreach (NeedItem n in SetupNeeds.StorageChecklist()) st.Needs.Add("For Hosted storage: " + char.ToLowerInvariant(n.Text[0]) + n.Text.Substring(1));
             l.Add(st);
 
-            st = Make(Publish, "Publish TrackVice for the devices", "Puts this version of TrackVice where the agents read updates: each customer's own storage account, and Your storage. Setting up the storage does it the first time; the devices update themselves from there later.",
+            st = Make(Publish, "Publish TrackVice for the devices", "Puts this version of TrackVice where the agents read updates: customer storage and Hosted storage. Setting up the storage does it the first time; the devices update themselves from there later.",
                 "Publish");
-            if (s.PublishedKnown && s.PublishedOlder) { st.Status = StepStatus.Attention; st.Reason = "This TrackVice is newer than the one published in Your storage."; }
+            if (s.PublishedKnown && s.PublishedOlder) { st.Status = StepStatus.Attention; st.Reason = "This TrackVice is newer than the one published in Hosted storage."; }
             else if (s.PublishedKnown || (theirs && !s.StorageSet)) st.Status = StepStatus.Done;
             else st.Status = StepStatus.ToDo;
             st.Needs.Add("A storage set up in step 1.");
             st.Needs.Add("The update key on this PC, made when the storage is set up. It signs the version, so devices accept only versions from you.");
             SignInNeed key = SetupNeeds.Find("storage-key");
-            if (key != null) st.Needs.Add("For Your storage, if you chose not to keep the account key on this PC: " + key.Role + ". " + key.Who + ".");
+            if (key != null) st.Needs.Add("For Hosted storage, if you chose not to keep the account key on this PC: " + key.Role + ". " + key.Who + ".");
             l.Add(st);
 
             st = Make(Customer, "Add a customer", "Set up a customer adds it with its storage and a customer code with the links the devices use. Use your own organization as the customer if you follow your own devices.",

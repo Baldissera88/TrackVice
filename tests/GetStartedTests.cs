@@ -41,7 +41,7 @@ namespace TrackVice.Tests
             T.Eq(GetStarted.Storage, GetStarted.Next(l).Id, "storage is next");
             foreach (GetStartedStep s in l) T.Eq(StepStatus.ToDo, s.Status, s.Id + " is to do");
             T.Eq("Set up a customer", l[0].Button, "storage button: the customer's own Azure first, through Set up a customer");
-            T.Check(l[0].Text.StartsWith("Recommended: a storage account in each customer's own Azure") && l[0].Text.Contains("Or Your storage"), "storage text: the customer's own Azure first, Your storage as the alternative");
+            T.Check(l[0].Text.StartsWith("Recommended: customer storage, a storage account in each customer's own Azure") && l[0].Text.Contains("Or Hosted storage"), "storage text: customer storage first, Hosted storage as the alternative");
             T.Eq("Set up a customer", l[2].Button, "customer button: Set up a customer");
         }
 
@@ -140,26 +140,26 @@ namespace TrackVice.Tests
             T.Check(!GetStarted.AutoShow(s), "not when a customer has its own storage");
         }
 
-        // A customer set up in its own Azure counts as the storage and as published; Your storage is not asked for.
+        // A customer set up in its own Azure counts as the storage and as published; Hosted storage is not asked for.
         static void CustomerStorageFirst()
         {
             GetStartedState s = new GetStartedState();
             s.Customers = s.CustomersWithLocation = s.CustomerStorages = 1;
             List<GetStartedStep> l = GetStarted.Steps(s);
-            T.Eq(StepStatus.Done, Of(l, GetStarted.Storage), "customer storage: the storage step is done without Your storage");
+            T.Eq(StepStatus.Done, Of(l, GetStarted.Storage), "customer storage: the storage step is done without Hosted storage");
             T.Eq(StepStatus.Done, Of(l, GetStarted.Publish), "customer storage: published when it was set up");
             T.Eq(StepStatus.Done, Of(l, GetStarted.Customer), "customer storage: the customer is there");
             T.Eq(GetStarted.Script, GetStarted.Next(l).Id, "customer storage: the script is next");
-            T.Eq("Set up a customer", l[0].Button, "customer storage: no Your storage to open");
+            T.Eq("Set up a customer", l[0].Button, "customer storage: no Hosted storage to open");
             bool own = false, yours = false;
-            foreach (string n in l[0].Needs) { if (n.StartsWith("In the customer's own Azure:")) own = true; if (n.StartsWith("For Your storage:")) yours = true; }
-            T.Check(own && yours, "customer storage: what is needed, for the customer's Azure first and for Your storage");
+            foreach (string n in l[0].Needs) { if (n.StartsWith("For customer storage:")) own = true; if (n.StartsWith("For Hosted storage:")) yours = true; }
+            T.Check(own && yours, "customer storage: what is needed, for customer storage first and for Hosted storage");
             T.Check(l[0].Needs[0].Contains("guest account"), "customer storage: a guest account in the customer's tenant is named");
             s.StorageSet = s.StorageExpired = true;
-            T.Eq(StepStatus.Attention, Of(GetStarted.Steps(s), GetStarted.Storage), "customer storage: Your storage's expired agent links still need attention");
+            T.Eq(StepStatus.Attention, Of(GetStarted.Steps(s), GetStarted.Storage), "customer storage: Hosted storage's expired agent links still need attention");
             s.StorageExpired = false;
             s.PublishedKnown = false;
-            T.Eq(StepStatus.ToDo, Of(GetStarted.Steps(s), GetStarted.Publish), "customer storage: with Your storage too, its version must be published");
+            T.Eq(StepStatus.ToDo, Of(GetStarted.Steps(s), GetStarted.Publish), "customer storage: with Hosted storage too, its version must be published");
         }
     }
 }

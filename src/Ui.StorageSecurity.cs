@@ -5,7 +5,7 @@ namespace TrackVice
     using System.Drawing;
     using System.Windows.Forms;
 
-    // The parts of a guide that read the account key of your storage when it is not kept, and check its security.
+    // The parts of a guide that read the account key of Hosted storage when it is not kept, and check its security.
     abstract partial class GuideForm
     {
         protected WebSignIn ownIn;
@@ -44,11 +44,11 @@ namespace TrackVice
             return a;
         }
 
-        // In a running step: your storage with its key, read through the sign-in when it is not kept.
+        // In a running step: Hosted storage with its key, read through the sign-in when it is not kept.
         protected OwnStorage OwnWithKey(OwnStorage own)
         {
             if (own.KeyKept) return own;
-            if (!OwnSignedIn) throw new SetupException("Sign in to Azure first. The account key of your storage is not kept on this PC.");
+            if (!OwnSignedIn) throw new SetupException("Sign in to Azure first. The account key of Hosted storage is not kept on this PC.");
             return StorageFinder.WithKey(OwnArm(), own, DateTime.UtcNow);
         }
 
@@ -115,7 +115,7 @@ namespace TrackVice
         }
     }
 
-    // Settings > Your storage and agents > Check security: sign in to Azure, read the account, and fix one setting at a time.
+    // Settings > Hosted storage and agents > Check security: sign in to Azure, read the account, and fix one setting at a time.
     sealed class StorageSecurityDialog : GuideForm
     {
         readonly ISecretStore secrets;
@@ -156,7 +156,7 @@ namespace TrackVice
             l.Add(new SectionTitle("Check security"));
             if (own == null)
             {
-                l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage and agents first.", null));
+                l.Add(Row(Glyphs.Info, "Hosted storage is not set up", "Set it up in Settings > Hosted storage and agents first.", null));
                 return;
             }
             l.Add(Row(Glyphs.Info, "What this does", "Reads the storage account " + own.Account + " through Azure: anonymous blob access, HTTPS only, the minimum TLS version, soft delete of blobs and containers, and the lifecycle rule that deletes old uploads. Reading changes nothing. A setting that is not in order has a button that changes only that setting, after you confirm.", null));
@@ -253,7 +253,7 @@ namespace TrackVice
             }
             if (container == null)
             {
-                l.Add(Row(Glyphs.Info, "The data is not in your storage", "The uploads of " + customer.Name + " go to " + (CustomerUi.Where(customer).Length > 0 ? CustomerUi.Where(customer) : "a place TrackVice did not make") + ". TrackVice cannot stop those links. Remove forgets the customer and its customer code on this PC. To stop the links, the customer deletes the storage account or rotates its account key.", null));
+                l.Add(Row(Glyphs.Info, "The data is not in Hosted storage", "The uploads of " + customer.Name + " go to " + (CustomerUi.Where(customer).Length > 0 ? CustomerUi.Where(customer) : "a place TrackVice did not make") + ". TrackVice cannot stop those links. Remove forgets the customer and its customer code on this PC. To stop the links, the customer deletes the storage account or rotates its account key.", null));
                 l.Add(Row(Glyphs.Shield, "Remove customer", "Forgets " + customer.Name + " on this PC. Nothing in Azure is changed.", bRemove));
                 return;
             }
@@ -387,7 +387,7 @@ namespace TrackVice
         public string Message = "";
         public bool Ok;
 
-        public OwnPublishDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, bool isDemo) : base("Publish to your storage", t, web, isDemo)
+        public OwnPublishDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, bool isDemo) : base("Publish to Hosted storage", t, web, isDemo)
         {
             this.secrets = secrets;
             this.keys = keys;
@@ -402,7 +402,7 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle("Publish TrackVice " + YourStorageUi.RunningVersion));
-            if (own == null) { l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage and agents first.", null)); return; }
+            if (own == null) { l.Add(Row(Glyphs.Info, "Hosted storage is not set up", "Set it up in Settings > Hosted storage and agents first.", null)); return; }
             l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this publish; it is not kept."));
             l.Add(Row(Glyphs.Save, "Publish", Message.Length > 0 ? Message : "Uploads this TrackVice with a signed agent/latest.json to " + Arm.AgentFiles + ". Agents install it within 6 hours.", bPublish));
         }

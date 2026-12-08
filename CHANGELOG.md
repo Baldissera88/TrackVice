@@ -1,5 +1,15 @@
 # Changelog
 
+## TrackVice 2.7.1
+
+8 December 2026.
+
+- **New names for the two storage choices.** The Storage step of Set up a customer now offers **Customer storage (recommended)**, a storage account in the customer's own Azure for this customer only, and **Hosted storage**, one storage account in your Azure that holds all your customers, each in a private space.
+- **Your storage is now Hosted storage** everywhere: Settings > Hosted storage and agents, Customers > Hosted storage…, Get started, the welcome checklist, Check my setup, Publish agent update, messages and the docs. Ctrl+K still finds it when you type "your storage". Saved setups, settings and command-line options are unchanged.
+- **Your own organization.** When the customer is your own organization (My own organization on the welcome page, or the Intune sign-in is in the tenant of Hosted storage), the first choice reads **Your organization's storage (recommended)**, the top line reads "Your organization · your organization's storage", and the Storage step names no customer.
+- The cost of customer storage is given as usually less than 1 USD or EUR a month.
+- **No more months of time off in the header.** A device whose first start paired with a shutdown from long before its deployment, such as the last shutdown of the factory image, showed the months in between as time off ("Overall 1 h 06 min · off 7642 h 27 min") and began its session then. Such a shutdown now counts from the start of Windows, the session starts with the deployment, and time off never starts before the session does. This also fixes sessions that agents 2.6.0 and 2.7.0 uploaded.
+
 ## TrackVice 2.7.0
 
 7 December 2026.

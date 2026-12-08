@@ -207,12 +207,12 @@ namespace TrackVice.Tests
             VaultSetupResult r = Make(v).Get(secrets, keys, ask);
             T.Eq(0, ask.Asked, "an empty PC asks nothing");
             T.Check(r.StorageDone && r.KeyDone, "both imported");
-            T.Eq(own.Text(), OwnStorage.Load(secrets).Text(), "Your storage is saved the way Your storage saves it");
+            T.Eq(own.Text(), OwnStorage.Load(secrets).Text(), "Hosted storage is saved the way Hosted storage saves it");
             T.Eq(Convert.ToBase64String(blobA), Convert.ToBase64String(keys.Blob), "the key is in the key store");
             T.Eq(0, v.Writes.Count, "get writes nothing to the vault");
             foreach (KeyValuePair<string, string> kv in secrets.Values)
                 T.Check(!kv.Value.Contains(k.Value), "the key is not in the secrets: " + kv.Key);
-            T.Eq(1, secrets.Values.Count, "only Your storage is kept in the secrets");
+            T.Eq(1, secrets.Values.Count, "only Hosted storage is kept in the secrets");
         }
 
         static void SameKey()

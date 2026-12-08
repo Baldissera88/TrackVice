@@ -403,7 +403,7 @@ namespace TrackVice.Tests
             s.Share = "\\\\NV-SCCM\\TrackViceStorage$";
             T.Eq("N\u00f8rdvindTrackVice \u00b7 file share \\\\NV-SCCM\\TrackViceStorage$", SetupWords.Context(s, "", "", null), "words: the top line of a share customer");
             SetupWizardState az = State("azure", true, true, false);
-            T.Eq("Northwind \u00b7 Your storage northwindtrackvice", SetupWords.Context(az, "Northwind", "northwindtrackvice", null), "words: the top line before the customer is added");
+            T.Eq("Northwind \u00b7 Hosted storage northwindtrackvice", SetupWords.Context(az, "Northwind", "northwindtrackvice", null), "words: the top line before the customer is added");
             Customer web = new Customer();
             web.Name = "Tailspin";
             web.AgentLocation = "https://tv.tailspin.example/upload?token=x";

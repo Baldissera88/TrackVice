@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.7.0" src="https://img.shields.io/badge/version-2.7.0-005fb8">
+  <img alt="Version 2.7.1" src="https://img.shields.io/badge/version-2.7.1-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -29,8 +29,10 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 
 ## What's new in 2.7
 
-- **The customer's own Azure is the default.** Set up a customer now makes a storage account in the customer's own subscription, for that customer only. The devices' sessions, logs, MDM packs and diagnostics, and the TrackVice versions for its agents, stay there. **Your storage**, one account in your Azure for all customers, is the second choice; then you keep every customer's data and are their data processor.
-- **Get started** and the welcome checklist start with the customer's own Azure.
+- **Customer storage is the default.** Set up a customer makes a storage account in the customer's own Azure, for that customer only. The devices' sessions, logs, MDM packs and diagnostics, and the TrackVice versions for its agents, stay there. The customer owns the data and pays for it: usually less than 1 USD or EUR a month.
+- **Hosted storage**, one storage account in your Azure that holds all your customers, each in a private space, is the second choice; then you keep every customer's data and are their data processor. It was called Your storage before 2.7.1; the settings and saved setups are the same.
+- **Your own organization.** When the customer is your own organization, the first choice reads **Your organization's storage** and the Storage step names no customer.
+- **Get started** and the welcome checklist start with customer storage.
 - **Check my setup** says until when the customer code of such a customer works, and **New links** renews its links in the customer's own account.
 
 ## What's new in 2.6
@@ -42,7 +44,7 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 ## What's new in 2.5
 
 - **Anonymous usage data**, off until you turn it on. TrackVice asks once. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log, and the agent sends nothing. **Settings > Data and privacy > What is sent** shows the exact message, and the policy `DisableUsageData` turns it off for an organisation. See [Privacy](docs/PRIVACY.md#anonymous-usage-data).
-- **A Customers menu** at the top, next to Devices: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Your storage, Add customer and New customer with links. The Devices menu only follows devices.
+- **A Customers menu** at the top, next to Devices: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Hosted storage, Add customer and New customer with links. The Devices menu only follows devices.
 - **Vice tools** at the top, for LogVice and PolicyVice, each with the version on this PC. A finding offers the tool that helps with it.
 - **Set up a customer asks how your devices are installed**: Intune / Autopilot, SCCM task sequence or both, and adds the task sequence steps inside the guide.
 - **Sign in with the browser** in place of a code, often with one click on a PC joined to Entra ID.
@@ -63,8 +65,8 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
-- **Your storage in one step.** Sign in to Azure, pick the subscription, make or choose the storage account and set it up. The subscription box, the ID line and the account list always belong to the same subscription, also in New customer and Add customer.
-- **The same setup on every PC.** Customers, Your storage and the update key are saved to your own Key Vault and fetched on another PC after an Entra ID sign-in.
+- **Hosted storage in one step.** Sign in to Azure, pick the subscription, make or choose the storage account and set it up. The subscription box, the ID line and the account list always belong to the same subscription, also in New customer and Add customer.
+- **The same setup on every PC.** Customers, Hosted storage and the update key are saved to your own Key Vault and fetched on another PC after an Entra ID sign-in.
 - **Names from Intune** for platform scripts, apps, remediations and configuration profiles.
 - **Expected apps** from Intune or earlier deployments, listed as waiting from the start, so the count and the percentage do not grow while the user apps arrive. An option.
 - **Downloads** of a deployment's scripts and apps, by permission.
@@ -75,16 +77,16 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 
 **New: Set up a customer.** One window takes you from download to the first device in about 10 minutes: where devices send their progress, sign in, storage, customer and devices.
 It checks what your account may do first, continues where you stopped, and every step is safe to run twice.
-By default it keeps each customer's data in a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. **Your storage**, one account in your Azure for all customers, is the second choice; then the data of every customer is in your subscription and you are their data processor.
-Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time, with Your storage.
+By default it keeps each customer's data in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. **Hosted storage**, one storage account in your Azure that holds all your customers, is the second choice; then the data of every customer is in your subscription and you are their data processor.
+Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time, with Hosted storage.
 
 Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
 |---|---|---|
 | See what deploys on this PC now | None | [A](#a-follow-this-pc-now-no-setup) |
-| Follow SCCM task sequences on other devices | Your storage, a customer, a step in the task sequence | [B](#b-follow-sccm-task-sequences) |
-| Follow Intune Autopilot devices at customers | Your storage, Add customer, a platform script | [C](#c-follow-intune-autopilot-devices-at-customers) |
+| Follow SCCM task sequences on other devices | Hosted storage, a customer, a step in the task sequence | [B](#b-follow-sccm-task-sequences) |
+| Follow Intune Autopilot devices at customers | Hosted storage, Add customer, a platform script | [C](#c-follow-intune-autopilot-devices-at-customers) |
 
 ### A. Follow this PC now (no setup)
 
@@ -103,7 +105,7 @@ You can follow a task sequence in two ways. Both show up in **Devices > SCCM / o
 - **Without the agent (read only).** Choose **Devices > SCCM / on-premises > SMS Provider connection** and enter the server, usually the site server. TrackVice connects with your Windows account and reads the status message each step sends to the site. You need a role that can read task sequence deployment status, such as Read-only Analyst. Then open **Task sequences in SCCM**. A step shows only after it has reported.
 - **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to your Azure storage. Follow these steps:
 
-1. **Set up Your storage once.** Choose **Settings > Your storage and agents > Set up**, sign in to Azure, pick the subscription and the storage account. The guide says what it makes and asks first.
+1. **Set up Hosted storage once.** Choose **Settings > Hosted storage and agents > Set up**, sign in to Azure, pick the subscription and the storage account. The guide says what it makes and asks first.
 2. **Add your organization as a customer.** Choose **Customers > Add customer**. In step 2 you can choose **Skip**, since SCCM needs no Intune script. Create makes a private container and a customer code.
 3. **Connect to the SMS Provider.** Choose **Devices > SCCM / on-premises > SMS Provider connection**.
 4. **Add the agent to a task sequence.** Choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, and adds a step after Partition Disk and one after Setup Windows and ConfigMgr. It shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works. To do it by hand, put the customer code in a file such as `Contoso.customer` next to TrackVice.exe in the package and use a Run Command Line step with `TrackVice.exe /agent-start /customer-file Contoso.customer`.
@@ -116,15 +118,15 @@ The details are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-
 
 ### C. Follow Intune Autopilot devices at customers
 
-This is the full setup with the separate windows and Your storage: once for Your storage, and then once for each customer. **Set up a customer** does the same in one window, and by default puts each customer's data in the customer's own Azure instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)).
+This is the full setup with the separate windows and Hosted storage: once for Hosted storage, and then once for each customer. **Set up a customer** does the same in one window, and by default puts each customer's data in customer storage instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)).
 
-The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done. Its first step is the storage for the devices' data: by default a storage account in each customer's own Azure, made by **Set up a customer**, with **set up Your storage** under it as the alternative.
+The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done. Its first step is the storage for the devices' data: by default customer storage, a storage account in each customer's own Azure made by **Set up a customer**, with **set up Hosted storage** under it as the alternative.
 
 <img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
 
-1. **Set up Your storage once.** Choose **Settings > Your storage and agents > Set up**. It makes one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
+1. **Set up Hosted storage once.** Choose **Settings > Hosted storage and agents > Set up**. It makes one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
 
-   <img src="docs/images/trackvice-your-storage.png" width="620" alt="Your storage: what you need, then sign in to Azure">
+   <img src="docs/images/trackvice-your-storage.png" width="620" alt="Hosted storage: what you need, then sign in to Azure">
 
 2. **Add the customer.** Choose **Customers > Add customer**. Step 1 asks for the customer name. Step 2 signs in to the customer's tenant. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
 
@@ -266,10 +268,10 @@ Save and share the session, export an HTML report or CSV, run reports from the c
 
 ## Same setup on every PC
 
-Your customers, Your storage and the update key live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, a second PC gets the same setup after one Entra ID sign-in.
+Your customers, Hosted storage and the update key live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, a second PC gets the same setup after one Entra ID sign-in.
 
 1. **Make the vault.** It must use **Azure RBAC** as its permission model. Give people the role **Key Vault Secrets User** to read, and **Key Vault Secrets Officer** to add and change.
-2. **On the first PC,** choose **Settings > Customers > Key Vault**, enter the vault name or its address, and press **Sign in**. Then press **Save customers to the vault** and pick the customers. Press **Save my setup to the vault** to save Your storage and the update key too.
+2. **On the first PC,** choose **Settings > Customers > Key Vault**, enter the vault name or its address, and press **Sign in**. Then press **Save customers to the vault** and pick the customers. Press **Save my setup to the vault** to save Hosted storage and the update key too.
 3. **On another PC,** enter the vault, press **Sign in**, then **Get customers from the vault** and **Get my setup from the vault**. That PC can now publish and add customers like the first one.
 
 <img src="docs/images/trackvice-key-vault.png" width="620" alt="Customers in the Key Vault: sign in, get customers, save customers">
@@ -278,7 +280,7 @@ Your customers, Your storage and the update key live on one PC and one Windows u
 
 What to know:
 
-- Customers are one secret each. **My setup** is two secrets whose names start with `trackvice-`: one for Your storage (the account, the links and the account key) and one for the update key.
+- Customers are one secret each. **My setup** is two secrets whose names start with `trackvice-`: one for Hosted storage (the account, the links and the account key) and one for the update key.
 - **Save** only adds and updates. TrackVice never deletes anything in the vault, asks before it overwrites a secret that changed after your last sync, and never replaces a key on the PC without asking.
 - The update key is the one secret that lets someone sign updates for every device. Give the role on that one secret only to the people who may publish. Azure RBAC can be set per secret. An account that can read the customers but not the update key gets the rest, and TrackVice says so.
 - Key Vault encrypts the secrets and logs who read them. Conditional Access and MFA apply to the sign-in. Each PC keeps its own copy, so it works offline.
@@ -301,18 +303,18 @@ TrackVice only reads, except where you press a button that creates something. Th
 | Check devices before enrollment | None | `DeviceManagementServiceConfig.Read.All`; optional `DeviceManagementApps.Read.All` (names of blocking apps) and `Device.Read.All` (groups of a device) | |
 | Task sequences in SCCM | None | None | Remote WMI to the SMS Provider, and a role that reads deployment status, such as Read-only Analyst |
 | Add the agent to a task sequence | None | None | A security role in the console that can modify packages and task sequences |
-| Your storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](#troubleshooting) |
-| Your storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
-| Your storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
-| Add customer, in your storage | **Storage Account Contributor** on Your storage account, only when the key is not kept on this PC | None | |
-| Set up a customer, the storage in the customer's own Azure (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
-| Add customer, in the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
+| Hosted storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](#troubleshooting) |
+| Hosted storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
+| Hosted storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
+| Add customer, in Hosted storage | **Storage Account Contributor** on the Hosted storage account, only when the key is not kept on this PC | None | |
+| Set up a customer, customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
+| Add customer, customer storage | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
 | Add customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
 | Customer code…, Update the script in Intune | None | `DeviceManagementScripts.ReadWrite.All` | The same Intune role |
 | Status through Intune, set up | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | An Intune role that can add remediations, and a Remediations licence (Windows Enterprise E3/E5, Education A3/A5 or VDA) |
 | Status through Intune, the list | None | `DeviceManagementScripts.Read.All` | Turned on in Names from Intune > Remediations by the setup |
 | Own web server | None | As Add customer, the Intune part | A server with https that you or the customer runs |
-| New customer with links, the Intune part | As Your storage | `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` | The same Intune role |
+| New customer with links, the Intune part | As Hosted storage | `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` | The same Intune role |
 | Make the app registration | None | `Application.ReadWrite.All` | Application Developer, Application Administrator or Cloud Application Administrator |
 | Key Vault: read customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets User** on the vault. Sign-in is Entra ID, with Azure Key Vault `user_impersonation` |
 | Key Vault: save customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets Officer** on the vault |
@@ -326,17 +328,17 @@ Notes:
 
 ## Troubleshooting
 
-**The Existing account list in Your storage is empty.**
+**The Existing account list in Hosted storage is empty.**
 It says "This subscription has no storage accounts" and, under it, what Azure answered: the subscription, how many resource groups and storage accounts it found, and the account you are signed in as. Check two things. First, the subscription in the **Subscription** box and the **ID** line under it: it must be the one that holds the account. Pick another subscription if not. Second, your account needs **Reader** (or more) on that subscription, or Azure returns an empty list. If the subscription is in another tenant, enter that tenant in **Azure tenant** and sign in again.
 
 **"Your account may not create the resource group …" or "not authorized … resourcegroups/write".**
 You chose **New account**, and your account cannot make the resource group. Either the box shows the wrong subscription (check the ID line), or you lack **Contributor** or **Owner** on it. Ask an Owner of the subscription to give the role, or choose **Existing account** instead: that makes no resource group, and needs only **Storage Account Contributor** on the account.
 
 **Publish says "Not published: latest.json … is signed with another update key than the one on this PC".**
-The version in your storage was signed with a different update key, often from the first PC, so devices would refuse what this PC makes. Do not make a new key: that would break every customer code. Press **Get my setup from the vault** in Publish (see [Same setup on every PC](#same-setup-on-every-pc)), or publish from the first PC.
+The version in Hosted storage was signed with a different update key, often from the first PC, so devices would refuse what this PC makes. Do not make a new key: that would break every customer code. Press **Get my setup from the vault** in Publish (see [Same setup on every PC](#same-setup-on-every-pc)), or publish from the first PC.
 
 **Agents never update, and Overview says "publish here".**
-A customer made with its own storage account or a share checks that place for updates, not Your storage. Open **Customers > Publish agent update**: it lists every place the agents check, what is published there and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Publish**. See [Update locations](docs/AGENT.md#update-locations).
+A customer made with its own storage account or a share checks that place for updates, not Hosted storage. Open **Customers > Publish agent update**: it lists every place the agents check, what is published there and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Publish**. See [Update locations](docs/AGENT.md#update-locations).
 
 **No names from Intune.**
 Names come from the customer in use, so choose that customer and run **Devices > Names from Intune** for its tenant. Sign in with an account of that tenant and give consent when it asks. Each switch needs its own permission, and a lookup without it fails alone while the others still work. If the sign-in is stale, use **Settings > Intune sign-in > Sign out** and try again.
@@ -353,8 +355,8 @@ Microsoft shows this error in the browser and does not send it back to TrackVice
 
 TrackVice only reads. It never starts, retries or cancels a deployment, and writes nothing to the device except its own settings in `HKCU\Software\TrackVice` and the files you save.
 
-- **Network.** At every start and every 6 hours while it is open, it asks `api.github.com` for the latest release, unless you turn that off in Settings > Updates (or the policy value `DisableUpdateCheck`). It sends nothing about you or your devices. Otherwise it connects to what you set up and follow: Overview and the device lists read the customers' upload places, Intune and SCCM on their own (more often while something deploys, not while the window is minimised; Settings > General > Refresh), and **Devices**, **Your storage** and **Publish agent update** talk to Microsoft Graph, the SMS Provider you name, the upload location you enter, Azure and your Key Vault.
-- **What is kept, and how.** Upload links, the Intune sign-in, the account key of Your storage and customer codes are encrypted for your Windows account. The update key is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
+- **Network.** At every start and every 6 hours while it is open, it asks `api.github.com` for the latest release, unless you turn that off in Settings > Updates (or the policy value `DisableUpdateCheck`). It sends nothing about you or your devices. Otherwise it connects to what you set up and follow: Overview and the device lists read the customers' upload places, Intune and SCCM on their own (more often while something deploys, not while the window is minimised; Settings > General > Refresh), and **Devices**, **Hosted storage** and **Publish agent update** talk to Microsoft Graph, the SMS Provider you name, the upload location you enter, Azure and your Key Vault.
+- **What is kept, and how.** Upload links, the Intune sign-in, the account key of Hosted storage and customer codes are encrypted for your Windows account. The update key is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
 - **The agent** is the one exception, and only where you install it: it adds a scheduled task, a folder in Program Files and a registry key, uploads the device's session to the location you gave it (a change within seconds, and every minute while nothing changes, every 10 minutes when idle), and removes itself when its time is up. Passwords, keys and tokens are masked before anything leaves the device.
 - **Checks.** **Security check of this PC** (Settings > Data, or Ctrl+K) checks the TrackVice folders, the update key and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - **Nothing is sent by TrackVice itself**, unless you turn on anonymous usage data (Settings > Data and privacy, off until you do). The Help menu can open a pre-filled GitHub issue or e-mail, and you send it.
@@ -366,7 +368,7 @@ The full list of what changes where, and what the agent sends, is in [docs/REFER
 | Guide | Contents |
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | Set up a customer, step by step, Check my setup, and the words used |
-| [docs/AGENT.md](docs/AGENT.md) | The agent: Your storage, Add customer, the customer code, task sequences, updates, Key Vault, troubleshooting |
+| [docs/AGENT.md](docs/AGENT.md) | The agent: Hosted storage, Add customer, the customer code, task sequences, updates, Key Vault, troubleshooting |
 | [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md) | Status through Intune and Your own web server: what they give, set up, test and limits |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | What TrackVice shows and follows, every finding, settings, the command line, keys, privacy and limits |
 | [docs/TESTING.md](docs/TESTING.md) | The checklist for checking TrackVice against the logs during real deployments |

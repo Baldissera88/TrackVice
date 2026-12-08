@@ -140,7 +140,7 @@ namespace TrackVice
             string code = r.Header("x-ms-error-code") ?? "";
             string tail = " (HTTP " + r.Status + (code.Length > 0 ? ", " + code : "") + ").";
             if (r.Status == 404) return new SetupException("The container " + container + " is not in " + own.Account + tail, r.Status, code);
-            if (r.Status == 403) return new SetupException("The storage account " + own.Account + " refused the account key" + tail + " If the key was rotated, set up Your storage again.", r.Status, code);
+            if (r.Status == 403) return new SetupException("The storage account " + own.Account + " refused the account key" + tail + " If the key was rotated, set up Hosted storage again.", r.Status, code);
             return new SetupException("Could not " + doing + " of the container " + container + tail, r.Status, code);
         }
 
@@ -294,7 +294,7 @@ namespace TrackVice
         }
     }
 
-    // New agent links for your storage: new policies on trackvice-agent, so the read and publish links signed before stop,
+    // New agent links for Hosted storage: new policies on trackvice-agent, so the read and publish links signed before stop,
     // and every saved customer code that held the old read link gets the new one. Devices keep uploading with their old
     // code; they only stop finding updates and diagnostics requests until they get the new code (Update the script in
     // Intune, or the task sequence package).
@@ -390,7 +390,7 @@ namespace TrackVice
         }
     }
 
-    // The upload and viewer links of one customer of your storage.
+    // The upload and viewer links of one customer of Hosted storage.
     public sealed class CustomerLinks
     {
         public string Container = "", Upload = "", Viewer = "", UploadPolicy = "", ViewerPolicy = "";
@@ -469,7 +469,7 @@ namespace TrackVice
         // has no policies, so they are not read first.
         public static CustomerLinks Grant(IWeb web, OwnStorage own, string container, bool justMade, DateTime nowUtc, int days)
         {
-            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of your storage is needed to sign the links.");
+            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of Hosted storage is needed to sign the links.");
             List<AccessPolicy> have = justMade ? new List<AccessPolicy>() : ContainerAcl.Get(web, own, container, nowUtc);
             string up, view;
             List<AccessPolicy> next = Replace(have, nowUtc, days, out up, out view);
@@ -489,7 +489,7 @@ namespace TrackVice
         // Removes TrackVice's policies, so every link of the customer stops, and deletes the container only when asked.
         public static List<string> Remove(IWeb web, OwnStorage own, string container, bool deleteContainer, DateTime nowUtc)
         {
-            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of your storage is needed to remove the links.");
+            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of Hosted storage is needed to remove the links.");
             List<string> done = new List<string>();
             List<AccessPolicy> have = null;
             try { have = ContainerAcl.Get(web, own, container, nowUtc); }
@@ -524,7 +524,7 @@ namespace TrackVice
             return ContainerAcl.Delete(web, own, container, nowUtc);
         }
 
-        // The tv- container in your storage that a link points at, or null for a link elsewhere, such as the customer's own Azure.
+        // The tv- container in Hosted storage that a link points at, or null for a link elsewhere, such as the customer's own Azure.
         public static string ContainerOf(OwnStorage own, string link)
         {
             if (own == null || string.IsNullOrEmpty(link)) return null;
@@ -548,7 +548,7 @@ namespace TrackVice
 
     // New links for a customer whose data is in its own Azure, as Set up a customer makes it: signed in to Azure in the
     // customer's tenant, new policies on trackvice (upload, viewer) and on trackvice-agent (agent-read, agent-publish) of
-    // its storage account, as the Storage step signs them, and a new customer code. Nothing goes to Your storage.
+    // its storage account, as the Storage step signs them, and a new customer code. Nothing goes to Hosted storage.
     public sealed class CustomerStorageRenewal
     {
         public CustomerCode Code;
@@ -559,7 +559,7 @@ namespace TrackVice
         public bool OldLinksWithoutPolicy;
 
         // The storage account in the customer's Azure that the code uploads to, or null when it is not one of those:
-        // a link to the container trackvice of an account that is not Your storage.
+        // a link to the container trackvice of an account that is not Hosted storage.
         public static string AccountOf(string code, OwnStorage own)
         {
             CustomerCode c;
@@ -619,7 +619,7 @@ namespace TrackVice
         }
     }
 
-    // New links for a customer of your storage: new policies, and a new customer code with the new upload link.
+    // New links for a customer of Hosted storage: new policies, and a new customer code with the new upload link.
     public sealed class CustomerRenewal
     {
         public CustomerCode Code;
@@ -631,7 +631,7 @@ namespace TrackVice
         {
             CustomerCode c = CustomerCode.Parse(code);
             string container = CustomerAccess.ContainerOf(own, c.Upload);
-            if (container == null) throw new SetupException("This customer's data is not in your storage " + own.Account + ", so TrackVice cannot make new links for it.");
+            if (container == null) throw new SetupException("This customer's data is not in Hosted storage " + own.Account + ", so TrackVice cannot make new links for it.");
             CustomerRenewal r = new CustomerRenewal();
             r.OldLinksWithoutPolicy = !CustomerAccess.UsesPolicy(c.Upload);
             r.Links = CustomerAccess.Grant(web, own, container, false, nowUtc, AddCustomerRun.LinkDays);

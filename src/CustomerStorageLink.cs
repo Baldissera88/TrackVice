@@ -2,7 +2,7 @@ namespace TrackVice
 {
     using System;
 
-    // What Edit customer > Get it from Your storage made: the container and the two links.
+    // What Edit customer > Get it from Hosted storage made: the container and the two links.
     public sealed class CustomerStorageResult
     {
         public string Container = "", Viewer = "", Upload = "";
@@ -10,11 +10,11 @@ namespace TrackVice
         public DateTime ExpiresUtc;
     }
 
-    // Makes the container and viewer link of a customer that was added by hand or before Your storage, with the
+    // Makes the container and viewer link of a customer that was added by hand or before Hosted storage, with the
     // same steps as Add customer. The Azure calls go through IWeb.
     public static class CustomerStorageLink
     {
-        // The button is shown only when Your storage is set up on this PC.
+        // The button is shown only when Hosted storage is set up on this PC.
         public static bool Offered(OwnStorage own)
         {
             return own != null;

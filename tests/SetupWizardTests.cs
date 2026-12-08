@@ -909,7 +909,7 @@ namespace TrackVice.Tests
             other.ResourceGroup = "rg-x";
             T.Check(!SetupStorage.LooksOurs(other) && !SetupStorage.LooksOurs(null), "a bare name does not");
 
-            // Your storage saved: nothing to find.
+            // Hosted storage saved: nothing to find.
             Kit s = new Kit("azure");
             YourStorageSaved(s);
             p = SetupStorage.Plan(null, null, OwnStorage.Load(s.Secrets), null, "");
@@ -951,7 +951,7 @@ namespace TrackVice.Tests
             StoragePlan plan = k.Plan();
             k.Run.RunStorage(k.Arm(), plan, Exe, "2.2.0");
             OwnStorage own = OwnStorage.Load(k.Secrets);
-            T.Check(own != null && own.Account == "northwindtrackvice", "Your storage is set up and saved");
+            T.Check(own != null && own.Account == "northwindtrackvice", "Hosted storage is set up and saved");
             T.Check(k.Run.State.StorageDone, "storage is done");
             T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Storage account northwindtrackvice" && m.Link.StartsWith("https://portal.azure.com/"); }), "the checklist links to the portal");
             T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "TrackVice 2.2.0 published"; }), "the first version is published");
@@ -1167,7 +1167,7 @@ namespace TrackVice.Tests
             T.Eq(SetupWizard.PlaceCustomer, k.Run.State.Place, "the next customer keeps its data in its own Azure by default");
             T.Eq("signin", SetupWizard.Resume(k.Run.State, Facts(true, true, false, false, false)), "so it signs in first, for the customer's tenant");
             k.Run.ChoosePlace(SetupWizard.PlaceYours);
-            T.Eq("customer", SetupWizard.Resume(k.Run.State, Facts(true, true, false, false, false)), "with Your storage chosen the next customer starts at Customer");
+            T.Eq("customer", SetupWizard.Resume(k.Run.State, Facts(true, true, false, false, false)), "with Hosted storage chosen the next customer starts at Customer");
         }
 
         static void TestSteps()

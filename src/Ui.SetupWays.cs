@@ -516,7 +516,7 @@ namespace TrackVice
         {
             OwnStorage own = run.Own;
             Customer c = state.Customer.Length > 0 ? book.Find(state.Customer) : null;
-            return SetupWords.Context(state, state.Step == SetupWizard.Customer ? tName.Text : "", own != null ? own.Account : "", c);
+            return SetupWords.Context(state, state.Step == SetupWizard.Customer ? tName.Text : "", own != null ? own.Account : "", c, OwnOrg);
         }
 
         string NextText(string step)
@@ -526,7 +526,7 @@ namespace TrackVice
                 SmsTaskSequence q = TsChosen();
                 return SetupWords.TsNext(state, TsConnected, TsHasPackage, TsPackageCurrent, q != null ? q.Name : "");
             }
-            string n = SetupWords.Next(state, step, run.Own != null);
+            string n = SetupWords.Next(state, step, run.Own != null, Dest == SetupDestinations.Azure && OwnOrg);
             // "Next: you name the customer." reads "You name the customer." after the words What happens next.
             if (n.StartsWith("Next: ", StringComparison.Ordinal)) n = char.ToUpperInvariant(n[6]) + n.Substring(7);
             return n;
@@ -836,7 +836,7 @@ namespace TrackVice
                     "Settings > Customers shows how the devices of " + who + " are set up, with " + (state.Way == SetupWays.Later ? "Add Intune and Add a task sequence" : hasIntune ? "Add a task sequence" : "Add Intune") + ". Nothing made here is made twice.", null));
             }
             FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
-            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " Your storage is used again.") : ""), another));
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " Hosted storage is used again.") : ""), another));
         }
 
         // ---------- demo ----------

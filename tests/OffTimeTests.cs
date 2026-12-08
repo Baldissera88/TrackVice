@@ -112,6 +112,65 @@ namespace TrackVice.Tests
             Gantt();
             Rules();
             Lists();
+            OldShutdown();
+        }
+
+        // A device whose image was shut down in the factory in January and that starts for its deployment on 7 December
+        // 2026: the first start pairs with that old stop. The months in between are not time off of this deployment.
+        static void OldShutdown()
+        {
+            DateTime day = new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc), factory = new DateTime(2026, 1, 25, 14, 0, 0, DateTimeKind.Utc);
+            Session s = new Session();
+            s.Computer = "CONTOSO-LT0450";
+            Tracker t = new Tracker(s);
+            RestartWatch w = new RestartWatch();
+            w.Zone = TimeZoneInfo.Utc;
+            Obs esp = new Obs();
+            esp.TimeUtc = day;
+            esp.Source = "ESP";
+            esp.ItemKey = "esp:device-setup";
+            esp.ItemName = "Device setup";
+            esp.ItemKind = Kinds.Esp;
+            esp.PhaseKey = Phases.DeviceSetup;
+            esp.State = State.Installing;
+            esp.Text = States.Label(State.Installing);
+            t.ApplyAll(new List<Obs>
+            {
+                esp,
+                App(Vpn, "Contoso VPN Client", State.Installing, day.AddMinutes(5)),
+                App(Vpn, "Contoso VPN Client", State.Succeeded, day.AddMinutes(50)),
+            });
+            t.ApplyAll(w.Add(new List<SysEvent>
+            {
+                E("Microsoft-Windows-Kernel-General", 13, factory),
+                E("Microsoft-Windows-Kernel-General", 12, day.AddMinutes(-2)),
+                E("EventLog", 6005, day.AddMinutes(-2).AddSeconds(15)),
+            }));
+            DateTime now = day.AddMinutes(66);
+            Finder.Run(s, now, true);
+            Item r = RestartOf(s);
+            T.Check(r != null, "Off time, old shutdown: the start of Windows is a restart item");
+            T.Check(s.FirstUtc.HasValue && s.FirstUtc.Value >= day.AddHours(-1), "Off time, old shutdown: the session starts on the day of the deployment (" + s.FirstUtc + ")");
+            string head = OffTime.Elapsed(s, now);
+            T.Check(head.Length > 0 && head.IndexOf("off", StringComparison.Ordinal) < 0, "Off time, old shutdown: the header has no time off (" + head + ")");
+            T.Eq(TimeSpan.Zero, OffTime.Off(s, s.FirstUtc.Value, now), "Off time, old shutdown: nothing off");
+            T.Check(OffTime.Active(s, s.FirstUtc.Value, now) <= TimeSpan.FromMinutes(70), "Off time, old shutdown: about an hour of deployment time");
+            foreach (GanttRow gr in GanttLayout.Rows(s, now, true, false))
+                if (gr.Item != null) T.Check(GanttLayout.BarStart(gr.Item) >= day.AddHours(-1), "Off time, old shutdown: no Gantt bar starts in January (" + gr.Item.Name + ")");
+            T.Check(r.Get(EnrollmentAnchor.OlderInfo) != null, "Off time, old shutdown: the restart says its stop was before the deployment");
+
+            // As a session saved or uploaded before 2.7.1 keeps it, read without the anchor: the start and the spans
+            // still leave out the months before the deployment.
+            r.StartUtc = factory;
+            r.FirstUtc = factory;
+            T.Check(s.FirstUtc.Value >= day.AddHours(-1), "Off time, old shutdown: an old stop is not the start of the session");
+            foreach (OffSpan o in OffTime.Spans(s))
+                T.Check(o.FromUtc >= s.FirstUtc.Value, "Off time, old shutdown: no span starts before the session");
+            head = OffTime.Elapsed(s, now);
+            T.Check(head.IndexOf("off", StringComparison.Ordinal) < 0, "Off time, old shutdown: and the header has no time off (" + head + ")");
+            // Time off after the session began still counts.
+            Session whole = Whole();
+            T.Check(OffTime.Elapsed(whole, At(10, 11, 0)).IndexOf("off 9 h", StringComparison.Ordinal) >= 0, "Off time, old shutdown: a night off during the deployment still shows");
         }
 
         static Item RestartOf(Session s)

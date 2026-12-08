@@ -142,7 +142,7 @@ namespace TrackVice.Tests
                 if (t.Key == "agents-behind") behind = t;
             }
             T.Check(agents != null, "Overview has an Agents tile");
-            T.Eq("2 on 1.5.0, 2 on 1.4.0 (they update within 6 hours). Your storage has 1.5.0.", agents != null ? agents.Text : null, "it counts the devices per version");
+            T.Eq("2 on 1.5.0, 2 on 1.4.0 (they update within 6 hours). Hosted storage has 1.5.0.", agents != null ? agents.Text : null, "it counts the devices per version");
             T.Eq(4, agents != null ? agents.Count : 0, "devices that have not uploaded for 2 days are not counted");
             T.Check(behind != null && behind.Count == 1 && behind.Devices[0].D.Device == "CONTOSO-PC03", "Needs attention has the agent that does not update");
             T.Check(behind != null && behind.Text.Contains("no update key"), "with the likely reason");
@@ -152,7 +152,7 @@ namespace TrackVice.Tests
             OverviewData none = OverviewModel.Build(snap, null, Now, Now.Date, null);
             bool any = false;
             foreach (AttentionTile t in none.Attention) if (t.Key == "agents-behind") any = true;
-            T.Check(!any, "without Your storage nothing is behind");
+            T.Check(!any, "without Hosted storage nothing is behind");
 
             OverviewData empty = OverviewModel.Build(new OverviewSnapshot(), null, Now, Now.Date, null);
             T.Eq(0, empty.Attention.Count, "no Agents tile without devices");

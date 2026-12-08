@@ -427,7 +427,7 @@ namespace TrackVice.Tests
                 r.Run.MakeCode(own, UpdateKeys.PublicKey(k));
             }
             T.Eq(r.Links.Upload, r.Run.Code.Upload, "receiver customer: the code uploads to the receiver");
-            T.Check(r.Run.Code.Agent.StartsWith("https://contosotrackvice.blob.core.windows.net/"), "receiver customer: TrackVice and its updates still come from your storage");
+            T.Check(r.Run.Code.Agent.StartsWith("https://contosotrackvice.blob.core.windows.net/"), "receiver customer: TrackVice and its updates still come from Hosted storage");
             T.Check(Stores.Open(r.Run.Code.Upload) is ReceiverStore, "receiver customer: a new agent opens it as a receiver");
             Customer saved = r.Run.SaveTo(book);
             T.Eq(r.Links.Viewer, saved.AgentLocation, "receiver customer: the customer keeps the viewer link");

@@ -299,7 +299,7 @@ namespace TrackVice
         {
             subjects = new SubjectList(SettingsCatalog.Pages, PageGlyphs);
             subjects.Dock = DockStyle.Left;
-            subjects.Width = Dpi.S(208);
+            subjects.Width = Dpi.S(224);
             subjects.ApplyTheme(t);
             subjects.Picked += Safe.Wrap(delegate
             {
@@ -377,7 +377,7 @@ namespace TrackVice
         {
             bool narrow = ClientSize.Width < Dpi.S(700);
             subjects.Compact = narrow;
-            subjects.Width = narrow ? Dpi.S(60) : Dpi.S(208);
+            subjects.Width = narrow ? Dpi.S(60) : Dpi.S(224);
             search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(380), ClientSize.Width - search.Left - Dpi.S(16)));
         }
 
@@ -528,7 +528,7 @@ namespace TrackVice
             h.Reset.Visible = can;
             h.Reset.Enabled = n > 0;
             h.NoteMark = n > 0;
-            if (!can) h.Note = page == SettingsCatalog.Data ? null : "Nothing here is reset. Customers, sign-ins and Your storage have their own Remove buttons.";
+            if (!can) h.Note = page == SettingsCatalog.Data ? null : "Nothing here is reset. Customers, sign-ins and Hosted storage have their own Remove buttons.";
             else if (n > 0) h.Note = "Changed from the default. Reset puts back the defaults of this page.";
             else h.Note = "Every setting here has its default.";
             h.Invalidate();
@@ -541,7 +541,7 @@ namespace TrackVice
             List<string> names = new List<string>();
             foreach (SettingDef d in changed) names.Add(d.Title);
             string what = string.Join(", ", names.ToArray());
-            if (MessageBox.Show(this, "Put back the default of " + what + "? Customers, sign-ins and Your storage are not changed.", "Reset " + SettingsCatalog.Page(page).Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Put back the default of " + what + "? Customers, sign-ins and Hosted storage are not changed.", "Reset " + SettingsCatalog.Page(page).Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             bool themeChanged = changed.Contains(SettingsCatalog.Find("theme"));
             SettingsCatalog.Reset(page, store);
             // Refresh is used at once, as when it is changed by hand; the timers in use read again on the new cadence.

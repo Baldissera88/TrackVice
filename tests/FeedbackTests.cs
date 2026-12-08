@@ -177,7 +177,7 @@ namespace TrackVice.Tests
             T.Check(!PublishBanner.Shown(true, "1.5.0", "1.4.0", false), "not when a newer version is published");
             T.Check(!PublishBanner.Shown(true, "", "1.4.0", false), "not when nothing is published");
             T.Check(!PublishBanner.Shown(true, "garbage", "1.4.0", false), "not with a version that cannot be read");
-            T.Check(!PublishBanner.Shown(false, "1.1.2", "1.4.0", false), "not without your storage");
+            T.Check(!PublishBanner.Shown(false, "1.1.2", "1.4.0", false), "not without Hosted storage");
             T.Check(!PublishBanner.Shown(true, "1.1.2", "1.4.0", true), "not after Later");
             T.Check(PublishBanner.Shown(true, "1.4.0-beta", "1.4.0", false), "a pre-release before the running version counts as older");
             T.Eq("TrackVice 1.4.0 is installed. Your devices still get 1.1.2.", PublishBanner.Text("1.4.0", "1.1.2"), "banner text");

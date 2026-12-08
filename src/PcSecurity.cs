@@ -239,23 +239,23 @@ namespace TrackVice
         public static CheckLine KeyLine(PcFacts f)
         {
             if (f.KeyHead == null)
-                return CheckLine.Make(Key, CheckLevel.Unknown, "No update key on this PC", "It is made when you set up Your storage or publish. Only a PC that publishes needs it.", "", "");
+                return CheckLine.Make(Key, CheckLevel.Unknown, "No update key on this PC", "It is made when you set up Hosted storage or publish. Only a PC that publishes needs it.", "", "");
             if (f.KeyHead.Length == 0)
                 return CheckLine.Make(Key, CheckLevel.Unknown, "The update key could not be read", f.KeyPath + " is there but could not be opened. Check again when no other program has it open.", "", "");
             if (!IsDpapi(f.KeyHead))
                 return CheckLine.Make(Key, CheckLevel.Bad, "The update key is not encrypted",
-                    f.KeyPath + " is not a file Windows encrypted for your account. Whoever can read it can sign updates for every device that trusts the key. Delete it and get the key again from your Key Vault (Get my setup from the vault), or set up Your storage again.", "", "");
+                    f.KeyPath + " is not a file Windows encrypted for your account. Whoever can read it can sign updates for every device that trusts the key. Delete it and get the key again from your Key Vault (Get my setup from the vault), or set up Hosted storage again.", "", "");
             return CheckLine.Make(Key, CheckLevel.Good, "The update key is encrypted for your Windows account", "With DPAPI, in " + f.KeyPath + ". Another Windows user, or this file copied to another PC, cannot use it.", "", "");
         }
 
         public static CheckLine StorageKeyLine(PcFacts f)
         {
             if (!f.StorageSetUp)
-                return CheckLine.Make(StorageKey, CheckLevel.Unknown, "Your storage is not set up on this PC", "No account key or agent link is kept.", "", "");
+                return CheckLine.Make(StorageKey, CheckLevel.Unknown, "Hosted storage is not set up on this PC", "No account key or agent link is kept.", "", "");
             if (f.StorageKeyKept)
-                return CheckLine.Make(StorageKey, CheckLevel.Warn, "The account key of Your storage is kept on this PC",
-                    "Encrypted for your Windows account. It can read every customer's uploads. Turn on Ask for Azure sign-in when adding a customer to keep it in Azure only.", "Open Your storage", DoStorage);
-            return CheckLine.Make(StorageKey, CheckLevel.Good, "The account key of Your storage is not kept", "TrackVice asks for an Azure sign-in when it needs the key.", "", "");
+                return CheckLine.Make(StorageKey, CheckLevel.Warn, "The account key of Hosted storage is kept on this PC",
+                    "Encrypted for your Windows account. It can read every customer's uploads. Turn on Ask for Azure sign-in when adding a customer to keep it in Azure only.", "Open Hosted storage", DoStorage);
+            return CheckLine.Make(StorageKey, CheckLevel.Good, "The account key of Hosted storage is not kept", "TrackVice asks for an Azure sign-in when it needs the key.", "", "");
         }
 
         public static CheckLine SignInLine(PcFacts f)

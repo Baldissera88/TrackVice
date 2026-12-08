@@ -70,7 +70,7 @@ namespace TrackVice
         }
     }
 
-    // Add customer: name, sign in, Create. Your storage holds the uploads unless the customer's own Azure is chosen.
+    // Add customer: name, sign in, Create. Hosted storage holds the uploads unless the customer's own Azure is chosen.
     sealed partial class AddCustomerDialog : GuideForm
     {
         static readonly string[] StepNames = { "Customer", "Sign in", "Create" };
@@ -135,8 +135,8 @@ namespace TrackVice
             cRegion.Text = Arm.DefaultRegion;
             cAccount = Combo(360, true);
             sKind = Kept(new Segmented("New account", "Existing account"));
-            cYours = Kept(new ChoiceCard("Your storage (default)", ""));
-            cTheirs = Kept(new ChoiceCard("The customer's own Azure", "A storage account in the customer's subscription. They own and control the data, its region and how long it is kept, and pay for it (a few kroner a month). Needs an account in their tenant with Contributor on a subscription or resource group. Devices still download TrackVice from your storage."));
+            cYours = Kept(new ChoiceCard("Hosted storage (default)", ""));
+            cTheirs = Kept(new ChoiceCard("Customer storage", "A storage account in the customer's own Azure, for this customer only. The customer owns the data and pays for it: usually less than 1 USD or EUR a month. Needs an account in their tenant with Contributor on a subscription or resource group. Devices still download TrackVice from Hosted storage."));
             List<ChoiceCard> group = new List<ChoiceCard>(new ChoiceCard[] { cYours, cTheirs });
             cYours.Group = cTheirs.Group = group;
             cYours.IsChosen = true;
@@ -255,7 +255,7 @@ namespace TrackVice
             get { return armIn != null && armIn.SignedIn && cSub.SelectedItem is AzureSubscription && (sKind.Selected == 0 || cAccount.SelectedItem is AzureAccount); }
         }
 
-        // Your storage keeps no account key, so Create reads it through an Azure sign-in.
+        // Hosted storage keeps no account key, so Create reads it through an Azure sign-in.
         bool NeedOwnKey
         {
             get { return own != null && !own.KeyKept; }
@@ -295,7 +295,7 @@ namespace TrackVice
         void BuildCustomer(List<Control> l)
         {
             l.Add(new SectionTitle("1. Customer"));
-            l.Add(Row(Glyphs.Info, "What this does", "Adds a customer in three steps. Devices of the customer upload to a private container in your storage " + (own != null ? own.Account : "") + " and download TrackVice from it. Nothing is created until you press Create in step 3.", null));
+            l.Add(Row(Glyphs.Info, "What this does", "Adds a customer in three steps. Devices of the customer upload to a private container in Hosted storage " + (own != null ? own.Account : "") + " and download TrackVice from it. Nothing is created until you press Create in step 3.", null));
             NeedsBox needs = new NeedsBox("What you need", SetupNeeds.BoxIntro, SetupNeeds.Checklist(cTheirs.IsChosen, NeedOwnKey), ticks, "Roles and consent as a table");
             needs.MoreClicked += delegate { Open(AddCustomerUi.AgentDoc + "#what-you-need"); };
             l.Add(needs);
@@ -319,7 +319,7 @@ namespace TrackVice
             int days = own != null ? own.RetentionDays : StorageSecurity.DefaultDays;
             string delete = own != null && own.RuleDays > 0
                 ? "Data is deleted after " + own.RuleDays + " days."
-                : "Data is kept until it is deleted: Check security in Settings > Your storage and agents adds the rule that deletes it after " + days + " days.";
+                : "Data is kept until it is deleted: Check security in Settings > Hosted storage and agents adds the rule that deletes it after " + days + " days.";
             return "The device data of this customer goes to a private container only for them in " + where + ". The devices can only add files there; only TrackVice on this PC can read them. " + delete + " You can stop it at any time with Remove customer.";
         }
 
@@ -381,11 +381,11 @@ namespace TrackVice
             if (!IntuneReady) l.Add(Row(Glyphs2.Help, "Skip: I add the script to Intune myself", "Create then makes the storage, the customer code and the script, and saves the script on this PC.", bSkip));
             if (!run.OwnAzure && NeedOwnKey)
             {
-                l.Add(new SectionTitle("Your storage"));
+                l.Add(new SectionTitle("Hosted storage"));
                 l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to your own Azure to read it for this customer; it is not kept."));
             }
             if (!run.OwnAzure) return;
-            l.Add(new SectionTitle("The customer's Azure"));
+            l.Add(new SectionTitle("Customer storage"));
             bArm.Text = armIn != null && armIn.SignedIn ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Azure", armText.Length > 0 ? armText : "To the same tenant, to make the storage in the customer's subscription. Reads the subscriptions; nothing is changed.", bArm));
             if (armIn == null || !armIn.SignedIn || subs.Count == 0) return;
@@ -490,7 +490,7 @@ namespace TrackVice
 
         bool TakeSignIn()
         {
-            if (!CanLeave()) { note.Say(run.OwnAzure && !AzureReady ? "Sign in to the customer's Azure and pick the storage account." : !run.OwnAzure && NeedOwnKey && !OwnSignedIn ? "Sign in to Azure for your storage." : "Sign in to Intune, or skip it.", true); return false; }
+            if (!CanLeave()) { note.Say(run.OwnAzure && !AzureReady ? "Sign in to the customer's Azure and pick the storage account." : !run.OwnAzure && NeedOwnKey && !OwnSignedIn ? "Sign in to Azure for Hosted storage." : "Sign in to Intune, or skip it.", true); return false; }
             run.Tenant = tTenant.Text.Trim();
             if (IntuneReady && run.Tenant.Length == 0)
             {
@@ -554,7 +554,7 @@ namespace TrackVice
         {
             if (busy) return;
             own = OwnStorage.Load(secrets);
-            if (own == null) { note.Say("Your storage is not set up. Set it up in Settings > Your storage and agents.", true); return; }
+            if (own == null) { note.Say("Hosted storage is not set up. Set it up in Settings > Hosted storage and agents.", true); return; }
             string problem = run.CreateProblem(IntuneReady);
             if (problem != null) { note.Say(problem, true); return; }
             string key = AddCustomerUi.PublicKey(keys);
@@ -803,7 +803,7 @@ namespace TrackVice
                 bLinks.Enabled = signed;
                 l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of trackvice and trackvice-agent in the customer's storage account " + theirs + " and signs new links, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload or find updates. Then update the script in Intune.", bLinks));
             }
-            else l.Add(Row(Glyphs.Info, "New links", "The data of " + customer.Name + " is not in your storage, so TrackVice cannot make new links for it.", null));
+            else l.Add(Row(Glyphs.Info, "New links", "The data of " + customer.Name + " is not in Hosted storage, so TrackVice cannot make new links for it.", null));
             l.Add(Row(Glyphs.Shield, "Remove customer", "Stops every link of " + customer.Name + " at once and removes the customer from TrackVice. Deleting the container with its data is a separate choice.", bRemove));
         }
 
@@ -981,7 +981,7 @@ namespace TrackVice
             using (AddCustomerDialog d = AddCustomerDialog.ForLive(theme)) d.ShowDialog(this);
         }
 
-        // At start: when your storage has an older TrackVice than this one, the status bar offers to publish it.
+        // At start: when Hosted storage has an older TrackVice than this one, the status bar offers to publish it.
         void CheckYourStorage()
         {
             if (start.Shot != null) return;
@@ -1015,7 +1015,7 @@ namespace TrackVice
                 publishNote.Dock = DockStyle.Right;
                 publishNote.PublishClicked += Safe.Wrap(delegate
                 {
-                    publishNote.Say("Publishing TrackVice " + running + " to your storage...", false);
+                    publishNote.Say("Publishing TrackVice " + running + " to Hosted storage...", false);
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
                     {
                         if (ok) publishNote.Visible = false;
@@ -1041,11 +1041,11 @@ namespace TrackVice
                 case "addcustomer": return AddCustomerDialog.ForDemo(theme, start.Tab, start.Select);
                 case "yourstorage": return YourStorageDialog.ForDemo(theme, start.Tab);
                 case "yourstorage-settings":
-                    // --select empty shows the section as it is before Your storage is set up.
+                    // --select empty shows the section as it is before Hosted storage is set up.
                     if (start.Select == "empty") YourStorageUi.Secrets = new MemorySecrets();
                     else YourStorageUi.UseDemo();
                     SettingsDialog sd = new SettingsDialog(theme, SettingsCatalog.Storage);
-                    // Scrolled to the Your storage section.
+                    // Scrolled to the Hosted storage section.
                     sd.Shown += delegate { sd.BeginInvoke((MethodInvoker)delegate { foreach (Control c in sd.Controls) { Panel p = c as Panel; if (p != null && p.AutoScroll) p.AutoScrollPosition = new Point(0, Dpi.S(start.Tab >= 0 ? start.Tab : 1500)); } }); };
                     return sd;
                 case "customercode": return CustomerCodeDialog.ForDemo(theme);

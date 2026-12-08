@@ -19,7 +19,7 @@ namespace TrackVice
             return UpdateLocations.PublishSecret(customer);
         }
 
-        // Derived from the customers, their saved links and codes, and Your storage, with what was read last.
+        // Derived from the customers, their saved links and codes, and Hosted storage, with what was read last.
         public static List<UpdateLocation> Build()
         {
             if (demo != null) return demo;
@@ -79,7 +79,7 @@ namespace TrackVice
 
         // ---------- made-up ----------
 
-        // Contoso and Woodgrove share a container their agents read, Fabrikam has a share, and Your storage is there too.
+        // Contoso and Woodgrove share a container their agents read, Fabrikam has a share, and Hosted storage is there too.
         public static List<UpdateLocation> DemoPlaces(string running)
         {
             if (demo != null) return demo;

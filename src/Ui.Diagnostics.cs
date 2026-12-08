@@ -362,7 +362,7 @@ namespace TrackVice
             h.Computer = "CONTOSO-LT0417";
             h.AgentVersion = Program.Version;
             h.Demo = true;
-            h.Place = "Your storage (contosoagents/trackvice-agent)";
+            h.Place = "Hosted storage (contosoagents/trackvice-agent)";
             h.Say = delegate (string s) { };
             h.Send = delegate { return DiagnosticsRequest.Create("demo", DateTime.UtcNow); };
             h.Session = delegate { return null; };
@@ -446,7 +446,7 @@ namespace TrackVice
             h.Remember = delegate (DiagnosticsAsked a) { diagnosticsAsked[sessionId] = a; };
             UpdateLocation place = null;
             string problem = null;
-            if (demo) h.Place = "Your storage (contosoagents/trackvice-agent)";
+            if (demo) h.Place = "Hosted storage (contosoagents/trackvice-agent)";
             else
             {
                 place = DiagnosticsSupport.Place(UpdatePlacesUi.Build(), customer, out problem);

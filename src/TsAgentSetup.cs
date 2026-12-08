@@ -231,7 +231,7 @@ namespace TrackVice
         }
     }
 
-    // Who the steps are for, and where their agent uploads: a customer code (Your storage, the customer's Azure or web
+    // Who the steps are for, and where their agent uploads: a customer code (Hosted storage, the customer's Azure or web
     // server) or a file share, which has no customer code and is named in the steps instead.
     public sealed class TsAgentTarget
     {

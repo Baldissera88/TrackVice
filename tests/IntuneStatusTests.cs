@@ -992,7 +992,7 @@ namespace TrackVice.Tests
             }
             T.Check(!intune.SelfUpdate && !intune.Diagnostics && !intune.CustomerCode, "destinations: Intune status has no updates, diagnostics or code");
             Destination recv = DeviceDestinations.Find(DeviceDestinations.Receiver);
-            T.Check(recv.SelfUpdate && recv.Diagnostics && recv.UpdatesFrom == "Your storage", "destinations: the receiver updates and collects through Your storage");
+            T.Check(recv.SelfUpdate && recv.Diagnostics && recv.UpdatesFrom == "Hosted storage", "destinations: the receiver updates and collects through Hosted storage");
             List<Destination> offered = DeviceDestinations.Offered();
             foreach (Destination d in offered) T.Check(d.Available, "destinations: only built ones are offered");
             T.Eq(DeviceDestinations.Azure, offered[0].Id, "destinations: Azure first, as today");

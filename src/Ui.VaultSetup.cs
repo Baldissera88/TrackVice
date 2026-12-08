@@ -134,7 +134,7 @@ namespace TrackVice
 
     public sealed partial class GetStartedDialog
     {
-        // Under step 1, when Your storage is not set up and a vault address is saved.
+        // Under step 1, when Hosted storage is not set up and a vault address is saved.
         void AddVaultLink(GetStartedStep first)
         {
             if (first.Id != GetStarted.Storage || first.Status != StepStatus.ToDo || !VaultSetupUi.HasAddress()) return;
@@ -165,7 +165,7 @@ namespace TrackVice
             setupStrips = new ButtonStrip[] { strip };
             List<SettingRow> l = new List<SettingRow>();
             SettingRow main = new SettingRow(Glyphs.Save, "My setup in the vault",
-                "Your storage settings and the update key of this PC, as two secrets in the vault. A PC you sign in on gets them, and can then publish. Save needs the role Key Vault Secrets Officer. Nothing in the vault is deleted.", strip);
+                "Hosted storage settings and the update key of this PC, as two secrets in the vault. A PC you sign in on gets them, and can then publish. Save needs the role Key Vault Secrets Officer. Nothing in the vault is deleted.", strip);
             main.WrapAccessory = true;
             l.Add(main);
             l.Add(new SettingRow(Glyphs.Info, "What the vault holds", setupStatus, null));

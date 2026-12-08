@@ -754,7 +754,7 @@ namespace TrackVice
 
     // A new customer whose devices upload to a receiver of their own. The customer code, the platform script in Intune and
     // saving the customer are those of Add customer; only the links come from the receiver. TrackVice itself, its updates
-    // and diagnostics requests still come from Your storage.
+    // and diagnostics requests still come from Hosted storage.
     public sealed class ReceiverCustomerRun
     {
         public string Server = "", Folder = "", Root = "/srv/trackvice";
@@ -763,7 +763,7 @@ namespace TrackVice
 
         public ReceiverCustomerRun()
         {
-            // No container in your storage is made or checked for it.
+            // No container in Hosted storage is made or checked for it.
             Run.OwnAzure = true;
         }
 

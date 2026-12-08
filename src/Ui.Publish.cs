@@ -40,7 +40,7 @@ namespace TrackVice
         // What happened when access was asked for, by place. It stays under the row.
         readonly Dictionary<string, string> says = new Dictionary<string, string>();
 
-        // True when the person chose Set up Your storage: the caller closes this dialog and opens the guide.
+        // True when the person chose Set up Hosted storage: the caller closes this dialog and opens the guide.
         public bool WantsSetUp;
 
         // places: where the agents of the customers check for updates. open: reads and writes a link or folder.
@@ -86,9 +86,9 @@ namespace TrackVice
             tOther = new Toggle();
             tOther.Changed += delegate { if (!building) { note = null; BuildAll(); } };
             otherRow = new SettingRow(Glyphs2.Folder, "Another link or folder", "A place that is not listed above: the link of the container the agents read updates from, with Create and Write, or a folder.", tOther);
-            FlatButton bSetUp = SmallButton("Set up Your storage", delegate { WantsSetUp = true; Close(); });
+            FlatButton bSetUp = SmallButton("Set up Hosted storage", delegate { WantsSetUp = true; Close(); });
             bSetUp.Primary = true;
-            noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Your storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Publish needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
+            noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Hosted storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Publish needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
             FlatButton bHave = SmallButton("I have a link or folder already", delegate { SetAnother(true); });
             haveRow = new SettingRow(Glyphs2.Folder, "Already have a place to publish to?", "", bHave);
             boxRow = new SettingRow(Glyphs2.Folder, "Link or folder", "The link of the container the agents read updates from, with Create and Write, or a folder. Use a container only you write to, such as trackvice-agent. It is saved encrypted for the customer in use.", link);
@@ -204,7 +204,7 @@ namespace TrackVice
         {
             List<string> s = new List<string>();
             if (p.Customers.Count > 0) s.Add("Used by " + string.Join(", ", p.Customers.ToArray()) + ".");
-            else if (p.IsYourStorage) s.Add("Customers made with Your storage use it.");
+            else if (p.IsYourStorage) s.Add("Customers made with Hosted storage use it.");
             s.Add("Published there: " + (reading && p.State == UpdateState.NotRead ? "reading..." : p.VersionText) + ".");
             if (p.CanWrite) s.Add(p.IsFolder ? "This PC writes to the folder." : "This PC can publish here.");
             else s.Add("Cannot publish from this PC yet. " + p.Missing);
@@ -417,7 +417,7 @@ namespace TrackVice
             List<UpdateLocation> chosen = Chosen(out problem);
             bool ok = File.Exists(exePath) && SemVer.OfFile(exePath) != null;
             bPublish.Enabled = ok && chosen.Count > 0 && !busy && problem == null;
-            string idle = places.Count == 0 && !AnotherOn ? "Set up Your storage, or use a link or folder you have, to publish." : "Turn on at least one place.";
+            string idle = places.Count == 0 && !AnotherOn ? "Set up Hosted storage, or use a link or folder you have, to publish." : "Turn on at least one place.";
             publishRow.Desc = note ?? (problem != null ? problem : !ok ? "The version of TrackVice.exe could not be read. Choose another file." : chosen.Count == 0 ? idle
                 : "Uploads TrackVice-<version>.exe and agent/latest.json, signed with the update key, to " + chosen.Count + (chosen.Count == 1 ? " place" : " places") + ". Agents check every 6 hours and never install an older version.");
             publishRow.Invalidate();
@@ -599,7 +599,7 @@ namespace TrackVice
             th.Start();
         }
 
-        // Keeps what changed: the version in Your storage, the link of Another link or folder, and what Overview shows.
+        // Keeps what changed: the version in Hosted storage, the link of Another link or folder, and what Overview shows.
         void Published(List<PublishLine> lines, string version, bool other)
         {
             foreach (PublishLine l in lines)

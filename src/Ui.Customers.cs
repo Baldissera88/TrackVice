@@ -660,7 +660,7 @@ namespace TrackVice
             Add(new SettingRow(Glyphs2.Folder, "Upload location", "The SAS link of the storage container with Read and List, or a folder. Encrypted for your Windows account.", where));
             if (CustomerStorageLink.Offered(storage))
             {
-                Add(new SettingRow(Glyphs2.Sync, "Get it from Your storage", fromStorage.Length > 0 ? fromStorage : "Makes the private container for this customer in " + storage.Account + " and puts the viewer link above. A container that is there is used.", bGet));
+                Add(new SettingRow(Glyphs2.Sync, "Get it from Hosted storage", fromStorage.Length > 0 ? fromStorage : "Makes the private container for this customer in " + storage.Account + " and puts the viewer link above. A container that is there is used.", bGet));
                 if (uploadLink.Length > 0)
                 {
                     upload.Text = uploadLink;

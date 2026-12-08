@@ -2,7 +2,7 @@
 
 What TrackVice collects about devices and people, where it keeps it, for how long, who can read it, and how to delete it or turn parts off. Written for administrators and consultants who have to answer for it, for example in a record of processing under the GDPR.
 
-TrackVice has no server of its own. The one thing it can send to its author is anonymous usage data, and only after you turn it on (see [Anonymous usage data](#anonymous-usage-data)). Everything below is stored in places you or your customer own: the customer's devices, your PC, your storage account or the customer's, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
+TrackVice has no server of its own. The one thing it can send to its author is anonymous usage data, and only after you turn it on (see [Anonymous usage data](#anonymous-usage-data)). Everything below is stored in places you or your customer own: the customer's devices, your PC, Hosted storage or customer storage, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
 
 [SECURITY.md](../SECURITY.md) has the trust model. [AGENT.md](AGENT.md#what-is-uploaded-and-security) has the details of the links and tokens.
 
@@ -12,7 +12,7 @@ TrackVice has no server of its own. The one thing it can send to its author is a
 |---|---|
 | Why | To follow a Windows deployment (Autopilot, Intune, an SCCM task sequence) while it runs and to find what failed. |
 | Whose data | The device, and the user it is set up for: user name (UPN), display name, computer name, serial number. Log lines can hold more, see [Log files](#log-files). |
-| Where | On the device while the agent runs; in a storage account in the customer's own Azure (the default of Set up a customer), or the customer's container in your storage, a share or your own web server; on the PCs of the administrators who follow the devices. See [Who holds the data](#who-holds-the-data). |
+| Where | On the device while the agent runs; in customer storage, a storage account in the customer's own Azure (the default of Set up a customer), or the customer's container in Hosted storage, a share or your own web server; on the PCs of the administrators who follow the devices. See [Who holds the data](#who-holds-the-data). |
 | How long | Uploads: 30 days after they last changed, when the lifecycle rule or clean-up is in place (Check my setup says so). The agent: 48 hours after the deployment is done, at most 30 days. Your PC: see [On your PC](#on-your-pc). |
 | Who can read | Whoever has the customer's viewer link, the account key of the storage, or access to the share or web server folder; administrators of the PC that follows the devices; Intune administrators for the script. |
 | Delete | [One device](#one-device), [one customer](#one-customer), [everything on a PC](#everything-on-a-pc). |
@@ -60,8 +60,8 @@ The agent ends 48 hours after the deployment is done (`keep` in the customer cod
 
 | Destination | Where | Who can read | Kept |
 |---|---|---|---|
-| **Your storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Your storage and agents > Check security, 7 to 90 days). Set up Your storage adds it; Check my setup says when old uploads are kept |
-| **The customer's own Azure** | Container `trackvice` in the customer's account, with the same files. Its `trackvice-agent` holds the TrackVice versions, `agent/settings.json` and Collect diagnostics requests (`agent/requests/<session>.json`, the session ID and what to collect) | As above, for the customer's account | The rule `trackvice-cleanup` deletes `sessions/` and `logs/` after 30 days |
+| **Hosted storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Hosted storage and agents > Check security, 7 to 90 days). Set up Hosted storage adds it; Check my setup says when old uploads are kept |
+| **Customer storage** | Container `trackvice` in the customer's account, with the same files. Its `trackvice-agent` holds the TrackVice versions, `agent/settings.json` and Collect diagnostics requests (`agent/requests/<session>.json`, the session ID and what to collect) | As above, for the customer's account | The rule `trackvice-cleanup` deletes `sessions/` and `logs/` after 30 days |
 | **A file share** | `<share>\sessions`, `<share>\logs` | The accounts the share and folder permissions allow ([the icacls lines](AGENT.md#alternative-a-folder-instead-of-a-storage-account)) | Until deleted. Delete files older than 30 days once a day, for example with a scheduled task; Check my setup says when old uploads are kept |
 | **Your own web server** | `<root>/<folder>/sessions`, `/logs` | Whoever has the viewer token, and the server's administrators | Until deleted: `find <root>/<folder> -type f -mtime +30 -delete` once a day ([WITHOUT-AZURE.md](WITHOUT-AZURE.md)) |
 | **Teams alerts** | The channel of the workflow you chose | The members of that channel | As long as Teams keeps messages there |
@@ -72,11 +72,11 @@ The agent ends 48 hours after the deployment is done (`keep` in the customer cod
 
 | Where the uploads go | Who holds them | What that means |
 |---|---|---|
-| **The customer's own Azure** (the default in Set up a customer) | The customer. The storage account is in its subscription: it decides the region, who has a role on the account, and how long uploads are kept, and it can remove your access at any time | The devices' data stays with the customer. Their TrackVice versions, agent settings and Collect diagnostics requests are in the same account, so nothing of its devices is in your Azure. You still read the uploads on your PC with the viewer link, to follow the devices: agree with the customer how that is covered |
-| **Your storage** | You. One storage account in your subscription holds the uploads of every customer that uses it, each in its own container, and the Collect diagnostics requests for their devices | You keep the customer's personal data for it, so you are its data processor. You need a data processing agreement with each customer, and you answer for the account: its region, who can read it and how long uploads are kept |
-| **A file share or your own web server** | Whoever runs the server | As Your storage when the server is yours, as the customer's own Azure when it is the customer's |
+| **Customer storage** (the default in Set up a customer) | The customer. The storage account is in its subscription: it decides the region, who has a role on the account, and how long uploads are kept, and it can remove your access at any time | The devices' data stays with the customer. Their TrackVice versions, agent settings and Collect diagnostics requests are in the same account, so nothing of its devices is in your Azure. You still read the uploads on your PC with the viewer link, to follow the devices: agree with the customer how that is covered |
+| **Hosted storage** | You. One storage account in your subscription holds the uploads of every customer that uses it, each in its own container, and the Collect diagnostics requests for their devices | You keep the customer's personal data for it, so you are its data processor. You need a data processing agreement with each customer, and you answer for the account: its region, who can read it and how long uploads are kept |
+| **A file share or your own web server** | Whoever runs the server | As Hosted storage when the server is yours, as customer storage when it is the customer's |
 
-Set up a customer starts on the customer's own Azure. **Your storage (one account for all customers)** is the second choice there, and says that you then keep every customer's data.
+Set up a customer starts on **Customer storage**. **Hosted storage**, one storage account in your Azure that holds all your customers, is the second choice there, and says that you then keep every customer's data and are their data processor.
 
 The agent overwrites its session while it runs, so a device has one session file per deployment, not a history of copies (do not turn on blob soft delete for this account: it would keep every copy).
 
@@ -90,7 +90,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 |---|---|
 | Settings, window size, theme, the SCCM server and site, the name for "Prepared by" in reports | No |
 | Customers: name, tenant, app (client) ID, SCCM server, notes | No |
-| The viewer link of each customer, the customer codes, Your storage (account, key, agent links), the agent links of other places | Yes |
+| The viewer link of each customer, the customer codes, Hosted storage (account, key, agent links), the agent links of other places | Yes |
 | The Intune sign-in of each customer: a refresh token (encrypted), and beside it the account name (UPN), app, tenant and permissions | The token, yes |
 
 **In `%LOCALAPPDATA%\TrackVice`**:
@@ -110,7 +110,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 
 **Files you save** (a session, a customer report, a CSV of Export data, a log zip, a script with a customer code) are where you save them. Copy for ticket, reports and bug reports mask secrets; they keep device and user names. Export data writes the user of each enrollment in `Enrollments.csv`.
 
-**In your Key Vault**, when you use one: one secret per customer (the customer, its links and its customer code), and your setup (Your storage with its key, and the update key). See [Same setup on every PC](AGENT.md#same-setup-on-every-pc-key-vault).
+**In your Key Vault**, when you use one: one secret per customer (the customer, its links and its customer code), and your setup (Hosted storage with its key, and the update key). See [Same setup on every PC](AGENT.md#same-setup-on-every-pc-key-vault).
 
 The **Security check of this PC** (Settings > Data, Check my setup, or Ctrl+K) lists these files with their sizes and checks that only you can open the folder.
 
@@ -133,7 +133,7 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 ### One device
 
 1. **On your PC**: Security check of this PC > **Forget a device on this PC**. It removes the device from the recent devices, its note and the copies of its logs. `history.json` holds no device name. A reference made from the device stays until you remove the reference.
-2. **In the storage**: the uploads are deleted by the lifecycle rule 30 days after they last changed. To delete them now in Your storage, with the Azure CLI signed in (`az login`) as someone with **Storage Blob Data Contributor** on the account:
+2. **In the storage**: the uploads are deleted by the lifecycle rule 30 days after they last changed. To delete them now in Hosted storage, with the Azure CLI signed in (`az login`) as someone with **Storage Blob Data Contributor** on the account:
 
    ```powershell
    $account = '<your storage account>'; $container = 'tv-<customer>'; $device = 'CONTOSO-LT0417'
@@ -146,13 +146,13 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
    }
    ```
 
-   With the customer's own Azure the container is `trackvice`. On a share or your own web server, delete `sessions\<id>.json.gz` and `logs\<id>*` (the session's `computer` is inside the file).
+   With customer storage the container is `trackvice`. On a share or your own web server, delete `sessions\<id>.json.gz` and `logs\<id>*` (the session's `computer` is inside the file).
 3. **On the device**: `TrackVice.exe /agent-remove`, then delete `C:\Program Files\TrackVice Agent`.
 
 ### One customer
 
-- **Settings > Customers > Remove customer** removes the customer's access policies, so every link of the customer stops at once, and removes the customer from this PC. Tick **delete the container** to delete all its uploads in Your storage too.
-- In the customer's own Azure: the customer deletes the storage account, or the containers `trackvice` and `trackvice-agent`; removing your role on it ends your access. On a share or a web server: delete the customer's folder.
+- **Settings > Customers > Remove customer** removes the customer's access policies, so every link of the customer stops at once, and removes the customer from this PC. Tick **delete the container** to delete all its uploads in Hosted storage too.
+- Customer storage: the customer deletes the storage account, or the containers `trackvice` and `trackvice-agent`; removing your role on it ends your access. On a share or a web server: delete the customer's folder.
 - On your PC, also remove the customer's reference, and Forget its devices if you want them out of the recent list now.
 - In a Key Vault: delete the customer's secret in the portal (TrackVice never deletes in the vault).
 - In Intune: delete the platform script **TrackVice agent** (and the remediation of Status through Intune). Installed agents remove themselves when their time is up.
@@ -160,7 +160,7 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 ### Everything on a PC
 
 1. Security check of this PC > **Sign out everywhere** (the Intune sign-ins of every customer).
-2. Settings > Your storage and agents > **Remove** (forgets the account key and links on this PC; nothing in Azure is deleted).
+2. Settings > Hosted storage and agents > **Remove** (forgets the account key and links on this PC; nothing in Azure is deleted).
 3. Close TrackVice, then delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
 
 ## Turning parts off
@@ -169,12 +169,12 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 |---|---|
 | Collect nothing on devices | Use Intune and SCCM without the agent: TrackVice then only reads what you can read there |
 | Collect less than the full agent | **Status through Intune**: one status line of IDs and states, no names, no user |
-| Keep uploads shorter | Settings > Your storage and agents > Check security: 7, 14, 30, 60 or 90 days |
+| Keep uploads shorter | Settings > Hosted storage and agents > Check security: 7, 14, 30, 60 or 90 days |
 | Not send alerts | Leave the alert link empty, or clear it in Customer code… |
 | Not collect diagnostics | Do not press Collect diagnostics. Nothing is collected without a request signed with your update key |
 | Not send the MDM pack, for all devices of a place | **Publish agent update** > **Send the MDM pack** off > **Save to the places**. Agents from 2.6.0 that read their updates there follow it within 10 minutes, also the ones that run already. Collect diagnostics then also leaves out the event logs and the snapshot |
 | Not send the MDM pack, on the devices that enroll | `$MdmPack = $false` at the top of the platform script, or `/no-mdm-pack` with `/agent-install` (saved as `MdmPack = 0` under `HKLM\SOFTWARE\TrackVice\Agent`) |
-| Not keep the account key on your PC | Settings > Your storage and agents: **Ask for Azure sign-in when adding a customer** |
+| Not keep the account key on your PC | Settings > Hosted storage and agents: **Ask for Azure sign-in when adding a customer** |
 | Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, or Sign out everywhere |
 | No update check | Settings > Updates, or for everyone the DWORD `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\TrackVice` |
 
@@ -182,7 +182,7 @@ The agent has no switch to leave out the user or the serial number, and the log 
 
 ## Checking it
 
-- **Check my setup** (per customer): whether old uploads are deleted, the settings of Your storage (public access, HTTPS only, TLS 1.2 minimum, lifecycle rule), and how many more days the customer code works.
+- **Check my setup** (per customer): whether old uploads are deleted, the settings of Hosted storage (public access, HTTPS only, TLS 1.2 minimum, lifecycle rule), and how many more days the customer code works.
 - **Security check of this PC**: the permissions of the TrackVice folders, the update key, the kept sign-ins and what is kept on the PC.
 - **`TrackVice.exe /agent-check`**, as administrator on a device: the permissions of the agent's folder and registry key, its task, its exe against the signed version, its links and its last upload. It changes nothing and exits with 1 when a check fails.
 

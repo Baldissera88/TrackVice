@@ -18,7 +18,7 @@ namespace TrackVice
         public string Id, Text;
     }
 
-    // What Add customer, Your storage and the guide with links ask of the accounts that sign in. The table is the one in
+    // What Add customer, Hosted storage and the guide with links ask of the accounts that sign in. The table is the one in
     // docs/AGENT.md. The scopes come from the code that signs in, so a test can compare them.
     public static class SetupNeeds
     {
@@ -31,18 +31,18 @@ namespace TrackVice
 
         static readonly SignInNeed[] table = new SignInNeed[]
         {
-            Need("storage-new", "Your storage, a new account", "Your Azure account. It signs in with the public client of Azure PowerShell",
+            Need("storage-new", "Hosted storage, a new account", "Your Azure account. It signs in with the public client of Azure PowerShell",
                 "Contributor or Owner on the subscription", "None to ask for", AzureWho + " gives the role: in the Azure portal, open the subscription, then Access control (IAM) and Add role assignment"),
-            Need("storage-existing", "Your storage, an existing account", "Your Azure account",
+            Need("storage-existing", "Hosted storage, an existing account", "Your Azure account",
                 "Storage Account Contributor on the storage account", "None to ask for", AzureWho + " or of the resource group gives the role: in the Azure portal, open the storage account, then Access control (IAM) and Add role assignment"),
             Need("storage-key", "Add customer and Publish when the account key is not kept", "Your Azure account",
-                "Storage Account Contributor on Your storage account, to read its key", "None to ask for", AzureWho + " gives the role, as above"),
+                "Storage Account Contributor on the Hosted storage account, to read its key", "None to ask for", AzureWho + " gives the role, as above"),
             Need("intune-add", "Add customer, the Intune part", "An account in the customer's tenant",
                 IntuneRole + ". To make the group: " + GroupRole + ", and Microsoft Entra ID P1 in the tenant for a dynamic group",
                 "Admin consent for the delegated permissions DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All", ConsentWho + " gives the consent. " + IntuneRoleWho),
             Need("intune-code", "Customer code, Update the script in Intune", "An account in the customer's tenant",
                 IntuneRole, "Admin consent for DeviceManagementScripts.ReadWrite.All", ConsentWho + " gives the consent. " + IntuneRoleWho),
-            Need("own-azure", "Set up a customer or Add customer, in the customer's own Azure", "An account in the customer's tenant, a guest account there too",
+            Need("own-azure", "Set up a customer or Add customer, with customer storage", "An account in the customer's tenant, a guest account there too",
                 "Contributor on a subscription or resource group for a new account, or Storage Account Contributor on an existing one", "None to ask for", "An Owner of the customer's subscription gives the role"),
             Need("links-guide", "The guide with links, the Intune part", "An account in the customer's tenant",
                 IntuneRole, "Admin consent for DeviceManagementScripts.ReadWrite.All and GroupMember.Read.All", ConsentWho + " gives the consent. " + IntuneRoleWho),
@@ -71,12 +71,12 @@ namespace TrackVice
             return null;
         }
 
-        // The checklist of step 1. ownAzure is the customer's own Azure, askKey is Your storage without a kept key.
+        // The checklist of step 1. ownAzure is the customer's own Azure, askKey is Hosted storage without a kept key.
         public static List<NeedItem> Checklist(bool ownAzure, bool askKey)
         {
             List<NeedItem> l = new List<NeedItem>();
             if (ownAzure) l.Add(Item("azure", "An account in the customer's tenant with Contributor on a subscription or resource group of theirs, or Storage Account Contributor on a storage account that exists."));
-            else if (askKey) l.Add(Item("key", "Your Azure account with Storage Account Contributor on Your storage account. You chose to sign in to Azure each time."));
+            else if (askKey) l.Add(Item("key", "Your Azure account with Storage Account Contributor on the Hosted storage account. You chose to sign in to Azure each time."));
             l.Add(Item("intune-role", "An account in the customer's tenant with the Intune Administrator role, or an Intune role that can add and assign platform scripts. Or skip Intune in step 2 and add the script yourself."));
             l.Add(Item("consent", "Admin consent in the customer's tenant for DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All. If you cannot give it, ask a Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator."));
             l.Add(Item("group", "To make the group TrackVice - Autopilot devices: the right to make groups, and Microsoft Entra ID P1 in the tenant. Or assign the script to a group that exists, or to none."));
@@ -92,7 +92,7 @@ namespace TrackVice
             return "";
         }
 
-        // The checklist of Your storage.
+        // The checklist of Hosted storage.
         public static List<NeedItem> StorageChecklist()
         {
             List<NeedItem> l = new List<NeedItem>();

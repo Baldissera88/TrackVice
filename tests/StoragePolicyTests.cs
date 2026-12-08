@@ -6,7 +6,7 @@ namespace TrackVice.Tests
     using System.Text;
 
     // Stored access policies on the customers' containers, Remove customer, New links, the lifecycle rule, the security
-    // check of your storage, the search for the account in use and the mode that keeps no account key.
+    // check of Hosted storage, the search for the account in use and the mode that keeps no account key.
     public static class StoragePolicyTests
     {
         sealed class FakeWeb : IWeb
@@ -311,8 +311,8 @@ namespace TrackVice.Tests
             T.Check(del[0].Headers["Authorization"].StartsWith("SharedKey contosotrackvice:"), "remove: the delete is signed with Shared Key");
             T.Check(done2[done2.Count - 1].Contains("Deleted the container tv-contoso"), "remove: says the container was deleted");
 
-            T.Eq("tv-contoso", CustomerAccess.ContainerOf(own, "https://contosotrackvice.blob.core.windows.net/tv-contoso?si=viewer&sig=x"), "remove: the container of a link in your storage");
-            T.Eq(null, CustomerAccess.ContainerOf(own, "https://fabrikamagents.blob.core.windows.net/trackvice?sp=rl&sig=x"), "remove: not a container in your storage");
+            T.Eq("tv-contoso", CustomerAccess.ContainerOf(own, "https://contosotrackvice.blob.core.windows.net/tv-contoso?si=viewer&sig=x"), "remove: the container of a link in Hosted storage");
+            T.Eq(null, CustomerAccess.ContainerOf(own, "https://fabrikamagents.blob.core.windows.net/trackvice?sp=rl&sig=x"), "remove: not a container in Hosted storage");
             T.Eq(null, CustomerAccess.ContainerOf(own, "https://contosotrackvice.blob.core.windows.net/trackvice-agent?sp=r&sig=x"), "remove: never the agent container");
             T.Check(!CustomerAccess.UsesPolicy("https://contosotrackvice.blob.core.windows.net/tv-contoso?sp=cw&sig=x"), "remove: a link without a policy is told apart");
         }

@@ -19,7 +19,7 @@ namespace TrackVice
         bool ReplaceVaultKey(string vaultFingerprint, string localFingerprint);
         // Get: this PC has another update key than the vault.
         bool ReplaceLocalKey(string localFingerprint, string vaultFingerprint);
-        // Get: the vault has later Your storage settings than this PC, or this PC has none with an expiry.
+        // Get: the vault has later Hosted storage settings than this PC, or this PC has none with an expiry.
         bool UseVaultStorage(OwnStorage local, OwnStorage vault);
     }
 
@@ -44,7 +44,7 @@ namespace TrackVice
         Ask
     }
 
-    // Your whole setup in the Key Vault: Your storage and the update key, as two secrets with the prefix trackvice-, which the
+    // Your whole setup in the Key Vault: Hosted storage and the update key, as two secrets with the prefix trackvice-, which the
     // customer list does not read. It is only added to and updated. Nothing is deleted, in the vault or on the PC.
     public sealed class VaultSetup
     {
@@ -89,7 +89,7 @@ namespace TrackVice
             return localFp == vaultFp ? KeyChoice.Leave : KeyChoice.Ask;
         }
 
-        // Get: Go when this PC has no Your storage, Ask when the vault's runs longer, otherwise Leave.
+        // Get: Go when this PC has no Hosted storage, Ask when the vault's runs longer, otherwise Leave.
         public static KeyChoice GetStorage(OwnStorage local, OwnStorage vault)
         {
             if (vault == null) return KeyChoice.Leave;
@@ -207,11 +207,11 @@ namespace TrackVice
 
         // ---------- save ----------
 
-        // Writes Your storage and the update key of this PC to the vault. Either may be null: it is then left out.
+        // Writes Hosted storage and the update key of this PC to the vault. Either may be null: it is then left out.
         public VaultSetupResult Save(OwnStorage storage, IUpdateKeyStore keys, IVaultSetupAsk ask)
         {
             VaultSetupResult res = new VaultSetupResult();
-            if (storage == null) res.Lines.Add("Your storage is not set up on this PC, so no storage settings were saved.");
+            if (storage == null) res.Lines.Add("Hosted storage is not set up on this PC, so no storage settings were saved.");
             else
             {
                 string text = storage.Text();
@@ -262,7 +262,7 @@ namespace TrackVice
 
         // ---------- get ----------
 
-        // Takes Your storage and the update key from the vault. The storage settings are saved the way Your storage saves
+        // Takes Hosted storage and the update key from the vault. The storage settings are saved the way Hosted storage saves
         // them, in secrets. The key is saved with keys. A key on this PC is never replaced without a yes.
         public VaultSetupResult Get(ISecretStore secrets, IUpdateKeyStore keys, IVaultSetupAsk ask)
         {

@@ -5,7 +5,7 @@ namespace TrackVice
     using System.Drawing;
     using System.Windows.Forms;
 
-    // Edit customer > Get it from Your storage: signs in to Azure when the account key is not kept, makes the
+    // Edit customer > Get it from Hosted storage: signs in to Azure when the account key is not kept, makes the
     // container and links of the customer and hands them to the editor. It is not modal, so the editor stays usable.
     sealed class CustomerLinkDialog : GuideForm
     {
@@ -17,7 +17,7 @@ namespace TrackVice
         string result = "";
         bool finished;
 
-        public CustomerLinkDialog(Theme t, IWeb web, ISecretStore secrets, bool isDemo, string customer, Action<CustomerStorageResult> onDone) : base("Get it from Your storage", t, web, isDemo)
+        public CustomerLinkDialog(Theme t, IWeb web, ISecretStore secrets, bool isDemo, string customer, Action<CustomerStorageResult> onDone) : base("Get it from Hosted storage", t, web, isDemo)
         {
             this.secrets = secrets;
             this.customer = customer;
@@ -56,7 +56,7 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle(customer));
-            if (own == null) { l.Add(Row(Glyphs.Info, "Your storage is not set up", "Set it up in Settings > Your storage and agents first.", null)); return; }
+            if (own == null) { l.Add(Row(Glyphs.Info, "Hosted storage is not set up", "Set it up in Settings > Hosted storage and agents first.", null)); return; }
             if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this step; it is not kept."));
             string container = BlobContainers.NameFor(customer);
             string what = "Makes the private container " + container + " in " + own.Account + ", or uses the one that is there. Replaces TrackVice's access policies on it, " + CustomerAccess.Upload + " and " + CustomerAccess.Viewer + ", and signs a viewer link and an upload link, valid for 2 years. Other policies are kept. Links made for this customer before stop within 30 seconds.";
@@ -69,7 +69,7 @@ namespace TrackVice
             if (busy || own == null || finished) return;
             if (CustomerStorageLink.NeedsSignIn(own, OwnSignedIn)) { note.Say("Sign in to Azure first.", true); return; }
             if (!demo && CustomerCodes.Load(secrets, customer) != null
-                && MessageBox.Show(this, "TrackVice has a customer code for " + customer + ". Making the links again replaces its upload link, so devices with that code can no longer upload until they get a new one.\n\nContinue?", "Get it from Your storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+                && MessageBox.Show(this, "TrackVice has a customer code for " + customer + ". Making the links again replaces its upload link, so devices with that code can no longer upload until they get a new one.\n\nContinue?", "Get it from Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             CustomerStorageResult r = null;
             Work("Making the container and links...", delegate
             {

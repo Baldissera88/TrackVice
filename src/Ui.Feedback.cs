@@ -152,7 +152,7 @@ namespace TrackVice
         }
     }
 
-    // The way a published version goes: this PC, your storage's trackvice-agent, the devices. Drawn in the theme's colours.
+    // The way a published version goes: this PC, Hosted storage's trackvice-agent, the devices. Drawn in the theme's colours.
     public sealed class PublishDrawing : FlatControl, IMeasured
     {
         public string Running = "", Published = "";
@@ -181,7 +181,7 @@ namespace TrackVice
             Rectangle b = new Rectangle(a.Right + gap, top, bw, bh);
             Rectangle c = new Rectangle(b.Right + gap, top, bw, bh);
             Box(g, a, Glyphs2.Device, "This PC", new string[] { "TrackVice " + Running, "the update key" }, false);
-            Box(g, b, Glyphs2.Folder, "Your storage", new string[] { Arm.AgentFiles, "agent/latest.json, signed", "agent/TrackVice-" + Running + ".exe" }, true);
+            Box(g, b, Glyphs2.Folder, "Hosted storage", new string[] { Arm.AgentFiles, "agent/latest.json, signed", "agent/TrackVice-" + Running + ".exe" }, true);
             Box(g, c, Glyphs2.Apps, "Devices", new string[] { "at your customers", "New: at enrollment", "Installed agents: within " + AgentUpdate.Every.TotalHours.ToString(CultureInfo.InvariantCulture) + " hours" }, false);
             Arrow(g, a, b, "Publish");
             Arrow(g, b, c, "Read");
@@ -237,7 +237,7 @@ namespace TrackVice
             string[] glyphs = { Glyphs2.Sync, Glyphs2.Apps, Glyphs.Shield, Glyphs2.Back };
             string[][] s = PublishExplain.Sections();
             for (int i = 0; i < s.Length; i++) Add(new SettingRow(glyphs[i % glyphs.Length], s[i][0], s[i][1], null));
-            Add(new SettingRow(Glyphs.Info, "It never publishes by itself", "Only Publish in the banner, the status bar or Settings > Your storage and agents publishes, and only when you click it.", null));
+            Add(new SettingRow(Glyphs.Info, "It never publishes by itself", "Only Publish in the banner, the status bar or Settings > Hosted storage and agents publishes, and only when you click it.", null));
         }
 
         // A small button for next to a Publish button.
@@ -262,7 +262,7 @@ namespace TrackVice
         }
     }
 
-    // At the top of the main window after a newer TrackVice starts than the one in your storage. Publishes only when clicked.
+    // At the top of the main window after a newer TrackVice starts than the one in Hosted storage. Publishes only when clicked.
     public sealed class PublishBannerBar : Panel, IThemed
     {
         public readonly Label Text2 = new Label();
@@ -1015,18 +1015,18 @@ namespace TrackVice
         void PublishNow()
         {
             string running = bannerRunning ?? YourStorageUi.RunningVersion;
-            if (publishBanner != null) publishBanner.Working("Publishing TrackVice " + running + " to your storage...");
+            if (publishBanner != null) publishBanner.Working("Publishing TrackVice " + running + " to Hosted storage...");
             YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
             {
                 if (ok) UpdateLocations.Forget();
                 if (ok && publishNote != null) publishNote.Visible = false;
                 if (publishBanner != null)
                 {
-                    if (ok) publishBanner.Say(PublishBanner.Done(running, new string[] { "Your storage" }), false, "Close");
+                    if (ok) publishBanner.Say(PublishBanner.Done(running, new string[] { "Hosted storage" }), false, "Close");
                     else publishBanner.Say(msg, true, "Later");
                     publishBanner.Visible = true;
                 }
-                Status(ok ? PublishBanner.Done(running, new string[] { "Your storage" }) : msg);
+                Status(ok ? PublishBanner.Done(running, new string[] { "Hosted storage" }) : msg);
             });
         }
 

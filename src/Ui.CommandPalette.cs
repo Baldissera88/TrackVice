@@ -612,7 +612,7 @@ namespace TrackVice
             foreach (SettingPage sp in SettingsCatalog.Pages)
             {
                 string id = sp.Id;
-                p = Entry(CommandGroups.Pages, sp.Title, "Settings", "settings " + sp.Summary + (id == SettingsCatalog.Storage ? " your storage" : ""), delegate { OpenSettings(id, null); });
+                p = Entry(CommandGroups.Pages, sp.Title, "Settings", "settings " + sp.Summary + (id == SettingsCatalog.Storage ? " hosted storage your storage" : ""), delegate { OpenSettings(id, null); });
                 p.Glyph = Glyphs2.Settings;
                 if (id == SettingsCatalog.General) p.Hint = "Ctrl+,";
                 l.Add(p);

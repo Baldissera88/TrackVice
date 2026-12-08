@@ -125,7 +125,7 @@ namespace TrackVice
     // What is set up on this PC, for the empty state of each side.
     public sealed class SideFacts
     {
-        // Your storage is set up.
+        // Hosted storage is set up.
         public bool Storage;
         // A customer has a tenant or an upload location.
         public bool Customers;
@@ -192,7 +192,7 @@ namespace TrackVice
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(TsAgent, "Add the agent to a task sequence…"));
             l.Add(new DeviceMenuEntry(Publish, "Publish agent update…"));
-            l.Add(new DeviceMenuEntry(YourStorage, "Your storage…"));
+            l.Add(new DeviceMenuEntry(YourStorage, "Hosted storage…"));
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
             l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));

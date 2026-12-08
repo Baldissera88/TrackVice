@@ -69,10 +69,13 @@ namespace TrackVice
         }
 
         // Every shutdown of the session with its stop and start, also the short ones; OffSpan.Counts tells them apart.
+        // A span never starts before the session does (Session.FirstUtc): the time a device was off before its
+        // deployment, such as a shutdown in the factory image, is not time off of this deployment.
         public static List<OffSpan> Spans(Session s)
         {
             List<OffSpan> l = new List<OffSpan>();
             if (s == null) return l;
+            DateTime? first = s.FirstUtc;
             foreach (Item i in s.Items)
             {
                 if (i.Kind != Kinds.Restart && i.PhaseKey != Phases.Restarts) continue;
@@ -89,6 +92,11 @@ namespace TrackVice
                     o.Own = OwnTime(i);
                 }
                 else if (!States.IsActive(i.State)) continue;
+                if (first.HasValue && o.FromUtc < first.Value)
+                {
+                    if (o.ToUtc.HasValue && o.ToUtc.Value <= first.Value) continue;
+                    o.FromUtc = first.Value;
+                }
                 l.Add(o);
             }
             l.Sort(delegate (OffSpan a, OffSpan b) { return a.FromUtc.CompareTo(b.FromUtc); });

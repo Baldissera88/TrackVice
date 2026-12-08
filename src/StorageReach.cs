@@ -44,7 +44,7 @@ namespace TrackVice
     }
 
     // A storage account whose name DNS cannot find is not there any more, unless DNS finds nothing at all: then it is the
-    // network. One place says which, for the setup wizard, Check my setup, Your storage, Publish and the device lists.
+    // network. One place says which, for the setup wizard, Check my setup, Hosted storage, Publish and the device lists.
     public static class StorageReach
     {
         // Looked up to tell a missing storage account from a missing network: Microsoft's sign-in service is always there.

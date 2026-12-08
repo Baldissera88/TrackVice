@@ -79,8 +79,8 @@ namespace TrackVice
         {
             if (c == null || Customer.Blank(c.AgentLocation))
                 return CheckLine.Make(Storage, CheckLevel.Unknown, "Where devices send their progress", "This customer has no agent destination: TrackVice reads it from Intune only.", "Set up a customer", DoWizard);
-            string where = c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal) ? "The file share" : ReceiverStore.IsReceiver(c.AgentLocation) ? "Your own web server" : "Your storage";
-            string gone = error != null && where == "Your storage" ? StorageReach.Explain(error.Message, new string[] { c.AgentLocation }, null) : null;
+            string where = c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal) ? "The file share" : ReceiverStore.IsReceiver(c.AgentLocation) ? "Your own web server" : "Hosted storage";
+            string gone = error != null && where == "Hosted storage" ? StorageReach.Explain(error.Message, new string[] { c.AgentLocation }, null) : null;
             if (gone != null)
                 return CheckLine.Make(Storage, CheckLevel.Bad, "The storage account is gone", Plain(gone) + " Devices cannot send their progress. Set up the storage again in Set up a customer; then this customer needs a new customer code.", "Set up storage again", DoWizard);
             if (error != null)
@@ -92,7 +92,7 @@ namespace TrackVice
             return CheckLine.Make(Storage, CheckLevel.Good, where + " can be read", n == 0 ? "No device has sent anything yet." : n + (n == 1 ? " device has" : " devices have") + " sent their progress there.", "", "");
         }
 
-        // When the links in the customer code stop working. policies are those of the customer's place in Your storage,
+        // When the links in the customer code stop working. policies are those of the customer's place in Hosted storage,
         // or null when they could not be read (then the link itself is looked at).
         public static CheckLine LinksLine(string uploadLink, List<AccessPolicy> policies, bool canRead, DateTime nowUtc)
         {
@@ -117,7 +117,7 @@ namespace TrackVice
             if (end == null) end = Time(Query(uploadLink, "se"));
             if (end == null) end = known;
             if (end == null)
-                return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", canRead ? "TrackVice could not tell when the code stops working." : "Sign in to Azure to see when the code stops working: the account key of Your storage is not kept on this PC.", canRead ? "" : "Sign in", canRead ? "" : DoSignIn);
+                return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", canRead ? "TrackVice could not tell when the code stops working." : "Sign in to Azure to see when the code stops working: the account key of Hosted storage is not kept on this PC.", canRead ? "" : "Sign in", canRead ? "" : DoSignIn);
             string day = end.Value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
             double days = (end.Value - nowUtc).TotalDays;
             if (days <= 0)
@@ -127,7 +127,7 @@ namespace TrackVice
             return CheckLine.Make(Links, CheckLevel.Good, "The customer code works", "Until " + day + ", " + (int)days + " more days. The upload and viewer links end then.", "", "");
         }
 
-        // The links of Your storage that every customer code holds to find updates and Collect diagnostics requests:
+        // The links of Hosted storage that every customer code holds to find updates and Collect diagnostics requests:
         // whether they can be stopped (New agent links), when they end, and whether this customer's script in Intune
         // still holds the ones from before the last New agent links. Null for a customer whose devices do not use them.
         public static CheckLine AgentLinksLine(OwnStorage own, string code, bool staleScript, DateTime nowUtc)
@@ -137,7 +137,7 @@ namespace TrackVice
             try { agent = CustomerCode.Parse(code).Agent; }
             catch (Exception) { return null; }
             if (string.IsNullOrEmpty(agent) || agent.StartsWith("\\\\", StringComparison.Ordinal)) return null;
-            // A customer whose agents read updates from its own storage account does not use the links of Your storage.
+            // A customer whose agents read updates from its own storage account does not use the links of Hosted storage.
             string at = StorageFinder.AccountOf(agent);
             if (at != null && !string.Equals(at, own.Account, StringComparison.OrdinalIgnoreCase)) return null;
             if (staleScript)
@@ -178,7 +178,7 @@ namespace TrackVice
             }
         }
 
-        // The place of a customer's uploads: Your storage (own), the customer's own Azure (azure), a share or your own web server.
+        // The place of a customer's uploads: Hosted storage (own), the customer's own Azure (azure), a share or your own web server.
         public static string PlaceOf(Customer c, bool inYourStorage)
         {
             if (c == null || Customer.Blank(c.AgentLocation)) return null;
@@ -188,7 +188,7 @@ namespace TrackVice
         }
 
         // Whether old uploads are deleted, from the listing: an upload older than the days (and a day or so for the rule
-        // to run) says nothing deletes them. days is the setting of Your storage, or 30 elsewhere.
+        // to run) says nothing deletes them. days is the setting of Hosted storage, or 30 elsewhere.
         public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc)
         {
             if (place == null || sessions == null) return null;
@@ -211,25 +211,25 @@ namespace TrackVice
             return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the web server, run find <root>/<folder> -type f -mtime +" + days + " -delete once a day from cron (docs/WITHOUT-AZURE.md).", "", "");
         }
 
-        // The settings of Your storage that keep the uploads private: anonymous access off, HTTPS only, TLS 1.2 or later,
+        // The settings of Hosted storage that keep the uploads private: anonymous access off, HTTPS only, TLS 1.2 or later,
         // and the lifecycle rule. sc is what Azure said, or null with the error; signedIn false when there is no Azure
         // sign-in to read it with.
         public static CheckLine StorageSettingsLine(SecurityCheck sc, int days, Exception error, bool signedIn)
         {
             if (!signedIn)
-                return CheckLine.Make(StorageSettings, CheckLevel.Unknown, "Settings of Your storage", "Sign in to Azure to read whether the storage allows public access, plain HTTP or old TLS. Reading changes nothing.", "Sign in", DoSignIn);
+                return CheckLine.Make(StorageSettings, CheckLevel.Unknown, "Settings of Hosted storage", "Sign in to Azure to read whether the storage allows public access, plain HTTP or old TLS. Reading changes nothing.", "Sign in", DoSignIn);
             if (error != null || sc == null)
-                return CheckLine.Make(StorageSettings, CheckLevel.Unknown, "Settings of Your storage", "Could not be read" + (error != null ? ": " + Plain(error.Message) : "."), "Check security", DoSecurity);
+                return CheckLine.Make(StorageSettings, CheckLevel.Unknown, "Settings of Hosted storage", "Could not be read" + (error != null ? ": " + Plain(error.Message) : "."), "Check security", DoSecurity);
             if (days <= 0) days = StorageSecurity.DefaultDays;
             List<SecurityItem> items = sc.Items(days);
             bool pub = Ok(items, StorageSecurity.PublicAccessId), https = Ok(items, StorageSecurity.HttpsId), tls = Ok(items, StorageSecurity.TlsId), rule = Ok(items, StorageSecurity.RuleId);
             string text = "Storage allows public access: " + (pub ? "no" : "yes") + ". HTTPS only: " + (https ? "yes" : "no") + ". TLS 1.2 minimum: " + (tls ? "yes" : "no")
                 + ". Uploads deleted after " + days + " days: " + (rule ? "yes" : "no") + ".";
             if (!pub || !https || !tls)
-                return CheckLine.Make(StorageSettings, CheckLevel.Bad, "Your storage is not locked down", text + " Check security changes each setting after you confirm it.", "Check security", DoSecurity);
+                return CheckLine.Make(StorageSettings, CheckLevel.Bad, "Hosted storage is not locked down", text + " Check security changes each setting after you confirm it.", "Check security", DoSecurity);
             if (!rule)
-                return CheckLine.Make(StorageSettings, CheckLevel.Warn, "Your storage keeps uploads", text + " Check security adds the lifecycle rule.", "Check security", DoSecurity);
-            return CheckLine.Make(StorageSettings, CheckLevel.Good, "Your storage is locked down", text, "", "");
+                return CheckLine.Make(StorageSettings, CheckLevel.Warn, "Hosted storage keeps uploads", text + " Check security adds the lifecycle rule.", "Check security", DoSecurity);
+            return CheckLine.Make(StorageSettings, CheckLevel.Good, "Hosted storage is locked down", text, "", "");
         }
 
         static bool Ok(List<SecurityItem> items, string id)

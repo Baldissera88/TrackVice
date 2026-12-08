@@ -243,11 +243,17 @@ namespace TrackVice
     public static class SetupWords
     {
         // Who the setup is for and where its devices' progress goes, such as "Nørdvind · file share \\NV-SCCM\TrackVice$".
-        // name is the name typed so far, or empty; account the storage account of Your storage, or empty; c the
+        // name is the name typed so far, or empty; account the storage account of Hosted storage, or empty; c the
         // customer as kept, or null.
         public static string Context(SetupWizardState s, string name, string account, Customer c)
         {
-            string who = s.Customer.Length > 0 ? s.Customer : (name ?? "").Trim().Length > 0 ? (name ?? "").Trim() : "New customer";
+            return Context(s, name, account, c, false);
+        }
+
+        // ownOrg: the customer is the organization of the person setting up (OwnOrganization), so no customer is named.
+        public static string Context(SetupWizardState s, string name, string account, Customer c, bool ownOrg)
+        {
+            string who = s.Customer.Length > 0 ? s.Customer : (name ?? "").Trim().Length > 0 ? (name ?? "").Trim() : ownOrg ? "Your organization" : "New customer";
             who = Txt.Clean(who, 80, false) ?? "";
             string where;
             switch (s.Destination)
@@ -264,8 +270,12 @@ namespace TrackVice
                 case SetupDestinations.Azure:
                     if (c != null && !Customer.Blank(c.AgentLocation) && ReceiverStore.IsReceiver(c.AgentLocation)) where = "your own web server " + Host(c.AgentLocation);
                     else if (c != null && s.AddOnly && !Customer.Blank(c.AgentLocation) && StorageFinder.AccountOf(c.AgentLocation) != (account ?? "").ToLowerInvariant()) where = "Azure storage " + Host(c.AgentLocation);
-                    else if (SetupWizard.InCustomerAzure(s)) where = s.StorageAccount.Length > 0 ? "the customer's Azure, " + s.StorageAccount : "the customer's own Azure";
-                    else where = account.Length > 0 ? "Your storage " + account : "Azure, Your storage";
+                    else if (SetupWizard.InCustomerAzure(s))
+                    {
+                        where = ownOrg ? "your organization's storage" : "customer storage";
+                        if (s.StorageAccount.Length > 0) where += " " + s.StorageAccount;
+                    }
+                    else where = account.Length > 0 ? "Hosted storage " + account : "Hosted storage";
                     break;
                 default:
                     where = "where its devices send their progress is not chosen yet";
@@ -280,10 +290,47 @@ namespace TrackVice
             catch (Exception) { return ""; }
         }
 
+        // The names of the two places for the data of an Azure customer, as the Storage step shows them.
+        public const string CustomerStorage = "Customer storage (recommended)", OwnStorage = "Your organization's storage (recommended)", Hosted = "Hosted storage";
+        public const string CustomerStorageText = "A storage account in the customer's own Azure, for this customer only. The customer owns the data and pays for it: usually less than 1 USD or EUR a month.";
+        public const string OwnStorageText = "A storage account in your own Azure, for your own devices.";
+        public const string HostedText = "One storage account in your Azure that holds all your customers, each in a private space. You then keep every customer's data and are their data processor.";
+        public const string HostedOwnText = "One storage account in your Azure for every organization you follow, each in a private space of its own.";
+
+        // The title and text of a place card: SetupWizard.PlaceCustomer or PlaceYours, in the words for ownOrg.
+        public static string[] PlaceCard(string place, bool ownOrg)
+        {
+            if (place == SetupWizard.PlaceYours) return new string[] { Hosted, ownOrg ? HostedOwnText : HostedText };
+            return ownOrg ? new string[] { OwnStorage, OwnStorageText } : new string[] { CustomerStorage, CustomerStorageText };
+        }
+
+        // True when the customer being set up is the organization of the person setting up. The tenants decide when
+        // both are known: the tenant of the Intune sign-in (customerTenant) is the tenant of Hosted storage. Otherwise
+        // "My own organization" on the welcome page (audience GettingStarted.Own) says so.
+        public static bool OwnOrganization(string customerTenant, string hostedTenant, string audience)
+        {
+            string c = (customerTenant ?? "").Trim(), h = (hostedTenant ?? "").Trim();
+            Guid a, b;
+            if (Guid.TryParse(c, out a) && Guid.TryParse(h, out b)) return a == b;
+            return audience == GettingStarted.Own;
+        }
+
+        // "the customer's" or "your organization's", for a sentence about the customer's Azure.
+        public static string Whose(bool ownOrg)
+        {
+            return ownOrg ? "your organization's" : "the customer's";
+        }
+
         // One sentence for the bottom of a step: what the main button does, and what comes after it.
         public static string Next(SetupWizardState s, string step, bool storageSaved)
         {
+            return Next(s, step, storageSaved, false);
+        }
+
+        public static string Next(SetupWizardState s, string step, bool storageSaved, bool ownOrg)
+        {
             string after = After(s, step);
+            if (ownOrg && after == "you name the customer.") after = "you name your organization.";
             switch (step)
             {
                 case SetupWizard.Where:
@@ -294,13 +341,13 @@ namespace TrackVice
                     if (s.Destination == SetupDestinations.Share)
                         return s.StorageDone ? "Next: " + after : "Use this share checks that this PC can write there and copies TrackVice to it; then " + after;
                     if (SetupWizard.InCustomerAzure(s))
-                        return s.StorageDone ? "Next: " + after : "Set up storage finds or makes the storage account in the customer's subscription and publishes TrackVice there, in about a minute; then " + after;
+                        return s.StorageDone ? "Next: " + after : "Set up storage finds or makes the storage account in " + Whose(ownOrg) + " subscription and publishes TrackVice there, in about a minute; then " + after;
                     return s.StorageDone || storageSaved ? "Next: " + after : "Set up storage makes the storage account and publishes TrackVice for the devices, in about a minute; then " + after;
                 case SetupWizard.Customer:
                     if (s.CustomerDone) return "Next: " + after;
                     if (s.Destination == SetupDestinations.Share) return "Add the customer saves it with the share and makes the script for its devices; then " + after;
                     if (SetupWizard.InCustomerAzure(s)) return "Add the customer saves it with the links of its own storage account in its customer code; then " + after;
-                    if (s.Destination == SetupDestinations.Azure) return "Add the customer makes its private space in Your storage and its customer code; then " + after;
+                    if (s.Destination == SetupDestinations.Azure) return "Add the customer makes its private space in Hosted storage and its customer code; then " + after;
                     return "Add the customer saves it in your list; then " + after;
                 case SetupWizard.Devices:
                     if (s.Way == SetupWays.Later && SetupDestinations.Find(s.Destination) as ISetupDevicesWork == null)

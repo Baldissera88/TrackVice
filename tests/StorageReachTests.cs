@@ -162,7 +162,7 @@ namespace TrackVice.Tests
             foreach (Customer c in Customers()) book.Add(c);
             SetupWizardRun run = new SetupWizardRun(new SetupWizardState(), w, sec, new MemoryKeyStore(), book);
             run.Choose(SetupDestinations.Azure);
-            // Your storage is the second choice of the Storage step; the customer's own Azure is the default.
+            // Hosted storage is the second choice of the Storage step; the customer's own Azure is the default.
             run.ChoosePlace(SetupWizard.PlaceYours);
             SetupWizard.Facts f = new SetupWizard.Facts();
             f.StorageSaved = true;
@@ -194,7 +194,7 @@ namespace TrackVice.Tests
             T.Check(l.Level == CheckLevel.Bad && l.Title == "The storage account is gone" && l.ActionId == SetupCheck.DoWizard && l.Action == "Set up storage again", "Check my setup: the storage account is gone, with the way to set it up again");
             T.Check(l.Detail.Contains("does not exist") && l.Detail.Contains("new customer code"), "Check my setup: what it means for the customer");
             l = SetupCheck.StorageLine(c, null, new StoreException("Could not reach " + Host + ": The operation has timed out"));
-            T.Check(l.Title == "Your storage cannot be read", "Check my setup: other failures as before");
+            T.Check(l.Title == "Hosted storage cannot be read", "Check my setup: other failures as before");
         }
     }
 }

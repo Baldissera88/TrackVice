@@ -79,12 +79,12 @@ namespace TrackVice.Tests
             }
         }
 
-        // Destinations.cs says Your own web server has agent updates and Collect diagnostics "through Your storage": the
-        // request goes to Your storage like for an Azure customer, and the bundle fits the server's limit for logs/.
+        // Destinations.cs says Your own web server has agent updates and Collect diagnostics "through Hosted storage": the
+        // request goes to Hosted storage like for an Azure customer, and the bundle fits the server's limit for logs/.
         static void ReceiverDiagnostics()
         {
             Destination d = DeviceDestinations.Find(DeviceDestinations.Receiver);
-            T.Check(d.SelfUpdate && d.Diagnostics && d.UpdatesFrom == "Your storage", "night: the receiver promises updates and diagnostics through Your storage");
+            T.Check(d.SelfUpdate && d.Diagnostics && d.UpdatesFrom == "Hosted storage", "night: the receiver promises updates and diagnostics through Hosted storage");
             Destination i = DeviceDestinations.Find(DeviceDestinations.IntuneStatus);
             T.Check(!i.SelfUpdate && !i.Diagnostics && !i.Agent && !i.CustomerCode, "night: Status through Intune promises neither");
 
@@ -102,7 +102,7 @@ namespace TrackVice.Tests
             List<UpdateLocation> places = UpdateLocations.Derive(cs, own, DateTime.UtcNow);
             string problem;
             UpdateLocation p = DiagnosticsSupport.Place(places, "Northwind", out problem);
-            T.Check(p != null && p.IsYourStorage, "night: a receiver customer's diagnostics request goes to Your storage: " + problem);
+            T.Check(p != null && p.IsYourStorage, "night: a receiver customer's diagnostics request goes to Hosted storage: " + problem);
             foreach (UpdateLocation l in places)
                 T.Check(l.ReadLink.IndexOf("tvr=1", StringComparison.Ordinal) < 0 && l.WriteLink.IndexOf("tvr=1", StringComparison.Ordinal) < 0, "night: the receiver is never an update place");
             T.Check(LogBundle.MaxBytes <= 64L * 1024 * 1024 && ReceiverLinks.LogsMax == "64m", "night: the largest bundle fits the receiver's limit for logs/");
@@ -143,7 +143,7 @@ namespace TrackVice.Tests
             T.Check(SetupCheck.AgentLinksLine(own, code, false, now).Title.Contains("stop soon"), "night: agent links that end soon are named");
             own.ExpiresUtc = now.AddDays(-1);
             T.Eq(CheckLevel.Bad, SetupCheck.AgentLinksLine(own, code, false, now).Level, "night: ended agent links are to fix");
-            T.Check(SetupCheck.AgentLinksLine(null, code, false, now) == null && SetupCheck.AgentLinksLine(own, null, false, now) == null, "night: no line without Your storage or a code");
+            T.Check(SetupCheck.AgentLinksLine(null, code, false, now) == null && SetupCheck.AgentLinksLine(own, null, false, now) == null, "night: no line without Hosted storage or a code");
 
             string v = StaleScripts.Add("", new string[] { "Contoso", "Fabrikam", "contoso", " " });
             T.Check(StaleScripts.Has(v, "CONTOSO") && StaleScripts.Has(v, "Fabrikam") && StaleScripts.Parse(v).Count == 2, "night: stale scripts are kept once per customer");

@@ -8,7 +8,7 @@ namespace TrackVice.Tests
     using System.Text;
     using System.Text.RegularExpressions;
 
-    // Your storage, a published version, Add customer and the platform script together, against a made-up blob service
+    // Hosted storage, a published version, Add customer and the platform script together, against a made-up blob service
     // that checks the SAS links as Azure does: what a device fetches must be exactly what was published.
     public static class CustomerFlowTests
     {
@@ -309,7 +309,7 @@ namespace TrackVice.Tests
             byte[] first = Encoding.ASCII.GetBytes("MZ made-up TrackVice 1.1.3");
             OwnStorage own;
             BlobService svc = SetUp(keys, secrets, out own, first);
-            T.Check(own != null && own.Key == Key, "Flow: your storage is kept with the account key");
+            T.Check(own != null && own.Key == Key, "Flow: Hosted storage is kept with the account key");
             T.Eq("1.1.3", own.PublishedVersion, "Flow: the running version is published at setup");
 
             // A new version, published as the prompt does.

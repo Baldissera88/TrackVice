@@ -157,7 +157,7 @@ try {
             Invoke-WithRetry -HostName $storageHost -Path $json -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing }
         }
         catch {
-            throw "agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Your storage and agents, and check that the device can reach the storage account."
+            throw "agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Hosted storage and agents, and check that the device can reach the storage account."
         }
         $raw = [IO.File]::ReadAllText($json, [Text.Encoding]::UTF8)
         $manifest = $raw | ConvertFrom-Json

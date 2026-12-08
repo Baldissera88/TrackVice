@@ -35,7 +35,7 @@ namespace TrackVice
         }
     }
 
-    // ---------- your storage ----------
+    // ---------- Hosted storage ----------
 
     // The one storage account in the administrator's own Azure: TrackVice versions in trackvice-agent, and a container
     // per customer for the uploads. The account key is kept to make the customers' containers and links.
@@ -272,7 +272,7 @@ namespace TrackVice
             if (r.Status == 201) return true;
             string code = r.Header("x-ms-error-code") ?? "";
             if (r.Status == 409 && (code.Length == 0 || code == "ContainerAlreadyExists")) return false;
-            if (r.Status == 403) throw new SetupException("The storage account " + own.Account + " refused the account key (HTTP 403" + (code.Length > 0 ? ", " + code : "") + "). If the key was rotated, set up Your storage again.", r.Status, code);
+            if (r.Status == 403) throw new SetupException("The storage account " + own.Account + " refused the account key (HTTP 403" + (code.Length > 0 ? ", " + code : "") + "). If the key was rotated, set up Hosted storage again.", r.Status, code);
             throw new SetupException("The container " + name + " could not be made (HTTP " + r.Status + (code.Length > 0 ? ", " + code : "") + ").", r.Status, code);
         }
     }
@@ -367,7 +367,7 @@ namespace TrackVice
 
     public static class OwnPublish
     {
-        // The version in agent/latest.json of your storage, or null when nothing is published.
+        // The version in agent/latest.json of Hosted storage, or null when nothing is published.
         public static string Published(IWeb web, string readLink)
         {
             byte[] b = new WebContainer(web, readLink).Find(UpdateManifest.Name, UpdateManifest.MaxJson);
@@ -379,7 +379,7 @@ namespace TrackVice
 
         public static UpdateManifest Publish(IWeb web, OwnStorage own, byte[] exe, string version, RSACryptoServiceProvider key, DateTime nowUtc)
         {
-            if (string.IsNullOrEmpty(own.AgentWrite)) throw new SetupException("Your storage has no link to publish with. Set it up again.");
+            if (string.IsNullOrEmpty(own.AgentWrite)) throw new SetupException("Hosted storage has no link to publish with. Set it up again.");
             UpdateManifest m = UpdatePublisher.Publish(new WebContainer(web, own.AgentWrite), exe, version, key, nowUtc);
             own.PublishedVersion = m.Version;
             return m;
@@ -397,7 +397,7 @@ namespace TrackVice
         // that signed agent/latest.json, so a PC with another key must not publish over it or make codes with its own key.
         public static string KeyProblem(IWeb web, OwnStorage own, string publicKey)
         {
-            if (string.IsNullOrEmpty(publicKey)) return "This PC has no update key. Set up Your storage again to make one.";
+            if (string.IsNullOrEmpty(publicKey)) return "This PC has no update key. Set up Hosted storage again to make one.";
             byte[] b = new WebContainer(web, own.AgentRead).Find(UpdateManifest.Name, UpdateManifest.MaxJson);
             if (b == null) return null;
             bool signed;
@@ -409,11 +409,11 @@ namespace TrackVice
 
         public static string Prompt(string running)
         {
-            return "TrackVice " + running + " is not published to your storage.";
+            return "TrackVice " + running + " is not published to Hosted storage.";
         }
     }
 
-    // The short guide that sets up your storage: an account, the container trackvice-agent, the kept key and links,
+    // The short guide that sets up Hosted storage: an account, the container trackvice-agent, the kept key and links,
     // the update key, and the running TrackVice.exe as the first version.
     public sealed class OwnStorageRun
     {
@@ -753,7 +753,7 @@ namespace TrackVice
         public const int LinkDays = 730;
 
         public string Customer = "", Tenant = "", Alert = "";
-        // Store the data in the customer's own Azure instead of your storage.
+        // Store the data in the customer's own Azure instead of Hosted storage.
         public bool OwnAzure;
         public bool AddScript = true;
         // Turn on automatic time zone on new devices. Off unless chosen.
@@ -871,10 +871,10 @@ namespace TrackVice
             }
             else
             {
-                l.Add("In your storage " + (own != null ? own.Account : "") + ": the private container " + ContainerName + ", or the one that is there.");
+                l.Add("In Hosted storage " + (own != null ? own.Account : "") + ": the private container " + ContainerName + ", or the one that is there.");
                 l.Add("Two stored access policies on it, " + CustomerAccess.Upload + " (Create, Write) and " + CustomerAccess.Viewer + " (Read, List), valid for 2 years, and a link signed with each: one that can only upload, for the devices, and one that can read, for you. Remove customer removes the policies, and both links stop.");
             }
-            l.Add("The customer code and the platform script, saved on this PC. Devices download TrackVice from your storage.");
+            l.Add("The customer code and the platform script, saved on this PC. Devices download TrackVice from Hosted storage.");
             if (intune && AddScript)
             {
                 string script = "In Intune: the platform script " + ScriptName + " (system context, no signature check, 64-bit)";
@@ -891,10 +891,10 @@ namespace TrackVice
             return l;
         }
 
-        // Makes the customer's container in your storage and signs its links.
+        // Makes the customer's container in Hosted storage and signs its links.
         public void MakeStorage(IWeb web, OwnStorage own, DateTime nowUtc)
         {
-            if (own == null) throw new SetupException("Set up Your storage first.");
+            if (own == null) throw new SetupException("Set up Hosted storage first.");
             Container = ContainerName;
             bool made = BlobContainers.Create(web, own, Container, nowUtc);
             ContainerWasThere = !made;
@@ -907,7 +907,7 @@ namespace TrackVice
         }
 
         // The storage in the customer's own Azure: the account, the container trackvice and the lifecycle rule, and the
-        // links. TrackVice versions still come from your storage, so no trackvice-agent container is made there.
+        // links. TrackVice versions still come from Hosted storage, so no trackvice-agent container is made there.
         public void SetUpOwnAzure(Arm arm, DateTime nowUtc, Action<string> progress)
         {
             NewCustomerRun st = Storage;
@@ -932,8 +932,8 @@ namespace TrackVice
 
         public void MakeCode(OwnStorage own, string publicKey)
         {
-            if (own == null) throw new SetupException("Set up Your storage first.");
-            if (string.IsNullOrEmpty(publicKey)) throw new SetupException("This PC has no update key. Set up Your storage again to make one.");
+            if (own == null) throw new SetupException("Set up Hosted storage first.");
+            if (string.IsNullOrEmpty(publicKey)) throw new SetupException("This PC has no update key. Set up Hosted storage again to make one.");
             CustomerCode c = new CustomerCode();
             c.Name = Customer.Trim();
             c.Upload = Upload;
@@ -1103,7 +1103,7 @@ namespace TrackVice
         }
     }
 
-    // Answers the requests of Add customer and Your storage with made-up data, and the rest as the guided setup demo does.
+    // Answers the requests of Add customer and Hosted storage with made-up data, and the rest as the guided setup demo does.
     public sealed class DemoAddCustomerWeb : IWeb
     {
         public const string GroupId = "9d4e2b71-3c5a-4f86-b0e1-7a2c4d6f8b13";

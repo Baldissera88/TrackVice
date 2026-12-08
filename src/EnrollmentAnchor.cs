@@ -89,7 +89,8 @@ namespace TrackVice
             DateTime firstOld = DateTime.MaxValue;
             foreach (Item i in s.Items)
             {
-                if (i.Kind == Kinds.Restart || i.PhaseKey == Phases.Restarts) continue;
+                // A restart is moved too: a shutdown from before the deployment (the factory image, a device that was
+                // off for weeks) then counts from the start of Windows, so its time off is not the deployment's.
                 bool old = (Valid(i.FirstUtc) && i.FirstUtc < cut) || (i.StartUtc.HasValue && i.StartUtc.Value < cut)
                     || (i.EndUtc.HasValue && i.EndUtc.Value < cut) || (Valid(i.LastUtc) && i.LastUtc < cut);
                 if (!old) continue;

@@ -96,7 +96,7 @@ namespace TrackVice
         {
             switch (state)
             {
-                case On: return "On. It checks your storage every 6 hours.";
+                case On: return "On. It checks Hosted storage every 6 hours.";
                 case NoKey: return "Off: the script has no update key.";
                 case NoLink: return "Off: the script has no update link.";
                 case BadKey: return "Off: the update key in the script cannot be used.";
@@ -205,7 +205,7 @@ namespace TrackVice
         }
 
         // places: where the agents of each customer check for updates, with what is published there. Without them every
-        // agent is compared with published, the version of Your storage. running is the TrackVice on this PC.
+        // agent is compared with published, the version of Hosted storage. running is the TrackVice on this PC.
         public static List<AttentionTile> Tiles(OverviewData data, DateTime nowUtc, string published, IList<UpdateLocation> places, string running)
         {
             List<AttentionTile> l = new List<AttentionTile>();
@@ -249,7 +249,7 @@ namespace TrackVice
             agents.Count = agents.Devices.Count;
             agents.Text = byPlace
                 ? PlacesText(agents.Devices, places, running, olderRunning)
-                : Counts(versions) + (olderRunning ? " (they update within 6 hours)" : "") + "." + (SemVer.IsValid(published) ? " Your storage has " + published + "." : "");
+                : Counts(versions) + (olderRunning ? " (they update within 6 hours)" : "") + "." + (SemVer.IsValid(published) ? " Hosted storage has " + published + "." : "");
             l.Add(agents);
             if (behind.Devices.Count > 0)
             {
@@ -266,7 +266,7 @@ namespace TrackVice
             return l;
         }
 
-        // The version the agent of a device should get: what its own location has, or Your storage's when it has no location.
+        // The version the agent of a device should get: what its own location has, or Hosted storage's when it has no location.
         static string PublishedFor(OverviewDevice o, string published, IList<UpdateLocation> places)
         {
             if (places == null || places.Count == 0) return published;
@@ -357,7 +357,7 @@ namespace TrackVice
             return l;
         }
 
-        // Published version for Overview, set by the window. Null when Your storage is not set up.
+        // Published version for Overview, set by the window. Null when Hosted storage is not set up.
         public static Func<string> Published;
 
         // The update locations for Overview, from what was read last. Null when nothing is set up. Never reads the network.

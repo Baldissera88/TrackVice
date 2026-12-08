@@ -181,7 +181,7 @@ namespace TrackVice
                     try { published = OwnPublish.Published(web, own.AgentRead); }
                     catch (Exception ex) { pubError = ex; }
                 }
-                else pubError = new SetupException("Your storage is not set up on this PC");
+                else pubError = new SetupException("Hosted storage is not set up on this PC");
                 got.Add(SetupCheck.PublishedLine(published, running, pubError));
                 got.Add(SetupCheck.AgentsLine(sessions, published, now));
                 got.Add(SetupCheck.LastLine(sessions, now));
@@ -256,7 +256,7 @@ namespace TrackVice
                     RunChecks();
                     break;
                 case SetupCheck.DoSecurity:
-                    if (demo) { note.Say("Opens Settings > Your storage and agents, where Check security is.", false); break; }
+                    if (demo) { note.Say("Opens Settings > Hosted storage and agents, where Check security is.", false); break; }
                     After = line.ActionId;
                     Close();
                     break;
@@ -268,7 +268,7 @@ namespace TrackVice
                     Close();
                     break;
                 case SetupCheck.DoAgentLinks:
-                    if (demo) { note.Say("Opens Settings > Your storage and agents, where New agent links is.", false); break; }
+                    if (demo) { note.Say("Opens Settings > Hosted storage and agents, where New agent links is.", false); break; }
                     After = line.ActionId;
                     Close();
                     break;

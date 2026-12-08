@@ -56,7 +56,7 @@ namespace TrackVice
         {
             if (YourStorageUi.Load() == null)
             {
-                MessageBox.Show(owner, "Set up Your storage first. Devices download TrackVice and its updates from it, also when their sessions go to a web server of the customer.", "Your own web server", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(owner, "Set up Hosted storage first. Devices download TrackVice and its updates from it, also when their sessions go to a web server of the customer.", "Your own web server", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             using (ReceiverDialog d = new ReceiverDialog(t, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, new ReceiverWeb(), false)) d.ShowDialog(owner);
@@ -90,7 +90,7 @@ namespace TrackVice
         {
             Destination what = DeviceDestinations.Find(DeviceDestinations.Receiver);
             l.Add(new SectionTitle("Your own web server"));
-            l.Add(Row(Glyphs.Info, "What it does", what.Summary + " TrackVice and its updates still come from Your storage.", null));
+            l.Add(Row(Glyphs.Info, "What it does", what.Summary + " TrackVice and its updates still come from Hosted storage.", null));
             l.Add(Row(Glyphs.Shield, "On the devices", what.SecretOnDevice + " The viewer link, which can read, stays on this PC.", null));
             bool locked = run.Links != null;
             tName.Enabled = tServer.Enabled = tFolder.Enabled = tRoot.Enabled = !locked && !added;
@@ -236,7 +236,7 @@ namespace TrackVice
         {
             if (busy || !IntuneReady || added || run.Links == null) return;
             OwnStorage own = OwnStorage.Load(secrets);
-            if (own == null) { note.Say("Set up Your storage first.", true); return; }
+            if (own == null) { note.Say("Set up Hosted storage first.", true); return; }
             string publicKey = AddCustomerUi.PublicKey(keys);
             IntuneSetup api = new IntuneSetup(web, graphIn.Token);
             AddCustomerRun r = run.Run;

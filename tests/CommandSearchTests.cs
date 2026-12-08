@@ -24,7 +24,7 @@ namespace TrackVice.Tests
             l.Add(E(CommandGroups.Actions, "Save", "session"));
             l.Add(E(CommandGroups.Pages, "Overview", "home"));
             l.Add(E(CommandGroups.Pages, "Updates", "settings version"));
-            l.Add(E(CommandGroups.Pages, "Your storage and agents", "settings"));
+            l.Add(E(CommandGroups.Pages, "Hosted storage and agents", "settings"));
             l.Add(E(CommandGroups.Pages, "Customers", "settings"));
             return l;
         }
@@ -92,7 +92,7 @@ namespace TrackVice.Tests
             r = CommandSearch.Search("up", all, 12);
             T.Eq("Updates", Titles(r), "Updates starts with up; support only has it inside");
             r = CommandSearch.Search("storage", all, 12);
-            T.Eq("Your storage and agents", r[0].Title, "storage");
+            T.Eq("Hosted storage and agents", r[0].Title, "storage");
             r = CommandSearch.Search("settings", all, 12);
             T.Eq(3, r.Count, "keywords alone still find");
 

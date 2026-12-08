@@ -690,18 +690,39 @@ namespace TrackVice
             }
         }
 
+        // The start of the session. A restart counts only when it is not clearly before everything else: a shutdown from the
+        // Windows image or a device that stood off before the deployment (more than EnrollmentAnchor.Grace before the first
+        // other item) counts from the start of Windows, or not at all when that is before too.
         public DateTime? FirstUtc
         {
             get
             {
                 DateTime? m = null;
+                bool restarts = false;
                 foreach (Item i in Items)
                 {
+                    if (IsRestartItem(i)) { restarts = true; continue; }
                     DateTime t = i.StartUtc ?? i.FirstUtc;
                     if (m == null || t < m.Value) m = t;
                 }
+                if (!restarts) return m;
+                DateTime? r = null;
+                foreach (Item i in Items)
+                {
+                    if (!IsRestartItem(i)) continue;
+                    DateTime? t = i.StartUtc ?? i.FirstUtc;
+                    if (m.HasValue && t.Value < m.Value - EnrollmentAnchor.Grace) t = i.EndUtc;
+                    if (!t.HasValue || (m.HasValue && t.Value < m.Value - EnrollmentAnchor.Grace)) continue;
+                    if (r == null || t.Value < r.Value) r = t;
+                }
+                if (r.HasValue && (m == null || r.Value < m.Value)) return r;
                 return m;
             }
+        }
+
+        static bool IsRestartItem(Item i)
+        {
+            return i.Kind == Kinds.Restart || i.PhaseKey == TrackVice.Phases.Restarts;
         }
 
         // What kind of deployment this looks like, from the phases it has.

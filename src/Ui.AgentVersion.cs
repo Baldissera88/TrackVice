@@ -3,7 +3,7 @@ namespace TrackVice
     using System;
     using System.Windows.Forms;
 
-    // Where Overview gets the version published to Your storage.
+    // Where Overview gets the version published to Hosted storage.
     public static class AgentVersionUi
     {
         public static void Wire(bool demo)

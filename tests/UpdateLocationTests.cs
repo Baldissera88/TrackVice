@@ -116,17 +116,17 @@ namespace TrackVice.Tests
             // Two customers in one container: one with a customer code and a publish link, one with the viewer link only.
             cs.Add(new UpdateCustomer("Contoso", Link("contosoagents", "trackvice", "rl"), Code("Contoso", Link("contosoagents", "trackvice-agent", "r")), Link("contosoagents", "trackvice-agent", "cw")));
             cs.Add(new UpdateCustomer("Woodgrove", Link("contosoagents", "trackvice", "rl"), "", ""));
-            // A customer whose agents check Your storage.
+            // A customer whose agents check Hosted storage.
             cs.Add(new UpdateCustomer("Northwind", Link(Own, "trackvice-northwind", "rl"), Code("Northwind", Link(Own, "trackvice-agent", "r")), ""));
-            // The account of Your storage, another container: signed from the account key.
+            // The account of Hosted storage, another container: signed from the account key.
             cs.Add(new UpdateCustomer("Tailspin", "", Code("Tailspin", Link(Own, "other-agent", "r")), ""));
             cs.Add(new UpdateCustomer("Nothing", "", "", ""));
             List<UpdateLocation> l = UpdateLocations.Derive(cs, OwnSt(true), Now);
 
-            T.Eq(4, l.Count, "locations: Your storage with Northwind, Adatum, Contoso and Woodgrove, the other container; empty customers have none");
-            T.Check(l[0].IsYourStorage && l[0].Short == "Your storage", "Your storage is first");
-            T.Check(l[0].Has("Northwind"), "a customer that reads Your storage's container shares its location");
-            T.Check(l[0].CanWrite, "Your storage can be written to");
+            T.Eq(4, l.Count, "locations: Hosted storage with Northwind, Adatum, Contoso and Woodgrove, the other container; empty customers have none");
+            T.Check(l[0].IsYourStorage && l[0].Short == "Hosted storage", "Hosted storage is first");
+            T.Check(l[0].Has("Northwind"), "a customer that reads Hosted storage's container shares its location");
+            T.Check(l[0].CanWrite, "Hosted storage can be written to");
 
             UpdateLocation m = Find(l, Adatum + "/trackvice-agent");
             T.Check(m != null && m.Has("Adatum_2026_A1"), "a customer with only a viewer link has the agent container of its account");
@@ -141,20 +141,20 @@ namespace TrackVice.Tests
             T.Check(c != null && c.WithCode.Count == 1 && c.HasFixedScript, "only Contoso has a customer code");
 
             UpdateLocation o = Find(l, Own + "/other-agent");
-            T.Check(o != null && o.CanWrite && o.WriteLink.Contains("sp=cw") && o.CanRead, "another container of the account of Your storage is signed from its key");
+            T.Check(o != null && o.CanWrite && o.WriteLink.Contains("sp=cw") && o.CanRead, "another container of the account of Hosted storage is signed from its key");
             T.Check(o != null && !o.HasFixedScript, "its customer has a code");
 
             // Same customers without the account key.
             OwnStorage nokey = OwnSt(false);
             List<UpdateLocation> k = UpdateLocations.Derive(cs, nokey, Now);
-            T.Check(!k[0].CanWrite && k[0].Missing.Contains("does not keep its account key"), "Your storage without its key and without a publish link cannot write, and says why");
+            T.Check(!k[0].CanWrite && k[0].Missing.Contains("does not keep its account key"), "Hosted storage without its key and without a publish link cannot write, and says why");
             UpdateLocation o2 = Find(k, Own + "/other-agent");
             T.Check(o2 != null && !o2.CanWrite && o2.Missing.Contains("Shared access tokens"), "nor another container of its account");
 
-            // Your storage that is not set up.
+            // Hosted storage that is not set up.
             List<UpdateLocation> none = UpdateLocations.Derive(cs, null, Now);
-            T.Eq(4, none.Count, "without Your storage its container is a location of the customer");
-            T.Check(!none[0].IsYourStorage, "which is not called Your storage");
+            T.Eq(4, none.Count, "without Hosted storage its container is a location of the customer");
+            T.Check(!none[0].IsYourStorage, "which is not called Hosted storage");
         }
 
         static void Share()
@@ -273,7 +273,7 @@ namespace TrackVice.Tests
         static void Publish(RSACryptoServiceProvider key, RSACryptoServiceProvider other)
         {
             World w = new World();
-            // Ok: Your storage, behind.
+            // Ok: Hosted storage, behind.
             UpdateLocation y = new UpdateLocation();
             y.IsYourStorage = true; y.Key = "y"; y.Account = Own; y.Container = "trackvice-agent"; y.Confirmed = true;
             y.ReadLink = Link(Own, "trackvice-agent", "r"); y.WriteLink = Link(Own, "trackvice-agent", "cw"); y.Customers.Add("Northwind"); y.WithCode.Add("Northwind");
@@ -310,7 +310,7 @@ namespace TrackVice.Tests
             byte[] exe = Encoding.ASCII.GetBytes("MZ TrackVice 2.0.4");
             List<PublishLine> lines = UpdateLocations.PublishTo(new UpdateLocation[] { y, k, n, f, s, newer, dup, legacy }, exe, "2.0.4", key, Now, w.Open);
             T.Eq(8, lines.Count, "publish: a line for every place");
-            T.Eq(PublishOutcome.Published, lines[0].Outcome, "publish: Your storage took it");
+            T.Eq(PublishOutcome.Published, lines[0].Outcome, "publish: Hosted storage took it");
             T.Check(lines[0].Text.Contains("published 2.0.4") && !lines[0].Text.Contains("SHA-256"), "publish: customers with a customer code need nothing more for new devices");
             Mem ym = w.At(y.ReadLink);
             UpdateManifest m = UpdateManifest.Parse(ym.Files["agent/latest.json"]);
@@ -337,11 +337,11 @@ namespace TrackVice.Tests
             T.Check(lines[7].Text.Contains("SHA-256") && lines[7].Text.Contains("Update the script in Intune") && lines[7].Text.Contains("not replaced"), "publish: a fixed script is told that new devices keep its exe, and how to change it");
 
             string banner = UpdateLocations.Summary(lines, "2.0.4");
-            T.Check(banner.StartsWith("Published 2.0.4 to 2 places: Your storage, legacy/trackvice-agent."), "banner names the places: " + banner);
+            T.Check(banner.StartsWith("Published 2.0.4 to 2 places: Hosted storage, legacy/trackvice-agent."), "banner names the places: " + banner);
             T.Check(banner.Contains("1 place had it already: same/trackvice-agent") && banner.Contains("Not published to 5 places"), "banner counts the others, and a place that had it already is not a failure: " + banner);
             List<PublishLine> one = new List<PublishLine>();
             one.Add(lines[0]);
-            T.Eq("Published 2.0.4 to 1 place: Your storage.", UpdateLocations.Summary(one, "2.0.4"), "banner for one place");
+            T.Eq("Published 2.0.4 to 1 place: Hosted storage.", UpdateLocations.Summary(one, "2.0.4"), "banner for one place");
             List<PublishLine> bad = new List<PublishLine>();
             bad.Add(lines[3]);
             T.Check(UpdateLocations.Summary(bad, "2.0.4").StartsWith("Not published: fabrikam/trackvice-agent: failed:"), "banner for one failure");
@@ -350,7 +350,7 @@ namespace TrackVice.Tests
                 List<PublishLine> only = new List<PublishLine> { a };
                 T.Check(UpdateLocations.Summary(only, "2.0.10").Contains("is already in"), "banner when every place has it: " + UpdateLocations.Summary(only, "2.0.10"));
             }
-            T.Eq("Published 1.4.0 to 1 place: Your storage. Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.", UpdateLocations.Done("1.4.0", new string[] { "Your storage" }), "banner after publishing to Your storage");
+            T.Eq("Published 1.4.0 to 1 place: Hosted storage. Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.", UpdateLocations.Done("1.4.0", new string[] { "Hosted storage" }), "banner after publishing to Hosted storage");
 
             // A place with no read link is published without a key check.
             UpdateLocation blind = new UpdateLocation();
@@ -402,7 +402,7 @@ namespace TrackVice.Tests
             for (int i = 1; i <= 5; i++) devs.Add(Dev("Adatum_2026_A1", "MAN-PC" + i, "1.11.11"));
             devs.Add(Dev("", "OWN-PC1", "2.0.4"));
             string text = Text(devs, places, "2.0.4", "2.0.4");
-            T.Eq("Adatum_2026_A1: 5 agents on 1.11.11; " + Adatum + "/trackvice-agent has nothing published (publish here). 1 agent on 2.0.4; Your storage has 2.0.4.", text, "overview: a location that has nothing is named and flagged");
+            T.Eq("Adatum_2026_A1: 5 agents on 1.11.11; " + Adatum + "/trackvice-agent has nothing published (publish here). 1 agent on 2.0.4; Hosted storage has 2.0.4.", text, "overview: a location that has nothing is named and flagged");
 
             m.State = UpdateState.Published; m.Version = "2.0.3";
             text = Text(devs, places, "2.0.4", "2.0.4");
@@ -428,16 +428,16 @@ namespace TrackVice.Tests
             mix.Add(Dev("Contoso", "A2", "2.0.3"));
             T.Eq("Adatum_2026_A1 and Contoso: 1 on 2.0.4, 1 on 2.0.3; " + Adatum + "/trackvice-agent has 2.0.4. Older agents update within 6 hours.", Text(mix, places, "2.0.4", "2.0.4"), "overview: customers of one location and mixed versions");
 
-            // Without locations it is the old text, compared with Your storage.
-            T.Eq("1 on 2.0.4, 1 on 2.0.3 (they update within 6 hours). Your storage has 2.0.4.", Text(mix, null, "2.0.4", "2.0.4"), "overview: without locations the text is as before");
+            // Without locations it is the old text, compared with Hosted storage.
+            T.Eq("1 on 2.0.4, 1 on 2.0.3 (they update within 6 hours). Hosted storage has 2.0.4.", Text(mix, null, "2.0.4", "2.0.4"), "overview: without locations the text is as before");
 
-            // The agents of a location are compared with that location, not with Your storage.
+            // The agents of a location are compared with that location, not with Hosted storage.
             OverviewData d = new OverviewData();
             d.Devices.Add(Dev("Adatum_2026_A1", "B1", "1.11.11"));
             m.State = UpdateState.Published; m.Version = "1.11.11";
             bool behind = false;
             foreach (AttentionTile t in AgentVersions.Tiles(d, Now, "2.0.4", places, "2.0.4")) if (t.Key == "agents-behind") behind = true;
-            T.Check(!behind, "overview: an agent on what its own location has is not behind, whatever Your storage has");
+            T.Check(!behind, "overview: an agent on what its own location has is not behind, whatever Hosted storage has");
         }
     }
 }

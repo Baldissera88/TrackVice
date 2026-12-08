@@ -477,7 +477,7 @@ namespace TrackVice
         {
             get
             {
-                // Your storage, or a customer whose data is in a storage account of its own (Set up a customer's default).
+                // Hosted storage, or a customer whose data is in a storage account of its own (Set up a customer's default).
                 try
                 {
                     OwnStorage yours = YourStorageUi.Load();
@@ -700,7 +700,7 @@ namespace TrackVice
             switch (id)
             {
                 case GettingStarted.Storage:
-                    if (YourStorageUi.Load() != null) { OpenSettings(); Status("Your storage is in Settings > Your storage and agents."); }
+                    if (YourStorageUi.Load() != null) { OpenSettings(); Status("Hosted storage is in Settings > Hosted storage and agents."); }
                     else OpenSetupWizard();
                     break;
                 case GettingStarted.Customer:

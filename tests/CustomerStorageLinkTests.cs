@@ -3,7 +3,7 @@ namespace TrackVice.Tests
     using System;
     using System.Collections.Generic;
 
-    // Edit customer > Get it from Your storage: the container and viewer link of a customer made by hand.
+    // Edit customer > Get it from Hosted storage: the container and viewer link of a customer made by hand.
     public static class CustomerStorageLinkTests
     {
         sealed class FakeProtector : ICustomerProtector
@@ -119,14 +119,14 @@ namespace TrackVice.Tests
 
         static void Decisions()
         {
-            T.Check(!CustomerStorageLink.Offered(null), "storage link: no Your storage hides the button");
-            T.Check(CustomerStorageLink.Offered(Own(true)), "storage link: Your storage shows the button");
+            T.Check(!CustomerStorageLink.Offered(null), "storage link: no Hosted storage hides the button");
+            T.Check(CustomerStorageLink.Offered(Own(true)), "storage link: Hosted storage shows the button");
             T.Check(!CustomerStorageLink.NeedsSignIn(Own(true), false), "storage link: a kept key needs no sign-in");
             T.Check(CustomerStorageLink.NeedsSignIn(Own(false), false), "storage link: no kept key needs a sign-in");
             T.Check(!CustomerStorageLink.NeedsSignIn(Own(false), true), "storage link: signed in needs no sign-in");
             bool threw = false;
             try { CustomerStorageLink.Make(new FakeWeb(), null, "Contoso", Now); } catch (SetupException) { threw = true; }
-            T.Check(threw, "storage link: no Your storage is an error, not a crash");
+            T.Check(threw, "storage link: no Hosted storage is an error, not a crash");
         }
     }
 }

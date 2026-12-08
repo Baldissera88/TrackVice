@@ -320,7 +320,7 @@ namespace TrackVice
             }
             if (mine.Count == 0)
             {
-                problem = "TrackVice does not know where the agents of " + (string.IsNullOrEmpty(customer) ? "this device" : customer) + " read their updates. The request is written there, so set up Your storage or add the customer code in Settings, then try again.";
+                problem = "TrackVice does not know where the agents of " + (string.IsNullOrEmpty(customer) ? "this device" : customer) + " read their updates. The request is written there, so set up Hosted storage or add the customer code in Settings, then try again.";
                 return null;
             }
             foreach (UpdateLocation l in mine) if (l.CanWrite && !l.OtherKey) return l;

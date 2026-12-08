@@ -88,7 +88,7 @@ namespace TrackVice
                 {
                     res.Outcome = AccessOutcome.NotFound;
                     res.Message = "The storage account " + place.Account + " is not in any of the " + subs.Count + (subs.Count == 1 ? " subscription" : " subscriptions") + " that " + (string.IsNullOrEmpty(who) ? "this account" : who) + " can see"
-                        + (unreadable > 0 ? " (" + unreadable + " could not be read)" : "") + ". It may be in another Azure tenant: sign in with an account of that tenant (Settings > Your storage and agents > Azure tenant), or this account has no role on it. Nothing was changed.\n"
+                        + (unreadable > 0 ? " (" + unreadable + " could not be read)" : "") + ". It may be in another Azure tenant: sign in with an account of that tenant (Settings > Hosted storage and agents > Azure tenant), or this account has no role on it. Nothing was changed.\n"
                         + "Or make the link by hand:\n" + ManualSteps(place.Account, place.Container, false);
                     return res;
                 }

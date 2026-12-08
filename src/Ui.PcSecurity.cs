@@ -215,7 +215,7 @@ namespace TrackVice
                     Work("Changing the permissions of " + folder + "...", delegate { PcProbe.LockFolder(folder, me); }, delegate { note.Say("The folder is locked.", false); RunChecksLater(); }, null);
                     break;
                 case PcSecurity.DoStorage:
-                    if (demo) { note.Say("Opens Settings > Your storage and agents.", false); break; }
+                    if (demo) { note.Say("Opens Settings > Hosted storage and agents.", false); break; }
                     After = line.ActionId;
                     Close();
                     break;

@@ -95,7 +95,7 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 
 8. **The GitHub release.** Run `release.ps1` again with `-Publish` (and `-Prerelease` for a pre-release). It builds and signs again, so the hashes in the notes are those of the uploaded files. It creates the tag `v<version>` on the pushed commit and the release "TrackVice &lt;version&gt;" with `TrackVice.exe`, `TrackVice.msi`, `SHA256SUMS.txt` (and `SHA256SUMS.txt.sig` with `-ReleaseKey`) and the scripts `agent/Install-TrackViceAgent.ps1`, `agent/Install-TrackViceAgent-Links.ps1`, `agent/Install-TrackViceAgent-Share.ps1` and `agent/New-TrackViceCustomer.ps1`. Check that all seven files are attached, eight with `SHA256SUMS.txt.sig`. When you make or change a release by hand, attach `SHA256SUMS.txt` (the one `release.ps1` wrote, with its version line), `SHA256SUMS.txt.sig` once the release key is built in, and all four agent scripts yourself: without them, TrackVice offers the release only as a download. Then download the files from the release and compare them with `Get-FileHash` and `SHA256SUMS.txt`, as [SECURITY.md](../SECURITY.md#checking-a-download) describes for users. Do not mark a normal release as a pre-release: TrackVice asks GitHub for the latest release, which leaves pre-releases out.
 
-9. **The agent.** Start the new TrackVice on your PC and click **Publish** in the status bar, or **Settings > Your storage and agents > Publish**. New devices get it from the script at once, and installed agents within 6 hours. The script with the customer code needs no change. See [New TrackVice versions](AGENT.md#new-trackvice-versions) in docs/AGENT.md.
+9. **The agent.** Start the new TrackVice on your PC and click **Publish** in the status bar, or **Settings > Hosted storage and agents > Publish**. New devices get it from the script at once, and installed agents within 6 hours. The script with the customer code needs no change. See [New TrackVice versions](AGENT.md#new-trackvice-versions) in docs/AGENT.md.
 
    For setups with links, as in [Maintenance](AGENT.md#maintenance): publish with **Publish agent update**, or upload the new `TrackVice.exe` over the old one and update `$Sha256` in `agent/Install-TrackViceAgent-Links.ps1` in Intune with the hash from the release notes. For the Win32 app route, upload a new .intunewin with the new exe.
 
@@ -183,7 +183,7 @@ It prints `Verified OK`. Then compare the files with `SHA256SUMS.txt` as before.
 
 ## Screenshots for the documentation
 
-The pictures in `docs/images/` come from the demos, so they hold no real data. Retake them when the look of a window changes, and for every major version, so the version in the status bar is right (the current ones show TrackVice 2.6.0).
+The pictures in `docs/images/` come from the demos, so they hold no real data. Retake them when the look of a window changes, and for every major version, so the version in the status bar is right (the current ones show TrackVice 2.7.1).
 
 Each picture is one command. `--page` chooses the window (the names are in the `--page` comments in `src/`, for example `overview`, `getstarted`, `yourstorage`, `addcustomer`, `keyvault`, `vaultsetup`, `names`, `downloads-confirm`, `publish`, `stats`, `compare`, `wall`, `tsagent`, `intunestatus`, `receiver`), `--tab` the step or tab, `--size` the size of the window and `--theme` the theme:
 
@@ -203,7 +203,7 @@ Go through [TESTING.md](TESTING.md) on real devices for the parts the release ch
 - [ ] The parts the changelog mentions, with their test from TESTING.md.
 - [ ] The agent (9): install with the new hash, an upload, the device in the list, removal after its time.
 - [ ] The MSI: a clean install, an upgrade over the previous release with TrackVice open, an uninstall.
-- [ ] The update from the previous release, once published: Settings > Updates > Check now, then Install, with the MSI install and with a copy in a folder. TrackVice opens again in the new version and offers to publish it to Your storage.
+- [ ] The update from the previous release, once published: Settings > Updates > Check now, then Install, with the MSI install and with a copy in a folder. TrackVice opens again in the new version and offers to publish it to Hosted storage.
 - [ ] The signed exe and MSI show the publisher in the file properties and the UAC prompt.
 - [ ] The pictures in `docs/images/` show this version, see Screenshots for the documentation.
 - [ ] Anything that failed is in the changelog or fixed before the release.

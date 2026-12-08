@@ -20,7 +20,7 @@ namespace TrackVice
             get { return Reason.Length == 0; }
         }
 
-        // saved: the link kept for the customer in use. storageLink: the Create and Write link of Your storage.
+        // saved: the link kept for the customer in use. storageLink: the Create and Write link of Hosted storage.
         // another: the person chose to give a link or folder. typed: what is in the box then.
         public static PublishTarget Decide(string saved, string storageLink, bool another, string typed)
         {
@@ -32,14 +32,14 @@ namespace TrackVice
                 t.Kind = PublishTargetKind.UseLink;
                 t.Link = Clean(typed);
                 t.Account = AccountOf(t.Link);
-                if (t.Link.Length == 0) t.Reason = "Enter a link or a folder to publish to, or use Your storage.";
+                if (t.Link.Length == 0) t.Reason = "Enter a link or a folder to publish to, or use Hosted storage.";
                 return t;
             }
             string link = saved.Length > 0 ? saved : storageLink;
             if (link.Length == 0)
             {
                 t.Kind = PublishTargetKind.NotSetUp;
-                t.Reason = "Set up Your storage, or use a link or folder you have, to publish.";
+                t.Reason = "Set up Hosted storage, or use a link or folder you have, to publish.";
                 return t;
             }
             t.Link = link;

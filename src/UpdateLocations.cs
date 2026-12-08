@@ -50,7 +50,7 @@ namespace TrackVice
         public string Key = "";
         public string Account = "", Container = "", Folder = "";
         public bool IsYourStorage;
-        // True when it is known that the agents check here: Your storage, a customer code, a saved publish link or a share.
+        // True when it is known that the agents check here: Hosted storage, a customer code, a saved publish link or a share.
         // False when it is only taken from the viewer link of the customer.
         public bool Confirmed;
         public readonly List<string> Customers = new List<string>();
@@ -58,7 +58,7 @@ namespace TrackVice
         public readonly List<string> WithCode = new List<string>();
         // A link or folder this PC reads with, and one it writes with. Empty when there is none.
         public string ReadLink = "", WriteLink = "";
-        // Links signed here from the account key of Your storage, when it is kept. Used when the saved ones are refused.
+        // Links signed here from the account key of Hosted storage, when it is kept. Used when the saved ones are refused.
         public string SpareRead = "", SpareWrite = "";
         // One sentence on what is missing to publish here. Empty when this PC can.
         public string Missing = "";
@@ -83,16 +83,16 @@ namespace TrackVice
             get { return ReadLink.Length > 0; }
         }
 
-        // "Your storage", "account/container" or the folder.
+        // "Hosted storage", "account/container" or the folder.
         public string Short
         {
-            get { return IsYourStorage ? "Your storage" : IsFolder ? Folder : Account + "/" + Container; }
+            get { return IsYourStorage ? "Hosted storage" : IsFolder ? Folder : Account + "/" + Container; }
         }
 
-        // The same with the account of Your storage.
+        // The same with the account of Hosted storage.
         public string Long
         {
-            get { return IsYourStorage ? "Your storage (" + Account + "/" + Container + ")" : Short; }
+            get { return IsYourStorage ? "Hosted storage (" + Account + "/" + Container + ")" : Short; }
         }
 
         // Some customer of the location has no customer code, so its script has a fixed TrackVice.exe with its SHA-256.
@@ -206,7 +206,7 @@ namespace TrackVice
             public bool Confirmed;
         }
 
-        // own is Your storage, or null. nowUtc is for the links that are signed here from the account key.
+        // own is Hosted storage, or null. nowUtc is for the links that are signed here from the account key.
         public static List<UpdateLocation> Derive(IList<UpdateCustomer> customers, OwnStorage own, DateTime nowUtc)
         {
             List<UpdateLocation> list = new List<UpdateLocation>();
@@ -289,7 +289,7 @@ namespace TrackVice
             if (s == null)
             {
                 string at = Clean(c.AgentLocation);
-                // A receiver of the customer's own holds sessions only: TrackVice comes from Your storage, never from there.
+                // A receiver of the customer's own holds sessions only: TrackVice comes from Hosted storage, never from there.
                 if (ReceiverStore.IsReceiver(at)) { }
                 else if (Stores.IsUrl(at))
                 {
@@ -377,7 +377,7 @@ namespace TrackVice
                 l.ReadLink = l.WriteLink = l.Folder;
                 return;
             }
-            // The account of Your storage: with its key this PC signs a link for any container of it.
+            // The account of Hosted storage: with its key this PC signs a link for any container of it.
             if (own != null && own.KeyKept && string.Equals(own.Account, l.Account, StringComparison.OrdinalIgnoreCase))
             {
                 string endpoint = string.IsNullOrEmpty(own.BlobEndpoint) ? "https://" + own.Account + ".blob.core.windows.net/" : own.BlobEndpoint;
@@ -399,7 +399,7 @@ namespace TrackVice
         {
             string portal = "Or make a link in the Azure portal (" + l.Account + " > Containers > " + l.Container + " > Shared access tokens, Read, Create and Write) and use Add a link.";
             if (own != null && string.Equals(own.Account, l.Account, StringComparison.OrdinalIgnoreCase))
-                return "Your storage does not keep its account key on this PC, so TrackVice cannot make a link for " + l.Container + ". Use Sign in to Azure and get access. " + portal;
+                return "Hosted storage does not keep its account key on this PC, so TrackVice cannot make a link for " + l.Container + ". Use Sign in to Azure and get access. " + portal;
             return "This PC has no link with Read, Create and Write for " + l.Container + " in " + l.Account + ". Use Sign in to Azure and get access: it needs Storage Account Contributor on " + l.Account + ", and TrackVice only reads the key and changes nothing. " + portal;
         }
 
@@ -545,7 +545,7 @@ namespace TrackVice
                 catch (StoreException)
                 {
                     // The saved link was refused (stopped, expired, or made for another policy). With the account key of
-                    // Your storage this PC signs its own, and goes on with those.
+                    // Hosted storage this PC signs its own, and goes on with those.
                     if (l.SpareRead.Length == 0) throw;
                     b = Find(open(l.SpareRead), UpdateManifest.Name, UpdateManifest.MaxJson);
                     l.ReadLink = l.SpareRead;
@@ -577,9 +577,9 @@ namespace TrackVice
         {
             if (problem == null) return "";
             if (problem.IndexOf("(HTTP 403)", StringComparison.Ordinal) >= 0)
-                return " The storage refused the link this PC has. Either the link has stopped or expired: choose New agent links under Check my setup, or run Set up Your storage again. Or the storage account only lets some networks in: look under Networking of the storage account in the Azure portal.";
+                return " The storage refused the link this PC has. Either the link has stopped or expired: choose New agent links under Check my setup, or run Set up Hosted storage again. Or the storage account only lets some networks in: look under Networking of the storage account in the Azure portal.";
             if (problem.IndexOf("(HTTP 404)", StringComparison.Ordinal) >= 0)
-                return " The container is not there any more. Run Set up Your storage again.";
+                return " The container is not there any more. Run Set up Hosted storage again.";
             return "";
         }
 
@@ -724,7 +724,7 @@ namespace TrackVice
             if (h != null) h(summary);
         }
 
-        // The same for a publish to Your storage only, as the banner and the status bar do it.
+        // The same for a publish to Hosted storage only, as the banner and the status bar do it.
         public static string Done(string version, IList<string> places)
         {
             return "Published " + version + " to " + places.Count + (places.Count == 1 ? " place: " : " places: ") + string.Join(", ", new List<string>(places).ToArray()) + ". Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.";
@@ -788,7 +788,7 @@ namespace TrackVice
 
         // ---------- Overview ----------
 
-        // The location the agents of a customer check, or null. A device with no customer belongs to Your storage.
+        // The location the agents of a customer check, or null. A device with no customer belongs to Hosted storage.
         public static UpdateLocation For(IList<UpdateLocation> places, string customer)
         {
             if (places == null) return null;

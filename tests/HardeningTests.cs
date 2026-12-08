@@ -3,7 +3,7 @@ namespace TrackVice.Tests
     using System;
     using System.Collections.Generic;
 
-    // Check my setup: how long the links work, whether old uploads are deleted, and the settings of Your storage.
+    // Check my setup: how long the links work, whether old uploads are deleted, and the settings of Hosted storage.
     public static class HardeningTests
     {
         static readonly DateTime Now = new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc);
@@ -38,7 +38,7 @@ namespace TrackVice.Tests
             c.Name = "Contoso";
             T.Check(SetupCheck.PlaceOf(c, false) == null, "place: Intune only has none");
             c.AgentLocation = "https://contoso.blob.core.windows.net/tv-contoso?si=viewer&sig=x";
-            T.Eq(SetupCheck.PlaceOwn, SetupCheck.PlaceOf(c, true), "place: Your storage");
+            T.Eq(SetupCheck.PlaceOwn, SetupCheck.PlaceOf(c, true), "place: Hosted storage");
             T.Eq(SetupCheck.PlaceAzure, SetupCheck.PlaceOf(c, false), "place: the customer's Azure");
             c.AgentLocation = @"\\fs01\TrackVice\Contoso";
             T.Eq(SetupCheck.PlaceShare, SetupCheck.PlaceOf(c, false), "place: a share");
@@ -51,7 +51,7 @@ namespace TrackVice.Tests
             T.Check(l.Level == CheckLevel.Good && l.Detail.StartsWith("The oldest upload is 20 days old", StringComparison.Ordinal), "retention: kept within the days");
             T.Eq(CheckLevel.Good, SetupCheck.RetentionLine(SetupCheck.PlaceOwn, new List<StoreEntry>(new StoreEntry[] { E("sessions/a.json.gz", Now.AddDays(-32)) }), 30, Now).Level, "retention: a day or two for the rule to run");
             l = SetupCheck.RetentionLine(SetupCheck.PlaceOwn, old, 30, Now);
-            T.Check(l.Level == CheckLevel.Warn && l.ActionId == SetupCheck.DoSecurity && l.Detail.StartsWith("The oldest upload is 95 days old", StringComparison.Ordinal), "retention: old uploads in Your storage, with Check security; meta files do not count");
+            T.Check(l.Level == CheckLevel.Warn && l.ActionId == SetupCheck.DoSecurity && l.Detail.StartsWith("The oldest upload is 95 days old", StringComparison.Ordinal), "retention: old uploads in Hosted storage, with Check security; meta files do not count");
             T.Check(SetupCheck.RetentionLine(SetupCheck.PlaceServer, old, 30, Now).Detail.IndexOf("-mtime +30 -delete", StringComparison.Ordinal) >= 0, "retention: the cron line for your own web server");
             T.Check(SetupCheck.RetentionLine(SetupCheck.PlaceShare, old, 14, Now).Detail.IndexOf("older than 14 days", StringComparison.Ordinal) >= 0, "retention: a share, with the days");
             T.Check(SetupCheck.RetentionLine(SetupCheck.PlaceAzure, old, 30, Now).Detail.IndexOf("trackvice-cleanup", StringComparison.Ordinal) >= 0, "retention: the rule in the customer's Azure");
@@ -87,7 +87,7 @@ namespace TrackVice.Tests
             T.Check(d.Contains("Up to " + RecentStore.MaxUnpinned + " that are not pinned") && d.Contains(RecentStore.MaxAgeDays + " days after it was last opened"), "privacy doc: recent devices");
             T.Check(d.Contains(DeviceLogs.KeepDays + " days after the download"), "privacy doc: log copies");
             T.Check(d.Contains(LocalData.DownloadLogDays + " days, at most 5,000 lines") && LocalData.DownloadLogLines == 5000, "privacy doc: downloads.log");
-            T.Check(d.Contains(StorageSecurity.DefaultDays + " days after they last changed (Settings > Your storage and agents > Check security, 7 to 90 days)") && StorageSecurity.DayChoices[0] == 7 && StorageSecurity.DayChoices[StorageSecurity.DayChoices.Length - 1] == 90, "privacy doc: storage retention");
+            T.Check(d.Contains(StorageSecurity.DefaultDays + " days after they last changed (Settings > Hosted storage and agents > Check security, 7 to 90 days)") && StorageSecurity.DayChoices[0] == 7 && StorageSecurity.DayChoices[StorageSecurity.DayChoices.Length - 1] == 90, "privacy doc: storage retention");
             T.Check(d.Contains("at most 256 KB"), "privacy doc: agent.log size");
             T.Check(d.Contains("`" + Agent.TaskName + "`") || d.Contains("**" + Agent.TaskName + "**"), "privacy doc: the task name");
         }

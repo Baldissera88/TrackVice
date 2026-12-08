@@ -6,7 +6,7 @@ namespace TrackVice
     using System.Text;
     using System.Text.RegularExpressions;
 
-    // One line of the security check of your storage.
+    // One line of the security check of Hosted storage.
     public sealed class SecurityItem
     {
         public string Id = "", Title = "", Line = "";
@@ -105,7 +105,7 @@ namespace TrackVice
         }
     }
 
-    // Reads the security settings of your storage through Azure Resource Manager, and changes one at a time when asked.
+    // Reads the security settings of Hosted storage through Azure Resource Manager, and changes one at a time when asked.
     // The account may be used for other things too, so a fix sends only its own setting, and network rules and keys are
     // never changed.
     public sealed class StorageSecurity
@@ -283,7 +283,7 @@ namespace TrackVice
 
     // ---------- what may be called ----------
 
-    // Your storage settings can come from the Key Vault or from an older copy, and they say where the account key signs
+    // Hosted storage settings can come from the Key Vault or from an older copy, and they say where the account key signs
     // requests for and where the Azure sign-in is sent. Only the blob service of that one account and a storage account
     // ID of Azure Resource Manager pass, so neither a signature nor a token goes to another address.
     public static class StorageTrust
@@ -363,14 +363,14 @@ namespace TrackVice
         public static void RequireEndpoint(OwnStorage own)
         {
             string p = own == null ? "There are no storage settings." : EndpointProblem(own.Account, own.BlobEndpoint);
-            if (p != null) throw new SetupException(p + " Set up Your storage again.");
+            if (p != null) throw new SetupException(p + " Set up Hosted storage again.");
         }
 
         // Before the Azure sign-in is sent with a request for this account.
         public static void RequireId(AzureAccount a)
         {
             string p = a == null ? "There is no storage account." : IdProblem(a.Id, null);
-            if (p != null) throw new SetupException(p + " Set up Your storage again.");
+            if (p != null) throw new SetupException(p + " Set up Hosted storage again.");
         }
     }
 
@@ -389,7 +389,7 @@ namespace TrackVice
         public List<string> Customers = new List<string>();
     }
 
-    // Finds the storage account the customers' links point at, so Your storage can preselect it.
+    // Finds the storage account the customers' links point at, so Hosted storage can preselect it.
     public static class StorageFinder
     {
         static readonly Regex Host = new Regex(@"^https://([a-z0-9]{3,24})\.blob\.core\.windows\.net(/|\?|$)", RegexOptions.IgnoreCase);
@@ -453,7 +453,7 @@ namespace TrackVice
             return "Used by your " + (customers.Count == 1 ? "customer " : "customers ") + string.Join(", ", customers.ToArray()) + ".";
         }
 
-        // Your storage in Azure: by its resource ID when it is kept, otherwise by its name in the subscriptions of the sign-in.
+        // Hosted storage in Azure: by its resource ID when it is kept, otherwise by its name in the subscriptions of the sign-in.
         public static AzureAccount Locate(Arm arm, OwnStorage own)
         {
             // The address is where the links of this run point, so it must be the account's own.
@@ -480,7 +480,7 @@ namespace TrackVice
             return f[0].Account;
         }
 
-        // A copy of your storage with the account key read for this run, when it is not kept on this PC. The copy is never saved.
+        // A copy of Hosted storage with the account key read for this run, when it is not kept on this PC. The copy is never saved.
         public static OwnStorage WithKey(Arm arm, OwnStorage own, DateTime nowUtc)
         {
             if (own.KeyKept) return own;
@@ -495,7 +495,7 @@ namespace TrackVice
 
     // ---------- demo ----------
 
-    // Made-up answers for the security check, the stored access policies and the search for your storage. A fix changes
+    // Made-up answers for the security check, the stored access policies and the search for Hosted storage. A fix changes
     // the made-up account, so the check shows it after.
     public sealed class DemoStorageWeb : IWeb
     {
@@ -559,7 +559,7 @@ namespace TrackVice
             return inner.Send(c);
         }
 
-        // Customers whose links point at contosotrackvice, for the search for your storage.
+        // Customers whose links point at contosotrackvice, for the search for Hosted storage.
         public static List<Customer> Customers()
         {
             List<Customer> l = new List<Customer>();

@@ -39,7 +39,7 @@ namespace TrackVice
         {
             Destination d = new Destination();
             d.SelfUpdate = d.Diagnostics = d.CustomerCode = agent;
-            d.UpdatesFrom = agent ? "Your storage" : "";
+            d.UpdatesFrom = agent ? "Hosted storage" : "";
             d.Id = id;
             d.Name = name;
             d.Summary = summary;
@@ -69,7 +69,7 @@ namespace TrackVice
             s.Gives.Add("Live progress, log lines and timings");
             s.Gives.Add("Agent updates and Collect diagnostics");
             s.Missing.Add("Nothing for devices on the internet, such as Autopilot at home");
-            s.UpdatesFrom = "Your storage, or a share";
+            s.UpdatesFrom = "Hosted storage, or a share";
             s.Short = "A file share the devices reach while they install.";
             s.ShortGives = "Live progress with log lines, on the company network.";
             l.Add(s);
@@ -92,7 +92,7 @@ namespace TrackVice
             r.Needs.Add("A server on the internet with https and a certificate, such as nginx");
             r.Needs.Add("Someone who runs it: updates, disk space, backups");
             r.Gives.Add("Live progress, log lines and timings, as with Azure");
-            r.Gives.Add("Agent updates and Collect diagnostics, through Your storage as before");
+            r.Gives.Add("Agent updates and Collect diagnostics, through Hosted storage as before");
             r.Missing.Add("Agents before 2.2 upload without the summary, so the list reads their sessions");
             r.Short = "A web server of the customer's own, such as nginx, with https.";
             r.ShortGives = "Live progress with log lines, over the internet, without Azure.";

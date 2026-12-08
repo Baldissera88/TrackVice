@@ -38,10 +38,10 @@ namespace TrackVice
     public sealed class SettingDef
     {
         public string Id, Page, Title, Summary, More, Keywords;
-        // The title of the row when another part of TrackVice makes the row, such as Your storage or Updates.
+        // The title of the row when another part of TrackVice makes the row, such as Hosted storage or Updates.
         public string Row;
         // The values under HKCU\Software\TrackVice and what each is when nothing is saved. Only settings with
-        // defaults get the changed mark and are reset. Customers, sign-ins and Your storage have none.
+        // defaults get the changed mark and are reset. Customers, sign-ins and Hosted storage have none.
         public string[] Keys = new string[0];
         public string[] Defaults = new string[0];
 
@@ -105,7 +105,7 @@ namespace TrackVice
             P(Customers, "Customers", "The customers you work for and their customer codes."),
             P(Intune, "Intune / cloud", "The sign-in to Intune, and what TrackVice reads from it."),
             P(Sccm, "SCCM / on-premises", "The SMS Provider TrackVice connects to."),
-            P(Storage, "Your storage and agents", "Your storage, publishing TrackVice to it, and agent updates."),
+            P(Storage, "Hosted storage and agents", "Hosted storage, publishing TrackVice to it, and agent updates."),
             P(LogVice, "LogVice", "Where LogVice is."),
             P(Updates, "Updates", "The version you have and the newest one on GitHub."),
             P(Data, "Data and privacy", "What TrackVice keeps on this PC and what it sends."),
@@ -202,17 +202,17 @@ namespace TrackVice
             D("earlierruns", Sccm, "Show earlier runs", "Task sequences in SCCM lists every run of a device and deployment, not only the newest.",
                 null, "task sequence runs history", "SccmEarlierRuns", "0"),
 
-            // Your storage and agents
-            Row(D("yourstorage", Storage, "Your storage", "The storage account in your Azure that the agents of all customers upload to.", null, "azure storage account container set up"), "Your storage"),
-            Row(D("publish", Storage, "Publish TrackVice to the devices", "Publish this TrackVice.exe to your storage. New devices get it, and installed agents update to it.", null, "publish version agent"), "TrackVice for the devices"),
-            Row(D("security", Storage, "Check security", "Check the settings of your storage account against what TrackVice needs.", null, "security check"), "Security"),
-            Row(D("retention", Storage, "Delete uploads after", "How long uploads stay in your storage.", null, "days retention lifecycle"), "Delete uploads after"),
-            Row(D("accountkey", Storage, "Keep the account key", "Keep the account key of your storage on this PC, or sign in to Azure each time you add a customer.", null, "account key sign in azure"), "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC"),
+            // Hosted storage and agents
+            Row(D("yourstorage", Storage, "Hosted storage", "The storage account in your Azure that the agents of all customers upload to.", null, "azure storage account container set up your storage"), "Hosted storage"),
+            Row(D("publish", Storage, "Publish TrackVice to the devices", "Publish this TrackVice.exe to Hosted storage. New devices get it, and installed agents update to it.", null, "publish version agent"), "TrackVice for the devices"),
+            Row(D("security", Storage, "Check security", "Check the settings of the Hosted storage account against what TrackVice needs.", null, "security check"), "Security"),
+            Row(D("retention", Storage, "Delete uploads after", "How long uploads stay in Hosted storage.", null, "days retention lifecycle"), "Delete uploads after"),
+            Row(D("accountkey", Storage, "Keep the account key", "Keep the account key of Hosted storage on this PC, or sign in to Azure each time you add a customer.", null, "account key sign in azure"), "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC"),
             Row(D("agentlinks", Storage, "Agent links", "Whether the links the agents read updates and Collect diagnostics requests with can be stopped. New agent links makes links signed with access policies and stops the ones before.",
                 "Then update the script in Intune of each customer, and the task sequence package: devices with the old customer code keep uploading but find no updates. Check my setup names the customers whose script still has the old link.",
                 "new agent links revoke stop access policy renew sas read link"), "Agent links"),
-            Row(D("removestorage", Storage, "Remove Your storage", "Forget the account key and the links on this PC. Nothing in Azure is deleted.", null, "forget remove"), "Remove"),
-            D("agentupdate", Storage, "Publish agent update", "Publish this TrackVice to every place your customers' agents check for updates: Your storage, a customer's own storage account or a share.",
+            Row(D("removestorage", Storage, "Remove Hosted storage", "Forget the account key and the links on this PC. Nothing in Azure is deleted.", null, "forget remove your storage"), "Remove"),
+            D("agentupdate", Storage, "Publish agent update", "Publish this TrackVice to every place your customers' agents check for updates: Hosted storage, customer storage or a share.",
                 "Each place gets agent/TrackVice-<version>.exe and agent/latest.json, signed with the update key. Installed agents update within 30 minutes during a deployment and within 6 hours after it, so the platform script stays the same. The signing key is kept in %LOCALAPPDATA%\\TrackVice\\agent-update-key.bin, encrypted for your Windows account.",
                 "update key signing key links"),
 
@@ -234,7 +234,7 @@ namespace TrackVice
             D("files", Data, "Files on this PC", "Names from Intune, logs from devices, references and the agent update key are kept under %LOCALAPPDATA%\\TrackVice.",
                 null, "folder localappdata cache"),
             D("sends", Data, "What TrackVice sends", "Only what a feature you use needs, to the place it needs.",
-                "GitHub: which version is the latest, at start and every 6 hours while TrackVice is open, unless turned off. Microsoft Graph: what you read from Intune, after you sign in. Azure Storage: the uploads of the agents, to your storage or the customer's. A Teams workflow or other webhook: alerts, when you give one. To the author of TrackVice: only anonymous usage data, and only when you turn it on below.",
+                "GitHub: which version is the latest, at start and every 6 hours while TrackVice is open, unless turned off. Microsoft Graph: what you read from Intune, after you sign in. Azure Storage: the uploads of the agents, to Hosted storage or the customer's. A Teams workflow or other webhook: alerts, when you give one. To the author of TrackVice: only anonymous usage data, and only when you turn it on below.",
                 "privacy network github graph azure webhook telemetry"),
             D("usagedata", Data, "Send anonymous usage data", UsageText.Setting, UsageText.SettingMore,
                 "usage data telemetry analytics statistics anonymous crash privacy"),

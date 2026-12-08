@@ -11,7 +11,7 @@ The TrackVice agent uploads to an Azure storage account, or to a network share. 
 | Something secret on the device | An upload link for one container (add and overwrite only) | No | An upload token (add and overwrite only, in two folders) | **No** |
 | How fresh | A few seconds | A few seconds | A few seconds | **Once an hour** |
 | What you see | Everything: log lines, timings, downloads, restarts | Everything | Everything | Which apps and platform scripts are done, running, waiting or failed, with error codes, and the parts of the Enrollment Status Page |
-| Agent updates, diagnostics requests | Yes | Yes | Yes, from Your storage | No: there is no agent |
+| Agent updates, diagnostics requests | Yes | Yes | Yes, from Hosted storage | No: there is no agent |
 | Cost | A few euros a month | None | The server | None |
 
 **Your own web server** gives everything the agent gives, for a customer who can run a small web server. **Status through Intune** is for the customer with no Azure and no server. It is less than the agent, but it needs no storage, no link and no key, and nothing of TrackVice is installed on the devices.
@@ -112,7 +112,7 @@ The agent uploads over https to a web server the customer runs. TrackVice writes
 
 The links look like a storage link: `https://trackvice.northwind.com/tv-northwind?tvr=1&sig=<token>`. That is on purpose: agents of 2.0 to 2.1.1 upload to them too. They send the summary of the session in a way only Azure keeps, so the list reads their sessions to show them (at most 25 per refresh, then only the ones that changed). Newer agents put the summary beside the session.
 
-TrackVice itself, its updates and diagnostics requests still come from **Your storage**: only the sessions and logs go to the customer's server.
+TrackVice itself, its updates and diagnostics requests still come from **Hosted storage**: only the sessions and logs go to the customer's server.
 
 ### Set it up
 
@@ -191,7 +191,7 @@ Before a customer relies on it, once:
 2. Reset or enroll the test device with Autopilot. During device setup, on the device (Shift+F10 at the ESP, or later as administrator): `Get-Content "$env:ProgramFiles\TrackVice Agent\agent.log" -Tail 20` should say *First upload done*. An error there names the server, never the token.
 3. In TrackVice, **Devices > Devices with the TrackVice agent** with the customer: the device is listed within a minute and follows live while it deploys.
 4. On the server, the access log shows `PUT /<folder>/sessions/<id>.json.gz` and `.meta` with 201 or 204, and no `sig=`.
-5. **Collect diagnostics** for the device: the bundle arrives under `<folder>/logs/` and opens from TrackVice. Requests go through Your storage, as for every customer.
+5. **Collect diagnostics** for the device: the bundle arrives under `<folder>/logs/` and opens from TrackVice. Requests go through Hosted storage, as for every customer.
 6. Turn the device off for a while: the list says it has not uploaded since then.
 
 ### Limits to know

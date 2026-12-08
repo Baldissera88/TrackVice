@@ -127,21 +127,21 @@ namespace TrackVice.Tests
         static void Kept()
         {
             MemorySecrets s = new MemorySecrets();
-            T.Check(OwnStorage.Load(s) == null, "your storage: nothing kept at first");
+            T.Check(OwnStorage.Load(s) == null, "Hosted storage: nothing kept at first");
             OwnStorage o = Own();
             o.Save(s);
             OwnStorage b = OwnStorage.Load(s);
-            T.Eq("contosotrackvice", b.Account, "your storage: account kept");
-            T.Eq(Key, b.Key, "your storage: key kept");
-            T.Eq(o.AgentRead, b.AgentRead, "your storage: read link kept");
-            T.Eq(o.AgentWrite, b.AgentWrite, "your storage: write link kept");
-            T.Eq("1.1.3", b.PublishedVersion, "your storage: published version kept");
-            T.Eq(Now.AddDays(1826).ToString("yyyy-MM-dd"), b.ExpiresUtc.ToString("yyyy-MM-dd"), "your storage: links valid 5 years");
-            T.Eq("r", QueryOf(o.AgentRead)["sp"], "your storage: read link has Read only");
-            T.Eq("cw", QueryOf(o.AgentWrite)["sp"], "your storage: write link has Create and Write");
-            T.Check(o.AgentRead.StartsWith("https://contosotrackvice.blob.core.windows.net/trackvice-agent?"), "your storage: links to trackvice-agent");
+            T.Eq("contosotrackvice", b.Account, "Hosted storage: account kept");
+            T.Eq(Key, b.Key, "Hosted storage: key kept");
+            T.Eq(o.AgentRead, b.AgentRead, "Hosted storage: read link kept");
+            T.Eq(o.AgentWrite, b.AgentWrite, "Hosted storage: write link kept");
+            T.Eq("1.1.3", b.PublishedVersion, "Hosted storage: published version kept");
+            T.Eq(Now.AddDays(1826).ToString("yyyy-MM-dd"), b.ExpiresUtc.ToString("yyyy-MM-dd"), "Hosted storage: links valid 5 years");
+            T.Eq("r", QueryOf(o.AgentRead)["sp"], "Hosted storage: read link has Read only");
+            T.Eq("cw", QueryOf(o.AgentWrite)["sp"], "Hosted storage: write link has Create and Write");
+            T.Check(o.AgentRead.StartsWith("https://contosotrackvice.blob.core.windows.net/trackvice-agent?"), "Hosted storage: links to trackvice-agent");
             OwnStorage.Forget(s);
-            T.Check(OwnStorage.Load(s) == null, "your storage: Remove forgets it");
+            T.Check(OwnStorage.Load(s) == null, "Hosted storage: Remove forgets it");
         }
 
         static void Prompt()
@@ -151,9 +151,9 @@ namespace TrackVice.Tests
             T.Check(!OwnPublish.Needed(o, "1.1.3", "1.1.3"), "publish prompt: not for the same version");
             T.Check(!OwnPublish.Needed(o, "1.2.0", "1.1.3"), "publish prompt: not when a newer version is published");
             T.Check(OwnPublish.Needed(o, null, "1.1.3"), "publish prompt: nothing published yet");
-            T.Check(!OwnPublish.Needed(null, "1.1.2", "1.1.3"), "publish prompt: not without your storage");
+            T.Check(!OwnPublish.Needed(null, "1.1.2", "1.1.3"), "publish prompt: not without Hosted storage");
             T.Check(!OwnPublish.Needed(o, "1.1.3-beta1", "1.1.3-beta1"), "publish prompt: same pre-release");
-            T.Eq("TrackVice 1.1.4 is not published to your storage.", OwnPublish.Prompt("1.1.4"), "publish prompt: text");
+            T.Eq("TrackVice 1.1.4 is not published to Hosted storage.", OwnPublish.Prompt("1.1.4"), "publish prompt: text");
         }
 
         static FakeWeb Intune(bool groupThere, bool scriptThere)
@@ -349,7 +349,7 @@ namespace TrackVice.Tests
             r.MakeCode(Own(), publicKey);
             CustomerCode c = CustomerCode.Parse(r.Code.ToString());
             T.Eq(l.Upload, c.Upload, "own azure: upload goes to the customer's storage");
-            T.Eq(Own().AgentRead, c.Agent, "own azure: devices still download from your storage");
+            T.Eq(Own().AgentRead, c.Agent, "own azure: devices still download from Hosted storage");
             T.Check(string.Join("\n", r.Plan(Own(), true).ToArray()).Contains("customer's Azure"), "own azure: the plan says where");
         }
 
@@ -377,15 +377,15 @@ namespace TrackVice.Tests
             MemorySecrets sec = new MemorySecrets();
             byte[] exe = Encoding.ASCII.GetBytes("MZ made-up TrackVice for the test");
             run.Run(arm, w, keys, sec, exe, "1.1.3", Now, delegate { });
-            T.Check(run.KeyCreated && keys.Blob != null, "your storage: an update key is made when there is none");
-            T.Check(run.PublishedNow, "your storage: the running version is published when nothing is");
-            T.Check(w.Last("PUT", "/agent/TrackVice-1.1.3.exe") != null, "your storage: the exe is uploaded");
+            T.Check(run.KeyCreated && keys.Blob != null, "Hosted storage: an update key is made when there is none");
+            T.Check(run.PublishedNow, "Hosted storage: the running version is published when nothing is");
+            T.Check(w.Last("PUT", "/agent/TrackVice-1.1.3.exe") != null, "Hosted storage: the exe is uploaded");
             WebCall m = w.Last("PUT", "/agent/latest.json");
-            T.Check(m != null && m.Url.Contains("sp=cw"), "your storage: latest.json is written with the write link");
+            T.Check(m != null && m.Url.Contains("sp=cw"), "Hosted storage: latest.json is written with the write link");
             UpdateManifest man = UpdateManifest.Parse(m.Body);
-            using (RSACryptoServiceProvider k = UpdateKeys.Load(keys)) T.Check(man.Verify(UpdateKeys.PublicKey(k)), "your storage: latest.json is signed with the update key");
+            using (RSACryptoServiceProvider k = UpdateKeys.Load(keys)) T.Check(man.Verify(UpdateKeys.PublicKey(k)), "Hosted storage: latest.json is signed with the update key");
             OwnStorage kept = OwnStorage.Load(sec);
-            T.Check(kept != null && kept.Key == Key && kept.PublishedVersion == "1.1.3", "your storage: kept with the key and the version");
+            T.Check(kept != null && kept.Key == Key && kept.PublishedVersion == "1.1.3", "Hosted storage: kept with the key and the version");
 
             FakeWeb w2 = new FakeWeb();
             w2.On("PUT", "/blobServices/default/containers/trackvice-agent", 409, "{}");
@@ -397,9 +397,9 @@ namespace TrackVice.Tests
             run2.Account = a;
             Arm arm2 = new Arm(w2, delegate { return "arm"; });
             run2.Run(arm2, w2, keys, new MemorySecrets(), exe, "1.1.4", Now, delegate { });
-            T.Check(!run2.KeyCreated && !run2.PublishedNow, "your storage: the key that is there is used, and nothing is published over a version");
-            T.Eq(0, w2.Count("PUT", ".blob.core.windows.net/"), "your storage: no upload when a version is published");
-            T.Eq("1.1.3", run2.Result.PublishedVersion, "your storage: the published version is read");
+            T.Check(!run2.KeyCreated && !run2.PublishedNow, "Hosted storage: the key that is there is used, and nothing is published over a version");
+            T.Eq(0, w2.Count("PUT", ".blob.core.windows.net/"), "Hosted storage: no upload when a version is published");
+            T.Eq("1.1.3", run2.Result.PublishedVersion, "Hosted storage: the published version is read");
 
             OwnStorage own = Own();
             FakeWeb w3 = new FakeWeb();

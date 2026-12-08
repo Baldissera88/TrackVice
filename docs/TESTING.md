@@ -103,31 +103,31 @@ reg export HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking es
 
 Use a test subscription, a test tenant and a test device or virtual machine. [docs/AGENT.md](AGENT.md) has the setup.
 
-**Your storage**
+**Hosted storage**
 
-- [ ] **Settings > Your storage and agents** says it is not set up. **Customers > Add customer** opens the Your storage guide first.
+- [ ] **Settings > Hosted storage and agents** says it is not set up. **Customers > Add customer** opens the Hosted storage guide first.
 - [ ] Sign in to Azure, pick a subscription, and set up a new account. Before anything is made, TrackVice shows what it will make and asks. The Azure portal then has the account (StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access) and the private container `trackvice-agent`.
 - [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the published version.
 - [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is published again.
 - [ ] `HKCU\Software\TrackVice` holds no account key or link in plain text.
 - [ ] **Remove** asks first, forgets the setup on this PC, and leaves the account in Azure as it was.
 
-**Add customer, in your storage**
+**Add customer, in Hosted storage**
 
 - [ ] **Devices > Demos > Add customer** goes through Customer, Sign in and Create with made-up data.
 - [ ] **Customers > Add customer**: enter a name such as Contoso and an alert link. A link that does not start with `https://` is refused.
 - [ ] Sign in to the test tenant. Before Create, nothing is in Azure or Intune.
-- [ ] Create: the container `tv-contoso` is in your storage, private. The group **TrackVice - Autopilot devices** is dynamic with the ZTDId rule. The platform script **TrackVice agent** runs in system context, 64-bit, without a signature check, and is assigned to the group.
+- [ ] Create: the container `tv-contoso` is in Hosted storage, private. The group **TrackVice - Autopilot devices** is dynamic with the ZTDId rule. The platform script **TrackVice agent** runs in system context, 64-bit, without a signature check, and is assigned to the group.
 - [ ] The result page copies the customer code and the script. No file is written until **Save the script (holds the code)** is chosen; then **Open** opens the saved file. Its only filled line is `$Customer`.
 - [ ] Add a second customer in the same tenant: the group is used as it is, and TrackVice asks before it replaces the script's content. No keeps the content.
 - [ ] Add a customer with **Skip: I add the script to Intune myself**: Intune is not changed, and the result page says so.
 - [ ] An account without consent for `Group.ReadWrite.All`: the storage, code and script are made, and the result page says what was not done in Intune.
 - [ ] **Devices with the TrackVice agent** connects to the new customer without a link to paste.
 
-**Add customer, in the customer's own Azure**
+**Add customer, customer storage**
 
-- [ ] Tick **Store this customer's data in their own Azure**. Step 2 asks for the Azure sign-in, subscription and account as well.
-- [ ] Create: the customer's account has the containers `trackvice` and `trackvice-agent` and the lifecycle rule `trackvice-cleanup`. Your storage has no new container.
+- [ ] Choose **Customer storage**. Step 2 asks for the Azure sign-in, subscription and account as well.
+- [ ] Create: the customer's account has the containers `trackvice` and `trackvice-agent` and the lifecycle rule `trackvice-cleanup`. Hosted storage has no new container.
 - [ ] The device of that customer uploads to the customer's `trackvice`, and downloads TrackVice from your `trackvice-agent`.
 
 **The one-line script on a new Autopilot device**
@@ -145,8 +145,8 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 
 **A new version**
 
-- [ ] Start a newer TrackVice. The status bar says it is not published to your storage, with **Publish**. Nothing is published before the click.
-- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Your storage and agents** shows the new published version.
+- [ ] Start a newer TrackVice. The status bar says it is not published to Hosted storage, with **Publish**. Nothing is published before the click.
+- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Hosted storage and agents** shows the new published version.
 - [ ] An installed agent takes the new version after a restart, or within 6 hours, and stays the same row in the list.
 - [ ] A new device gets the new version directly from the script.
 - [ ] An older TrackVice does not offer to publish.
@@ -339,7 +339,7 @@ Use a Windows user that has not started TrackVice before, or remove `WelcomeSeen
 1. Start TrackVice. The welcome page shows the four choices, and nothing is read from Intune or Azure before a click.
 2. **Follow this device** watches this PC. **Open logs or a session** offers both. **Look around** plays the Autopilot demo.
 3. **Follow devices from my PC** asks for your own organization or for customers, and Getting started uses the words of the choice.
-4. Each step opens its guide. After Your storage and Add customer, those steps are ticked. After a test device uploads and the list is opened, the last two are ticked, and the line under the toolbar goes away.
+4. Each step opens its guide. After Hosted storage and Add customer, those steps are ticked. After a test device uploads and the list is opened, the last two are ticked, and the line under the toolbar goes away.
 5. **Don't show again**: the next start opens without the welcome. **Help > Welcome** and **Help > Getting started** show them again.
 6. At Shift+F10 during the ESP, in a task sequence and as SYSTEM: no welcome, TrackVice follows the device at once.
 
@@ -361,7 +361,7 @@ Use a PC where the previous release is installed with the MSI, and a copy of the
 2. The status bar says "TrackVice <version> is out" about 8 seconds after the next start, and again every 6 hours while TrackVice is open.
 3. **Install** with the MSI: Windows asks for administrator rights, TrackVice closes, installs and opens again in the new version.
 4. **Install** with the copy in a folder: the exe in that folder is replaced and opens again.
-5. After the update, the status bar offers to publish the new version to Your storage.
+5. After the update, the status bar offers to publish the new version to Hosted storage.
 6. Set `DisableUpdateCheck` = 1 (DWORD) under `HKLM\SOFTWARE\Policies\TrackVice`: Settings > Updates says it is turned off by your organization, and no connection to `api.github.com` is made.
 7. As the agent, at Shift+F10 during the ESP and in a task sequence: no connection to `api.github.com`.
 8. The release has `SHA256SUMS.txt`, and its hashes match `Get-FileHash` of the MSI, the exe and the three scripts.
@@ -382,12 +382,12 @@ Use a PC where the previous release is installed with the MSI, and a copy of the
 4. **Do not assign**: the script is in Intune without an assignment, and no group is made. The result page says to assign it.
 5. Put the customer's name in `$Customer` and run the script: it says the value looks like a customer name and where to copy the code.
 
-## 31. TrackVice 2.0.0: Your storage, Key Vault, names, downloads and the narrow overview
+## 31. TrackVice 2.0.0: Hosted storage, Key Vault, names, downloads and the narrow overview
 
-1. **Your storage, the subscription.** Sign in to Azure with an account that has more than one subscription. Pick another subscription: the box, the **ID** line under it, the resource groups and the storage accounts all change to that subscription. **Existing account** lists its accounts, or says "This subscription has no storage accounts." with what Azure answered. Repeat in **Add customer** and **New customer with links**.
-2. **Your storage, a new account.** With Reader only, **New account** fails with a message that names Contributor or Owner. With Contributor it makes the account.
+1. **Hosted storage, the subscription.** Sign in to Azure with an account that has more than one subscription. Pick another subscription: the box, the **ID** line under it, the resource groups and the storage accounts all change to that subscription. **Existing account** lists its accounts, or says "This subscription has no storage accounts." with what Azure answered. Repeat in **Add customer** and **New customer with links**.
+2. **Hosted storage, a new account.** With Reader only, **New account** fails with a message that names Contributor or Owner. With Contributor it makes the account.
 3. **Key Vault, customers.** On a vault with Azure RBAC, **Sign in**, **Save customers to the vault** needs Key Vault Secrets Officer, **Get customers from the vault** needs Key Vault Secrets User. A secret changed after your last sync asks before it is overwritten. Nothing is deleted in the vault.
-4. **Key Vault, my setup.** **Save my setup to the vault** makes `trackvice-setup-storage` and `trackvice-setup-updatekey`. On a second PC (or Windows user), **Get my setup from the vault** gives Your storage and the key, and Publish works there. With User on the first secret only, TrackVice says the update key is denied and still gets the rest.
+4. **Key Vault, my setup.** **Save my setup to the vault** makes `trackvice-setup-storage` and `trackvice-setup-updatekey`. On a second PC (or Windows user), **Get my setup from the vault** gives Hosted storage and the key, and Publish works there. With User on the first secret only, TrackVice says the update key is denied and still gets the rest.
 5. **Publish with another key.** Publish a version from PC A. On PC B, which has its own key, Publish says it is signed with another update key and offers **Get my setup from the vault**.
 6. **Names from Intune.** Each switch alone: a script, a remediation, an app and a configuration profile show their name. A switch without its permission fails alone.
 7. **Downloads.** With **Allow downloading scripts and app details** off, there is no **Download…** in the right-click menu. Turn it on: a platform script, a remediation and an app can be downloaded after the question, secrets are hidden, and `downloads.log` has one line each, without the content.

@@ -325,11 +325,11 @@ namespace TrackVice
             bClose.ApplyTheme(t);
         }
 
-        // Your storage is the alternative to the customer's own Azure: a link under the first step while neither is there.
+        // Hosted storage is the alternative to the customer's own Azure: a link under the first step while neither is there.
         void AddYourStorageLink(GetStartedStep first)
         {
             if (first.Id != GetStarted.Storage || first.Status != StepStatus.ToDo) return;
-            LinkLine l = new LinkLine("Or keep the data of every customer in your own Azure: set up Your storage");
+            LinkLine l = new LinkLine("Or keep the data of every customer in your own Azure: set up Hosted storage");
             l.Click += Safe.Wrap(delegate { Chosen = YourStorageId; Close(); });
             Add(l);
         }
@@ -373,7 +373,7 @@ namespace TrackVice
                 {
                     s.Customers++;
                     if (!string.IsNullOrEmpty(c.AgentLocation)) s.CustomersWithLocation++;
-                    // A storage account that is not Your storage: the customer's own (Set up a customer, Add customer).
+                    // A storage account that is not Hosted storage: the customer's own (Set up a customer, Add customer).
                     string acct = StorageFinder.AccountOf(c.AgentLocation);
                     OwnStorage yours = YourStorageUi.Load();
                     if (acct != null && (yours == null || !string.Equals(acct, yours.Account, StringComparison.OrdinalIgnoreCase))) s.CustomerStorages++;
@@ -428,7 +428,7 @@ namespace TrackVice
                         using (PublishDialog p = PublishDialog.ForCustomer(theme)) p.ShowDialog(this);
                         break;
                     }
-                    Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to your storage...");
+                    Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to Hosted storage...");
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
                     {
                         Status(msg);
@@ -469,13 +469,13 @@ namespace TrackVice
         }
 
         // --page getstarted and getstarted-done, with made-up progress: nothing set up yet. --select attention shows a step
-        // that needs attention, theirs a customer with its own storage, yourstorage Your storage set up and published.
+        // that needs attention, theirs a customer with its own storage, yourstorage Hosted storage set up and published.
         public static readonly string[] GetStartedPages = { "getstarted", "getstarted-done" };
 
         Form ShotGetStarted()
         {
             GetStartedState s = new GetStartedState();
-            // The default since 2.7.0: the customers' data in their own Azure, and no Your storage.
+            // The default since 2.7.0: the customers' data in their own Azure, and no Hosted storage.
             if (start.Select == "yourstorage") s.StorageSet = s.PublishedKnown = true;
             if (start.Select == "vault") VaultSetupUi.DemoAddress = true;
             if (start.Page == "getstarted-done")

@@ -277,7 +277,7 @@ namespace TrackVice
         }
     }
 
-    // Your storage: kept on this PC, shown in Settings, and offered for publishing when TrackVice is newer.
+    // Hosted storage: kept on this PC, shown in Settings, and offered for publishing when TrackVice is newer.
     public static class YourStorageUi
     {
         static ISecretStore secrets;
@@ -304,7 +304,7 @@ namespace TrackVice
             return OwnStorage.Load(Secrets);
         }
 
-        // The demo storage, deleted in Azure since it was saved: Settings > Your storage and agents says so.
+        // The demo storage, deleted in Azure since it was saved: Settings > Hosted storage and agents says so.
         public static void UseDemoGone()
         {
             UseDemo();
@@ -406,7 +406,7 @@ namespace TrackVice
         public static void PublishRunning(Control owner, Action<string, bool> done)
         {
             OwnStorage own = Load();
-            if (own == null) { done("Your storage is not set up.", false); return; }
+            if (own == null) { done("Hosted storage is not set up.", false); return; }
             if (!own.KeyKept)
             {
                 // The publish link is not kept with the key, so a sign-in reads the key for this publish.
@@ -453,7 +453,7 @@ namespace TrackVice
                 }
                 kept.PublishedVersion = own.PublishedVersion;
                 kept.Save(s);
-                msg = "Published TrackVice " + v + " to your storage." + (created ? " A new update key was made: customer codes made before have the old key, so make them again." : " Agents install it within 6 hours.");
+                msg = "Published TrackVice " + v + " to Hosted storage." + (created ? " A new update key was made: customer codes made before have the old key, so make them again." : " Agents install it within 6 hours.");
                 return true;
             }
             catch (Exception ex)
@@ -474,7 +474,7 @@ namespace TrackVice
             return b;
         }
 
-        // The Your storage section of Settings.
+        // The Hosted storage section of Settings.
         public static List<Control> SettingRows(Theme theme, MethodInvoker relayout)
         {
             List<Control> l = new List<Control>();
@@ -563,7 +563,7 @@ namespace TrackVice
             bPublish.Primary = true;
             bRemove = Small(theme, "Remove", delegate
             {
-                if (MessageBox.Show(bRemove.FindForm(), "Forget your storage on this PC? The account key and the links are deleted here. Nothing in Azure is deleted, and devices keep working.", "Your storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                if (MessageBox.Show(bRemove.FindForm(), "Forget Hosted storage on this PC? The account key and the links are deleted here. Nothing in Azure is deleted, and devices keep working.", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 OwnStorage.Forget(Secrets);
                 ForgetCheck();
                 show();
@@ -623,7 +623,7 @@ namespace TrackVice
                 if (filling) return;
                 OwnStorage o = Load();
                 if (o == null) return;
-                if (gAsk.On && o.KeyKept && !Demo && MessageBox.Show(gAsk.FindForm(), "Delete the account key of " + o.Account + " and the publish link from this PC? Add customer, Publish, New links and Remove customer then sign in to Azure to read the key. Nothing in Azure is changed.", "Your storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                if (gAsk.On && o.KeyKept && !Demo && MessageBox.Show(gAsk.FindForm(), "Delete the account key of " + o.Account + " and the publish link from this PC? Add customer, Publish, New links and Remove customer then sign in to Azure to read the key. Nothing in Azure is changed.", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 {
                     filling = true;
                     gAsk.On = false;
@@ -636,7 +636,7 @@ namespace TrackVice
                 show();
             });
             strip = new ButtonStrip(bSetUp);
-            main = new SettingRow(Glyphs2.Folder, "Your storage", "", strip);
+            main = new SettingRow(Glyphs2.Folder, "Hosted storage", "", strip);
             version = new SettingRow(Glyphs2.Sync, "TrackVice for the devices", "", new ButtonStrip(PublishExplainDialog.Button(theme), bPublish));
             remove = new SettingRow(Glyphs.Shield, "Remove", "Forgets the account key and the links on this PC. Nothing in Azure is deleted.", bRemove);
             security = new SettingRow(Glyphs.Shield, "Security", "", bCheck);
@@ -647,7 +647,7 @@ namespace TrackVice
             securityBox = new Collapsible(security);
             daysBox = new Collapsible(days);
             keyBox = new Collapsible(keyRow);
-            l.Add(new SectionTitle("Your storage"));
+            l.Add(new SectionTitle("Hosted storage"));
             versionBox = new Collapsible(version);
             removeBox = new Collapsible(remove);
             l.Add(main);
@@ -693,7 +693,7 @@ namespace TrackVice
         }
     }
 
-    // In the status bar: the running version is newer than the one in your storage. Publishes only when clicked.
+    // In the status bar: the running version is newer than the one in Hosted storage. Publishes only when clicked.
     public sealed class PublishNote : FlatControl
     {
         const string Action = "Publish";
@@ -742,7 +742,7 @@ namespace TrackVice
         }
     }
 
-    // Sets up your storage once: sign in to Azure, pick or make the account, and Set up.
+    // Sets up Hosted storage once: sign in to Azure, pick or make the account, and Set up.
     sealed class YourStorageDialog : GuideForm
     {
         readonly ISecretStore secrets;
@@ -767,7 +767,7 @@ namespace TrackVice
         // What is ticked in the What you need box.
         readonly HashSet<string> ticks = new HashSet<string>();
 
-        public YourStorageDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, Func<byte[]> exe, string version, bool isDemo, IEnumerable<Customer> customers) : base("Your storage", t, web, isDemo)
+        public YourStorageDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, Func<byte[]> exe, string version, bool isDemo, IEnumerable<Customer> customers) : base("Hosted storage", t, web, isDemo)
         {
             used = StorageFinder.Used(customers ?? new List<Customer>());
             OwnStorage before = OwnStorage.Load(secrets);
@@ -841,7 +841,7 @@ namespace TrackVice
 
         protected override void Build(List<Control> l)
         {
-            l.Add(new SectionTitle("Your storage"));
+            l.Add(new SectionTitle("Hosted storage"));
             l.Add(Row(Glyphs.Info, "What this does", "Sets up one storage account in your Azure for all customers. TrackVice versions go in the container " + Arm.AgentFiles + ", where devices download them, and Add customer makes a private container for each customer's uploads. The account key is kept on this PC, encrypted for your Windows account, to make those containers and their links, unless you choose below to sign in each time. Signing in and listing change nothing.", null));
             if (run.Result == null)
             {
@@ -853,7 +853,7 @@ namespace TrackVice
             {
                 l.Add(new SectionTitle("Done"));
                 l.Add(Row(Glyphs.Save, "Made", string.Join("\n", run.Done.ToArray()), null));
-                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Customers > Set up a customer. When you update TrackVice, it offers to publish the new version to your storage.", null));
+                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Customers > Set up a customer. When you update TrackVice, it offers to publish the new version to Hosted storage.", null));
                 AddSecurityRows(l, run.Result, ArmApi, secrets);
                 return;
             }
@@ -1082,7 +1082,7 @@ namespace TrackVice
                 if (!(cAccount.SelectedItem is AzureAccount)) { note.Say("Pick a storage account.", true); return; }
                 run.Account = (AzureAccount)cAccount.SelectedItem;
             }
-            if (!demo && MessageBox.Show(this, PlanText() + "\n\nSet this up in " + run.Subscription.Name + " (" + run.Subscription.Id + ")?", "Your storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, PlanText() + "\n\nSet this up in " + run.Subscription.Name + " (" + run.Subscription.Id + ")?", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             run.AskKey = gAsk.On;
             run.RetentionDays = StorageSecurity.DayChoices[sDays.Selected];
             byte[] file;
