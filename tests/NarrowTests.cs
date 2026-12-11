@@ -11,11 +11,69 @@ namespace TrackVice.Tests
         public static void Run()
         {
             Fold();
+            HeaderBadge();
             Columns();
             ChipRows();
             Counting();
             Repeats();
             FiltersAndLoader();
+        }
+
+        // Back, Forward, Overview stay; Watch, Open, Devices may fold; Settings and Help stay. More takes 70.
+        static readonly int[] HeadW = { 40, 40, 100, 80, 80, 100, 90, 50 };
+        static readonly int[] HeadOrder = { 3, 4, 5 };
+        static readonly int[] Badge = { 130, 50, 38 };
+
+        static int Taken(NarrowFit.HeaderPlan p)
+        {
+            int b = p.Badge >= 0 && p.Badge <= 2 ? Badge[p.Badge] : 0;
+            return b + NarrowFit.Used(HeadW, p.Hidden, 70);
+        }
+
+        static void HeaderBadge()
+        {
+            // The room from the end of the title to the edge, as windows of 1280, 1100, 980, 900, 760 and 600 px give it.
+            int[] rooms = { 1100, 920, 800, 720, 580, 420, 380, 300 };
+            int last = -1, folded = 0;
+            foreach (int room in rooms)
+            {
+                NarrowFit.HeaderPlan p = NarrowFit.Header(HeadW, HeadOrder, 70, room, Badge);
+                T.Check(Taken(p) <= room || p.Badge == 3 && NarrowFit.Used(HeadW, p.Hidden, 70) == 70 + 40 + 40 + 100 + 90 + 50, "header " + room + ": the badge and the buttons fit beside the title");
+                T.Check(p.Badge >= last, "header " + room + ": the badge only gets shorter as the room shrinks");
+                int f = 0;
+                foreach (bool h in p.Hidden) if (h) f++;
+                T.Check(f >= folded, "header " + room + ": buttons only fold as the room shrinks");
+                T.Check(!p.Hidden[0] && !p.Hidden[1] && !p.Hidden[2] && !p.Hidden[6] && !p.Hidden[7], "header " + room + ": Back, Forward, Overview, Settings and Help stay");
+                last = p.Badge;
+                folded = f;
+            }
+            NarrowFit.HeaderPlan wide = NarrowFit.Header(HeadW, HeadOrder, 70, 1100, Badge);
+            T.Eq(0, wide.Badge, "header: the full text when there is room");
+            T.Eq(0, NarrowFit.Used(HeadW, wide.Hidden, 70) - 580, "header: nothing folds when there is room");
+            NarrowFit.HeaderPlan fold = NarrowFit.Header(HeadW, HeadOrder, 70, 700, Badge);
+            T.Check(fold.Badge == 0 && fold.Hidden[3] && !fold.Hidden[5], "header: buttons fold into More first, the badge keeps its text");
+            // The smallest toolbar is 40 + 40 + 100 + 90 + 50 + 70 = 390.
+            T.Eq(0, NarrowFit.Header(HeadW, HeadOrder, 70, 520, Badge).Badge, "header: full text while the folded toolbar fits beside it");
+            T.Eq(1, NarrowFit.Header(HeadW, HeadOrder, 70, 519, Badge).Badge, "header: the number only when the full text does not fit");
+            T.Eq(1, NarrowFit.Header(HeadW, HeadOrder, 70, 440, Badge).Badge, "header: the number only down to its own width");
+            T.Eq(2, NarrowFit.Header(HeadW, HeadOrder, 70, 439, Badge).Badge, "header: the dot only below that");
+            T.Eq(2, NarrowFit.Header(HeadW, HeadOrder, 70, 428, Badge).Badge, "header: the dot only down to its own width");
+            NarrowFit.HeaderPlan none = NarrowFit.Header(HeadW, HeadOrder, 70, 427, Badge);
+            T.Eq(3, none.Badge, "header: no badge at all rather than one that is covered");
+            T.Check(none.Hidden[3] && none.Hidden[4] && none.Hidden[5], "header: everything that may fold is folded");
+            NarrowFit.HeaderPlan nob = NarrowFit.Header(HeadW, HeadOrder, 70, 700, null);
+            T.Eq(-1, nob.Badge, "header: no badge without a reference");
+            bool[] old = NarrowFit.Hidden(HeadW, HeadOrder, 70, 700);
+            for (int i = 0; i < old.Length; i++) T.Check(old[i] == nob.Hidden[i], "header: without a badge the buttons fold as before");
+            T.Check(NarrowFit.Header(HeadW, HeadOrder, 70, 1100, new int[0]).Badge == -1, "header: an empty badge list is no badge");
+            // In the window the dot sits on the mark and takes no room in the row, so the badge never goes.
+            int[] onMark = { 130, 50, 0 };
+            foreach (int room in new int[] { 1100, 520, 519, 440, 439, 300, 0 })
+            {
+                NarrowFit.HeaderPlan p = NarrowFit.Header(HeadW, HeadOrder, 70, room, onMark);
+                T.Check(p.Badge >= 0 && p.Badge <= 2, "header " + room + ": the badge always shows in some form");
+            }
+            T.Eq(2, NarrowFit.Header(HeadW, HeadOrder, 70, 300, onMark).Badge, "header: the dot on the mark in the narrowest window");
         }
 
         static void ChipRows()

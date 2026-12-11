@@ -314,6 +314,12 @@ namespace TrackVice
                 return Count == 1 ? "1 difference" : Count.ToString(CultureInfo.InvariantCulture) + " differences";
             }
         }
+
+        // The badge in a narrow window: the number of differences only, 0 when it matches.
+        public string ShortBadge
+        {
+            get { return Count.ToString(CultureInfo.InvariantCulture); }
+        }
     }
 
     public static class ReferenceCheck
