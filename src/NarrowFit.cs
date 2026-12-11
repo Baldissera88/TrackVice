@@ -25,6 +25,54 @@ namespace TrackVice
             return hidden;
         }
 
+        // The buttons of the header and the badge beside the title. Hidden says which buttons fold into More; Badge which
+        // form of the badge shows: 0 its full text, 1 the number only, 2 the dot only, 3 none (no room even for the dot),
+        // -1 when there is no badge.
+        public sealed class HeaderPlan
+        {
+            public bool[] Hidden;
+            public int Badge;
+        }
+
+        // widths, foldOrder and moreWidth as for Hidden. badge: the room each form of the badge takes, gap included, the
+        // fullest first; null or empty when there is no badge. room: from the end of the title to the right edge.
+        // The badge keeps the fullest form that leaves the buttons room to fit once the ones that may fold have folded;
+        // the buttons then fold into the room that is left. Badge and buttons together never take more than room, unless
+        // the buttons that stay take more by themselves.
+        public static HeaderPlan Header(int[] widths, int[] foldOrder, int moreWidth, int room, int[] badge)
+        {
+            HeaderPlan p = new HeaderPlan();
+            int levels = badge == null ? 0 : badge.Length;
+            p.Badge = levels == 0 ? -1 : levels;
+            for (int level = 0; level < levels; level++)
+            {
+                int left = room - badge[level];
+                bool[] h = Hidden(widths, foldOrder, moreWidth, left);
+                // A form that takes no room in the row always shows, even when the buttons alone are too wide.
+                if (badge[level] <= 0 || Used(widths, h, moreWidth) <= left)
+                {
+                    p.Hidden = h;
+                    p.Badge = level;
+                    return p;
+                }
+            }
+            p.Hidden = Hidden(widths, foldOrder, moreWidth, room);
+            return p;
+        }
+
+        // The room the buttons take that show, with More when any is folded.
+        public static int Used(int[] widths, bool[] hidden, int moreWidth)
+        {
+            int total = 0;
+            bool any = false;
+            for (int i = 0; i < widths.Length; i++)
+            {
+                if (hidden[i]) any = true;
+                else total += widths[i];
+            }
+            return any ? total + moreWidth : total;
+        }
+
         // A size that does not go past the room there is, such as a dialog on a small or a scaled screen.
         public static int Capped(int size, int room)
         {

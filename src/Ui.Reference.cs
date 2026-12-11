@@ -136,11 +136,15 @@ namespace TrackVice
         }
     }
 
-    // A small pill in the header: whether the enrollment matches the reference of its customer.
+    // A small pill in the header: whether the enrollment matches the reference of its customer. In a narrow window it
+    // shows the number only; in the narrowest only a dot on the corner of the mark, which takes no room in the row.
+    // The tooltip keeps the full text.
     public sealed class ReferenceBadge : FlatControl
     {
         // 0 matches, 1 differs.
         public int Tone;
+        public string FullText = "", ShortText = "";
+        int level = -1;
 
         public ReferenceBadge()
         {
@@ -149,28 +153,72 @@ namespace TrackVice
             Visible = false;
         }
 
-        public void SetText(string text, int tone)
+        public void SetText(string full, string shortText, int tone)
         {
             Tone = tone;
+            FullText = full ?? "";
+            ShortText = shortText ?? "";
+            int was = level;
+            level = -1;
+            SetLevel(Math.Max(0, was));
+        }
+
+        // 0 the full text, 1 the number only, 2 the dot only.
+        public int Level
+        {
+            get { return level; }
+        }
+
+        public static int DotSize { get { return Dpi.S(12); } }
+
+        public void SetLevel(int form)
+        {
+            form = Math.Max(0, Math.Min(2, form));
+            string text = form == 0 ? FullText : form == 1 ? ShortText : "";
+            if (form == level && text == Text) return;
+            level = form;
             Text = text;
-            Width = Draw.Measure(text, Fonts.Small).Width + Dpi.S(30);
+            if (level == 2)
+            {
+                Size = new Size(DotSize, DotSize);
+                System.Drawing.Drawing2D.GraphicsPath round = new System.Drawing.Drawing2D.GraphicsPath();
+                round.AddEllipse(0, 0, DotSize, DotSize);
+                Region = new Region(round);
+            }
+            else
+            {
+                Region = null;
+                Size = new Size(WidthOf(level), Dpi.S(24));
+            }
             Invalidate();
+        }
+
+        // The room each form takes in the row. The dot sits on the mark and takes none.
+        public int WidthOf(int form)
+        {
+            if (form >= 2) return 0;
+            return Draw.Measure(form == 0 ? FullText : ShortText, Fonts.Small).Width + Dpi.S(30);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : T.Bg);
-            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             Color fg = Tone == 0 ? T.OkFg : T.WarnFg;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            if (level == 2)
+            {
+                // A dot with a ring of the header's colour, so it stands apart from the mark under it.
+                int ring = Dpi.S(2);
+                using (SolidBrush b = new SolidBrush(hover ? Theme.Mix(fg, T.Text, 0.3f) : fg))
+                    g.FillEllipse(b, ring, ring, Width - 2 * ring - 0.5f, Height - 2 * ring - 0.5f);
+                return;
+            }
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             Shapes.Fill(g, r, r.Height / 2f, hover ? T.Hover : T.Card);
             Shapes.Stroke(g, r, r.Height / 2f, fg, 1f);
             int d = Dpi.S(8);
-            using (SolidBrush b = new SolidBrush(fg))
-            {
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                g.FillEllipse(b, Dpi.S(10), (Height - d) / 2f, d, d);
-            }
+            using (SolidBrush b = new SolidBrush(fg)) g.FillEllipse(b, Dpi.S(10), (Height - d) / 2f, d, d);
             Draw.Text(g, Text, Fonts.Small, new Rectangle(Dpi.S(23), 0, Width - Dpi.S(27), Height), T.Text, Draw.Line);
         }
     }
@@ -215,12 +263,13 @@ namespace TrackVice
             if (refResult == null)
             {
                 refBadge.Visible = false;
+                FitHeader();
                 return;
             }
-            refBadge.SetText(refResult.Badge, refResult.Matches ? 0 : 1);
-            refBadge.Location = new Point(title.Right + Dpi.S(14), title.Top + (title.Height - refBadge.Height) / 2 + Dpi.S(1));
+            refBadge.SetText(refResult.Badge, refResult.ShortBadge, refResult.Matches ? 0 : 1);
             refBadge.Visible = true;
-            tips.SetToolTip(refBadge, "Compared with the reference enrollment of " + r.Computer + ", set " + Txt.Local(r.MarkedUtc) + (refResult.Matches ? "." : ". Click to see the differences."));
+            tips.SetToolTip(refBadge, refResult.Badge + ". Compared with the reference enrollment of " + r.Computer + ", set " + Txt.Local(r.MarkedUtc) + (refResult.Matches ? "." : ". Click to see the differences."));
+            FitHeader();
         }
 
         void ShowReferenceFinding()

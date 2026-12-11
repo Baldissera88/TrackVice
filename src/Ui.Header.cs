@@ -16,6 +16,9 @@ namespace TrackVice
         // The buttons that fold into More, the first to go first. Back, Forward, Overview, Settings and Help stay.
         FlatButton[] foldOrder;
         bool fitting;
+        // Whether the reference badge has room beside the title, and the room between them.
+        bool badgeShown;
+        static int BadgeGap { get { return Dpi.S(14); } }
 
         // The buttons that do not fit in the header go into a More menu, so the title is never covered.
         void BuildHeaderFold()
@@ -86,7 +89,21 @@ namespace TrackVice
             // The width of the buttons that show, not the bar's own: the bar never starts left of the end of the title.
             int tw = toolbar.Padding.Horizontal;
             foreach (Control c in toolbar.Controls) if (c.Visible) tw += c.Width + c.Margin.Horizontal;
-            toolbar.Location = new Point(Math.Max(title.Right + Dpi.S(8), w - Math.Min(tw, toolbar.Width)), 0);
+            // Nor left of the end of the reference badge, which sits beside the title.
+            int lead = title.Right;
+            if (badgeShown && refBadge.Level == 2)
+            {
+                // The dot sits on the top right corner of the mark.
+                int d = ReferenceBadge.DotSize;
+                refBadge.Location = new Point(brand.Right - d / 2 - Dpi.S(1), brand.Top - d / 2 + Dpi.S(1));
+                refBadge.BringToFront();
+            }
+            else if (badgeShown)
+            {
+                refBadge.Location = new Point(title.Right + BadgeGap, title.Top + (title.Height - refBadge.Height) / 2 + Dpi.S(1));
+                lead = refBadge.Right;
+            }
+            toolbar.Location = new Point(Math.Max(lead + Dpi.S(8), w - Math.Min(tw, toolbar.Width)), 0);
             int rowTwo = Dpi.S(46), rowH = Dpi.S(28);
             int sw = Math.Max(Dpi.S(96), Math.Min(HeaderSearch.NaturalWidth, (int)(w * 0.3)));
             searchField.SetBounds(w - edge - sw, rowTwo, sw, rowH);
@@ -146,14 +163,27 @@ namespace TrackVice
             try
             {
                 int titleW = TextRenderer.MeasureText(title.Text, title.Font).Width;
-                int room = header.ClientSize.Width - title.Left - titleW - Dpi.S(28) - toolbar.Padding.Horizontal;
+                int titleEnd = Math.Max(title.Right, title.Left + titleW);
+                int room = header.ClientSize.Width - titleEnd - Dpi.S(28) - toolbar.Padding.Horizontal;
                 List<FlatButton> shown = new List<FlatButton>();
                 foreach (FlatButton b in headerButtons) if (b != bMore) shown.Add(b);
                 int[] widths = new int[shown.Count];
                 for (int i = 0; i < widths.Length; i++) widths[i] = Taken(shown[i]);
                 int[] order = new int[foldOrder.Length];
                 for (int i = 0; i < order.Length; i++) order[i] = shown.IndexOf(foldOrder[i]);
-                bool[] hidden = NarrowFit.Hidden(widths, order, Taken(bMore), room);
+                // The reference badge beside the title shortens to the number, then to the dot, before the buttons
+                // would run into it.
+                int[] badge = null;
+                if (refResult != null)
+                {
+                    badge = new int[3];
+                    for (int i = 0; i < 3; i++) badge[i] = i < 2 ? refBadge.WidthOf(i) + BadgeGap : 0;
+                }
+                NarrowFit.HeaderPlan plan = NarrowFit.Header(widths, order, Taken(bMore), room, badge);
+                bool[] hidden = plan.Hidden;
+                badgeShown = plan.Badge >= 0 && plan.Badge <= 2;
+                if (badgeShown) refBadge.SetLevel(plan.Badge);
+                refBadge.Visible = badgeShown;
                 bool any = false;
                 foreach (bool h in hidden) any |= h;
                 toolbar.SuspendLayout();
