@@ -288,6 +288,7 @@ namespace TrackVice
             themed.Add(rail);
 
             tabs.Dock = DockStyle.Top;
+            tabs.AccessibleName = "Views";
             tabs.SetTabs("Progress", "Timeline", "Gantt", "Findings", "Session");
             themed.Add(tabs);
 
@@ -591,6 +592,9 @@ namespace TrackVice
         void Tip(Control c, string text)
         {
             tips.SetToolTip(c, text);
+            // A button with only an icon is named by its tooltip, for a screen reader.
+            if (string.IsNullOrEmpty(c.Text) && string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = AccessText.FromTip(text);
+            if (string.IsNullOrEmpty(c.AccessibleDescription)) c.AccessibleDescription = text;
         }
 
         static void Cue(TextBox box, string text)
@@ -2136,6 +2140,8 @@ namespace TrackVice
                     case Keys.Control | Keys.M: ToggleCompact(); return true;
                     case Keys.Control | Keys.D: ShowDevicesMenu(); return true;
                     case Keys.Control | Keys.K: case Keys.Control | Keys.P: TogglePalette(); return true;
+                    case Keys.Control | Keys.Tab: case Keys.Control | Keys.PageDown: if (tabs.Visible) { tabs.Cycle(true); return true; } break;
+                    case Keys.Control | Keys.Shift | Keys.Tab: case Keys.Control | Keys.PageUp: if (tabs.Visible) { tabs.Cycle(false); return true; } break;
                     case Keys.Alt | Keys.Left: case Keys.BrowserBack: NavGo(false); return true;
                     case Keys.Alt | Keys.Right: case Keys.BrowserForward: NavGo(true); return true;
                     case Keys.Alt | Keys.Home: case Keys.BrowserHome: GoHome(true); return true;

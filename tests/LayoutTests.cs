@@ -14,6 +14,8 @@ namespace TrackVice.Tests
             SettingRows();
             NativeScrollBars();
             SelectedRowContrast();
+            Keys();
+            ScreenReader();
         }
 
         // Every settings row decides with NarrowFit.AccessoryUnder whether its control goes under the text.
@@ -71,6 +73,58 @@ namespace TrackVice.Tests
             string table = Src("src/Ui.Controls.cs");
             T.Check(table.Contains("e.CellStyle.SelectionForeColor = Theme.Readable(c, theme.AccentSoft);"), "tables keep the state colour of a selected row readable");
             T.Check(Src("src/Ui.CommandPalette.cs").Contains("if (on) hc = Theme.Readable(hc, T.AccentSoft);"), "Ctrl+K keeps the state of the selected line readable");
+        }
+
+        // The arrow keys, Home and End in a row of tabs or choices; Ctrl+Tab goes round.
+        static void Keys()
+        {
+            T.Eq(1, KeyNav.Step(5, 0, NavKey.Next, false), "Right goes to the next tab");
+            T.Eq(4, KeyNav.Step(5, 4, NavKey.Next, false), "Right stays on the last tab");
+            T.Eq(0, KeyNav.Step(5, 4, NavKey.Next, true), "Ctrl+Tab on the last goes to the first");
+            T.Eq(4, KeyNav.Step(5, 0, NavKey.Previous, true), "Ctrl+Shift+Tab on the first goes to the last");
+            T.Eq(0, KeyNav.Step(5, 0, NavKey.Previous, false), "Left stays on the first tab");
+            T.Eq(0, KeyNav.Step(5, 3, NavKey.First, false), "Home");
+            T.Eq(4, KeyNav.Step(5, 1, NavKey.Last, false), "End");
+            T.Eq(-1, KeyNav.Step(0, 0, NavKey.Next, true), "no tabs, nothing to go to");
+            T.Eq(1, KeyNav.Step(3, 9, NavKey.Next, false), "a selection past the end counts as the first");
+            string main = Src("src/Ui.MainForm.cs");
+            T.Check(main.Contains("case Keys.Control | Keys.Tab: case Keys.Control | Keys.PageDown: if (tabs.Visible) { tabs.Cycle(true); return true; } break;"), "Ctrl+Tab goes to the next view of a device");
+            T.Check(main.Contains("case Keys.Control | Keys.Shift | Keys.Tab: case Keys.Control | Keys.PageUp: if (tabs.Visible) { tabs.Cycle(false); return true; } break;"), "Ctrl+Shift+Tab goes back");
+            T.Check(Src("src/Ui.Stats.cs").Contains("tabs.Cycle(true)"), "Ctrl+Tab in Statistics");
+            T.Check(Src("src/Ui.Pages.cs").Contains("\"Ctrl+Tab\", \"Next view"), "Help > Keyboard shortcuts lists Ctrl+Tab");
+            T.Check(Src("docs/REFERENCE.md").Contains("| Ctrl+Tab, Ctrl+Shift+Tab |"), "the reference lists Ctrl+Tab");
+        }
+
+        // What a screen reader says for controls TrackVice paints itself.
+        static void ScreenReader()
+        {
+            T.Eq("Settings", AccessText.FromTip("Settings: history to read, how often to read, sources, LogVice (Ctrl+,)"), "the name of the Settings button");
+            T.Eq("Help", AccessText.FromTip("Help: getting started, the welcome page (F1)"), "the name of the Help button");
+            T.Eq("Back", AccessText.FromTip("Back (Alt+Left, or the mouse back button)"), "the name of the Back button");
+            T.Eq("Change the theme", AccessText.FromTip("Change the theme"), "a tooltip without a colon is the whole name");
+            T.Eq("", AccessText.FromTip(null), "no tooltip, no name");
+            T.Check(AccessText.OnlyIcon("\uE713") && AccessText.OnlyIcon("\uE72B "), "an icon character is not a name");
+            T.Check(!AccessText.OnlyIcon("Close") && !AccessText.OnlyIcon("") && !AccessText.OnlyIcon("\uE713 Close"), "words are a name");
+            T.Eq("Timeline (164), 2 of 5", AccessText.Item("Timeline (164)", 1, 5), "a tab says where it is");
+
+            // Every control TrackVice paints that takes the focus says what it is, shows the focus and works with keys.
+            foreach (KeyValuePair<string, KeyValuePair<string, string>> c in Classes())
+            {
+                string name = c.Key.TrimEnd('+'), bas = c.Value.Key, body = c.Value.Value;
+                if (bas != "FlatControl" && bas != "Control") continue;
+                if (!Regex.IsMatch(body, @"(?<![\w\.])TabStop = true")) continue;
+                bool says = body.Contains("AccessibleRole = AccessibleRole.") || body.Contains("CreateAccessibilityInstance()") || body.Contains("AccessibleName = ");
+                T.Check(says, name + " tells a screen reader what it is");
+                T.Check(body.Contains("Focused") || body.Contains("ContainsFocus"), name + " shows when it has the focus");
+                T.Check(body.Contains("OnKeyDown") || body.Contains("IsInputKey") || body.Contains("ProcessCmdKey"), name + " works with the keyboard");
+            }
+            string ctl = Src("src/Ui.Controls.cs");
+            T.Check(!ctl.Contains("AccessibleName = string.IsNullOrEmpty(Text) ? Glyph : Text;"), "a button with only an icon is not named by the icon character");
+            T.Check(Regex.IsMatch(Src("src/Ui.MainForm.cs"), @"void Tip\(Control c, string text\)[\s\S]*?c\.AccessibleName = AccessText\.FromTip\(text\);"), "icon buttons are named by their tooltip");
+            T.Check(Src("src/Ui.Pages.cs").Contains("NameAccessory(right, title, desc);"), "a switch or field in a settings row is named by its row");
+            foreach (string f in new string[] { "src/Ui.Controls.cs", "src/Ui.Pages.cs", "src/Ui.Settings.cs", "src/Ui.ThemePicker.cs" })
+                T.Check(Src(f).Contains("new PaintedAccessible(this, AccessibleRole."), f + " gives its choices to a screen reader");
+            T.Check(Src("build.sh").Contains("-r:$API/Accessibility.dll") && Src("build.ps1").Contains("'/reference:Accessibility.dll'"), "both builds reference Accessibility.dll");
         }
 
         internal static string Src(string path)

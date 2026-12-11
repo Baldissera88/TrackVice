@@ -481,6 +481,7 @@ The exit code is 0 when done, 1 on an error and 2 when failed items were found (
 | F5 | Read everything again |
 | Ctrl+W | Start or pause watching |
 | Ctrl+F | Search items, IDs and command lines |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next or previous view (Progress, Timeline, Gantt, Findings, Session); also Ctrl+PageDown and Ctrl+PageUp. Left and Right move between the views when they have the focus |
 | Ctrl+O | Open a saved session |
 | Ctrl+S | Save the session |
 | Ctrl+E | Export an HTML report |

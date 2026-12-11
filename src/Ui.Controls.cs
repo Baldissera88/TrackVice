@@ -217,6 +217,155 @@ namespace TrackVice
         }
     }
 
+    // What a screen reader sees of a control TrackVice paints itself: its role, state and value, and for a row of
+    // choices (tabs, segments, settings subjects, themes) each choice as an item that can be selected.
+    public sealed class PaintedAccessible : Control.ControlAccessibleObject
+    {
+        readonly Control owner;
+        readonly AccessibleRole role;
+        public Func<AccessibleStates> States;
+        public Func<string> ValueText;
+        public MethodInvoker Act;
+        public string ActName = "Press";
+        public Func<int> Count;
+        public Func<int, string> ItemName;
+        public Func<int, Rectangle> ItemBounds;
+        public Func<int, bool> ItemSelected;
+        public Action<int> Pick;
+        public AccessibleRole ItemRole = AccessibleRole.ListItem;
+
+        public PaintedAccessible(Control owner, AccessibleRole role) : base(owner)
+        {
+            this.owner = owner;
+            this.role = role;
+        }
+
+        public override AccessibleRole Role
+        {
+            get { return owner.AccessibleRole != AccessibleRole.Default ? owner.AccessibleRole : role; }
+        }
+
+        public override AccessibleStates State
+        {
+            get
+            {
+                AccessibleStates s = base.State;
+                try { if (States != null) s |= States(); }
+                catch (Exception) { }
+                return s;
+            }
+        }
+
+        public override string Value
+        {
+            get
+            {
+                try { if (ValueText != null) return ValueText(); }
+                catch (Exception) { }
+                return base.Value;
+            }
+            set { base.Value = value; }
+        }
+
+        public override string DefaultAction
+        {
+            get { return Act != null ? ActName : base.DefaultAction; }
+        }
+
+        public override void DoDefaultAction()
+        {
+            if (Act != null) Safe.Run(delegate { Act(); });
+            else base.DoDefaultAction();
+        }
+
+        int Items
+        {
+            get
+            {
+                try { return Count != null ? Count() : -1; }
+                catch (Exception) { return 0; }
+            }
+        }
+
+        public override int GetChildCount()
+        {
+            return Count != null ? Items : base.GetChildCount();
+        }
+
+        public override AccessibleObject GetChild(int index)
+        {
+            if (Count == null) return base.GetChild(index);
+            return index >= 0 && index < Items ? new Item(this, index) : null;
+        }
+
+        sealed class Item : AccessibleObject
+        {
+            readonly PaintedAccessible list;
+            readonly int i;
+
+            public Item(PaintedAccessible list, int i)
+            {
+                this.list = list;
+                this.i = i;
+            }
+
+            bool On
+            {
+                get
+                {
+                    try { return list.ItemSelected != null && list.ItemSelected(i); }
+                    catch (Exception) { return false; }
+                }
+            }
+
+            public override string Name
+            {
+                get
+                {
+                    try { return list.ItemName != null ? AccessText.Item(list.ItemName(i), i, list.Items) : ""; }
+                    catch (Exception) { return ""; }
+                }
+                set { }
+            }
+
+            public override AccessibleRole Role { get { return list.ItemRole; } }
+            public override AccessibleObject Parent { get { return list; } }
+
+            public override AccessibleStates State
+            {
+                get
+                {
+                    AccessibleStates s = AccessibleStates.Selectable | AccessibleStates.Focusable;
+                    if (On) s |= list.ItemRole == AccessibleRole.RadioButton || list.ItemRole == AccessibleRole.CheckButton ? AccessibleStates.Checked : AccessibleStates.Selected;
+                    if (On && list.owner.Focused) s |= AccessibleStates.Focused;
+                    return s;
+                }
+            }
+
+            public override Rectangle Bounds
+            {
+                get
+                {
+                    try { return list.ItemBounds != null && list.owner.IsHandleCreated ? list.owner.RectangleToScreen(list.ItemBounds(i)) : Rectangle.Empty; }
+                    catch (Exception) { return Rectangle.Empty; }
+                }
+            }
+
+            public override string DefaultAction { get { return "Select"; } }
+
+            public override void DoDefaultAction()
+            {
+                if (list.Pick != null) Safe.Run(delegate { list.Pick(i); });
+            }
+
+            public override void Select(AccessibleSelection flags)
+            {
+                if ((flags & (AccessibleSelection.TakeSelection | AccessibleSelection.AddSelection)) != 0) DoDefaultAction();
+                if ((flags & AccessibleSelection.TakeFocus) != 0) list.owner.Focus();
+            }
+        }
+    }
+
     public class FlatControl : Control, IThemed
     {
         protected Theme T = Theme.Light();
@@ -290,7 +439,10 @@ namespace TrackVice
         protected override void OnTextChanged(EventArgs e)
         {
             base.OnTextChanged(e);
-            AccessibleName = string.IsNullOrEmpty(Text) ? Glyph : Text;
+            // A button with only an icon gets its name from its tooltip (MainForm.Tip) or from the code that makes it:
+            // an icon character means nothing to a screen reader.
+            if (!string.IsNullOrEmpty(Text)) AccessibleName = Text;
+            else if (AccessText.OnlyIcon(AccessibleName)) AccessibleName = null;
             AutoWidth();
             Invalidate();
         }
@@ -396,6 +548,7 @@ namespace TrackVice
         {
             Height = Dpi.S(38);
             Cursor = Cursors.Hand;
+            TabStop = true;
             slide = new Tween(delegate { Invalidate(); }, 180);
             slide.Snap(1f);
         }
@@ -431,8 +584,53 @@ namespace TrackVice
                 selected = value;
                 if (haveDraw && Fx.On) { fromX = drawX; fromW = drawW; slide.Snap(0f); slide.To(1f); }
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 if (SelectedChanged != null) SelectedChanged(this, EventArgs.Empty);
             }
+        }
+
+        // Left and Right go to the tab beside, Home and End to the first and last; Ctrl+Tab in the window does the same.
+        protected override bool IsInputKey(Keys keyData)
+        {
+            Keys k = keyData & Keys.KeyCode;
+            return k == Keys.Left || k == Keys.Right || k == Keys.Home || k == Keys.End || base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            int to = -1;
+            if (e.Modifiers == Keys.None)
+            {
+                if (e.KeyCode == Keys.Left) to = KeyNav.Step(tabs.Count, selected, NavKey.Previous, false);
+                else if (e.KeyCode == Keys.Right) to = KeyNav.Step(tabs.Count, selected, NavKey.Next, false);
+                else if (e.KeyCode == Keys.Home) to = KeyNav.Step(tabs.Count, selected, NavKey.First, false);
+                else if (e.KeyCode == Keys.End) to = KeyNav.Step(tabs.Count, selected, NavKey.Last, false);
+            }
+            if (to >= 0) { Selected = to; e.Handled = true; }
+            base.OnKeyDown(e);
+        }
+
+        // The next or the previous tab, round from the last to the first: Ctrl+Tab and Ctrl+Shift+Tab.
+        public void Cycle(bool forward)
+        {
+            int to = KeyNav.Step(tabs.Count, selected, forward ? NavKey.Next : NavKey.Previous, true);
+            if (to >= 0) Selected = to;
+        }
+
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.PageTabList);
+            a.ItemRole = AccessibleRole.PageTab;
+            a.Count = delegate { return tabs.Count; };
+            a.ItemName = delegate (int i) { return tabs[i]; };
+            a.ItemBounds = delegate (int i) { return i < hits.Count ? hits[i] : Rectangle.Empty; };
+            a.ItemSelected = delegate (int i) { return i == selected; };
+            a.Pick = delegate (int i) { Selected = i; };
+            a.ValueText = delegate { return selected >= 0 && selected < tabs.Count ? tabs[selected] : ""; };
+            return a;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -451,6 +649,7 @@ namespace TrackVice
                 Rectangle r = new Rectangle(x, 0, w, Height);
                 hits.Add(r);
                 if (i == hot && i != selected) Shapes.Fill(g, new RectangleF(r.X, Dpi.S(4), r.Width, Height - Dpi.S(12)), Dpi.S(8), T.Hover);
+                if (i == selected && Focused && ShowFocusCues) Shapes.Stroke(g, new RectangleF(r.X + 1.5f, Dpi.S(4) + 0.5f, r.Width - 3f, Height - Dpi.S(12)), Dpi.S(8), T.Accent, 2f);
                 TextRenderer.DrawText(g, tabs[i], f, new Rectangle(r.X, 0, r.Width, Height - Dpi.S(4)), i == selected ? T.Text : T.Text2, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 if (i == selected)
                 {

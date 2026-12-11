@@ -26,6 +26,7 @@ namespace TrackVice
             this.ticked = ticked;
             this.moreText = moreText;
             TabStop = true;
+            AccessibleName = title;
             Cursor = Cursors.Default;
         }
 
@@ -76,6 +77,27 @@ namespace TrackVice
                 y += h;
             }
             return -1;
+        }
+
+        Rectangle ItemRect(int k)
+        {
+            int y = HeadH(Width);
+            for (int j = 0; j < k && j < items.Count; j++) y += ItemH(items[j], Width);
+            return k >= 0 && k < items.Count ? new Rectangle(Pad, y, Width - Pad * 2, ItemH(items[k], Width)) : Rectangle.Empty;
+        }
+
+        // A screen reader hears the needs as check boxes, ticked or not, under the box's title.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.List);
+            a.ItemRole = AccessibleRole.CheckButton;
+            a.Count = delegate { return items.Count; };
+            a.ItemName = delegate (int k) { return items[k].Text; };
+            a.ItemBounds = ItemRect;
+            a.ItemSelected = delegate (int k) { return ticked.Contains(items[k].Id); };
+            a.Pick = delegate (int k) { focus = k; Toggle(k); };
+            a.ValueText = delegate { return Ticked + " of " + items.Count + " ticked"; };
+            return a;
         }
 
         void Toggle(int k)

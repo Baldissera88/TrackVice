@@ -374,6 +374,7 @@ namespace TrackVice
             {
                 placeholder = value ?? "";
                 hint.Text = placeholder;
+                box.AccessibleName = placeholder.TrimEnd('…', '.');
                 NativeLook();
                 Invalidate();
             }

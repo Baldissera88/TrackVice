@@ -173,6 +173,8 @@ namespace TrackVice
             Height = Dpi.S(28);
             Cursor = Cursors.Hand;
             TabStop = true;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = "Search, jump or act (Ctrl+K)";
         }
 
         public const string Label = "Search, jump or act…";

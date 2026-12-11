@@ -201,8 +201,20 @@ namespace TrackVice
                 on = value;
                 if (IsHandleCreated && Visible) slide.To(on ? 1f : 0f); else slide.Snap(on ? 1f : 0f);
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
+        }
+
+        // A screen reader hears a switch as a check box with its setting's name (SettingRow gives it) and On or Off.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.CheckButton);
+            a.States = delegate { return on ? AccessibleStates.Checked : AccessibleStates.None; };
+            a.ValueText = delegate { return on ? "On" : "Off"; };
+            a.ActName = "Toggle";
+            a.Act = delegate { On = !On; };
+            return a;
         }
 
         protected override void OnClick(EventArgs e)
@@ -284,8 +296,30 @@ namespace TrackVice
                 sel = value;
                 if (haveDraw && Fx.On) { fromX = drawX; fromW = drawW; slide.Snap(0f); slide.To(1f); }
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
+        }
+
+        Rectangle ItemRect(int i)
+        {
+            int px = Dpi.S(3);
+            for (int j = 0; j < i && j < items.Length; j++) px += ItemW(j);
+            return new Rectangle(px, 0, i < items.Length ? ItemW(i) : 0, Height);
+        }
+
+        // A screen reader hears the choices as radio buttons, the chosen one checked.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.List);
+            a.ItemRole = AccessibleRole.RadioButton;
+            a.Count = delegate { return items.Length; };
+            a.ItemName = delegate (int i) { return items[i]; };
+            a.ItemBounds = ItemRect;
+            a.ItemSelected = delegate (int i) { return i == sel; };
+            a.Pick = delegate (int i) { Selected = i; };
+            a.ValueText = delegate { return sel >= 0 && sel < items.Length ? items[sel] : ""; };
+            return a;
         }
 
         int IndexAt(int x)
@@ -324,13 +358,15 @@ namespace TrackVice
         protected override bool IsInputKey(Keys keyData)
         {
             Keys k = keyData & Keys.KeyCode;
-            return k == Keys.Left || k == Keys.Right || base.IsInputKey(keyData);
+            return k == Keys.Left || k == Keys.Right || k == Keys.Home || k == Keys.End || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Left) { Selected = Math.Max(0, sel - 1); e.Handled = true; }
-            else if (e.KeyCode == Keys.Right) { Selected = Math.Min(items.Length - 1, sel + 1); e.Handled = true; }
+            if (e.KeyCode == Keys.Left) { Selected = KeyNav.Step(items.Length, sel, NavKey.Previous, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Right) { Selected = KeyNav.Step(items.Length, sel, NavKey.Next, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Home) { Selected = KeyNav.Step(items.Length, sel, NavKey.First, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.End) { Selected = KeyNav.Step(items.Length, sel, NavKey.Last, false); e.Handled = true; }
             base.OnKeyDown(e);
         }
 
@@ -455,7 +491,24 @@ namespace TrackVice
             Title = title;
             Desc = desc;
             Accessory = right;
-            if (right != null) Controls.Add(right);
+            if (right != null)
+            {
+                Controls.Add(right);
+                NameAccessory(right, title, desc);
+            }
+        }
+
+        // A screen reader names a switch, a choice or a field by the row it is on. A button keeps its own words and gets
+        // the row's title as its description, so ten buttons called Open can be told apart.
+        static void NameAccessory(Control c, string title, string desc)
+        {
+            if (string.IsNullOrEmpty(title)) return;
+            if (c is FlatButton) { if (string.IsNullOrEmpty(c.AccessibleDescription)) c.AccessibleDescription = title; return; }
+            if (c is Toggle || c is Segmented || c is TextBoxBase || c is ComboBox || c is ThemePicker)
+            {
+                if (string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = title;
+                if (string.IsNullOrEmpty(c.AccessibleDescription) && !string.IsNullOrEmpty(desc)) c.AccessibleDescription = ShownPath.InText(desc);
+            }
         }
 
         public bool Expanded
@@ -1083,6 +1136,7 @@ namespace TrackVice
                     new string[] { "F5", "Read everything again" },
                     new string[] { "Ctrl+W", "Start or pause watching" },
                     new string[] { "Ctrl+F", "Search" },
+                    new string[] { "Ctrl+Tab", "Next view: Progress, Timeline, Gantt, Findings, Session. Ctrl+Shift+Tab goes back" },
                     new string[] { "Ctrl+S", "Save the session" },
                     new string[] { "Ctrl+O", "Open a session or a log folder" },
                     new string[] { "Ctrl+E", "Export an HTML report" },

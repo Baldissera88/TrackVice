@@ -88,7 +88,11 @@ namespace TrackVice
 
         public GanttChart()
         {
-            TabStop = true;
+            // A click gives it the focus for the wheel; Tab skips it, as it has nothing to do with the keys. The same
+            // items are in Progress, which works with the keyboard.
+            TabStop = false;
+            AccessibleRole = AccessibleRole.Chart;
+            AccessibleName = "Gantt chart of the items";
             tip.ShowAlways = true;
             tip.OwnerDraw = true;
             tip.Popup += delegate (object s, PopupEventArgs e)

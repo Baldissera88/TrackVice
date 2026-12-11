@@ -713,6 +713,7 @@ namespace TrackVice
         public DropButton(string text)
         {
             Text = text;
+            AccessibleRole = AccessibleRole.ButtonDropDown;
             Cursor = Cursors.Hand;
             Height = Dpi.S(32);
             TabStop = true;

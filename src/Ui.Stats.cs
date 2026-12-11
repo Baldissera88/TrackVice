@@ -156,6 +156,7 @@ namespace TrackVice
             }
 
             tabs.Dock = DockStyle.Top;
+            tabs.AccessibleName = "Tables";
             tabs.SetTabs("Apps, scripts and steps", "Enrollments");
             tabs.SelectedChanged += delegate { Safe.Run(ShowTab); };
             themed.Add(tabs);
@@ -488,6 +489,8 @@ namespace TrackVice
         {
             if (keyData == Keys.Escape) { Close(); return true; }
             if (keyData == Keys.F5) { Safe.Run(LoadStats); return true; }
+            if (keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.PageDown)) { tabs.Cycle(true); return true; }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.Tab) || keyData == (Keys.Control | Keys.PageUp)) { tabs.Cycle(false); return true; }
             if (keyData == Keys.Enter && runs.Grid.Focused) { Safe.Run(Pick); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }

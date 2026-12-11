@@ -19,6 +19,9 @@ namespace TrackVice
             Glyph = glyph;
             Title = title;
             Desc = desc;
+            AccessibleRole = AccessibleRole.PushButton;
+            AccessibleName = title;
+            AccessibleDescription = desc;
             Cursor = Cursors.Hand;
             TabStop = true;
         }

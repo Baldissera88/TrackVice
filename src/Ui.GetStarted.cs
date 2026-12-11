@@ -259,6 +259,15 @@ namespace TrackVice
         protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.CheckButton);
+            a.States = delegate { return On ? AccessibleStates.Checked : AccessibleStates.None; };
+            a.ActName = "Toggle";
+            a.Act = delegate { OnClick(EventArgs.Empty); };
+            return a;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;

@@ -332,6 +332,7 @@ namespace TrackVice
         {
             Close.Compact = true;
             if (Fonts.Icons == null) Close.Text = "Close";
+            Close.AccessibleName = "Close the wall";
             Close.AutoWidth();
             Controls.Add(Close);
             big = new Font(Fonts.Title.FontFamily, Dpi.S(30), FontStyle.Bold, GraphicsUnit.Pixel);
