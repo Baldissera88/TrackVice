@@ -89,7 +89,7 @@ namespace TrackVice
             if (force) return pending ? UploadStep.Change : UploadStep.Beat;
             if (paused && !pending) return UploadStep.None;
             double sinceTry = Since(nowUtc, lastTry);
-            if (failures > 0 && sinceTry < RetrySeconds(failures, idle)) return UploadStep.None;
+            if (failures > 0 && sinceTry < (hold > 0 ? hold : RetrySeconds(failures, idle))) return UploadStep.None;
             if (pending) return sinceTry >= ChangeGap ? UploadStep.Change : UploadStep.None;
             return Since(nowUtc, lastOk) >= BeatSeconds(idle) ? UploadStep.Beat : UploadStep.None;
         }
@@ -99,12 +99,53 @@ namespace TrackVice
         {
             lastTry = nowUtc;
             if (built >= 0) buildSeconds = built;
+            hold = 0;
             if (ok)
             {
                 lastOk = nowUtc;
                 failures = 0;
+                fault = UploadFault.Other;
             }
             else failures++;
+        }
+
+        // The wait before the next try, set by Failed; 0 for the plain retry times above.
+        double hold;
+        UploadFault fault = UploadFault.Other;
+        // Null: no jitter, so tests know every time. The agent sets one.
+        public Random Jitter;
+
+        // A failed upload of a known kind: throttled waits as long as the storage asks, a refused link stops the retries
+        // (one check an hour), a proxy, TLS, a firewall or a full share are retried more slowly. See UploadRetry.
+        public void Failed(DateTime nowUtc, UploadFault kind, TimeSpan? retryAfter, bool idle, double built)
+        {
+            Done(nowUtc, false, built);
+            fault = kind;
+            // A missing network is retried exactly as before 2.9: every 10, 20, then 30 seconds, so an outage is
+            // measured to within half a minute. Each device has its own outage, so there is no crowd to spread.
+            if (kind == UploadFault.Network || kind == UploadFault.Other) return;
+            double s = UploadRetry.Seconds(kind, failures, idle, retryAfter);
+            bool asked = retryAfter.HasValue && retryAfter.Value.TotalSeconds >= s;
+            hold = UploadRetry.Jittered(s, asked, Jitter);
+        }
+
+        // The kind of the last failure, or Other after an upload that worked.
+        public UploadFault Fault
+        {
+            get { return failures > 0 ? fault : UploadFault.Other; }
+        }
+
+        // The link was refused: uploads wait for the hourly check.
+        public bool Stopped
+        {
+            get { return failures > 0 && fault == UploadFault.Refused; }
+        }
+
+        // The seconds from the last try to the next, while uploads fail.
+        public double WaitSeconds(bool idle)
+        {
+            if (failures == 0) return 0;
+            return hold > 0 ? hold : RetrySeconds(failures, idle);
         }
 
         public int Failures

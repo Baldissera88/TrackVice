@@ -19,6 +19,27 @@ namespace TrackVice
             public Alert Alert;
             public int Tries;
             public DateTime NextUtc;
+            public DateTime FirstUtc;
+            public bool Offline;
+        }
+
+        // While the device has no network, a failed send does not count as a try: the alert waits, up to this long, and
+        // goes when the network is back. At most MaxQueued wait; when more come the oldest is dropped.
+        public static readonly TimeSpan MaxOffline = TimeSpan.FromHours(6);
+        public const int MaxQueued = 30;
+        public int Dropped;
+
+        void Add(Pending p)
+        {
+            queue.Add(p);
+            while (queue.Count > MaxQueued)
+            {
+                Pending old = queue[0];
+                queue.RemoveAt(0);
+                Dropped++;
+                Remember("skip", old.Alert.Key);
+                log("Alert not sent: too many alerts wait for the network, the oldest is dropped. " + old.Alert.Title);
+            }
         }
 
         readonly string statePath, sessionId;
@@ -109,7 +130,8 @@ namespace TrackVice
             Pending p = new Pending();
             p.Alert = Mask ? Masked(a) : a;
             p.NextUtc = nowUtc;
-            queue.Add(p);
+            p.FirstUtc = nowUtc;
+            Add(p);
         }
 
         // Called at every cycle of the agent. Never throws: a failed send is logged and tried again later.
@@ -122,7 +144,8 @@ namespace TrackVice
                     Pending p = new Pending();
                     p.Alert = Mask ? Masked(a) : a;
                     p.NextUtc = nowUtc;
-                    queue.Add(p);
+                    p.FirstUtc = nowUtc;
+                    Add(p);
                 }
             }
             catch (Exception ex) { log("Alert check failed: " + ex.Message); }
@@ -150,6 +173,16 @@ namespace TrackVice
                 }
                 catch (Exception ex)
                 {
+                    TimeSpan waited = nowUtc - p.FirstUtc;
+                    if (UploadFaults.Of(ex) == UploadFault.Network && waited < MaxOffline && waited >= TimeSpan.Zero)
+                    {
+                        // No network: not a try. Again every 2 minutes until the network is back.
+                        p.Tries--;
+                        p.NextUtc = nowUtc.AddMinutes(2);
+                        if (!p.Offline) log("Alert waits for the network: " + p.Alert.Title + ". " + ex.Message);
+                        p.Offline = true;
+                        continue;
+                    }
                     if (p.Tries >= MaxTries)
                     {
                         log("Alert not sent after " + p.Tries + " tries, given up: " + p.Alert.Title + ". " + ex.Message);
@@ -254,6 +287,7 @@ namespace TrackVice
         // Never throws.
         public bool Cycle(Session s, bool idle, bool final, DateTime nowUtc)
         {
+            Flush(nowUtc);
             if (!Due(s, idle, final, nowUtc)) return false;
             try
             {
@@ -263,7 +297,18 @@ namespace TrackVice
                     log("Logs not uploaded: nothing to send, or more than " + (LogBundle.MaxBytes / (1024 * 1024)) + " MB.");
                     return false;
                 }
-                store.Put(blob, zip, null);
+                try { store.Put(blob, zip, null); }
+                catch (Exception ex)
+                {
+                    // A network or storage that mends itself: the zip is kept and sent when uploads work again.
+                    if (Queue != null && UploadQueue.Worth(ex) && Queue.Keep(blob, zip, null, nowUtc))
+                    {
+                        log("Logs not uploaded: " + ex.Message + " They are kept and sent when the storage can be reached again.");
+                        return false;
+                    }
+                    throw;
+                }
+                if (Queue != null) Queue.Forget(blob);
                 Uploads++;
                 log("Logs uploaded, " + (zip.Length / 1024) + " KB.");
                 return true;
@@ -273,6 +318,26 @@ namespace TrackVice
                 log("Logs not uploaded: " + ex.Message);
                 return false;
             }
+        }
+
+        // Where logs that could not go up wait, or null to drop them as before 2.9.
+        public UploadQueue Queue;
+        // Whether the storage can be reached now (the last session upload worked). Null: always.
+        public Func<bool> Online;
+        DateTime lastFlush = DateTime.MinValue;
+        public static readonly TimeSpan FlushGap = TimeSpan.FromSeconds(30);
+
+        // Sends what waits in the queue, once the session upload works again. At most one file a cycle, and not more
+        // often than every 30 seconds, so the session upload keeps its place. Never throws.
+        public int Flush(DateTime nowUtc)
+        {
+            if (Queue == null || Queue.Count == 0) return 0;
+            if (Online != null && !Online()) return 0;
+            if (nowUtc - lastFlush < FlushGap && nowUtc >= lastFlush) return 0;
+            lastFlush = nowUtc;
+            int n = Queue.Flush(store, 1);
+            Uploads += n;
+            return n;
         }
     }
 }

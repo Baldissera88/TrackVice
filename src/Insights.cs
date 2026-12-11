@@ -893,6 +893,9 @@ namespace TrackVice
             {
                 HttpWebResponse resp = ex.Response as HttpWebResponse;
                 if (resp != null) resp.Close();
+                // No answer at all: the network, which the agent waits for (AgentAlerts).
+                if (resp == null && UploadFaults.OfWebStatus(ex.Status) == UploadFault.Network)
+                    throw new UploadException(UploadFault.Network, "Could not reach " + req.RequestUri.Host + ": " + ex.Message);
                 throw new StoreException("The alert was not accepted" + (resp != null ? " (HTTP " + (int)resp.StatusCode + ")" : "") + ": " + ex.Message);
             }
         }

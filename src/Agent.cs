@@ -228,9 +228,23 @@ namespace TrackVice
             StringBuilder sb = new StringBuilder();
             if (meta != null)
                 foreach (KeyValuePair<string, string> kv in meta) sb.Append(kv.Key).Append('=').Append(Uri.EscapeDataString(kv.Value ?? "")).Append('\n');
-            Replace(path, data);
-            Replace(path + ".meta", Encoding.UTF8.GetBytes(sb.ToString()));
+            try
+            {
+                Replace(path, data);
+                Replace(path + ".meta", Encoding.UTF8.GetBytes(sb.ToString()));
+            }
+            catch (IOException ex)
+            {
+                if (!UploadFaults.IsDiskFull(ex)) throw;
+                // Half a file is not left behind on a full share: it would take the space the next try needs.
+                foreach (string t in new string[] { path + ".tmp", path + ".meta.tmp" })
+                    try { if (File.Exists(t)) File.Delete(t); } catch (Exception) { }
+                throw new UploadException(UploadFault.Full, UploadFaults.FullText(root, ex.Message));
+            }
         }
+
+        // How a file is written. Tests put a full disk in its place.
+        public static Action<string, byte[]> WriteBytes = File.WriteAllBytes;
 
         // Writes beside the file and swaps, so a reader never sees half a file.
         static void Replace(string path, byte[] data)
@@ -238,7 +252,7 @@ namespace TrackVice
             string tmp = path + ".tmp";
             // A file left there is written anew, not through: it may be a link to another file.
             if (File.Exists(tmp)) File.Delete(tmp);
-            File.WriteAllBytes(tmp, data);
+            WriteBytes(tmp, data);
             if (File.Exists(path))
             {
                 try { File.Replace(tmp, path, null); return; }
@@ -374,13 +388,47 @@ namespace TrackVice
                 using (HttpWebResponse r = (HttpWebResponse)req.GetResponse())
                 {
                     int status = (int)r.StatusCode;
-                    if (status < 200 || status > 299) throw new StoreException("The storage account answered HTTP " + status + ". The upload was not stored.");
+                    if (status < 200 || status > 299) throw new UploadException(UploadFault.Other, "The storage account answered HTTP " + status + ". The upload was not stored.", status, null, null);
                     LastReceivedUtc = DateTime.UtcNow;
                     LastSentUtc = sent;
                     LastDate = r.Headers["Date"];
                 }
             }
-            catch (WebException ex) { throw Explain(ex, "upload"); }
+            catch (WebException ex) { throw ExplainUpload(ex); }
+            // The connection broke while the body was sent.
+            catch (IOException ex) { throw new UploadException(UploadFault.Network, "Could not reach " + new Uri(container).Host + ": " + ex.Message); }
+        }
+
+        // What the device clock is known to be off by, for the text of a TLS failure. Set by the agent.
+        public TimeSpan? ClockOffset;
+
+        // An upload that failed, with its kind and how long the storage asked to wait. Every answer of the storage is
+        // read here, so a throttled, refused or blocked upload is told apart from a missing network.
+        UploadException ExplainUpload(WebException ex)
+        {
+            string host = new Uri(container).Host;
+            HttpWebResponse resp = ex.Response as HttpWebResponse;
+            if (resp == null)
+            {
+                UploadFault k = UploadFaults.OfWebStatus(ex.Status);
+                if (k == UploadFault.Tls) return new UploadException(k, UploadFaults.TlsText(host, ex.Message, ClockOffset, DateTime.UtcNow));
+                return new UploadException(k == UploadFault.Other ? UploadFault.Network : k, "Could not reach " + host + ": " + ex.Message);
+            }
+            int status = (int)resp.StatusCode;
+            string code = StoreVersion.Clean(resp.Headers["x-ms-error-code"]) ?? "";
+            TimeSpan? wait = UploadFaults.Wait(status, resp.Headers["Retry-After"], resp.Headers["Date"], DateTime.UtcNow);
+            try { resp.Close(); } catch (Exception) { }
+            UploadFault kind = UploadFaults.OfStatus(status, code);
+            switch (kind)
+            {
+                case UploadFault.Refused:
+                    if (status == 404) return new UploadException(kind, "The container was not found. Check the link. The agent stops retrying and checks once an hour.", status, code, null);
+                    return new UploadException(kind, UploadFaults.RefusedText(host, code), status, code, null);
+                case UploadFault.Blocked: return new UploadException(kind, UploadFaults.BlockedText(host, status, code), status, code, null);
+                case UploadFault.Throttled: return new UploadException(kind, UploadFaults.ThrottledText(host, status, code), status, code, wait);
+                case UploadFault.Proxy: return new UploadException(kind, UploadFaults.ProxyText(host), status, code, null);
+            }
+            return new UploadException(kind, "The storage account answered HTTP " + status + (code.Length > 0 ? " (" + code + ")" : "") + ". The upload was not stored.", status, code, wait);
         }
 
         public List<StoreEntry> List(string prefix)
@@ -996,6 +1044,9 @@ namespace TrackVice
             lastChange = nowUtc;
         }
 
+        // The proxies uploads may go through, when the agent runs on a device. Null: the system's, as before 2.9.
+        public ProxyChoice Proxies;
+
         public bool Idle(Session s, DateTime nowUtc, int idleMinutes)
         {
             return s.Items.Count > 0 && s.CountActive == 0 && nowUtc - lastChange >= TimeSpan.FromMinutes(idleMinutes);
@@ -1063,13 +1114,20 @@ namespace TrackVice
                 if (UploadTimes.Count > LiveViewContract.MaxUploads) UploadTimes.RemoveAt(0);
                 LastError = null;
                 Outages.Success(nowUtc);
+                if (Proxies != null) Proxies.Worked();
                 return true;
             }
             catch (Exception ex)
             {
-                Cadence.Done(nowUtc, false, built);
+                UploadFault kind = UploadFaults.Of(ex);
+                Cadence.Failed(nowUtc, kind, UploadFaults.RetryAfterOf(ex), idle, built);
                 LastError = ex.Message;
-                Outages.Failure(nowUtc, ex.Message);
+                // Only a missing network is an outage: a refused link, a throttled storage or a full share is not.
+                if (!(ex is UploadException) || kind == UploadFault.Network) Outages.Failure(nowUtc, ex.Message);
+                if (Proxies != null)
+                {
+                    if (kind == UploadFault.Network || kind == UploadFault.Proxy) Proxies.Failed();
+                }
                 return false;
             }
             finally

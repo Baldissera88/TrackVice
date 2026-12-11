@@ -504,6 +504,10 @@ namespace TrackVice
                 req.Proxy.Credentials = CredentialCache.DefaultCredentials;
             }
             catch (Exception) { }
+            // The agent on a device may have moved to the WinHTTP proxy after the system's failed (ProxyChoice).
+            ProxyChoice choice = ProxyChoice.Active;
+            IWebProxy other = choice == null ? null : choice.Current;
+            if (other != null) req.Proxy = other;
             return req;
         }
 
