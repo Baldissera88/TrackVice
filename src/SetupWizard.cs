@@ -1335,6 +1335,15 @@ namespace TrackVice
         public NamePlan Names;
         // The names an earlier run of this setup chose, so that it finds and makes the same ones.
         public List<SetupName> Kept;
+        // The subscriptions whose storage accounts could not be read, by ID, with what Azure answered. A new account is
+        // not made in one of them: an account an earlier setup made may be there, and would be made twice.
+        public Dictionary<string, string> ReadErrors = new Dictionary<string, string>();
+
+        // True when the storage accounts of the subscription for a new account could not be read: Look again first.
+        public bool LookAgain
+        {
+            get { return ForCustomer && NewAccount && Subscription != null && ReadErrors.ContainsKey(Subscription.Id ?? ""); }
+        }
 
         public NamingContext NameContext()
         {
@@ -1440,6 +1449,9 @@ namespace TrackVice
             if (Subscription == null && ForCustomer && OwnOrganization) return "Your account sees no Azure subscription in your organization's tenant. Ask for Contributor on a subscription, then sign in again.";
             if (Subscription == null && ForCustomer) return "Your account sees no Azure subscription in the customer's tenant. Ask the customer for Contributor on a subscription, then sign in again.";
             if (Subscription == null) return "Your account sees no Azure subscription. Ask for Contributor on a subscription, then sign in again.";
+            if (LookAgain)
+                return "TrackVice could not read the storage accounts in the subscription " + Subscription.Name + ", so it cannot tell whether " + SetupWords.Whose(OwnOrganization) + " storage account is there already, and would make a second one. "
+                    + "What Azure answered: " + Txt.Short(ReadErrors[Subscription.Id ?? ""], 300) + " Press Retry to look again. If it happens again, check that your account has Reader or Contributor on the subscription.";
             if (Names != null)
             {
                 string np = Names.Problem();
@@ -1570,7 +1582,7 @@ namespace TrackVice
                     accts.RemoveAll(delegate (AzureAccount a) { return string.Equals(a.Name, yours, StringComparison.OrdinalIgnoreCase); });
                     bySub[s.Id] = accts;
                 }
-                catch (SetupException) { }
+                catch (SetupException ex) { p.ReadErrors[s.Id ?? ""] = ex.Message ?? ""; }
             }
             Customer named = null;
             foreach (Customer c in all) if (CustomerLabel(c.Name) == label && label.Length > 0) named = c;

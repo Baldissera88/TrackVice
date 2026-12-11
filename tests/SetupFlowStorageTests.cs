@@ -10,6 +10,47 @@ namespace TrackVice.Tests
         {
             CodeLostAfterSave();
             KeyAccessOffStops();
+            ListFailsMakesNothing();
+        }
+
+        sealed class Busy : IWeb
+        {
+            readonly IWeb inner;
+            public bool Fail = true;
+            public Busy(IWeb inner) { this.inner = inner; }
+            public WebReply Send(WebCall c)
+            {
+                if (Fail && c.Method == "GET" && c.Url.Contains("/providers/Microsoft.Storage/storageAccounts?"))
+                    return new WebReply(503, "{\"error\":{\"code\":\"ServerBusy\",\"message\":\"The server is busy.\"}}");
+                return inner.Send(c);
+            }
+        }
+
+        // The storage accounts of the customer's subscription could not be read (Azure busy) on a run opened again: no
+        // second account is made next to the one an earlier run made. Retry reads them again and finds it.
+        static void ListFailsMakesNothing()
+        {
+            Kit k = new Kit("azure");
+            IWeb listed = new Answer(k.Web, "/providers/Microsoft.Storage/storageAccounts?", 200, "{\"value\":[" + AccountJson(CustomerAccount, "rg-trackvice") + "]}");
+            Busy w = new Busy(listed);
+            Arm b = new Arm(w, delegate { return DemoWizardWeb.Token("user_impersonation"); });
+            b.Pause = delegate { };
+            SetupWizardRun run = new SetupWizardRun(new SetupWizardState(), w, k.Secrets, k.Keys, k.Book);
+            run.Now = delegate { return Now; };
+            run.Choose("azure");
+            StoragePlan p = SetupStorage.PlanForCustomer(b, b.Subscriptions(), null, k.Book.All, "northwind", NamingPattern.Of(NamingPattern.Classic), null);
+            T.Check(p.NewAccount && p.LookAgain, "list fails: the plan says to look again");
+            string why = p.Problem();
+            T.Check(why != null && why.Contains("could not read the storage accounts") && why.Contains("second one") && why.Contains("Retry"), "list fails: the problem says what and what to do: " + why);
+            int puts = k.Web.Count("PUT", "");
+            T.Check(Throws(delegate { run.RunCustomerStorage(b, p, Exe, "2.2.0"); }), "list fails: Set up storage stops");
+            T.Eq(puts, k.Web.Count("PUT", ""), "list fails: nothing is made");
+            SetupProblem pr = SetupErrorMap.Explain(new SetupException(why), "set up the storage");
+            T.Check(pr.Do.Contains("Retry"), "list fails: the card says Retry: " + pr.Do);
+
+            w.Fail = false;
+            StoragePlan again = SetupStorage.PlanForCustomer(b, b.Subscriptions(), null, k.Book.All, "northwind", NamingPattern.Of(NamingPattern.Classic), null);
+            T.Check(!again.LookAgain && again.Existing != null && again.Existing.Name == CustomerAccount, "list fails: read again, the account is found and used");
         }
 
         sealed class Switch : IWeb

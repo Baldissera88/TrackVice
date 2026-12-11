@@ -1647,6 +1647,7 @@ namespace TrackVice
             {
                 Arm a = ArmApi();
                 p.Accounts = a.StorageAccounts(s.Id);
+                p.ReadErrors.Remove(s.Id ?? "");
                 if (p.ForCustomer)
                 {
                     // Hosted storage is never offered as the customer's account.
@@ -1755,7 +1756,15 @@ namespace TrackVice
             if (cplan == null) { FindCustomerStorage(); return; }
             if (changing) { TakeChanges(); changing = false; }
             string p = cplan.Problem();
-            if (p != null) { problem = SetupErrorMap.Explain(new SetupException(p), "set up the storage"); retry = null; Rebuild(); note.Say(problem.What, true); return; }
+            if (p != null)
+            {
+                problem = SetupErrorMap.Explain(new SetupException(p), "set up the storage");
+                // The accounts could not be read: Retry reads them again, and nothing is made before that.
+                retry = cplan.LookAgain ? (Action)delegate { cplan = null; FindCustomerStorage(); } : null;
+                Rebuild();
+                note.Say(problem.What, true);
+                return;
+            }
             Arm arm = ArmApi();
             StoragePlan pl = cplan;
             byte[] exe = Exe();
