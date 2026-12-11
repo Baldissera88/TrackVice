@@ -1,8 +1,8 @@
 # TrackVice reference
 
-The details behind the [README](../README.md): what TrackVice shows and follows, the findings, every device list and what it needs, settings, the command line, keys, privacy and limits. TrackVice 2.5.0.
+The details behind the [README](../README.md): what TrackVice shows and follows, the findings, every device list and what it needs, settings, the command line, keys, privacy and limits.
 
-Looking for setup? Start with the [Quick start](../README.md#quick-start). The agent has its own guide: [AGENT.md](AGENT.md).
+Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does not work? See [Troubleshooting](TROUBLESHOOTING.md). The agent has its own guide: [AGENT.md](AGENT.md).
 
 ## Contents
 
@@ -33,7 +33,7 @@ Looking for setup? Start with the [Quick start](../README.md#quick-start). The a
 | Autopilot in Intune | A sign-in to the customer's tenant with `DeviceManagementManagedDevices.Read.All`, delegated. [Names from Intune](#names-from-intune) and [Check devices before enrollment](#check-devices-before-enrollment) need more read permissions, listed there |
 | Task sequences in SCCM | Network access and remote WMI to the SMS Provider, and a role that can read deployment status, such as Read-only Analyst |
 | The agent | A storage account: customer storage in each customer's own Azure (the default), or Hosted storage, one storage account in your Azure for all customers. And outbound HTTPS (port 443) from the devices to `<account>.blob.core.windows.net`. See [AGENT.md](AGENT.md#what-you-need) |
-| Hosted storage | Once: Contributor on the subscription for a new storage account, or Storage Account Contributor on an existing one |
+| Hosted storage | Coming later for new setups; a PC that has it keeps it. Contributor on the subscription for a new storage account, or Storage Account Contributor on an existing one |
 | Add customer | No Azure role. For the Intune part: in the customer's tenant, a role that can add and assign platform scripts and one that can make groups, and consent to `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All`, which also lists the groups to choose from. See [AGENT.md](AGENT.md#who-signs-in-and-what-they-need) |
 | Setup with links | For existing setups: the roles above in the customer's subscription, and `GroupMember.Read.All` instead of `Group.ReadWrite.All`. `New-TrackViceCustomer.ps1` needs PowerShell 5.1 with Az.Accounts and Az.Storage |
 | Updates | Outbound HTTPS to `api.github.com` at every start and every 6 hours while TrackVice is open, and to `github.com` to download an update. Turned off in Settings > Updates, or for everyone with the policy value `DisableUpdateCheck`, see [Updates](#updates) |
@@ -222,14 +222,14 @@ Intune and SCCM only know what a device has reported. With the agent, the device
 
 | | |
 |---|---|
-| Set up | **Settings > Hosted storage and agents** once: one storage account in your Azure, where TrackVice versions are published. Then **Customers > Add customer** in three steps: a private container per customer, a customer code, and in Intune a dynamic group of Autopilot devices with the platform script assigned to it |
-| Install | The platform script `agent/Install-TrackViceAgent.ps1` holds one line, the customer code. On the device it downloads the newest signed TrackVice from Hosted storage, checks it and runs `TrackVice.exe /agent-install /customer "<code>"`. A Win32 app can run the same command |
+| Set up | **Customers > Set up a customer**: a storage account in the customer's own Azure, the customer code, and in Intune the platform script assigned to a group. See [QUICKSTART.md](QUICKSTART.md). On a PC that has Hosted storage, **Customers > Add customer** adds a private container per customer there instead |
+| Install | The platform script `agent/Install-TrackViceAgent.ps1` holds one line, the customer code. On the device it downloads the newest signed TrackVice from the place in the code (the customer's storage, or Hosted storage), checks it and runs `TrackVice.exe /agent-install /customer "<code>"`. A Win32 app can run the same command |
 | On the device | A startup task that runs as SYSTEM, survives restarts and a pre-provisioning reseal, and removes itself 48 hours after the deployment is done, and at most 30 days after it was installed |
 | Location | A container SAS link: Create and Write for the devices, Read and List for the viewer. Or a folder. Setups made with links per customer keep working with `agent/Install-TrackViceAgent-Links.ps1` |
 | The list | Device, progress with the current item, deployment, profile, start, duration and last upload. Read every 15 seconds while a device deploys, every minute when none does |
 | One device | Everything the device itself shows. Read every 5 seconds while it changes, then every 15, 30 and 60 seconds as it stays quiet. A read of a session that did not change sends nothing back |
 
-The agent can also run in an **SCCM task sequence**, from Windows PE to the end, as one session. It can send **alerts** to a Teams channel when something fails, and it uploads the **device's logs** beside the session. An installed agent **updates itself** to the version you publish once to Hosted storage, signed with a key only your PC has.
+The agent can also run in an **SCCM task sequence**, from Windows PE to the end, as one session. It can send **alerts** to a Teams channel when something fails, and it uploads the **device's logs** beside the session. An installed agent **updates itself** to the version you publish with **Publish agent update**, signed with a key only your PC has.
 
 **[AGENT.md](AGENT.md) is the guide**: Hosted storage, Add customer, the customer code, testing on one device, new versions, alerts, task sequences, the setup with links for existing customers, maintenance and troubleshooting.
 
@@ -301,7 +301,7 @@ If you work for several customers, TrackVice keeps the connection details of eac
 
 ![The question before a download](images/trackvice-download-dialog.png)
 
-**Customers > Set up a customer** is the guided way, in one window: where the devices send their progress (Azure, a file share, or Intune only without an agent), sign in with a check of what the account may do, Hosted storage found or made, the customer, which devices get the agent, and a last page that waits for the first device. Closing it keeps the place; each step can run again without making anything twice. A fourth choice, **Status through Intune**, adds the remediation of [WITHOUT-AZURE.md](WITHOUT-AZURE.md) instead of the agent. Its first page has the separate windows below under **Advanced**. **Check** on a customer's row in Customers (Check my setup) reads storage, customer code end date, the agent links (can they be stopped, does the script in Intune still have the one from before New agent links), published and installed versions ("The devices get TrackVice X; this PC runs Y", with Publish when older, missing its exe or signed with another key), the last device, the script in Intune (called `TrackVice agent · <customer>` from 2.8.1; an old `TrackVice agent` gets Rename, name and description only) and another customer's TrackVice script assigned to the same devices in the same tenant, and says what to fix. See [QUICKSTART.md](QUICKSTART.md).
+**Customers > Set up a customer** is the guided way, in one window: where the devices send their progress (Azure, a file share, or Intune only without an agent), sign in with a check of what the account may do, the storage found or made (customer storage; Hosted storage only on a PC that has it), the customer, which devices get the agent, and a last page that waits for the first device. Closing it keeps the place; each step can run again without making anything twice. A fourth choice, **Status through Intune**, adds the remediation of [WITHOUT-AZURE.md](WITHOUT-AZURE.md) instead of the agent. Its first page has the separate windows below under **Advanced**. **Check** on a customer's row in Customers (Check my setup) reads storage, customer code end date, the agent links (can they be stopped, does the script in Intune still have the one from before New agent links), published and installed versions ("The devices get TrackVice X; this PC runs Y", with Publish when older, missing its exe or signed with another key), the last device, the script in Intune (called `TrackVice agent · <customer>` from 2.8.1; an old `TrackVice agent` gets Rename, name and description only) and another customer's TrackVice script assigned to the same devices in the same tenant, and says what to fix. See [QUICKSTART.md](QUICKSTART.md).
 
 **Customers > Add customer** adds the agent for a new customer in three steps: the customer, a sign-in to its tenant, and Create. It makes a container in Hosted storage, the customer code and the platform script, and can add the script to Intune. Nothing is made until you press Create. For a name that exists, it asks first: updating the customer makes new links, and the old ones stop.
 
@@ -350,7 +350,7 @@ A device knows platform scripts, remediations and some apps by ID only. **Device
 
 The sign-in asks only for the permissions of what you ticked, and each needs consent in your tenant. A lookup without its permission fails on its own and the others still apply.
 
-The names and the sign-in are kept on your PC for each customer: the names in `%LOCALAPPDATA%\TrackVice\Names`, the sign-in encrypted for your Windows account. At the next start the names are there at once, also in Statistics and Compare, and are read again in the background once a day. When a device shows a script, app or remediation by its ID, TrackVice asks Intune for the new names by itself. You sign in again only when Microsoft asks for it. **Settings > Intune sign-in > Sign out** deletes the kept sign-in and names of the customer in use.
+The names and the sign-in are kept on your PC for each customer: the names in `%LOCALAPPDATA%\TrackVice\Names`, the sign-in encrypted for your Windows account. At the next start the names are there at once, also in Statistics and Compare, and are read again in the background once a day. When a device shows a script, app or remediation by its ID, TrackVice asks Intune for the new names by itself. You sign in again only when Microsoft asks for it. **Settings > Intune / cloud > Intune sign-in > Sign out** deletes the kept sign-in and names of the customer in use.
 
 ### Logs from the device
 
@@ -366,9 +366,9 @@ ESP and Win32 app states come from the registry, and always carry the time their
 
 **Settings** (Ctrl+,) holds the customers, the theme, how far back to read (6 hours to 30 days, or everything since Windows was installed), whether to read ConfigMgr client WMI and the event logs, whether to start watching when TrackVice opens, how often to read while watching, how long to wait before an item gets a **No progress** finding, and where LogVice is. They are kept in `HKCU\Software\TrackVice`.
 
-**Refresh** (General) says how often other devices are read: **Automatic** (the times above, faster while something deploys and slower when it is quiet), **Fast** (always the shortest times) or **Battery saver** (about half as often, and at most every 2 to 5 minutes when nothing changes). In every mode nothing is read while the window is minimised, coming back to it or F5 reads at once, and when Microsoft Graph asks TrackVice to wait (HTTP 429) it waits that long. The status bar and the line under each list say how often it reads now. Administrators can set it for everyone with the value `Refresh` under `HKLM\SOFTWARE\Policies\TrackVice`: REG_SZ `Automatic`, `Fast` or `BatterySaver`, or DWORD `0`, `1` or `2`. Any other value is ignored, as if there were no policy. Settings then shows it and cannot change it. A new choice, and **Reset** on the General page, is used at once, without a restart. **Hosted storage** sets up the storage for all customers and publishes new versions to it, see [AGENT.md](AGENT.md#set-up-once-hosted-storage). **Agent updates > Publish agent update** publishes a new agent version for setups with links, see [AGENT.md](AGENT.md#agent-updates). **Updates** is described below.
+**Refresh** (General) says how often other devices are read: **Automatic** (the times above, faster while something deploys and slower when it is quiet), **Fast** (always the shortest times) or **Battery saver** (about half as often, and at most every 2 to 5 minutes when nothing changes). In every mode nothing is read while the window is minimised, coming back to it or F5 reads at once, and when Microsoft Graph asks TrackVice to wait (HTTP 429) it waits that long. The status bar and the line under each list say how often it reads now. Administrators can set it for everyone with the value `Refresh` under `HKLM\SOFTWARE\Policies\TrackVice`: REG_SZ `Automatic`, `Fast` or `BatterySaver`, or DWORD `0`, `1` or `2`. Any other value is ignored, as if there were no policy. Settings then shows it and cannot change it. A new choice, and **Reset** on the General page, is used at once, without a restart. **Hosted storage** sets up the storage for all customers and publishes new versions to it, see [AGENT.md](AGENT.md#set-up-once-hosted-storage). **Hosted storage and agents > Publish agent update** (also in the Customers menu) publishes a new agent version to every place your customers' agents read updates from, see [AGENT.md](AGENT.md#update-locations). **Updates** is described below.
 
-**Customers > Naming** sets the names Set up a customer suggests for what it makes: **CAF** (Microsoft's Cloud Adoption Framework names, such as `rg-trackvice-contoso-weu` and `stcontosotv01`, the default for new installs), **Classic** (the names TrackVice always used; a PC that already had customers or Hosted storage keeps them) or **Custom**. Templates take `{customer}`, `{region}`, `{env}` and `{nn}`, with a prefix and a suffix, and **Preview** shows the names for a sample customer. The containers, the remediation, the package and the vault secret keep their fixed names.
+**Settings > Customers > Naming** sets the names Set up a customer suggests for what it makes: **CAF** (Microsoft's Cloud Adoption Framework names, such as `rg-trackvice-contoso-weu` and `stcontosotv01`, the default for new installs), **Classic** (the names TrackVice always used; a PC that already had customers or Hosted storage keeps them) or **Custom**. Templates take `{customer}`, `{region}`, `{env}` and `{nn}`, with a prefix and a suffix, and **Preview** shows the names for a sample customer. The containers, the remediation, the package and the vault secret keep their fixed names.
 
 <img src="images/trackvice-naming-settings.png" width="620" alt="Settings > Customers > Naming, with templates and a preview">
 
@@ -459,6 +459,8 @@ TrackVice.exe /agent /upload <location>
                                        tokens as they are, without hiding them
   /raw-logs                            With /agent, /agent-install or /agent-start: upload the log files in the
                                        log zip as they are on the device. The session and the alerts stay masked
+  /auto-timezone                       With /agent-install: turn on automatic time zone on the device. A customer
+                                       code can ask for it too (tz). See AGENT.md, Time zone and clock
   /no-mdm-pack                         With /agent-install: send no MDM pack (the MDM event logs and a PolicyVice
                                        snapshot) when MDM errors appear, and leave them out of Collect diagnostics
 TrackVice.exe /agent /alert <link> /alert-test
@@ -486,7 +488,10 @@ The exit code is 0 when done, 1 on an error and 2 when failed items were found (
 | Ctrl+E | Export an HTML report |
 | Ctrl+L | Open the selected item's log in LogVice |
 | Ctrl+M | Compact view |
-| Ctrl+D | Other devices |
+| Ctrl+D | The Devices menu |
+| Ctrl+K or Ctrl+P | Search, jump or act: devices, actions, pages and settings |
+| Alt+Home | Overview |
+| Alt+Left, Alt+Right | Back and forward between pages |
 | Arrow keys | Move through the list; Left and Right fold and unfold a phase |
 | Ctrl+C | Copy the selected row |
 | Ctrl+, | Settings |

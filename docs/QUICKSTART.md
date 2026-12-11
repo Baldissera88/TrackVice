@@ -2,6 +2,23 @@
 
 About 10 minutes, in one window. You need an account that may make things in Azure (the customer's subscription, or yours) and in the customer's Intune (see [What you need](#what-you-need)); TrackVice checks it for you after the sign-in.
 
+## The short way
+
+For Intune / Autopilot with the agent, from install to the first device seen:
+
+1. [Download](https://github.com/Baldissera88/TrackVice/releases/latest) `TrackVice.msi` or `TrackVice.exe` and start it on your own PC.
+2. On the first start, choose **Set up a customer**.
+3. **Where**: **Azure**, then **Next**.
+4. **Sign in**: sign in to the customer's Intune. Each line of "what your account can do" should say Ready; **Copy request** asks for what is missing. **Next**.
+5. **Storage**: **Sign in** to Azure, then **Set up storage**.
+6. **Customer**: type the name, then **Add the customer**.
+7. **Devices**: **Intune / Autopilot**, then **A group you pick** with one test device in it, then **Add to Intune**.
+8. Enroll or reset that test device with Autopilot. The **Done** page turns green when the device has sent its progress. Choose **Open the device list**.
+
+Nothing in the list? Choose **30 d** at the top of the list, and see [Troubleshooting](TROUBLESHOOTING.md). Watching only the PC you are on needs none of this: choose **I just want to follow this PC**.
+
+The rest of this page explains each step and its choices.
+
 ## 1. Download and start
 
 [Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest): `TrackVice.msi`, or the portable `TrackVice.exe`. Start it on your own PC. SmartScreen warns the first time, because the files are not code signed.
@@ -44,7 +61,7 @@ Hosted storage is coming later for new setups: the card is shown greyed out with
 
 When the customer is your own organization (you chose **My own organization** on the welcome page, or the Intune sign-in is in the tenant of Hosted storage), the first choice reads **Your organization's storage (recommended)**, "a storage account in your own Azure, for your own devices", and the page names no customer.
 
-*Customer storage.* **Sign in** signs in to Azure in the customer's tenant, the one of your Intune sign-in; without one (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group `rg-trackvice`, or **Storage Account Contributor** on a storage account that is there. A guest account works when the customer has given it the role. TrackVice suggests the first subscription (**Change** picks another) and shows whether your account may make the storage account there; when a role is missing, **Copy request** puts the request to the customer on the clipboard. It looks for the account first: the one this customer uses on this PC, one with the name TrackVice gives the customer, or one it made before in `rg-trackvice` that no other customer uses. Hosted storage is never used for it. Otherwise it suggests a new account named after the customer, such as `northwindtrackvice`, in `rg-trackvice`, with the settings of Hosted storage: private, HTTPS only, TLS 1.2, no anonymous access, uploads deleted after 30 days. **Set up storage** makes it, publishes this TrackVice there, signed with the update key of this PC, and signs the links for the customer code with access policies. Run again for a customer whose code is on this PC, it makes no new links, so its devices keep sending. If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go) and give you the role.
+*Customer storage.* **Sign in** signs in to Azure in the customer's tenant, the one of your Intune sign-in; without one (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group TrackVice uses, or **Storage Account Contributor** on a storage account that is there. A guest account works when the customer has given it the role. TrackVice suggests the first subscription (**Change** picks another) and shows whether your account may make the storage account there; when a role is missing, **Copy request** puts the request to the customer on the clipboard. It looks for the account first: the one this customer uses on this PC, one with the name TrackVice gives the customer, or one it made before (in `rg-trackvice` or an `rg-trackvice-…` group, or with a name that ends in `trackvice`) that no other customer uses. Hosted storage is never used for it. Otherwise it suggests a new account named after the customer, as the naming style says (Settings > Customers > Naming): on a new PC the Cloud Adoption Framework names, such as `stnorthwindtv01` in `rg-trackvice-northwind-weu`; on a PC that had customers before 2.8.2 the classic names, such as `northwindtrackvice` in `rg-trackvice`. The account gets the settings of Hosted storage: private, HTTPS only, TLS 1.2, no anonymous access, uploads deleted after 30 days. **Set up storage** makes it, publishes this TrackVice there, signed with the update key of this PC, and signs the links for the customer code with access policies. Run again for a customer whose code is on this PC, it makes no new links, so its devices keep sending. If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go) and give you the role.
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage: customer storage, found or made with sensible names">
 
@@ -148,11 +165,13 @@ The page says what happened, why, and the one thing to do, with **Retry**. Retry
 
 <img src="images/trackvice-setup-error.png" width="620" alt="A failure with what to do and Retry">
 
+For problems after the setup, such as an empty device list or an agent on an old version, see [Troubleshooting](TROUBLESHOOTING.md).
+
 ## What you need
 
 | For | Role | Who gives it |
 |---|---|---|
-| Customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`; **Storage Account Contributor** for an account that is there. Your own account, or a guest account in the customer's tenant | An Owner of the customer's subscription: Azure portal > the subscription > Access control (IAM) > Add role assignment |
+| Customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group TrackVice uses (shown on the **Names** card); **Storage Account Contributor** for an account that is there. Your own account, or a guest account in the customer's tenant | An Owner of the customer's subscription: Azure portal > the subscription > Access control (IAM) > Add role assignment |
 | Hosted storage | **Contributor** on your subscription | An Owner of the subscription, in the same way |
 | The platform script and the group | **Intune Administrator**, or an Intune role that can add and assign platform scripts | A Global Administrator or Privileged Role Administrator |
 | Consent, once per tenant | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` for Microsoft Graph Command Line Tools | A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator |
@@ -163,7 +182,7 @@ The full table is in [Permissions](../README.md#permissions).
 
 ## Advanced
 
-The separate windows are still there, under **Advanced** on the first page of Set up a customer: Hosted storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish. They offer what the guided window leaves out, such as an alert link, or keeping no account key of Hosted storage on this PC. The [agent guide](AGENT.md) describes each of them.
+The separate windows are still there, under **Advanced** on the first page of Set up a customer: Hosted storage, Add customer, New customer with links, Add the agent to a task sequence, Your own web server, and Publish TrackVice to the devices. Hosted storage and Add customer are greyed out as coming later on a PC that has no Hosted storage. They offer what the guided window leaves out, such as an alert link, or keeping no account key of Hosted storage on this PC. The [agent guide](AGENT.md) describes each of them.
 
 ## Words used
 
@@ -177,7 +196,7 @@ The same word means the same thing in every window.
 | **File share** | A folder on a file server used instead of Azure storage, for devices on the company network. |
 | **Customer** | One tenant you follow devices in. Your own organization is a customer too. |
 | **Customer code** | One line that starts with `tv1:` and tells the agent where to upload and where to get updates. It holds an upload link, so keep it like a password. |
-| **Script for the devices** | The PowerShell script with the customer code in it, `Install-TrackViceAgent-<customer>.ps1`. In Intune it is the platform script **TrackVice agent**. |
+| **Script for the devices** | The PowerShell script with the customer code in it, `Install-TrackViceAgent-<customer>.ps1`. In Intune it is the platform script **TrackVice agent · <customer>** (**TrackVice agent** before 2.8.1). |
 | **Update key** | A key made on this PC that signs the TrackVice versions the devices accept. It is not the account key of the storage. |
 | **Publish** | Put this version of TrackVice where the agents read updates: Hosted storage, each customer storage and each share. Set up storage does it the first time; Publish agent update lists every place. |
 | **Device list** | **Devices > Devices with the TrackVice agent**, with the customer chosen at the top. |
