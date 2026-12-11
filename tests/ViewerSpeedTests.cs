@@ -381,6 +381,22 @@ namespace TrackVice.Tests
             Item it = new Item();
             it.State = State.Detecting;
             T.Eq(State.Detecting, it.State, "state parse: an item keeps its state");
+            foreach (State v in Enum.GetValues(typeof(State))) T.Eq(v.ToString(), States.Name(v), "state name: the same as ToString for " + v);
+            T.Eq(((State)42).ToString(), States.Name((State)42), "state name: a number for an unnamed state");
+            T.Eq(((State)(-1)).ToString(), States.Name((State)(-1)), "state name: a negative one too");
+            it.StateName = "Failed";
+            T.Eq(State.Failed, it.State, "state kept: a new StateName is read again");
+            it.StateName = new string("Succeeded".ToCharArray());
+            T.Eq(State.Succeeded, it.State, "state kept: another string with a name");
+            it.StateName = null;
+            T.Eq(State.Unknown, it.State, "state kept: no name is unknown");
+            it.StateName = "Nonsense";
+            T.Eq(State.Unknown, it.State, "state kept: an unknown name is unknown");
+            it.State = State.Installing;
+            T.Check(it.StateName == "Installing" && it.State == State.Installing, "state kept: set and read back");
+            Item copy = new Item();
+            copy.StateName = it.StateName;
+            T.Eq(State.Installing, copy.State, "state kept: another item with the same name");
             Stopwatch w = Stopwatch.StartNew();
             int n = 0;
             for (int k = 0; k < 200000; k++) if (States.Parse(k % 2 == 0 ? "Installing" : "Nonsense") == State.Installing) n++;
@@ -389,6 +405,18 @@ namespace TrackVice.Tests
             for (int k = 0; k < 200000; k++) if (States.ParseSlow(k % 2 == 0 ? "Installing" : "Nonsense") == State.Installing) n++;
             long slow = w.ElapsedMilliseconds;
             Console.WriteLine("speed: 200,000 state parses " + fast + " ms, before " + slow + " ms");
+            List<Item> many = new List<Item>();
+            for (int k = 0; k < 10000; k++) { Item x = new Item(); x.State = k % 3 == 0 ? State.Installing : State.Succeeded; many.Add(x); }
+            w.Restart();
+            int act = 0;
+            for (int r = 0; r < 20; r++) foreach (Item x in many) if (States.IsActive(x.State)) act++;
+            long kept = w.ElapsedMilliseconds;
+            w.Restart();
+            int act2 = 0;
+            for (int r = 0; r < 20; r++) foreach (Item x in many) if (States.IsActive(States.Parse(x.StateName))) act2++;
+            long parsed = w.ElapsedMilliseconds;
+            Console.WriteLine("speed: 200,000 item state reads " + kept + " ms, parsed each time " + parsed + " ms");
+            T.Check(act == act2 && kept < 2000, "state kept: 200,000 item state reads within 2 s (" + kept + " ms)");
             T.Check(n == 200000 && fast < 2000, "state parse: 200,000 parses within 2 s (" + fast + " ms)");
         }
 

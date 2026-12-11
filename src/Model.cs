@@ -64,6 +64,22 @@ namespace TrackVice
         // read for every item many times on every refresh, and the reflection behind Enum.IsDefined cost most of it.
         static readonly Dictionary<string, State> names = Names();
 
+        static readonly string[] texts = Texts();
+
+        static string[] Texts()
+        {
+            string[] t = new string[(int)State.NotApplicable + 1];
+            foreach (State v in Enum.GetValues(typeof(State))) if ((int)v >= 0 && (int)v < t.Length) t[(int)v] = v.ToString();
+            return t;
+        }
+
+        // The same as s.ToString(), without the reflection behind it for the named states.
+        public static string Name(State s)
+        {
+            int k = (int)s;
+            return k >= 0 && k < texts.Length && texts[k] != null ? texts[k] : s.ToString();
+        }
+
         static Dictionary<string, State> Names()
         {
             Dictionary<string, State> d = new Dictionary<string, State>(StringComparer.Ordinal);
@@ -276,7 +292,7 @@ namespace TrackVice
         public State State
         {
             get { return States.Parse(StateName); }
-            set { StateName = value.ToString(); }
+            set { StateName = States.Name(value); }
         }
     }
 
@@ -317,10 +333,30 @@ namespace TrackVice
             get { if (events == null) events = new List<TEvent>(); return events; }
         }
 
+        // The state last read from StateName, and that name: one object, so another thread sees both or neither.
+        sealed class ParsedState
+        {
+            public string Name;
+            public State Value;
+        }
+
+        ParsedState parsed;
+
+        // Read for every item many times on every refresh and paint: parsed again only when StateName is another string.
         public State State
         {
-            get { return States.Parse(StateName); }
-            set { StateName = value.ToString(); }
+            get
+            {
+                string n = StateName;
+                ParsedState p = parsed;
+                if (p != null && ReferenceEquals(p.Name, n)) return p.Value;
+                p = new ParsedState();
+                p.Name = n;
+                p.Value = States.Parse(n);
+                parsed = p;
+                return p.Value;
+            }
+            set { StateName = States.Name(value); }
         }
 
         public string DisplayName
