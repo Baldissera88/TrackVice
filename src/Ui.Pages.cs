@@ -46,6 +46,19 @@ namespace TrackVice
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hwnd, string app, string ids);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+
+        // The grey words in an empty text box (EM_SETCUEBANNER), shown also while it has the focus. A screen reader
+        // reads them as the box's name, unless it has one.
+        public static void Cue(TextBox box, string text)
+        {
+            if (box == null) return;
+            if (string.IsNullOrEmpty(box.AccessibleName) && !string.IsNullOrEmpty(text)) box.AccessibleName = text.TrimEnd('…', '.');
+            try { if (box.IsHandleCreated) SendMessage(box.Handle, 0x1501, (IntPtr)1, text ?? ""); }
+            catch (Exception) { }
+        }
+
         // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later).
         public static void ScrollTheme(Control c, Theme t)
         {

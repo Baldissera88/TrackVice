@@ -119,7 +119,7 @@ namespace TrackVice
             Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Search devices and profiles"); } catch (Exception) { }
+                try { Draw.Cue(search, "Search devices and profiles"); } catch (Exception) { }
             };
             Shown += Safe.Wrap(delegate
             {

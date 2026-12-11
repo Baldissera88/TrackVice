@@ -18,6 +18,7 @@ namespace TrackVice.Tests
             ScreenReader();
             Tables();
             MenuHosts();
+            CueNames();
         }
 
         // Every settings row decides with NarrowFit.AccessoryUnder whether its control goes under the text.
@@ -159,6 +160,21 @@ namespace TrackVice.Tests
                     T.Check(Regex.IsMatch(s.Substring(m.Index, Math.Min(400, s.Length - m.Index)), host + @"\.BackColor = \w+\.BackColor = theme\.Card;"), Path.GetFileName(f) + ": the menu host " + host + " takes the menu's colour");
                 }
             }
+        }
+
+        // The grey words of an empty search box go through Draw.Cue, which also gives the box its name for a screen reader.
+        static void CueNames()
+        {
+            int cues = 0;
+            foreach (string f in Directory.GetFiles("src", "Ui.*.cs"))
+            {
+                string s = File.ReadAllText(f);
+                cues += Regex.Matches(s, @"Draw\.Cue\(").Count;
+                if (Path.GetFileName(f) == "Ui.Pages.cs") continue;
+                T.Check(!s.Contains("0x1501"), Path.GetFileName(f) + " sets the grey words of a box through Draw.Cue");
+            }
+            T.Check(cues >= 10, "the search boxes use Draw.Cue: " + cues);
+            T.Check(Src("src/Ui.Pages.cs").Contains("box.AccessibleName = text.TrimEnd("), "Draw.Cue names the box");
         }
 
         internal static string Src(string path)

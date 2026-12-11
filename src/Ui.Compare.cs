@@ -170,7 +170,7 @@ namespace TrackVice
             Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Search items and differences"); } catch (Exception) { }
+                try { Draw.Cue(search, "Search items and differences"); } catch (Exception) { }
             };
             Shown += delegate
             {

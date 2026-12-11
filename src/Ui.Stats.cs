@@ -254,7 +254,7 @@ namespace TrackVice
             Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Filter by name, kind or device"); } catch (Exception) { }
+                try { Draw.Cue(search, "Filter by name, kind or device"); } catch (Exception) { }
             };
             Shown += Safe.Wrap(delegate
             {

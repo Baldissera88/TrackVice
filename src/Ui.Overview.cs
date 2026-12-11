@@ -618,7 +618,7 @@ namespace TrackVice
 
         static void Cue(TextBox box, string text)
         {
-            SendMessage(box.Handle, 0x1501, (IntPtr)1, text);
+            Draw.Cue(box, text);
         }
 
         OverviewTile[] Tiles
@@ -1278,7 +1278,7 @@ namespace TrackVice
             bRemove.Click += Safe.Wrap(delegate { RemoveCurrent(); });
             bHome.Click += Safe.Wrap(delegate { if (Home != null) Home(this, EventArgs.Empty); });
             Resize += delegate { head.Height = head.Measure(Math.Max(Dpi.S(200), ClientSize.Width - Padding.Horizontal)); };
-            HandleCreated += delegate { try { SendMessage(Search.Handle, 0x1501, (IntPtr)1, "Search devices: name, serial number, user, profile or task sequence"); } catch (Exception) { } };
+            HandleCreated += delegate { try { Draw.Cue(Search, "Search devices: name, serial number, user, profile or task sequence"); } catch (Exception) { } };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

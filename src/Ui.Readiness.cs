@@ -650,7 +650,7 @@ namespace TrackVice
             Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Filter by serial number, model or group tag"); } catch (Exception) { }
+                try { Draw.Cue(search, "Filter by serial number, model or group tag"); } catch (Exception) { }
             };
             Shown += Safe.Wrap(delegate { ReadList(); });
         }

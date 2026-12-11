@@ -394,7 +394,7 @@ namespace TrackVice
             {
                 // No inner margins, so typed text starts exactly where the placeholder does.
                 SendMessage(box.Handle, 0xD3, (IntPtr)3, IntPtr.Zero);
-                SendMessage(box.Handle, 0x1501, (IntPtr)1, placeholder);
+                Draw.Cue(box, placeholder);
             }
             catch (Exception) { }
         }

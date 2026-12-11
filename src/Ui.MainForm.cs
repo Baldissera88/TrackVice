@@ -599,7 +599,7 @@ namespace TrackVice
 
         static void Cue(TextBox box, string text)
         {
-            try { SendMessage(box.Handle, 0x1501, (IntPtr)1, text); } catch (Exception) { }
+            try { Draw.Cue(box, text); } catch (Exception) { }
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

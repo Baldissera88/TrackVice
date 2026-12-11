@@ -345,7 +345,7 @@ namespace TrackVice
             head.Controls.Add(search);
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Name or description (Ctrl+F)"); } catch (Exception) { }
+                try { Draw.Cue(search, "Name or description (Ctrl+F)"); } catch (Exception) { }
             };
             Controls.Add(subjects);
             Controls.Add(head);
