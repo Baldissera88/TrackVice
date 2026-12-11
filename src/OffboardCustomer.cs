@@ -64,8 +64,22 @@ namespace TrackVice
             return null;
         }
 
+        // The names Set up a customer chose for the customer, or an empty set.
+        static CustomerNames NamesOf(OffboardContext x)
+        {
+            return x.Customer != null && x.Customer.Names != null ? x.Customer.Names : new CustomerNames();
+        }
+
+        static string Named(string s)
+        {
+            return string.IsNullOrEmpty(s) || s.Trim().Length == 0 ? null : s.Trim();
+        }
+
         public static string Account(OffboardContext x)
         {
+            // The account recorded for the customer first, unless it is Hosted storage itself.
+            string named = Named(NamesOf(x).StorageAccount);
+            if (named != null && (x.Own == null || !string.Equals(named, x.Own.Account, StringComparison.OrdinalIgnoreCase))) return named.ToLowerInvariant();
             string code = CustomerCodes.Load(x.Secrets, x.Customer.Name);
             string a = code != null ? CustomerStorageRenewal.AccountOf(code, x.Own) : null;
             if (a != null) return a;
@@ -190,7 +204,7 @@ namespace TrackVice
                 }
                 Guard(p, OffboardArea.Storage, "The storage account " + account, delegate
                 {
-                    List<OffboardItem> l = OffboardStorage.PlanCustomer(x.Azure, x.Web, account, name, x.Customer.Live, false, x.UpdateKey, x.Now);
+                    List<OffboardItem> l = OffboardStorage.PlanCustomer(x.Azure, x.Web, account, name, x.Customer.Live, false, x.UpdateKey, x.Now, Named(NamesOf(x).ResourceGroup));
                     Uses(l, OffboardNeed.Azure, who);
                     p.AddRange(l);
                 });
@@ -232,9 +246,10 @@ namespace TrackVice
                 }
                 string saved = x.Way != null && x.Way.ScriptId.Length > 0 && (x.Way.ScriptTenant.Length == 0 || actual == null || string.Equals(x.Way.ScriptTenant, actual, StringComparison.OrdinalIgnoreCase)) ? x.Way.ScriptId : null;
                 // The group recorded for the customer: by ID only in the tenant it was recorded for.
-                string gid = x.Way != null && x.Way.IntuneGroupId.Length > 0 && (x.Way.ScriptTenant.Length == 0 || actual == null || string.Equals(x.Way.ScriptTenant, actual, StringComparison.OrdinalIgnoreCase)) ? x.Way.IntuneGroupId : null;
-                string gname = x.Way != null && !x.Way.IntuneMyself && x.Way.IntuneGroup.Length > 0 ? x.Way.IntuneGroup : null;
-                List<OffboardItem> l = api.Plan(c.Name, saved, wide, gid, gname);
+                CustomerNames names = NamesOf(x);
+                string gid = Named(names.GroupId) != null && GraphClient.IsGuid(names.GroupId) ? names.GroupId.Trim() : x.Way != null && x.Way.IntuneGroupId.Length > 0 && (x.Way.ScriptTenant.Length == 0 || actual == null || string.Equals(x.Way.ScriptTenant, actual, StringComparison.OrdinalIgnoreCase)) ? x.Way.IntuneGroupId : null;
+                string gname = Named(names.GroupName) ?? (x.Way != null && !x.Way.IntuneMyself && x.Way.IntuneGroup.Length > 0 ? x.Way.IntuneGroup : null);
+                List<OffboardItem> l = api.Plan(c.Name, saved, wide, gid, gname, Named(names.ScriptTitle));
                 Uses(l, OffboardNeed.Intune, who);
                 p.AddRange(l);
             });

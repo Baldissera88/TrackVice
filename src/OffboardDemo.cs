@@ -32,6 +32,8 @@ namespace TrackVice
         public bool GroupHasOthers = true, HostedHasForeign = true, CustomerHasForeign;
         // The resource group of the customer's account: rg-trackvice, or a CAF name such as rg-trackvice-fabrikam-weu.
         public string CustomerGroup = "rg-trackvice";
+        // The name of the platform script when Set up a customer chose one.
+        public string ScriptTitle = "";
 
         string GroupFor(string sub)
         {
@@ -154,7 +156,7 @@ namespace TrackVice
                 List<string> l = new List<string>();
                 bool expand = u.Contains("expand=assignments");
                 if (!Deleted.Contains(ScriptId))
-                    l.Add("{\"id\":\"" + ScriptId + "\",\"displayName\":" + SetupJson.Write(CustomerName ? ScriptNames.Name("Fabrikam") : AddCustomerRun.ScriptName) + ",\"description\":" + SetupJson.Write(IntuneScripts.Description) + ",\"fileName\":\"Install-TrackViceAgent-Fabrikam.ps1\"" + (expand ? ",\"assignments\":[" + (Unassigned ? "" : "{\"target\":{\"@odata.type\":\"#microsoft.graph.groupAssignmentTarget\",\"groupId\":\"" + GroupId + "\"}}") + "]" : "") + "}");
+                    l.Add("{\"id\":\"" + ScriptId + "\",\"displayName\":" + SetupJson.Write(ScriptTitle.Length > 0 ? ScriptTitle : CustomerName ? ScriptNames.Name("Fabrikam") : AddCustomerRun.ScriptName) + ",\"description\":" + SetupJson.Write(IntuneScripts.Description) + ",\"fileName\":\"Install-TrackViceAgent-Fabrikam.ps1\"" + (expand ? ",\"assignments\":[" + (Unassigned ? "" : "{\"target\":{\"@odata.type\":\"#microsoft.graph.groupAssignmentTarget\",\"groupId\":\"" + GroupId + "\"}}") + "]" : "") + "}");
                 l.Add("{\"id\":\"" + OtherScriptId + "\",\"displayName\":\"Set wallpaper\",\"description\":\"\",\"fileName\":\"Set-Wallpaper.ps1\"" + (expand ? ",\"assignments\":[{\"target\":{\"@odata.type\":\"#microsoft.graph.groupAssignmentTarget\",\"groupId\":\"" + (GroupUsedElsewhere ? GroupId : OtherGroupId) + "\"}}]" : "") + "}");
                 return Json(Values(l));
             }

@@ -77,6 +77,12 @@ namespace TrackVice
 
         // A resource group TrackVice makes: rg-trackvice, or rg-trackvice-<customer>-<region> of the CAF names. It is
         // still deleted only when it holds nothing but TrackVice's account.
+        // The group is the one recorded for the customer.
+        public static bool Recorded(string group, string recorded)
+        {
+            return !string.IsNullOrEmpty(recorded) && recorded.Trim().Length > 0 && string.Equals((group ?? "").Trim(), recorded.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool OurGroup(string group)
         {
             string g = (group ?? "").Trim();
@@ -270,7 +276,14 @@ namespace TrackVice
         // Null when the resource group may be deleted: it is rg-trackvice, holds only this account, and the account may go.
         public static string GroupRefusal(StorageFacts f)
         {
-            if (!OurGroup(f.Group)) return "Not deleted: TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...), and this is " + f.Group;
+            return GroupRefusal(f, null);
+        }
+
+        // recorded: the resource group Set up a customer chose for the customer (Customer.Names), which may have any name.
+        // The same rules hold for it: only this account in it, and the account may go.
+        public static string GroupRefusal(StorageFacts f, string recorded)
+        {
+            if (!OurGroup(f.Group) && !Recorded(f.Group, recorded)) return "Not deleted: TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...), and this is " + f.Group;
             if (f.GroupOthers == null) return "Not deleted: its resources could not be listed";
             if (f.GroupOthers.Count > 0) return "Not deleted: it also holds " + string.Join(", ", f.GroupOthers.ToArray());
             if (AccountRefusal(f) != null) return "Not deleted: the storage account in it holds more than TrackVice's data";
@@ -297,7 +310,12 @@ namespace TrackVice
         // step, with its own rules, so ticking only the group never deletes an account those rules keep.
         public static string DeleteGroup(Arm arm, string sub, string group, string accountId)
         {
-            if (!OurGroup(group)) throw new SetupException("TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...).");
+            return DeleteGroup(arm, sub, group, accountId, null);
+        }
+
+        public static string DeleteGroup(Arm arm, string sub, string group, string accountId, string recorded)
+        {
+            if (!OurGroup(group) && !Recorded(group, recorded)) throw new SetupException("TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...).");
             string path = "/subscriptions/" + Uri.EscapeDataString(sub) + "/resourceGroups/" + Uri.EscapeDataString(group);
             WebReply r = arm.Send("GET", path + "?api-version=" + Arm.GroupApi, null);
             if (r.Status == 404) return "The resource group " + group + " was deleted already";
@@ -421,6 +439,12 @@ namespace TrackVice
         // A customer whose data is in its own Azure: the links, live view, then the account or rg-trackvice when ticked.
         public static List<OffboardItem> PlanCustomer(Arm arm, IWeb web, string accountName, string customer, LiveViewConfig cfg, bool oldLinks, Func<RSACryptoServiceProvider> updateKey, Func<DateTime> now)
         {
+            return PlanCustomer(arm, web, accountName, customer, cfg, oldLinks, updateKey, now, null);
+        }
+
+        // recordedGroup: the resource group recorded for the customer, deleted under the same rules as rg-trackvice.
+        public static List<OffboardItem> PlanCustomer(Arm arm, IWeb web, string accountName, string customer, LiveViewConfig cfg, bool oldLinks, Func<RSACryptoServiceProvider> updateKey, Func<DateTime> now, string recordedGroup)
+        {
             List<OffboardItem> l = new List<OffboardItem>();
             AzureAccount a = Find(arm, accountName);
             if (a == null)
@@ -472,13 +496,13 @@ namespace TrackVice
                 d.Deletes = true;
                 l.Add(d);
             }
-            string groupNo = GroupRefusal(f);
+            string groupNo = GroupRefusal(f, recordedGroup);
             if (groupNo != null) l.Add(OffboardItem.No(OffboardArea.Storage, 51, "storage-group", "Resource group " + f.Group, groupNo));
             else
             {
                 string sub = f.Subscription, grp = f.Group, id = a.Id;
                 OffboardItem d = OffboardItem.Do(OffboardArea.Storage, 51, "storage-group", "Delete the resource group " + f.Group, "TrackVice made it, and it holds only " + a.Name + ". Runs only after the storage account above is deleted, so tick both.", false,
-                    delegate { return DeleteGroup(arm, sub, grp, id); });
+                    delegate { return DeleteGroup(arm, sub, grp, id, recordedGroup); });
                 d.Deletes = true;
                 d.Requires = "storage-account";
                 l.Add(d);

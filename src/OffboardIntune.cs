@@ -115,9 +115,17 @@ namespace TrackVice
         // saved, its name "TrackVice agent · <customer>", its description, or the old name "TrackVice agent".
         public List<Script> Scripts(string customer, string savedId)
         {
+            return Scripts(customer, savedId, null);
+        }
+
+        // title: the name Set up a customer chose for the script (Customer.Names.ScriptTitle), looked for after the saved ID.
+        // A script found by it that carries no TrackVice mark is shown as unsure and not ticked.
+        public List<Script> Scripts(string customer, string savedId, string title)
+        {
             List<Script> l = new List<Script>();
             List<Dictionary<string, object>> all = All(IntuneScripts.ScriptsUrl + "?$select=id,displayName,description,fileName", token, "read the platform scripts");
-            FoundScript f = ScriptNames.Pick(all, customer, savedId);
+            FoundScript f = ScriptNames.Pick(all, customer, savedId, string.IsNullOrEmpty(title) || title.Trim().Length == 0 ? null : title.Trim());
+            if (f != null && !ScriptNames.IsTrackVice(f.Name, f.Description)) f.Unsure = true;
             if (f != null)
             {
                 Script s = new Script();
@@ -415,14 +423,19 @@ namespace TrackVice
         // another customer on this PC uses the same tenant, or null.
         public List<OffboardItem> Plan(string customer, string savedScriptId, string sharedWith)
         {
-            return Plan(customer, savedScriptId, sharedWith, null, null);
+            return Plan(customer, savedScriptId, sharedWith, null, null, null);
+        }
+
+        public List<OffboardItem> Plan(string customer, string savedScriptId, string sharedWith, string groupId, string groupName)
+        {
+            return Plan(customer, savedScriptId, sharedWith, groupId, groupName, null);
         }
 
         // groupId, groupName: the group recorded for the customer, which may have another name than the fixed one.
-        public List<OffboardItem> Plan(string customer, string savedScriptId, string sharedWith, string groupId, string groupName)
+        public List<OffboardItem> Plan(string customer, string savedScriptId, string sharedWith, string groupId, string groupName, string scriptTitle)
         {
             List<OffboardItem> l = new List<OffboardItem>();
-            List<Script> scripts = Scripts(customer, savedScriptId);
+            List<Script> scripts = Scripts(customer, savedScriptId, scriptTitle);
             StatusSetup status = new StatusSetup(web, token);
             List<string> rem = new List<string>();
             List<string> foreignRem = new List<string>();

@@ -39,6 +39,56 @@ namespace TrackVice.Tests
             CafResourceGroup();
             TenantOnRetry();
             KeepUnticked();
+            SavedNames();
+        }
+
+        // The names Set up a customer kept on the customer are used first, with the same rules.
+        static void SavedNames()
+        {
+            // The storage account, without a customer code or a viewer link.
+            World w = new World(true);
+            w.Secrets.Save("CustomerCode." + OffboardDemo.Customer, null);
+            w.X.Customer.AgentLocation = "";
+            w.X.Customer.Names = new CustomerNames();
+            T.Check(Item(w.Plan(), "storage-links") == null, "offboard names: without them the account is not known");
+            w.X.Customer.Names.StorageAccount = DemoOffboardWeb.CustomerAccount;
+            OffboardPlan p = w.Plan();
+            T.Check(Item(p, "storage-links") != null && Item(p, "storage-links").Offered && Item(p, "storage-account").Offered, "offboard names: the recorded storage account is read");
+            // The resource group with a custom name: deleted only when it holds only the account.
+            w = new World(true);
+            w.Web.CustomerGroup = "rg-fabrikam-storage";
+            w.Web.GroupHasOthers = false;
+            T.Check(Item(w.Plan(), "storage-group").Refused != null, "offboard names: a custom group that is not recorded is kept");
+            w.X.Customer.Names = new CustomerNames();
+            w.X.Customer.Names.ResourceGroup = "rg-fabrikam-storage";
+            p = w.Plan();
+            OffboardItem g = Item(p, "storage-group");
+            T.Check(g.Offered, "offboard names: the recorded group is offered");
+            Item(p, "storage-account").Checked = true;
+            g.Checked = true;
+            OffboardRunner.Run(p, null);
+            T.Check(g.State == OffboardState.Done && w.Web.Deleted.Contains("rg/" + DemoOffboardWeb.SubCustomer), "offboard names: and deleted after the account");
+            w = new World(true);
+            w.Web.CustomerGroup = "rg-fabrikam-storage";
+            w.X.Customer.Names = new CustomerNames();
+            w.X.Customer.Names.ResourceGroup = "rg-fabrikam-storage";
+            T.Check(Item(w.Plan(), "storage-group").Refused.Contains("kv-fabrikam-ops"), "offboard names: the recorded group with other resources is kept");
+            T.Check(!OffboardStorage.Recorded("rg-other", "rg-fabrikam-storage") && !OffboardStorage.Recorded("rg-other", ""), "offboard names: only that group");
+            // The script title and the group ID.
+            w = new World(true);
+            w.X.Way.ScriptId = "";
+            w.Web.ScriptTitle = "Intune - TrackVice agent - Fabrikam";
+            w.Web.GroupDisplay = "grp-fabrikam-autopilot";
+            w.X.Customer.Names = new CustomerNames();
+            T.Check(Item(w.Plan(), "intune-script-") == null, "offboard names: a script with another name is not found without the title");
+            w.X.Customer.Names.ScriptTitle = "Intune - TrackVice agent - Fabrikam";
+            w.X.Customer.Names.GroupId = DemoOffboardWeb.GroupId;
+            p = w.Plan();
+            OffboardItem s = Item(p, "intune-script-");
+            T.Check(s != null && s.Offered && s.Checked && s.Title.Contains("Intune - TrackVice agent - Fabrikam"), "offboard names: the script is found by its recorded title");
+            T.Check(Item(p, "intune-group").Offered && Item(p, "intune-group").Title.Contains("grp-fabrikam-autopilot"), "offboard names: the group by its recorded ID");
+            w.Web.ForeignGroup = true;
+            T.Check(Item(w.Plan(), "intune-group").Refused != null, "offboard names: a recorded group without TrackVice's marks is kept");
         }
 
         // Review 1. The group is found by the ID recorded for the customer, then its recorded name, then the groups the
