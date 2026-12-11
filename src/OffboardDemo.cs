@@ -24,10 +24,19 @@ namespace TrackVice
         // The script has the name of 2.8.1, TrackVice agent · Fabrikam, instead of the old one.
         public bool CustomerName;
         public int Members = 37;
+        // The name of the group in Entra ID: Set up a customer may have given it another name than the fixed one.
+        public string GroupDisplay = AddCustomerRun.GroupName;
         // The group was made by someone else (no TrackVice marks), or something else is assigned to it.
         public bool ForeignGroup, GroupUsedElsewhere;
         // The resource group of the customer's account also holds a key vault; the Hosted account a container backups.
         public bool GroupHasOthers = true, HostedHasForeign = true, CustomerHasForeign;
+        // The resource group of the customer's account: rg-trackvice, or a CAF name such as rg-trackvice-fabrikam-weu.
+        public string CustomerGroup = "rg-trackvice";
+
+        string GroupFor(string sub)
+        {
+            return sub == SubCustomer ? CustomerGroup : "rg-trackvice";
+        }
         // Answers a call before the rest when it returns a reply; for failures in tests.
         public Func<WebCall, WebReply> Fault;
         readonly Dictionary<string, List<AccessPolicy>> acl = new Dictionary<string, List<AccessPolicy>>(StringComparer.OrdinalIgnoreCase);
@@ -80,12 +89,12 @@ namespace TrackVice
             return c.ToArray();
         }
 
-        static string AccountId(string sub, string name)
+        string AccountId(string sub, string name)
         {
-            return "/subscriptions/" + sub + "/resourceGroups/rg-trackvice/providers/Microsoft.Storage/storageAccounts/" + name;
+            return "/subscriptions/" + sub + "/resourceGroups/" + GroupFor(sub) + "/providers/Microsoft.Storage/storageAccounts/" + name;
         }
 
-        static string Account(string sub, string name)
+        string Account(string sub, string name)
         {
             return "{\"id\":\"" + AccountId(sub, name) + "\",\"name\":\"" + name + "\",\"location\":\"westeurope\",\"kind\":\"StorageV2\",\"tags\":{\"createdBy\":\"TrackVice\"},\"properties\":{\"provisioningState\":\"Succeeded\",\"allowSharedKeyAccess\":true,\"primaryEndpoints\":{\"blob\":\"https://" + name + ".blob.core.windows.net/\"}}}";
         }
@@ -106,7 +115,7 @@ namespace TrackVice
         {
             string desc = ForeignGroup ? "Autopilot devices of the Copenhagen office." : OffboardIntune.GroupMarkDescription;
             string nick = ForeignGroup ? "autopilot-cph" : OffboardIntune.GroupMarkNickname;
-            return "{\"id\":\"" + GroupId + "\",\"displayName\":\"" + AddCustomerRun.GroupName + "\",\"description\":\"" + desc + "\",\"mailNickname\":\"" + nick + "\",\"membershipRule\":" + SetupJson.Write(AddCustomerRun.GroupRule) + ",\"groupTypes\":[\"DynamicMembership\"]}";
+            return "{\"id\":\"" + GroupId + "\",\"displayName\":" + SetupJson.Write(GroupDisplay) + ",\"description\":\"" + desc + "\",\"mailNickname\":\"" + nick + "\",\"membershipRule\":" + SetupJson.Write(AddCustomerRun.GroupRule) + ",\"groupTypes\":[\"DynamicMembership\"]}";
         }
 
         public WebReply Send(WebCall c)
@@ -160,7 +169,10 @@ namespace TrackVice
             if (u.StartsWith(rems + "/" + RemediationId))
                 return Deleted.Contains(RemediationId) ? new WebReply(404, "") : Json("{\"id\":\"" + RemediationId + "\",\"displayName\":\"" + StatusScript.Name + "\",\"detectionScriptContent\":\"" + B64(StatusScript.Text) + "\",\"remediationScriptContent\":\"\"}");
             if (u.StartsWith(IntuneSetup.GroupsUrl + "?$filter="))
-                return Json(Values(Deleted.Contains(GroupId) ? new string[0] : new string[] { GroupJson() }));
+            {
+                bool named = Uri.UnescapeDataString(u).IndexOf("'" + GroupDisplay.Replace("'", "''") + "'", StringComparison.OrdinalIgnoreCase) >= 0;
+                return Json(Values(Deleted.Contains(GroupId) || !named ? new string[0] : new string[] { GroupJson() }));
+            }
             if (u.StartsWith(IntuneSetup.GroupsUrl + "/" + GroupId + "/members"))
             {
                 List<string> l = new List<string>();
@@ -189,22 +201,24 @@ namespace TrackVice
                 string name = sub == SubOwn ? HostedAccount : sub == SubCustomer ? CustomerAccount : null;
                 return Json(Values(name == null || Deleted.Contains(name) ? new string[0] : new string[] { Account(sub, name) }));
             }
-            m = Regex.Match(p, "^/subscriptions/([^/]+)/resourceGroups/rg-trackvice(/resources)?$", RegexOptions.IgnoreCase);
+            m = Regex.Match(p, "^/subscriptions/([^/]+)/resourceGroups/([^/]+)(/resources)?$", RegexOptions.IgnoreCase);
+            if (m.Success && !string.Equals(m.Groups[2].Value, GroupFor(m.Groups[1].Value), StringComparison.OrdinalIgnoreCase)) return new WebReply(404, "{\"error\":{\"code\":\"ResourceGroupNotFound\"}}");
             if (m.Success)
             {
                 string sub = m.Groups[1].Value;
                 string acct = sub == SubOwn ? HostedAccount : CustomerAccount;
                 if (Deleted.Contains("rg/" + sub)) return new WebReply(404, "{\"error\":{\"code\":\"ResourceGroupNotFound\"}}");
                 if (c.Method == "DELETE") { Deleted.Add("rg/" + sub); Deleted.Add(acct); return new WebReply(202, ""); }
-                if (m.Groups[2].Value.Length == 0) return Json("{\"name\":\"rg-trackvice\",\"location\":\"westeurope\"}");
+                if (m.Groups[3].Value.Length == 0) return Json("{\"name\":\"" + GroupFor(sub) + "\",\"location\":\"westeurope\"}");
                 List<string> l = new List<string>();
                 if (!Deleted.Contains(acct)) l.Add("{\"id\":\"" + AccountId(sub, acct) + "\",\"name\":\"" + acct + "\",\"type\":\"Microsoft.Storage/storageAccounts\"}");
-                if (sub == SubCustomer && GroupHasOthers) l.Add("{\"id\":\"/subscriptions/" + sub + "/resourceGroups/rg-trackvice/providers/Microsoft.KeyVault/vaults/kv-fabrikam-ops\",\"name\":\"kv-fabrikam-ops\",\"type\":\"Microsoft.KeyVault/vaults\"}");
+                if (sub == SubCustomer && GroupHasOthers) l.Add("{\"id\":\"/subscriptions/" + sub + "/resourceGroups/" + GroupFor(sub) + "/providers/Microsoft.KeyVault/vaults/kv-fabrikam-ops\",\"name\":\"kv-fabrikam-ops\",\"type\":\"Microsoft.KeyVault/vaults\"}");
                 return Json(Values(l));
             }
-            m = Regex.Match(p, "^/subscriptions/([^/]+)/resourceGroups/rg-trackvice/providers/Microsoft\\.Storage/storageAccounts/([a-z0-9]+)(/.*)?$", RegexOptions.IgnoreCase);
+            m = Regex.Match(p, "^/subscriptions/([^/]+)/resourceGroups/([^/]+)/providers/Microsoft\\.Storage/storageAccounts/([a-z0-9]+)(/.*)?$", RegexOptions.IgnoreCase);
             if (!m.Success) return null;
-            string an = m.Groups[2].Value.ToLowerInvariant(), rest = m.Groups[3].Value;
+            if (!string.Equals(m.Groups[2].Value, GroupFor(m.Groups[1].Value), StringComparison.OrdinalIgnoreCase)) return new WebReply(404, "{\"error\":{\"code\":\"ResourceNotFound\"}}");
+            string an = m.Groups[3].Value.ToLowerInvariant(), rest = m.Groups[4].Value;
             if (Deleted.Contains(an)) return new WebReply(404, "{\"error\":{\"code\":\"ResourceNotFound\",\"message\":\"The storage account was not found.\"}}");
             if (rest.Length == 0)
             {
@@ -369,17 +383,33 @@ namespace TrackVice
             x.VaultHttp = vault;
         }
 
+        static string TenantOf(OffboardContext x)
+        {
+            DemoOffboardWeb w = x.Web as DemoOffboardWeb;
+            return w != null ? w.TenantId : "4a7d2c91-6e3b-4f58-8d1a-0b9c5e2f7a34";
+        }
+
+        // A made-up token that names its tenant as a real one does (the claim tid), unsigned.
+        public static string Token(string tenantId)
+        {
+            string body = "{\"tid\":\"" + tenantId + "\",\"demo\":true}";
+            return "eyJhbGciOiJub25lIn0." + Convert.ToBase64String(Encoding.UTF8.GetBytes(body)).TrimEnd('=').Replace('+', '-').Replace('/', '_') + ".";
+        }
+
         // One sign-in, with a made-up token.
         public static void SignIn(OffboardContext x, OffboardNeed need)
         {
             switch (need)
             {
                 case OffboardNeed.Intune:
-                    x.Graph = delegate { return "demo-graph-token"; };
+                    string g = Token(TenantOf(x));
+                    x.Graph = delegate { return g; };
                     x.GraphUsage = x.Graph;
                     break;
                 case OffboardNeed.Azure:
-                    Arm arm = new Arm(x.Web, delegate { return "demo-arm-token"; });
+                    string a = Token(TenantOf(x));
+                    x.AzureToken = delegate { return a; };
+                    Arm arm = new Arm(x.Web, x.AzureToken);
                     arm.Pause = delegate { };
                     x.Azure = arm;
                     break;

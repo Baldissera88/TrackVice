@@ -552,7 +552,12 @@ namespace TrackVice
                 catch (Exception) { usage = false; }
                 if (usage) x.GraphUsage = u.Token;
             }
-            if (armIn != null && armIn.SignedIn) x.Azure = new Arm(web, delegate { return (armIn ?? SignIns.Get(web, Arm.ClientId, customer.Tenant, Arm.Scope)).Token(); });
+            if (armIn != null && armIn.SignedIn)
+            {
+                x.AzureToken = delegate { return (armIn ?? SignIns.Get(web, Arm.ClientId, customer.Tenant, Arm.Scope)).Token(); };
+                x.Azure = new Arm(web, x.AzureToken);
+            }
+            if (OwnSignedIn) x.OwnToken = delegate { WebSignIn o = ownIn; if (o == null) throw OffboardSignIn.Missing(OffboardNeed.Azure, ""); return o.Token(); };
             ReadSite(x);
             if (live)
             {

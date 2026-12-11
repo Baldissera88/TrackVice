@@ -114,6 +114,8 @@ namespace TrackVice
                         List<OffboardItem> l = OffboardStorage.PlanHostedAccount(OwnArm(), web, own, delegate { return OwnWithKey(own); }, now, VaultAddress() != null);
                         foreach (OffboardItem i in l) if (i.Offered) i.Uses(OffboardNeed.Azure, who, false);
                         p.AddRange(l);
+                        // Each step checks that the Azure sign-in is still in the tenant Hosted storage was read in.
+                        p.Tenants[OffboardNeed.Azure] = OffboardTenant.Of("Azure", delegate { WebSignIn o = ownIn; if (o == null) throw OffboardSignIn.Missing(OffboardNeed.Azure, ""); return o.Token(); }, false, "", "");
                     }
                     catch (Exception ex)
                     {

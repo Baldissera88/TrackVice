@@ -19,8 +19,11 @@ namespace TrackVice
         public Func<OwnStorage> OwnKeyed;
         // Microsoft Graph in the customer's tenant, and a token that may also read profiles and apps.
         public Func<string> Graph, GraphUsage;
-        // Azure Resource Manager in the customer's tenant.
+        // Azure Resource Manager in the customer's tenant, and its token, so each step checks the tenant of the sign-in.
         public Arm Azure;
+        public Func<string> AzureToken;
+        // The Azure token of Hosted storage (your own Azure), when signed in.
+        public Func<string> OwnToken;
         public ISmsSite Site;
         public ISmsPackageDelete SiteDelete;
         public ITsCopies Copies;
@@ -119,6 +122,12 @@ namespace TrackVice
             p.ReadUtc = x.Now();
             Storage(x, p);
             Intune(x, p);
+            // Each sign-in is checked before every step that uses it, against the tenant it was read in.
+            string cn = x.Customer.Name, ct = x.Customer.Tenant;
+            if (x.Graph != null) p.Tenants[OffboardNeed.Intune] = OffboardTenant.Of("Intune", x.Graph, true, cn, ct);
+            bool old;
+            if (Container(x, out old) != null) { if (x.OwnToken != null) p.Tenants[OffboardNeed.Azure] = OffboardTenant.Of("Azure", x.OwnToken, false, cn, ct); }
+            else if (x.Azure != null && x.AzureToken != null) p.Tenants[OffboardNeed.Azure] = OffboardTenant.Of("Azure", x.AzureToken, true, cn, ct);
             Sccm(x, p);
             ThisPc(x, p);
             return p;
@@ -222,7 +231,10 @@ namespace TrackVice
                     wide = other != null ? "The customer " + other.Name + " on this PC uses the same tenant, and with it the same group and any script with the old name " + ScriptNames.Legacy + ". Those stay" : OffboardIntune.SharedTenant(x.Book, c);
                 }
                 string saved = x.Way != null && x.Way.ScriptId.Length > 0 && (x.Way.ScriptTenant.Length == 0 || actual == null || string.Equals(x.Way.ScriptTenant, actual, StringComparison.OrdinalIgnoreCase)) ? x.Way.ScriptId : null;
-                List<OffboardItem> l = api.Plan(c.Name, saved, wide);
+                // The group recorded for the customer: by ID only in the tenant it was recorded for.
+                string gid = x.Way != null && x.Way.IntuneGroupId.Length > 0 && (x.Way.ScriptTenant.Length == 0 || actual == null || string.Equals(x.Way.ScriptTenant, actual, StringComparison.OrdinalIgnoreCase)) ? x.Way.IntuneGroupId : null;
+                string gname = x.Way != null && !x.Way.IntuneMyself && x.Way.IntuneGroup.Length > 0 ? x.Way.IntuneGroup : null;
+                List<OffboardItem> l = api.Plan(c.Name, saved, wide, gid, gname);
                 Uses(l, OffboardNeed.Intune, who);
                 p.AddRange(l);
             });

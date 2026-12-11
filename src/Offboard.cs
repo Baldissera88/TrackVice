@@ -145,6 +145,8 @@ namespace TrackVice
         // What could not be read, as lines for the plan page.
         public readonly List<string> Notes = new List<string>();
         public DateTime ReadUtc;
+        // The tenant check of each sign-in, made before every step that uses it: see OffboardTenant.
+        public readonly Dictionary<OffboardNeed, OffboardTenant> Tenants = new Dictionary<OffboardNeed, OffboardTenant>();
 
         public void Add(OffboardItem i)
         {
@@ -302,6 +304,33 @@ namespace TrackVice
                     Tell(changed, i);
                     continue;
                 }
+                // The sign-in is checked before each step: after Sign in again it may be another account or tenant.
+                bool retry = i.State == OffboardState.Failed || i.State == OffboardState.Held;
+                OffboardTenant check;
+                string no = null;
+                if (p.Tenants.TryGetValue(i.Need, out check) && check != null)
+                {
+                    try { no = check.Refusal(retry); }
+                    catch (Exception ex)
+                    {
+                        i.State = OffboardState.Failed;
+                        string m = ex.Message ?? "";
+                        i.Result = Secrets.Mask(LaunchGuard.Hide(m) ?? m);
+                        i.SignInFailed = OffboardSignIn.IsSignInError(ex);
+                        failed = true;
+                        Tell(changed, i);
+                        continue;
+                    }
+                }
+                if (no != null)
+                {
+                    i.State = OffboardState.Failed;
+                    i.Result = no;
+                    i.SignInFailed = true;
+                    failed = true;
+                    Tell(changed, i);
+                    continue;
+                }
                 try
                 {
                     string r = i.Run();
@@ -427,8 +456,60 @@ namespace TrackVice
             {
                 if (!i.Offered) continue;
                 OffboardItem o = old.Find(i.Id);
-                if (o != null && o.Offered && o.Need == i.Need) i.Checked = o.Checked;
+                if (o != null && o.Offered && o.Need == i.Need) { i.Checked = o.Checked; continue; }
+                // A new step that a step waiting for this sign-in stood for: unticked there, it stays unticked.
+                if (o == null)
+                    foreach (OffboardItem w in old.Items)
+                        if (w.Offered && w.NeedMissing && !w.Checked && w.Need == i.Need && w.Area == i.Area && fresh.Find(w.Id) == null) { i.Checked = false; break; }
             }
+        }
+    }
+
+    // The tenant of a sign-in, checked before each step that uses it. Pinned is the tenant the plan was read in (already
+    // checked against the customer then). A step runs only with a token of that tenant; a retry of a step on the customer's
+    // side also needs the customer's tenant to be recorded, because a new sign-in could be any account.
+    public sealed class OffboardTenant
+    {
+        public Func<string> Token;
+        public string Pinned, CustomerTenant, Customer = "", What = "";
+        // Intune or the customer's Azure: the customer's tenant. False for Hosted storage, which is your own Azure.
+        public bool CustomerSide;
+
+        public static OffboardTenant Of(string what, Func<string> token, bool customerSide, string customer, string customerTenant)
+        {
+            OffboardTenant t = new OffboardTenant();
+            t.What = what ?? "";
+            t.Token = token;
+            t.CustomerSide = customerSide;
+            t.Customer = customer ?? "";
+            t.CustomerTenant = customerTenant ?? "";
+            try { t.Pinned = token == null ? null : AddCustomerRun.TenantOf(token()); }
+            catch (Exception) { t.Pinned = null; }
+            return t;
+        }
+
+        // Null when the step may run; otherwise why not, as its result. Throws when no token can be had.
+        public string Refusal(bool retry)
+        {
+            if (Token == null) return null;
+            if (CustomerSide && retry && Blank(CustomerTenant))
+                return "Not run: no tenant is recorded for " + Customer + ", so TrackVice cannot tell that a new sign-in is in " + Customer + "'s tenant. Add the tenant to the customer, then read again";
+            string tid = AddCustomerRun.TenantOf(Token());
+            if (string.IsNullOrEmpty(Pinned))
+            {
+                // Read without a tenant in the token (made-up tokens): a token that now has one is not taken on trust.
+                if (string.IsNullOrEmpty(tid)) return null;
+                return "Not run: the " + What + " sign-in is for the tenant " + tid + ", and the tenant the plan was read in is not known. Read again, then run it";
+            }
+            if (string.IsNullOrEmpty(tid)) return "Not run: the tenant of the " + What + " sign-in could not be read. Sign in again";
+            if (!string.Equals(tid.Trim(), Pinned.Trim(), StringComparison.OrdinalIgnoreCase))
+                return "Not run: the " + What + " sign-in is for the tenant " + tid + ", not " + (CustomerSide && !Blank(CustomerTenant) ? CustomerTenant.Trim() + " (" + Pinned + ")" : Pinned) + ", the one the plan was read in. Sign in with an account of that tenant, then Retry";
+            return null;
+        }
+
+        static bool Blank(string s)
+        {
+            return string.IsNullOrEmpty(s) || s.Trim().Length == 0;
         }
     }
 

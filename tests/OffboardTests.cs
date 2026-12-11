@@ -35,6 +35,120 @@ namespace TrackVice.Tests
             ExpiredSignIn();
             VaultSignIn();
             SiteNotConfirmed();
+            RenamedGroup();
+            CafResourceGroup();
+            TenantOnRetry();
+            KeepUnticked();
+        }
+
+        // Review 1. The group is found by the ID recorded for the customer, then its recorded name, then the groups the
+        // script is assigned to (with TrackVice's marks), then the fixed name.
+        static void RenamedGroup()
+        {
+            World w = new World(true);
+            w.Web.GroupDisplay = "grp-trackvice-fabrikam-weu";
+            w.X.Way.IntuneGroupId = DemoOffboardWeb.GroupId;
+            OffboardItem g = Item(w.Plan(), "intune-group");
+            T.Check(g.Offered && g.Title.Contains("grp-trackvice-fabrikam-weu"), "offboard group: found by the recorded ID after a rename: " + g.Title);
+            w = new World(true);
+            w.Web.GroupDisplay = "grp-trackvice-fabrikam-weu";
+            w.X.Way.IntuneGroup = "grp-trackvice-fabrikam-weu";
+            g = Item(w.Plan(), "intune-group");
+            T.Check(g.Offered && g.Title.Contains("grp-trackvice-fabrikam-weu"), "offboard group: found by the recorded name");
+            w = new World(true);
+            w.Web.GroupDisplay = "Autopilot devices (renamed)";
+            g = Item(w.Plan(), "intune-group");
+            T.Check(g.Offered && g.Title.Contains("renamed"), "offboard group: found through the script's assignment, with TrackVice's marks");
+            OffboardRunner.Run(w.Plan(), null);
+            T.Check(w.Web.Deleted.Contains(DemoOffboardWeb.GroupId), "offboard group: the renamed group is deleted");
+            w = new World(true);
+            w.Web.GroupDisplay = "Autopilot devices (renamed)";
+            w.Web.ForeignGroup = true;
+            g = Item(w.Plan(), "intune-group");
+            T.Check(g.Absent, "offboard group: an assigned group without TrackVice's marks is not taken for it");
+            w = new World(true);
+            w.Web.GroupDisplay = "grp-other";
+            w.X.Way.IntuneGroupId = DemoOffboardWeb.GroupId;
+            w.Web.ForeignGroup = true;
+            g = Item(w.Plan(), "intune-group");
+            T.Check(g.Refused != null, "offboard group: the recorded group is still refused without TrackVice's marks");
+        }
+
+        // Review 3. The CAF resource group rg-trackvice-<customer>-<region> may go, only when it holds only the account.
+        static void CafResourceGroup()
+        {
+            T.Check(OffboardStorage.OurGroup("rg-trackvice") && OffboardStorage.OurGroup("rg-trackvice-fabrikam-weu") && OffboardStorage.OurGroup("RG-TRACKVICE-koege-neu"), "offboard rg: TrackVice's names");
+            T.Check(!OffboardStorage.OurGroup("rg-trackvice-") && !OffboardStorage.OurGroup("rg-trackvicex") && !OffboardStorage.OurGroup("rg-fabrikam") && !OffboardStorage.OurGroup("rg-trackvice-a/b") && !OffboardStorage.OurGroup(null), "offboard rg: not others");
+            World w = new World(true);
+            w.Web.CustomerGroup = "rg-trackvice-fabrikam-weu";
+            OffboardPlan p = w.Plan();
+            OffboardItem g = Item(p, "storage-group");
+            T.Check(g.Refused != null && g.Refused.Contains("kv-fabrikam-ops"), "offboard rg: the CAF group with a key vault is kept");
+            w = new World(true);
+            w.Web.CustomerGroup = "rg-trackvice-fabrikam-weu";
+            w.Web.GroupHasOthers = false;
+            p = w.Plan();
+            g = Item(p, "storage-group");
+            T.Check(g.Offered && g.Title.Contains("rg-trackvice-fabrikam-weu"), "offboard rg: the CAF group with only the account is offered");
+            Item(p, "storage-account").Checked = true;
+            g.Checked = true;
+            OffboardRunner.Run(p, null);
+            T.Check(g.State == OffboardState.Done && w.Web.Deleted.Contains("rg/" + DemoOffboardWeb.SubCustomer), "offboard rg: and deleted after the account" + (p.AnyFailed ? ": " + p.Report("t", DateTime.Now) : ""));
+            w = new World(true);
+            w.Web.CustomerGroup = "rg-fabrikam-storage";
+            w.Web.GroupHasOthers = false;
+            T.Check(Item(w.Plan(), "storage-group").Refused != null, "offboard rg: another group is never deleted");
+        }
+
+        // Review 5. Before each step the token's tenant is checked: a retry after signing in to another tenant is refused.
+        static void TenantOnRetry()
+        {
+            World w = new World(true);
+            string token = OffboardDemo.Token(w.Web.TenantId);
+            w.X.Graph = delegate { return token; };
+            w.X.GraphUsage = w.X.Graph;
+            OffboardPlan p = w.Plan();
+            w.Web.Fault = delegate (WebCall c) { return c.Method == "DELETE" && c.Url.Contains("/groups/") ? new WebReply(401, "{\"error\":{\"code\":\"InvalidAuthenticationToken\"}}") : null; };
+            OffboardRunner.Run(p, null);
+            OffboardItem g = Item(p, "intune-group");
+            T.Check(g.State == OffboardState.Failed && g.SignInFailed, "offboard tenant: the expired sign-in fails the step");
+            w.Web.Fault = null;
+            token = OffboardDemo.Token("0f3b5e21-8c4d-4a7e-9b1f-2d6c8e0a4b57");
+            OffboardRunner.Run(p, null);
+            T.Check(g.State == OffboardState.Failed && g.SignInFailed && g.Result.Contains("0f3b5e21") && !w.Web.Deleted.Contains(DemoOffboardWeb.GroupId), "offboard tenant: a sign-in in another tenant is refused: " + g.Result);
+            T.Eq(OffboardState.Held, Item(p, "forget").State, "offboard tenant: forgetting still waits");
+            token = OffboardDemo.Token(w.Web.TenantId);
+            OffboardRunner.Run(p, null);
+            T.Check(g.State == OffboardState.Done && !p.AnyFailed, "offboard tenant: the customer's tenant again, Retry runs");
+            OffboardTenant t = OffboardTenant.Of("Intune", delegate { return OffboardDemo.Token(w.Web.TenantId); }, true, "Fabrikam", "");
+            T.Check(t.Refusal(false) == null && t.Refusal(true) != null && t.Refusal(true).Contains("no tenant is recorded"), "offboard tenant: a retry for a customer without a tenant is refused");
+            OffboardTenant own = OffboardTenant.Of("Azure", delegate { return OffboardDemo.Token(w.Web.TenantId); }, false, "", "");
+            T.Check(own.Refusal(true) == null, "offboard tenant: Hosted storage needs no customer tenant");
+            string later = "e.e.e";
+            OffboardTenant unknown = OffboardTenant.Of("Intune", delegate { return later; }, true, "Fabrikam", "fabrikam.onmicrosoft.com");
+            later = OffboardDemo.Token(w.Web.TenantId);
+            T.Check(unknown.Refusal(true) != null, "offboard tenant: a tenant that was not known at the read is not trusted later");
+        }
+
+        // A step waiting for a sign-in that was unticked stays unticked after the sign-in.
+        static void KeepUnticked()
+        {
+            World w = new World(false);
+            OffboardPlan p = w.Plan();
+            Item(p, "intune-signin").Checked = false;
+            OffboardDemo.SignIn(w.X, OffboardNeed.Intune);
+            OffboardPlan q = w.Plan();
+            OffboardSignIn.Keep(p, q);
+            bool any = false;
+            foreach (OffboardItem i in q.Items) if (i.Area == OffboardArea.Intune && i.Offered && i.Checked) any = true;
+            T.Check(!any, "offboard keep: the Intune steps stay unticked after the sign-in");
+            T.Check(Item(q, "forget").Checked, "offboard keep: other steps as they were");
+            World v = new World(false);
+            OffboardPlan a = v.Plan();
+            OffboardDemo.SignIn(v.X, OffboardNeed.Intune);
+            OffboardPlan b = v.Plan();
+            OffboardSignIn.Keep(a, b);
+            T.Check(Item(b, "intune-script-").Checked, "offboard keep: left ticked, they come ticked");
         }
 
         // 1. A ticked step whose sign-in is missing is shown, does not run, and holds Next until a sign-in or Continue

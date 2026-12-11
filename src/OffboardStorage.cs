@@ -74,6 +74,16 @@ namespace TrackVice
     public static class OffboardStorage
     {
         public const string TrackViceGroup = StoragePlan.DefaultGroup;
+
+        // A resource group TrackVice makes: rg-trackvice, or rg-trackvice-<customer>-<region> of the CAF names. It is
+        // still deleted only when it holds nothing but TrackVice's account.
+        public static bool OurGroup(string group)
+        {
+            string g = (group ?? "").Trim();
+            if (string.Equals(g, TrackViceGroup, StringComparison.OrdinalIgnoreCase)) return true;
+            string p = TrackViceGroup + "-";
+            return g.Length > p.Length && g.StartsWith(p, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(g, "^[A-Za-z0-9._()-]+$");
+        }
         public static readonly string[] CustomerContainers = { Arm.Sessions, Arm.AgentFiles, LiveViewContract.LiveContainer, LiveViewContract.WebContainer };
         public const int MaxListPages = 20;
 
@@ -260,7 +270,7 @@ namespace TrackVice
         // Null when the resource group may be deleted: it is rg-trackvice, holds only this account, and the account may go.
         public static string GroupRefusal(StorageFacts f)
         {
-            if (!string.Equals(f.Group, TrackViceGroup, StringComparison.OrdinalIgnoreCase)) return "Not deleted: TrackVice only deletes the resource group " + TrackViceGroup + " it makes, and this is " + f.Group;
+            if (!OurGroup(f.Group)) return "Not deleted: TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...), and this is " + f.Group;
             if (f.GroupOthers == null) return "Not deleted: its resources could not be listed";
             if (f.GroupOthers.Count > 0) return "Not deleted: it also holds " + string.Join(", ", f.GroupOthers.ToArray());
             if (AccountRefusal(f) != null) return "Not deleted: the storage account in it holds more than TrackVice's data";
@@ -287,7 +297,7 @@ namespace TrackVice
         // step, with its own rules, so ticking only the group never deletes an account those rules keep.
         public static string DeleteGroup(Arm arm, string sub, string group, string accountId)
         {
-            if (!string.Equals(group, TrackViceGroup, StringComparison.OrdinalIgnoreCase)) throw new SetupException("TrackVice only deletes the resource group " + TrackViceGroup + ".");
+            if (!OurGroup(group)) throw new SetupException("TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...).");
             string path = "/subscriptions/" + Uri.EscapeDataString(sub) + "/resourceGroups/" + Uri.EscapeDataString(group);
             WebReply r = arm.Send("GET", path + "?api-version=" + Arm.GroupApi, null);
             if (r.Status == 404) return "The resource group " + group + " was deleted already";

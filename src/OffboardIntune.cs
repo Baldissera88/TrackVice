@@ -166,29 +166,88 @@ namespace TrackVice
             return id;
         }
 
-        // The group TrackVice - Autopilot devices with its marks, members and other users, or null.
+        // The group recorded for the customer (its ID, then its name, as Set up a customer saved them), else the group
+        // with the fixed name TrackVice - Autopilot devices: with its marks, members and other users, or null.
         public Group FindGroup(ICollection<string> ourIds)
         {
-            string url = IntuneSetup.GroupsUrl + "?$filter=" + Uri.EscapeDataString("displayName eq '" + AddCustomerRun.GroupName.Replace("'", "''") + "'") + "&$select=id,displayName,description,mailNickname,membershipRule,groupTypes";
-            WebReply r = Get(url, token);
-            if (r.Status != 200) throw IntuneSetup.Fail(r, "read the groups");
+            return FindGroup(ourIds, null, null, null);
+        }
+
+        // assigned: the groups TrackVice's script and remediation are assigned to. When the recorded group and the
+        // names find nothing (the group was renamed in Entra ID, or the status setup recorded nothing), the first of them
+        // that carries TrackVice's marks is the one.
+        public Group FindGroup(ICollection<string> ourIds, string groupId, string groupName, ICollection<string> assigned)
+        {
+            const string select = "$select=id,displayName,description,mailNickname,membershipRule,groupTypes";
             Group g = null;
-            foreach (Dictionary<string, object> d in Values(r.Json))
+            if (GraphClient.IsGuid(groupId))
             {
-                if (!string.Equals(Http.Str(d, "displayName"), AddCustomerRun.GroupName, StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(Http.Str(d, "id"))) continue;
-                g = new Group();
-                g.Id = Http.Str(d, "id");
-                g.Name = Http.Str(d, "displayName");
-                g.Description = Http.Str(d, "description") ?? "";
-                g.Nickname = Http.Str(d, "mailNickname") ?? "";
-                g.Rule = Http.Str(d, "membershipRule") ?? "";
-                break;
+                WebReply r = Get(IntuneSetup.GroupsUrl + "/" + IntuneScripts.Segment(groupId.Trim()) + "?" + select, token);
+                if (r.Status == 200) g = GroupOf(r.Json);
+                else if (r.Status != 404) throw IntuneSetup.Fail(r, "read the group " + (string.IsNullOrEmpty(groupName) ? groupId : groupName));
             }
+            List<string> names = new List<string>();
+            if (!string.IsNullOrEmpty(groupName) && groupName.Trim().Length > 0) names.Add(groupName.Trim());
+            if (!names.Exists(delegate (string n) { return string.Equals(n, AddCustomerRun.GroupName, StringComparison.OrdinalIgnoreCase); })) names.Add(AddCustomerRun.GroupName);
+            foreach (string name in names)
+            {
+                if (g != null) break;
+                string url = IntuneSetup.GroupsUrl + "?$filter=" + Uri.EscapeDataString("displayName eq '" + name.Replace("'", "''") + "'") + "&" + select;
+                WebReply r = Get(url, token);
+                if (r.Status != 200) throw IntuneSetup.Fail(r, "read the groups");
+                foreach (Dictionary<string, object> d in Values(r.Json))
+                {
+                    if (!string.Equals(Http.Str(d, "displayName"), name, StringComparison.OrdinalIgnoreCase)) continue;
+                    g = GroupOf(d);
+                    if (g != null) break;
+                }
+            }
+            if (g == null && assigned != null)
+                foreach (string id in assigned)
+                {
+                    if (!GraphClient.IsGuid(id) || string.Equals(id, groupId, StringComparison.OrdinalIgnoreCase)) continue;
+                    WebReply r = Get(IntuneSetup.GroupsUrl + "/" + IntuneScripts.Segment(id) + "?" + select, token);
+                    if (r.Status != 200) continue;
+                    Group c = GroupOf(r.Json);
+                    if (c != null && c.MadeByTrackVice) { g = c; break; }
+                }
             if (g == null) return null;
             g.Ours = ourIds;
             CountMembers(g);
             g.UsedBy = UsedBy(g.Id, ourIds);
             return g;
+        }
+
+        static Group GroupOf(Dictionary<string, object> d)
+        {
+            if (d == null || string.IsNullOrEmpty(Http.Str(d, "id"))) return null;
+            Group g = new Group();
+            g.Id = Http.Str(d, "id");
+            g.Name = Http.Str(d, "displayName") ?? "";
+            g.Description = Http.Str(d, "description") ?? "";
+            g.Nickname = Http.Str(d, "mailNickname") ?? "";
+            g.Rule = Http.Str(d, "membershipRule") ?? "";
+            return g;
+        }
+
+        // The groups the remediation is assigned to; none when they cannot be read.
+        List<string> RemediationGroups(string id)
+        {
+            List<string> l = new List<string>();
+            try
+            {
+                WebReply r = Get(IntuneStatusReader.ScriptsUrl + "/" + IntuneScripts.Segment(id) + "/assignments", token);
+                if (r.Status != 200) return l;
+                foreach (Dictionary<string, object> a in Values(r.Json))
+                {
+                    Dictionary<string, object> t = ImeJson.Get(a, "target") as Dictionary<string, object>;
+                    if (t == null) continue;
+                    ScriptAssignment sa = ScriptChecker.Parse(t);
+                    if (sa.Kind == TargetKind.Group && !string.IsNullOrEmpty(sa.GroupId)) l.Add(sa.GroupId);
+                }
+            }
+            catch (Exception) { }
+            return l;
         }
 
         void CountMembers(Group g)
@@ -356,6 +415,12 @@ namespace TrackVice
         // another customer on this PC uses the same tenant, or null.
         public List<OffboardItem> Plan(string customer, string savedScriptId, string sharedWith)
         {
+            return Plan(customer, savedScriptId, sharedWith, null, null);
+        }
+
+        // groupId, groupName: the group recorded for the customer, which may have another name than the fixed one.
+        public List<OffboardItem> Plan(string customer, string savedScriptId, string sharedWith, string groupId, string groupName)
+        {
             List<OffboardItem> l = new List<OffboardItem>();
             List<Script> scripts = Scripts(customer, savedScriptId);
             StatusSetup status = new StatusSetup(web, token);
@@ -372,7 +437,12 @@ namespace TrackVice
             HashSet<string> ours = new HashSet<string>();
             foreach (Script s in scripts) ours.Add(s.Id.ToLowerInvariant());
             foreach (string id in rem) ours.Add(id.ToLowerInvariant());
-            Group g = FindGroup(ours);
+            List<string> assigned = new List<string>();
+            foreach (Script s in scripts)
+                foreach (ScriptAssignment a in s.Assignments)
+                    if (a.Kind == TargetKind.Group && !string.IsNullOrEmpty(a.GroupId) && !assigned.Contains(a.GroupId)) assigned.Add(a.GroupId);
+            foreach (string id in rem) foreach (string gid in RemediationGroups(id)) if (!assigned.Contains(gid)) assigned.Add(gid);
+            Group g = FindGroup(ours, groupId, groupName, assigned);
 
             if (scripts.Count == 0) l.Add(Nothing("intune-script", 20, "Platform script " + ScriptNames.Name(customer), "Not in Intune"));
             foreach (Script s in scripts)
@@ -402,7 +472,7 @@ namespace TrackVice
             }
             foreach (string id in foreignRem)
                 l.Add(OffboardItem.No(OffboardArea.Intune, 22, "intune-rem-" + id, "Remediation " + StatusScript.Name, "Its script is not the one TrackVice writes, so it is someone else's"));
-            if (g == null) l.Add(Nothing("intune-group", 23, "Group " + AddCustomerRun.GroupName, "Not in Entra ID"));
+            if (g == null) l.Add(Nothing("intune-group", 23, "Group " + (!string.IsNullOrEmpty(groupName) && groupName.Trim().Length > 0 ? groupName.Trim() : AddCustomerRun.GroupName), "Not in Entra ID"));
             else
             {
                 Group one = g;
