@@ -83,9 +83,11 @@ namespace TrackVice
     {
         static readonly Regex RxStart = Rx(@"Start executing an instruc?tion\. Instruction name: (?<n>.{1,1024}?)\. Instruction pointer: (?<p>\d+)");
         static readonly Regex RxOk = Rx(@"Successfully complete?d? the action \((?<n>.{1,1024}?)\) with the exit win32 code (?<c>-?\d+)");
-        static readonly Regex RxFail = new Regex(@"Failed to run the action: (?<n>.{1,1024}?)\.\s*(?<rest>.*)$", Ci | RegexOptions.Singleline, CmLog.MatchTimeout);
+        static readonly Regex RxFail = new Regex(@"Failed to run the (?:last )?action: (?<n>.{1,1024}?)\.\s*(?<rest>.*)$", Ci | RegexOptions.Singleline, CmLog.MatchTimeout);
         static readonly Regex RxSkip = Rx(@"The action \((?<n>.{1,1024}?)\) has been skipped because the condition is evaluated to be false");
-        static readonly Regex RxContinue = Rx(@"The action \((?<n>.{1,1024}?)\) failed but (?:the task sequence|execution) (?:will )?continues?");
+        static readonly Regex RxContinue = Rx(@"(?:The action \((?<n>.{1,1024}?)\) failed but (?:the task sequence|execution) (?:will )?continues?|The execution engine ignored the failure of the action \((?<n2>.{1,1024}?)\) and continues? execution)");
+        // A group whose condition is false: none of its steps is started or named in the log.
+        static readonly Regex RxGroupSkip = Rx(@"The group \((?<g>.{1,1024}?)\) has been skipped because the condition is evaluated to be false");
         static readonly Regex RxVar = Rx(@"Set (?:a )?(?:global|local)? ?(?:environment )?variable (?<k>_SMSTS\w+|_SMSTSPackageName|_SMSTSInWinPE|_SMSTSPackageID|_SMSTSAdvertID)=(?<v>.*)$");
         static readonly Regex RxCmd = Rx(@"^Executing command line: (?<c>.+)$");
         static readonly Regex RxExit = Rx(@"Process completed with exit code (?<c>-?\d+)");
@@ -174,14 +176,28 @@ namespace TrackVice
                 Match e = RxErr.Match(m.Groups["rest"].Value);
                 if (e.Success) o.ExitCode = Errors.Parse(e.Groups["c"].Value);
                 output.Add(o);
+                // "Failed to run the last action: X. Execution of task sequence failed." also ends the task sequence.
+                Match tf = RxTsFail.Match(t);
+                if (tf.Success) TsFailed(l, tf, output);
                 return;
             }
             if ((m = RxContinue.Match(t)).Success)
             {
-                string name = m.Groups["n"].Value.Trim();
+                string name = (m.Groups["n"].Success ? m.Groups["n"].Value : m.Groups["n2"].Value).Trim();
                 Obs o = Item(New(l), KeyFor(name), name, Kinds.Step, Origins.Sccm, phase);
                 o.Severity = 1;
                 o.AddInfo("Continue on error", "Yes");
+                o.Text = "Failed, and the task sequence went on: the step has Continue on error";
+                output.Add(o);
+                return;
+            }
+            if ((m = RxGroupSkip.Match(t)).Success)
+            {
+                string g = m.Groups["g"].Value.Trim();
+                Obs o = Item(New(l), "ts:group:" + g, g, Kinds.Step, Origins.Sccm, phase);
+                o.State = State.Skipped;
+                o.AddInfo("Group", "Yes");
+                o.Text = "Group skipped: its condition is false, so none of its steps ran";
                 output.Add(o);
                 return;
             }
@@ -210,13 +226,7 @@ namespace TrackVice
             }
             if ((m = RxTsFail.Match(t)).Success)
             {
-                string c = m.Groups["c"].Success ? m.Groups["c"].Value : m.Groups["c2"].Success ? m.Groups["c2"].Value : "";
-                long? code = Errors.Parse(c);
-                Obs o = New(l);
-                o.Severity = 2;
-                o.AddSessionInfo("Task sequence result", "Failed" + (code.HasValue ? ": " + Errors.Describe(code.Value) : ""));
-                if (l.Utc.HasValue) o.AddSessionInfo("Task sequence ended", l.Utc.Value.ToString("o", CultureInfo.InvariantCulture));
-                output.Add(o);
+                TsFailed(l, m, output);
                 return;
             }
             if ((m = RxTsDone.Match(t)).Success)
@@ -254,6 +264,17 @@ namespace TrackVice
                 o.OnlyIfExists = true;
                 output.Add(o);
             }
+        }
+
+        void TsFailed(LogLine l, Match m, List<Obs> output)
+        {
+            string c = m.Groups["c"].Success ? m.Groups["c"].Value : m.Groups["c2"].Success ? m.Groups["c2"].Value : "";
+            long? code = Errors.Parse(c);
+            Obs o = New(l);
+            o.Severity = 2;
+            o.AddSessionInfo("Task sequence result", "Failed" + (code.HasValue ? ": " + Errors.Describe(code.Value) : ""));
+            if (l.Utc.HasValue) o.AddSessionInfo("Task sequence ended", l.Utc.Value.ToString("o", CultureInfo.InvariantCulture));
+            output.Add(o);
         }
 
         string KeyFor(string name)
