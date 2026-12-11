@@ -427,8 +427,9 @@ namespace TrackVice
         static SetupWizardDialog OpenWith(Theme t)
         {
             SetupWizardState s = SetupWizardState.Parse(Prefs.Get(SetupWizard.StatePref, ""));
-            // A setup that is finished is not shown again: the next one starts. Hosted storage and the customers stay.
-            if (SetupWizard.Finished(s)) s = new SetupWizardState();
+            // A setup that is finished, or whose customer was removed, is not shown again: the next one starts with
+            // customer storage chosen. Hosted storage and the customers stay.
+            s = SetupWizard.Opening(s, delegate (string name) { return CustomerUi.Book.Find(name) != null; });
             return new SetupWizardDialog(t, s, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, AddCustomerUi.ScriptFolder, false);
         }
 
@@ -2190,7 +2191,7 @@ namespace TrackVice
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);
             FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
-            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " Hosted storage is used again.") : ""), another));
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " " + SetupWizard.AnotherHosted) : ""), another));
         }
 
         // The checklist of what a step made, or of all steps.

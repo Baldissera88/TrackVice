@@ -339,6 +339,8 @@ namespace TrackVice
             return s != null && s.Destination == SetupDestinations.Azure && s.Place == PlaceCustomer;
         }
 
+        // The last page of a setup with Hosted storage, about the next one.
+        public const string AnotherHosted = "The next setup starts with customer storage. Hosted storage can be chosen again in its Storage step.";
         public const string SwitchedToCustomer = "Hosted storage is coming later, so this setup goes on with customer storage.";
 
         // A kept Azure setup with Hosted storage (or no place, as 2.6.0 kept it) goes on with customer storage when
@@ -354,6 +356,20 @@ namespace TrackVice
             s.Forget(Storage);
             return SwitchedToCustomer;
         }
+        // The kept state the window opens with. A finished setup, and one whose customer was added and then removed, is
+        // over: the next one starts new, and its Storage step has customer storage chosen, whatever the last setup used
+        // and whether Hosted storage is still set up on this PC. A setup in progress keeps its choice. An Azure state
+        // kept by 2.6.0 or before with no place and nothing made has made no choice yet: customer storage too. listed
+        // says whether a customer is in the list.
+        public static SetupWizardState Opening(SetupWizardState s, Func<string, bool> listed)
+        {
+            if (s == null || Finished(s)) return new SetupWizardState();
+            if (s.CustomerDone && !s.AddOnly && s.Customer.Length > 0 && listed != null && !listed(s.Customer)) return new SetupWizardState();
+            if (s.Destination == SetupDestinations.Azure && s.Place.Length == 0 && !s.StorageDone && !s.CustomerDone && !s.AddOnly && s.Made.Count == 0)
+                s.Place = PlaceCustomer;
+            return s;
+        }
+
         // One read in each pre-flight: one platform script, and one managed device. Nothing is changed.
         public const string ScriptsProbe = IntuneScripts.ScriptsUrl + "?$select=id&$top=1";
         public const string DevicesProbe = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?$select=id&$top=1";
