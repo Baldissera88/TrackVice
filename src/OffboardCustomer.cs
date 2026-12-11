@@ -30,6 +30,10 @@ namespace TrackVice
         public VaultTarget Vault;
         public IVaultHttp VaultHttp;
         public Func<string> VaultToken;
+        // Whose sign-in each part needs, for the page: an account or tenant. Empty: read from the customer.
+        public string OwnWho = "", AzureWho = "", GraphWho = "", VaultWho = "";
+        // The Configuration Manager site was not tried, because its server was not confirmed: a connection is missing.
+        public bool SiteNotConfirmed;
         // What only the window can forget: the customer list of ways, names and reference files.
         public Action<string> ForgetExtra;
         public Func<DateTime> Now = delegate { return DateTime.UtcNow; };
@@ -70,6 +74,44 @@ namespace TrackVice
             return null;
         }
 
+        // Whose sign-in: what the window gave, else the account kept for the customer, else its tenant.
+        public static string Who(OffboardContext x, OffboardNeed need)
+        {
+            Customer c = x.Customer;
+            string tenant = c != null && !Customer.Blank(c.Tenant) ? c.Tenant : "";
+            switch (need)
+            {
+                case OffboardNeed.Azure:
+                    return First(x.AzureWho, tenant);
+                case OffboardNeed.Intune:
+                    string kept = x.Settings != null && c != null ? x.Settings.Get("GraphAccount|" + c.Name.Trim()) : null;
+                    return First(x.GraphWho, kept, tenant);
+                case OffboardNeed.Vault:
+                    string va = x.Settings != null ? x.Settings.Get("VaultAccount") : null;
+                    return First(x.VaultWho, va, x.Vault != null ? x.Vault.Display : "");
+                case OffboardNeed.Sccm:
+                    return c != null && !Customer.Blank(c.SccmServer) ? c.SccmServer : x.Way != null ? x.Way.TsServer : "";
+                default: return "";
+            }
+        }
+
+        // Hosted storage: the account kept from a sign-in, its tenant, or the storage account.
+        public static string OwnWho(OffboardContext x)
+        {
+            return First(x.OwnWho, x.Own != null ? x.Own.Tenant : "", x.Own != null ? x.Own.Account : "");
+        }
+
+        static string First(params string[] l)
+        {
+            foreach (string s in l) if (!string.IsNullOrEmpty(s) && s.Trim().Length > 0) return s.Trim();
+            return "";
+        }
+
+        static void Uses(List<OffboardItem> l, OffboardNeed need, string who)
+        {
+            foreach (OffboardItem i in l) if (i.Offered && i.Need == OffboardNeed.None) i.Uses(need, who, false);
+        }
+
         public static OffboardPlan Build(OffboardContext x)
         {
             OffboardPlan p = new OffboardPlan();
@@ -102,26 +144,46 @@ namespace TrackVice
             {
                 Guard(p, OffboardArea.Storage, "Hosted storage", delegate
                 {
+                    // The account key when it is kept, or read for this removal with the Azure sign-in.
+                    string who = OwnWho(x);
+                    bool keyKept = x.Own != null && x.Own.KeyKept;
                     OwnStorage withKey = null;
-                    try { withKey = x.OwnKeyed != null ? x.OwnKeyed() : null; }
-                    catch (Exception) { withKey = null; }
-                    Func<OwnStorage> keyed = x.OwnKeyed ?? delegate { throw new SetupException("Sign in to Azure first: the account key of Hosted storage is not kept on this PC."); };
-                    p.AddRange(OffboardStorage.PlanHosted(x.Web, x.Own, withKey, container, oldLinks, name, keyed, x.Now));
-                    if (withKey == null) p.Notes.Add("The account key of Hosted storage is not kept on this PC: sign in to Azure to read the size of " + container + ".");
+                    bool missing = false;
+                    if (keyKept) withKey = x.Own;
+                    else if (x.OwnKeyed == null) missing = true;
+                    else
+                    {
+                        try { withKey = x.OwnKeyed(); }
+                        catch (Exception ex)
+                        {
+                            if (!OffboardSignIn.IsSignInError(ex)) throw;
+                            missing = true;
+                        }
+                    }
+                    string w = who;
+                    Func<OwnStorage> keyed = x.OwnKeyed ?? delegate { if (x.Own != null && x.Own.KeyKept) return x.Own; throw OffboardSignIn.Missing(OffboardNeed.Azure, w); };
+                    List<OffboardItem> l = OffboardStorage.PlanHosted(x.Web, x.Own, withKey, container, oldLinks, name, keyed, x.Now);
+                    if (!keyKept) foreach (OffboardItem i in l) if (i.Offered) i.Uses(OffboardNeed.Azure, who, missing);
+                    p.AddRange(l);
+                    if (missing) p.Notes.Add("The account key of Hosted storage is not kept on this PC: sign in to Azure to read it for this removal. It is not kept.");
                 });
                 return;
             }
             string account = Account(x);
             if (account != null)
             {
+                string who = Who(x, OffboardNeed.Azure);
                 if (x.Azure == null)
                 {
-                    p.Add(OffboardItem.Hand(OffboardArea.Storage, 10, "storage-signin", "Storage account " + account, "Sign in to the customer's Azure above and read again: TrackVice then stops the links and shows what is in the account"));
+                    p.Add(OffboardItem.Wait(OffboardArea.Storage, 10, "storage-signin", "Stop every link of " + name + " in the storage account " + account,
+                        "After the sign-in TrackVice reads " + account + " and shows its links, live view and data, each with its own switch", true, OffboardNeed.Azure, who));
                     return;
                 }
                 Guard(p, OffboardArea.Storage, "The storage account " + account, delegate
                 {
-                    p.AddRange(OffboardStorage.PlanCustomer(x.Azure, x.Web, account, name, x.Customer.Live, false, x.UpdateKey, x.Now));
+                    List<OffboardItem> l = OffboardStorage.PlanCustomer(x.Azure, x.Web, account, name, x.Customer.Live, false, x.UpdateKey, x.Now);
+                    Uses(l, OffboardNeed.Azure, who);
+                    p.AddRange(l);
                 });
                 return;
             }
@@ -133,10 +195,12 @@ namespace TrackVice
         static void Intune(OffboardContext x, OffboardPlan p)
         {
             Customer c = x.Customer;
+            string who = Who(x, OffboardNeed.Intune);
             if (x.Graph == null)
             {
                 bool used = x.Way == null || x.Way.Intune || x.Way.ScriptId.Length > 0 || !Customer.Blank(c.Tenant);
-                if (used) p.Add(OffboardItem.Hand(OffboardArea.Intune, 20, "intune-signin", "Intune of " + c.Name, "Sign in to Intune above and read again, to see the platform script, remediation and group TrackVice added"));
+                if (used) p.Add(OffboardItem.Wait(OffboardArea.Intune, 20, "intune-signin", "Remove what TrackVice added in Intune for " + c.Name,
+                    "After the sign-in TrackVice reads the platform script, remediation and group it added, each with its own switch", true, OffboardNeed.Intune, who));
                 return;
             }
             Guard(p, OffboardArea.Intune, "Intune", delegate
@@ -158,7 +222,9 @@ namespace TrackVice
                     wide = other != null ? "The customer " + other.Name + " on this PC uses the same tenant, and with it the same group and any script with the old name " + ScriptNames.Legacy + ". Those stay" : OffboardIntune.SharedTenant(x.Book, c);
                 }
                 string saved = x.Way != null && x.Way.ScriptId.Length > 0 && (x.Way.ScriptTenant.Length == 0 || actual == null || string.Equals(x.Way.ScriptTenant, actual, StringComparison.OrdinalIgnoreCase)) ? x.Way.ScriptId : null;
-                p.AddRange(api.Plan(c.Name, saved, wide));
+                List<OffboardItem> l = api.Plan(c.Name, saved, wide);
+                Uses(l, OffboardNeed.Intune, who);
+                p.AddRange(l);
             });
         }
 
@@ -167,6 +233,12 @@ namespace TrackVice
             Customer c = x.Customer;
             bool ts = x.Way != null && x.Way.Ts;
             if (Customer.Blank(c.SccmServer) && !ts && x.Site == null) return;
+            if (x.Site == null && x.SiteNotConfirmed)
+            {
+                p.Add(OffboardItem.Wait(OffboardArea.Sccm, 30, "sccm-signin", "Remove the steps and package TrackVice added in Configuration Manager",
+                    "TrackVice reaches the server with your Windows account once you confirm it. Then it reads the task sequences and the package, each with its own switch", true, OffboardNeed.Sccm, Who(x, OffboardNeed.Sccm)));
+                return;
+            }
             if (x.Site == null)
             {
                 p.AddRange(OffboardSccm.Manual(!Customer.Blank(c.SccmServer) ? c.SccmServer : x.Way != null ? x.Way.TsServer : "", c.SccmSite, x.SiteProblem, x.Way != null ? x.Way.TsPackageId : null, x.Way != null ? x.Way.TsName : null));
@@ -184,8 +256,10 @@ namespace TrackVice
             if (x.Vault != null)
             {
                 string secret = VaultCustomers.SecretName(name);
+                string vwho = Who(x, OffboardNeed.Vault);
                 if (x.VaultToken == null)
-                    p.Add(OffboardItem.Hand(OffboardArea.ThisPc, OrderVault, "vault", "Secret " + secret + " in the Key Vault " + x.Vault.Display, "Sign in to the Key Vault in Settings > Customers and read again, or delete the secret in the Azure portal. " + OffboardVault.Why));
+                    p.Add(OffboardItem.Wait(OffboardArea.ThisPc, OrderVault, "vault", "Delete the secret " + secret + " in the Key Vault " + x.Vault.Display,
+                        "After the sign-in TrackVice checks that the secret is there. " + OffboardVault.Why, false, OffboardNeed.Vault, vwho));
                 else
                 {
                     VaultSecret have = null;
@@ -201,6 +275,7 @@ namespace TrackVice
                         Func<string> tok = x.VaultToken;
                         OffboardItem d = OffboardItem.Do(OffboardArea.ThisPc, OrderVault, "vault", "Delete the secret " + secret + " in the Key Vault " + t.Display, OffboardVault.Why, false, delegate { return OffboardVault.Delete(h, tok, t, name); });
                         d.Deletes = true;
+                        d.Uses(OffboardNeed.Vault, vwho, false);
                         p.Add(d);
                     }
                 }

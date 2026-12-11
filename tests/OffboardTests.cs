@@ -28,6 +28,183 @@ namespace TrackVice.Tests
             Folder();
             SccmUnread();
             HostedLinksOff();
+            SignInGates();
+            SignInReadAgain();
+            HostedWithoutKey();
+            RetryAfterSignIn();
+            ExpiredSignIn();
+            VaultSignIn();
+            SiteNotConfirmed();
+        }
+
+        // 1. A ticked step whose sign-in is missing is shown, does not run, and holds Next until a sign-in or Continue
+        // without these.
+        static void SignInGates()
+        {
+            World w = new World(false);
+            OffboardPlan p = w.Plan();
+            OffboardItem st = Item(p, "storage-signin"), it = Item(p, "intune-signin");
+            T.Check(st.Offered && st.Checked && st.NeedMissing && st.Need == OffboardNeed.Azure, "offboard sign-in: the storage step waits for Azure, ticked");
+            T.Check(it.Offered && it.Checked && it.NeedMissing && it.Need == OffboardNeed.Intune, "offboard sign-in: the Intune step waits for Intune, ticked");
+            T.Check(!st.Manual && !it.Manual, "offboard sign-in: not a step by hand any more");
+            T.Check(it.NeedLine == "Needs sign-in to Intune (ada@fabrikam.com)", "offboard sign-in: whose sign-in, from the kept account: " + it.NeedLine);
+            T.Check(st.NeedLine == "Needs sign-in to Azure (fabrikam.onmicrosoft.com)", "offboard sign-in: the tenant when no account is known: " + st.NeedLine);
+            T.Check(!st.WillRun && !it.WillRun && !p.Chosen().Contains(st), "offboard sign-in: a step without its sign-in is not run");
+            T.Eq(2, p.Blocked().Count, "offboard sign-in: two ticked steps wait");
+            string why = OffboardConfirm.Missing(p);
+            T.Check(why != null && why.Contains("Sign in to Azure (fabrikam.onmicrosoft.com) and Intune (ada@fabrikam.com)") && why.Contains("continue without"), "offboard sign-in: Next says which sign-ins: " + why);
+            OffboardRunner.Run(p, null);
+            T.Check(st.State == OffboardState.Skipped && it.State == OffboardState.Skipped, "offboard sign-in: the runner never runs them");
+            T.Check(p.Report("t", DateTime.Now).Contains("Needs sign-in to Intune"), "offboard sign-in: the report says why they did not run");
+            p = w.Plan();
+            T.Eq(2, OffboardSignIn.WithoutBlocked(p), "offboard sign-in: Continue without these unticks both");
+            T.Check(!Item(p, "storage-signin").Checked && !Item(p, "intune-signin").Checked && OffboardConfirm.Missing(p) == null && p.Chosen().Count > 0, "offboard sign-in: then Next goes on with the rest");
+            T.Check(Item(p, "forget").WillRun, "offboard sign-in: forgetting needs no sign-in");
+        }
+
+        // 2. After a sign-in the plan reads again: the real steps replace the one that waited, and switches stay.
+        static void SignInReadAgain()
+        {
+            World w = new World(false);
+            OffboardPlan p = w.Plan();
+            Item(p, "forget").Checked = false;
+            OffboardDemo.SignIn(w.X, OffboardNeed.Intune);
+            OffboardPlan q = w.Plan();
+            OffboardSignIn.Keep(p, q);
+            T.Check(Item(q, "intune-signin") == null && Item(q, "intune-script-") != null && Item(q, "intune-script-").Need == OffboardNeed.Intune && !Item(q, "intune-script-").NeedMissing, "offboard read again: the Intune steps after the sign-in");
+            T.Check(!Item(q, "forget").Checked, "offboard read again: a switch set before stays");
+            T.Eq(1, q.Blocked().Count, "offboard read again: only Azure still waits");
+            OffboardDemo.SignIn(w.X, OffboardNeed.Azure);
+            OffboardPlan r = w.Plan();
+            OffboardSignIn.Keep(q, r);
+            T.Check(r.Blocked().Count == 0 && Item(r, "storage-links").Offered && Item(r, "storage-links").Need == OffboardNeed.Azure, "offboard read again: nothing waits after both sign-ins");
+            T.Check(OffboardConfirm.Missing(r) == null, "offboard read again: Next goes on");
+        }
+
+        static World HostedWorld(Func<OwnStorage> keyed)
+        {
+            World w = new World(true);
+            OwnStorage own = Own();
+            own.Key = "";
+            w.X.Own = own;
+            w.X.OwnKeyed = keyed;
+            CustomerCode code = new CustomerCode();
+            code.Name = OffboardDemo.Customer;
+            code.Upload = "https://" + DemoOffboardWeb.HostedAccount + ".blob.core.windows.net/tv-contoso?si=upload&sv=2022-11-02&sr=c&sig=demo";
+            CustomerCodes.Save(w.Secrets, OffboardDemo.Customer, code.ToString());
+            w.X.Customer.AgentLocation = "https://" + DemoOffboardWeb.HostedAccount + ".blob.core.windows.net/tv-contoso?si=viewer&sv=2022-11-02&sr=c&sig=demo";
+            return w;
+        }
+
+        // 5. Hosted storage without a kept key: the steps wait for Azure, and run with the key read through the sign-in.
+        static void HostedWithoutKey()
+        {
+            OwnStorage keyedOwn = Own();
+            bool signedIn = false;
+            World w = HostedWorld(null);
+            T.Check(!w.X.Own.KeyKept, "offboard hosted key: the key is not kept");
+            w.X.OwnKeyed = delegate { if (!signedIn) throw new SetupException("Sign in to Azure first. The account key of Hosted storage is not kept on this PC.", 401, OffboardSignIn.Code); return keyedOwn; };
+            OffboardPlan p = w.Plan();
+            OffboardItem links = Item(p, "storage-links"), del = Item(p, "storage-container");
+            T.Check(links != null && links.Checked && links.NeedMissing && links.Need == OffboardNeed.Azure, "offboard hosted key: stop the links waits for Azure");
+            T.Check(del != null && del.NeedMissing && !del.Checked, "offboard hosted key: the container waits too");
+            T.Check(OffboardConfirm.Missing(p) != null && OffboardConfirm.Missing(p).Contains("Azure"), "offboard hosted key: Next waits for Azure");
+            signedIn = true;
+            OffboardPlan q = w.Plan();
+            OffboardSignIn.Keep(p, q);
+            links = Item(q, "storage-links");
+            del = Item(q, "storage-container");
+            T.Check(!links.NeedMissing && links.WillRun && del.Detail.Contains("1840 blobs"), "offboard hosted key: after the sign-in the key is read, with the size");
+            del.Checked = true;
+            OffboardRunner.Run(q, null);
+            T.Check(links.State == OffboardState.Done && del.State == OffboardState.Done && Item(q, "forget").State == OffboardState.Done, "offboard hosted key: the steps run with the key read for them" + (q.AnyFailed ? ": " + q.Report("t", DateTime.Now) : ""));
+            T.Check(w.Web.Deleted.Contains(DemoOffboardWeb.HostedAccount + "/tv-contoso"), "offboard hosted key: the container is deleted");
+            // Without a way to sign in at all, the steps still wait instead of failing.
+            World none = HostedWorld(null);
+            OffboardPlan n = none.Plan();
+            T.Check(Item(n, "storage-links").NeedMissing && n.Blocked().Count >= 1, "offboard hosted key: no sign-in, the steps wait");
+        }
+
+        // 3. A step that failed for its sign-in offers Sign in; Retry after it runs the step and what waited for it.
+        static void RetryAfterSignIn()
+        {
+            OwnStorage keyedOwn = Own();
+            bool signedIn = true;
+            World w = HostedWorld(null);
+            w.X.OwnKeyed = delegate { if (!signedIn) throw new SetupException("Sign in to Azure first. The account key of Hosted storage is not kept on this PC.", 401, OffboardSignIn.Code); return keyedOwn; };
+            OffboardPlan p = w.Plan();
+            Item(p, "storage-container").Checked = true;
+            T.Check(OffboardConfirm.Missing(p) == null, "offboard retry: signed in, Next goes on");
+            // The sign-in is gone before the run, as when it expired.
+            signedIn = false;
+            OffboardRunner.Run(p, null);
+            OffboardItem links = Item(p, "storage-links"), del = Item(p, "storage-container"), forget = Item(p, "forget");
+            T.Check(links.State == OffboardState.Failed && links.SignInFailed && del.SignInFailed, "offboard retry: the steps fail for the sign-in");
+            T.Eq(OffboardState.Held, forget.State, "offboard retry: forgetting waits");
+            T.Eq(2, p.FailedForSignIn().Count, "offboard retry: both offer Sign in");
+            T.Check(Item(p, "intune-group").State == OffboardState.Done && !Item(p, "intune-group").SignInFailed, "offboard retry: the others ran");
+            signedIn = true;
+            OffboardRunner.Run(p, null);
+            T.Check(links.State == OffboardState.Done && del.State == OffboardState.Done && !links.SignInFailed, "offboard retry: Retry after the sign-in runs them");
+            T.Check(forget.State == OffboardState.Done && !p.AnyFailed && p.FailedForSignIn().Count == 0, "offboard retry: and forgets last");
+        }
+
+        // 3. An expired sign-in (HTTP 401) is a failure Sign in fixes; another failure is not.
+        static void ExpiredSignIn()
+        {
+            World w = new World(true);
+            OffboardPlan p = w.Plan();
+            w.Web.Fault = delegate (WebCall c) { return c.Method == "DELETE" && c.Url.Contains("/groups/") ? new WebReply(401, "{\"error\":{\"code\":\"InvalidAuthenticationToken\",\"message\":\"Lifetime validation failed, the token is expired.\"}}") : null; };
+            OffboardRunner.Run(p, null);
+            OffboardItem g = Item(p, "intune-group");
+            T.Check(g.State == OffboardState.Failed && g.SignInFailed && g.Need == OffboardNeed.Intune, "offboard expired: a 401 offers Sign in to Intune");
+            w.Web.Fault = null;
+            OffboardRunner.Run(p, null);
+            T.Check(g.State == OffboardState.Done && !p.AnyFailed, "offboard expired: Retry after it runs");
+            T.Check(!OffboardSignIn.IsSignInError(new SetupException("Your account may not delete the group.", 403, "Forbidden")), "offboard expired: a refusal is not a sign-in");
+            T.Check(OffboardSignIn.IsSignInError(new SetupException("The Azure sign-in has expired. Sign in again.")), "offboard expired: the Azure text is");
+            w = new World(true);
+            p = w.Plan();
+            w.Web.Fault = delegate (WebCall c) { return c.Method == "DELETE" && c.Url.Contains("/groups/") ? new WebReply(500, "{}") : null; };
+            OffboardRunner.Run(p, null);
+            T.Check(Item(p, "intune-group").State == OffboardState.Failed && !Item(p, "intune-group").SignInFailed, "offboard expired: a server error offers no Sign in");
+        }
+
+        // 4. The Key Vault: its sign-in is offered on the step, not as a step by hand.
+        static void VaultSignIn()
+        {
+            World w = new World(false);
+            OffboardDemo.SignIn(w.X, OffboardNeed.Intune);
+            OffboardDemo.SignIn(w.X, OffboardNeed.Azure);
+            OffboardDemo.UseVault(w.X, w.Vault);
+            w.Settings.Set("VaultAccount", "ada@contoso.com");
+            OffboardPlan p = w.Plan();
+            OffboardItem v = Item(p, "vault");
+            T.Check(v != null && !v.Manual && v.Offered && v.NeedMissing && v.Need == OffboardNeed.Vault && !v.Checked, "offboard vault: waits for its sign-in, not ticked");
+            T.Check(v.NeedLine == "Needs sign-in to the Key Vault (ada@contoso.com)", "offboard vault: whose: " + v.NeedLine);
+            T.Check(OffboardConfirm.Missing(p) == null, "offboard vault: not ticked, it does not hold Next");
+            v.Checked = true;
+            T.Check(OffboardConfirm.Missing(p) != null && OffboardConfirm.Missing(p).Contains("the Key Vault"), "offboard vault: ticked, Next waits for its sign-in");
+            OffboardDemo.SignIn(w.X, OffboardNeed.Vault);
+            OffboardPlan q = w.Plan();
+            OffboardSignIn.Keep(p, q);
+            v = Item(q, "vault");
+            T.Check(!v.NeedMissing && v.Checked && v.WillRun, "offboard vault: after the sign-in the delete is offered, still ticked");
+            OffboardRunner.Run(q, null);
+            T.Check(v.State == OffboardState.Done && w.Vault.Vault.Secrets.Count == 0, "offboard vault: and deleted");
+        }
+
+        // The Configuration Manager server not confirmed: a step that waits for Connect.
+        static void SiteNotConfirmed()
+        {
+            World w = new World(true);
+            w.X.Site = null;
+            w.X.SiteProblem = "the server was not confirmed";
+            w.X.SiteNotConfirmed = true;
+            OffboardPlan p = w.Plan();
+            OffboardItem s = Item(p, "sccm-signin");
+            T.Check(s != null && s.Need == OffboardNeed.Sccm && s.Blocked && s.NeedLine.Contains("CM01.fabrikam.com"), "offboard site: waits for a connection to the server");
+            T.Check(OffboardSignIn.Button(OffboardNeed.Sccm) == "Connect" && OffboardConfirm.Missing(p).Contains("Connect to Configuration Manager"), "offboard site: Connect, said under Next: " + OffboardConfirm.Missing(p));
         }
 
         // 1. The resource group never takes an account its rules keep.
@@ -182,7 +359,9 @@ namespace TrackVice.Tests
             public MemorySecrets Secrets = new MemorySecrets();
             public MemorySettingStore Settings = new MemorySettingStore();
             public MemorySmsSite Site = OffboardDemo.Site();
-            public MemoryKeyStore Keys = new MemoryKeyStore();
+            // One update key for every world: making a new RSA key for each is slow.
+            static readonly MemoryKeyStore SharedKeys = new MemoryKeyStore();
+            public MemoryKeyStore Keys = SharedKeys;
             public DemoOffboardVault Vault = new DemoOffboardVault();
             public OffboardContext X;
             public readonly List<string> Extra = new List<string>();
@@ -466,7 +645,7 @@ namespace TrackVice.Tests
             OffboardPlan p = w.Plan();
             OffboardItem st = Item(p, "storage-signin");
             OffboardItem it = Item(p, "intune-signin");
-            T.Check(st != null && st.Manual && it != null && it.Manual, "offboard: without sign-ins the plan says to sign in");
+            T.Check(st != null && st.NeedMissing && it != null && it.NeedMissing, "offboard: without sign-ins the plan says to sign in");
             T.Check(Item(p, "forget") != null, "offboard: forgetting on this PC needs no sign-in");
             w.X.Site = null;
             w.X.SiteProblem = "Access is denied.";

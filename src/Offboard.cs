@@ -13,6 +13,10 @@ namespace TrackVice
     // Waiting: not run yet. Held: not run because a step before it failed, so a retry still has what it needs.
     public enum OffboardState { Waiting, Done, Failed, Skipped, Held }
 
+    // The sign-in a step uses: Azure (Hosted storage or the customer's subscription), Intune (Graph in the customer's
+    // tenant), the Key Vault, or the Configuration Manager site (reached with the Windows account once it is confirmed).
+    public enum OffboardNeed { None, Azure, Intune, Vault, Sccm }
+
     // One thing that is there and can be removed, read live before it is shown. An item that is refused or manual has
     // no switch: Refused says why TrackVice does not remove it, Manual that it is a step to do by hand.
     public sealed class OffboardItem
@@ -36,6 +40,13 @@ namespace TrackVice
         public Func<string> Run;
         public OffboardState State = OffboardState.Waiting;
         public string Result = "";
+        // The sign-in the step uses, and whose (an account or tenant) for the page.
+        public OffboardNeed Need;
+        public string NeedWho = "";
+        // The sign-in is not there: the step is shown with its switch and a Sign in button, and does not run.
+        public bool NeedMissing;
+        // The step failed because its sign-in was not there or had expired: the result offers Sign in, then Retry.
+        public bool SignInFailed;
 
         public bool Offered
         {
@@ -44,7 +55,38 @@ namespace TrackVice
 
         public bool WillRun
         {
-            get { return Offered && Checked; }
+            get { return Offered && Checked && !NeedMissing; }
+        }
+
+        // Ticked, but its sign-in is missing: Next waits for the sign-in or for Continue without these.
+        public bool Blocked
+        {
+            get { return Offered && Checked && NeedMissing; }
+        }
+
+        // Needs sign-in to Azure (ada@contoso.com).
+        public string NeedLine
+        {
+            get { return OffboardSignIn.Line(Need, NeedWho); }
+        }
+
+        // The step uses this sign-in. missing: it is not there now.
+        public OffboardItem Uses(OffboardNeed need, string who, bool missing)
+        {
+            Need = need;
+            NeedWho = who ?? "";
+            NeedMissing = missing && need != OffboardNeed.None;
+            return this;
+        }
+
+        // A step that cannot be read before the sign-in: ticked, shown with its Sign in button, and read after it.
+        public static OffboardItem Wait(OffboardArea area, int order, string id, string title, string detail, bool on, OffboardNeed need, string who)
+        {
+            OffboardSignIn.Check(need);
+            OffboardNeed n = need;
+            string w = who;
+            OffboardItem i = Do(area, order, id, title, detail, on, delegate { throw OffboardSignIn.Missing(n, w); });
+            return i.Uses(need, who, true);
         }
 
         public static OffboardItem Do(OffboardArea area, int order, string id, string title, string detail, bool on, Func<string> run)
@@ -142,6 +184,18 @@ namespace TrackVice
             return Ordered().FindAll(delegate (OffboardItem i) { return i.WillRun; });
         }
 
+        // Ticked steps whose sign-in is missing.
+        public List<OffboardItem> Blocked()
+        {
+            return Ordered().FindAll(delegate (OffboardItem i) { return i.Blocked; });
+        }
+
+        // Steps that failed for a missing or expired sign-in, and still have not run.
+        public List<OffboardItem> FailedForSignIn()
+        {
+            return Ordered().FindAll(delegate (OffboardItem i) { return i.WillRun && i.State == OffboardState.Failed && i.SignInFailed; });
+        }
+
         // The chosen items that delete something in Azure or Intune.
         public List<OffboardItem> ChosenDeletes()
         {
@@ -185,6 +239,7 @@ namespace TrackVice
                 else if (i.Absent) { state = "NONE"; text = i.Detail; }
                 else if (i.Refused != null) { state = "KEPT"; text = i.Refused; }
                 else if (!i.Checked) { state = "KEPT"; text = "Not ticked."; }
+                else if (i.NeedMissing) { state = "KEPT"; text = i.NeedLine + ", not run"; }
                 else state = StateWord(i.State);
                 b.Append(state.PadRight(8)).Append(AreaName(i.Area)).Append(": ").Append(i.Title);
                 if (!string.IsNullOrEmpty(text)) b.Append(". ").Append(text.TrimEnd('.')).Append('.');
@@ -252,12 +307,14 @@ namespace TrackVice
                     string r = i.Run();
                     i.Result = string.IsNullOrEmpty(r) ? "Done" : r;
                     i.State = OffboardState.Done;
+                    i.SignInFailed = false;
                 }
                 catch (Exception ex)
                 {
                     i.State = OffboardState.Failed;
                     string m = ex.Message ?? "";
                     i.Result = Secrets.Mask(LaunchGuard.Hide(m) ?? m);
+                    i.SignInFailed = i.Need != OffboardNeed.None && OffboardSignIn.IsSignInError(ex);
                     failed = true;
                 }
                 Tell(changed, i);
@@ -272,6 +329,109 @@ namespace TrackVice
         }
     }
 
+    // The sign-ins of the steps: what the page says, which failures a sign-in fixes, and the choices kept over a new read.
+    public static class OffboardSignIn
+    {
+        // The code of the error a step throws when its sign-in is not there.
+        public const string Code = "TrackViceSignIn";
+
+        public static void Check(OffboardNeed need)
+        {
+            if (need == OffboardNeed.None) throw new ArgumentException("A step that waits for a sign-in needs one.");
+        }
+
+        public static string Name(OffboardNeed need)
+        {
+            switch (need)
+            {
+                case OffboardNeed.Azure: return "Azure";
+                case OffboardNeed.Intune: return "Intune";
+                case OffboardNeed.Vault: return "the Key Vault";
+                case OffboardNeed.Sccm: return "Configuration Manager";
+                default: return "";
+            }
+        }
+
+        // Needs sign-in to Azure (ada@contoso.com). Configuration Manager needs the server confirmed, then the Windows account.
+        public static string Line(OffboardNeed need, string who)
+        {
+            if (need == OffboardNeed.None) return "";
+            string w = string.IsNullOrEmpty(who) ? "" : " (" + who.Trim() + ")";
+            if (need == OffboardNeed.Sccm) return "Needs a connection to Configuration Manager" + w;
+            return "Needs sign-in to " + Name(need) + w;
+        }
+
+        // The text of the button on a step.
+        public static string Button(OffboardNeed need)
+        {
+            return need == OffboardNeed.Sccm ? "Connect" : "Sign in";
+        }
+
+        public static SetupException Missing(OffboardNeed need, string who)
+        {
+            string what = need == OffboardNeed.Sccm ? "Connect to Configuration Manager" : "Sign in to " + Name(need);
+            return new SetupException(what + (string.IsNullOrEmpty(who) ? "" : " (" + who.Trim() + ")") + " first, then Retry.", 401, Code);
+        }
+
+        // A failure a sign-in fixes: no sign-in, or one that expired or was refused as signed out (HTTP 401).
+        public static bool IsSignInError(Exception ex)
+        {
+            SetupException s = ex as SetupException;
+            if (s != null && (s.Status == 401 || s.Code == Code)) return true;
+            string m = ex == null ? "" : ex.Message ?? "";
+            return m.IndexOf("Sign in to ", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("Sign in again", StringComparison.OrdinalIgnoreCase) >= 0
+                || m.IndexOf("sign-in has expired", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("not signed in", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // The sign-ins the ticked steps wait for, each once, in the order of the steps.
+        public static List<OffboardItem> Needs(List<OffboardItem> items)
+        {
+            List<OffboardItem> l = new List<OffboardItem>();
+            List<string> seen = new List<string>();
+            foreach (OffboardItem i in items)
+            {
+                string k = i.Need + "|" + i.NeedWho;
+                if (seen.Contains(k)) continue;
+                seen.Add(k);
+                l.Add(i);
+            }
+            return l;
+        }
+
+        // The line under Next while ticked steps wait for a sign-in, or null when none does.
+        public static string BlockedText(OffboardPlan p)
+        {
+            List<OffboardItem> b = p.Blocked();
+            if (b.Count == 0) return null;
+            List<string> who = new List<string>();
+            foreach (OffboardItem i in Needs(b)) who.Add(i.Need == OffboardNeed.Sccm ? "connect to Configuration Manager" + (i.NeedWho.Length > 0 ? " (" + i.NeedWho + ")" : "") : Name(i.Need) + (i.NeedWho.Length > 0 ? " (" + i.NeedWho + ")" : ""));
+            string list = who.Count == 1 ? who[0] : string.Join(", ", who.GetRange(0, who.Count - 1).ToArray()) + " and " + who[who.Count - 1];
+            if (list.StartsWith("connect", StringComparison.Ordinal)) list = list.Substring(0, 1).ToUpperInvariant() + list.Substring(1);
+            else list = "Sign in to " + list;
+            return (b.Count == 1 ? "1 ticked step waits" : b.Count + " ticked steps wait") + " for a sign-in: " + list + ". The plan reads again after it. Or continue without " + (b.Count == 1 ? "it" : "them") + ": " + (b.Count == 1 ? "it is" : "they are") + " unticked and stay as " + (b.Count == 1 ? "it is" : "they are") + ".";
+        }
+
+        // Continue without these: unticks every ticked step that waits for a sign-in. Returns how many.
+        public static int WithoutBlocked(OffboardPlan p)
+        {
+            int n = 0;
+            foreach (OffboardItem i in p.Blocked()) { i.Checked = false; n++; }
+            return n;
+        }
+
+        // A new read keeps the switches the person set: each step that is in both plans is ticked as it was.
+        public static void Keep(OffboardPlan old, OffboardPlan fresh)
+        {
+            if (old == null || fresh == null) return;
+            foreach (OffboardItem i in fresh.Items)
+            {
+                if (!i.Offered) continue;
+                OffboardItem o = old.Find(i.Id);
+                if (o != null && o.Offered && o.Need == i.Need) i.Checked = o.Checked;
+            }
+        }
+    }
+
     // Typing the name before anything is removed.
     public static class OffboardConfirm
     {
@@ -282,9 +442,12 @@ namespace TrackVice
             return n.Length > 0 && string.Equals(t, n, StringComparison.Ordinal);
         }
 
-        // Why the ticked steps cannot run as ticked, or null: a step that needs another one that is not ticked.
+        // Why the ticked steps cannot run as ticked, or null: a step that waits for a sign-in, or needs another one that
+        // is not ticked.
         public static string Missing(OffboardPlan p)
         {
+            string signIn = OffboardSignIn.BlockedText(p);
+            if (signIn != null) return signIn;
             foreach (OffboardItem i in p.Chosen())
             {
                 OffboardItem need = i.Requires != null ? p.Find(i.Requires) : null;

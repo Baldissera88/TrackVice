@@ -34,12 +34,21 @@ namespace TrackVice
             if (busy) return;
             WebSignIn s = SignIns.Get(web, Arm.ClientId, ownTenant, Arm.Scope);
             ownIn = s;
-            SignIn(s, delegate (string t) { ownText = t; }, null, null, delegate { ownText = ""; ownIn = null; });
+            SignIn(s, delegate (string t) { ownText = t; }, null, delegate { OwnSignedInNow(); }, delegate { ownText = ""; ownIn = null; });
         }
+
+        // Called when the sign-in to Azure for Hosted storage is done.
+        protected virtual void OwnSignedInNow() { }
 
         protected Arm OwnArm()
         {
-            Arm a = new Arm(web, ownIn.Token);
+            // The sign-in of the window when the call is made, so a step after a new sign-in uses it.
+            Arm a = new Arm(web, delegate
+            {
+                WebSignIn s = ownIn;
+                if (s == null) throw new SetupException("Sign in to Azure first.", 401, OffboardSignIn.Code);
+                return s.Token();
+            });
             if (demo) a.Pause = delegate { };
             return a;
         }
@@ -48,7 +57,7 @@ namespace TrackVice
         protected OwnStorage OwnWithKey(OwnStorage own)
         {
             if (own.KeyKept) return own;
-            if (!OwnSignedIn) throw new SetupException("Sign in to Azure first. The account key of Hosted storage is not kept on this PC.");
+            if (!OwnSignedIn) throw new SetupException("Sign in to Azure first. The account key of Hosted storage is not kept on this PC.", 401, OffboardSignIn.Code);
             return StorageFinder.WithKey(OwnArm(), own, DateTime.UtcNow);
         }
 
@@ -199,13 +208,17 @@ namespace TrackVice
             return ForDemo(t, "plan");
         }
 
+        // --select signin: the plan before any sign-in, the steps waiting for them. --select result-signin: a step that
+        // failed because its sign-in expired, with Sign in next to it.
         public static RemoveCustomerDialog ForDemo(Theme t, string select)
         {
             DemoOffboardWeb w = new DemoOffboardWeb();
             CustomerBook b = CustomerBook.Demo();
             MemorySecrets sec = new MemorySecrets();
+            DemoOffboardVault vault = new DemoOffboardVault();
             OffboardContext x = OffboardDemo.Context(w, b, sec, new MemorySettingStore(), OffboardDemo.Site(), YourStorageUi.DemoKeys());
-            OffboardDemo.SignedIn(x, new DemoOffboardVault());
+            if (select == "signin") OffboardDemo.UseVault(x, vault);
+            else OffboardDemo.SignedIn(x, vault);
             RemoveCustomerDialog d = new RemoveCustomerDialog(t, b.Find(OffboardDemo.Customer), b, w, sec, true);
             d.UseDemo(x, w, string.IsNullOrEmpty(select) ? "plan" : select);
             return d;
