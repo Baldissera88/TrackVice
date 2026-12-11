@@ -7,6 +7,16 @@ namespace TrackVice
     // would be cut.
     public static class ColumnFit
     {
+        // The narrowest a column that takes the width that is left (a name, a profile) gets in a table, at 100 %: its
+        // own width when smaller, else 140. In a narrow window the table then scrolls sideways instead of cutting the
+        // most important column to a few letters.
+        public const int FillMin = 140;
+
+        public static int FillFloor(int width)
+        {
+            return Math.Max(40, Math.Min(width, FillMin));
+        }
+
         public sealed class Spec
         {
             // The smallest width that still shows the header and a useful part of the values, and the width it likes.

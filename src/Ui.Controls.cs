@@ -724,6 +724,7 @@ namespace TrackVice
                 if (GridColumn == null) return;
                 GridColumn.AutoSizeMode = value ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.NotSet;
                 if (value) GridColumn.FillWeight = Width;
+                GridColumn.MinimumWidth = Dpi.S(value ? ColumnFit.FillFloor(Width) : 40);
             }
         }
 
@@ -958,6 +959,7 @@ namespace TrackVice
             {
                 col.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
                 col.FillWeight = c.Width;
+                col.MinimumWidth = Dpi.S(ColumnFit.FillFloor(c.Width));
             }
             if (c.Mono) col.DefaultCellStyle.Font = Fonts.Mono;
             c.GridColumn = col;

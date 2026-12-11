@@ -16,6 +16,7 @@ namespace TrackVice.Tests
             SelectedRowContrast();
             Keys();
             ScreenReader();
+            Tables();
         }
 
         // Every settings row decides with NarrowFit.AccessoryUnder whether its control goes under the text.
@@ -125,6 +126,24 @@ namespace TrackVice.Tests
             foreach (string f in new string[] { "src/Ui.Controls.cs", "src/Ui.Pages.cs", "src/Ui.Settings.cs", "src/Ui.ThemePicker.cs" })
                 T.Check(Src(f).Contains("new PaintedAccessible(this, AccessibleRole."), f + " gives its choices to a screen reader");
             T.Check(Src("build.sh").Contains("-r:$API/Accessibility.dll") && Src("build.ps1").Contains("'/reference:Accessibility.dll'"), "both builds reference Accessibility.dll");
+        }
+
+        // A table keeps its main column readable in a narrow window, and Statistics wraps its buttons instead of
+        // pushing them past the edge.
+        static void Tables()
+        {
+            T.Eq(140, ColumnFit.FillFloor(300), "a wide name column keeps 140 px");
+            T.Eq(100, ColumnFit.FillFloor(100), "a narrower column keeps its own width");
+            T.Eq(40, ColumnFit.FillFloor(10), "never under the 40 px of every column");
+            string ctl = Src("src/Ui.Controls.cs");
+            T.Check(ctl.Contains("col.MinimumWidth = Dpi.S(ColumnFit.FillFloor(c.Width));") && ctl.Contains("GridColumn.MinimumWidth = Dpi.S(value ? ColumnFit.FillFloor(Width) : 40);"), "fill columns keep their floor, also when set after the column was added");
+            // Statistics at its smallest (900 px): Name, Kind and the fixed columns do not fit, so the table scrolls
+            // sideways and Name keeps 140 px instead of the few letters it had.
+            int fixedCols = 110 + 76 + 70 + 80 + 100 + 100 + 150 + 150, room = 900 - 48 - 2 - 17;
+            T.Check(room - fixedCols < ColumnFit.FillFloor(300), "the table at 900 px is narrower than its columns, which is why Name needs the floor");
+            string stats = Src("src/Ui.Stats.cs");
+            T.Check(stats.Contains("bar.WrapContents = true;") && stats.Contains("bar.AutoSize = true;"), "Statistics: the buttons and the search wrap to a second row");
+            T.Check(stats.Contains("chips.WrapContents = true;") && stats.Contains("chips.AutoSize = true;"), "Statistics: the numbers wrap to a second row");
         }
 
         internal static string Src(string path)
