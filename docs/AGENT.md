@@ -126,8 +126,8 @@ TrackVice lists and follows it  <-----------------------------------------------
 | Idle | With nothing running and nothing new for 30 minutes it reads every 15 seconds and uploads every 10 minutes, or when something changed. It wakes up when something starts, such as account setup after pre-provisioning |
 | Logs | Uploads a zip of the device's logs when something fails, when it goes idle and at the end. See [Logs from the device](#logs-from-the-device) |
 | Alerts | With an alert link, posts to Teams when something fails and when the deployment is finished. See [Alerts in Teams](#alerts-in-teams) |
-| Updates | Checks the place in its customer code (Hosted storage, or the customer's own storage account) for a newer signed TrackVice at start, every 30 minutes during a deployment and every 6 hours after it, and replaces itself. A check that failed for a passing reason is tried again sooner. See [New TrackVice versions](#new-trackvice-versions) |
-| End | 48 hours after the deployment is done it uploads one last time and removes its task and the saved link. Something new that starts in that time, such as an app or a restart, makes it count again when that is done. After pre-provisioning it waits for the user phase without counting. In any case it removes itself 30 days after it was installed |
+| Updates | Checks the place in its customer code (Hosted storage, or the customer's own storage account) for a newer signed TrackVice at start, every 30 minutes during a deployment and every 6 hours after it, and replaces itself. When the new version does not start within 3 minutes (for example because AppLocker or App Control for Business blocks it), the version it had is put back and the new one is not tried again on that device; a newer one is. A check that failed for a passing reason is tried again sooner. See [New TrackVice versions](#new-trackvice-versions) |
+| End | 48 hours after the deployment is done it uploads one last time and removes its task, its registry key and its folder (TrackVice.exe itself at the next restart). Something new that starts in that time, such as an app or a restart, makes it count again when that is done. After pre-provisioning it waits for the user phase without counting. In any case it removes itself 30 days after it was installed |
 
 The first minutes of a deployment happen before Intune can run anything on the device. They are still in the session, because the agent reads the logs and the ESP registry keys back to the Windows install.
 
@@ -1133,8 +1133,9 @@ To remove the agent from one device now:
 
 ```powershell
 & 'C:\Program Files\TrackVice Agent\TrackVice.exe' /agent-remove
-Remove-Item 'C:\Program Files\TrackVice Agent' -Recurse
 ```
+
+It stops the running agent and deletes its task, registry key and folder. TrackVice.exe, which runs the removal, is deleted at the next restart.
 
 ## Troubleshooting
 
@@ -1193,7 +1194,10 @@ Remove-Item 'C:\Program Files\TrackVice Agent' -Recurse
 | `agent.log` says "is not signed with the update key of this device" | The version was published with another key than the one the agent was installed with. Publish from the PC that has the key. With links, you can also update `$UpdateKey` |
 | `agent.log` says "Nothing is published in ... yet" | agent/latest.json is missing there: nothing was published, or the link points at another container (a link without Read says "Could not read" instead). Open **Publish agent update**: the row of that place shows what it has. Its customers may use a storage account of their own, not Hosted storage |
 | The agent stays on its version | It checks every 30 minutes during a deployment and every 6 hours after it. A version that is not newer than the one it runs is not installed. `agent.log` says "Update check:" with the reason |
-| The script is blocked | `TrackVice.exe` is not code signed. WDAC, AppLocker or Smart App Control can block it. Sign it with your own certificate or allow it by hash |
+| The script is blocked | `TrackVice.exe` is not code signed. App Control for Business (WDAC), AppLocker or Smart App Control can block it. Sign it with your own certificate or allow it by hash; a rule by folder does not help, since the script checks it in a temporary folder first. The script then says "TrackVice.exe could not be started" |
+| The script says PowerShell runs in ConstrainedLanguage | AppLocker or App Control for Business script rules apply to the script, and it cannot check its download in that mode. Sign the script with a certificate the policy trusts, or allow it |
+| The script says the agent "uploads to another place than this script" | Another customer's TrackVice script installed the agent first, or it was installed for earlier storage. A device has one agent at a time; it is kept until it removes itself. Assign one TrackVice script to the device |
+| `agent.log` says a version "did not start on this device" | The update helper put the earlier version back because the new one did not start within 3 minutes. Check AppLocker or App Control for Business, then publish a newer version |
 
 ## Where the logs are
 

@@ -54,7 +54,7 @@ Besides the session, the agent uploads a zip of the device's logs when something
 | PolicyVice.exe for the MDM pack, and the files of a pack or of Collect diagnostics while they are made | `C:\Program Files\TrackVice Agent\diagnostics-tmp`, for SYSTEM and administrators only | The files of a pack are deleted when it is made; PolicyVice.exe at the next start of the agent |
 | The same, for a task sequence | `%WINDIR%\Temp\TrackVice` | Until Windows cleans its temp folder; in Windows PE gone at the restart |
 
-The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). To remove the folder too, run `TrackVice.exe /agent-remove` and delete `C:\Program Files\TrackVice Agent` ([Maintenance](AGENT.md#maintenance)).
+The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). It then deletes its task, registry key and `C:\Program Files\TrackVice Agent`. To remove it at once, run `TrackVice.exe /agent-remove` ([Maintenance](AGENT.md#maintenance)).
 
 ## The live summary (2.8)
 
@@ -171,7 +171,7 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
    ```
 
    With customer storage the container is `trackvice`. On a share or your own web server, delete `sessions\<id>.json.gz` and `logs\<id>*` (the session's `computer` is inside the file).
-3. **On the device**: `TrackVice.exe /agent-remove`, then delete `C:\Program Files\TrackVice Agent`.
+3. **On the device**: `TrackVice.exe /agent-remove`. It deletes `C:\Program Files\TrackVice Agent` too, TrackVice.exe at the next restart.
 
 ### One customer
 

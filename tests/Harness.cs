@@ -38,6 +38,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "wizard") { SetupWizardTests.Run(); HostedLaterTests.Run(); AddCustomerTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "hosted") { HostedLaterTests.Run(); GetStartedTests.Run(); WelcomeTests.Run(); OverviewTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "a281") { SetupWizardTests.AgentPlaces(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "lifecycle") { AgentLifecycleTests.Run(); AgentUpdateTests.Run(); UpdateHardeningTests.Run(); AgentLifetimeTests.Run(); InstallScriptSecurityTests.Run(); SetupWizardTests.AgentPlaces(); AgentCheckTests.Run(); CustomerSetupTests.Run(); OffboardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "offboard") { OffboardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "third") { ThirdPassTests.Run(); StorageReachTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "mdmpack") { MdmPackTests.Run(); PolicyViceTests.Run(); DiagnosticsTests.Run(); DeviceLogTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
@@ -62,6 +63,7 @@ namespace TrackVice.Tests
             IntuneNewsTests.Run();
             StorageReachTests.Run();
             OffboardTests.Run();
+            AgentLifecycleTests.Run();
             SignInTextTests.Run();
             BrowserSignInTests.Run();
             SccmRunTests.Run();
