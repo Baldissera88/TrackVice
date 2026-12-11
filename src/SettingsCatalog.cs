@@ -164,6 +164,10 @@ namespace TrackVice
                 "download mask secrets passwords"),
             D("downloads.log", Customers, "Download log", "Every download adds a line: the time, your Windows user, the customer, the item and the file name. The text is not logged.",
                 null, "download log history who"),
+            D("naming", Customers, "Naming", "The names Set up a customer suggests for what it makes: the resource group, the storage account, the platform script and the group.",
+                "Cloud Adoption Framework uses Microsoft's abbreviations, such as rg-trackvice-contoso-weu and stcontosotv01. Classic keeps the names TrackVice has always used, such as rg-trackvice and contosotrackvice; a PC that had customers before 2.8.2 starts with it, so nothing changes. Custom fills your templates with {customer}, {region}, {env} and {nn}. The containers (trackvice, trackvice-agent, trackvice-live, trackvice-web), the vault secrets, the remediation and the task sequence package keep their names: the agents and TrackVice find them by name. Every name can still be changed in Set up a customer.",
+                "naming names convention resource group name storage account name caf cloud adoption framework classic custom template prefix suffix region",
+                NamingPattern.StyleKey, "", NamingPattern.PrefixKey, "", NamingPattern.SuffixKey, "", NamingPattern.TemplatesKey, ""),
 
             // Intune / cloud
             D("signin", Intune, "Intune sign-in", "The sign-in kept for the customer in use. Sign out deletes it and the kept names.",

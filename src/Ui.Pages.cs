@@ -608,7 +608,7 @@ namespace TrackVice
     // Two columns: a key (a shortcut or a command) and what it does.
     public sealed class KeyTable : FlatControl, IMeasured
     {
-        readonly string[][] rows;
+        string[][] rows;
         readonly bool mono;
 
         public KeyTable(bool monoKeys, params string[][] rows)
@@ -617,6 +617,13 @@ namespace TrackVice
             mono = monoKeys;
             TabStop = false;
             SetStyle(ControlStyles.Selectable, false);
+        }
+
+        // New rows, such as a live preview. The page lays out again for the new height.
+        public void SetRows(params string[][] r)
+        {
+            rows = r ?? new string[0][];
+            Invalidate();
         }
 
         Font KeyFont

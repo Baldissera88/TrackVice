@@ -44,7 +44,8 @@ namespace TrackVice.Tests
             }
             string[] saved = { "Theme", "WatchOnStart", "Refresh", "UpdateCheck", "Hours", "UseWmi", "UseEvents", "PollMs", "StuckMinutes",
                 "IntuneNames.Scripts", "IntuneNames.Apps", "IntuneNames.Remediations", "IntuneNames.Profiles", "Expected.Intune", "Expected.History",
-                "SccmServer", "SccmSite", "SccmEarlierRuns", "LogVicePath", "SignInMethod" };
+                "SccmServer", "SccmSite", "SccmEarlierRuns", "LogVicePath", "SignInMethod",
+                NamingPattern.StyleKey, NamingPattern.PrefixKey, NamingPattern.SuffixKey, NamingPattern.TemplatesKey };
             foreach (string k in saved)
             {
                 int n;
@@ -133,7 +134,9 @@ namespace TrackVice.Tests
             T.Check(!SettingsCatalog.Find("smsprovider").Changed(s), "the SMS Provider belongs to the customer, no mark");
             T.Eq(0, SettingsCatalog.ChangedOn(SettingsCatalog.Customers, s).Count, "no marks on Customers");
             T.Check(SettingsCatalog.Resettable(SettingsCatalog.General), "General can be reset");
-            T.Check(!SettingsCatalog.Resettable(SettingsCatalog.Customers), "Customers cannot be reset");
+            // Only Naming is reset on Customers; the customers themselves have their own Remove.
+            T.Check(SettingsCatalog.Resettable(SettingsCatalog.Customers), "Customers resets Naming");
+            foreach (SettingDef d in SettingsCatalog.On(SettingsCatalog.Customers)) T.Check(d.Resettable == (d.Id == "naming"), "only Naming is reset on Customers: " + d.Id);
             T.Check(!SettingsCatalog.Resettable(SettingsCatalog.Storage), "Hosted storage cannot be reset");
         }
 
@@ -162,6 +165,11 @@ namespace TrackVice.Tests
             T.Eq(1, SettingsCatalog.Reset(SettingsCatalog.Intune, s), "Intune: only the names");
             T.Eq(null, s.Get("IntuneNames.Profiles"), "profiles back to the default");
             T.Eq(0, SettingsCatalog.Reset(SettingsCatalog.Customers, s), "Customers: nothing");
+            s.Set(NamingPattern.DefaultKey, "classic");
+            s.Set(NamingPattern.StyleKey, "caf");
+            T.Eq(1, SettingsCatalog.Reset(SettingsCatalog.Customers, s), "Customers: only Naming");
+            T.Eq("classic", s.Get(NamingPattern.DefaultKey), "the naming default of this PC stays");
+            T.Eq(kept["Customers"], s.Get("Customers"), "Naming reset keeps the customers");
             T.Eq(0, SettingsCatalog.Reset(SettingsCatalog.Storage, s), "Hosted storage: nothing");
             T.Eq(0, SettingsCatalog.Reset(SettingsCatalog.Data, s), "Data and privacy: nothing");
             T.Eq("5000", s.Get("PollMs"), "another page is not reset");
