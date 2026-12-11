@@ -174,7 +174,15 @@ namespace TrackVice
                 catch (Exception ex)
                 {
                     TimeSpan waited = nowUtc - p.FirstUtc;
-                    if (UploadFaults.Of(ex) == UploadFault.Network && waited < MaxOffline && waited >= TimeSpan.Zero)
+                    bool offline = UploadFaults.Of(ex) == UploadFault.Network;
+                    if (offline && waited >= MaxOffline)
+                    {
+                        log("Alert not sent: no network for " + Txt.DurationShort(waited) + ", given up: " + p.Alert.Title + ". " + ex.Message);
+                        Remember("skip", p.Alert.Key);
+                        queue.RemoveAt(k--);
+                        continue;
+                    }
+                    if (offline && waited >= TimeSpan.Zero)
                     {
                         // No network: not a try. Again every 2 minutes until the network is back.
                         p.Tries--;

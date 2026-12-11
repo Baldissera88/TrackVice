@@ -20,6 +20,7 @@ namespace TrackVice.Tests
             public readonly List<WebCall> Puts = new List<WebCall>();
             public Func<WebCall, int> Status = delegate { return 201; };
             public string Code;
+            public readonly Dictionary<string, string> Extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             int n;
             public WebReply Send(WebCall c)
             {
@@ -29,6 +30,7 @@ namespace TrackVice.Tests
                 WebReply r = new WebReply(st, "");
                 if (st == 201) r.Headers["ETag"] = "\"0x8DD" + (++n) + "\"";
                 if (Code != null && st != 201) r.Headers["x-ms-error-code"] = Code;
+                if (st != 201) foreach (KeyValuePair<string, string> kv in Extra) r.Headers[kv.Key] = kv.Value;
                 return r;
             }
         }
@@ -72,6 +74,7 @@ namespace TrackVice.Tests
                 Yield(key);
                 Refused(key);
                 Backoff(key);
+                Throttled(key);
                 Legacy(key);
                 Off(key);
                 Restart(key);
@@ -236,6 +239,33 @@ namespace TrackVice.Tests
             LiveViewWriter y = Writer(g, new MemoryLiveViewStore(), key, delegate { return f; }, false, log);
             for (int i = 0; i < 590; i += 5) y.Tick(s, T0.AddSeconds(i), false, false, null);
             T.Eq(1, g.Puts.Count, "404 ContainerNotFound: stop until the next read");
+        }
+
+        // 429 and 503 with Retry-After: never sooner than asked, read against the storage's own Date header.
+        static void Throttled(RSACryptoServiceProvider key)
+        {
+            byte[] f = Settings(key, "on", T0);
+            Session s = LiveViewFixtures.AutopilotRunning();
+            foreach (int status in new int[] { 429, 503 })
+            {
+                Web w = new Web();
+                List<string> log = new List<string>();
+                LiveViewWriter x = Writer(w, new MemoryLiveViewStore(), key, delegate { return f; }, false, log);
+                w.Status = delegate { return status; };
+                w.Extra["Retry-After"] = "600";
+                x.Tick(s, T0, false, false, null);
+                T.Check(x.NextTry >= T0.AddSeconds(300) && x.NextTry <= T0.AddSeconds(361), "throttled " + status + ": waits the 600 s asked, cut to 5 minutes, at most 20 % more: " + x.NextTry.ToString("HH:mm:ss"));
+                T.Check(!x.Stopped, "throttled " + status + ": not stopped");
+                T.Check(log.Exists(delegate (string m) { return m.Contains("asks to wait"); }), "throttled " + status + ": logged");
+            }
+            Web d = new Web();
+            LiveViewWriter y = Writer(d, new MemoryLiveViewStore(), key, delegate { return f; }, false, new List<string>());
+            d.Status = delegate { return 429; };
+            DateTime server = DateTime.UtcNow.AddHours(-3);
+            d.Extra["Date"] = server.ToString("r");
+            d.Extra["Retry-After"] = server.AddSeconds(400).ToString("r");
+            y.Tick(s, T0, false, false, null);
+            T.Check(y.NextTry >= T0.AddSeconds(299) && y.NextTry <= T0.AddSeconds(400), "throttled: a Retry-After date from a storage 3 hours behind waits its 5 minutes at most, not 3 hours: " + y.NextTry.ToString("HH:mm:ss"));
         }
 
         static void Backoff(RSACryptoServiceProvider key)
