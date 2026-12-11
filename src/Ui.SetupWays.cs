@@ -355,6 +355,7 @@ namespace TrackVice
                         }
                 }
                 l.Add(Row(Glyphs.Info, "What this makes in Intune", IntunePlan(), null));
+                DeviceNamesCard(l);
             }
             else ScriptRow(l, "The script", "Add it in Intune as a platform script: system context, no signature check, 64-bit PowerShell. Next marks Intune as done.");
         }
@@ -363,6 +364,7 @@ namespace TrackVice
         void BuildTsPart(List<Control> l)
         {
             TsAgentTarget target = run.TsTarget();
+            DeviceNamesCard(l);
             l.Add(new SectionTitle("Task sequence"));
             if (!TsConnected)
             {

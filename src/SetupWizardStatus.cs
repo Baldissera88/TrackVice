@@ -45,12 +45,13 @@ namespace TrackVice
             StatusSetupRun r = new StatusSetupRun();
             r.Target = s.Target == SetupWizard.TargetGroup ? ScriptTarget.ChosenGroup : ScriptTarget.NewGroup;
             r.Chosen = chosen;
+            r.GroupName = NamePlan.Kept(s.Names, NameKind.EntraGroup) ?? "";
             return r;
         }
 
         public string Plan(SetupWizardState s)
         {
-            string where = s.Target == SetupWizard.TargetGroup ? (s.GroupName.Length > 0 ? s.GroupName : "the group you pick") : "the group " + AddCustomerRun.GroupName + " (made, or the one that is there)";
+            string where = s.Target == SetupWizard.TargetGroup ? (s.GroupName.Length > 0 ? s.GroupName : "the group you pick") : "the group " + (NamePlan.Kept(s.Names, NameKind.EntraGroup) ?? AddCustomerRun.GroupName) + " (made, or the one that is there)";
             return "The remediation " + StatusScript.Name + ", which reads the setup status on each device and reports it to Intune every hour, assigned to " + where + ".\n"
                 + "A remediation of that name that is there keeps its other assignments; its script is replaced only after a question.";
         }

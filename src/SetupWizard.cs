@@ -189,6 +189,8 @@ namespace TrackVice
         // The storage account in the customer's Azure and the tenant ID the Azure sign-in for it went to. Names only.
         [DataMember(Order = 33, EmitDefaultValue = false)] public string StorageAccount = "";
         [DataMember(Order = 34, EmitDefaultValue = false)] public string StorageTenant = "";
+        // The names chosen on the Names cards, so that the guide opened again makes and finds the same things.
+        [DataMember(Order = 35, EmitDefaultValue = false)] public List<SetupName> Names = new List<SetupName>();
 
         public DateTime StartedUtc
         {
@@ -247,6 +249,13 @@ namespace TrackVice
             s.Place = s.Place == SetupWizard.PlaceCustomer || s.Place == SetupWizard.PlaceYours ? s.Place : "";
             s.StorageAccount = Arm.NameRule(s.StorageAccount) == null ? s.StorageAccount : "";
             s.StorageTenant = GraphClient.IsGuid(s.StorageTenant) ? s.StorageTenant.Trim() : "";
+            if (s.Names == null) s.Names = new List<SetupName>();
+            s.Names.RemoveAll(delegate (SetupName n)
+            {
+                NameKind k;
+                return n == null || n.Kind == null || n.Name == null || !Enum.TryParse(n.Kind, false, out k) || Naming.IsFixed(k) || Naming.Problem(k, n.Name) != null;
+            });
+            if (s.Names.Count > 16) s.Names.RemoveRange(16, s.Names.Count - 16);
             // A state kept by 2.2.0 or before has only the target: a task sequence there was the command to copy.
             if (s.Way.Length == 0 && s.Destination.Length > 0 && s.Target.Length > 0)
             {
@@ -672,6 +681,7 @@ namespace TrackVice
                     if (g.IsShare) return (g.Share ?? "").Trim().Length > 0 ? null : "Type the path of the file share.";
                     if (g.StorageGone) return "Choose Set up storage again above.";
                     if (g.NeedsAzure) return g.CustomerAzure ? "Sign in to " + SetupWords.Whose(g.OwnOrg) + " Azure above." : "Sign in to Azure above.";
+                    if (g.StorageReady && !string.IsNullOrEmpty(g.NamesProblem)) return g.NamesProblem;
                     return g.StorageReady ? null : "Choose a subscription for the storage above.";
                 case Customer:
                     if (g.Question) return AnswerAbove;
@@ -689,7 +699,7 @@ namespace TrackVice
                     }
                     if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
                     if (g.NeedsGroup) return "Search for the group and choose it.";
-                    return null;
+                    return string.IsNullOrEmpty(g.NamesProblem) ? null : g.NamesProblem;
                 default:
                     return null;
             }
@@ -1250,6 +1260,65 @@ namespace TrackVice
         public bool OwnOrganization;
         // The name the new account is made from, such as northwind for northwindtrackvice.
         public string Customer = "";
+        // The naming style of a new account in the customer's Azure. Null: the names of TrackVice 2.8.1, rg-trackvice and
+        // northwindtrackvice, as the Hosted storage window and older callers make them.
+        public NamingPattern Pattern;
+        // The Names card of a storage account in the customer's Azure: what is made, or what is there and is used. The
+        // names are taken from it before the account is made (TakeNames). Null for Hosted storage.
+        public NamePlan Names;
+        // The names an earlier run of this setup chose, so that it finds and makes the same ones.
+        public List<SetupName> Kept;
+
+        public NamingContext NameContext()
+        {
+            NamingContext c = new NamingContext();
+            c.Customer = Customer ?? "";
+            c.Region = Region ?? "";
+            c.OwnOrganization = OwnOrganization;
+            return c;
+        }
+
+        // Puts the names of the Names card into the plan, for a new account. An account that is there keeps its names.
+        public void TakeNames()
+        {
+            if (Names == null || Saved != null || Existing != null) return;
+            AccountName = Names.Name(NameKind.StorageAccount);
+            string g = Names.Name(NameKind.ResourceGroup);
+            if (g.Length > 0) ResourceGroup = g;
+            bool known = false;
+            foreach (string x in Groups)
+                if (string.Equals(x, ResourceGroup, StringComparison.OrdinalIgnoreCase)) { known = true; ResourceGroup = x; }
+            NewGroup = !known;
+        }
+
+        // The other way: what Change picked or typed, onto the Names card.
+        public void SyncNames()
+        {
+            if (Names == null) return;
+            if (Existing != null)
+            {
+                Names.Reuse(NameKind.StorageAccount, Existing.Name, FoundWhy.Length > 0 ? FoundWhy : "Picked in Change.");
+                Names.Reuse(NameKind.ResourceGroup, Existing.ResourceGroup, "The resource group of " + Existing.Name + ".");
+                return;
+            }
+            Names.NotReused(NameKind.StorageAccount);
+            Names.NotReused(NameKind.ResourceGroup);
+            Names.Edit(NameKind.StorageAccount, AccountName);
+            Names.Edit(NameKind.ResourceGroup, ResourceGroup);
+            MarkGroup();
+        }
+
+        // The resource group on the card is there already in the subscription: it is used.
+        public void MarkGroup()
+        {
+            if (Names == null) return;
+            NameRow r = Names.Row(NameKind.ResourceGroup);
+            if (r == null || r.Reused) return;
+            bool there = false;
+            foreach (string x in Groups) if (string.Equals(x, r.Value, StringComparison.OrdinalIgnoreCase)) there = true;
+            if (there) Names.Take(NameKind.ResourceGroup, r.Value, NameCheck.Of(NameState.Exists, "It is in the subscription" + (Subscription != null ? " " + Subscription.Name : "") + "."), null);
+            else if (Groups.Count > 0) Names.Take(NameKind.ResourceGroup, r.Value, NameCheck.Of(NameState.Free, "A new resource group."), null);
+        }
 
         public bool Ready
         {
@@ -1303,6 +1372,12 @@ namespace TrackVice
             if (Subscription == null && ForCustomer && OwnOrganization) return "Your account sees no Azure subscription in your organization's tenant. Ask for Contributor on a subscription, then sign in again.";
             if (Subscription == null && ForCustomer) return "Your account sees no Azure subscription in the customer's tenant. Ask the customer for Contributor on a subscription, then sign in again.";
             if (Subscription == null) return "Your account sees no Azure subscription. Ask for Contributor on a subscription, then sign in again.";
+            if (Names != null)
+            {
+                string np = Names.Problem();
+                if (np != null) return np;
+                TakeNames();
+            }
             string rule = Arm.NameRule(AccountName);
             if (rule != null) return rule;
             if ((ResourceGroup ?? "").Trim().Length == 0) return "Enter a resource group.";
@@ -1320,6 +1395,8 @@ namespace TrackVice
         {
             if (a == null) return false;
             if (string.Equals(a.ResourceGroup, StoragePlan.DefaultGroup, StringComparison.OrdinalIgnoreCase)) return true;
+            // The resource groups of the CAF style: rg-trackvice-<customer>-<region>.
+            if ((a.ResourceGroup ?? "").StartsWith(StoragePlan.DefaultGroup + "-", StringComparison.OrdinalIgnoreCase)) return true;
             string n = (a.Name ?? "").ToLowerInvariant();
             return n.EndsWith("trackvice", StringComparison.Ordinal) && n.Length > "trackvice".Length;
         }
@@ -1396,8 +1473,17 @@ namespace TrackVice
         // 4. a new one in rg-trackvice, named after the customer.
         public static StoragePlan PlanForCustomer(Arm arm, List<AzureSubscription> subs, OwnStorage own, IEnumerable<Customer> customers, string customer)
         {
+            return PlanForCustomer(arm, subs, own, customers, customer, null, null);
+        }
+
+        // pattern names a new account (null: the names of 2.8.1); kept are the names an earlier run of this setup chose,
+        // and an account with the kept name or the name of the pattern is found in step 2 as well.
+        public static StoragePlan PlanForCustomer(Arm arm, List<AzureSubscription> subs, OwnStorage own, IEnumerable<Customer> customers, string customer, NamingPattern pattern, List<SetupName> kept)
+        {
             StoragePlan p = new StoragePlan();
             p.ForCustomer = true;
+            p.Pattern = pattern;
+            p.Kept = kept;
             string label = CustomerLabel(customer);
             p.Customer = label;
             p.Subscriptions = subs ?? new List<AzureSubscription>();
@@ -1422,6 +1508,11 @@ namespace TrackVice
             foreach (Customer c in all) if (CustomerLabel(c.Name) == label && label.Length > 0) named = c;
             string usedByNamed = named != null ? StorageFinder.AccountOf(named.AgentLocation) : null;
             string want = Arm.Suggest(label, 0);
+            List<string> wanted = new List<string>();
+            wanted.Add(want);
+            string keptName = NamePlan.Kept(kept, NameKind.StorageAccount);
+            if (keptName != null) wanted.Add(keptName.ToLowerInvariant());
+            if (pattern != null) wanted.Add((Naming.Suggest(NameKind.StorageAccount, p.NameContext(), pattern) ?? "").ToLowerInvariant());
             for (int pass = 0; pass < 3; pass++)
                 foreach (AzureSubscription s in p.Subscriptions)
                 {
@@ -1435,7 +1526,7 @@ namespace TrackVice
                             Take(p, s, a, accts, StorageFinder.UsedLine(new List<string>(new string[] { named.Name })));
                             return p;
                         }
-                        if (pass == 1 && n == want)
+                        if (pass == 1 && wanted.Contains(n))
                         {
                             Take(p, s, a, accts, "It has the name TrackVice would give it.");
                             return p;
@@ -1473,6 +1564,10 @@ namespace TrackVice
             p.ResourceGroup = a.ResourceGroup ?? "";
             p.Region = string.IsNullOrEmpty(a.Location) ? p.Region : a.Location;
             p.NewGroup = false;
+            if (!p.ForCustomer || p.Pattern == null) return;
+            // What is there wins over the names a new one would get.
+            p.Names = NamePlan.ForStorage(p.NameContext(), p.Pattern);
+            p.SyncNames();
         }
 
         // The names of a new account in the plan's subscription: the resource group rg-trackvice, used when it is there,
@@ -1482,12 +1577,20 @@ namespace TrackVice
             NamesFrom(arm, p, SetupWizard.OrganizationOf(account));
         }
 
-        // The same with the name made from org, such as northwind for northwindtrackvice.
+        // The same with the name made from org, such as northwind for northwindtrackvice. With the customer's own Azure
+        // (ForCustomer) the names come from the naming style of the plan and go on its Names card; without a style they
+        // are the ones of 2.8.1. The resource group is used when it is there; a taken account name gives the next one.
         public static void NamesFrom(Arm arm, StoragePlan p, string org)
         {
             p.Existing = null;
             p.FoundWhy = "";
-            p.ResourceGroup = StoragePlan.DefaultGroup;
+            NamingPattern pat = p.Pattern ?? NamingPattern.Of(NamingPattern.Classic);
+            NamingContext ctx = p.NameContext();
+            ctx.Customer = org ?? "";
+            string keptGroup = p.ForCustomer ? NamePlan.Kept(p.Kept, NameKind.ResourceGroup) : null;
+            string keptAccount = p.ForCustomer ? NamePlan.Kept(p.Kept, NameKind.StorageAccount) : null;
+            string group = keptGroup ?? Naming.Suggest(NameKind.ResourceGroup, ctx, pat);
+            p.ResourceGroup = group;
             p.NewGroup = true;
             p.Groups = new List<string>();
             try
@@ -1495,7 +1598,7 @@ namespace TrackVice
                 foreach (KeyValuePair<string, string> g in arm.ResourceGroups(p.Subscription.Id))
                 {
                     p.Groups.Add(g.Key);
-                    if (string.Equals(g.Key, StoragePlan.DefaultGroup, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(g.Key, group, StringComparison.OrdinalIgnoreCase))
                     {
                         p.NewGroup = false;
                         p.ResourceGroup = g.Key;
@@ -1504,16 +1607,36 @@ namespace TrackVice
                 }
             }
             catch (SetupException) { }
-            p.AccountName = Arm.Suggest(org, 0);
-            for (int n = 0; n < 5; n++)
+            string first = Naming.Suggest(NameKind.StorageAccount, ctx, pat);
+            List<string> tries = new List<string>();
+            if (keptAccount != null) tries.Add(keptAccount);
+            tries.Add(first);
+            foreach (string a in Naming.Alternatives(NameKind.StorageAccount, ctx, pat, 4)) if (!tries.Contains(a)) tries.Add(a);
+            p.AccountName = keptAccount ?? first;
+            string takenFirst = null;
+            bool free = false;
+            foreach (string name in tries)
             {
-                string name = Arm.Suggest(org, n);
                 try
                 {
-                    if (arm.NameProblem(p.Subscription.Id, name) == null) { p.AccountName = name; break; }
+                    string why = arm.NameProblem(p.Subscription.Id, name);
+                    if (why == null) { p.AccountName = name; free = true; break; }
+                    if (name == first) takenFirst = why;
                 }
                 catch (SetupException) { p.AccountName = name; break; }
             }
+            // A Names card only for a caller that gave a style: the others set the names of the plan themselves.
+            if (!p.ForCustomer || p.Pattern == null) { p.Names = null; return; }
+            ctx.Region = p.Region;
+            p.Names = NamePlan.ForStorage(ctx, pat);
+            NameRow rg = p.Names.Row(NameKind.ResourceGroup);
+            rg.Value = rg.Initial = p.ResourceGroup;
+            p.MarkGroup();
+            NameRow st = p.Names.Row(NameKind.StorageAccount);
+            st.Suggested = first;
+            st.Value = st.Initial = p.AccountName;
+            if (free) p.Names.Take(NameKind.StorageAccount, p.AccountName, NameCheck.Of(NameState.Free, null), null);
+            if (takenFirst != null && p.AccountName != first) st.Note = first + " is taken, so the next free name is used.";
         }
     }
 
@@ -1572,6 +1695,9 @@ namespace TrackVice
         public bool ReplaceOtherKey;
         // What the customer storage step found when it stopped for another key, for the question.
         public PlaceLook OtherKeyPlace;
+        // The Names card of the Devices step, as the window shows it, or null: then the names kept in the state are used,
+        // else those of 2.8.1.
+        public NamePlan DeviceNames;
 
         // A setup in progress with Hosted storage on a PC that has none, while Hosted storage is not offered for new
         // setups: it goes on with customer storage. A customer that was added already is left as it is. The line to
@@ -1623,6 +1749,7 @@ namespace TrackVice
                 // Azure keeps the devices' data in the customer's own Azure unless Hosted storage is chosen.
                 State.Place = d.Id == SetupDestinations.Azure ? SetupWizard.PlaceCustomer : "";
                 State.StorageAccount = State.StorageTenant = "";
+                State.Names.Clear();
                 customerStorage = null;
                 customerStorageOk = false;
             }
@@ -1844,6 +1971,7 @@ namespace TrackVice
                 State.Note(SetupWizard.Storage, "Links for the customer code", st.Links.Revocable
                     ? "Signed with access policies, so they can be stopped. They work until " + st.Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "."
                     : "Signed without an access policy, so they cannot be stopped before they expire on " + st.Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".", "", false);
+            if (plan.Names != null) plan.Names.Keep(State.Names);
             customerStorageOk = true;
             State.StorageDone = true;
         }
@@ -2270,6 +2398,7 @@ namespace TrackVice
             {
                 if (api == null) throw new SetupException("Not signed in.");
                 if (t == SetupWizard.TargetGroup && (chosen == null || string.IsNullOrEmpty(chosen.Id))) throw new SetupException("Search for the group and pick it.");
+                KeepDeviceNames();
                 GuardTenant(api, otherTenant);
                 Progress("Adding to Intune...");
                 if (token == null) throw new SetupException("Not signed in.");
@@ -2280,10 +2409,15 @@ namespace TrackVice
                 if (api == null) throw new SetupException("Not signed in.");
                 if (LoadScript().Length == 0) throw new SetupException("The customer has no customer code on this PC. Go back to Customer.");
                 if (t == SetupWizard.TargetGroup && (chosen == null || string.IsNullOrEmpty(chosen.Id))) throw new SetupException("Search for the group and pick it.");
+                KeepDeviceNames();
                 string tid = GuardTenant(api, otherTenant);
                 AddCustomerRun r = new AddCustomerRun();
                 r.Customer = State.Customer;
                 r.Script = Script;
+                // The names of the Names card. A script that is there keeps its name (reuse wins), so none is asked for.
+                NameRow sr = DeviceNames != null ? DeviceNames.Row(NameKind.IntuneScript) : null;
+                r.ScriptTitleWanted = sr != null ? (sr.Reused ? "" : sr.Value) : NamePlan.Kept(State.Names, NameKind.IntuneScript) ?? "";
+                r.NewGroupName = NamePlan.Kept(State.Names, NameKind.EntraGroup) ?? "";
                 r.AddScript = true;
                 r.Target = t == SetupWizard.TargetGroup ? ScriptTarget.ChosenGroup : ScriptTarget.NewGroup;
                 r.Chosen = chosen;
@@ -2358,6 +2492,20 @@ namespace TrackVice
             return tid;
         }
 
+        // The names of the Names card of the Devices step go into the state before anything is made, so that the work
+        // and a run opened again use them. A name that breaks the rules or is taken stops it.
+        void KeepDeviceNames()
+        {
+            if (DeviceNames == null) return;
+            string p = DeviceNames.Problem();
+            if (p != null) throw new SetupException(p);
+            foreach (NameRow r in DeviceNames.Rows)
+                if (r.Reused) State.Names.RemoveAll(delegate (SetupName n) { return n.Kind == r.Kind.ToString(); });
+            NamePlan keep = new NamePlan(DeviceNames.Context, DeviceNames.Pattern);
+            foreach (NameRow r in DeviceNames.Rows) if (!r.Reused) keep.Rows.Add(r);
+            keep.Keep(State.Names);
+        }
+
         // Starts again for another customer. Hosted storage and the customers that were made stay.
         // The upload link of the customer code kept for the customer of this run, for the description of its script.
         string UploadOfCode()
@@ -2381,6 +2529,7 @@ namespace TrackVice
             State.Way = State.TsServer = State.TsSequence = State.TsSequenceId = State.TsPackageId = State.TsSource = "";
             State.IntuneDone = State.TsDone = State.ShareIntuneOk = State.AddOnly = false;
             State.Place = State.StorageAccount = State.StorageTenant = "";
+            State.Names.Clear();
             State.Made.Clear();
             Script = "";
             storageRun = null;
@@ -2403,6 +2552,9 @@ namespace TrackVice
         // "storage": creating the storage account is refused. "roles": the account has no role in Azure or Intune.
         // "busy": Microsoft Graph answers 503.
         public string Fail = "";
+        // Storage account names that are taken in all of Azure, and resource groups that are there, for the Names card.
+        public readonly HashSet<string> TakenAccounts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly List<string> Groups = new List<string>();
 
         public static string Token(string scp, params string[] wids)
         {
@@ -2447,6 +2599,17 @@ namespace TrackVice
             }
             if (Fail == "gone" && c.Method == "GET" && u.Contains("/providers/Microsoft.Storage/storageAccounts/") && u.Contains("?api-version="))
                 return new WebReply(404, "{\"error\":{\"code\":\"ResourceNotFound\",\"message\":\"The Resource 'Microsoft.Storage/storageAccounts/northwindtrackvice' was not found.\"}}");
+            if (c.Method == "POST" && u.Contains("/checkNameAvailability") && TakenAccounts.Count > 0)
+            {
+                string asked = Http.Str(ImeJson.Parse(c.Text ?? "") as Dictionary<string, object>, "name") ?? "";
+                if (TakenAccounts.Contains(asked)) return new WebReply(200, "{\"nameAvailable\":false,\"reason\":\"AlreadyExists\",\"message\":\"The storage account named " + asked + " is already taken.\"}");
+            }
+            if (c.Method == "GET" && u.Contains("/resourcegroups?") && Groups.Count > 0)
+            {
+                StringBuilder b = new StringBuilder("{\"value\":[{\"name\":\"rg-intune\",\"location\":\"westeurope\"},{\"name\":\"rg-monitoring\",\"location\":\"northeurope\"}");
+                foreach (string g in Groups) b.Append(",{\"name\":").Append(SetupJson.Write(g)).Append(",\"location\":\"westeurope\"}");
+                return new WebReply(200, b.Append("]}").ToString());
+            }
             if (Fail == "busy" && u.StartsWith("https://graph.microsoft.com/", StringComparison.Ordinal))
                 return new WebReply(503, "{\"error\":{\"code\":\"serviceNotAvailable\",\"message\":\"The service is temporarily unavailable.\"}}");
             return inner.Send(c);
@@ -2481,5 +2644,7 @@ namespace TrackVice
         // The upload share of a file share customer: the package source may not be in it.
         public string TsUploadShare = "";
         public bool TsConnected, TsHasPackage, TsPackageCurrent, TsChosen;
+        // What is wrong with a name on the Names card of the step (NamePlan.Problem), or empty.
+        public string NamesProblem = "";
     }
 }

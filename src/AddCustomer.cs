@@ -836,6 +836,18 @@ namespace TrackVice
         public TenantGroup Chosen;
         // With OwnAzure: the storage steps of the New customer guide, run against the customer's subscription.
         public NewCustomerRun Storage;
+        // The names Set up a customer chose on its Names card. Empty: ScriptNames.Name(Customer) and GroupName, as before.
+        public string ScriptTitleWanted = "", NewGroupName = "";
+
+        public string GroupToMake
+        {
+            get { return string.IsNullOrEmpty((NewGroupName ?? "").Trim()) ? GroupName : NewGroupName.Trim(); }
+        }
+
+        public string ScriptToMake
+        {
+            get { return string.IsNullOrEmpty((ScriptTitleWanted ?? "").Trim()) ? ScriptNames.Name(Customer) : ScriptTitleWanted.Trim(); }
+        }
 
         public string Container = "", Upload = "", Viewer = "";
         public DateTime LinksExpireUtc;
@@ -959,7 +971,7 @@ namespace TrackVice
                 string script = "In Intune: the platform script " + ScriptName + " (system context, no signature check, 64-bit)";
                 if (Target == ScriptTarget.NewGroup)
                 {
-                    l.Add("In Intune: the dynamic device group " + GroupName + ", or the one with that name.");
+                    l.Add("In Intune: the dynamic device group " + GroupToMake + ", or the one with that name.");
                     l.Add(script + ", assigned to that group.");
                 }
                 else if (Target == ScriptTarget.ChosenGroup)
@@ -1032,13 +1044,14 @@ namespace TrackVice
             if (AddScript && Target == ScriptTarget.NewGroup)
             {
                 string rule;
-                Group = api.FindGroup(GroupName, out rule);
+                string groupName = GroupToMake;
+                Group = api.FindGroup(groupName, out rule);
                 GroupReused = Group != null;
-                if (Group == null) Group = api.CreateGroup(GroupName, GroupRule);
+                if (Group == null) Group = api.CreateGroup(groupName, GroupRule);
                 // A group of that name made by someone else can hold any members, and the script runs as System on them.
                 if (GroupReused && !string.Equals((rule ?? "").Trim(), GroupRule, StringComparison.OrdinalIgnoreCase))
-                    Done.Add("Group " + GroupName + ", there already. It is not the dynamic group TrackVice makes (" + (string.IsNullOrEmpty(rule) ? "members are assigned" : "rule " + Txt.Short(rule.Trim(), 200)) + "): check who can change its members in Intune");
-                else Done.Add("Group " + GroupName + (GroupReused ? ", there already" : ", dynamic"));
+                    Done.Add("Group " + groupName + ", there already. It is not the dynamic group TrackVice makes (" + (string.IsNullOrEmpty(rule) ? "members are assigned" : "rule " + Txt.Short(rule.Trim(), 200)) + "): check who can change its members in Intune");
+                else Done.Add("Group " + groupName + (GroupReused ? ", there already" : ", dynamic"));
             }
             else if (AddScript && Target == ScriptTarget.ChosenGroup)
             {
@@ -1048,7 +1061,7 @@ namespace TrackVice
             if (AddScript)
             {
                 string file = AgentScript.FileName(Customer);
-                string name = ScriptNames.Name(Customer);
+                string name = ScriptToMake;
                 string desc = ScriptNames.Description(Customer, Upload, string.IsNullOrEmpty(MadeBy) ? ScriptNames.RunningVersion() : MadeBy, MadeUtc == default(DateTime) ? DateTime.UtcNow : MadeUtc);
                 // The customer's own script (by the ID this PC saved, its name, or its description), or one with the old
                 // name from before 2.8.1 that is not another customer's.
@@ -1070,7 +1083,7 @@ namespace TrackVice
                 else
                 {
                     // Only the name and description change, and only when the script is surely this customer's.
-                    if (!found.Unsure && ScriptNames.Outdated(found, Customer))
+                    if (!found.Unsure && ScriptNames.Outdated(found, Customer, name))
                     {
                         api.RenameScript(ScriptId, name, desc);
                         ScriptRenamed = true;

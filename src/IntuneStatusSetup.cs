@@ -282,7 +282,14 @@ namespace TrackVice
         public DirectoryGroup Group;
         public bool GroupReused, Existed, Replaced, Assigned, Finished;
         public string ScriptId = "";
+        // The group made for ScriptTarget.NewGroup, as the Names card of Set up a customer chose it. Empty: AddCustomerRun.GroupName.
+        public string GroupName = "";
         public readonly List<string> Done = new List<string>();
+
+        public string GroupToMake
+        {
+            get { return string.IsNullOrEmpty((GroupName ?? "").Trim()) ? AddCustomerRun.GroupName : GroupName.Trim(); }
+        }
 
         // What keeps Run from starting, or null.
         public string Problem()
@@ -298,7 +305,7 @@ namespace TrackVice
             string what = "In Intune: the remediation " + StatusScript.Name + " (detection script only, system context, 64-bit, no signature check)";
             if (Target == ScriptTarget.NewGroup)
             {
-                l.Add("In Intune: the dynamic device group " + AddCustomerRun.GroupName + ", or the one with that name.");
+                l.Add("In Intune: the dynamic device group " + GroupToMake + ", or the one with that name.");
                 l.Add(what + ", assigned to that group, every hour.");
             }
             else if (Target == ScriptTarget.ChosenGroup) l.Add(what + (Chosen != null ? ", assigned to the group " + Chosen.Name : ", assigned to the group you pick") + ", every hour. No group is made.");
@@ -316,12 +323,12 @@ namespace TrackVice
             if (Target == ScriptTarget.NewGroup)
             {
                 string rule;
-                Group = api.FindGroup(AddCustomerRun.GroupName, out rule);
+                Group = api.FindGroup(GroupToMake, out rule);
                 GroupReused = Group != null;
-                if (Group == null) Group = api.CreateGroup(AddCustomerRun.GroupName, AddCustomerRun.GroupRule);
+                if (Group == null) Group = api.CreateGroup(GroupToMake, AddCustomerRun.GroupRule);
                 if (GroupReused && !string.Equals((rule ?? "").Trim(), AddCustomerRun.GroupRule, StringComparison.OrdinalIgnoreCase))
-                    Done.Add("Group " + AddCustomerRun.GroupName + ", there already. It is not the dynamic group TrackVice makes (" + (string.IsNullOrEmpty(rule) ? "members are assigned" : "rule " + Txt.Short(rule.Trim(), 200)) + "): check who can change its members in Intune");
-                else Done.Add("Group " + AddCustomerRun.GroupName + (GroupReused ? ", there already" : ", dynamic"));
+                    Done.Add("Group " + GroupToMake + ", there already. It is not the dynamic group TrackVice makes (" + (string.IsNullOrEmpty(rule) ? "members are assigned" : "rule " + Txt.Short(rule.Trim(), 200)) + "): check who can change its members in Intune");
+                else Done.Add("Group " + GroupToMake + (GroupReused ? ", there already" : ", dynamic"));
             }
             else if (Target == ScriptTarget.ChosenGroup) Group = Chosen.ToDirectoryGroup();
 
