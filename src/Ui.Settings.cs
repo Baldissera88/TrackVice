@@ -1123,6 +1123,7 @@ namespace TrackVice
             });
             l.Add(new SectionTitle("On this PC"));
             l.Add(store);
+            l.Add(Bind("settingsfile", new SettingRow(Glyphs2.Settings, "Settings file", null, new ButtonStrip(SmallButton("Export\u2026", delegate { ExportSettings(); }), SmallButton("Import\u2026", delegate { ImportSettings(); })))));
             l.Add(Bind("files", new SettingRow(Glyphs2.Folder, "Files on this PC", null, bFolder)));
             l.Add(new SectionTitle("What leaves this PC"));
             l.Add(Bind("sends", new SettingRow(Glyphs.Info, "What TrackVice sends", null, null)));
@@ -1138,6 +1139,48 @@ namespace TrackVice
             l.Add(kept);
             l.Add(Bind("securitycheck", new SettingRow(Glyphs.Shield, "Security check of this PC", null, SmallButton("Open", delegate { using (PcSecurityDialog d = PcSecurityDialog.ForLive(theme, RecentStore.Current ?? new RecentStore(RecentStore.DefaultPath))) d.ShowDialog(this); }))));
             l.Add(Bind("removeall", new SettingRow(Glyphs2.Reset, "Remove TrackVice from this PC", null, SmallButton("Remove\u2026", delegate { RemoveAllDialog.Open(this, theme); }))));
+        }
+
+        void ExportSettings()
+        {
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                d.Filter = SettingsTransfer.FileFilter;
+                d.FileName = "TrackVice settings.json";
+                d.Title = "Export settings";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    File.WriteAllText(d.FileName, SettingsTransfer.Export(store, Program.Version));
+                    Safe.Say("Settings saved to " + d.FileName + ".");
+                }
+                catch (Exception ex) { Safe.Say("The settings could not be saved: " + ex.Message); }
+            }
+        }
+
+        void ImportSettings()
+        {
+            string text;
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Filter = SettingsTransfer.FileFilter;
+                d.Title = "Import settings";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    if (new FileInfo(d.FileName).Length > SettingsTransfer.MaxDocument) { Safe.Say("The file is too big for a settings file."); return; }
+                    text = File.ReadAllText(d.FileName);
+                }
+                catch (Exception ex) { Safe.Say("The file could not be read: " + ex.Message); return; }
+            }
+            SettingsImport plan = SettingsTransfer.Plan(text, store);
+            if (plan.Error != null || plan.Changes.Count == 0) { Safe.Say(SettingsTransfer.Describe(plan)); return; }
+            string note = "";
+            foreach (SettingDef d in SettingsTransfer.Touched(plan))
+                if (locks.ContainsKey(d.Id)) note += "\r\n" + d.Title + " is set by your organization: the policy value stays in use.";
+            if (MessageBox.Show(this, "Import these settings?\r\n\r\n" + SettingsTransfer.Describe(plan) + (note.Length > 0 ? "\r\n" + note : ""), "Import settings", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            SettingsTransfer.Apply(plan, store);
+            Changed(SettingsTransfer.Touched(plan), delegate { ShowPage(SettingsCatalog.Data, "settingsfile"); });
         }
 
         TextBox Field(string value, int width, bool mono)

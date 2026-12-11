@@ -332,6 +332,9 @@ namespace TrackVice
 
             // Data and privacy
             D("settingsstore", Data, "Where settings are stored", "Settings are kept for your Windows account in the registry.", null, "registry hkcu"),
+            D("settingsfile", Data, "Settings file", "Export saves every setting that has a default to a file. Import reads one, such as from another PC, and shows each change before it is made.",
+                "The file has the settings you can reset: the theme, what is read on this device, names from Intune, expected apps, naming, LogVice and the update check. It never has customers, sign-ins, keys, Hosted storage or the usage data choice. Import checks every value and skips what TrackVice would not use. A setting your organization sets by policy keeps the policy value.",
+                "export import backup copy file another pc move json transfer"),
             D("files", Data, "Files on this PC", "Names from Intune, logs from devices, references and the agent update key are kept under %LOCALAPPDATA%\\TrackVice.",
                 null, "folder localappdata cache"),
             D("sends", Data, "What TrackVice sends", "Only what a feature you use needs, to the place it needs.",
