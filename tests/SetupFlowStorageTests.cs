@@ -11,6 +11,51 @@ namespace TrackVice.Tests
             CodeLostAfterSave();
             KeyAccessOffStops();
             ListFailsMakesNothing();
+            NameKeptWhenLaterPartFails();
+        }
+
+        sealed class FailPut : IWeb
+        {
+            readonly IWeb inner;
+            public string Part;
+            public FailPut(IWeb inner) { this.inner = inner; }
+            public WebReply Send(WebCall c) { return Part != null && c.Method == "PUT" && c.Url.Contains(Part) ? new WebReply(500, "") : inner.Send(c); }
+        }
+
+        // The account was made, then publishing TrackVice to it failed. The name typed on the Names card is kept at once,
+        // so the run opened again finds the account by it and makes no second one, also with a name no style gives.
+        static void NameKeptWhenLaterPartFails()
+        {
+            Kit k = new Kit("azure");
+            FailPut w = new FailPut(k.Web);
+            w.Part = "/agent/latest.json";
+            Arm b = new Arm(w, delegate { return DemoWizardWeb.Token("user_impersonation"); });
+            b.Pause = delegate { };
+            SetupWizardRun run = new SetupWizardRun(new SetupWizardState(), w, k.Secrets, k.Keys, k.Book);
+            run.Now = delegate { return Now; };
+            run.Choose("azure");
+            StoragePlan p = SetupStorage.PlanForCustomer(b, b.Subscriptions(), null, k.Book.All, "northwind", NamingPattern.Of(NamingPattern.Caf), null);
+            p.Names.Edit(NameKind.StorageAccount, "nwlogsx");
+            p.Names.Edit(NameKind.ResourceGroup, "nw-rg");
+            T.Eq(null, p.Problem(), "kept name: the typed names are fine");
+            T.Check(Throws(delegate { run.RunCustomerStorage(b, p, Exe, "2.2.0"); }), "kept name: publishing fails after the account is made");
+            T.Eq(1, k.Web.Count("PUT", "/storageAccounts/nwlogsx?"), "kept name: the account was made");
+            T.Check(!run.State.StorageDone, "kept name: the storage is not done");
+            T.Eq("nwlogsx", run.State.StorageAccount, "kept name: its name is in the state");
+            T.Eq("nwlogsx", NamePlan.Kept(run.State.Names, NameKind.StorageAccount), "kept name: and on the kept Names");
+
+            // Opened again: a new window on the kept state, and the account is listed now.
+            SetupWizardState kept = SetupWizardState.Parse(run.State.Text());
+            IWeb listed = new Answer(k.Web, "/providers/Microsoft.Storage/storageAccounts?", 200, "{\"value\":[" + AccountJson("nwlogsx", "nw-rg") + "]}");
+            Arm c = new Arm(listed, delegate { return DemoWizardWeb.Token("user_impersonation"); });
+            c.Pause = delegate { };
+            StoragePlan again = SetupStorage.PlanForCustomer(c, c.Subscriptions(), null, k.Book.All, "northwind", NamingPattern.Of(NamingPattern.Caf), kept.Names);
+            T.Check(again.Existing != null && again.Existing.Name == "nwlogsx", "kept name: the run opened again finds the account it made");
+            SetupWizardRun second = new SetupWizardRun(kept, listed, k.Secrets, k.Keys, k.Book);
+            second.Now = delegate { return Now; };
+            second.RunCustomerStorage(c, again, Exe, "2.2.0");
+            T.Eq(1, k.Web.Count("PUT", "/storageAccounts/nwlogsx?"), "kept name: no second account");
+            T.Check(second.State.StorageDone && second.State.StorageAccount == "nwlogsx", "kept name: the storage is done");
         }
 
         sealed class Busy : IWeb

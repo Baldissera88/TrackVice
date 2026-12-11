@@ -2012,6 +2012,10 @@ namespace TrackVice
                     throw;
                 }
             }
+            // The account is there from now on: its name is kept at once, so a run that fails further on and is opened
+            // again finds this account by its name, whatever naming style made it, and does not make a second one.
+            State.StorageAccount = st.Account.Name;
+            if (plan.Names != null) plan.Names.Keep(State.Names);
             // A new account that an Azure Policy made without account key access.
             if (st.Account.SharedKeyOff) st.Account = KeyAccessOn(arm, plan.Subscription, st.Account, st.NewAccount);
             AzureAccount acct = st.Account;
