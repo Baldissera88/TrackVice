@@ -265,7 +265,7 @@ namespace TrackVice.Tests
 
             T.Eq("contosotrackvice", run.AccountName, "ARM: suggested name");
             WebCall rg = w.Last("PUT", "/resourcegroups/rg-trackvice?");
-            T.Check(rg != null && rg.Text == "{\"location\":\"westeurope\"}", "ARM: resource group in West Europe");
+            T.Check(rg != null && rg.Text == "{\"location\":\"westeurope\",\"tags\":{\"createdBy\":\"TrackVice\"}}", "ARM: resource group in West Europe, tagged createdBy TrackVice: " + (rg != null ? rg.Text : ""));
             WebCall check = w.Last("POST", "/checkNameAvailability?api-version=2023-05-01");
             T.Check(check != null && check.Text.Contains("\"name\":\"contosotrackvice\"") && check.Text.Contains("\"type\":\"Microsoft.Storage/storageAccounts\""), "ARM: name checked");
             WebCall create = w.Last("PUT", "/storageAccounts/contosotrackvice?api-version=2023-05-01");
