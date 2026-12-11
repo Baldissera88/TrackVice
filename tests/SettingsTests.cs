@@ -13,6 +13,7 @@ namespace TrackVice.Tests
             ChangedFromDefault();
             ResetLeavesCustomersAlone();
             RemembersTheLastSubject();
+            SettingsConfigTests.Run();
         }
 
         static void SubjectsInOrder()

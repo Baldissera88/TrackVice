@@ -89,6 +89,94 @@ namespace TrackVice
         }
     }
 
+    public enum SettingApply
+    {
+        Now,
+        WhenClosed,
+        NextStart,
+    }
+
+    // The value of a setting in words, as the changed list and the import show it.
+    public static class SettingValues
+    {
+        // A saved value, or the default when nothing is saved.
+        public static string Text(string key, string value, string fallback)
+        {
+            string v = value ?? fallback;
+            if (v == null) return "";
+            string t = v.Trim();
+            int n;
+            bool num = int.TryParse(t, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n);
+            switch (key)
+            {
+                case "Hours":
+                    if (!num) return t;
+                    if (n <= 0) return "Since install";
+                    if (n <= 24 || n % 24 != 0) return n + " h";
+                    return (n / 24) + " d";
+                case "PollMs":
+                    if (!num) return t;
+                    return n % 1000 == 0 ? (n / 1000) + " s" : n + " ms";
+                case "StuckMinutes":
+                    return num ? n + " min" : t;
+                case RefreshModes.PrefName:
+                    RefreshMode? m = RefreshModes.Parse(t);
+                    return m.HasValue ? RefreshModes.Names[(int)m.Value] : t;
+                case SignInMethod.SettingName:
+                    return SignInMethod.Normalize(t) == SignInMethod.DeviceCode ? "A code" : "Browser";
+                case "LogVicePath":
+                    return t.Length == 0 ? "Found by TrackVice" : t;
+                case NamingPattern.StyleKey:
+                    string st = t.ToLowerInvariant();
+                    return st == NamingPattern.Caf ? "Cloud Adoption Framework" : st == NamingPattern.Classic ? "Classic" : st == NamingPattern.Custom ? "Custom" : t.Length == 0 ? "The default of this PC" : t;
+                case NamingPattern.PrefixKey:
+                case NamingPattern.SuffixKey:
+                    return t.Length == 0 ? "None" : t;
+                case NamingPattern.TemplatesKey:
+                    return t.Length == 0 ? "The default templates" : "Your own templates";
+            }
+            if (fallback == "1" || fallback == "0")
+            {
+                bool on = t == "1" || string.Equals(t, "true", StringComparison.OrdinalIgnoreCase);
+                return on ? "On" : "Off";
+            }
+            return t;
+        }
+
+        // What a setting is now: each of its values that is saved, in words.
+        public static string Now(SettingDef d, ISettingStore s)
+        {
+            return Join(d, s, false);
+        }
+
+        public static string Default(SettingDef d)
+        {
+            return Join(d, null, true);
+        }
+
+        static string Join(SettingDef d, ISettingStore s, bool defaults)
+        {
+            if (d == null || !d.Resettable) return "";
+            List<string> parts = new List<string>();
+            for (int i = 0; i < d.Keys.Length; i++)
+            {
+                string saved = defaults || s == null ? null : s.Get(d.Keys[i]);
+                // A setting of several values names only the ones that are saved, or all of them for the default.
+                if (d.Keys.Length > 1 && !defaults && saved == null) continue;
+                string t = Text(d.Keys[i], saved, d.Defaults[i]);
+                parts.Add(d.Keys.Length > 1 ? Part(d.Keys[i]) + ": " + t : t);
+            }
+            if (parts.Count == 0) return Join(d, null, true);
+            return string.Join("; ", parts.ToArray());
+        }
+
+        static string Part(string key)
+        {
+            int dot = key.LastIndexOf('.');
+            return dot >= 0 ? key.Substring(dot + 1) : key;
+        }
+    }
+
     // The subjects of the Settings window and every setting on them, in the order they are shown.
     public static class SettingsCatalog
     {
@@ -328,6 +416,40 @@ namespace TrackVice
         {
             foreach (SettingDef d in On(page)) if (d.Resettable) return true;
             return false;
+        }
+
+        // Every setting changed from its default, on every page, in the order Settings shows them.
+        public static List<SettingDef> ChangedAll(ISettingStore s)
+        {
+            List<SettingDef> l = new List<SettingDef>();
+            foreach (SettingPage p in Pages) l.AddRange(ChangedOn(p.Id, s));
+            return l;
+        }
+
+        // Puts back the default of one setting. Returns how many saved values were removed.
+        public static int ResetOne(string id, ISettingStore s)
+        {
+            SettingDef d = Find(id);
+            return d == null ? 0 : d.Reset(s);
+        }
+
+        // When a change is used. Most are used at once; what is read from the device is read again when Settings
+        // closes, and Watch when TrackVice opens is only about the next start.
+        public static SettingApply Applies(string id)
+        {
+            switch (id)
+            {
+                case "history": case "wmi": case "events": return SettingApply.WhenClosed;
+                case "watchonstart": return SettingApply.NextStart;
+                default: return SettingApply.Now;
+            }
+        }
+
+        public static string ApplyText(SettingApply a)
+        {
+            if (a == SettingApply.WhenClosed) return "Used when you close Settings: the device is read again.";
+            if (a == SettingApply.NextStart) return "Used the next time TrackVice opens.";
+            return null;
         }
 
         public static List<SettingDef> ChangedOn(string page, ISettingStore s)
