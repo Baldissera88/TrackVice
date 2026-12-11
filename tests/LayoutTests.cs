@@ -13,6 +13,7 @@ namespace TrackVice.Tests
         {
             SettingRows();
             NativeScrollBars();
+            SelectedRowContrast();
         }
 
         // Every settings row decides with NarrowFit.AccessoryUnder whether its control goes under the text.
@@ -46,6 +47,30 @@ namespace TrackVice.Tests
             T.Check(m.Success, "NativeScroller is there");
             foreach (string kind in new string[] { "TextBoxBase", "ListBox", "TreeView", "ListView", "DataGridView", "ComboBox", "AutoScroll" })
                 T.Check(m.Value.Contains(kind), "NativeScroller covers " + kind);
+        }
+
+        // A row in its state colour (failed, running, waiting) stays readable when it is selected or under the pointer:
+        // the colour moves towards white or black only as far as it takes to reach 4.5:1.
+        static void SelectedRowContrast()
+        {
+            foreach (Palette p in Palettes.All())
+            {
+                foreach (int back in new int[] { p.AccentSoft, p.Hover, p.Card, p.Pressed })
+                    foreach (int fore in new int[] { p.ErrFg, p.OkFg, p.WarnFg, p.Accent, p.Text3, p.Text2, p.Text })
+                    {
+                        int r = Palettes.Readable(fore, back, 4.5);
+                        T.Check(Palettes.Contrast(r, back) >= 4.5, p.Name + ": " + fore.ToString("X6") + " on " + back.ToString("X6") + " reads at " + Palettes.Contrast(r, back).ToString("0.00"));
+                        if (Palettes.Contrast(fore, back) >= 4.5) T.Eq(fore, r, p.Name + ": a colour that reads already is kept");
+                        else T.Check(Palettes.Contrast(r, fore) < 2.0, p.Name + ": " + fore.ToString("X6") + " keeps near its own colour");
+                    }
+            }
+            // The cases that did not read before: Vice's red and pink on a selected row, Dark's grey.
+            T.Check(Palettes.Contrast(Palettes.Vice().ErrFg, Palettes.Vice().AccentSoft) < 4.5, "Vice: failed on a selected row needed help");
+            T.Check(Palettes.Contrast(Palettes.Dark().Text3, Palettes.Dark().AccentSoft) < 4.5, "Dark: waiting on a selected row needed help");
+            T.Check(Palettes.Contrast(Palettes.Readable(0x777777, 0x777777, 4.5), 0x777777) >= 4.5, "grey on the same grey becomes black or white");
+            string table = Src("src/Ui.Controls.cs");
+            T.Check(table.Contains("e.CellStyle.SelectionForeColor = Theme.Readable(c, theme.AccentSoft);"), "tables keep the state colour of a selected row readable");
+            T.Check(Src("src/Ui.CommandPalette.cs").Contains("if (on) hc = Theme.Readable(hc, T.AccentSoft);"), "Ctrl+K keeps the state of the selected line readable");
         }
 
         internal static string Src(string path)

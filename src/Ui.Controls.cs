@@ -642,8 +642,8 @@ namespace TrackVice
                     Color c = ForeColor(rows[e.RowIndex]);
                     if (!c.IsEmpty)
                     {
-                        e.CellStyle.ForeColor = c;
-                        e.CellStyle.SelectionForeColor = c;
+                        e.CellStyle.ForeColor = Theme.Readable(c, e.RowIndex == hotRow ? theme.Hover : theme.Card);
+                        e.CellStyle.SelectionForeColor = Theme.Readable(c, theme.AccentSoft);
                     }
                 }
                 catch (Exception) { }
