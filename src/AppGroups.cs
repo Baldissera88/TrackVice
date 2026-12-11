@@ -171,15 +171,29 @@ namespace TrackVice
         public sealed class Policy
         {
             public string Id, Name, Assignment, Target;
+            // A Microsoft Store app (new), which the agent installs with WinGet: its policy names a package of a WinGet source.
+            public bool Store;
+        }
+
+        static bool StoreChunk(string text, int from, int to)
+        {
+            int len = Math.Min(to, text.Length) - from;
+            if (len <= 0) return false;
+            len = Math.Min(len, 20000);
+            return text.IndexOf("PackageIdentifier", from, len, StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("msstore", from, len, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         public static List<Policy> Policies(string text)
         {
             List<Policy> l = new List<Policy>();
             if (string.IsNullOrEmpty(text) || text.IndexOf("Get policies", StringComparison.OrdinalIgnoreCase) < 0) return l;
-            foreach (Match m in RxPolicy.Matches(text))
+            MatchCollection all = RxPolicy.Matches(text);
+            for (int k = 0; k < all.Count; k++)
             {
+                Match m = all[k];
                 Policy p = new Policy();
+                p.Store = StoreChunk(text, m.Index, k + 1 < all.Count ? all[k + 1].Index : text.Length);
                 p.Id = m.Groups["id"].Value.ToLowerInvariant();
                 p.Assignment = AssignmentOf(m.Groups["i"].Value);
                 p.Target = TargetOfType(m.Groups["t"].Value);

@@ -226,6 +226,7 @@ namespace TrackVice
                 if (uninstall) return "Not installed";
                 string f = Failure(es, errorCode, false, out failed);
                 if (f != null) return f;
+                if (Superseded(es)) return Replaced;
                 if (es >= 6000 && es < 7000) return NotAttempted(es, out failed);
                 if (es == 3000) return "Not applicable";
                 if (es >= 2000 && es < 3000) return Progress(es);
@@ -243,11 +244,21 @@ namespace TrackVice
             // No usable compliance state: go by the enforcement state alone.
             string ef = Failure(es, errorCode, uninstall, out failed);
             if (ef != null) return ef;
+            if (es == 1016 || es == 6011) return Replaced;
             if (es >= 1000 && es < 2000) return uninstall ? "Uninstalled" : "Installed";
             if (es >= 2000 && es < 3000) return Progress(es);
             if (es == 3000) return "Not applicable";
             if (es >= 6000 && es < 7000) return NotAttempted(es, out failed);
             return "Unknown";
+        }
+
+        // An app that is not installed because a newer app that supersedes it is: removed by the supersedence (1016), or
+        // left alone because the superseding app is already there (1014, 6011). Nothing more happens to it.
+        public const string Replaced = "Replaced by a newer app";
+
+        static bool Superseded(long es)
+        {
+            return es == 1014 || es == 1016 || es == 6011;
         }
 
         static string Failure(long es, long errorCode, bool uninstall, out bool failed)
@@ -955,6 +966,17 @@ namespace TrackVice
             string n;
             string num = v.Value.ToString(CultureInfo.InvariantCulture);
             return map.TryGetValue(v.Value, out n) ? n + " (" + num + ")" : "unknown value " + num;
+        }
+
+        // The names of the IME's own numbers, for log lines that carry the number.
+        public static string EnforcementName(long v)
+        {
+            return Lookup(v, EnforcementStates);
+        }
+
+        public static string ApplicabilityName(long v)
+        {
+            return Lookup(v, Applicabilities);
         }
 
         static string Lookup(long v, Dictionary<long, string> map)
