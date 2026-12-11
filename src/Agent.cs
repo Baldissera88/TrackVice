@@ -636,6 +636,9 @@ namespace TrackVice
         }
 
         // The few values the list shows, saved with the session so the list needs no download.
+        // The live view blob of the device: d/<liveid>.json. Agents before 2.8 do not write it.
+        public const string LiveIdMeta = "liveid";
+
         public static Dictionary<string, string> Summary(Session s, DateTime nowUtc, bool idle)
         {
             Dictionary<string, string> m = new Dictionary<string, string>();
@@ -664,6 +667,8 @@ namespace TrackVice
             m["username"] = Who.Name(s);
             DateTime? off = OffTime.OffSince(s);
             if (off.HasValue) m[OffTime.MetaKey] = Iso(off.Value);
+            string live = s.GetInfo(Agent.LiveIdInfo);
+            if (live != null && LiveViewContract.Did.IsMatch(live)) m[LiveIdMeta] = live;
             return m;
         }
 
@@ -981,6 +986,8 @@ namespace TrackVice
         public int StarvedUploads;
         // The content hash of the last session that is in storage.
         string stored;
+        // When the last uploads were made, for the live view's heartbeat chart.
+        public readonly List<DateTime> UploadTimes = new List<DateTime>();
 
         public Agent(ISessionStore s, string sessionId, DateTime nowUtc)
         {
@@ -1052,6 +1059,8 @@ namespace TrackVice
                 if (rebuild) Builds++;
                 else Beats++;
                 Bytes += data.Length;
+                UploadTimes.Add(nowUtc);
+                if (UploadTimes.Count > LiveViewContract.MaxUploads) UploadTimes.RemoveAt(0);
                 LastError = null;
                 Outages.Success(nowUtc);
                 return true;
@@ -1128,6 +1137,8 @@ namespace TrackVice
                 ISessionStore store = Stores.Open(upload);
                 bool installed = o.Upload == null;
                 string sid = installed ? Reg("SessionId") : null;
+                // A session an older agent started: it had no live view marker. This agent writes both live blobs for it.
+                bool oldSession = !string.IsNullOrEmpty(sid) && Reg(LiveViewWriter.RegSession) != sid;
                 if (string.IsNullOrEmpty(sid))
                 {
                     sid = Guid.NewGuid().ToString("N");
@@ -1188,6 +1199,8 @@ namespace TrackVice
                     pack.Hold = delegate { return diag.Busy; };
                 }
                 AgentCostLog cost = new AgentCostLog(Log);
+                // The live view: agent/live.json, signed with the update key, in the place updates come from.
+                LiveViewWriter live = installed && !o.Once ? LiveFor(new RegistryLiveViewStore(), new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, oldSession, Reg("UpdateKey"), Reg("UpdateLink"), upload, Log) : null;
                 // Everything since Windows was installed: after a restart the session is read again in full.
                 using (Engine e = Engine.ForLive(0, true, true, 2000))
                 {
@@ -1205,7 +1218,9 @@ namespace TrackVice
                         bool last = o.Once || decision.Remove;
                         if (decision.Remove) ending = decision.Reason;
                         DeviceClock.FromStore(store, e.S);
-                        if (OffTime.ShuttingDown(e.S, ref offTold)) a.Cycle(e.S, now, o, true);
+                        if (live != null) LiveStamp(live, e.S);
+                        bool shutting = OffTime.ShuttingDown(e.S, ref offTold);
+                        if (shutting) a.Cycle(e.S, now, o, true);
                         if (a.Cycle(e.S, now, o, last) && a.Uploads == 1) Log("First upload done, " + e.S.Items.Count + " items.");
                         if (a.LastError != shownError)
                         {
@@ -1213,6 +1228,16 @@ namespace TrackVice
                             Log(shownError != null ? "Upload failed: " + shownError : "Upload works again.");
                         }
                         bool idle = a.Idle(e.S, now, o.IdleMinutes);
+                        if (live != null)
+                        {
+                            // After the session upload, never before it. The last one says how it ended.
+                            try
+                            {
+                                if (last) live.Final(e.S, now, idle, a.UploadTimes, delegate { return DateTime.UtcNow; });
+                                else live.Tick(e.S, now, idle, a.LastError != null, a.UploadTimes);
+                            }
+                            catch (Exception ex) { Log("Live view: " + ex.Message); }
+                        }
                         if (self != null && self.Warning != null)
                         {
                             Alert w = self.Warning;
@@ -1255,6 +1280,49 @@ namespace TrackVice
                 return a.LastError == null ? 0 : 1;
             }
         }
+
+        // The live view writer of an agent with an update key and link, or null: without them there is no signed
+        // agent/live.json to follow, and the agent behaves as before 2.8.
+        public static LiveViewWriter LiveFor(ILiveViewStore state, string sid, bool oldSession, string updateKey, string updateLink, string upload, Action<string> log)
+        {
+            return LiveFor(state, null, DateTime.UtcNow, sid, oldSession, updateKey, updateLink, upload, log);
+        }
+
+        public static LiveViewWriter LiveFor(ILiveViewStore state, ILiveViewStore owner, DateTime startedUtc, string sid, bool oldSession, string updateKey, string updateLink, string upload, Action<string> log)
+        {
+            if (string.IsNullOrWhiteSpace(updateKey) || UpdateKeys.Problem(updateKey) != null || string.IsNullOrWhiteSpace(updateLink) || !Stores.IsUrl(updateLink)) return null;
+            try
+            {
+                ISessionStore place = Stores.Open(updateLink);
+                HttpWeb web = new HttpWeb();
+                web.TimeoutMs = LiveViewContract.TimeoutSeconds * 1000;
+                LiveViewWriter w = new LiveViewWriter(web, state, owner, sid, startedUtc, new WmiDeviceId(), oldSession, log);
+                w.UpdateKey = updateKey;
+                w.AgentRead = updateLink;
+                w.SessionUpload = upload;
+                w.AgentVersion = Program.Version;
+                w.ReadSettings = delegate
+                {
+                    try { return UpdateSource.Read(place, LiveViewSettings.Name, LiveViewContract.MaxSettings); }
+                    catch (StoreMissingException) { return null; }
+                };
+                w.LoadKept(DateTime.UtcNow);
+                return w;
+            }
+            catch (Exception ex)
+            {
+                if (log != null) log("Live view is off: " + ex.Message);
+                return null;
+            }
+        }
+
+        // The session says which live blob is this device's, so TrackVice can make a link to it.
+        public static void LiveStamp(LiveViewWriter live, Session s)
+        {
+            if (live.On && live.Did != null && s.GetInfo(LiveIdInfo) != live.Did) s.SetInfo(LiveIdInfo, live.Did);
+        }
+
+        public const string LiveIdInfo = "Live ID";
 
         // ---- installing ----
 
@@ -1449,6 +1517,42 @@ namespace TrackVice
     // ---------- demo ----------
 
     // Made-up devices whose sessions move on while you watch, played through the real parsers.
+    // The live view values under the agent's registry key. Removed with the agent.
+    public sealed class RegistryLiveViewStore : ILiveViewStore
+    {
+        readonly string key;
+
+        public RegistryLiveViewStore() : this(Agent.Key) { }
+
+        public RegistryLiveViewStore(string key)
+        {
+            this.key = key;
+        }
+
+        public string Get(string name)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(key))
+                    return k == null ? null : k.GetValue(name) as string;
+            }
+            catch (Exception) { return null; }
+        }
+
+        public void Set(string name, string value)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.CreateSubKey(key))
+                {
+                    if (value == null) k.DeleteValue(name, false);
+                    else k.SetValue(name, value);
+                }
+            }
+            catch (Exception) { }
+        }
+    }
+
     public sealed class DemoAgentStore : ISessionStore
     {
         sealed class Device

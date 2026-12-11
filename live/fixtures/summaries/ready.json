@@ -1,0 +1,366 @@
+{
+ "schema": "trackvice.live/1",
+ "did": "575cde08a3166bdfcfab868c6f750315",
+ "sid": "64bc28a57c07cf092ab152ba761a8eef",
+ "seq": 412,
+ "written": "2026-12-10T09:14:48Z",
+ "agent": {
+  "version": "2.8.0",
+  "uploadEverySec": 3,
+  "liveEverySec": 15
+ },
+ "org": "Contoso",
+ "sharedBy": "Contoso IT Service Desk",
+ "privacy": {
+  "user": "hide",
+  "device": "show",
+  "details": true
+ },
+ "device": "CONTOSO-LT0433",
+ "user": null,
+ "kind": "autopilot",
+ "profile": "Contoso standard user-driven",
+ "os": "Windows 11 Enterprise 24H2 (26100.7171)",
+ "state": "done",
+ "started": "2026-12-10T08:33:00Z",
+ "ended": "2026-12-10T09:14:00Z",
+ "lastNews": "2026-12-10T09:14:42Z",
+ "progress": {
+  "pct": 100,
+  "total": 27,
+  "done": 27,
+  "running": 0,
+  "waiting": 0,
+  "failed": 0,
+  "skipped": 0
+ },
+ "eta": {
+  "leftSec": 0,
+  "lowSec": 0,
+  "highSec": 0,
+  "finish": "2026-12-10T09:14:00Z",
+  "rough": false,
+  "usualSec": 2640,
+  "runs": 14,
+  "verdict": "onTrack"
+ },
+ "restart": null,
+ "restarts": 1,
+ "refreshHintSec": 60,
+ "phases": [
+  {
+   "key": "esp:deviceprep",
+   "name": "Device preparation",
+   "simple": "Getting ready",
+   "state": "done",
+   "done": 4,
+   "total": 4,
+   "started": "2026-12-10T08:49:00Z",
+   "ended": "2026-12-10T08:51:00Z"
+  },
+  {
+   "key": "esp:device",
+   "name": "Device setup",
+   "simple": "Device setup",
+   "state": "done",
+   "done": 10,
+   "total": 10,
+   "started": "2026-12-10T08:51:00Z",
+   "ended": "2026-12-10T09:07:00Z"
+  },
+  {
+   "key": "esp:account",
+   "name": "Account setup",
+   "simple": "Your account",
+   "state": "done",
+   "done": 7,
+   "total": 7,
+   "started": "2026-12-10T09:08:00Z",
+   "ended": "2026-12-10T09:14:00Z"
+  },
+  {
+   "key": "intune:apps",
+   "name": "Apps",
+   "simple": "Your apps",
+   "state": "done",
+   "done": 5,
+   "total": 5,
+   "started": "2026-12-10T09:09:00Z",
+   "ended": "2026-12-10T09:14:00Z"
+  },
+  {
+   "key": "win:restarts",
+   "name": "Restarts",
+   "simple": "Restarts",
+   "state": "done",
+   "done": 1,
+   "total": 1,
+   "started": "2026-12-10T08:58:00Z",
+   "ended": "2026-12-10T08:59:00Z"
+  }
+ ],
+ "current": null,
+ "items": [
+  {
+   "id": "ab934db7c44c",
+   "phase": "esp:account",
+   "name": "Contoso Timesheet",
+   "kind": "Win32 app",
+   "meta": "User · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:12:48Z",
+   "ended": "2026-12-10T09:13:30Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "f1216db0839b",
+   "phase": "esp:account",
+   "name": "Adobe Acrobat Reader",
+   "kind": "Win32 app",
+   "meta": "User · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:14:12Z",
+   "ended": "2026-12-10T09:13:30Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "e850fc37b038",
+   "phase": "esp:account",
+   "name": "Microsoft Teams",
+   "kind": "Win32 app",
+   "meta": "User · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:08:30Z",
+   "ended": "2026-12-10T09:12:00Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "a7296654c6eb",
+   "phase": "esp:account",
+   "name": "OneDrive settings",
+   "kind": "Policy",
+   "meta": "User · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:11:00Z",
+   "ended": "2026-12-10T09:11:03Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "be0f0f5b97fb",
+   "phase": "esp:account",
+   "name": "Contoso Expenses",
+   "kind": "Win32 app",
+   "meta": "User · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:10:00Z",
+   "ended": "2026-12-10T09:13:30Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "2ea202a19055",
+   "phase": "esp:device",
+   "name": "Microsoft 365 Apps for enterprise",
+   "kind": "Office",
+   "meta": "Device · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T08:57:00Z",
+   "ended": "2026-12-10T09:06:12Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "e744a29a2ede",
+   "phase": "esp:device",
+   "name": "Contoso VPN Client 5.2",
+   "kind": "Win32 app",
+   "meta": "Device · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:01:00Z",
+   "ended": "2026-12-10T09:02:42Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "fdefc6f7eb44",
+   "phase": "esp:device",
+   "name": "Company Portal",
+   "kind": "Store app",
+   "meta": "Device · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:04:00Z",
+   "ended": "2026-12-10T09:04:36Z",
+   "tries": 1,
+   "code": null
+  },
+  {
+   "id": "8ab50dde1fcd",
+   "phase": "esp:device",
+   "name": "Contoso Wi-Fi profile",
+   "kind": "Profile",
+   "meta": "Device · Required",
+   "state": "done",
+   "pct": null,
+   "started": "2026-12-10T09:06:00Z",
+   "ended": "2026-12-10T09:06:06Z",
+   "tries": 1,
+   "code": null
+  }
+ ],
+ "folded": {
+  "esp:account": {
+   "done": 2,
+   "label": null
+  },
+  "esp:device": {
+   "done": 7,
+   "label": "policies, certificates, network"
+  }
+ },
+ "recentDone": [
+  {
+   "name": "Microsoft Teams",
+   "ended": "2026-12-10T09:13:00Z"
+  },
+  {
+   "name": "Contoso Wi-Fi profile",
+   "ended": "2026-12-10T09:11:00Z"
+  },
+  {
+   "name": "OneDrive settings",
+   "ended": "2026-12-10T09:09:00Z"
+  },
+  {
+   "name": "Microsoft 365 Apps",
+   "ended": "2026-12-10T09:06:00Z"
+  },
+  {
+   "name": "Contoso VPN Client",
+   "ended": "2026-12-10T09:02:00Z"
+  }
+ ],
+ "findings": [
+  {
+   "severity": "warning",
+   "kind": "SlowDownload",
+   "item": "2ea202a19055",
+   "title": "Microsoft 365 Apps downloaded slowly",
+   "happened": "290 MB took 8 min 48 s, an average of 4.6 Mbit/s. Usual for this profile: 2 min.",
+   "todo": "Nothing for this device. If it repeats, check the proxy or firewall in front of the Intune content servers, and Delivery Optimization.",
+   "simpleTodo": null,
+   "time": "2026-12-10T09:06:00Z"
+  },
+  {
+   "severity": "info",
+   "kind": "Restart",
+   "item": null,
+   "title": "The device restarted once",
+   "happened": "A planned restart after Device setup. No upload for 2 min, then it went on.",
+   "todo": null,
+   "simpleTodo": null,
+   "time": "2026-12-10T08:58:00Z"
+  }
+ ],
+ "uploads": [
+  "2026-12-10T08:45:00Z",
+  "2026-12-10T08:45:30Z",
+  "2026-12-10T08:46:01Z",
+  "2026-12-10T08:46:31Z",
+  "2026-12-10T08:47:02Z",
+  "2026-12-10T08:47:32Z",
+  "2026-12-10T08:48:03Z",
+  "2026-12-10T08:48:33Z",
+  "2026-12-10T08:49:04Z",
+  "2026-12-10T08:49:34Z",
+  "2026-12-10T08:50:05Z",
+  "2026-12-10T08:50:35Z",
+  "2026-12-10T08:51:06Z",
+  "2026-12-10T08:51:36Z",
+  "2026-12-10T08:52:07Z",
+  "2026-12-10T08:52:37Z",
+  "2026-12-10T08:53:08Z",
+  "2026-12-10T08:53:38Z",
+  "2026-12-10T08:54:09Z",
+  "2026-12-10T08:54:39Z",
+  "2026-12-10T08:55:10Z",
+  "2026-12-10T08:55:40Z",
+  "2026-12-10T08:56:11Z",
+  "2026-12-10T08:56:41Z",
+  "2026-12-10T08:57:12Z",
+  "2026-12-10T08:59:44Z",
+  "2026-12-10T09:00:15Z",
+  "2026-12-10T09:00:45Z",
+  "2026-12-10T09:01:16Z",
+  "2026-12-10T09:01:46Z",
+  "2026-12-10T09:02:17Z",
+  "2026-12-10T09:02:47Z",
+  "2026-12-10T09:03:18Z",
+  "2026-12-10T09:03:48Z",
+  "2026-12-10T09:04:19Z",
+  "2026-12-10T09:04:49Z",
+  "2026-12-10T09:05:20Z",
+  "2026-12-10T09:05:50Z",
+  "2026-12-10T09:06:21Z",
+  "2026-12-10T09:06:51Z",
+  "2026-12-10T09:07:22Z",
+  "2026-12-10T09:07:52Z",
+  "2026-12-10T09:08:23Z",
+  "2026-12-10T09:08:53Z",
+  "2026-12-10T09:09:24Z",
+  "2026-12-10T09:09:54Z",
+  "2026-12-10T09:10:25Z",
+  "2026-12-10T09:10:55Z",
+  "2026-12-10T09:11:26Z",
+  "2026-12-10T09:11:56Z",
+  "2026-12-10T09:12:27Z",
+  "2026-12-10T09:12:57Z",
+  "2026-12-10T09:13:28Z",
+  "2026-12-10T09:13:58Z",
+  "2026-12-10T09:14:29Z",
+  "2026-12-10T09:15:00Z"
+ ],
+ "offline": [
+  {
+   "from": "2026-12-10T08:57:30Z",
+   "to": "2026-12-10T08:59:30Z"
+  }
+ ],
+ "activity": {
+  "bucketSec": 120,
+  "done": [
+   1,
+   2,
+   1,
+   0,
+   0,
+   3,
+   2,
+   1,
+   0,
+   2,
+   3,
+   2,
+   1
+  ]
+ },
+ "result": {
+  "outcome": "done",
+  "stoppedAtPct": null,
+  "summary": "Your PC is ready",
+  "simpleTodo": null
+ },
+ "reference": "LT0433 · 4K7Q",
+ "truncated": false
+}

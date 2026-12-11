@@ -56,6 +56,30 @@ Besides the session, the agent uploads a zip of the device's logs when something
 
 The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). To remove the folder too, run `TrackVice.exe /agent-remove` and delete `C:\Program Files\TrackVice Agent` ([Maintenance](AGENT.md#maintenance)).
 
+## The live summary (2.8)
+
+With [TrackVice Live](LIVE.md) turned on for a customer, agents from 2.8 also write a short summary of their deployment to the container `trackvice-live` in the customer's storage account, for the web page you share. It is made on the device, from the session, and holds only:
+
+- the device name, or a code such as `Device 7F3A9C1B` when the customer chose to replace names; the Autopilot profile or task sequence name; the Windows version;
+- the state, how far it is, the time left, restarts, the phases and the items with their names, kinds, states, percent, start and end, tries and error codes, and what was done last;
+- the findings: title, what to do and plain-language advice, and with **Finding details** on, the longer text, cleaned;
+- the times of the last uploads and upload outages, and how many items finished in each 2 minutes;
+- the organization name and "shared by" text you set, and a reference such as `7KQM · 5V6W`;
+- the user's first name or display name only when the customer chose to show them.
+
+**Never in it**, for any setting: the user's sign-in name or e-mail, the serial number, the SMBIOS UUID, MAC or IP addresses, Wi-Fi names, the tenant, Entra and Intune device IDs, install command lines, script output, log lines, event text, registry values, file paths, links and notes. E-mail addresses, links, paths, IDs and addresses inside a name or finding are replaced with `…`, values of the session that must stay on the device are taken out wherever they appear, and secrets are masked as in the session.
+
+| | |
+|---|---|
+| Where | `trackvice-live/d/<code>.json` in the customer's storage account, one per device. `<code>` is made from the device's hardware ID and a value per customer: it does not show the hardware ID |
+| Who can read | Whoever has a live view link of that customer: a device link reads that one device, a link to all devices lists every summary. The account's administrators |
+| Who can write | The agents, with the link in `agent/live.json`. Like the upload link of the customer code, anyone who has a customer code can read `agent/live.json` and write summaries; the page treats every summary as untrusted text |
+| Kept | 7 days after the last change, by the lifecycle rule `trackvice-live-cleanup` (Azure runs it about once a day) |
+| The page | `trackvice-web/live/index.html`: no data, no cookies, no storage in the browser, no analytics; it talks only to the customer's storage account. The link's access is after `#`, which browsers do not send to any server |
+| On your PC | The links you made, with your notes, encrypted for your Windows account, and forgotten 30 days after they ended |
+
+**Turn off live view** (Customers > Live view) stops every link at once, tells the agents to stop and deletes the page; the summaries are deleted within 7 days. To delete them at once, delete the container `trackvice-live` in the Azure portal.
+
 ## Where the uploads are, who can read them, and for how long
 
 | Destination | Where | Who can read | Kept |

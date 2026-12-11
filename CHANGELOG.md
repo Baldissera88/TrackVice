@@ -1,5 +1,22 @@
 # Changelog
 
+## TrackVice 2.8.0
+
+Not released yet.
+
+- **TrackVice Live: share a web page that follows a device while it deploys.** On a device with the agent, **Share live view…** (next to Collect diagnostics, in the tools menu and in Ctrl+K) makes a link for the user at the PC, a colleague or the service desk. It opens in any browser, with no TrackVice, no sign-in and no app: progress, phases, the app installing now, time left, and what to do when something fails, in plain words (Simple) or with every item and code (Technical). The page updates by itself.
+- **Share all devices of a customer.** Customers > **Live view…** makes a link to every device of the customer, for a wall screen or a service desk, with today's numbers. Two such links can be active at once (slot A and slot B), each stopped by itself.
+- **Customer storage only.** The page, the summaries and the settings stay in the customer's own storage account, in two new private containers, `trackvice-live` and `trackvice-web`. Nothing goes through a server of ours. For Hosted storage live view is coming later: its entries show greyed out with Coming later.
+- **Turn on live view** once per customer: TrackVice signs in to the customer's Azure, makes the containers, the access policies and a lifecycle rule that deletes summaries 7 days after their last change, publishes the page and a signed `agent/live.json`. Turn off removes every live access policy and the page; the containers and the rule stay, so the summaries are gone within 7 days.
+- **Agents from 2.8 write a short live summary** of their deployment, after the session upload and never in its way: at most every 15 seconds while something changes, every minute while it runs, every 10 minutes when idle, and a last one when it ends. Agents without `agent/live.json` behave exactly as before and send nothing extra. Older agents show "agent too old" on the page and start once they update themselves; a link made before then works from that moment.
+- **Privacy by default.** The summary holds progress, phase and app names, states and error codes. User names are hidden unless you choose first names or full names, device names can be replaced by a code, and longer finding details are off. Log lines, command lines, script output, event text, paths, serial numbers, tenant and device IDs, network details and e-mail addresses are never in it. The agent applies these settings on the device, so a link can never show more.
+- **Links end and can be stopped.** A device link ends after 8 hours, 24 hours (the default), 3 days or 7 days; a link to all devices after 1, 7 (the default) or 30 days. Stopping a device link stops all device links of the customer: TrackVice lists the others made on this PC and signs the ones you tick again, with the same ID and end. **Stop all live links…** and **New live upload link…** are there too. Customers > Live view lists the links made on this PC with Copy again and Stop.
+- The link is shown masked; Copy link and Copy as message put the whole link on the clipboard. The data part of the link stays after # in the address, which the browser never sends anywhere, and the page talks only to the customer's storage account.
+- **Check my setup** has live view lines: the page, `agent/live.json` signed with this PC's update key and when its upload link ends, and how many devices of the last 7 days run an agent older than 2.8. **Check** in Customers > Live view also reads the containers, access policies, the cleanup rule and the storage firewall.
+- **Publish agent update** publishes the live view page of each customer with live view on before the agent, when a sign-in to the customer's Azure is at hand; otherwise the page follows with the next link.
+- Ctrl+K finds a device by the reference on the live view page, such as `7KQM · 5V6W`: four characters for the device, which stay when it is renamed, and four for the deployment.
+- `/agent-check` says whether live view is on, when its settings were published, where the device ID comes from, the last write, whether a newer deployment on the device took over, and how often someone else wrote the device's summary.
+
 ## TrackVice 2.7.2
 
 8 December 2026.

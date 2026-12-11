@@ -38,7 +38,18 @@ LogVice and PolicyVice for a device that is not this PC are done in 2.6.0: the a
 - **PolicyVice reaches the device through Hosted storage, signed.** Today the agent uses a PolicyVice installed on the device, or downloads `PolicyVice.exe` from its GitHub release and checks it against that release's `SHA256SUMS.txt`. Publish agent update should also put PolicyVice.exe in Hosted storage with a manifest signed by your update key, and the agent should run only a copy whose signature checks out, the same protection its own updates have.
 - **A file share or your own web server** as the place the devices send to gets the same: PolicyVice.exe and its signed manifest are published there too.
 
-## 5. Hosted storage for new customers
+## 5. TrackVice Live, next steps
+
+TrackVice Live is new in 2.8.0 ([docs/LIVE.md](docs/LIVE.md)). What comes after it:
+
+- **Hosted storage.** Live view for customers whose data is in Hosted storage, once Hosted storage is offered again.
+- **A QR code** in Share live view, for showing a device's link to the user at the PC. It needs a shorter link or an encoder of its own.
+- **Time left from history.** The usual time and its range from the earlier deployments of the customer, published with the live view settings, so the page can say "usually 42 min" as TrackVice does.
+- **A link code**, given separately by phone or text, for customers who do not want a link that works on its own in a mail.
+- **Sign-in with Entra ID** instead of a link, for service desks that should see every device of a customer with their own account.
+- **Exact statistics per deployment** on the page for all devices, from a small daily log of finished deployments, where today the page counts each device's latest deployment.
+
+## 6. Hosted storage for new customers
 
 Planned. Hosted storage, one storage account in your Azure for all your customers, is shown as coming later for new setups in 2.7.2. It is offered again when it is ready; PCs that have it set up keep using it until then.
 

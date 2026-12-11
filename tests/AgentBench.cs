@@ -190,6 +190,11 @@ namespace TrackVice.Tests
                 Time("Finder.Run (every read in the agent)", 3, delegate { Finder.Run(s, now, true); });
                 Time("AgentData.Signature", 5, delegate { AgentData.Signature(s); });
                 Time("AgentData.Summary", 5, delegate { AgentData.Summary(s, now, false); });
+                // The live view summary of this session (300 items at most; the target is 20 ms).
+                LiveViewOptions lo = new LiveViewOptions();
+                lo.Salt = LiveViewId.Salt("q83vEjRWeJCrze8SNFZ4kA");
+                lo.AgentVersion = "2.8.0";
+                Time("LiveViewSummary.Build (" + Math.Min(s.Items.Count, LiveViewContract.MaxItems) + " items listed)", 5, delegate { LiveViewSummary.Build(s, lo, "3b34c9fa3546c0fb44a45f68139a516a", "9b1f6a2c3d4e5f60718293a4b5c6d7e8", 1, now); });
                 Time("Session.ToJson", 3, delegate { s.ToJson(); });
                 Time("Secrets.MaskedCopy", 3, delegate { Secrets.MaskedCopy(s); });
                 string js = s.ToJson();

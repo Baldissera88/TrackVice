@@ -70,15 +70,27 @@ namespace TrackVice
             if (src == null) return null;
             string uuid = (src.SmbiosUuid() ?? "").Trim().Trim('{', '}').ToUpperInvariant();
             if (uuid.Length >= 32 && Array.IndexOf(Bogus, uuid) < 0) return "ts-" + Hash("uuid:" + uuid);
-            List<string> macs = src.WiredMacs() ?? new List<string>();
+            string best = LowestMac(src.WiredMacs());
+            return best != null ? "ts-" + Hash("mac:" + best) : null;
+        }
+
+        // A UUID that firmware reports when it has no real one.
+        public static bool IsBogus(string uuid)
+        {
+            return Array.IndexOf(Bogus, (uuid ?? "").Trim().Trim('{', '}').ToUpperInvariant()) >= 0;
+        }
+
+        // The lowest wired MAC address as 12 upper-case hex digits, or null when there is none.
+        public static string LowestMac(List<string> macs)
+        {
             string best = null;
-            foreach (string m in macs)
+            foreach (string m in macs ?? new List<string>())
             {
                 string v = (m ?? "").Replace(":", "").Replace("-", "").ToUpperInvariant();
                 if (v.Length != 12 || v == "000000000000") continue;
                 if (best == null || string.CompareOrdinal(v, best) < 0) best = v;
             }
-            return best != null ? "ts-" + Hash("mac:" + best) : null;
+            return best;
         }
 
         // Keeps letters, digits, dash, dot and underscore, so the ID is a safe name for a file or blob.
@@ -107,10 +119,31 @@ namespace TrackVice
     }
 
     // What the agent keeps between WinPE and full Windows: the session ID and every computer name the device had.
-    public sealed class TsState
+    public sealed class TsState : ILiveViewStore
     {
         public string Id;
         public readonly List<string> Names = new List<string>();
+        // The live view values (did, ETag, seq, legacy marker), kept over the restart from WinPE to Windows.
+        public readonly Dictionary<string, string> Live = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Saves the state after a live view value changed. Null: memory only.
+        public Action Changed;
+
+        public string Get(string name)
+        {
+            string v;
+            return Live.TryGetValue(name ?? "", out v) ? v : null;
+        }
+
+        public void Set(string name, string value)
+        {
+            // The document itself stays in memory: it is read again at the start.
+            if (string.IsNullOrEmpty(name) || name.IndexOfAny(new char[] { '=', '\r', '\n' }) >= 0) return;
+            string before = Get(name);
+            if (value == null) Live.Remove(name);
+            else if (name == LiveViewWriter.RegJson || value.IndexOfAny(new char[] { '\r', '\n' }) >= 0) return;
+            else Live[name] = value;
+            if (before != value && Changed != null) Changed();
+        }
 
         // Adds the name when it is new. Returns true when it was.
         public bool Remember(string name)
@@ -134,6 +167,7 @@ namespace TrackVice
             StringBuilder b = new StringBuilder();
             if (Id != null) b.Append("id=").Append(Id).Append("\r\n");
             foreach (string n in Names) b.Append("name=").Append(n).Append("\r\n");
+            foreach (KeyValuePair<string, string> kv in Live) b.Append("live.").Append(kv.Key).Append('=').Append(kv.Value).Append("\r\n");
             return b.ToString();
         }
 
@@ -145,6 +179,12 @@ namespace TrackVice
                 string l = line.Trim();
                 if (l.StartsWith("id=", StringComparison.Ordinal)) s.Id = TsId.Clean(l.Substring(3));
                 else if (l.StartsWith("name=", StringComparison.Ordinal)) s.Remember(l.Substring(5));
+                else if (l.StartsWith("live.", StringComparison.Ordinal) && l.IndexOf('=') > 5 && s.Live.Count < 20)
+                {
+                    int e = l.IndexOf('=');
+                    string k = l.Substring(5, e - 5), v = l.Substring(e + 1);
+                    if (Array.IndexOf(LiveViewWriter.RegValues, k) >= 0 && k != LiveViewWriter.RegJson && v.Length <= 200) s.Live[k] = v;
+                }
             }
             return s;
         }
@@ -523,6 +563,10 @@ namespace TrackVice
             string shownError = null;
             int cycles = 0;
             AgentCostLog cost = new AgentCostLog(Log);
+            // The live view, kept in the state file so WinPE and Windows write the same blob one after the other.
+            state.Changed = delegate { state.Save(folders); };
+            // The owner of the device's summary is shared with an installed agent on the same device: the newest session has it.
+            LiveViewWriter live = o.Once ? null : Agent.LiveFor(state, new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, false, o.UpdateKey, o.UpdateLink, o.Upload, Log);
             using (Engine e = Engine.ForLive(0, !pe, !pe, 2000))
             {
                 while (true)
@@ -546,6 +590,7 @@ namespace TrackVice
                     string why = StopAsked(stop) ? "Asked to stop." : TsEnd.Check(e.S, now, started, QuietMinutes);
                     if (why == null && now >= until) why = "Time is up after " + o.KeepHours + " hours.";
                     bool last = o.Once || why != null;
+                    if (live != null) Agent.LiveStamp(live, e.S);
                     if (a.Cycle(e.S, now, o, last) && a.Uploads == 1) Log("First upload done, " + e.S.Items.Count + " items.");
                     if (a.LastError != shownError)
                     {
@@ -553,6 +598,15 @@ namespace TrackVice
                         Log(shownError != null ? "Upload failed: " + shownError : "Upload works again.");
                     }
                     bool idle = a.Idle(e.S, now, o.IdleMinutes);
+                    if (live != null)
+                    {
+                        try
+                        {
+                            if (last) live.Final(e.S, now, idle, a.UploadTimes, delegate { return DateTime.UtcNow; });
+                            else live.Tick(e.S, now, idle, a.LastError != null, a.UploadTimes);
+                        }
+                        catch (Exception ex) { Log("Live view: " + ex.Message); }
+                    }
                     if (alerts != null) alerts.Cycle(e.S, idle, now);
                     logs.Cycle(e.S, idle, last, now);
                     if (last)

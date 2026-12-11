@@ -16,6 +16,11 @@ namespace TrackVice
         // The same for your own organization, which names no customers.
         public const string HostedLaterOwn = "Hosted storage, one storage account in your Azure for every organization you follow, is coming later.";
 
+        // TrackVice Live: share a web page that follows a device, or every device of a customer, without TrackVice.
+        public static bool LiveView = true;
+
+        public const string LiveHostedLater = "Live view works with customer storage. For Hosted storage it is coming later.";
+
         // Whether Hosted storage can be chosen or set up on this PC. setUp: Hosted storage is saved on this PC.
         public static bool HostedOffered(bool setUp)
         {

@@ -515,6 +515,8 @@ namespace TrackVice
                             version = SemVer.OfFile(exe);
                             if (version == null) throw new ArgumentException("The version of " + exe + " could not be read.");
                             Func<string, ISessionStore> to = open ?? UpdateLocations.OpenWith(YourStorageUi.Web);
+                            // Live view: the page of each customer with live view on goes first, then the agent.
+                            List<string> pages = open != null ? new List<string>() : LiveViewUi.PagesFirst(chosen);
                             lines = UpdateLocations.PublishTo(chosen, File.ReadAllBytes(exe), version, key, DateTime.UtcNow, to);
                             result = UpdateLocations.Summary(lines, version);
                             // The setting goes with every publish, so a place has the one that is shown here.
@@ -523,6 +525,7 @@ namespace TrackVice
                             if (done.Count > 0) UpdateLocations.SaveSettings(done, mdm, key, DateTime.UtcNow, to);
                             if (created) result += " A new key was made: copy it into $UpdateKey, or the agents ignore this version.";
                             foreach (PublishLine l in lines) result += "\n" + l.Full;
+                            foreach (string pl in pages) result += "\n" + pl;
                         }
                     }
                 }

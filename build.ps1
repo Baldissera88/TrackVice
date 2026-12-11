@@ -33,11 +33,16 @@ if (-not (Test-Path -Path $csc)) {
     throw 'csc.exe from .NET Framework 4.x was not found.'
 }
 
+# The live view page: the built live\TrackVice.live.html (or live\index.html) when it is there, else a placeholder page that says so.
+$livePage = 'live\TrackVice.live.html'
+if (-not (Test-Path -Path $livePage)) { $livePage = 'live\index.html' }
+if (-not (Test-Path -Path $livePage)) { $livePage = 'src\LiveViewPlaceholder.html' }
+
 $cscArgs = @(
     '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/langversion:5',
     '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Xml.dll',
     '/reference:System.Runtime.Serialization.dll', '/reference:System.Management.dll', '/reference:System.IO.Compression.dll', '/reference:System.Security.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
-    '/win32icon:TrackVice.ico', '/resource:TrackVice.ico,TrackVice.ico', '/resource:CHANGELOG.md,TrackVice.CHANGELOG.md', '/out:TrackVice.exe'
+    '/win32icon:TrackVice.ico', '/resource:TrackVice.ico,TrackVice.ico', '/resource:CHANGELOG.md,TrackVice.CHANGELOG.md', ('/resource:' + $livePage + ',TrackVice.live.html'), '/out:TrackVice.exe'
 ) + $sources
 
 & $csc @cscArgs

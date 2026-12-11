@@ -283,12 +283,15 @@ namespace TrackVice
             bool first = true;
             bool hosted = false;
             try { hosted = YourStorageUi.Load() != null; } catch (Exception) { }
-            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(shotCustomer != null ? shotCustomer : cur == null ? null : cur.Name, Features.HostedOffered(hosted)))
+            bool liveLater = false;
+            try { liveLater = cur != null && shotCustomer == null && LiveViewContext.For(cur).Place.Later; } catch (Exception) { }
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(shotCustomer != null ? shotCustomer : cur == null ? null : cur.Name, Features.HostedOffered(hosted), liveLater))
             {
                 if (e.Separator) { Menus.Separator(m); continue; }
                 string id = e.Id;
                 ToolStripMenuItem it = Menus.Add(m, e.Text, delegate { DeviceAction(id); });
                 if (e.Later) Menus.Later(it);
+                if (e.LiveLater) it.ToolTipText = Features.LiveHostedLater;
                 // The guided way first, and marked as the one to take.
                 if (first) { it.Font = Fonts.UiSemibold; first = false; }
             }
@@ -394,6 +397,7 @@ namespace TrackVice
                 case DeviceMenu.SetupWizard: OpenSetupWizard(); break;
                 case DeviceMenu.CheckSetup: OpenSetupCheck(CustomerUi.Book.Current); break;
                 case DeviceMenu.Publish: OpenSettings(null, "agentupdate"); break;
+                case DeviceMenu.LiveView: OpenLiveView(CustomerUi.Book.Current); break;
                 case DeviceMenu.YourStorage: OpenSettings(null, "yourstorage"); break;
                 case DeviceMenu.Intune: OpenRemote(RemoteDialog.Intune); break;
                 case DeviceMenu.Agents: OpenRemote(RemoteDialog.Agents); break;

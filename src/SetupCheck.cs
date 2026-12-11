@@ -424,4 +424,124 @@ namespace TrackVice
             return m;
         }
     }
+
+    // The lines of Check my setup for TrackVice Live, only for a customer with live view on. Each reads only.
+    public static class LiveViewCheck
+    {
+        public const string Page = "livepage", Settings = "livesettings", Storage = "livestorage", Cleanup = "livecleanup", Firewall = "livefirewall", Coverage = "livecoverage";
+        public const string DoLiveView = "liveview", DoPage = "livepage", DoUpload = "liveupload";
+
+        // The page in storage against the one built into this TrackVice. actual: the SHA-256 of the page as read, null when
+        // it could not be read; there: false when there is none.
+        // What a refusal by Azure means for a link TrackVice made, or null when the error is not one. Azure answers
+        // 403 AuthenticationFailed both when a link has ended and when its access policy was removed or replaced.
+        public static string Refused(Exception error, string link)
+        {
+            SetupException se = error as SetupException;
+            if (se == null || se.Status != 403) return null;
+            switch (se.Code)
+            {
+                case "AuthenticationFailed":
+                    return "Azure refused " + link + " (AuthenticationFailed): the link has ended, or its access policy was removed or replaced, as Stop and Turn off do.";
+                case "AuthorizationFailure":
+                    return "Azure refused " + link + " (AuthorizationFailure): the storage firewall does not let this network in.";
+                case "AuthorizationPermissionMismatch":
+                    return "Azure refused " + link + " (AuthorizationPermissionMismatch): its access policy does not allow reading.";
+            }
+            return null;
+        }
+
+        public static CheckLine PageLine(bool there, string actual, string metaSha, string metaVersion, string embeddedSha, string embeddedVersion, Exception error)
+        {
+            string refused = Refused(error, "the page link");
+            if (refused != null && ((SetupException)error).Code == "AuthorizationFailure")
+                return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", refused + " Viewers on this network see an error too. Allow their networks in the storage firewall.", "Live view…", DoLiveView);
+            if (refused != null)
+                return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", refused + " Links show nothing until Replace publishes the page with a new page link; device and customer links made before keep working.", "Replace", DoPage);
+            if (error != null) return CheckLine.Make(Page, CheckLevel.Unknown, "Live view page", "The page could not be read: " + SetupCheck.Plain(error.Message), "Live view…", DoLiveView);
+            if (!there) return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", "There is no live view page in the customer's storage, so links show nothing. Replace publishes the one of this TrackVice.", "Replace", DoPage);
+            if (actual == embeddedSha) return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + (metaVersion ?? embeddedVersion) + " is the one built into this TrackVice.", null, null);
+            if (actual != null && metaSha != null && actual == metaSha.ToLowerInvariant())
+            {
+                if (SemVer.IsValid(metaVersion) && SemVer.IsValid(embeddedVersion) && SemVer.Compare(metaVersion, embeddedVersion) < 0)
+                    return CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "A newer page is available: the page in storage is " + metaVersion + ", this TrackVice has " + embeddedVersion + ".", "Update", DoPage);
+                return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + metaVersion + " was published by another TrackVice" + (SemVer.IsValid(metaVersion) && SemVer.Compare(metaVersion, embeddedVersion) > 0 ? ", newer than this one" : "") + ".", null, null);
+            }
+            return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", "The live view page was changed outside TrackVice. Replace it before you share links.", "Replace", DoPage);
+        }
+
+        // agent/live.json: signed with this PC's update key, live on, upload link good for more than 60 days.
+        public static CheckLine SettingsLine(byte[] file, Exception error, string publicKey, string agentRead, string sessionUpload, DateTime nowUtc)
+        {
+            string name = LiveViewSettings.Name;
+            string refused = Refused(error, "the agents' read link");
+            if (refused != null) return CheckLine.Make(Settings, CheckLevel.Bad, name, refused + " Agents cannot read " + name + " or their updates until the customer code's links work again.", "Open the customer code", SetupCheck.DoCustomerCode);
+            if (error != null) return CheckLine.Make(Settings, CheckLevel.Unknown, name, name + " could not be read: " + SetupCheck.Plain(error.Message), null, null);
+            if (file == null) return CheckLine.Make(Settings, CheckLevel.Bad, name, "There is no " + name + " where the agents read their updates, so no agent writes the live view. Turn on live view again.", "Live view…", DoLiveView);
+            LiveViewSettings s;
+            string why = LiveViewSettings.Refuse(file, publicKey, DateTime.MinValue, agentRead, sessionUpload, nowUtc, out s);
+            if (why != null) return CheckLine.Make(Settings, CheckLevel.Bad, name, SetupCheck.Plain(why) + " Turn on live view again from this PC.", "Live view…", DoLiveView);
+            if (!s.On) return CheckLine.Make(Settings, CheckLevel.Bad, name, name + " says live view is off, so agents do not write it. Turn on live view again.", "Live view…", DoLiveView);
+            Dictionary<string, string> q = LiveViewLink.ParseQuery(new Uri(s.Upload).Query.TrimStart('?'));
+            DateTime se;
+            if (q != null && q.ContainsKey("se") && LiveViewLink.TryTime(q["se"], out se))
+            {
+                double days = (se - nowUtc).TotalDays;
+                if (days < LiveViewContract.UploadWarnDays)
+                    return CheckLine.Make(Settings, CheckLevel.Warn, name, "Signed with this PC's update key, live view on. Its upload link ends on " + se.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ", in " + Math.Max(0, (int)days) + " days: make a new one.", "Live view…", DoLiveView);
+                return CheckLine.Make(Settings, CheckLevel.Good, name, "Signed with this PC's update key, live view on, published " + s.PublishedUtc.ToLocalTime().ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ". The agents' upload link works until " + se.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ".", null, null);
+            }
+            return CheckLine.Make(Settings, CheckLevel.Good, name, "Signed with this PC's update key, live view on.", null, null);
+        }
+
+        // Containers and policies: read with the account key, so only after a sign-in in the live view window.
+        public static CheckLine StorageLine(LiveViewPolicies p)
+        {
+            string title = "Live view containers and access policies";
+            if (p == null) return CheckLine.Make(Storage, CheckLevel.Unknown, title, "The containers, access policies and the cleanup rule are read with the account key: Check in Customers > Live view signs in and checks them.", "Live view…", DoLiveView);
+            if (!p.LiveContainer || !p.WebContainer) return CheckLine.Make(Storage, CheckLevel.Bad, title, "The container " + (!p.LiveContainer ? LiveViewContract.LiveContainer : LiveViewContract.WebContainer) + " is missing. Turn on live view again.", "Live view…", DoLiveView);
+            if (!p.Complete)
+            {
+                List<string> miss = new List<string>();
+                if (p.Up == null) miss.Add(LiveViewContract.Up);
+                if (p.Dev == null) miss.Add(LiveViewContract.Dev);
+                if (p.CustA == null) miss.Add(LiveViewContract.CustA);
+                if (p.CustB == null) miss.Add(LiveViewContract.CustB);
+                if (p.Page == null) miss.Add(LiveViewContract.Page);
+                return CheckLine.Make(Storage, CheckLevel.Bad, title, "Missing: " + string.Join(", ", miss.ToArray()) + ". Turn on live view again: what is there stays.", "Live view…", DoLiveView);
+            }
+            return CheckLine.Make(Storage, CheckLevel.Good, title, LiveViewContract.LiveContainer + " has " + p.Up + ", " + p.Dev + ", " + p.CustA + " and " + p.CustB + "; " + LiveViewContract.WebContainer + " has " + p.Page + ".", null, null);
+        }
+
+        public static CheckLine CleanupLine(bool? has)
+        {
+            string title = "Cleanup rule " + LiveViewContract.RuleName;
+            if (!has.HasValue) return CheckLine.Make(Cleanup, CheckLevel.Unknown, title, "Checked with a sign-in to the customer's Azure in Customers > Live view.", null, null);
+            if (!has.Value) return CheckLine.Make(Cleanup, CheckLevel.Bad, title, "The lifecycle rule that deletes summaries after 7 days is missing. Turn on live view again to add it.", "Live view…", DoLiveView);
+            return CheckLine.Make(Cleanup, CheckLevel.Good, title, "Summaries are deleted 7 days after their last change.", null, null);
+        }
+
+        public static CheckLine FirewallLine(string text)
+        {
+            return text == null ? null : CheckLine.Make(Firewall, CheckLevel.Warn, "Storage firewall", text + " Viewers on other networks see an error.", null, null);
+        }
+
+        // Sessions of the last 7 days without a live view ID came from agents older than 2.8, which write no live view.
+        public static CheckLine CoverageLine(List<StoreEntry> sessions, DateTime nowUtc)
+        {
+            int all = 0, old = 0;
+            if (sessions != null)
+                foreach (StoreEntry e in sessions)
+                {
+                    if (nowUtc - e.ModifiedUtc > TimeSpan.FromDays(7)) continue;
+                    all++;
+                    string id;
+                    if (!e.Meta.TryGetValue(AgentData.LiveIdMeta, out id) || !LiveViewContract.Did.IsMatch(id ?? "")) old++;
+                }
+            string title = "Agents that write the live view";
+            if (all == 0) return CheckLine.Make(Coverage, CheckLevel.Unknown, title, "No device uploaded in the last 7 days.", null, null);
+            if (old == 0) return CheckLine.Make(Coverage, CheckLevel.Good, title, "All " + all + (all == 1 ? " device" : " devices") + " of the last 7 days run an agent that writes the live view.", null, null);
+            return CheckLine.Make(Coverage, CheckLevel.Warn, title, old + " of " + all + " devices run an agent older than 2.8. They update themselves once 2.8 is published to this customer.", "Publish…", SetupCheck.DoPublish);
+        }
+    }
 }

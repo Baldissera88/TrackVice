@@ -22,10 +22,19 @@ namespace TrackVice
         public bool AllowDownloads;
         // Download without the question first. Off means TrackVice asks before each download.
         public bool DownloadsWithoutAsking;
+        // TrackVice Live for this customer: on or off, the salt and what viewers see. Null when it was never turned on.
+        public LiveViewConfig Live;
 
         public Customer Copy()
         {
-            return (Customer)MemberwiseClone();
+            Customer c = (Customer)MemberwiseClone();
+            c.Live = Live == null ? null : Live.Copy();
+            return c;
+        }
+
+        public bool LiveOn
+        {
+            get { return Live != null && Live.On; }
         }
 
         public bool IsEmpty
@@ -254,6 +263,7 @@ namespace TrackVice
         [DataMember(Order = 8, EmitDefaultValue = false)] public string Notes;
         [DataMember(Order = 9, EmitDefaultValue = false)] public bool AllowDownloads;
         [DataMember(Order = 10, EmitDefaultValue = false)] public bool DownloadsWithoutAsking;
+        [DataMember(Order = 11, EmitDefaultValue = false)] public LiveViewConfig Live;
     }
 
     [DataContract(Name = "Customers", Namespace = "")]
@@ -380,6 +390,7 @@ namespace TrackVice
             c.Notes = d.Notes;
             c.AllowDownloads = d.AllowDownloads;
             c.DownloadsWithoutAsking = d.DownloadsWithoutAsking;
+            c.Live = d.Live == null ? null : d.Live.Copy();
             if (wasCurrent) current = c.Name;
             return c;
         }
@@ -508,6 +519,8 @@ namespace TrackVice
                 if (c.SccmServer.Length > 0) have.SccmServer = c.SccmServer;
                 if (c.SccmSite.Length > 0) have.SccmSite = c.SccmSite;
                 if (c.Notes.Length > 0) have.Notes = c.Notes;
+                // The live view settings follow the file only where this PC has none: they say what is in the storage.
+                if (c.Live != null && have.Live == null) have.Live = c.Live;
                 res.Updated++;
             }
             return res;
@@ -586,6 +599,7 @@ namespace TrackVice
             r.Notes = Empty(c.Notes);
             r.AllowDownloads = c.AllowDownloads;
             r.DownloadsWithoutAsking = c.DownloadsWithoutAsking;
+            r.Live = c.Live == null ? null : c.Live.Copy();
             return r;
         }
 
@@ -603,6 +617,7 @@ namespace TrackVice
                 c.Notes = r.Notes;
                 c.AllowDownloads = r.AllowDownloads;
                 c.DownloadsWithoutAsking = r.DownloadsWithoutAsking;
+                c.Live = LiveViewConfig.Checked(r.Live);
             }
             c.Fix();
             return c;

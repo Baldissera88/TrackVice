@@ -551,8 +551,10 @@ namespace TrackVice
                 if (f.Customer.Length > 0) det.Add(f.Customer);
                 if (f.Profile.Length > 0) det.Add(f.Profile);
                 else if (f.User.Length > 0) det.Add(f.User);
+                // The reference of the live view page (LT0417 · 5V6W) finds the device too.
+                string refCode = f.Source == RecentSources.Agent ? LiveViewId.CodeOfKey(f.Id) : null;
                 CommandEntry e = Entry(CommandGroups.Devices, f.Device, string.Join(" · ", det.ToArray()),
-                    f.Serial + " " + f.User + " " + f.Profile + " " + f.Customer + " " + f.Note + " " + RecentSources.Name(f.Source), delegate { OpenFound(found); });
+                    f.Serial + " " + f.User + " " + f.Profile + " " + f.Customer + " " + f.Note + " " + RecentSources.Name(f.Source) + (refCode != null ? " · " + refCode + " reference" : ""), delegate { OpenFound(found); });
                 e.Percent = CommandSearch.PercentOf(f.StateText);
                 if (e.Percent < 0 && f.State == State.Succeeded) e.Percent = 100;
                 e.HasState = f.State != State.Unknown || !string.IsNullOrEmpty(f.StateText);
@@ -582,6 +584,12 @@ namespace TrackVice
                 a.Glyph = Glyphs.Export;
                 a.Enabled = PortalLinks.Intune(engine.S.GetInfo(DeviceFacts.IntuneId)) != null;
                 l.Add(a);
+                if (Features.LiveView && LiveShareShown())
+                {
+                    a = Entry(CommandGroups.Actions, "Share live view of this device", "A link to a web page that follows it live", "live link share web page user service desk url", delegate { ShareLiveView(); });
+                    a.Glyph = Glyphs2.Sync;
+                    l.Add(a);
+                }
                 a = Entry(CommandGroups.Actions, "Save", "The session to a file", "session file", delegate { SaveSession(); });
                 a.Glyph = Glyphs.Save;
                 a.Hint = "Ctrl+S";
@@ -607,6 +615,15 @@ namespace TrackVice
             p = Entry(CommandGroups.Pages, "Check my setup", "Storage, customer code, published version, script and the last device of " + (CustomerUi.CurrentName ?? "the customer in use"), "check health status setup verify expire links script assigned version", delegate { OpenSetupCheck(CustomerUi.Book.Current); });
             p.Glyph = Glyphs.Shield;
             l.Add(p);
+            if (Features.LiveView)
+            {
+                p = Entry(CommandGroups.Pages, "Live view links", "The live links of " + (CustomerUi.CurrentName ?? "the customer in use") + ", with Copy again and Stop", "live link share stop revoke web page", delegate { OpenLiveView(CustomerUi.Book.Current); });
+                p.Glyph = Glyphs2.Sync;
+                l.Add(p);
+                p = Entry(CommandGroups.Pages, "Live view settings", "Turn live view on or off, and what viewers see", "live view privacy user names turn on off web page", delegate { OpenLiveView(CustomerUi.Book.Current); });
+                p.Glyph = Glyphs2.Sync;
+                l.Add(p);
+            }
             p = Entry(CommandGroups.Pages, "Security check of this PC", "Folder permissions, the update key, kept sign-ins, what is kept on this PC, and Forget a device", "security privacy acl permissions key dpapi sign out everywhere forget gdpr", delegate { OpenPcSecurity(); });
             p.Glyph = Glyphs.Shield;
             l.Add(p);

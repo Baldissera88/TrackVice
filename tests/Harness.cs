@@ -41,6 +41,13 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "mdmpack") { MdmPackTests.Run(); PolicyViceTests.Run(); DiagnosticsTests.Run(); DeviceLogTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
+            if (args.Length > 0 && args[0] == "live")
+            {
+                LiveViewSummaryTests.WriteGolden = Array.IndexOf(args, "--write-golden") >= 0;
+                LiveViewTests.Run();
+                Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
+                return T.Failed == 0 ? 0 : 1;
+            }
             if (args.Length > 0 && args[0] == "cadence") { AgentTests.Run(); AgentCadenceTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "refresh") { RefreshTests.Run(); if (args.Length > 1) RefreshBench.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             LogTests.Run();
@@ -157,6 +164,7 @@ namespace TrackVice.Tests
             CrossFileSecurityTests.Run();
             SecondPassTests.Run();
             ThirdPassTests.Run();
+            LiveViewTests.Run();
             FuzzTests.Run();
             SetupWizardTests.Run();
             HostedLaterTests.Run();

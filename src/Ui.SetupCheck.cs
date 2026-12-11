@@ -22,6 +22,8 @@ namespace TrackVice
         string graphText = "";
         ScriptCheck scriptCheck;
         bool checkedOnce;
+        // --select live: the demo adds the live view lines of a customer with customer storage.
+        bool liveDemo;
 
         public SetupCheckDialog(Theme t, Customer c, IWeb web, ISecretStore secrets, Func<ISessionStore> openStore, string running, bool isDemo)
             : base("Check my setup: " + c.Name, t, web, isDemo)
@@ -71,6 +73,8 @@ namespace TrackVice
                 return s;
             };
             SetupCheckDialog d = new SetupCheckDialog(t, c, w, sec, store, "2.1.1", true);
+            d.liveDemo = select == "live";
+            if (d.liveDemo) d.Shown += delegate { d.ScrollToEnd(); };
             d.SignInIntune();
             d.RunChecks();
             return d;
@@ -209,12 +213,75 @@ namespace TrackVice
                 got.Add(SetupCheck.ScriptLine(signed, sc, scriptError));
                 // How the devices get the agent: a line per way, with Add Intune or Add a task sequence when it is missing.
                 got.AddRange(SetupCheck.WayLines(demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name), demo || CustomerWaysUi.CanAdd(customer, secrets), customer.Name));
+                if (liveDemo) got.AddRange(DemoLiveLines(now));
+                else if (customer.LiveOn) got.AddRange(LiveLines(own, code, sessions, now));
             }, delegate
             {
                 lines = got;
                 scriptCheck = sc;
                 checkedOnce = true;
             }, delegate { checkedOnce = true; });
+        }
+
+        // The live view lines: the page, agent/live.json and how many agents write it, read with the links this PC has.
+        List<CheckLine> LiveLines(OwnStorage own, string code, List<StoreEntry> sessions, DateTime now)
+        {
+            List<CheckLine> l = new List<CheckLine>();
+            LiveViewPlace place = LiveViewPlace.Of(code, own);
+            if (!place.Usable) return l;
+            byte[] page = LiveViewPage.Embedded();
+            string pageUrl = null;
+            try { pageUrl = secrets.Load(LiveViewService.PageSecret(customer.Name)); } catch (Exception) { }
+            if (!string.IsNullOrEmpty(pageUrl) && page != null)
+            {
+                try
+                {
+                    string actual;
+                    LivePageState st = LiveViewPage.Fetch(web, pageUrl, out actual);
+                    l.Add(LiveViewCheck.PageLine(st.There, actual, st.Sha256, st.Version, LiveViewPage.Sha256(page), LiveViewPage.VersionOf(page), null));
+                }
+                catch (Exception ex) { l.Add(LiveViewCheck.PageLine(false, null, null, null, null, null, ex)); }
+            }
+            byte[] file = null;
+            Exception err = null;
+            try { file = LiveViewPage.ReadWithLink(web, place.AgentRead, LiveViewSettings.Name, LiveViewContract.MaxSettings); }
+            catch (Exception ex) { err = ex; }
+            l.Add(LiveViewCheck.SettingsLine(file, err, place.UpdateKey, place.AgentRead, place.Upload, now));
+            l.Add(LiveViewCheck.StorageLine(null));
+            l.Add(LiveViewCheck.CoverageLine(sessions, now));
+            return l;
+        }
+
+        // The live view lines of the made-up Contoso with customer storage, as a full check with a sign-in shows them.
+        static List<CheckLine> DemoLiveLines(DateTime now)
+        {
+            List<CheckLine> l = new List<CheckLine>();
+            LiveViewContext x = LiveViewContext.ForDemo(true);
+            DemoLiveWeb w = (DemoLiveWeb)x.Web;
+            byte[] page = x.Page ?? new byte[0];
+            string sha = LiveViewPage.Sha256(page);
+            l.Add(LiveViewCheck.PageLine(true, sha, sha, LiveViewPage.VersionOf(page), sha, LiveViewPage.VersionOf(page), null));
+            l.Add(LiveViewCheck.SettingsLine(w.Get(Arm.AgentFiles, LiveViewSettings.Name), null, x.Place.UpdateKey, x.Place.AgentRead, x.Place.Upload, now));
+            LiveViewPolicies p = LiveViewAccess.Policies(w, x.DemoAccount.Own(), now);
+            l.Add(LiveViewCheck.StorageLine(p));
+            l.Add(LiveViewCheck.CleanupLine(true));
+            l.Add(LiveViewCheck.FirewallLine(LiveViewAccess.FirewallText(Json("{\"properties\":{\"networkAcls\":{\"defaultAction\":\"Deny\"}}}"))));
+            List<StoreEntry> sessions = new List<StoreEntry>();
+            for (int i = 0; i < 40; i++)
+            {
+                StoreEntry e = new StoreEntry();
+                e.Name = AgentData.Prefix + "demo" + i + ".json.gz";
+                e.ModifiedUtc = now.AddHours(-i * 3);
+                if (i >= 12) e.Meta[AgentData.LiveIdMeta] = LiveViewId.ItemId("demo" + i) + "00000000000000000000";
+                sessions.Add(e);
+            }
+            l.Add(LiveViewCheck.CoverageLine(sessions, now));
+            return l;
+        }
+
+        static Dictionary<string, object> Json(string s)
+        {
+            return ImeJson.Parse(s) as Dictionary<string, object>;
         }
 
         static Func<string> GroupToken(WebSignIn g)
@@ -265,6 +332,12 @@ namespace TrackVice
                     if (demo) { note.Say("Opens Set up a customer at " + (line.ActionId == SetupCheck.DoAddIntune ? "Intune" : "the task sequence") + " for " + customer.Name + ". What is there stays as it is.", false); break; }
                     if (!CustomerWaysUi.CanAdd(customer, secrets)) { note.Say(customer.Name + " has no customer code on this PC. Open Set up a customer to make one.", true); break; }
                     After = line.ActionId;
+                    Close();
+                    break;
+                case LiveViewCheck.DoLiveView:
+                case LiveViewCheck.DoPage:
+                    if (demo) { note.Say("Opens Customers > Live view for " + customer.Name + ", which signs in to the customer's Azure to check and fix it.", false); break; }
+                    After = LiveViewCheck.DoLiveView;
                     Close();
                     break;
                 case SetupCheck.DoAgentLinks:
@@ -402,6 +475,9 @@ namespace TrackVice
                     break;
                 case PcSecurity.DoPc:
                     OpenPcSecurity();
+                    break;
+                case LiveViewCheck.DoLiveView:
+                    OpenLiveView(c);
                     break;
             }
         }

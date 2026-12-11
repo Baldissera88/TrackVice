@@ -1,0 +1,78 @@
+{
+  "testKey": "VHJhY2tWaWNlIExpdmUgdGVzdCBrZXkgLSBub3QgYSByZWFsIGtleSEh",
+  "account": "contosotrackvice",
+  "sas": [
+    {
+      "name": "device",
+      "sv": "2022-11-02",
+      "st": "2026-12-10T08:30:00Z",
+      "se": "2026-12-11T08:45:00Z",
+      "sr": "b",
+      "si": "live-dev-1",
+      "spr": "https",
+      "resource": "/blob/contosotrackvice/trackvice-live/d/3f2a9c0d1e4b5a6978f0e1d2c3b4a596.json",
+      "sig": "Yrt7ovAx66W8BX6dFp61fERE5xf7cc/sQI4B+2MUwU4="
+    },
+    {
+      "name": "customer",
+      "sv": "2022-11-02",
+      "st": "2026-12-10T08:30:00Z",
+      "se": "2026-12-17T08:45:00Z",
+      "sr": "c",
+      "si": "live-cust-a-1",
+      "spr": "https",
+      "resource": "/blob/contosotrackvice/trackvice-live",
+      "sig": "nlbTiZz2nhmYSkNWNmdcAhrv9aBxN9DZZ3i4M/eSUzE="
+    },
+    {
+      "name": "device with rscd/rsct",
+      "sv": "2022-11-02",
+      "st": "2026-12-10T08:30:00Z",
+      "se": "2026-12-11T08:45:00Z",
+      "sr": "b",
+      "si": "live-dev-1",
+      "spr": "https",
+      "resource": "/blob/contosotrackvice/trackvice-live/d/3f2a9c0d1e4b5a6978f0e1d2c3b4a596.json",
+      "sig": "DPsqSGQZgrqUpvGUQYUGnIZwYZLR0ST0eSgds22PqI4=",
+      "rscd": "attachment",
+      "rsct": "application/json"
+    },
+    {
+      "name": "customer with rscd/rsct",
+      "sv": "2022-11-02",
+      "st": "2026-12-10T08:30:00Z",
+      "se": "2026-12-17T08:45:00Z",
+      "sr": "c",
+      "si": "live-cust-a-1",
+      "spr": "https",
+      "resource": "/blob/contosotrackvice/trackvice-live",
+      "sig": "noFRnzZILdW9Y8mqVyexwh9W4IVIPy/ssEswdVHTqZM=",
+      "rscd": "attachment",
+      "rsct": "application/json"
+    }
+  ],
+  "did": {
+    "salt": "q83vEjRWeJCrze8SNFZ4kA",
+    "cases": [
+      {
+        "source": "uuid:4C4C4544-0051-3510-8052-B7C04F4B3732",
+        "did": "3b34c9fa3546c0fb44a45f68139a516a"
+      },
+      {
+        "source": "sid:9b1f6a2c3d4e5f60718293a4b5c6d7e8",
+        "did": "d315d24adde25b8b8d66a63486e8675a"
+      }
+    ]
+  },
+  "reference": {
+    "alphabet": "ABCDEFGHJKMNPQRSTVWXYZ23456789",
+    "sid": "9b1f6a2c3d4e5f60718293a4b5c6d7e8",
+    "code": "5V6W"
+  },
+  "goldenFragment": {
+    "json": "{\"s\":\"d\",\"i\":\"K3F7QW\",\"b\":\"d/3f2a9c0d1e4b5a6978f0e1d2c3b4a596.json\",\"q\":\"sv=2022-11-02&st=2026-12-10T08%3A30%3A00Z&se=2026-12-11T08%3A45%3A00Z&sr=b&si=live-dev-1&spr=https&rscd=attachment&rsct=application%2Fjson&sig=DPsqSGQZgrqUpvGUQYUGnIZwYZLR0ST0eSgds22PqI4%3D\",\"w\":\"s\"}",
+    "length": 368,
+    "note": "2.8 form: rscd/rsct required (supersedes the 320-char example in ARCHITECTURE.md 8.1)"
+  },
+  "stringToSignNote": "16 lines: sp st se resource si sip spr sv sr snapshot encryptionScope rscc rscd rsce rscl rsct (sp empty: permission comes from the stored policy)"
+}

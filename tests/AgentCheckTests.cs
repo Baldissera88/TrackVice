@@ -79,7 +79,7 @@ namespace TrackVice.Tests
                 List<AgentCheckLine> l = AgentCheck.Check(f, Now);
                 foreach (AgentCheckLine x in l) T.Check(x.Level == AgentCheckLine.Ok, "agent-check: good device: " + x);
                 T.Check(!AgentCheck.Failed(l), "agent-check: exit 0");
-                T.Eq(7, l.Count, "agent-check: folder, registry, task, signed version, two links and the last upload");
+                T.Eq(8, l.Count, "agent-check: folder, registry, task, signed version, two links, the last upload and the live view");
                 foreach (AgentCheckLine x in l) T.Check(x.Text.IndexOf("SECRETSIG", StringComparison.Ordinal) < 0, "agent-check: no link secret in " + x.Level);
 
                 f = Good(key);

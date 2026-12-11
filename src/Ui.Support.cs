@@ -159,6 +159,7 @@ namespace TrackVice
             bNote = SupportButton("Add a note", NoteGlyph, delegate { EditNote(); });
             bIntune = SupportButton("Open in Intune", Glyphs.Export, delegate { OpenInIntune(); });
             BuildDiagnosticsButton();
+            BuildLiveShareButton();
             Tip(bTicket, "Copy a short summary of this device for a support ticket: device, user, state, what failed and why, what it waits for, start and time taken. Secrets are masked.");
             Tip(bIntune, "Open the device's page in the Intune admin center");
             chips.Controls.Add(supportBox);
@@ -181,7 +182,7 @@ namespace TrackVice
         // cards in two rows: Copy for ticket and Open in Intune, then the note and Collect diagnostics. Open in Intune only
         // shows for a device that Intune knows, Collect diagnostics only for a device with the agent (Visible says false
         // for all of them while the window is not shown yet, so the flags keep what should show).
-        bool supportRow, supportIntune, supportDiag;
+        bool supportRow, supportIntune, supportDiag, supportLive;
 
         void LayoutSupport() { LayoutSupport(supportRow); }
 
@@ -192,27 +193,31 @@ namespace TrackVice
             bNote.AutoWidth();
             bIntune.AutoWidth();
             bDiagnostics.AutoWidth();
+            bLiveShare.AutoWidth();
             int gap = Dpi.S(8);
             if (row)
             {
                 int h = Dpi.S(32), x = 0;
-                foreach (FlatButton b in new FlatButton[] { bTicket, bIntune, bDiagnostics, bNote })
+                foreach (FlatButton b in new FlatButton[] { bTicket, bIntune, bLiveShare, bDiagnostics, bNote })
                 {
                     if (b == bIntune && !supportIntune) continue;
                     if (b == bDiagnostics && !supportDiag) continue;
+                    if (b == bLiveShare && !supportLive) continue;
                     b.SetBounds(x, 0, b.Width, h);
                     x += b.Width + gap;
                 }
                 supportBox.Size = new Size(Math.Max(1, x - gap), h);
                 return;
             }
-            // Two rows as high as the cards: Copy for ticket and Open in Intune, then the note and Collect diagnostics.
+            // Two rows as high as the cards: Copy for ticket, Open in Intune and Share live view, then the note and Collect diagnostics.
             int bh = (Hero.CardHeight - gap) / 2;
-            int top = bTicket.Width + (supportIntune ? gap + bIntune.Width : 0);
+            int top = bTicket.Width + (supportIntune ? gap + bIntune.Width : 0) + (supportLive ? gap + bLiveShare.Width : 0);
             int bottom = bNote.Width + (supportDiag ? gap + bDiagnostics.Width : 0);
             int w = Math.Max(top, bottom);
-            bTicket.SetBounds(0, 0, supportIntune ? w - gap - bIntune.Width : w, bh);
-            bIntune.SetBounds(w - bIntune.Width, 0, bIntune.Width, bh);
+            int right = w;
+            if (supportLive) { bLiveShare.SetBounds(right - bLiveShare.Width, 0, bLiveShare.Width, bh); right -= bLiveShare.Width + gap; }
+            if (supportIntune) { bIntune.SetBounds(right - bIntune.Width, 0, bIntune.Width, bh); right -= bIntune.Width + gap; }
+            bTicket.SetBounds(0, 0, right, bh);
             bNote.SetBounds(0, Hero.CardHeight - bh, supportDiag ? w - gap - bDiagnostics.Width : w, bh);
             bDiagnostics.SetBounds(w - bDiagnostics.Width, Hero.CardHeight - bh, bDiagnostics.Width, bh);
             supportBox.Size = new Size(w, Hero.CardHeight);
@@ -233,6 +238,8 @@ namespace TrackVice
             bIntune.Visible = intune;
             supportDiag = DiagnosticsButtonShown();
             bDiagnostics.Visible = supportDiag;
+            supportLive = LiveShareShown();
+            bLiveShare.Visible = supportLive;
             LayoutSupport();
             chips.PerformLayout();
             RefreshEstimate();

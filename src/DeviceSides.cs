@@ -147,6 +147,8 @@ namespace TrackVice
         public bool Separator;
         // Shown greyed out with Coming later, and cannot be chosen: Hosted storage while it is not offered on this PC.
         public bool Later;
+        // Greyed out because live view is coming later for Hosted storage: its tooltip says so.
+        public bool LiveLater;
 
         public DeviceMenuEntry(string id, string text)
         {
@@ -181,7 +183,7 @@ namespace TrackVice
             DemoIntune, DemoAgents, DemoSccm, DemoStats, DemoWall, DemoCompare, DemoReadiness, DemoNewCustomer, DemoAddCustomer
         };
 
-        public const string CheckSetup = "checksetup", Publish = "publish", YourStorage = "yourstorage";
+        public const string CheckSetup = "checksetup", Publish = "publish", YourStorage = "yourstorage", LiveView = "liveview";
 
         // The Customers menu in the header: everything that sets a customer up or looks after one. It was part of the
         // Devices menu, which now only follows devices. current: the name of the customer in use, or null.
@@ -194,6 +196,12 @@ namespace TrackVice
         // not, Hosted storage and Add customer, which needs it, are greyed out as coming later.
         public static List<DeviceMenuEntry> ForCustomers(string current, bool hostedOffered)
         {
+            return ForCustomers(current, hostedOffered, false);
+        }
+
+        // liveLater: the customer in use keeps its data in Hosted storage, where live view is coming later.
+        public static List<DeviceMenuEntry> ForCustomers(string current, bool hostedOffered, bool liveLater)
+        {
             List<DeviceMenuEntry> l = new List<DeviceMenuEntry>();
             l.Add(new DeviceMenuEntry(SetupWizard, "Set up a customer…"));
             l.Add(new DeviceMenuEntry(Customers, "Manage customers…"));
@@ -201,11 +209,18 @@ namespace TrackVice
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(TsAgent, "Add the agent to a task sequence…"));
             l.Add(new DeviceMenuEntry(Publish, "Publish agent update…"));
+            if (Features.LiveView && !string.IsNullOrEmpty(current))
+            {
+                DeviceMenuEntry live = new DeviceMenuEntry(LiveView, "Live view…");
+                live.Later = liveLater;
+                l.Add(live);
+            }
             l.Add(new DeviceMenuEntry(YourStorage, "Hosted storage…"));
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
             l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
             foreach (DeviceMenuEntry e in l) if (!hostedOffered && (e.Id == YourStorage || e.Id == AddCustomer)) e.Later = true;
+            foreach (DeviceMenuEntry e in l) if (e.Id == LiveView) e.LiveLater = liveLater;
             return l;
         }
 

@@ -1,0 +1,11 @@
+{
+  "name": "trackvice-live-tests",
+  "private": true,
+  "description": "Page tests for TrackVice Live (dev dependencies only)",
+  "type": "module",
+  "scripts": { "test": "sh ./run.sh" },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
+    "playwright": "1.63.0"
+  }
+}

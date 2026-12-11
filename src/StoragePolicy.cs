@@ -40,7 +40,13 @@ namespace TrackVice
             b.Append(length > 0 ? length.ToString(CultureInfo.InvariantCulture) : "").Append('\n');
             b.Append('\n');
             b.Append(type).Append('\n');
-            for (int i = 0; i < 6; i++) b.Append('\n');
+            // Date (empty: x-ms-date is sent), then the conditional headers when the request has them, and Range.
+            b.Append('\n');
+            foreach (string h in new string[] { "If-Modified-Since", "If-Match", "If-None-Match", "If-Unmodified-Since", "Range" })
+            {
+                string v;
+                b.Append(c.Headers.TryGetValue(h, out v) ? v : "").Append('\n');
+            }
             List<string> names = new List<string>();
             foreach (string k in c.Headers.Keys) if (k.StartsWith("x-ms-", StringComparison.OrdinalIgnoreCase)) names.Add(k.ToLowerInvariant());
             names.Sort(StringComparer.Ordinal);

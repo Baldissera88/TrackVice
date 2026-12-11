@@ -25,7 +25,15 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 
 **[Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest)**: `TrackVice.msi` or the portable `TrackVice.exe`. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have. The files are not code signed, so SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file. TrackVice updates itself after that, see [Updates](docs/REFERENCE.md#updates). **Settings > Updates** has Check now, the release page and What's new.
 
-**On this page:** [What's new in 2.7](#whats-new-in-27) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+**On this page:** [What's new in 2.8](#whats-new-in-28) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+
+## What's new in 2.8
+
+- **TrackVice Live.** Share a web page that follows a device while it deploys: **Share live view…** on a device with the agent makes a link for the user at the PC, a colleague or the service desk. It opens in any browser, with no TrackVice and no sign-in, and updates by itself: progress, the app installing now, time left, and what to do when something fails, in plain words or with every item and code. See [docs/LIVE.md](docs/LIVE.md).
+- **All devices of a customer** on one page, for a wall screen or the service desk: Customers > **Live view…** > Share all devices.
+- **The customer's storage only.** The page and the summaries stay in the customer's own storage account. User names are hidden by default, and log lines and command lines are never shared. For Hosted storage live view is coming later.
+- **Links end on their own and can be stopped**: device links after 8 hours to 7 days, links to all devices after 1 to 30 days. Customers > Live view lists the links made on your PC, with Copy again and Stop.
+- Agents from 2.8 write the live view; older agents start once they update themselves. Agents without live view turned on send nothing extra.
 
 ## What's new in 2.7
 
@@ -194,6 +202,10 @@ The finding types, and what each deployment type reads from, are in [docs/REFERE
 **Devices > Intune / cloud > Pre-flight check** asks Intune, before a device deploys, whether it will: is the serial number registered in Autopilot with a profile, which groups the device is in, which Enrollment Status Page applies and whether its time limit is enough compared with your earlier deployments, and whether the required apps and their dependencies are assigned. Each device gets **Ready**, **Check** or **Will fail**, with what to fix. It only reads. The permissions are in [docs/REFERENCE.md](docs/REFERENCE.md#pre-flight-check).
 
 <img src="docs/images/trackvice-preflight.png" width="900" alt="Pre-flight check for six serial numbers">
+
+### TrackVice Live
+
+**Share live view…** on a device with the agent makes a link to a web page that follows the device while it deploys, for someone without TrackVice. Customers > **Live view…** turns it on for a customer, shares every device of the customer, and lists and stops the links. The page, the summaries and the settings stay in the customer's own storage account. See [docs/LIVE.md](docs/LIVE.md).
 
 ### Collect diagnostics
 
@@ -369,6 +381,7 @@ The full list of what changes where, and what the agent sends, is in [docs/REFER
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | Set up a customer, step by step, Check my setup, and the words used |
 | [docs/AGENT.md](docs/AGENT.md) | The agent: Hosted storage, Add customer, the customer code, task sequences, updates, Key Vault, troubleshooting |
+| [docs/LIVE.md](docs/LIVE.md) | TrackVice Live: turn it on for a customer, share a device or all devices, stop links, what viewers see, cost |
 | [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md) | Status through Intune and Your own web server: what they give, set up, test and limits |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | What TrackVice shows and follows, every finding, settings, the command line, keys, privacy and limits |
 | [docs/TESTING.md](docs/TESTING.md) | The checklist for checking TrackVice against the logs during real deployments |

@@ -792,6 +792,16 @@ namespace TrackVice
             scroll.AutoScrollPosition = new Point(0, col.Height);
         }
 
+        // Scrolls so that c, which may sit inside a card of the column, is near the top.
+        protected void ScrollToChild(Control c)
+        {
+            if (c == null) return;
+            Relayout();
+            int y = 0;
+            for (Control p = c; p != null && p != col; p = p.Parent) y += p.Top;
+            scroll.AutoScrollPosition = new Point(0, Math.Max(0, y - Dpi.S(8)));
+        }
+
         // Scrolls the column so that c is near the top.
         protected void ScrollTo(Control c)
         {

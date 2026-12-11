@@ -168,11 +168,17 @@ namespace TrackVice
 
         public static Engine ForDemo(string name)
         {
+            // The scenario starts so that its starting point is now.
+            return ForDemo(name, null);
+        }
+
+        // With a start time, the demo plays at fixed times (the live view goldens use this).
+        public static Engine ForDemo(string name, DateTime? startUtc)
+        {
             Engine e = new Engine();
             e.Mode = Modes.Demo;
             DemoScenario sc = Demo.Get(name);
-            // The scenario starts so that its starting point is now.
-            e.demo = new DemoPlayer(sc, DateTime.UtcNow.AddSeconds(-sc.StartAt));
+            e.demo = new DemoPlayer(sc, startUtc ?? DateTime.UtcNow.AddSeconds(-sc.StartAt));
             e.S = NewSession(Modes.Demo);
             e.S.Computer = sc.Computer;
             e.S.User = sc.User;

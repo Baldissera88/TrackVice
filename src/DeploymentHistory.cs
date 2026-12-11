@@ -416,6 +416,22 @@ namespace TrackVice
             return runs;
         }
 
+        // The kinds and profiles this PC has finished deployments of, for one customer: { kind, profile } pairs.
+        public List<string[]> KindsOf(string customer)
+        {
+            List<string[]> l = new List<string[]>();
+            string pre = (customer ?? "").Trim() + "|";
+            lock (gate)
+            {
+                foreach (KeyValuePair<string, List<HistoryRun>> k in byKey)
+                {
+                    if (!k.Key.StartsWith(pre, StringComparison.OrdinalIgnoreCase) || k.Value.Count == 0) continue;
+                    l.Add(new string[] { k.Value[0].Kind ?? "", k.Value[0].Profile ?? "" });
+                }
+            }
+            return l;
+        }
+
         // The earlier deployments of this kind, newest first, for the apps they usually had.
         public List<HistoryRun> Recent(string customer, string kind, string profile)
         {

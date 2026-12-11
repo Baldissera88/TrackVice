@@ -48,6 +48,34 @@ What is collected about devices and people, where it is kept and for how long, a
 
 What remains open, by design: someone who controls the GitHub release can hold back a newer release, and someone who controls the PolicyVice release on GitHub controls the PolicyVice.exe the agent runs as SYSTEM for the MDM pack, since its `SHA256SUMS.txt` comes from the same release (turn the pack off with `/no-mdm-pack`, or install PolicyVice on the devices yourself); sessions are not signed by the device, so anyone with a customer's upload link or token can write a made-up session (task sequence sessions have names derived from the hardware); the upload token of your own web server cannot be told apart per device; and the hourly reporting of Status through Intune depends on Intune.
 
+## TrackVice Live
+
+[TrackVice Live](docs/LIVE.md) (2.8) shares a web page that follows a device, or every device of a customer, through a link. It runs in the customer's own storage account only; there is no server of ours.
+
+**What is protected, and how.**
+
+| Asset | Protection |
+|---|---|
+| The live summaries (device name, app names, states, error codes; user names only when the customer chose them) | Made on the device from the session with the customer's settings, which come signed with your update key. Never command lines, log lines, script output, paths, serial numbers, IDs, addresses or e-mail addresses. Kept 7 days |
+| The data access in a link | A service SAS, read-only, for one blob (device link) or read and list on `trackvice-live` only (link to all devices). It is in the part after `#`, which browsers do not send; the page sends it only as the query of requests to its own storage account, and never shows, logs or copies it |
+| The sessions, logs and MDM packs in `trackvice` | Not reachable with any live link: the live policies exist only on `trackvice-live` and `trackvice-web` |
+| The page | Written only by TrackVice with the account key, to `trackvice-web`, where devices have no link. Its script and style are pinned by hashes in its Content-Security-Policy; it loads nothing else and talks only to its own origin. TrackVice compares its SHA-256 with the page built in, at every link and in Check my setup |
+| The account key | Read from Azure for the moment of signing or changing, never kept, never in a link or the page |
+
+**Who gets what.**
+
+| Who | Gets | Limits |
+|---|---|---|
+| Someone the link was sent or forwarded to | That device, or every device of the customer, until the link ends or is stopped | Short default ends (24 hours, 7 days for all devices); Stop; the link ID shows which link it was |
+| Mail and chat link scanners | May open the page once | Same as above. The page title names no device or customer |
+| Someone who edits the part after `#` | Nothing more: the signature covers the blob, the permission and the dates, and the page derives the storage address from its own address, so a crafted link cannot point the page at other storage | |
+| Someone with a customer code | Can read `agent/live.json` and write made-up summaries, also for a real device whose hardware ID they know (it is in Autopilot and inventory data), as with the upload link today. Cannot read or list them | Live data is device-reported and untrusted: the page renders it as text only, with caps, fixed lists and the blob name checked; the device's agent writes its own summary again within minutes; links serve summaries with `Content-Type: application/json` and `Content-Disposition: attachment`, so a summary never renders as a page |
+| A device | Writes its own summary | Which deployment writes it is decided on the device (the newest session there); a write by anyone else is noted and overwritten after 5 minutes |
+
+**Stopping.** Device links are stopped as a group (one access policy), links to all devices one slot at a time, the agents' upload link with New live upload link, and everything with Turn off. Azure applies a changed policy within 30 seconds. Every link also ends on its own. A policy name is never used twice on an account: the highest number used is kept in the metadata of `trackvice-live`, so turning live view off and on again never brings an old link back.
+
+What remains open, by design: a link is a bearer link, so whoever has it sees what it shows until it ends or is stopped; links made on another PC are not listed on this one (stop all device links or a slot to be sure); and a storage firewall that allows only some networks also limits who can open a link.
+
 ## Checking a download
 
 Each release has `SHA256SUMS.txt`, with one `<hash>  <file>` line for `TrackVice.msi`, `TrackVice.exe` and the scripts in `agent/`. Download it from the [release page](https://github.com/Baldissera88/TrackVice/releases/latest) with the file, then compare.

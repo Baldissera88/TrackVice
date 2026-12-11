@@ -1,0 +1,95 @@
+{
+ "schema": "trackvice.live/1",
+ "did": "7c931662f1445b1048c0582800f8b879",
+ "sid": "b272c301d3c5acb1094ed623c39d85e0",
+ "seq": -5,
+ "written": "2026-12-10T09:14:48Z",
+ "agent": {
+  "version": 12,
+  "uploadEverySec": 0,
+  "liveEverySec": 1000000000
+ },
+ "org": "Contoso",
+ "sharedBy": "Contoso IT Service Desk",
+ "privacy": "x",
+ "device": "CONTOSO-NUM",
+ "user": null,
+ "kind": "rocket",
+ "profile": "Contoso standard user-driven",
+ "os": "Windows 11 Enterprise 24H2 (26100.7171)",
+ "state": "exploding",
+ "started": "1970-01-01T00:00:00Z",
+ "ended": "2200-01-01T00:00:00Z",
+ "lastNews": "2026-12-10T09:14:42Z",
+ "progress": {
+  "pct": 1e+308,
+  "total": -1,
+  "done": "many",
+  "running": 1.5,
+  "waiting": null,
+  "failed": -3,
+  "skipped": 9e+99
+ },
+ "eta": {
+  "leftSec": -1,
+  "lowSec": "x",
+  "highSec": 1000000000000,
+  "finish": "2026-02-31T00:00:00Z",
+  "rough": "yes",
+  "usualSec": -2,
+  "runs": -1,
+  "verdict": "great"
+ },
+ "restart": null,
+ "restarts": 1000000,
+ "refreshHintSec": 0,
+ "phases": "not an array",
+ "current": {
+  "id": "ab934db7c44c",
+  "name": "Contoso Timesheet",
+  "state": "installing",
+  "pct": 64,
+  "since": "2026-12-10T09:12:48Z"
+ },
+ "items": {
+  "a": 1
+ },
+ "folded": {
+  "esp:account": {
+   "done": 2,
+   "label": null
+  },
+  "esp:device": {
+   "done": 7,
+   "label": "policies, certificates, network"
+  }
+ },
+ "recentDone": "x",
+ "findings": [
+  null,
+  1,
+  "x"
+ ],
+ "uploads": [
+  "x",
+  5,
+  null
+ ],
+ "offline": [
+  {
+   "from": "2026-12-10T08:57:30Z",
+   "to": "2026-12-10T08:59:30Z"
+  }
+ ],
+ "activity": {
+  "bucketSec": -1,
+  "done": [
+   1000000000,
+   -1,
+   "a"
+  ]
+ },
+ "result": null,
+ "reference": "LT0433 · 4K7Q",
+ "truncated": false
+}

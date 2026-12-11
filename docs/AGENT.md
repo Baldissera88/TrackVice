@@ -97,6 +97,7 @@ Setups made before customer codes, with a storage account and links per customer
 - [Maintenance](#maintenance)
 - [Troubleshooting](#troubleshooting)
 - [Where the logs are](#where-the-logs-are)
+- [Live view (2.8)](#live-view-28)
 - [What is uploaded, and security](#what-is-uploaded-and-security)
 - [Security in this release](#security-in-this-release)
 
@@ -1206,6 +1207,51 @@ Remove-Item 'C:\Program Files\TrackVice Agent' -Recurse
 | The MDM pack of a device, on your PC | `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>-mdm` | The event logs and the snapshot the buttons under the finding opened |
 | The device's logs, on your PC | `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` | The zip from **Vice tools > Logs from the device**, unpacked |
 | Copies of task sequences, on your PC | `%LOCALAPPDATA%\TrackVice\task-sequence-copies` | What **Undo** puts back |
+
+## Live view (2.8)
+
+Agents from 2.8 can write a short **live summary** of their deployment for [TrackVice Live](LIVE.md), the web page you share with people who do not have TrackVice. It is off until you turn live view on for the customer in **Customers > Live view…**, and it works with customer storage only.
+
+**`agent/live.json`.** Turning live view on publishes `agent/live.json` next to `agent/latest.json` in the customer's `trackvice-agent`, signed with your update key. It says whether live view is on, the link the agents write with (Create and Write on the container `trackvice-live` only), a value per customer that the device's code is made from, what viewers may see (user names, device names, finding details), the organization name and when it was published. It is a file of its own: agents before 2.8 check `agent/settings.json` against a fixed text and would refuse new fields there.
+
+The agent follows `agent/live.json` only when:
+
+- it is signed with the agent's update key, with its own title line, so a signed `latest.json`, `settings.json` or request is never one;
+- every value is one of the allowed ones, and it is not older than one the agent followed before;
+- its link is https, on the same storage account as the agent's update link and upload link, points at `trackvice-live` itself, has exactly the fields TrackVice signs, a `live-up-N` policy, and has not expired.
+
+Without the file the agent does exactly what 2.7 did and sends nothing extra. An agent without an update key and link has no live view.
+
+**Reading.** At its start, at each update check and at least every 10 minutes, with the same read link as `agent/latest.json`. The verified file is kept under the agent's registry key, so a restart does not wait for the network. `live` set to `off` stops the writes at its next read.
+
+**Writing.** After the session upload, never before it and never in its way, one request at a time, 15 seconds at most:
+
+| When | |
+|---|---|
+| Something changed | at most every 15 seconds (the `interval` in `agent/live.json`, 10 to 120) |
+| Nothing changed | every minute while it waits, runs or restarts; every 10 minutes when idle |
+| The end | one last write with how it ended, up to 3 tries within 2 minutes |
+| Not | while the session upload fails for the network |
+
+| Answer | What the agent does |
+|---|---|
+| Written | Keeps the ETag and the sequence number |
+| 412 | Someone else wrote the device's summary since this agent's last write: another writer, or someone with the customer's upload link. The agent logs it, waits 5 minutes and writes its own again. It never gives up for good |
+| 403, or the container is gone | Stops until it reads `agent/live.json` again (at most 10 minutes), then tries once |
+| 5xx, timeout, no network | Waits 30 seconds, 2 minutes, then 5 minutes, each 20 % either way |
+| Anything else | Waits 5 minutes and logs the error code once |
+
+The live writes never count as upload outages and never hold up a session upload.
+
+**One summary per device.** The summary is `trackvice-live/d/<code>.json`, where `<code>` is an HMAC of the SMBIOS UUID (else the lowest wired MAC address, else the session ID) with the customer's value from `agent/live.json`. The same device always writes the same blob, so a link follows the device across a reinstall; the name says nothing about the hardware and differs per customer. Which deployment writes it is decided on the device, never by the storage: every agent records its session and start time in `HKLM\\SOFTWARE\\TrackVice\\Live` (`LiveOwner`), and the newest session on the device owns the summary. An older one (a task sequence agent when the Intune agent of a later deployment runs) stops writing it and logs "Live view moved to a newer deployment on this device". Every write after the first is conditional on the agent's own last write, so a write by anyone else shows as a 412. A device without a hardware ID gets a code per session (`sid`), and its links follow that deployment only. A session that an agent before 2.8 started and that this agent continues after updating itself also writes a copy under the session's own code, for links made while the agent was older.
+
+**What is in it** is in [docs/PRIVACY.md](PRIVACY.md#the-live-summary-28): progress, phase and item names, states and codes, never command lines, log lines or user names unless the customer chose to show names.
+
+**Registry values** under `HKLM\SOFTWARE\TrackVice\Agent`: `LiveJson`, `LiveDid`, `LiveSource`, `LiveSessionId`, `LiveETag`, `LiveSeq`, `LiveLegacy`, `LivePublished`, `LiveLast`, `LiveYielded`. They go with the agent's key when it ends. A task sequence agent keeps the same values in its state file, so Windows PE and full Windows write the same blob one after the other.
+
+**`/agent-check`** has a line for live view: on or off, when the settings were published, where the device's code comes from (`uuid`, `mac` or `sid`), the last write and its time, and whether a newer deployment took over.
+
+The session list gets one more value, `liveid` (the device's code), and the session the line **Live ID**, so TrackVice knows which blob a link should read. Older versions of TrackVice ignore it.
 
 ## What is uploaded, and security
 

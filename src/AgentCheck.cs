@@ -50,6 +50,12 @@ namespace TrackVice
         public string Seen;
         // The last lines of agent.log, oldest first.
         public List<string> LogTail = new List<string>();
+        // The live view: agent/live.json as the agent keeps it, the source of its device ID, its last write, and
+        // whether it gave way to a newer deployment. LiveFile: agent/live.json read now, null when it is not there.
+        public string LiveJson, LiveSource, LiveLast, LiveYielded;
+        public byte[] LiveFile;
+        public string LiveFileError;
+        public bool LiveFileRead;
     }
 
     // TrackVice.exe /agent-check: a short read-only check of the installed agent for administrators and the owner's
@@ -82,7 +88,33 @@ namespace TrackVice
                 l.Add(p == null ? AgentCheckLine.Make(AgentCheckLine.Ok, "Alert link: an https address.") : AgentCheckLine.Make(AgentCheckLine.Fail, "Alert link: " + p));
             }
             l.Add(UploadLine(f.LogTail));
+            l.Add(LiveLine(f, nowUtc));
             return l;
+        }
+
+        // Live view: on or off, when its settings were published, where the device ID comes from, the last write and
+        // whether a newer deployment on this device took the live view over.
+        public static AgentCheckLine LiveLine(AgentFacts f, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(f.UpdateKey) || string.IsNullOrEmpty(f.UpdateLink))
+                return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: off. The agent has no update key and link, so it has no signed " + LiveViewSettings.Name + " to follow.");
+            if (f.LiveFileRead && f.LiveFile == null && f.LiveFileError == null)
+                return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: off. There is no " + LiveViewSettings.Name + " where the agent reads its updates.");
+            LiveViewSettings s = null;
+            string why = null;
+            if (f.LiveFile != null) why = LiveViewSettings.Refuse(f.LiveFile, f.UpdateKey, DateTime.MinValue, f.UpdateLink, f.Upload, nowUtc, out s);
+            else if (!string.IsNullOrEmpty(f.LiveJson)) why = LiveViewSettings.Refuse(Encoding.UTF8.GetBytes(f.LiveJson), f.UpdateKey, DateTime.MinValue, f.UpdateLink, f.Upload, nowUtc, out s);
+            else if (f.LiveFileError != null) why = LiveViewSettings.Name + " could not be read: " + f.LiveFileError;
+            else return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: off. The agent has no live view settings.");
+            if (s == null) return AgentCheckLine.Make(AgentCheckLine.Warn, "Live view: not followed. " + Plain(why));
+            string published = "settings published " + LiveViewSettings.Time(s.PublishedUtc);
+            if (!s.On) return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: turned off for this customer (" + published + ").");
+            string src = string.IsNullOrEmpty(f.LiveSource) ? "not known yet" : f.LiveSource;
+            string last = string.IsNullOrEmpty(f.LiveLast) ? "no write yet" : "last write " + Plain(f.LiveLast);
+            bool yielded = f.LiveYielded == "1";
+            string text = "Live view: on, " + published + ", device ID from " + src + ", " + last + ", yielded " + (yielded ? "yes (a newer deployment on this device writes it)" : "no") + ".";
+            bool bad = !string.IsNullOrEmpty(f.LiveLast) && !f.LiveLast.StartsWith("written", StringComparison.Ordinal);
+            return AgentCheckLine.Make(bad ? AgentCheckLine.Warn : AgentCheckLine.Ok, text);
         }
 
         public static bool Failed(List<AgentCheckLine> l)
@@ -361,6 +393,10 @@ namespace TrackVice
                         f.UpdateLink = k.GetValue("UpdateLink") as string;
                         f.Alert = k.GetValue("Alert") as string;
                         f.Version = k.GetValue("Version") as string;
+                        f.LiveJson = k.GetValue(LiveViewWriter.RegJson) as string;
+                        f.LiveSource = k.GetValue(LiveViewWriter.RegSource) as string;
+                        f.LiveLast = k.GetValue(LiveViewWriter.RegLast) as string;
+                        f.LiveYielded = k.GetValue(LiveViewWriter.RegYielded) as string;
                     }
                 }
             }
@@ -370,6 +406,13 @@ namespace TrackVice
             {
                 try { f.Manifest = UpdateManifest.Parse(UpdateSource.Open(f.UpdateLink).Get(UpdateManifest.Name, UpdateManifest.MaxJson)); }
                 catch (Exception ex) { f.ManifestError = ex.Message; }
+            }
+            if (!string.IsNullOrEmpty(f.UpdateLink) && !string.IsNullOrEmpty(f.UpdateKey))
+            {
+                f.LiveFileRead = true;
+                try { f.LiveFile = UpdateSource.Open(f.UpdateLink).Get(LiveViewSettings.Name, LiveViewContract.MaxSettings); }
+                catch (StoreMissingException) { f.LiveFile = null; }
+                catch (Exception ex) { f.LiveFileError = ex.Message; }
             }
             try
             {
