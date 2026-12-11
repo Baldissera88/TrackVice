@@ -47,6 +47,9 @@ namespace TrackVice
 
         public bool UsersTargeted { get { return UserTargets.Count > 0; } }
 
+        // No device gets the script: it has no assignment, only exclusions, or every group it is assigned to is gone.
+        public bool NotAssigned;
+
         // The fix needs a device assignment to stay, or the script would be assigned to nothing.
         public bool CanFix { get { return UsersTargeted && KeepNames.Count > 0; } }
 
@@ -103,6 +106,14 @@ namespace TrackVice
             if (s.EnforceSignatureCheck) c.Lines.Add("The script signature is checked, and the script is not signed. Update the script in Intune turns the check off.");
             if (s.RunAs32Bit) c.Lines.Add("The script runs in a 32-bit PowerShell host. Update the script in Intune turns this off.");
             if (assignments.Count == 0) c.Lines.Add("Assigned to: nothing. Devices do not get the script.");
+            int includes = 0, gone = 0;
+            foreach (ScriptAssignment a in assignments)
+            {
+                if (a.Kind == TargetKind.Exclusion) continue;
+                includes++;
+                if (a.Kind == TargetKind.Group && FactsOf(groups, a.GroupId).Problem == ScriptCheckApi.GroupGone) gone++;
+            }
+            c.NotAssigned = includes == 0 || gone == includes;
             foreach (ScriptAssignment a in assignments)
             {
                 switch (a.Kind)
@@ -144,8 +155,10 @@ namespace TrackVice
                         break;
                 }
             }
+            if (assignments.Count > 0 && includes == 0) c.Lines.Add("Assigned to: no group, only exclusions. Devices do not get the script.");
+            else if (includes > 0 && gone == includes) c.Lines.Add("Every group it is assigned to no longer exists. Devices do not get the script.");
             if (c.UsersTargeted) c.Lines.Add(UsersLine);
-            else if (assignments.Count > 0 && !c.RunsAsUser) c.Lines.Add("The script runs for the device only.");
+            else if (!c.NotAssigned && !c.RunsAsUser) c.Lines.Add("The script runs for the device only.");
             return c;
         }
 
@@ -184,6 +197,9 @@ namespace TrackVice
     {
         public const string GroupsUrl = "https://graph.microsoft.com/v1.0/groups/";
         public const string NoGroupPermission = "TrackVice has no permission to read groups. GroupMember.Read.All needs admin consent in the customer's tenant";
+        public const string GroupGone = "the group no longer exists";
+        // The groups read so far, by ID, when set: a group that two checks of one run look at is read once.
+        public Dictionary<string, GroupFacts> Cache;
 
         readonly IWeb web;
         readonly Func<string> scriptToken, groupToken;
@@ -270,6 +286,16 @@ namespace TrackVice
 
         public GroupFacts Group(string id)
         {
+            GroupFacts had;
+            if (Cache != null && id != null && Cache.TryGetValue(id, out had)) return had;
+            GroupFacts f = Read(id);
+            // A group that could not be read for a passing reason is read again next time.
+            if (Cache != null && id != null && (f.Problem.Length == 0 || f.Problem == GroupGone)) Cache[id] = f;
+            return f;
+        }
+
+        GroupFacts Read(string id)
+        {
             GroupFacts f = new GroupFacts();
             f.Id = id;
             f.Name = id;
@@ -281,7 +307,7 @@ namespace TrackVice
             catch (SetupException) { f.Problem = "its ID is not one of Entra ID"; return f; }
             WebReply r = Get(url + "?$select=displayName,membershipRule,groupTypes", t, false);
             if (r.Status == 403 || r.Status == 401) { f.Problem = NoGroupPermission; return f; }
-            if (r.Status == 404) { f.Problem = "the group no longer exists"; return f; }
+            if (r.Status == 404) { f.Problem = GroupGone; return f; }
             if (r.Status != 200) { f.Problem = "Graph answered HTTP " + r.Status; return f; }
             f.Name = Http.Str(r.Json, "displayName") ?? id;
             f.Rule = Http.Str(r.Json, "membershipRule") ?? "";
