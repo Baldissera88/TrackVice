@@ -195,7 +195,7 @@ namespace TrackVice
 
         public static string RegionCode(string region)
         {
-            string r = Slug(string.IsNullOrEmpty((region ?? "").Trim()) ? Arm.DefaultRegion : region, false);
+            string r = Slug(string.IsNullOrEmpty((region ?? "").Trim()) ? Arm.DefaultRegion : region, true);
             for (int i = 0; i < RegionCodes.GetLength(0); i++) if (RegionCodes[i, 0] == r) return RegionCodes[i, 1];
             return r;
         }

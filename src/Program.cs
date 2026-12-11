@@ -146,6 +146,7 @@ namespace TrackVice
             };
             StartTrace.Begin();
             StartTrace.Mark("main");
+            NamingUi.Wire();
             try { SetProcessDPIAware(); } catch (Exception) { }
             try
             {

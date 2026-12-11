@@ -717,6 +717,7 @@ namespace TrackVice
             l.Add(customersRow);
             l.Add(codeRow);
             l.AddRange(downloadUi.Build(Bind, delegate (string text, EventHandler click) { return SmallButton(text, click); }));
+            BuildNaming(l);
             UpdateCustomers();
         }
 
