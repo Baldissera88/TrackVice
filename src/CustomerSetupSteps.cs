@@ -181,10 +181,16 @@ namespace TrackVice
 
         public static Dictionary<string, object> ScriptBody(string displayName, string fileName, string content)
         {
+            return ScriptBody(displayName, fileName, content, Description);
+        }
+
+        // description: ScriptNames.Description for the customer.
+        public static Dictionary<string, object> ScriptBody(string displayName, string fileName, string content, string description)
+        {
             return SetupJson.Obj(
                 "@odata.type", "#microsoft.graph.deviceManagementScript",
                 "displayName", displayName,
-                "description", Description,
+                "description", string.IsNullOrEmpty(description) ? Description : description,
                 "scriptContent", Convert.ToBase64String(AgentScript.FileBytes(content)),
                 "runAsAccount", "system",
                 "enforceSignatureCheck", false,
@@ -195,7 +201,12 @@ namespace TrackVice
         // Returns the ID of the new platform script.
         public string Create(string displayName, string fileName, string content)
         {
-            WebReply r = web.Send(WebCall.Json("POST", ScriptsUrl, token(), SetupJson.Write(ScriptBody(displayName, fileName, content))));
+            return Create(displayName, fileName, content, Description);
+        }
+
+        public string Create(string displayName, string fileName, string content, string description)
+        {
+            WebReply r = web.Send(WebCall.Json("POST", ScriptsUrl, token(), SetupJson.Write(ScriptBody(displayName, fileName, content, description))));
             if (r.Status != 201 && r.Status != 200) throw Fail(r, "add the platform script");
             string id = Http.Str(r.Json, "id");
             if (string.IsNullOrEmpty(id)) throw new SetupException("Intune did not return the ID of the new script.");

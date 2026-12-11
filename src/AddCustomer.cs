@@ -352,6 +352,23 @@ namespace TrackVice
             return b;
         }
 
+        // Whether the file is there, asked with HEAD, so a large file is not downloaded. size > 0: and has that many bytes,
+        // when the storage says how many.
+        public bool Exists(string name, long size)
+        {
+            WebCall c = new WebCall();
+            c.Method = "HEAD";
+            c.Url = Url(name);
+            c.Headers["x-ms-version"] = SasLinks.Version;
+            WebReply r = web.Send(c);
+            if (r.Status == 404) return false;
+            if (r.Status != 200) throw new StoreException(name + " could not be read (HTTP " + r.Status + ").");
+            long have;
+            string len = r.Header("Content-Length");
+            if (size > 0 && len != null && long.TryParse(len, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out have)) return have == size;
+            return true;
+        }
+
         public byte[] Get(string name)
         {
             return Get(name, HttpWeb.MaxReply);
@@ -423,6 +440,8 @@ namespace TrackVice
         public AzureAccount Account;
         public OwnStorage Result;
         public bool KeyCreated, PublishedNow;
+        // What was found in trackvice-agent, and done there. Null when nothing was published from this run.
+        public PlaceLook Place;
         // Do not keep the account key on this PC after the setup.
         public bool AskKey;
         public int RetentionDays = StorageSecurity.DefaultDays;
@@ -485,16 +504,32 @@ namespace TrackVice
             {
                 if (KeyCreated) Done.Add("A new update key, kept on this PC");
                 progress("Reading " + UpdateManifest.Name + "...");
-                string have = OwnPublish.Published(web, Result.AgentRead);
-                if (have == null && exe != null)
+                // An account that was there may hold an older TrackVice, or this version without its exe: the running one
+                // is published over it, so new devices never install an old agent. A newer one is kept. Hosted storage
+                // holds the agents of every customer, so latest.json signed with another key is never replaced here.
+                if (exe != null && SemVer.IsValid(exeVersion) && !string.IsNullOrEmpty(Result.Key))
                 {
-                    progress("Publishing TrackVice " + exeVersion + "...");
-                    OwnPublish.Publish(web, Result, exe, exeVersion, key, nowUtc);
-                    PublishedNow = true;
-                    Done.Add("Published TrackVice " + exeVersion + " to " + Arm.AgentFiles);
+                    // A link for this setup only, signed with the key: the new access policies take up to 30 seconds to work.
+                    string endpoint = string.IsNullOrEmpty(Result.BlobEndpoint) ? "https://" + Result.Account + ".blob.core.windows.net/" : Result.BlobEndpoint;
+                    string box = SasLinks.Container(endpoint, Result.Account, Arm.AgentFiles, "rcw", nowUtc.AddMinutes(-15), nowUtc.AddHours(2), Result.Key);
+                    Place = AgentPlace.Ensure(new WebContainer(web, box), exe, exeVersion, key, nowUtc, false, Account.Name);
+                    if (Place.Published)
+                    {
+                        progress(Place.Line);
+                        Result.PublishedVersion = exeVersion;
+                        PublishedNow = true;
+                        Done.Add(Place.Found == PlaceFound.Nothing ? "Published TrackVice " + exeVersion + " to " + Arm.AgentFiles : Place.Line);
+                    }
+                    else
+                    {
+                        Result.PublishedVersion = Place.Version;
+                        if (Place.Found == PlaceFound.OtherKey) Done.Add(UpdateManifest.Name + " in " + Account.Name + " is signed with another update key than the one on this PC, so devices would refuse what this PC makes. Publish and add customers on the PC that has that key.");
+                        else if (Place.Found == PlaceFound.Newer) Done.Add(Place.Line);
+                    }
                 }
                 else
                 {
+                    string have = OwnPublish.Published(web, Result.AgentRead);
                     Result.PublishedVersion = have ?? "";
                     string problem = have != null ? OwnPublish.KeyProblem(web, Result, UpdateKeys.PublicKey(key)) : null;
                     if (problem != null) Done.Add(problem);
@@ -688,15 +723,53 @@ namespace TrackVice
             return null;
         }
 
+        // The TrackVice script of this customer (ScriptNames.Pick), or null. savedId is the one this PC added, or empty.
+        public FoundScript FindScriptFor(string customer, string savedId)
+        {
+            return ScriptNames.Pick(ListScripts(), customer, savedId);
+        }
+
+        // Every platform script of the tenant with id, displayName, description and fileName.
+        public List<Dictionary<string, object>> ListScripts()
+        {
+            List<Dictionary<string, object>> all = new List<Dictionary<string, object>>();
+            string url = IntuneScripts.ScriptsUrl + "?$select=id,displayName,description,fileName";
+            for (int page = 0; page < 20 && !string.IsNullOrEmpty(url); page++)
+            {
+                WebReply r = Send("GET", url, null);
+                if (r.Status != 200) throw Fail(r, "read the platform scripts");
+                all.AddRange(Values(r));
+                url = NextLink(r.Json);
+            }
+            return all;
+        }
+
         public string CreateScript(string name, string fileName, string content)
         {
             return new IntuneScripts(web, token).Create(name, fileName, content);
         }
 
+        public string CreateScript(string name, string fileName, string content, string description)
+        {
+            return new IntuneScripts(web, token).Create(name, fileName, content, description);
+        }
+
         public void UpdateScript(string id, string name, string fileName, string content)
         {
-            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id), IntuneScripts.ScriptBody(name, fileName, content));
+            UpdateScript(id, name, fileName, content, null);
+        }
+
+        public void UpdateScript(string id, string name, string fileName, string content, string description)
+        {
+            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id), IntuneScripts.ScriptBody(name, fileName, content, description));
             if (r.Status != 200 && r.Status != 204) throw Fail(r, "change the platform script " + name);
+        }
+
+        // Changes the name and the description only: the content and the assignments stay as they are.
+        public void RenameScript(string id, string name, string description)
+        {
+            WebReply r = Send("PATCH", IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(id), SetupJson.Obj("@odata.type", "#microsoft.graph.deviceManagementScript", "displayName", name, "description", description));
+            if (r.Status != 200 && r.Status != 204) throw Fail(r, "rename the platform script to " + name);
         }
 
         // The groups the script is assigned to. Excluded groups are not in it.
@@ -773,6 +846,12 @@ namespace TrackVice
         public bool GroupReused;
         public string ScriptId = "";
         public bool ScriptExisted, ScriptReplaced, IntuneDone;
+        // 2.8.1: the script is "TrackVice agent · <customer>" (ScriptNames). ScriptTitle is the name it has after ToIntune;
+        // ScriptRenamed when an old name or description was changed (content and assignments kept). KnownScriptId is the
+        // script this PC added for the customer before, MadeBy and MadeUtc go into its description.
+        public string ScriptTitle = "", KnownScriptId = "", MadeBy = "";
+        public DateTime MadeUtc;
+        public bool ScriptRenamed;
         public string IntuneError = "", ScriptPath = "";
         public readonly List<string> Done = new List<string>();
 
@@ -969,20 +1048,40 @@ namespace TrackVice
             if (AddScript)
             {
                 string file = AgentScript.FileName(Customer);
-                ScriptId = api.FindScript(ScriptName) ?? "";
-                ScriptExisted = ScriptId.Length > 0;
+                string name = ScriptNames.Name(Customer);
+                string desc = ScriptNames.Description(Customer, Upload, string.IsNullOrEmpty(MadeBy) ? ScriptNames.RunningVersion() : MadeBy, MadeUtc == default(DateTime) ? DateTime.UtcNow : MadeUtc);
+                // The customer's own script (by the ID this PC saved, its name, or its description), or one with the old
+                // name from before 2.8.1 that is not another customer's.
+                FoundScript found = api.FindScriptFor(Customer, KnownScriptId);
+                ScriptId = found != null ? found.Id : "";
+                ScriptExisted = found != null;
+                ScriptTitle = name;
                 if (!ScriptExisted)
                 {
-                    ScriptId = api.CreateScript(ScriptName, file, Script);
-                    Done.Add("Platform script " + ScriptName);
+                    ScriptId = api.CreateScript(name, file, Script, desc);
+                    Done.Add("Platform script " + name);
                 }
                 else if (replace())
                 {
-                    api.UpdateScript(ScriptId, ScriptName, file, Script);
+                    api.UpdateScript(ScriptId, name, file, Script, desc);
                     ScriptReplaced = true;
-                    Done.Add("Platform script " + ScriptName + ", content replaced");
+                    Done.Add("Platform script " + name + ", content replaced" + (found.Name != name ? " (it was called " + found.Name + ")" : ""));
                 }
-                else Done.Add("Platform script " + ScriptName + ", there already, content kept");
+                else
+                {
+                    // Only the name and description change, and only when the script is surely this customer's.
+                    if (!found.Unsure && ScriptNames.Outdated(found, Customer))
+                    {
+                        api.RenameScript(ScriptId, name, desc);
+                        ScriptRenamed = true;
+                        Done.Add("Platform script " + found.Name + ", there already, content kept, renamed to " + name);
+                    }
+                    else
+                    {
+                        ScriptTitle = found.Name;
+                        Done.Add("Platform script " + found.Name + ", there already, content kept");
+                    }
+                }
                 if (Group != null)
                 {
                     // Exclusions and All devices are sent back as they are: the assign action replaces every assignment.
@@ -991,7 +1090,7 @@ namespace TrackVice
                     foreach (ScriptAssignment a in have)
                     {
                         if (a.Kind == TargetKind.Group && a.GroupId.Length == 0)
-                            throw new SetupException("The platform script " + ScriptName + " has an assignment TrackVice cannot keep (" + (a.OdataType.Length > 0 ? a.OdataType : "no type") + "). Assign it to " + Group.Name + " in Intune.");
+                            throw new SetupException("The platform script " + name + " has an assignment TrackVice cannot keep (" + (a.OdataType.Length > 0 ? a.OdataType : "no type") + "). Assign it to " + Group.Name + " in Intune.");
                         if (a.Kind == TargetKind.Group && string.Equals(a.GroupId, Group.Id, StringComparison.OrdinalIgnoreCase)) there = true;
                     }
                     if (!there)
@@ -1092,14 +1191,24 @@ namespace TrackVice
             return c;
         }
 
-        // Puts the script for the code in the platform script TrackVice agent.
+        // Puts the script for the code in the customer's platform script (TrackVice agent · <customer>, or the old
+        // TrackVice agent), and gives it the name and description of 2.8.1.
         public static string UpdateIntune(IntuneSetup api, string customer, string code)
         {
+            return UpdateIntune(api, customer, code, "");
+        }
+
+        public static string UpdateIntune(IntuneSetup api, string customer, string code, string savedId)
+        {
             string checkedCode = CustomerCodes.Checked(code);
-            string id = api.FindScript(AddCustomerRun.ScriptName);
-            if (id == null) throw new SetupException("This tenant has no platform script called " + AddCustomerRun.ScriptName + ". Add customer adds it.");
-            api.UpdateScript(id, AddCustomerRun.ScriptName, AgentScript.FileName(customer), CustomerScript.For(checkedCode));
-            return id;
+            FoundScript f = api.FindScriptFor(customer, savedId);
+            if (f == null) throw new SetupException("This tenant has no platform script called " + ScriptNames.Name(customer) + " or " + AddCustomerRun.ScriptName + ". Set up a customer adds it.");
+            // Found by the old name only: it may hold another customer's code, so its content is never replaced from here.
+            if (f.Unsure) throw new SetupException("The platform script " + f.Name + " in this tenant does not say whose it is (no file name or description for " + customer + "), so TrackVice does not replace its content. Run Set up a customer for " + customer + ", which asks, or check the script in Intune.");
+            string upload = "";
+            try { upload = CustomerCode.Parse(checkedCode).Upload; } catch (Exception) { }
+            api.UpdateScript(f.Id, ScriptNames.Name(customer), AgentScript.FileName(customer), CustomerScript.For(checkedCode), ScriptNames.Description(customer, upload, ScriptNames.RunningVersion(), DateTime.UtcNow));
+            return f.Id;
         }
     }
 

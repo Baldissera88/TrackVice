@@ -24,7 +24,7 @@ test('head order and CSP exactly as specified, hashes match the inline code', ()
   const sha = s => "'sha256-" + createHash('sha256').update(s, 'utf8').digest('base64') + "'";
   assert.equal(csp, `default-src 'none'; script-src ${sha(script)}; style-src ${sha(style)}; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml`);
   assert.ok(h.indexOf('<meta name="referrer" content="no-referrer">') > h.indexOf('Content-Security-Policy'));
-  assert.match(h, /<meta name="tv-page" content="2\.8\.0">/);
+  assert.equal(/<meta name="tv-page" content="([^"]+)">/.exec(h)[1], JSON.parse(readFileSync(new URL("../../contract/contract.json", import.meta.url), "utf8")).pageVersion);
   assert.match(h, /<meta name="robots" content="noindex, nofollow, noarchive">/);
   assert.equal((h.match(/<script/g) || []).length, 1);
   assert.equal((h.match(/<style/g) || []).length, 1);

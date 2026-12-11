@@ -128,6 +128,7 @@ namespace TrackVice.Tests
             StoragePlanFound();
             AzureFlow();
             AzureFlowTwice();
+            AgentPlaces();
             CustomerUpdateAsks();
             ChooseAnother();
             TaskSequence();

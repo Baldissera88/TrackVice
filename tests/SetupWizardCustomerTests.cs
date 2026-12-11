@@ -348,6 +348,13 @@ namespace TrackVice.Tests
             IWeb none = new Answer(acl, "/providers/Microsoft.Storage/storageAccounts?", 200, "{\"value\":[]}");
             SetupProblem p = SetupErrorMap.Explain(Catch(delegate { CustomerStorageRenewal.Make(new Arm(none, delegate { return "t"; }), none, own, c.ToString(), later); }), "make new links");
             T.Check(p != null && p.Why.Contains(CustomerAccount), "new links: an account that is not seen is named: " + (p == null ? "" : p.Text));
+
+            // 2.8.1: with the running TrackVice, New links also brings trackvice-agent up to it, and says so in one line.
+            T.Check(r.Place == null && r.PlaceLine.Length == 0, "new links: without the exe the version is not looked at");
+            Recorder pub = new Recorder(listed);
+            CustomerStorageRenewal r2 = CustomerStorageRenewal.Make(new Arm(pub, delegate { return DemoWizardWeb.Token("user_impersonation"); }), pub, own, c.ToString(), later, Exe, "2.8.1", k.Keys);
+            T.Check(r2.Place != null && r2.Place.Published && r2.PlaceLine.StartsWith("TrackVice 2.8.1 published in " + CustomerAccount), "new links: the running version is published: " + r2.PlaceLine);
+            T.Check(pub.Calls.Exists(delegate (WebCall x) { return x.Method == "PUT" && x.Url.StartsWith("https://" + CustomerAccount + ".blob.core.windows.net/" + Arm.AgentFiles + "/agent/latest.json", StringComparison.Ordinal); }), "new links: latest.json in the customer's account");
         }
 
         sealed class Recorder : IWeb

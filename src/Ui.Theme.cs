@@ -381,8 +381,12 @@ namespace TrackVice
             return int.TryParse(Get(name, null), out n) ? n : fallback;
         }
 
+        // After Remove TrackVice from this PC: no setting is written again in this run.
+        public static bool Off;
+
         public static void Set(string name, string value)
         {
+            if (Off) return;
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key))

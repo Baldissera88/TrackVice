@@ -31,6 +31,14 @@ namespace TrackVice
             return l;
         }
 
+        // The place where the agents of this customer read their updates, or null.
+        public static UpdateLocation For(Customer c)
+        {
+            if (c == null) return null;
+            foreach (UpdateLocation l in Build()) if (l.Has(c.Name)) return l;
+            return null;
+        }
+
         // Keeps a link for Publish agent update for every customer of the location.
         public static void SaveLink(UpdateLocation place, string link)
         {

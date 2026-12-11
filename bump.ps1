@@ -77,6 +77,9 @@ if ($PSCmdlet.ShouldProcess('TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs,
     Update-TextFile -Path 'tests/Stubs.cs' `
         -Pattern '(string Version \{ get \{ return ")[^"]*"' `
         -Replacement "`${1}$Version`""
+    Update-TextFile -Path 'live/contract/contract.json' `
+        -Pattern '("pageVersion": ")[^"]*"' `
+        -Replacement "`${1}$Version`""
 
     $newline = "`n"
     if ($changelog.Contains("`r`n")) {

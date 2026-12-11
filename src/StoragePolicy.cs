@@ -4,6 +4,7 @@ namespace TrackVice
     using System.Collections.Generic;
     using System.Globalization;
     using System.Security;
+    using System.Security.Cryptography;
     using System.Text;
     using System.Xml;
 
@@ -563,6 +564,16 @@ namespace TrackVice
         public string Publish = "";
         public string Account = "";
         public bool OldLinksWithoutPolicy;
+        // What was found in trackvice-agent, and done there (AgentPlace): the running TrackVice is published over an
+        // older one. Null when it was not looked at. PlaceProblem is why it could not be, or empty.
+        public PlaceLook Place;
+        public string PlaceProblem = "";
+
+        // The one line for the window about the version there, or empty.
+        public string PlaceLine
+        {
+            get { return Place != null ? Place.Line : PlaceProblem.Length > 0 ? "The TrackVice version in " + Account + "/" + Arm.AgentFiles + " could not be checked: " + PlaceProblem : ""; }
+        }
 
         // The storage account in the customer's Azure that the code uploads to, or null when it is not one of those:
         // a link to the container trackvice of an account that is not Hosted storage.
@@ -579,6 +590,14 @@ namespace TrackVice
         }
 
         public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc)
+        {
+            return Make(arm, web, own, code, nowUtc, null, null, null);
+        }
+
+        // With exe, its version and the update keys of this PC, trackvice-agent is brought up to the running TrackVice
+        // too, when it holds an older version (or this one without its exe). A newer one, or latest.json signed with
+        // another key, is kept; Check my setup has Publish for that. A failure there does not undo the new links.
+        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc, byte[] exe, string version, IUpdateKeyStore keys)
         {
             string name = AccountOf(code, own);
             if (name == null) throw new SetupException("This customer's data is not in a storage account of its own, so these are not its links.");
@@ -608,6 +627,22 @@ namespace TrackVice
             string p = c.Problem();
             if (p != null) throw new SetupException(p);
             r.Code = c;
+            if (r.Publish.Length > 0 && exe != null && SemVer.IsValid(version) && keys != null)
+            {
+                try
+                {
+                    using (RSACryptoServiceProvider k = UpdateKeys.Load(keys))
+                    {
+                        if (k != null)
+                        {
+                            // Signed with the key for this only: the new access policies take up to 30 seconds to work.
+                            string box = SasLinks.Container(acct.BlobEndpoint, acct.Name, Arm.AgentFiles, "rcw", nowUtc.AddMinutes(-15), nowUtc.AddHours(2), o.Key);
+                            r.Place = AgentPlace.Ensure(new WebContainer(web, box), exe, version, k, nowUtc, false, acct.Name);
+                        }
+                    }
+                }
+                catch (Exception ex) { r.Place = null; r.PlaceProblem = ex.Message; }
+            }
             return r;
         }
 

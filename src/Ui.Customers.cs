@@ -394,8 +394,12 @@ namespace TrackVice
                 Dictionary<string, bool?> got = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
                 try
                 {
-                    string found = new IntuneSetup(web, g.Token).FindScript(AddCustomerRun.ScriptName);
-                    foreach (CustomerWay x in check) got[x.Customer] = CustomerWays.IntuneThere(x, tenant, found);
+                    List<Dictionary<string, object>> scripts = new IntuneSetup(web, g.Token).ListScripts();
+                    foreach (CustomerWay x in check)
+                    {
+                        FoundScript found = ScriptNames.Pick(scripts, x.Customer, x.ScriptId);
+                        got[x.Customer] = CustomerWays.IntuneThere(x, tenant, found == null ? "" : found.Id);
+                    }
                 }
                 catch (Exception) { return; }
                 try
@@ -420,6 +424,8 @@ namespace TrackVice
             ways = live ? CustomerWaysUi.Load() : CustomerWaysUi.DemoWays ?? CustomerWaysUi.Demo();
             List<SettingRow> l = new List<SettingRow>();
             Customer cur = book.Current;
+            // Customers whose TrackVice scripts in one tenant reach the same devices, from what this PC recorded.
+            List<ScriptOverlap> overlaps = ScriptOverlaps.Find(ways.All, delegate (string name) { Customer x = book.Find(name); return x == null ? null : x.Tenant; });
             foreach (Customer c in book.All)
             {
                 Customer one = c;
@@ -430,7 +436,7 @@ namespace TrackVice
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
-                buttons.Add(SmallButton("Remove", delegate { Remove(one); }));
+                buttons.Add(SmallButton("Remove\u2026", delegate { Remove(one); }));
                 string summary = CustomerUi.Summary(c);
                 // How its devices get the agent, in words, with the way that is missing as a button.
                 if (!Customer.Blank(c.AgentLocation))
@@ -439,6 +445,9 @@ namespace TrackVice
                     bool? there = null;
                     if (intuneThere.ContainsKey(c.Name)) there = intuneThere[c.Name];
                     summary += "\n" + string.Join("\n", CustomerWays.Lines(rec, there, null).ToArray());
+                    List<ScriptOverlap> mine = ScriptOverlaps.For(overlaps, c.Name);
+                    foreach (ScriptOverlap o in mine) summary += "\n" + ScriptOverlaps.RowText(o);
+                    if (mine.Count > 0) buttons.Insert(0, SmallButton("Scripts in Intune", delegate { OpenScripts(); }));
                     if (CustomerWaysUi.CanAdd(c, live ? YourStorageUi.Secrets : null) || !live)
                     {
                         if (!CustomerWays.HasIntune(rec) || there == false) buttons.Insert(0, AddButton(one, SetupWays.Intune, "Add Intune"));
@@ -455,6 +464,14 @@ namespace TrackVice
             Relayout();
             if (IsHandleCreated) CheckLive();
             else HandleCreated += delegate { CheckLive(); };
+        }
+
+        void OpenScripts()
+        {
+            if (!live) { note.Say("Opens the platform scripts in Intune, where you remove one of the two scripts or change its assignment.", false); return; }
+            try { if (!LaunchGuard.OpenWeb(SetupWizardRun.ScriptsLink)) Menus.Copy(SetupWizardRun.ScriptsLink); }
+            catch (Exception) { Menus.Copy(SetupWizardRun.ScriptsLink); }
+            note.Say("Remove one of the two TrackVice scripts, or assign it to another group.", false);
         }
 
         Customer Snapshot()
@@ -504,6 +521,13 @@ namespace TrackVice
 
         void Remove(Customer c)
         {
+            // Remove everything: reads what TrackVice made for the customer and removes what is ticked, forgetting it last.
+            if (live)
+            {
+                using (RemoveCustomerDialog d = new RemoveCustomerDialog(theme, c, book, YourStorageUi.Web, YourStorageUi.Secrets, false)) d.ShowDialog(this);
+                Fill();
+                return;
+            }
             if (MessageBox.Show(this, "Remove " + c.Name + "? Its tenant, storage link and SCCM site are forgotten on this PC.", "Remove customer", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Customer before = Snapshot();
             book.Remove(c.Name);

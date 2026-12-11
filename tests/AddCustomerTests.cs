@@ -244,7 +244,8 @@ namespace TrackVice.Tests
             WebCall s = null;
             foreach (WebCall x in w.Calls) if (x.Method == "POST" && x.Url == IntuneScripts.ScriptsUrl) s = x;
             T.Check(s != null, "add customer: the script is added");
-            T.Check(s.Text.Contains("\"runAsAccount\":\"system\"") && s.Text.Contains("\"enforceSignatureCheck\":false") && s.Text.Contains("\"runAs32Bit\":false") && s.Text.Contains("\"displayName\":\"TrackVice agent\""), "add customer: system context, no signature check, 64-bit");
+            T.Check(s.Text.Contains("\"runAsAccount\":\"system\"") && s.Text.Contains("\"enforceSignatureCheck\":false") && s.Text.Contains("\"runAs32Bit\":false") && ImeJson.Get(ImeJson.Parse(s.Text) as System.Collections.Generic.Dictionary<string, object>, "displayName") as string == ScriptNames.Name(r.Customer), "add customer: system context, no signature check, 64-bit, named for the customer");
+            T.Check((ImeJson.Get(ImeJson.Parse(s.Text) as System.Collections.Generic.Dictionary<string, object>, "description") as string ?? "").StartsWith(ScriptNames.DescriptionStart + " for " + r.Customer + ".", StringComparison.Ordinal), "add customer: a description that names the customer");
             T.Check(s.Text.Contains(Convert.ToBase64String(new UTF8Encoding(false).GetBytes(r.Script))), "add customer: the script content");
             WebCall a = w.Last("POST", "/assign");
             T.Check(a != null && a.Url.Contains("b1b2c3d4-0000-4000-8000-000000000005") && a.Text.Contains("a1b2c3d4-0000-4000-8000-000000000002"), "add customer: assigned to the new group");
@@ -381,7 +382,7 @@ namespace TrackVice.Tests
             T.Check(run.PublishedNow, "Hosted storage: the running version is published when nothing is");
             T.Check(w.Last("PUT", "/agent/TrackVice-1.1.3.exe") != null, "Hosted storage: the exe is uploaded");
             WebCall m = w.Last("PUT", "/agent/latest.json");
-            T.Check(m != null && m.Url.Contains("sp=cw"), "Hosted storage: latest.json is written with the write link");
+            T.Check(m != null && m.Url.Contains("sp=rcw") && m.Url.Contains("sig="), "Hosted storage: latest.json is written with a link signed for the setup");
             UpdateManifest man = UpdateManifest.Parse(m.Body);
             using (RSACryptoServiceProvider k = UpdateKeys.Load(keys)) T.Check(man.Verify(UpdateKeys.PublicKey(k)), "Hosted storage: latest.json is signed with the update key");
             OwnStorage kept = OwnStorage.Load(sec);
@@ -396,10 +397,24 @@ namespace TrackVice.Tests
             run2.NewAccount = false;
             run2.Account = a;
             Arm arm2 = new Arm(w2, delegate { return "arm"; });
+            w2.On("PUT", ".blob.core.windows.net/trackvice-agent/agent/", 201, "");
             run2.Run(arm2, w2, keys, new MemorySecrets(), exe, "1.1.4", Now, delegate { });
-            T.Check(!run2.KeyCreated && !run2.PublishedNow, "Hosted storage: the key that is there is used, and nothing is published over a version");
-            T.Eq(0, w2.Count("PUT", ".blob.core.windows.net/"), "Hosted storage: no upload when a version is published");
-            T.Eq("1.1.3", run2.Result.PublishedVersion, "Hosted storage: the published version is read");
+            // 2.8.1: an older version that is there is replaced by the running one, so new devices get it.
+            T.Check(!run2.KeyCreated && run2.PublishedNow, "Hosted storage: the key that is there is used, and the running version is published over an older one");
+            T.Eq(2, w2.Count("PUT", ".blob.core.windows.net/"), "Hosted storage: its exe and latest.json");
+            T.Eq("1.1.4", run2.Result.PublishedVersion, "Hosted storage: the published version follows");
+            T.Check(string.Join("\n", run2.Done.ToArray()).Contains("over 1.1.3"), "Hosted storage: and it says what it replaced");
+            FakeWeb w4 = new FakeWeb();
+            w4.On("PUT", "/blobServices/default/containers/trackvice-agent", 409, "{}");
+            w4.On("POST", "/listKeys", 200, "{\"keys\":[{\"keyName\":\"key1\",\"permissions\":\"FULL\",\"value\":\"" + Key + "\"}]}");
+            w4.On("GET", "/trackvice-agent/agent/latest.json", 200, Encoding.UTF8.GetString(m.Body));
+            OwnStorageRun run3 = new OwnStorageRun();
+            run3.Subscription = s;
+            run3.NewAccount = false;
+            run3.Account = a;
+            run3.Run(new Arm(w4, delegate { return "arm"; }), w4, keys, new MemorySecrets(), exe, "1.1.2", Now, delegate { });
+            T.Check(!run3.PublishedNow && run3.Result.PublishedVersion == "1.1.3", "Hosted storage: a newer version is never replaced by an older one");
+            T.Eq(0, w4.Count("PUT", ".blob.core.windows.net/"), "Hosted storage: no upload over a newer version");
 
             OwnStorage own = Own();
             FakeWeb w3 = new FakeWeb();
@@ -422,7 +437,13 @@ namespace TrackVice.Tests
             try { CustomerCodeChange.WithAlert(r.Code.ToString(), "ftp://x"); } catch (SetupException) { threw = true; }
             T.Check(threw, "change: an alert that is not https is refused");
 
+            // 2.8.1: a script found by the old name only (nothing says whose it is) never gets new content from here.
+            FakeWeb unsure = Intune(false, true);
+            threw = false;
+            try { CustomerCodeChange.UpdateIntune(new IntuneSetup(unsure, delegate { return "token"; }), "Contoso", c.ToString()); } catch (SetupException ex) { threw = ex.Message.Contains("does not say whose it is"); }
+            T.Check(threw && unsure.Count("PATCH", "") == 0, "change: a script found by its old name only is not replaced");
             FakeWeb w = Intune(false, true);
+            w.Handlers.Insert(0, delegate (WebCall x) { return x.Method == "GET" && x.Url.Contains(IntuneScripts.ScriptsUrl + "?$select") ? new WebReply(200, "{\"value\":[{\"id\":\"b1b2c3d4-0000-4000-8000-000000000003\",\"displayName\":\"TrackVice agent\",\"fileName\":\"Install-TrackViceAgent-Contoso.ps1\"}]}") : null; });
             string id = CustomerCodeChange.UpdateIntune(new IntuneSetup(w, delegate { return "token"; }), "Contoso", c.ToString());
             T.Eq("b1b2c3d4-0000-4000-8000-000000000003", id, "change: the script is found by name");
             T.Check(w.Last("PATCH", "").Text.Contains(Convert.ToBase64String(new UTF8Encoding(false).GetBytes(CustomerScript.For(c.ToString())))), "change: the new content is uploaded");

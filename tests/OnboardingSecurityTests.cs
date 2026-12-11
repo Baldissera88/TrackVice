@@ -143,7 +143,7 @@ namespace TrackVice.Tests
                 T.Check(threw, "code: refused: " + (b ?? "null"));
             }
             Web w = new Web();
-            w.On("GET", IntuneScripts.ScriptsUrl + "?$select", 200, "{\"value\":[{\"id\":\"s1\",\"displayName\":\"" + AddCustomerRun.ScriptName + "\"}]}");
+            w.On("GET", IntuneScripts.ScriptsUrl + "?$select", 200, "{\"value\":[{\"id\":\"s1\",\"displayName\":\"" + AddCustomerRun.ScriptName + "\",\"fileName\":\"Install-TrackViceAgent-Contoso.ps1\"}]}");
             w.On("PATCH", IntuneScripts.ScriptsUrl + "/s1", 204, "");
             bool refused = false;
             try { CustomerCodeChange.UpdateIntune(new IntuneSetup(w, delegate { return "token"; }), "Contoso", "tv1:abc\u2019; Start-Process calc; #"); }

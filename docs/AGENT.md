@@ -275,7 +275,7 @@ Sign in to the customer's tenant for Intune, in your browser (or with a code). T
 
 **3. Create**
 
-The page lists exactly what will be made. **Add the platform script TrackVice agent** is on: system context, no signature check, 64-bit PowerShell. When the tenant has a script with that name, TrackVice asks before it replaces its content. Under it, where the script is assigned:
+The page lists exactly what will be made. **Add the platform script TrackVice agent · <customer>** is on: system context, no signature check, 64-bit PowerShell, with a description that names the customer and its storage account. When the tenant has this customer's script (or one called TrackVice agent from before 2.8.1), TrackVice asks before it replaces its content. Under it, where the script is assigned:
 
 - **Create the group TrackVice - Autopilot devices** (default): a dynamic device group with the rule `(device.devicePhysicalIds -any (_ -contains "[ZTDId]"))`, which holds every device registered with Windows Autopilot. Only new enrollments install the agent. A group with that name is used when it is there.
 - **Assign to a group I choose**: search the security groups of the tenant by a word of their name. The list shows at most 50, with their members, dynamic or assigned. No group is made.
@@ -589,12 +589,12 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 | Storage account | For a new one: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access, as Hosted storage. An existing account keeps its settings. Allow storage account key access must be on |
 | Containers | `trackvice` for the uploads (sessions, logs, MDM packs and diagnostics), and `trackvice-agent` for the TrackVice versions, `agent/settings.json` and Collect diagnostics requests. Both private |
 | Lifecycle rule | `trackvice-cleanup` deletes the blobs under `trackvice/sessions/` and `trackvice/logs/` after 30 days |
-| TrackVice | The running TrackVice.exe and a signed `agent/latest.json`, when nothing is published there yet; and `agent/settings.json` with the MDM pack setting of Publish agent update. Signed with the update key of this PC, made when there is none |
+| TrackVice | The running TrackVice.exe and a signed `agent/latest.json`, when nothing is published there, an older version is (an account made by an older TrackVice), or this version without its exe; and `agent/settings.json` with the MDM pack setting of Publish agent update. Signed with the update key of this PC, made when there is none. A newer version is kept. When `agent/latest.json` is signed with another update key the guide explains it and asks before it replaces it: agents installed with that key then stop updating from there, while new devices with a customer code made on this PC need this PC's key |
 | Links | Upload (Create, Write) and viewer (Read, List) on `trackvice`, and read and publish on `trackvice-agent`, valid 2 years and signed with the stored access policies `upload`, `viewer`, `agent-read` and `agent-publish`, so they can be stopped. The account key is read to sign them, and not kept |
 
 6. **Add the customer** puts the upload link and the read link of `trackvice-agent` in the customer code, keeps the viewer link for the device list, and keeps the publish link, encrypted, for Publish agent update, which lists `<account>/trackvice-agent` as the place of this customer. The devices only reach the customer's storage account.
 
-Running the guide again for a customer whose customer code is on this PC finds its account and makes no new links, so its devices keep sending. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
+Running the guide again for a customer whose customer code is on this PC finds its account and makes no new links, so its devices keep sending. It does bring `trackvice-agent` up to the running TrackVice, and says so in one line; so does **New links** in Customer code, and **Check my setup** shows "The devices get TrackVice X; this PC runs Y" with **Publish** when the version there is older. Hosted storage found again gets the same, except that `agent/latest.json` signed with another key is never replaced there: it holds the agents of every customer. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
 
 **If the customer has no Azure subscription**, they can make one in the Azure portal (pay as you go) and give your account the role.
 
@@ -608,7 +608,7 @@ Running the guide again for a customer whose customer code is on this PC finds i
 |---|---|
 | Customer code | Masked, with **Copy** |
 | Alert link | Change or clear it, then **Save the alert link**. That makes a new customer code. **Save the script** writes the new script to a file, only when you choose it |
-| Update the script in Intune | Sign in to the customer's tenant, then **Update**. It puts the script for the code in the platform script **TrackVice agent**, after you confirm. Its assignments are kept |
+| Update the script in Intune | Sign in to the customer's tenant, then **Update**. It puts the script for the code in the customer's platform script (**TrackVice agent · <customer>**, or **TrackVice agent** from before 2.8.1, which then gets the new name and description), after you confirm. Its assignments are kept |
 
 | New links | Replaces the customer's two access policies and makes new links. Every old upload and viewer link of the customer stops working at once; then update the script in Intune |
 | Remove customer | Removes the customer's access policies, so every link of the customer stops working at once, and removes the customer from TrackVice. Deleting the container with all its data is a separate choice you tick |

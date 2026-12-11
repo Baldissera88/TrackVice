@@ -251,6 +251,9 @@ namespace TrackVice
             D("signins", Data, "Sign-ins", "The Intune sign-in is kept for each customer, encrypted for your Windows account.", null, "forget sign out token"),
             D("securitycheck", Data, "Security check of this PC", "The permissions of the TrackVice folders, the update key, the kept sign-ins with Sign out everywhere, what is kept on this PC, and Forget a device.",
                 null, "security privacy acl permissions key dpapi forget device gdpr"),
+            D("removeall", Data, "Remove TrackVice from this PC", "Remove what TrackVice made for your customers and in Hosted storage, then everything it keeps on this PC, and uninstall it.",
+                "Reads first and changes nothing until you type TrackVice. Each customer is removed with its own plan: links stop first, data is deleted only where you tick it, and an account, resource group or Intune group is offered only when it holds nothing that is not TrackVice's.",
+                "remove uninstall offboard delete everything forget leave gdpr"),
             D("keptdata", Data, "Kept names and logs", "Delete the names read from Intune and the logs downloaded from devices, for every customer.",
                 null, "forget delete cache"),
         };

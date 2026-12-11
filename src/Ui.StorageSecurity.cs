@@ -185,114 +185,30 @@ namespace TrackVice
         }
     }
 
-    // Removes a customer: its access policies, so every link of it stops, and the container only when that is ticked.
-    sealed class RemoveCustomerDialog : GuideForm
+    // Remove a customer: the guided removal of Remove everything (OffboardDialog). It reads what TrackVice made for the
+    // customer, shows it with a switch per item, asks for the name, then stops every link first and forgets it last.
+    sealed class RemoveCustomerDialog : OffboardDialog
     {
-        readonly Customer customer;
-        readonly CustomerBook book;
-        readonly ISecretStore secrets;
-        readonly bool live;
-        readonly OwnStorage own;
-        readonly string container;
-        readonly bool oldLinks;
-        readonly Toggle gDelete;
-        readonly FlatButton bRemove;
-        List<string> done;
-
-        public bool Removed
+        public RemoveCustomerDialog(Theme t, Customer c, CustomerBook book, IWeb web, ISecretStore secrets, bool isDemo) : base(t, c, book, web, secrets, isDemo)
         {
-            get { return done != null; }
         }
 
-        public RemoveCustomerDialog(Theme t, Customer c, CustomerBook book, IWeb web, ISecretStore secrets, bool isDemo) : base("Remove " + c.Name, t, web, isDemo)
-        {
-            customer = c;
-            this.book = book;
-            this.secrets = secrets;
-            live = book == CustomerUi.Book;
-            own = OwnStorage.Load(secrets);
-            string code = CustomerCodes.Load(secrets, c.Name);
-            string upload = null;
-            try { if (code != null) upload = CustomerCode.Parse(code).Upload; }
-            catch (Exception) { }
-            container = CustomerAccess.ContainerOf(own, upload) ?? CustomerAccess.ContainerOf(own, c.AgentLocation);
-            oldLinks = container != null && !CustomerAccess.UsesPolicy(upload ?? c.AgentLocation);
-            Size = new Size(Dpi.S(820), Dpi.S(700));
-            gDelete = Kept(new Toggle());
-            bRemove = Button("Remove", delegate { Remove(); });
-            bRemove.Primary = true;
-            Add(body);
-            Rebuild();
-        }
-
+        // --page removecustomer: the plan of the made-up customer, read. --select confirm or result shows the next pages.
         public static RemoveCustomerDialog ForDemo(Theme t)
         {
-            MemorySecrets sec = YourStorageUi.DemoSecrets();
-            IWeb w = new DemoStorageWeb(true);
-            OwnStorage o = OwnStorage.Load(sec);
-            AddCustomerRun r = new AddCustomerRun();
-            r.Customer = "Contoso";
-            r.MakeStorage(w, o, DateTime.UtcNow);
-            r.MakeCode(o, AddCustomerUi.PublicKey(YourStorageUi.DemoKeys()));
-            CustomerCodes.Save(sec, "Contoso", r.Code.ToString());
+            return ForDemo(t, "plan");
+        }
+
+        public static RemoveCustomerDialog ForDemo(Theme t, string select)
+        {
+            DemoOffboardWeb w = new DemoOffboardWeb();
             CustomerBook b = CustomerBook.Demo();
-            Customer c = b.Find("Contoso").Copy();
-            c.AgentLocation = r.Viewer;
-            b.Update("Contoso", c);
-            return new RemoveCustomerDialog(t, b.Find("Contoso"), b, w, sec, true);
-        }
-
-        protected override void Build(List<Control> l)
-        {
-            l.Add(new SectionTitle("Remove " + customer.Name));
-            if (done != null)
-            {
-                l.Add(Row(Glyphs.Save, "Done", string.Join("\n", done.ToArray()), null));
-                l.Add(Row(Glyphs.Info, "Devices", "Installed agents can no longer upload, and remove themselves when their time is up. Remove the platform script " + AddCustomerRun.ScriptName + " or its assignment in the customer's Intune.", null));
-                return;
-            }
-            if (container == null)
-            {
-                l.Add(Row(Glyphs.Info, "The data is not in Hosted storage", "The uploads of " + customer.Name + " go to " + (CustomerUi.Where(customer).Length > 0 ? CustomerUi.Where(customer) : "a place TrackVice did not make") + ". TrackVice cannot stop those links. Remove forgets the customer and its customer code on this PC. To stop the links, the customer deletes the storage account or rotates its account key.", null));
-                l.Add(Row(Glyphs.Shield, "Remove customer", "Forgets " + customer.Name + " on this PC. Nothing in Azure is changed.", bRemove));
-                return;
-            }
-            l.Add(Row(Glyphs.Info, "What Remove does", "Removes the access policies " + CustomerAccess.Upload + " and " + CustomerAccess.Viewer + " from the container " + container + " in " + own.Account + ". Every link of " + customer.Name + " stops within 30 seconds: devices can no longer upload, and the viewer link can no longer read. Then the customer and its customer code are removed from TrackVice on this PC.", null));
-            if (oldLinks)
-                l.Add(Row(Glyphs.Shield, "Links without a policy", "The links of " + customer.Name + " were signed without an access policy, so removing the policies does not stop them. Delete the container to stop them, or rotate the account key, which stops the links of every customer.", null));
-            l.Add(Row(Glyphs2.Folder, "Also delete the container " + container + " with all its data", "Every session and log zip of " + customer.Name + " is deleted. With container soft delete on, Azure can bring it back for 7 days. Off: the data stays until the lifecycle rule deletes it.", gDelete));
-            if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this removal; it is not kept."));
-            l.Add(Row(Glyphs.Shield, "Remove customer", "Asks once more, then removes.", bRemove));
-        }
-
-        void Remove()
-        {
-            if (busy) return;
-            bool delete = gDelete.On && container != null;
-            string q = container == null
-                ? "Forget " + customer.Name + " and its customer code on this PC?"
-                : "Remove " + customer.Name + "? Every link of " + customer.Name + " stops within 30 seconds." + (delete ? "\n\nThe container " + container + " and all its data are deleted." : "\n\nThe container " + container + " and its data are kept.");
-            if (!demo && MessageBox.Show(this, q, "Remove customer", MessageBoxButtons.OKCancel, delete ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.OK) return;
-            if (container != null && !own.KeyKept && !OwnSignedIn) { note.Say("Sign in to Azure first.", true); return; }
-            List<string> lines = new List<string>();
-            Work("Removing " + customer.Name + "...", delegate
-            {
-                if (container != null) lines.AddRange(CustomerAccess.Remove(web, OwnWithKey(own), container, delete, DateTime.UtcNow));
-            }, delegate
-            {
-                Customer before = book.Current == null ? null : book.Current.Copy();
-                book.Remove(customer.Name);
-                if (live)
-                {
-                    book.Save();
-                    CustomerUi.Edited(before);
-                }
-                CustomerCodes.Save(secrets, customer.Name, null);
-                lines.Add("Removed " + customer.Name + " and its customer code from TrackVice on this PC");
-                done = lines;
-                bClose.Primary = true;
-                bClose.Invalidate();
-            }, null);
+            MemorySecrets sec = new MemorySecrets();
+            OffboardContext x = OffboardDemo.Context(w, b, sec, new MemorySettingStore(), OffboardDemo.Site(), YourStorageUi.DemoKeys());
+            OffboardDemo.SignedIn(x, new DemoOffboardVault());
+            RemoveCustomerDialog d = new RemoveCustomerDialog(t, b.Find(OffboardDemo.Customer), b, w, sec, true);
+            d.UseDemo(x, w, string.IsNullOrEmpty(select) ? "plan" : select);
+            return d;
         }
     }
 

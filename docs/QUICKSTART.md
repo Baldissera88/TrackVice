@@ -120,7 +120,23 @@ After the first device, a small **What next** bar offers the rest: publish updat
 
 For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether the customer's storage (its own storage account, Hosted storage, the file share or your own web server) can be read, when the customer code stops working, whether the agent links can be stopped and whether the script in Intune still has the agent link from before **New agent links**, the version published for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing.
 
+*The version for the devices* reads "The devices get TrackVice X; this PC runs Y". When X is older, its exe is missing, or `agent/latest.json` is signed with another update key, **Publish** puts this TrackVice where this customer's agents read updates, signed with this PC's update key (it asks first for another key). A newer version is never replaced.
+
+*The script's name.* From 2.8.1 the platform script is called `TrackVice agent · <customer>`, with a description that names the customer and its storage account. A script from before, called `TrackVice agent`, is still found; the guide gives the customer's own script the new name and description (never new content or assignments without asking), and Check my setup offers **Rename**.
+
+*Two customers on the same devices.* When two customers in one tenant have TrackVice scripts assigned to the same group, a device runs both and sends to whichever ran last. Check my setup and the customer's row in **Customers** warn: "Northwind and Northwind Test both send their agent to the same devices (the group NW Test devices). Remove one script or change its group (TrackVice agent · Northwind or TrackVice agent · Northwind Test).", with a button that opens the platform scripts in Intune. It comes from what this PC set up; with a sign-in to that tenant, Check my setup reads both scripts' assignments in Intune first.
+
+<img src="images/trackvice-check-agent-version.png" width="620" alt="Check my setup: the devices get an older TrackVice than this PC runs, and two customers' scripts reach the same devices">
+
 <img src="images/trackvice-setup-check.png" width="620" alt="Check my setup">
+
+## Remove a customer
+
+**Remove…** on a customer's row in **Customers** reads what TrackVice made for it and shows it with a switch per item: the links in its storage (they stop first), live view, the storage account and `rg-trackvice` it made (offered only when they hold nothing else, with the containers and their sizes; not ticked), the platform script, remediation and group in Intune (the group only when TrackVice made it and nothing else uses it, with its member count), the steps and package in Configuration Manager, and what this PC keeps. Sign in to Intune and to the customer's Azure first, and press **Read again**; what cannot be reached is listed as steps by hand. **Next** shows what is deleted in Azure and Intune and asks you to type the customer's name. Then each step shows its result; **Retry** runs the ones that failed, and **Copy** takes the report. Installed agents stop uploading and remove themselves when their time is up; the window has the script to remove them at once through Intune.
+
+<img src="images/trackvice-remove-customer.png" width="620" alt="Remove a customer: what is there, with a switch per item">
+
+To leave TrackVice altogether, **Settings > Data and privacy > Remove TrackVice from this PC** removes the customers you choose, Hosted storage with the same rules, and everything TrackVice keeps on this PC, then tells you how to uninstall it.
 
 ## When something fails
 

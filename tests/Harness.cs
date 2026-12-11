@@ -36,7 +36,9 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "qint") { AgentSecurityTests.Run(); IntuneNewsTests.Run(); RefreshTests.Run(); OverviewTests.Run(); RemoteTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "tsagent") { TsAgentSetupTests.Run(); Round4Tests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "hosted") { HostedLaterTests.Run(); GetStartedTests.Run(); WelcomeTests.Run(); OverviewTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "a281") { SetupWizardTests.AgentPlaces(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "wizard") { SetupWizardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "offboard") { OffboardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "third") { ThirdPassTests.Run(); StorageReachTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "mdmpack") { MdmPackTests.Run(); PolicyViceTests.Run(); DiagnosticsTests.Run(); DeviceLogTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
@@ -57,6 +59,7 @@ namespace TrackVice.Tests
             RemoteTests.Run();
             IntuneNewsTests.Run();
             StorageReachTests.Run();
+            OffboardTests.Run();
             SignInTextTests.Run();
             BrowserSignInTests.Run();
             SccmRunTests.Run();

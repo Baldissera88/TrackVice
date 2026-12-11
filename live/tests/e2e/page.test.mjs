@@ -550,6 +550,29 @@ describe('P7 offline and busy', () => {
   });
 });
 
+describe('no date bomb: everything runs on the test clock', () => {
+  test('fake server ignores the real clock (Date.now years ahead)', () => {
+    const real = Date.now;
+    try {
+      Date.now = () => Date.parse('2033-06-01T12:00:00Z');
+      srv.reset();
+      assert.equal(new Date(srv.clock()).toISOString(), '2026-12-10T09:15:00.000Z');
+      const l = link(srv, { did: didOf('running') });
+      const frag = JSON.parse(Buffer.from(l.token.slice(5), 'base64url').toString());
+      const q = new URLSearchParams(frag.q);
+      assert.equal(srv.checkSas(q, 'read', `/trackvice-live/d/${didOf('running')}.json`), null, 'link valid at test time');
+    } finally { Date.now = real; }
+  });
+  test('browser clock years ahead: page uses server time, not expired, ages sane', async () => {
+    const r = await go({ fixture: 'running', now: '2033-06-01T12:00:00Z', realRandom: true });
+    assert.equal(await stateOf(r.page), 'device');
+    assert.equal(await r.page.textContent('h1'), 'About 9 min left');
+    assert.match(await r.page.textContent('.livestat'), /sec|now/);
+    assert.ok(!(await text(r.page)).includes('Nothing heard from the PC'));
+    await r.done();
+  });
+});
+
 describe('P8–P11', () => {
   test('P8 browser clock 3 h ahead: ages and stale use server time', async () => {
     const r = await go({ fixture: 'running', now: '2026-12-10T12:15:00Z' });

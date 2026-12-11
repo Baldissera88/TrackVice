@@ -931,11 +931,25 @@ namespace TrackVice
                 SaveState();
             }, delegate
             {
+                // The customer's update place holds latest.json signed with another update key: asked once, then run again.
+                if (AgentPlace.IsOtherKey(caught) && !run.ReplaceOtherKey && AskReplaceOtherKey(caught.Message))
+                {
+                    run.ReplaceOtherKey = true;
+                    BeginInvoke((MethodInvoker)delegate { again(); });
+                    return;
+                }
                 // Not explained again here when the work thread did: that may ask the network, on the window's thread.
                 problem = explainedThere ? explained : SetupErrorMap.Explain(caught, what);
                 retry = again;
                 SaveState();
             });
+        }
+
+        bool AskReplaceOtherKey(string found)
+        {
+            if (demo) return false;
+            string q = AgentPlace.AskReplace(found, Version(), run.OtherKeyPlace != null ? run.OtherKeyPlace.Version : "");
+            return MessageBox.Show(this, q, AgentPlace.AskTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
 
         protected override void AfterFinish()
@@ -2029,7 +2043,7 @@ namespace TrackVice
 
         string IntunePlan()
         {
-            string script = "The platform script " + AddCustomerRun.ScriptName + ", which installs the agent";
+            string script = "The platform script " + ScriptNames.Name(state.Customer) + ", which installs the agent";
             if (state.Target == SetupWizard.TargetGroup)
                 return script + ", assigned to " + (chosen != null ? chosen.Name : "the group you pick") + ". If a script of that name is there, TrackVice asks before it replaces its content.";
             return "The group " + AddCustomerRun.GroupName + ", or the one that is there.\n" + script + ", assigned to that group. If a script of that name is there, TrackVice asks before it replaces its content.";
@@ -2085,7 +2099,7 @@ namespace TrackVice
             bool yes = false;
             string q = Dest == SetupDestinations.Status
                 ? "Intune has a remediation called " + StatusScript.Name + " already.\n\nReplace its script with this version of TrackVice's? No keeps it. Its other assignments are kept either way."
-                : "Intune has a platform script called " + AddCustomerRun.ScriptName + " already.\n\nReplace its content with the script for " + state.Customer + "? No keeps its content. Either way it is assigned.";
+                : "Intune has a TrackVice platform script for " + state.Customer + " already (" + ScriptNames.Name(state.Customer) + ", or " + AddCustomerRun.ScriptName + " from before 2.8.1).\n\nReplace its content with the script for " + state.Customer + "? No keeps its content. Either way it is assigned, and it gets the name " + ScriptNames.Name(state.Customer) + " when it is surely this customer's.";
             Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; });
             return yes;
         }

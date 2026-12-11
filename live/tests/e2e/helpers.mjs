@@ -54,6 +54,8 @@ export async function open(browser, url, o = {}) {
     window.__csp = [];
     document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
   });
+  // Jitter pinned to its middle so timing tests are exact; o.realRandom keeps Math.random.
+  if (!o.realRandom) await page.addInitScript(() => { Math.random = () => 0.5; });
   if (o.clock !== false) await page.clock.install({ time: new Date(o.now || NOW_ISO) });
   if (o.beforeGoto) await o.beforeGoto(page);
   await page.goto(url, { waitUntil: 'domcontentloaded' });

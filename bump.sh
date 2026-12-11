@@ -59,6 +59,7 @@ sed -i \
   -e "s#badge/version-[0-9.]*-#badge/version-$new-#" \
   README.md
 sed -i -e "s/(latest: TrackVice [0-9.]*)/(latest: TrackVice $new)/" ROADMAP.md
+sed -i -e "s/\"pageVersion\": \"[0-9.]*\"/\"pageVersion\": \"$new\"/" live/contract/contract.json
 
 date=$(LC_ALL=C date +'%-d %B %Y')
 if [ "$premade" = 1 ]; then

@@ -1274,7 +1274,9 @@ namespace TrackVice
             else
                 l.Add("In the subscription " + sub + ", region " + Region + ", resource group " + ResourceGroup + (NewGroup ? " (new)." : "."));
             l.Add("Uploads are deleted after " + RetentionDays + " days.");
-            l.Add("TrackVice is published there for the devices, signed with the update key of this PC.");
+            l.Add(Existing != null
+                ? "TrackVice is published there for the devices, signed with the update key of this PC, in place of an older version. A newer one is kept."
+                : "TrackVice is published there for the devices, signed with the update key of this PC.");
             return l;
         }
 
@@ -1549,6 +1551,11 @@ namespace TrackVice
         // Whether Hosted storage can be chosen in this run: it is set up on this PC, or offered for new setups
         // (Features.HostedStorageForNew). Otherwise its card is shown greyed out and customer storage is used.
         public bool HostedOffered;
+        // The person said yes to AgentPlace.AskReplace: the customer storage step replaces latest.json signed with
+        // another update key. Only for this run.
+        public bool ReplaceOtherKey;
+        // What the customer storage step found when it stopped for another key, for the question.
+        public PlaceLook OtherKeyPlace;
 
         // A setup in progress with Hosted storage on a PC that has none, while Hosted storage is not offered for new
         // setups: it goes on with customer storage. A customer that was added already is left as it is. The line to
@@ -1784,28 +1791,19 @@ namespace TrackVice
             key = null;
             bool keyCreated, publishedNow = false;
             string published = "";
+            PlaceLook place = null;
             try
             {
                 using (RSACryptoServiceProvider k = UpdateKeys.LoadOrCreate(keys, out keyCreated))
                 {
                     Progress("Reading " + UpdateManifest.Name + "...");
-                    byte[] have = box.Find(UpdateManifest.Name, UpdateManifest.MaxJson);
-                    if (have != null)
-                    {
-                        UpdateManifest m;
-                        bool signed;
-                        try { m = UpdateManifest.Parse(have); signed = m.Verify(UpdateKeys.PublicKey(k)); }
-                        catch (Exception) { m = null; signed = false; }
-                        if (!signed)
-                            throw new SetupException(UpdateManifest.Name + " in " + acct.Name + " is signed with another update key than the one on this PC, so devices would refuse what this PC makes. Set up this customer on the PC that has that key.");
-                        published = SemVer.IsValid(m.Version) ? m.Version : "";
-                    }
-                    else if (exe != null && SemVer.IsValid(version))
-                    {
-                        Progress("Publishing TrackVice " + version + "...");
-                        published = UpdatePublisher.Publish(box, exe, version, k, now).Version;
-                        publishedNow = true;
-                    }
+                    // An account that was there (made by an older TrackVice) may hold an older version, or this one without
+                    // its exe: the running one is published over it, so new devices never install an old agent. A newer
+                    // one is kept. Signed with another key: asked first (AgentPlace.AskReplace), then ReplaceOtherKey.
+                    place = AgentPlace.Ensure(box, exe, version, k, now, ReplaceOtherKey, acct.Name);
+                    if (place.Found == PlaceFound.OtherKey && !place.Published) { OtherKeyPlace = place; throw AgentPlace.OtherKeyError(place); }
+                    publishedNow = place.Published;
+                    published = place.DevicesGet;
                     if (box.Find(AgentSettings.Name, AgentSettings.MaxJson) == null)
                     {
                         AgentSettings set = AgentSettings.Make(MdmPackOn, now);
@@ -1820,7 +1818,9 @@ namespace TrackVice
             bool there = plan.Existing != null;
             State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Uploads are deleted after " + st.RetentionDays + " days. Nothing of this customer goes to Hosted storage.", PortalLink(acct.Id), there);
             if (keyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
-            if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "In " + acct.Name + ": the devices download it from the customer's storage. Publish agent update lists it.", "", false);
+            if (publishedNow && place.Found != PlaceFound.Nothing) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", place.Line + " Publish agent update lists it.", "", false);
+            else if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "In " + acct.Name + ": the devices download it from the customer's storage. Publish agent update lists it.", "", false);
+            else if (place != null && place.Found == PlaceFound.Newer) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", place.Line, "", true);
             else if (published.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "It was there already.", "", true);
             if (users.Count > 0)
                 State.Note(SetupWizard.Storage, "Customer code", "Kept: " + string.Join(", ", users.ToArray()) + (users.Count == 1 ? " uses" : " use") + " this storage account already, so no new links were made and the devices keep sending.", "", true);
@@ -2273,12 +2273,14 @@ namespace TrackVice
                 r.Chosen = chosen;
                 // The script this wizard added is only its own in the tenant it was added in.
                 string mine = string.Equals(State.ScriptTenant, tid, StringComparison.OrdinalIgnoreCase) ? State.ScriptId : "";
+                r.KnownScriptId = mine;
+                r.Upload = UploadOfCode();
+                r.MadeUtc = Now();
                 Progress("Adding the platform script to Intune...");
                 r.ToIntune(api, delegate
                 {
                     // The script this wizard added for this customer gets the new content without a question.
-                    string found = api.FindScript(AddCustomerRun.ScriptName) ?? "";
-                    if (mine.Length > 0 && string.Equals(found, mine, StringComparison.OrdinalIgnoreCase)) return true;
+                    if (mine.Length > 0 && string.Equals(r.ScriptId, mine, StringComparison.OrdinalIgnoreCase)) return true;
                     return replace != null && replace();
                 });
                 State.ScriptId = r.ScriptId;
@@ -2291,8 +2293,8 @@ namespace TrackVice
                         t == SetupWizard.TargetGroup ? "The group you picked." : r.GroupReused ? "Was there. Every Autopilot device is in it." : "Made. Every Autopilot device is in it.",
                         GroupLink(r.Group.Id), t == SetupWizard.TargetGroup || r.GroupReused);
                 }
-                State.Note(SetupWizard.Devices, "Platform script " + AddCustomerRun.ScriptName,
-                    (!r.ScriptExisted ? "Added to Intune" : r.ScriptReplaced ? "Was there, and got this customer's script" : "Was there, and its content was kept") + (r.Group != null ? ", assigned to " + r.Group.Name + "." : "."),
+                State.Note(SetupWizard.Devices, "Platform script " + (r.ScriptTitle.Length > 0 ? r.ScriptTitle : ScriptNames.Name(State.Customer)),
+                    (!r.ScriptExisted ? "Added to Intune" : r.ScriptReplaced ? "Was there, and got this customer's script" : r.ScriptRenamed ? "Was there, and got the name and description of this customer; its content was kept" : "Was there, and its content was kept") + (r.Group != null ? ", assigned to " + r.Group.Name + "." : "."),
                     ScriptsLink, r.ScriptExisted);
                 if (GraphClient.IsGuid(tid) && State.Tenant.Length == 0)
                 {
@@ -2341,8 +2343,20 @@ namespace TrackVice
         }
 
         // Starts again for another customer. Hosted storage and the customers that were made stay.
+        // The upload link of the customer code kept for the customer of this run, for the description of its script.
+        string UploadOfCode()
+        {
+            try
+            {
+                string c = CustomerCodes.Load(secrets, State.Customer);
+                return c == null ? "" : CustomerCode.Parse(c).Upload ?? "";
+            }
+            catch (Exception) { return ""; }
+        }
+
         public void StartOver()
         {
+            ReplaceOtherKey = false;
             SetupWizardState fresh = new SetupWizardState();
             State.Destination = fresh.Destination;
             State.Step = fresh.Step;

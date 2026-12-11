@@ -241,13 +241,48 @@ namespace TrackVice
         // The version published for the devices, against this TrackVice.
         public static CheckLine PublishedLine(string published, string running, Exception error)
         {
-            if (error != null)
-                return CheckLine.Make(Published, CheckLevel.Unknown, "The version for the devices", "Could not be read: " + Plain(error.Message), "", "");
-            if (string.IsNullOrEmpty(published))
-                return CheckLine.Make(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published where its agents read updates. Publish lists that place.", "Publish", DoPublish);
-            if (SemVer.IsValid(running) && SemVer.IsValid(published) && SemVer.Compare(published, running) < 0)
-                return CheckLine.Make(Published, CheckLevel.Warn, "An older version is published", "Devices get TrackVice " + published + "; this PC has " + running + ". Publish, and agents update within 6 hours of their next start.", "Publish", DoPublish);
-            return CheckLine.Make(Published, CheckLevel.Good, "TrackVice " + published + " is published", "Devices install it and update to it.", "", "");
+            if (error != null) return VersionLine(null, running, error);
+            PlaceLook p = new PlaceLook();
+            p.Running = running ?? "";
+            p.Version = SemVer.IsValid(published) ? published : "";
+            if (string.IsNullOrEmpty(published)) p.Found = PlaceFound.Nothing;
+            else if (p.Version.Length == 0 || !SemVer.IsValid(running)) p.Found = PlaceFound.Same;
+            else
+            {
+                int c = SemVer.Compare(p.Version, running);
+                p.Found = c < 0 ? PlaceFound.Older : c > 0 ? PlaceFound.Newer : PlaceFound.Same;
+            }
+            if (p.Version.Length == 0 && p.Found == PlaceFound.Same) p.Version = published;
+            return VersionLine(p, running, null);
+        }
+
+        // "The devices get TrackVice X; this PC runs Y", from what AgentPlace.Look found where this customer's agents read
+        // their updates. Publish puts this version there when it is behind, or (after a question) signed with another key.
+        public static CheckLine VersionLine(PlaceLook p, string running, Exception error)
+        {
+            if (error != null || p == null)
+                return CheckLine.Make(Published, CheckLevel.Unknown, "The version for the devices", error == null ? "Not checked." : "Could not be read: " + Plain(error.Message), "", "");
+            string pc = string.IsNullOrEmpty(running) ? "" : "; this PC runs " + running;
+            string title = "The devices get TrackVice " + p.Version + pc;
+            switch (p.Found)
+            {
+                case PlaceFound.Nothing:
+                    return CheckLine.Make(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published where its agents read updates. Publish puts " + running + " there.", "Publish", DoPublish);
+                case PlaceFound.Older:
+                    return CheckLine.Make(Published, CheckLevel.Warn, title, "New devices install " + p.Version + ". Publish puts " + running + " there, signed with the update key of this PC; installed agents update within 6 hours of their next start.", "Publish", DoPublish);
+                case PlaceFound.NoExe:
+                    return CheckLine.Make(Published, CheckLevel.Bad, "The devices get TrackVice " + p.Version + ", but its exe is missing", "New devices cannot install the agent. Publish puts " + running + " there again.", "Publish", DoPublish);
+                case PlaceFound.OtherKey:
+                    if (p.Hosted)
+                        return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update key", AgentPlace.OtherKeyText(p.Where, p.Version) + " Hosted storage holds the agents of every customer, so TrackVice does not replace it: publish from the PC that has that key.", "", "");
+                    return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update key", AgentPlace.OtherKeyText(p.Where, p.Version) + (p.OtherIsNewer ? " It is newer than this PC's, so publishing here would be a downgrade." : "") + " Publish asks before it replaces it.", "Publish", DoPublish);
+                case PlaceFound.Damaged:
+                    return CheckLine.Make(Published, CheckLevel.Bad, UpdateManifest.Name + " for the devices is damaged", "No device can install or update from it. Publish puts " + running + " there, signed with the update key of this PC.", "Publish", DoPublish);
+                case PlaceFound.Newer:
+                    return CheckLine.Make(Published, CheckLevel.Good, title, "A newer version than this PC's. It is kept: TrackVice never publishes an older one.", "", "");
+                default:
+                    return CheckLine.Make(Published, CheckLevel.Good, title, "Devices install it and update to it.", "", "");
+            }
         }
 
         // The versions the recent devices report, against the published one.
@@ -307,6 +342,26 @@ namespace TrackVice
             if (check.RunsAsUser || text.IndexOf("Update the script in Intune", StringComparison.Ordinal) >= 0)
                 return CheckLine.Make(Script, CheckLevel.Warn, "The script has a setting to change", text, "Open the customer code", DoCustomerCode);
             return CheckLine.Make(Script, CheckLevel.Good, "The script is in Intune and assigned", text, "", "");
+        }
+
+        public const string ScriptNameId = "scriptname", DoRenameScript = "renamescript";
+
+        // The customer's script still has the name or description from before 2.8.1 ("TrackVice agent"), so two customers
+        // in one tenant cannot be told apart. Null when it has the name of this customer. Rename changes the name and
+        // description only.
+        public static CheckLine ScriptNameLine(FoundScript f, string customer)
+        {
+            if (f == null || !ScriptNames.Outdated(f, customer)) return null;
+            string to = ScriptNames.Name(customer);
+            string detail = "In Intune it is called " + f.Name + (string.Equals(f.Name, to, StringComparison.Ordinal) ? ", with the description from before 2.8.1" : "") + ". Rename gives it the name " + to + " and a description that names " + customer + " and its storage. Its content and assignments stay as they are.";
+            if (f.Unsure) detail += " TrackVice found it by its old name only: rename it only if it is " + customer + "'s.";
+            return CheckLine.Make(ScriptNameId, CheckLevel.Warn, "The script has the old name", detail, "Rename", DoRenameScript);
+        }
+
+        public static string RenameQuestion(FoundScript f, string customer)
+        {
+            return "Rename the platform script " + f.Name + " to " + ScriptNames.Name(customer) + " and give it a description for " + customer + "?\n\nOnly the name and description change. Its content and assignments stay as they are."
+                + (f.Unsure ? "\n\nTrackVice found it by its old name only. Choose Yes only if it holds " + customer + "'s customer code." : "");
         }
 
         public const string WayIntune = "way-intune", WayTs = "way-ts", DoAddIntune = "addintune", DoAddTs = "addts";

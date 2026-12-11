@@ -825,7 +825,9 @@ namespace TrackVice
             string old = code;
             Arm arm = new Arm(web, armIn.Token);
             CustomerStorageRenewal r = null;
-            Work("Making new links...", delegate { r = CustomerStorageRenewal.Make(arm, web, own, old, DateTime.UtcNow); }, delegate
+            byte[] exe = demo ? null : RunningExe();
+            string version = YourStorageUi.RunningVersion;
+            Work("Making new links...", delegate { r = CustomerStorageRenewal.Make(arm, web, own, old, DateTime.UtcNow, exe, version, demo ? null : YourStorageUi.Keys); }, delegate
             {
                 Customer before = book != null && book.Current != null ? book.Current.Copy() : null;
                 r.Keep(secrets, book, customer.Name);
@@ -834,8 +836,15 @@ namespace TrackVice
                 linksText = "New links in " + r.Account + ", signed with the policies " + r.Links.UploadPolicy + " and " + r.Links.ViewerPolicy + (r.Publish.Length > 0 ? " and new agent links" : "") + ", valid until " + r.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy") + ". They work within 30 seconds. The customer code is new.";
                 if (r.OldLinksWithoutPolicy) linksText += " The old links were signed without a policy, so they keep working until they expire or the account key is rotated.";
                 linksText += " Update the script in Intune to give it to new devices.";
+                if (r.PlaceLine.Length > 0) linksText += " " + r.PlaceLine;
                 if (!demo && graphIn != null && graphIn.SignedIn) BeginInvoke((MethodInvoker)delegate { UpdateIntune(); });
             }, null);
+        }
+
+        static byte[] RunningExe()
+        {
+            try { return File.ReadAllBytes(Program.Location); }
+            catch (Exception) { return null; }
         }
 
         void NewLinks()
@@ -952,11 +961,13 @@ namespace TrackVice
                     Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Customer code", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes; });
                     if (!yes) throw new SetupException("Nothing was changed in Intune: the sign-in is to the tenant of " + other.Name + ".");
                 }
-                CustomerCodeChange.UpdateIntune(api, name, c);
+                CustomerWay w = demo ? null : CustomerWaysUi.Find(name);
+                string saved = w != null && string.Equals(w.ScriptTenant, tid ?? "", StringComparison.OrdinalIgnoreCase) ? w.ScriptId : "";
+                CustomerCodeChange.UpdateIntune(api, name, c, saved);
             }, delegate
             {
                 if (!demo) StaleScriptsUi.Done(name);
-                updateText = "The platform script " + AddCustomerRun.ScriptName + " has the new content. Devices that run it from now on get the new customer code.";
+                updateText = "The platform script " + ScriptNames.Name(name) + " has the new content, name and description. Devices that run it from now on get the new customer code.";
             }, null);
         }
     }
@@ -1057,7 +1068,7 @@ namespace TrackVice
                     return sd;
                 case "customercode": return CustomerCodeDialog.ForDemo(theme);
                 case "storagesecurity": return StorageSecurityDialog.ForDemo(theme);
-                case "removecustomer": return RemoveCustomerDialog.ForDemo(theme);
+                case "removecustomer": return RemoveCustomerDialog.ForDemo(theme, start.Select);
                 case "appregistration": return AppRegistrationDialog.ForDemo(theme, start.Tab);
                 default: ShowPublishNote(YourStorageUi.RunningVersion); if (start.Select == "tspackage") ShotTsPackageLine(); return null;
             }

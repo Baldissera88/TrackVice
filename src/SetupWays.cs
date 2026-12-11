@@ -416,6 +416,8 @@ namespace TrackVice
         [DataMember(Order = 10, EmitDefaultValue = false)] public string TsServer = "";
         [DataMember(Order = 11, EmitDefaultValue = false)] public string TsPackageId = "";
         [DataMember(Order = 12, EmitDefaultValue = false)] public bool TsByHand;
+        // The Entra ID group the script was assigned to (2.8.1), so overlaps are found by ID, not by name.
+        [DataMember(Order = 13, EmitDefaultValue = false)] public string IntuneGroupId = "";
     }
 
     // The ways of every customer, kept as one setting of this Windows account (CustomerWays.Pref). Nothing secret.
@@ -460,6 +462,7 @@ namespace TrackVice
             x.TsName = Txt.Clean(x.TsName ?? "", MaxField, false) ?? "";
             x.ScriptId = GraphClient.IsGuid(x.ScriptId) ? x.ScriptId.Trim() : "";
             x.ScriptTenant = GraphClient.IsGuid(x.ScriptTenant) ? x.ScriptTenant.Trim() : "";
+            x.IntuneGroupId = GraphClient.IsGuid(x.IntuneGroupId) ? x.IntuneGroupId.Trim() : "";
             x.TsId = TsReader.SafeId(x.TsId) ? x.TsId : "";
             x.TsPackageId = TsReader.SafeId(x.TsPackageId) ? x.TsPackageId : "";
             x.TsServer = SetupWays.CleanServer(x.TsServer);
@@ -494,6 +497,11 @@ namespace TrackVice
 
         public void RecordIntune(string customer, string group, bool myself, string scriptId, string tenant)
         {
+            RecordIntune(customer, group, myself, scriptId, tenant, "");
+        }
+
+        public void RecordIntune(string customer, string group, bool myself, string scriptId, string tenant, string groupId)
+        {
             if (string.IsNullOrEmpty(customer)) return;
             CustomerWay x = Get(customer);
             x.Intune = true;
@@ -501,6 +509,7 @@ namespace TrackVice
             x.IntuneGroup = myself ? "" : group ?? "";
             if (!myself && GraphClient.IsGuid(scriptId)) x.ScriptId = scriptId.Trim();
             if (!myself && GraphClient.IsGuid(tenant)) x.ScriptTenant = tenant.Trim();
+            x.IntuneGroupId = !myself && GraphClient.IsGuid(groupId) ? groupId.Trim() : "";
             Clean(x);
         }
 
@@ -522,7 +531,7 @@ namespace TrackVice
         {
             if (s == null || s.Customer.Length == 0) return;
             if (s.IntuneDone && s.Destination != SetupDestinations.Status)
-                RecordIntune(s.Customer, s.GroupName.Length > 0 ? s.GroupName : AddCustomerRun.GroupName, s.Target == SetupWizard.TargetNone, s.ScriptId, s.ScriptTenant);
+                RecordIntune(s.Customer, s.GroupName.Length > 0 ? s.GroupName : AddCustomerRun.GroupName, s.Target == SetupWizard.TargetNone, s.ScriptId, s.ScriptTenant, s.GroupId);
             if (s.TsDone) RecordTs(s.Customer, s.TsSequence, s.TsSequenceId, s.TsServer, s.TsPackageId, s.TsSequenceId.Length == 0);
         }
 
@@ -561,7 +570,7 @@ namespace TrackVice
             if (x != null && x.Intune)
             {
                 string t = x.IntuneMyself ? "Intune: you add the script yourself" : "Intune: script assigned to " + (x.IntuneGroup.Length > 0 ? x.IntuneGroup : AddCustomerRun.GroupName);
-                if (intuneThere == false) t = "Intune: the script " + AddCustomerRun.ScriptName + " is not in Intune any more";
+                if (intuneThere == false) t = "Intune: the script " + ScriptNames.Name(x.Customer) + " is not in Intune any more";
                 else if (intuneThere == true) t += " (checked just now)";
                 l.Add(t);
             }

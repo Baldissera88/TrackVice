@@ -1,6 +1,6 @@
 {
   "contract": 1,
-  "pageVersion": "2.8.0",
+  "pageVersion": "2.8.1",
   "schema": "trackvice.live/1",
   "schemaAccept": "^trackvice\\.live/1(\\.[0-9]{1,4})?$",
   "schemaMajor": "^trackvice\\.live/([0-9]{1,4})(\\.[0-9]{1,4})?$",

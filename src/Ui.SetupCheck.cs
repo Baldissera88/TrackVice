@@ -21,9 +21,16 @@ namespace TrackVice
         WebSignIn graphIn;
         string graphText = "";
         ScriptCheck scriptCheck;
+        // What the last check found where this customer's agents read their updates, for Publish.
+        PlaceLook placeLook;
+        // The customer's script in Intune, as the last check found it.
+        FoundScript foundScript;
+        IUpdateKeyStore keys = YourStorageUi.Keys;
         bool checkedOnce;
         // --select live: the demo adds the live view lines of a customer with customer storage.
         bool liveDemo;
+        // --select clean: the demo has nothing wrong, so no overlap either.
+        bool cleanDemo;
 
         public SetupCheckDialog(Theme t, Customer c, IWeb web, ISecretStore secrets, Func<ISessionStore> openStore, string running, bool isDemo)
             : base("Check my setup: " + c.Name, t, web, isDemo)
@@ -53,12 +60,16 @@ namespace TrackVice
         public static SetupCheckDialog ForDemo(Theme t, string select)
         {
             MemorySecrets sec = YourStorageUi.DemoSecrets();
-            DemoCheckWeb w = new DemoCheckWeb(select != "clean");
+            MemoryKeyStore dk = YourStorageUi.DemoKeys();
+            // The versions follow this TrackVice, so the line reads "this PC runs" the version in the status bar.
+            string run = SemVer.IsValid(YourStorageUi.RunningVersion) ? YourStorageUi.RunningVersion : "2.8.1";
+            string older = SemVer.Compare("2.2.0", run) < 0 ? "2.2.0" : "1.0.0";
+            DemoCheckWeb w = new DemoCheckWeb(select != "clean", dk, select == "clean" ? run : older);
             OwnStorage own = OwnStorage.Load(sec);
             AddCustomerRun r = new AddCustomerRun();
             r.Customer = "Contoso";
             r.MakeStorage(w, own, DateTime.UtcNow);
-            r.MakeCode(own, AddCustomerUi.PublicKey(YourStorageUi.DemoKeys()));
+            r.MakeCode(own, AddCustomerUi.PublicKey(dk));
             CustomerCodes.Save(sec, "Contoso", r.Code.ToString());
             Customer c = CustomerBook.Demo().Find("Contoso").Copy();
             c.AgentLocation = r.Viewer;
@@ -67,12 +78,14 @@ namespace TrackVice
             Func<ISessionStore> store = delegate
             {
                 DemoCheckStore s = new DemoCheckStore();
-                s.Add("CONTOSO-LT0417", now.AddMinutes(-40), "2.1.1");
-                s.Add("CONTOSO-LT0399", now.AddDays(-1), clean ? "2.1.1" : "2.0.4");
-                s.Add("CONTOSO-LT0433", now.AddDays(-3), "2.1.1");
+                s.Add("CONTOSO-LT0417", now.AddMinutes(-40), clean ? run : older);
+                s.Add("CONTOSO-LT0399", now.AddDays(-1), clean ? run : older);
+                s.Add("CONTOSO-LT0433", now.AddDays(-3), clean ? run : older);
                 return s;
             };
-            SetupCheckDialog d = new SetupCheckDialog(t, c, w, sec, store, "2.1.1", true);
+            SetupCheckDialog d = new SetupCheckDialog(t, c, w, sec, store, run, true);
+            d.keys = dk;
+            d.cleanDemo = clean;
             d.liveDemo = select == "live";
             if (d.liveDemo) d.Shown += delegate { d.ScrollToEnd(); };
             d.SignInIntune();
@@ -132,6 +145,8 @@ namespace TrackVice
             if (busy) return;
             List<CheckLine> got = new List<CheckLine>();
             ScriptCheck sc = null;
+            PlaceLook foundPlace = null;
+            FoundScript script = null;
             bool signed = IntuneReady;
             WebSignIn g = graphIn;
             bool ownIn = OwnSignedIn;
@@ -174,19 +189,26 @@ namespace TrackVice
                 try { if (code != null) agentRead = CustomerCode.Parse(CustomerCodes.Checked(code)).Agent; }
                 catch (Exception) { agentRead = null; }
                 string agentAccount = StorageFinder.AccountOf(agentRead);
+                string readLink = null, where = null;
+                bool hosted = false;
                 if (agentAccount != null && (own == null || !string.Equals(agentAccount, own.Account, StringComparison.OrdinalIgnoreCase)))
                 {
                     // The agents of this customer read their updates from its own storage account.
-                    try { published = OwnPublish.Published(web, agentRead); }
-                    catch (Exception ex) { pubError = ex; }
+                    readLink = agentRead;
+                    where = agentAccount;
                 }
-                else if (own != null)
-                {
-                    try { published = OwnPublish.Published(web, own.AgentRead); }
-                    catch (Exception ex) { pubError = ex; }
-                }
+                else if (own != null) { readLink = own.AgentRead; where = own.Account; hosted = true; }
                 else pubError = new SetupException("Hosted storage is not set up on this PC");
-                got.Add(SetupCheck.PublishedLine(published, running, pubError));
+                PlaceLook look = null;
+                if (readLink != null)
+                {
+                    // What the devices get, against this TrackVice: an older version, a missing exe or another key.
+                    try { look = AgentPlace.Look(new WebContainer(web, readLink), PublicKeyHere(), running, where); look.Hosted = hosted; }
+                    catch (Exception ex) { pubError = ex; }
+                }
+                if (look != null && look.Found != PlaceFound.Nothing) published = look.Version;
+                foundPlace = look;
+                got.Add(SetupCheck.VersionLine(look, running, pubError));
                 got.Add(SetupCheck.AgentsLine(sessions, published, now));
                 got.Add(SetupCheck.LastLine(sessions, now));
                 string place = SetupCheck.PlaceOf(customer, container != null);
@@ -207,10 +229,14 @@ namespace TrackVice
                 Exception scriptError = null;
                 if (signed)
                 {
-                    try { sc = new ScriptCheckApi(web, g.Token, GroupToken(g)).Check(AddCustomerRun.ScriptName); }
+                    try { sc = new ScriptCheckApi(web, g.Token, GroupToken(g)).CheckFor(customer.Name, SavedScriptId(g), out script); }
                     catch (Exception ex) { scriptError = ex; }
                 }
                 got.Add(SetupCheck.ScriptLine(signed, sc, scriptError));
+                CheckLine named = SetupCheck.ScriptNameLine(script, customer.Name);
+                if (named != null) got.Add(named);
+                // Another customer's TrackVice script in the same tenant that reaches the same devices.
+                foreach (ScriptOverlap o in Overlaps(signed ? g : null)) got.Add(ScriptOverlaps.Line(o));
                 // How the devices get the agent: a line per way, with Add Intune or Add a task sequence when it is missing.
                 got.AddRange(SetupCheck.WayLines(demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name), demo || CustomerWaysUi.CanAdd(customer, secrets), customer.Name));
                 if (liveDemo) got.AddRange(DemoLiveLines(now));
@@ -219,6 +245,8 @@ namespace TrackVice
             {
                 lines = got;
                 scriptCheck = sc;
+                placeLook = foundPlace;
+                foundScript = script;
                 checkedOnce = true;
             }, delegate { checkedOnce = true; });
         }
@@ -291,6 +319,80 @@ namespace TrackVice
             return x.Token;
         }
 
+        // The overlaps of this customer from what this PC recorded, checked in Intune when the sign-in is to that tenant.
+        List<ScriptOverlap> Overlaps(WebSignIn g)
+        {
+            CustomerWays ways = demo ? (cleanDemo ? CustomerWaysUi.Demo() : DemoOverlapWays()) : CustomerWaysUi.Load();
+            CustomerBook book = demo ? CustomerBook.Demo() : CustomerUi.Book;
+            Func<string, string> tenantOf = delegate (string name) { Customer c = book == null ? null : book.Find(name); return c == null ? null : c.Tenant; };
+            List<ScriptOverlap> l = ScriptOverlaps.For(ScriptOverlaps.Find(ways.All, tenantOf), customer.Name);
+            if (g == null || demo || l.Count == 0) return l;
+            string tenant;
+            try { tenant = AddCustomerRun.TenantOf(g.Token()) ?? ""; }
+            catch (Exception) { return l; }
+            ScriptCheckApi api = new ScriptCheckApi(web, g.Token, GroupToken(g));
+            List<Dictionary<string, object>> scripts = null;
+            try { scripts = new IntuneSetup(web, g.Token).ListScripts(); }
+            catch (Exception) { scripts = null; }
+            List<ScriptOverlap> kept = new List<ScriptOverlap>();
+            foreach (ScriptOverlap o in l)
+            {
+                ScriptOverlap c = string.Equals(o.Tenant, tenant, StringComparison.OrdinalIgnoreCase)
+                    ? ScriptOverlaps.Confirm(o, api.Assignments, delegate (string id) { GroupFacts f = api.Group(id); return f.Problem.Length > 0 ? null : f.Name; })
+                    : o;
+                if (c != null && string.Equals(o.Tenant, tenant, StringComparison.OrdinalIgnoreCase)) ScriptOverlaps.Name(c, scripts);
+                if (c != null) kept.Add(c);
+            }
+            return kept;
+        }
+
+        // The demo: Contoso's script and the one of a made-up test customer in the same tenant both go to the same group.
+        static CustomerWays DemoOverlapWays()
+        {
+            CustomerWays w = CustomerWaysUi.Demo();
+            w.RecordIntune("Contoso Test", AddCustomerRun.GroupName, false, "8c2f4e6a-1b3d-4f5a-9e7c-0d2b4f6a8c1e", DemoWizardWeb.TenantId);
+            return w;
+        }
+
+        // The script this PC added for the customer, when the sign-in is to the tenant it was added in.
+        string SavedScriptId(WebSignIn g)
+        {
+            CustomerWay w = demo ? null : CustomerWaysUi.Find(customer.Name);
+            if (w == null || w.ScriptId.Length == 0) return "";
+            try { return string.Equals(w.ScriptTenant, AddCustomerRun.TenantOf(g.Token()) ?? "", StringComparison.OrdinalIgnoreCase) ? w.ScriptId : ""; }
+            catch (Exception) { return ""; }
+        }
+
+        // Rename on the line about the old name: the name and description only, after a question.
+        void RenameScript()
+        {
+            FoundScript f = foundScript;
+            if (f == null || !IntuneReady) return;
+            if (demo) { note.Say("Renames the platform script to " + ScriptNames.Name(customer.Name) + " and gives it a description for " + customer.Name + ". Its content and assignments stay.", false); return; }
+            if (MessageBox.Show(this, SetupCheck.RenameQuestion(f, customer.Name), "Check my setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            string upload = "";
+            try { string code = CustomerCodes.Load(secrets, customer.Name); if (code != null) upload = CustomerCode.Parse(code).Upload; }
+            catch (Exception) { upload = ""; }
+            WebSignIn g = graphIn;
+            string name = ScriptNames.Name(customer.Name);
+            string desc = ScriptNames.Description(customer.Name, upload, running, DateTime.UtcNow);
+            Work("Renaming the script in Intune...", delegate { new IntuneSetup(web, g.Token).RenameScript(f.Id, name, desc); }, delegate
+            {
+                note.Say("The platform script is now called " + name + ". Its content and assignments are as they were.", false);
+                BeginInvoke((MethodInvoker)delegate { RunChecks(); });
+            }, null);
+        }
+
+        string PublicKeyHere()
+        {
+            try
+            {
+                using (System.Security.Cryptography.RSACryptoServiceProvider k = UpdateKeys.Load(keys))
+                    return k == null ? null : UpdateKeys.PublicKey(k);
+            }
+            catch (Exception) { return null; }
+        }
+
         // ---------- actions ----------
 
         void Act(CheckLine line)
@@ -308,6 +410,18 @@ namespace TrackVice
                     break;
                 case SetupCheck.DoFixScript:
                     FixScript();
+                    break;
+                case SetupCheck.DoRenameScript:
+                    RenameScript();
+                    break;
+                case SetupCheck.DoPublish:
+                    if (line.Id == SetupCheck.Published) PublishHere();
+                    else { After = line.ActionId; Close(); }
+                    break;
+                case ScriptOverlaps.DoOpenScripts:
+                    if (demo) { note.Say("Opens the platform scripts in Intune, where you remove one of the two scripts or change its assignment.", false); break; }
+                    Open(SetupWizardRun.ScriptsLink);
+                    note.Say("Remove one of the two TrackVice scripts, or assign it to another group, then choose Check again.", false);
                     break;
                 case SetupCheck.DoTest:
                     SetupWizardState s = new SetupWizardState();
@@ -350,6 +464,39 @@ namespace TrackVice
                     Close();
                     break;
             }
+        }
+
+        // Publish on the version line: this TrackVice goes to where this customer's agents read updates, with the links
+        // this PC has. Latest.json signed with another key is replaced only after a question. A place this PC cannot
+        // write to, or a folder, opens Publish agent update, which says what is missing.
+        void PublishHere()
+        {
+            if (demo) { note.Say("Publishes TrackVice " + running + " to " + (placeLook != null && placeLook.Where.Length > 0 ? placeLook.Where : "the update place of " + customer.Name) + ", signed with the update key of this PC.", false); return; }
+            UpdateLocation place = UpdatePlacesUi.For(customer);
+            if (place == null || place.IsFolder || !place.CanWrite || !place.CanRead) { After = SetupCheck.DoPublish; Close(); return; }
+            bool replace = false;
+            if (placeLook != null && placeLook.Found == PlaceFound.OtherKey)
+            {
+                // Hosted storage holds the agents of every customer: another key there is never replaced from here.
+                if (place.IsYourStorage || !AgentPlace.MayReplace(placeLook)) { note.Say(AgentPlace.LineFor(placeLook), true); return; }
+                if (MessageBox.Show(this, AgentPlace.AskReplace(AgentPlace.OtherKeyText(placeLook.Where, placeLook.Version), running, placeLook.Version), AgentPlace.AskTitle, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                replace = !place.IsYourStorage;
+            }
+            byte[] exe;
+            try { exe = System.IO.File.ReadAllBytes(Program.Location); }
+            catch (Exception ex) { note.Say("TrackVice.exe could not be read: " + ex.Message, true); return; }
+            PlaceLook done = null;
+            string where = place.Short;
+            Work("Publishing TrackVice " + running + " to " + where + "...", delegate
+            {
+                bool created;
+                using (System.Security.Cryptography.RSACryptoServiceProvider k = UpdateKeys.LoadOrCreate(keys, out created))
+                    done = AgentPlace.Ensure(new WebContainer(web, place.ReadLink), new WebContainer(web, place.WriteLink), exe, running, k, DateTime.UtcNow, replace, where);
+            }, delegate
+            {
+                note.Say(done.Line, false);
+                BeginInvoke((MethodInvoker)delegate { RunChecks(); });
+            }, null);
         }
 
         void SignInIntune()
@@ -408,17 +555,39 @@ namespace TrackVice
         const string ScriptId = "5e9b1c3d-7a2f-4b86-9d0e-3f4a5b6c7d8e", Group = "b3d1f6a2-5c8e-4e09-9a7b-1f2c3d4e5f60", Kiosk = "c7e2a9b4-1d3f-4a68-8b5c-6e0f1a2b3c4d";
         readonly IWeb inner = new DemoStorageWeb(true);
         readonly bool users;
+        // agent/latest.json signed with the demo's update key: an older version, or the running one when clean.
+        readonly string manifest, published;
 
-        public DemoCheckWeb(bool users)
+        public DemoCheckWeb(bool users, IUpdateKeyStore keys, string published)
         {
             this.users = users;
+            this.published = published;
+            UpdateManifest m = new UpdateManifest();
+            m.Version = published;
+            m.Sha256 = new string('A', 64);
+            m.Size = 1048576;
+            m.Blob = UpdateManifest.BlobFor(m.Version);
+            m.PublishedUtc = new DateTime(2026, 11, 2, 9, 0, 0, DateTimeKind.Utc);
+            using (System.Security.Cryptography.RSACryptoServiceProvider k = UpdateKeys.Load(keys)) m.Sign(k);
+            manifest = Encoding.UTF8.GetString(m.ToJson());
         }
 
         public WebReply Send(WebCall c)
         {
             string u = c.Url;
             if (c.Method == "GET" && u.Contains("/" + Arm.AgentFiles + "/agent/latest.json"))
-                return new WebReply(200, users ? "{\"version\":\"2.0.4\"}" : "{\"version\":\"2.1.1\"}");
+                return new WebReply(200, manifest);
+            if (c.Method == "HEAD" && u.Contains("/" + Arm.AgentFiles + "/agent/TrackVice-"))
+            {
+                WebReply r = new WebReply(200, "");
+                r.Headers["Content-Length"] = "1048576";
+                return r;
+            }
+            // The list Check my setup finds the customer's script in: with the old name in the demo with things to fix.
+            if (u.StartsWith(IntuneScripts.ScriptsUrl + "?$select=", StringComparison.Ordinal))
+                return new WebReply(200, "{\"value\":[{\"id\":\"" + ScriptId + "\",\"displayName\":\"" + (users ? AddCustomerRun.ScriptName : ScriptNames.Name("Contoso")) + "\",\"description\":\"" + (users ? IntuneScripts.Description : ScriptNames.Description("Contoso", "https://contosotrackvice.blob.core.windows.net/tv-contoso", published, new DateTime(2026, 11, 2))) + "\",\"fileName\":\"Install-TrackViceAgent-Contoso.ps1\"}]}");
+            if (c.Method == "GET" && u.StartsWith(IntuneScripts.ScriptsUrl + "/" + ScriptId + "?$select=", StringComparison.Ordinal))
+                return new WebReply(200, "{\"id\":\"" + ScriptId + "\",\"displayName\":\"" + (users ? AddCustomerRun.ScriptName : ScriptNames.Name("Contoso")) + "\",\"runAsAccount\":\"system\",\"enforceSignatureCheck\":false,\"runAs32Bit\":false}");
             if (u.StartsWith(IntuneScripts.ScriptsUrl + "?$filter=", StringComparison.Ordinal))
                 return new WebReply(200, "{\"value\":[{\"id\":\"" + ScriptId + "\",\"displayName\":\"" + AddCustomerRun.ScriptName + "\",\"runAsAccount\":\"system\",\"enforceSignatureCheck\":false,\"runAs32Bit\":false}]}");
             if (u.EndsWith("/" + ScriptId + "/assignments", StringComparison.Ordinal))

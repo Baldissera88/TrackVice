@@ -42,6 +42,8 @@ namespace TrackVice
         public readonly List<string> KeepNames = new List<string>();
         public readonly List<string> RemoveNames = new List<string>();
         public string ScriptId = "";
+        // The name the script has in Intune.
+        public string ScriptName = "";
 
         public bool UsersTargeted { get { return UserTargets.Count > 0; } }
 
@@ -52,7 +54,7 @@ namespace TrackVice
 
         public string FixQuestion
         {
-            get { return "Change the assignments of the platform script " + AddCustomerRun.ScriptName + "?\n\nRemoved: " + string.Join(", ", RemoveNames.ToArray()) + "\nKept: " + string.Join(", ", KeepNames.ToArray()); }
+            get { return "Change the assignments of the platform script " + (ScriptName.Length > 0 ? ScriptName : AddCustomerRun.ScriptName) + "?\n\nRemoved: " + string.Join(", ", RemoveNames.ToArray()) + "\nKept: " + string.Join(", ", KeepNames.ToArray()); }
         }
 
         public string Text { get { return string.Join("\n", Lines.ToArray()); } }
@@ -94,6 +96,7 @@ namespace TrackVice
         {
             ScriptCheck c = new ScriptCheck();
             c.ScriptId = s.Id;
+            c.ScriptName = s.Name ?? "";
             c.RunsAsUser = string.Equals(s.RunAsAccount, "user", StringComparison.OrdinalIgnoreCase);
             c.Lines.Add("Runs as: " + RunsAs(s.RunAsAccount) + ".");
             if (c.RunsAsUser) c.Lines.Add("Run this script using the logged on credentials is on. Update the script in Intune sets it to System.");
@@ -306,6 +309,29 @@ namespace TrackVice
         {
             ScriptSettings s = FindScript(scriptName);
             if (s == null) throw new SetupException("This tenant has no platform script called " + scriptName + ". Add customer adds it.");
+            return Check(s);
+        }
+
+        // The script of this customer (ScriptNames.Pick: the saved ID, TrackVice agent · <customer>, or the old name),
+        // checked. found is what was found, for the line about its name.
+        public ScriptCheck CheckFor(string customer, string savedId, out FoundScript found)
+        {
+            found = new IntuneSetup(web, scriptToken).FindScriptFor(customer, savedId);
+            if (found == null) throw new SetupException("This tenant has no platform script called " + ScriptNames.Name(customer) + " or " + AddCustomerRun.ScriptName + ". Set up a customer adds it.");
+            WebReply r = Get(IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(found.Id) + "?$select=id,displayName,runAsAccount,enforceSignatureCheck,runAs32Bit", scriptToken, false);
+            if (r.Status != 200) throw IntuneSetup.Fail(r, "read the platform script");
+            ScriptSettings s = new ScriptSettings();
+            s.Id = found.Id;
+            s.Name = Http.Str(r.Json, "displayName") ?? found.Name;
+            s.RunAsAccount = Http.Str(r.Json, "runAsAccount") ?? "";
+            object sig = ImeJson.Get(r.Json, "enforceSignatureCheck"), b32 = ImeJson.Get(r.Json, "runAs32Bit");
+            s.EnforceSignatureCheck = sig is bool && (bool)sig;
+            s.RunAs32Bit = b32 is bool && (bool)b32;
+            return Check(s);
+        }
+
+        ScriptCheck Check(ScriptSettings s)
+        {
             List<ScriptAssignment> a = Assignments(s.Id);
             Dictionary<string, GroupFacts> groups = new Dictionary<string, GroupFacts>(StringComparer.OrdinalIgnoreCase);
             foreach (ScriptAssignment x in a)

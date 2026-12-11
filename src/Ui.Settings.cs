@@ -1013,6 +1013,7 @@ namespace TrackVice
             kept = Bind("keptdata", new SettingRow(Glyphs2.Reset, "Kept names and logs", null, bDelete));
             l.Add(kept);
             l.Add(Bind("securitycheck", new SettingRow(Glyphs.Shield, "Security check of this PC", null, SmallButton("Open", delegate { using (PcSecurityDialog d = PcSecurityDialog.ForLive(theme, RecentStore.Current ?? new RecentStore(RecentStore.DefaultPath))) d.ShowDialog(this); }))));
+            l.Add(Bind("removeall", new SettingRow(Glyphs2.Reset, "Remove TrackVice from this PC", null, SmallButton("Remove\u2026", delegate { RemoveAllDialog.Open(this, theme); }))));
         }
 
         TextBox Field(string value, int width, bool mono)

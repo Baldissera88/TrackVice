@@ -175,17 +175,24 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 
 ### One customer
 
-- **Settings > Customers > Remove customer** removes the customer's access policies, so every link of the customer stops at once, and removes the customer from this PC. Tick **delete the container** to delete all its uploads in Hosted storage too.
-- Customer storage: the customer deletes the storage account, or the containers `trackvice` and `trackvice-agent`; removing your role on it ends your access. On a share or a web server: delete the customer's folder.
-- On your PC, also remove the customer's reference, and Forget its devices if you want them out of the recent list now.
-- In a Key Vault: delete the customer's secret in the portal (TrackVice never deletes in the vault).
-- In Intune: delete the platform script **TrackVice agent** (and the remediation of Status through Intune). Installed agents remove themselves when their time is up.
+**Settings > Customers > Remove…** on the customer's row (or **Remove customer** in its Customer code window) removes the customer in one guided window. It first reads, live, what TrackVice made for it and shows each item with a switch; reading changes nothing.
+
+- **Storage**: the access policies are removed first, so every link of the customer stops within 30 seconds (uploads, the viewer link, the update and publish links, and TrackVice Live: device and customer links, live view off as **Turn off** does it). Then, only when ticked: in Hosted storage the customer's container `tv-<customer>` with its data, never the account; in customer storage the storage account TrackVice made, and `rg-trackvice`. An account is offered only when it holds nothing but TrackVice's containers (`trackvice`, `trackvice-agent`, `trackvice-live`, `trackvice-web`) and no file shares, queues or tables; the page lists its containers with their sizes. `rg-trackvice` is offered only when it holds nothing but that account. When one holds something else, the page says what and keeps it.
+- **Intune**: the platform script **TrackVice agent** (found by its name and the ID this PC saved) and its assignments, the remediation **TrackVice status** when its script is TrackVice's, and the group **TrackVice - Autopilot devices** only when TrackVice made it (its description, mail nickname and rule) and it is empty or nothing else is assigned to it, with its member count. A group someone else made is never deleted, nor anything in a tenant that another customer on this PC also uses.
+- **Configuration Manager**: the steps **TrackVice agent (WinPE)** and **(Windows)** in the task sequences (a copy of each task sequence is kept first, as for Undo) and then the package **TrackVice agent**, when no other step uses it. When the site cannot be reached, the window lists what to do in the console.
+- **This PC**: the customer, its customer code, links, live view links, publish link, kept Intune sign-in, names and reference. Its secret in the Key Vault only when you tick it, because other PCs get their customers from the vault.
+
+Before anything runs you type the customer's name, and a summary lists what is deleted in Azure and Intune. Each step then runs on its own: one that fails does not stop the others, **Retry** runs it again, and forgetting the customer on this PC waits until every step before it worked. **Copy** puts a report of every step on the clipboard, with links hidden. Running it again is safe: what is gone is reported as gone.
+
+Installed agents can no longer upload once the links stop, and remove themselves when their time is up. To remove them at once, the window copies a script for an Intune platform script or remediation that runs `TrackVice.exe /agent-remove`.
+
+On a share or your own web server, delete the customer's folder yourself: TrackVice did not make it.
 
 ### Everything on a PC
 
-1. Security check of this PC > **Sign out everywhere** (the Intune sign-ins of every customer).
-2. Settings > Hosted storage and agents > **Remove** (forgets the account key and links on this PC; nothing in Azure is deleted).
-3. Close TrackVice, then delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
+**Settings > Data and privacy > Remove TrackVice from this PC** does the above for the customers you choose (or none), then, after a read and with a switch per item: stops every link of Hosted storage, deletes its customer containers when ticked, and its account and `rg-trackvice` only when they hold nothing but TrackVice's data; forgets the customers left on this PC; deletes `HKCU\Software\TrackVice` and `%LOCALAPPDATA%\TrackVice`. You type `TrackVice` to confirm. The Key Vault keeps its secrets. Last, it says how to uninstall: installed with the MSI, **Uninstall after closing** starts Windows Installer's removal once TrackVice has closed; otherwise delete `TrackVice.exe`.
+
+By hand: Security check of this PC > **Sign out everywhere**, Settings > Hosted storage and agents > **Remove**, then close TrackVice, delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
 
 ## Turning parts off
 
