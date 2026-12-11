@@ -41,6 +41,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "offboard") { OffboardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "third") { ThirdPassTests.Run(); StorageReachTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "mdmpack") { MdmPackTests.Run(); PolicyViceTests.Run(); DiagnosticsTests.Run(); DeviceLogTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "naming") { NamingTests.Run(); SettingsTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
             if (args.Length > 0 && args[0] == "live")
@@ -103,6 +104,7 @@ namespace TrackVice.Tests
             RestartDownloadTests.Run();
             ZoneHistoryTests.Run();
             CustomerCodeTests.Run();
+            NamingTests.Run();
             DataExportTests.Run();
             SettingsTests.Run();
             ChangelogTests.Run();
