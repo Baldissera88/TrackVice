@@ -4,7 +4,7 @@ namespace TrackVice
     using System.Collections.Generic;
 
     // Two customers whose TrackVice platform scripts are assigned to the same devices in one tenant. A device then runs
-    // both scripts and uploads to whichever ran last, so one customer's devices show up at the other.
+    // both scripts; the first installs the agent and the second leaves it, so one customer's devices show up at the other.
     public sealed class ScriptOverlap
     {
         public string Customer = "", Other = "", Tenant = "", Where = "";
@@ -190,7 +190,7 @@ namespace TrackVice
 
         public static CheckLine Line(ScriptOverlap o)
         {
-            return CheckLine.Make(Id, CheckLevel.Bad, "Two customers' scripts reach the same devices", o.Text + " A device runs both scripts and sends to the customer whose script ran last.", OpenScripts, DoOpenScripts);
+            return CheckLine.Make(Id, CheckLevel.Bad, "Two customers' scripts reach the same devices", o.Text + " A device runs both scripts and sends to the customer whose script ran first.", OpenScripts, DoOpenScripts);
         }
 
         // The words for a customer's row on the Customers page.

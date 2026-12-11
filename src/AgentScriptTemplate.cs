@@ -17,6 +17,14 @@ $MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs an
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 downloads much more slowly while it draws a progress bar.
 $ProgressPreference = 'SilentlyContinue'
+# In Constrained Language Mode (AppLocker or App Control for Business script rules) the checks below cannot run.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    throw ""PowerShell runs in $($ExecutionContext.SessionState.LanguageMode) here, so this script cannot check what it downloads. Allow the script in your AppLocker or App Control for Business policy (for example sign it with a certificate the policy trusts), or assign it to devices without such script rules.""
+}
+# Windows PE: what is installed there is gone after the restart.
+if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') {
+    throw 'This script runs in Windows PE, where the agent cannot stay. In a task sequence, run TrackVice.exe /agent /ts instead (docs/AGENT.md), or run this script after Windows is set up.'
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Customer = $Customer.Trim()
@@ -52,6 +60,12 @@ if ($MaxAgeHours -gt 0) {
         Write-Output 'Not a new enrollment. The TrackVice agent was not installed.'
         exit 0
     }
+}
+
+# Where an upload link points, without its SAS part, so a renewed link of the same place counts as the same.
+function Get-Place {
+    param([string]$Link)
+    return ([string]$Link).Split([char[]]'?', 2)[0].Trim().TrimEnd('/', '\').ToLowerInvariant()
 }
 
 # The agent is installed when TrackVice.exe is in Program Files and its scheduled task is registered.
@@ -115,6 +129,12 @@ $agentTask = Get-ScheduledTask -TaskPath '\' -TaskName 'TrackVice Agent' -ErrorA
 $agentRegistered = $agentTask -and $agentTask.State -ne 'Disabled'
 $useInstalled = $false
 if (Test-Path -Path $agentExe) {
+    # One agent per device: when it uploads to another place, another TrackVice script installed it. It is kept.
+    $installedUpload = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\TrackVice\Agent' -Name 'Upload' -ErrorAction SilentlyContinue).Upload
+    if ($agentRegistered -and $installedUpload -and (Get-Place $installedUpload) -ne (Get-Place $code.u)) {
+        Write-Output ""The TrackVice agent $(Get-AgentVersion) on this device uploads to another place than this script: another TrackVice script installed it, or it was installed for earlier storage. It is kept and this script does nothing. A device has one agent at a time, so assign one TrackVice script to it.""
+        exit 0
+    }
     if ($agentRegistered) {
         $state = if ($agentTask.State -eq 'Running') { 'installed and running' } else { 'installed and registered' }
         Write-Output ""The TrackVice agent $(Get-AgentVersion) is already $state. Nothing to do.""
@@ -215,7 +235,13 @@ try {
     if (-not $MdmPack) {
         $arguments += '/no-mdm-pack'
     }
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    try {
+        $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    }
+    catch {
+        # AppLocker and App Control for Business stop a program they do not allow before it runs.
+        throw ""TrackVice.exe could not be started: $($_.Exception.Message) If AppLocker or App Control for Business is on, allow TrackVice.exe by its publisher or file hash, not by its folder: this script runs it from a temporary folder first.""
+    }
     $message = (Get-Content -Path $out, $err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) -join ' '
 }
 finally {
@@ -249,6 +275,14 @@ $MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs an
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# In Constrained Language Mode (AppLocker or App Control for Business script rules) the checks below cannot run.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    throw ""PowerShell runs in $($ExecutionContext.SessionState.LanguageMode) here, so this script cannot check what it downloads. Allow the script in your AppLocker or App Control for Business policy (for example sign it with a certificate the policy trusts), or assign it to devices without such script rules.""
+}
+# Windows PE: what is installed there is gone after the restart.
+if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') {
+    throw 'This script runs in Windows PE, where the agent cannot stay. In a task sequence, run TrackVice.exe /agent /ts instead (docs/AGENT.md), or run this script after Windows is set up.'
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 if (-not $Download -or -not $Sha256 -or -not $Upload) {
@@ -262,6 +296,12 @@ if ($MaxAgeHours -gt 0) {
         Write-Output 'Not a new enrollment. The TrackVice agent was not installed.'
         exit 0
     }
+}
+
+# Where an upload link points, without its SAS part, so a renewed link of the same place counts as the same.
+function Get-Place {
+    param([string]$Link)
+    return ([string]$Link).Split([char[]]'?', 2)[0].Trim().TrimEnd('/', '\').ToLowerInvariant()
 }
 
 # The agent is installed when TrackVice.exe is in Program Files and its scheduled task is registered.
@@ -325,6 +365,12 @@ $agentTask = Get-ScheduledTask -TaskPath '\' -TaskName 'TrackVice Agent' -ErrorA
 $agentRegistered = $agentTask -and $agentTask.State -ne 'Disabled'
 $useInstalled = $false
 if (Test-Path -Path $agentExe) {
+    # One agent per device: when it uploads to another place, another TrackVice script installed it. It is kept.
+    $installedUpload = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\TrackVice\Agent' -Name 'Upload' -ErrorAction SilentlyContinue).Upload
+    if ($agentRegistered -and $installedUpload -and (Get-Place $installedUpload) -ne (Get-Place $Upload)) {
+        Write-Output ""The TrackVice agent $(Get-AgentVersion) on this device uploads to another place than this script: another TrackVice script installed it, or it was installed for earlier storage. It is kept and this script does nothing. A device has one agent at a time, so assign one TrackVice script to it.""
+        exit 0
+    }
     # Whatever version is installed is kept: the agent updates itself, and an older exe is never put over a newer one.
     if ($agentRegistered) {
         $state = if ($agentTask.State -eq 'Running') { 'installed and running' } else { 'installed and registered' }
@@ -359,10 +405,14 @@ else {
     Invoke-WithRetry -HostName $downloadHost -Path $exe -Action { Invoke-WebRequest -Uri $Download -OutFile $exe -UseBasicParsing }
 }
 
-$hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
-if ($hash -ne $Sha256) {
-    Remove-Item -Path $work -Recurse -Force
-    throw ""TrackVice.exe has SHA-256 $hash, expected $Sha256. Update `$Sha256 after uploading a new TrackVice.exe.""
+# The installed exe is not checked against $Sha256: the agent may have updated itself to a newer version since. It is in
+# Program Files, where only administrators can change it.
+if (-not $useInstalled) {
+    $hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
+    if ($hash -ne $Sha256) {
+        Remove-Item -Path $work -Recurse -Force
+        throw ""TrackVice.exe has SHA-256 $hash, expected $Sha256. Update `$Sha256 after uploading a new TrackVice.exe.""
+    }
 }
 
 $arguments = '/agent-install', '/upload', ""`""$Upload`"""", '/keep', $KeepHours
@@ -381,7 +431,13 @@ if ($UpdateLink) {
 if (-not $MdmPack) {
     $arguments += '/no-mdm-pack'
 }
-$process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+try {
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+}
+catch {
+    # AppLocker and App Control for Business stop a program they do not allow before it runs.
+    throw ""TrackVice.exe could not be started: $($_.Exception.Message) If AppLocker or App Control for Business is on, allow TrackVice.exe by its publisher or file hash, not by its folder: this script runs it from a temporary folder first.""
+}
 
 $message = (Get-Content -Path $out, $err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) -join ' '
 Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
@@ -413,6 +469,14 @@ $MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs an
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# In Constrained Language Mode (AppLocker or App Control for Business script rules) the checks below cannot run.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    throw ""PowerShell runs in $($ExecutionContext.SessionState.LanguageMode) here, so this script cannot check what it downloads. Allow the script in your AppLocker or App Control for Business policy (for example sign it with a certificate the policy trusts), or assign it to devices without such script rules.""
+}
+# Windows PE: what is installed there is gone after the restart.
+if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') {
+    throw 'This script runs in Windows PE, where the agent cannot stay. In a task sequence, run TrackVice.exe /agent /ts instead (docs/AGENT.md), or run this script after Windows is set up.'
+}
 
 if (-not $Download -or -not $Sha256 -or -not $Upload) {
     throw 'Fill in $Download, $Sha256 and $Upload at the top of the script.'
@@ -425,6 +489,12 @@ if ($MaxAgeHours -gt 0) {
         Write-Output 'Not a new enrollment. The TrackVice agent was not installed.'
         exit 0
     }
+}
+
+# Where an upload link points, without its SAS part, so a renewed link of the same place counts as the same.
+function Get-Place {
+    param([string]$Link)
+    return ([string]$Link).Split([char[]]'?', 2)[0].Trim().TrimEnd('/', '\').ToLowerInvariant()
 }
 
 # The agent is installed when TrackVice.exe is in Program Files and its scheduled task is registered.
@@ -488,6 +558,12 @@ $agentTask = Get-ScheduledTask -TaskPath '\' -TaskName 'TrackVice Agent' -ErrorA
 $agentRegistered = $agentTask -and $agentTask.State -ne 'Disabled'
 $useInstalled = $false
 if (Test-Path -Path $agentExe) {
+    # One agent per device: when it uploads to another place, another TrackVice script installed it. It is kept.
+    $installedUpload = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\TrackVice\Agent' -Name 'Upload' -ErrorAction SilentlyContinue).Upload
+    if ($agentRegistered -and $installedUpload -and (Get-Place $installedUpload) -ne (Get-Place $Upload)) {
+        Write-Output ""The TrackVice agent $(Get-AgentVersion) on this device uploads to another place than this script: another TrackVice script installed it, or it was installed for earlier storage. It is kept and this script does nothing. A device has one agent at a time, so assign one TrackVice script to it.""
+        exit 0
+    }
     # Whatever version is installed is kept: the agent updates itself, and an older exe is never put over a newer one.
     if ($agentRegistered) {
         $state = if ($agentTask.State -eq 'Running') { 'installed and running' } else { 'installed and registered' }
@@ -524,10 +600,14 @@ else {
     Invoke-WithRetry -HostName $downloadHost -Path $exe -Action { Copy-Item -LiteralPath $Download -Destination $exe -Force }
 }
 
-$hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
-if ($hash -ne $Sha256) {
-    Remove-Item -Path $work -Recurse -Force
-    throw ""TrackVice.exe has SHA-256 $hash, expected $Sha256. Update `$Sha256 after uploading a new TrackVice.exe.""
+# The installed exe is not checked against $Sha256: the agent may have updated itself to a newer version since. It is in
+# Program Files, where only administrators can change it.
+if (-not $useInstalled) {
+    $hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
+    if ($hash -ne $Sha256) {
+        Remove-Item -Path $work -Recurse -Force
+        throw ""TrackVice.exe has SHA-256 $hash, expected $Sha256. Update `$Sha256 after uploading a new TrackVice.exe.""
+    }
 }
 
 $arguments = '/agent-install', '/upload', ""`""$Upload`"""", '/keep', $KeepHours
@@ -546,7 +626,13 @@ if ($UpdateLink) {
 if (-not $MdmPack) {
     $arguments += '/no-mdm-pack'
 }
-$process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+try {
+    $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+}
+catch {
+    # AppLocker and App Control for Business stop a program they do not allow before it runs.
+    throw ""TrackVice.exe could not be started: $($_.Exception.Message) If AppLocker or App Control for Business is on, allow TrackVice.exe by its publisher or file hash, not by its folder: this script runs it from a temporary folder first.""
+}
 
 $message = (Get-Content -Path $out, $err -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) -join ' '
 Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
