@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.7.2" src="https://img.shields.io/badge/version-2.7.2-005fb8">
+  <img alt="Version 2.8.0" src="https://img.shields.io/badge/version-2.8.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -34,6 +34,12 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 - **The customer's storage only.** The page and the summaries stay in the customer's own storage account. User names are hidden by default, and log lines and command lines are never shared. For Hosted storage live view is coming later.
 - **Links end on their own and can be stopped**: device links after 8 hours to 7 days, links to all devices after 1 to 30 days. Customers > Live view lists the links made on your PC, with Copy again and Stop.
 - Agents from 2.8 write the live view; older agents start once they update themselves. Agents without live view turned on send nothing extra.
+
+### TrackVice Live
+
+<img src="docs/images/trackvice-live-device.png" width="620" alt="TrackVice Live: a device link in Simple, as the user at the PC sees it">
+
+<img src="docs/images/trackvice-live-share.png" width="620" alt="Share live view: a link ready to copy for one device">
 
 ## What's new in 2.7
 

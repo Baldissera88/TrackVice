@@ -2,7 +2,7 @@
 
 ## TrackVice 2.8.0
 
-Not released yet.
+11 December 2026.
 
 - **TrackVice Live: share a web page that follows a device while it deploys.** On a device with the agent, **Share live view…** (next to Collect diagnostics, in the tools menu and in Ctrl+K) makes a link for the user at the PC, a colleague or the service desk. It opens in any browser, with no TrackVice, no sign-in and no app: progress, phases, the app installing now, time left, and what to do when something fails, in plain words (Simple) or with every item and code (Technical). The page updates by itself.
 - **Share all devices of a customer.** Customers > **Live view…** makes a link to every device of the customer, for a wall screen or a service desk, with today's numbers. Two such links can be active at once (slot A and slot B), each stopped by itself.

@@ -26,7 +26,15 @@ New in TrackVice 2.8.0. It works with **customer storage**, the storage account 
 
 A **device link** shows one device: how far it is, the phase it is in, the app installing now, time left, the items done, and when something fails, what happened and what to do, with a reference such as `7KQM · 5V6W` (the device, then the deployment) to give the service desk. **Simple** uses plain words for the person at the PC; **Technical** shows every item, state and error code. The viewer can switch between them.
 
+<img src="images/trackvice-live-device.png" width="620" alt="A device link in Simple: progress, the phase, the app installing now and time left">
+
+<img src="images/trackvice-live-technical.png" width="620" alt="The same device in Technical: every item with its state, and the findings with what to do">
+
+<img src="images/trackvice-live-phone.png" width="390" alt="A device link on a phone">
+
 A **link to all devices** shows every device of the customer that writes the live view: running, stopped, finished today, with today's numbers. A device opens in the same page, and Back returns.
+
+<img src="images/trackvice-live-customer.png" width="620" alt="A link to all devices of a customer: devices that need attention, then the devices deploying now">
 
 The page updates by itself: every 15 to 30 seconds while the device works, more slowly when it is done or the tab is hidden. Each summary carries when the PC wrote it (at least every minute while it deploys) and when something last changed. The page tells a PC that has stopped writing (it may be off, restarting or offline) from one that writes but has had no news for a while, and says when it restarts and when a new deployment starts on the same device. Times are in the viewer's time zone.
 
@@ -57,6 +65,8 @@ Open the device from **Devices > Devices with the TrackVice agent**, then **Shar
 
 If the device already has an active link made on this PC, the window says so, with **Copy again**.
 
+<img src="images/trackvice-live-share.png" width="620" alt="Share live view with a link ready to copy">
+
 ## Share all devices of a customer
 
 In **Customers > Live view… > Share all devices**: choose 1 day, **7 days** or 30 days and a note, then **Make link** for slot A or slot B. Two such links can be active at once. When both are in use, **Replace…** stops the link in that slot and makes a new one.
@@ -76,6 +86,8 @@ A link stops working on its own at its end. The page then says "This link expire
 **Device links stop as a group.** Stopping one device link stops every device link of the customer within 30 seconds. TrackVice lists the other active device links made on this PC with a tick box each: the ticked ones are signed again with the same link ID and the same end, and copied so you can send them again. **Stop all live links…** stops device links and both slots at once. A stopped link says "This link was turned off by the person who shared it".
 
 **Customers > Live view > Active links** lists the links made on this PC: ID, device or slot, note, made, ends, and Active, Expired or Stopped, with **Copy again** and **Stop**. Links that ended are forgotten 30 days later. Links made on other PCs are not listed: stop all device links or a slot to be sure.
+
+<img src="images/trackvice-live-links.png" width="620" alt="Customers > Live view: the slots, the active links and the links that ended">
 
 **New live upload link…** replaces the link the agents write with and publishes it in `agent/live.json`. Agents use it within 10 minutes; their live writes are refused until then. The deployments are not affected.
 
