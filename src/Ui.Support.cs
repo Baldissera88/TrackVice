@@ -276,12 +276,23 @@ namespace TrackVice
             tips.SetToolTip(overall, "How far the deployment has come, counting the items TrackVice has seen. Click to show everything." + (estimate != null ? "\n\nTime left: " + estimate.Basis : ""));
         }
 
+        // The made-up finished devices of Contoso, for the demo's expected times.
+        readonly MadeOnce<OverviewSnapshot> demoFleet = new MadeOnce<OverviewSnapshot>(delegate { DateTime now = DateTime.UtcNow; return new OverviewLoader(OverviewDemo.Sources(now)).Read(now, true); });
+
+        void AfterDemoFleet()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke((MethodInvoker)delegate { Safe.Run(RefreshEstimate); }); }
+            catch (InvalidOperationException) { }
+        }
+
         // Per-item times from the other devices Overview read and from the reference, made again only when those change.
         void UpdateExpected(Session s, Reference r)
         {
             OverviewSnapshot snap = overviewSnap;
             // The demo has no Overview read yet: its made-up finished devices of Contoso stand in for the earlier deployments.
-            if (snap == null && engine.Mode == Modes.Demo) snap = new OverviewLoader(OverviewDemo.Sources(DateTime.UtcNow)).Read(DateTime.UtcNow, true);
+            // It is read once, away from the window's thread: read at every refresh it held up the demo every second.
+            if (snap == null && engine.Mode == Modes.Demo) snap = start.Shot != null ? demoFleet.Now() : demoFleet.Get(AfterDemoFleet);
             string customer = watchedCustomer ?? (engine.Mode == Modes.Demo ? "Contoso" : "");
             string stamp = s.Computer + "|" + (snap != null ? snap.ReadUtc.Ticks : 0) + "|" + (r != null ? r.MarkedUtc.Ticks : 0) + "|" + s.Kind + "|" + (s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile")) + "|" + TimeLeft.StillRuns(s);
             if (expected != null && (string)expectedFor == stamp) return;

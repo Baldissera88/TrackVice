@@ -26,6 +26,29 @@ namespace TrackVice.Tests
             ClusterSameAsBefore();
             TextFindSameAsIndexOf();
             TextFindBig();
+            MadeOnceAway();
+        }
+
+        // The demo's made-up fleet is read once, away from the window's thread, and kept.
+        static void MadeOnceAway()
+        {
+            int makes = 0;
+            ManualResetEvent go = new ManualResetEvent(false), done = new ManualResetEvent(false);
+            MadeOnce<string> m = new MadeOnce<string>(delegate { Interlocked.Increment(ref makes); go.WaitOne(5000); return "fleet"; });
+            Stopwatch w = Stopwatch.StartNew();
+            T.Check(m.Get(delegate { done.Set(); }) == null, "made once: nothing before it is made");
+            T.Check(m.Get(delegate { done.Set(); }) == null && w.ElapsedMilliseconds < 1000, "made once: Get does not wait");
+            go.Set();
+            T.Check(done.WaitOne(5000), "made once: done is called");
+            T.Eq("fleet", m.Get(null), "made once: then it is there");
+            T.Eq("fleet", m.Now(), "made once: Now gives it too");
+            T.Eq(1, makes, "made once: made once however often asked");
+            int tries = 0;
+            MadeOnce<string> bad = new MadeOnce<string>(delegate { if (Interlocked.Increment(ref tries) == 1) throw new IOException("x"); return "second"; });
+            T.Check(bad.Now() == null, "made once: a make that throws gives nothing");
+            T.Eq("second", bad.Now(), "made once: and is tried again");
+            MadeOnce<string> now = new MadeOnce<string>(delegate { return "here"; });
+            T.Eq("here", now.Now(), "made once: Now makes it at once, for screenshots");
         }
 
         // The search of the lists gives what IndexOf with OrdinalIgnoreCase gives, also for text outside ASCII.
