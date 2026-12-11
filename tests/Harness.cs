@@ -47,6 +47,7 @@ namespace TrackVice.Tests
             {
                 LiveViewSummaryTests.WriteGolden = Array.IndexOf(args, "--write-golden") >= 0;
                 LiveViewTests.Run();
+                ReleaseVersionTests.Run();
                 Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
                 return T.Failed == 0 ? 0 : 1;
             }
@@ -106,6 +107,8 @@ namespace TrackVice.Tests
             DataExportTests.Run();
             SettingsTests.Run();
             ChangelogTests.Run();
+            ShownPathTests.Run();
+            ReleaseVersionTests.Run();
             CustomerSetupTests.Run();
             AgentLifetimeTests.Run();
             AppGroupTests.Run();

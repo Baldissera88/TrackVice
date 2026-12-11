@@ -1042,7 +1042,7 @@ namespace TrackVice
 
         void Status(string text)
         {
-            statusLeft.Text = text;
+            statusLeft.Text = ShownPath.InText(text);
         }
 
         // ---------- detail panes ----------

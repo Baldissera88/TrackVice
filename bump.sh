@@ -1,5 +1,6 @@
 #!/bin/sh
-# Sets a new TrackVice version: TrackVice.wxs (with a new product code), src/AssemblyInfo.cs, tests/Stubs.cs, the README badge and the latest version in ROADMAP.md,
+# Sets a new TrackVice version: TrackVice.wxs (with a new product code), src/AssemblyInfo.cs, tests/Stubs.cs, the README badge, the latest version in ROADMAP.md
+# and the live page version (live/contract/contract.json, and live/TrackVice.live.html rebuilt when Node is installed),
 # and adds an empty dated section for it at the top of CHANGELOG.md, or dates the section that is there with "Not released yet.".
 # Usage: ./bump.sh <major.minor.patch>
 set -e
@@ -60,6 +61,9 @@ sed -i \
   README.md
 sed -i -e "s/(latest: TrackVice [0-9.]*)/(latest: TrackVice $new)/" ROADMAP.md
 sed -i -e "s/\"pageVersion\": \"[0-9.]*\"/\"pageVersion\": \"$new\"/" live/contract/contract.json
+# The built live page holds the page version too. Without Node it is left as it was, and release-check.sh says so.
+pagebuilt=0
+if command -v node >/dev/null 2>&1 && node live/build.mjs >/dev/null; then pagebuilt=1; fi
 
 date=$(LC_ALL=C date +'%-d %B %Y')
 if [ "$premade" = 1 ]; then
@@ -76,7 +80,7 @@ else
 fi
 mv CHANGELOG.md.new CHANGELOG.md
 
-for f in TrackVice.wxs src/AssemblyInfo.cs tests/Stubs.cs README.md ROADMAP.md; do
+for f in TrackVice.wxs src/AssemblyInfo.cs tests/Stubs.cs README.md ROADMAP.md live/contract/contract.json; do
   if ! grep -q "$new" "$f"; then
     echo "$f was not changed. Check it by hand." >&2
     exit 1
@@ -84,5 +88,6 @@ for f in TrackVice.wxs src/AssemblyInfo.cs tests/Stubs.cs README.md ROADMAP.md; 
 done
 
 echo "TrackVice $current -> $new, product code {$guid}"
-echo "Changed TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs, the README badge, ROADMAP.md and CHANGELOG.md."
+echo "Changed TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs, the README badge, ROADMAP.md, live/contract/contract.json and CHANGELOG.md."
+if [ "$pagebuilt" = 1 ]; then echo "Built live/TrackVice.live.html with page version $new."; else echo "Run node live/build.mjs to build live/TrackVice.live.html with page version $new." >&2; fi
 echo "Write the changes in CHANGELOG.md, then build, test and commit."

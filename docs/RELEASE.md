@@ -13,6 +13,15 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 
 ## Steps
 
+0. **Merge the work branches.** Work for a release is done in branches, often each in its own worktree (`git worktree list`). On a clean `main`, merge them one at a time:
+
+   ```sh
+   git merge --no-ff <branch>
+   ./build.sh && ./tests/run.sh
+   ```
+
+   Build and test after each merge, not only after the last one: two branches that each pass can break together. Branches do not touch `CHANGELOG.md` or the version; the changelog lines of each branch are kept next to it and go into the new section in step 2. When a branch is merged, remove its worktree and the branch (`git worktree remove <folder>`, `git branch -d <branch>`).
+
 1. **Bump the version.** On a clean `main`:
 
    ```powershell
@@ -21,16 +30,27 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 
    or `./bump.sh 1.2.0` on Linux. It writes the version to `TrackVice.wxs` with a new product code (the upgrade code stays, so the MSI upgrades the old version), `src/AssemblyInfo.cs` and `tests/Stubs.cs`, and adds a dated section to the top of `CHANGELOG.md`. It refuses a version that is not higher than the current one.
 
+   `bump.sh` also sets the version in the README badge, in `ROADMAP.md` and the live view page version (`pageVersion` in `live/contract/contract.json`; `PageVersion` in `src/LiveViewContract.cs` is taken from the assembly version, so it follows by itself), and builds `live/TrackVice.live.html` again with `node live/build.mjs` when Node is installed; without Node, run that yourself. The page version must be the TrackVice version: `live/build.mjs`, the tests and `release-check.sh` refuse anything else.
+
 2. **Write the changelog.** Fill in the new section in `CHANGELOG.md` in the same style as the others. It becomes the release notes and the winget release notes. `release.ps1` stops while the section has only the date.
 
 3. **Build.** `.\build.ps1`, or `./build.sh` on Linux. `release.ps1` builds again in step 5, so this is only to check.
 
-4. **Test.** Run `./tests/run.sh` on Linux or WSL; it must end with `0 failed`. Go through the device checklist below for anything that changed. Then commit and push:
+4. **Test.** Run `./release-check.sh` on Linux or WSL (below); it ends with the tests, which must end with `0 failed`. Go through the device checklist below for anything that changed. Then commit and push:
 
    ```powershell
    git commit -am "TrackVice 1.2.0"
    git push
    ```
+
+   **`release-check.sh`** stops at the first problem, before the build and the tests, which take long:
+
+   - the version differs between `src/AssemblyInfo.cs`, `TrackVice.wxs`, `pageVersion` in `live/contract/contract.json`, the built `live/TrackVice.live.html` (and, with Node, `node live/build.mjs --check` fails), or `PageVersion` in `src/LiveViewContract.cs` is a fixed text instead of the assembly version;
+   - the top section of `CHANGELOG.md` is not for this version, or has no date line or no items;
+   - a picture in `docs/images/` holds a Linux path (`/tmp/`, `/root/`, `/home/`): in its bytes always, and in its text when `tesseract` and ImageMagick are installed (each picture is enlarged three times first, since small text is not read otherwise; `TV_NO_OCR=1` skips this, which takes a few minutes);
+   - a tracked file has one of the words that must not be in the repository. The list is in `release-check.sh`, encoded; a third-party notice file may name the one web address the list allows.
+
+   `./release-check.sh --no-tests` runs only the checks.
 
 5. **Build and sign.** Look first at what would happen. `-WhatIf` runs every check and changes nothing:
 
@@ -183,7 +203,7 @@ It prints `Verified OK`. Then compare the files with `SHA256SUMS.txt` as before.
 
 ## Screenshots for the documentation
 
-The pictures in `docs/images/` come from the demos, so they hold no real data. Retake them when the look of a window changes, and for every major version, so the version in the status bar is right (the current ones show TrackVice 2.8.0).
+The pictures in `docs/images/` come from the demos, so they hold no real data. Retake them when the look of a window changes, and for every major version, so the version in the status bar is right.
 
 Each picture is one command. `--page` chooses the window (the names are in the `--page` comments in `src/`, for example `overview`, `getstarted`, `yourstorage`, `addcustomer`, `keyvault`, `vaultsetup`, `names`, `downloads-confirm`, `publish`, `stats`, `compare`, `wall`, `tsagent`, `intunestatus`, `receiver`), `--tab` the step or tab, `--size` the size of the window and `--theme` the theme:
 
@@ -193,7 +213,22 @@ xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --demo --at 
 xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --size 900x700 --theme vice --page yourstorage --tab 0 --shot docs/images/trackvice-your-storage.png
 ```
 
-Look at every picture before you keep it. On Linux the window leaves a dark strip along the bottom, so crop it off. Leave out `--demo` for dialogs, so that no tooltip of the main window shows in the picture, and run the exe from a short path, because pages like Publish show it. Keep the pictures as PNG with at most 256 colors, which keeps them small.
+Look at every picture before you keep it. Leave out `--demo` for dialogs, so that no tooltip of the main window shows in the picture.
+
+With `--demo` or `--shot`, TrackVice shows every local path as a made-up Windows path: its own exe as `C:\Program Files\TrackVice\TrackVice.exe`, `%LOCALAPPDATA%` as `C:\Users\ada\AppData\Local`, the temp folder, Documents and the others alike (`src/ShownPath.cs`). Pages like Publish agent update, Settings > Downloads and Remove everything show them. Still, copy the exe to a short path first, so a path that is missed is easy to see, and check the pictures with `release-check.sh`:
+
+```sh
+mkdir -p /tmp/tvs && cp TrackVice.exe /tmp/tvs/TrackVice.exe
+```
+
+To retake a picture with the same size: on Linux the window leaves a dark strip of 27 pixels along the bottom. Take it 27 pixels higher than the picture, crop the strip off and reduce it to 256 colors in one step, for example for the 800x573 `trackvice-publish.png`:
+
+```sh
+xvfb-run -a -s "-screen 0 1600x1100x24" mono /tmp/tvs/TrackVice.exe --size 800x600 --theme vice --page publish --shot /tmp/publish.png
+convert /tmp/publish.png -crop 800x573+0+0 +repage -dither None -colors 256 PNG8:docs/images/trackvice-publish.png
+```
+
+A settings page that scrolls to its row shows a little more of the row above when the window is higher, so compare the new picture with the old one, not only its size (`identify` shows the size and the number of colors).
 
 ## Before a release: device checklist
 
@@ -206,4 +241,6 @@ Go through [TESTING.md](TESTING.md) on real devices for the parts the release ch
 - [ ] The update from the previous release, once published: Settings > Updates > Check now, then Install, with the MSI install and with a copy in a folder. TrackVice opens again in the new version and offers to publish it to Hosted storage.
 - [ ] The signed exe and MSI show the publisher in the file properties and the UAC prompt.
 - [ ] The pictures in `docs/images/` show this version, see Screenshots for the documentation.
+- [ ] For a release that changes TrackVice Live or its storage: the Azurite tests (`TV_AZURITE`, see `tests/LiveViewAzuriteTests.cs`) and the check against a real Azure storage account, which is kept outside the repository because it needs a subscription and signs in. Azure answers some things differently from Azurite, such as 403 `AuthenticationFailed` for stopped and expired links alike (see [What Azure answers](LIVE.md#what-azure-answers)).
+- [ ] `./release-check.sh` passes on the commit that is released.
 - [ ] Anything that failed is in the changelog or fixed before the release.

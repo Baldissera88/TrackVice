@@ -217,7 +217,7 @@ namespace TrackVice
 
         public void Say(string text, bool error)
         {
-            Text = text ?? "";
+            Text = ShownPath.InText(text) ?? "";
             IsError = error;
             Fit();
             Invalidate();

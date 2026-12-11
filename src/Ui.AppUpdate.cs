@@ -407,7 +407,7 @@ namespace TrackVice
 
         public void Status(string text)
         {
-            Ui(delegate { status.Text = text; }, false);
+            Ui(delegate { status.Text = ShownPath.InText(text); }, false);
         }
 
         public void Problem(string text)

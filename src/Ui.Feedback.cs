@@ -351,7 +351,7 @@ namespace TrackVice
 
         public void Say(string text, bool canPublish, string closeText)
         {
-            Text2.Text = text;
+            Text2.Text = ShownPath.InText(text);
             PublishButton.Visible = canPublish;
             publishShown = canPublish;
             PublishButton.Enabled = true;

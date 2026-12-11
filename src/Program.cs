@@ -130,6 +130,7 @@ namespace TrackVice
             // can be shaped to make a pattern run for minutes. Set before any pattern is made.
             AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(2));
             SafeDllSearch();
+            ShownPath.Self = Location;
             args = args ?? new string[0];
             if (args.Length > 0 && args[0] == "--apply-update") return UpdatesUi.Apply(args);
             if (args.Length > 0 && (args[0].StartsWith("/") || (args[0].StartsWith("-") && !args[0].StartsWith("--"))))
@@ -202,6 +203,8 @@ namespace TrackVice
                 else if (Directory.Exists(a)) o.Folder = a;
                 else if (a.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && File.Exists(a)) o.File = a;
             }
+            // Pictures and demos show made-up Windows paths, not the folder they run from.
+            ShownPath.Pretend = o.Demo != null || o.Shot != null;
             StartTrace.Mark("arguments");
             using (MainForm f = new MainForm(o))
             {

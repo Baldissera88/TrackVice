@@ -360,9 +360,17 @@ namespace TrackVice
     public sealed class SettingRow : Panel, IThemed, IMeasured
     {
         Theme theme = Theme.Light();
-        public string Glyph, Title, Desc, Value;
+        public string Glyph, Title, Value;
+        string desc;
         public bool MonoDesc;
         public readonly Control Accessory;
+
+        // In the demos, the local paths in it are shown as made-up Windows paths (ShownPath).
+        public string Desc
+        {
+            get { return desc; }
+            set { desc = ShownPath.InText(value); }
+        }
         // A longer explanation behind a small More link under the description.
         public string More;
         // Marked: changed from its default. Highlight: the setting a search opened.
@@ -1037,7 +1045,7 @@ namespace TrackVice
                 b.Append("Windows: ").Append(Program.OsVersion()).Append("\r\n");
                 b.Append(".NET: ").Append(Environment.Version).Append(Environment.Is64BitProcess ? ", 64-bit" : ", 32-bit").Append("\r\n");
                 b.Append("Administrator: ").Append(Program.IsAdmin ? "yes" : "no").Append("\r\n");
-                b.Append("Program: ").Append(Program.Location).Append("\r\n");
+                b.Append("Program: ").Append(ShownPath.Of(Program.Location)).Append("\r\n");
                 if (cli != null) b.Append("\r\n").Append(cli.AsText());
                 bCopy.Text = Menus.Copy(b.ToString()) ? "Copied" : "Clipboard busy";
             });

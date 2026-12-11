@@ -10,7 +10,15 @@ namespace TrackVice
         public const string Schema = "trackvice.live/1";
         public const string FragmentPrefix = "tvl1.";
         // The version of the page this TrackVice publishes, and its footer name.
-        public const string PageVersion = "2.8.0";
+        // The TrackVice version, from the assembly, so it cannot drift from it; bump.sh sets pageVersion in
+        // live/contract/contract.json to the same, and release-check.sh compares them.
+        public static readonly string PageVersion = AppVersion();
+
+        static string AppVersion()
+        {
+            object[] a = typeof(LiveViewContract).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
+            return a.Length > 0 ? ((System.Reflection.AssemblyInformationalVersionAttribute)a[0]).InformationalVersion : typeof(LiveViewContract).Assembly.GetName().Version.ToString(3);
+        }
         public const string PageFooter = "TrackVice Live 2.8";
         // Agents from this version write the live summary.
         public const string MinAgent = "2.8.0";

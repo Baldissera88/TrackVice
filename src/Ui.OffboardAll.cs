@@ -172,7 +172,7 @@ namespace TrackVice
         // The folder as the page shows it: the demo shows a Windows path on every system.
         string FolderText
         {
-            get { return demo ? @"C:\Users\ada\AppData\Local\TrackVice" : LocalData.Root; }
+            get { return demo ? ShownPath.User + @"\AppData\Local\TrackVice" : LocalData.Root; }
         }
 
         protected override void Footer(List<Control> l)
@@ -180,7 +180,7 @@ namespace TrackVice
             l.Add(new SectionTitle("Uninstall TrackVice"));
             string code;
             string text = Uninstaller.Find(out code);
-            if (demo) text = text.Replace(Program.Location ?? "TrackVice.exe", @"C:\Tools\TrackVice\TrackVice.exe");
+            if (demo) text = ShownPath.MapText(text, ShownPath.Roots());
             if (code != null) l.Add(Row(Glyphs2.Reset, "Uninstall after closing", text, bUninstall));
             else l.Add(Row(Glyphs.Info, "Uninstall", text, null));
         }
