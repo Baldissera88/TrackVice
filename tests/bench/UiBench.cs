@@ -11,7 +11,7 @@ namespace TrackVice.Bench
 
     // Speed benches of the viewer, run under a display (xvfb-run on Linux):
     //   mono UiBench.exe home            50 customers and a 5 MB history.json for the user in HOME / LOCALAPPDATA
-    //   mono UiBench.exe session <file>  a session with 2,000 items and 50,000 events
+    //   mono UiBench.exe session <file> [items] [events]  a session with 2,000 items and 50,000 events unless given
     //   mono UiBench.exe ui <file>       opens the session in the main window and times what a user does with it
     public static class BenchMain
     {
@@ -25,7 +25,9 @@ namespace TrackVice.Bench
             if (args.Length >= 2 && args[0] == "session")
             {
                 Stopwatch w = Stopwatch.StartNew();
-                Session s = BenchData.BigSession(2000, 50000, DateTime.UtcNow);
+                int items = args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : 2000;
+                int events = args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : 50000;
+                Session s = BenchData.BigSession(items, events, DateTime.UtcNow);
                 s.Save(args[1]);
                 Console.WriteLine("session written in " + w.ElapsedMilliseconds + " ms, " + new FileInfo(args[1]).Length / 1024 + " KB");
                 return 0;
@@ -40,9 +42,27 @@ namespace TrackVice.Bench
                 Console.WriteLine("Tracker " + w.ElapsedMilliseconds + " ms " + (t != null));
                 return 0;
             }
+            if (args.Length >= 2 && args[0] == "mem") return Mem(args[1]);
             if (args.Length >= 2 && args[0] == "ui") return Ui(args[1], args.Length > 2 ? args[2] : "all");
             Console.WriteLine("home | session <file> | ui <file>");
             return 1;
+        }
+
+        static long Heap()
+        {
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            return GC.GetTotalMemory(true) / 1024 / 1024;
+        }
+
+        // Memory after each step of opening a session.
+        static int Mem(string file)
+        {
+            Console.WriteLine("start " + Heap() + " MB");
+            Session s = Session.Load(file);
+            Console.WriteLine("loaded " + Heap() + " MB");
+            Engine e = Engine.ForFile(file);
+            Console.WriteLine("engine " + Heap() + " MB " + (e != null) + " " + s.Items.Count);
+            return 0;
         }
 
         static int Home()
@@ -164,7 +184,7 @@ namespace TrackVice.Bench
             TextBox tlSearch = (TextBox)F(f, "tlSearch");
             object engine = F(f, "engine");
             Session s = (Session)engine.GetType().GetField("S").GetValue(engine);
-            Console.WriteLine("items " + s.Items.Count + ", events " + s.Events.Count);
+            Console.WriteLine("items " + s.Items.Count + ", events " + s.Events.Count + ", heap " + Heap() + " MB");
             bool all = only == "all";
 
             if (all || only == "model")
