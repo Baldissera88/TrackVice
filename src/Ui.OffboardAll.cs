@@ -78,6 +78,17 @@ namespace TrackVice
             l.Add(new SectionTitle("Read"));
         }
 
+        // Hosted storage is the only sign-in of this page: Azure.
+        protected override void SignInFor(OffboardNeed need)
+        {
+            if (need == OffboardNeed.Azure && own != null) SignInOwn();
+        }
+
+        protected override void OwnSignedInNow()
+        {
+            SignedInNow();
+        }
+
         void RemoveOne(Customer c)
         {
             if (busy || running) return;
@@ -95,16 +106,23 @@ namespace TrackVice
             Func<DateTime> now = delegate { return DateTime.UtcNow; };
             if (own != null)
             {
+                string who = ownIn != null && !string.IsNullOrEmpty(ownIn.Account) ? ownIn.Account : !string.IsNullOrEmpty(own.Tenant) ? own.Tenant : own.Account;
                 if (OwnSignedIn)
                 {
-                    try { p.AddRange(OffboardStorage.PlanHostedAccount(OwnArm(), web, own, delegate { return OwnWithKey(own); }, now, VaultAddress() != null)); }
+                    try
+                    {
+                        List<OffboardItem> l = OffboardStorage.PlanHostedAccount(OwnArm(), web, own, delegate { return OwnWithKey(own); }, now, VaultAddress() != null);
+                        foreach (OffboardItem i in l) if (i.Offered) i.Uses(OffboardNeed.Azure, who, false);
+                        p.AddRange(l);
+                    }
                     catch (Exception ex)
                     {
                         string m = Secrets.Mask(LaunchGuard.Hide(ex.Message) ?? ex.Message);
                         p.Add(OffboardItem.Hand(OffboardArea.Hosted, 12, "hosted-read", "Hosted storage " + own.Account + " could not be read", m.TrimEnd('.') + ". Read again, or remove it in the Azure portal"));
                     }
                 }
-                else p.Add(OffboardItem.Hand(OffboardArea.Hosted, 12, "hosted-signin", "Hosted storage " + own.Account, "Sign in to Azure above and read again: TrackVice then stops its links and shows what is in it. Without it, Hosted storage stays as it is in Azure and its links keep working until they expire"));
+                else p.Add(OffboardItem.Wait(OffboardArea.Hosted, 12, "hosted-signin", "Stop every link of Hosted storage " + own.Account,
+                    "After the sign-in TrackVice reads " + own.Account + " and shows its links, containers and data, each with its own switch. Without it, Hosted storage stays as it is in Azure and its links keep working until they expire", false, OffboardNeed.Azure, who));
             }
             List<string> names = new List<string>();
             foreach (Customer c in book.All) names.Add(c.Name);

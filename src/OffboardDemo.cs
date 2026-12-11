@@ -350,19 +350,42 @@ namespace TrackVice
         // Signed in everywhere: Graph, Azure and the Key Vault, with made-up tokens.
         public static void SignedIn(OffboardContext x, DemoOffboardVault vault)
         {
-            x.Graph = delegate { return "demo-graph-token"; };
-            x.GraphUsage = x.Graph;
-            Arm arm = new Arm(x.Web, delegate { return "demo-arm-token"; });
-            arm.Pause = delegate { };
-            x.Azure = arm;
+            SignIn(x, OffboardNeed.Intune);
+            SignIn(x, OffboardNeed.Azure);
             if (vault != null)
             {
-                string p;
-                x.Vault = VaultAddress.Parse("fabrikam-vault", out p);
-                vault.Vault.Host = x.Vault.Host;
-                vault.Vault.Add(VaultCustomers.SecretName(Customer), Customer, "{}", new DateTime(2026, 11, 12, 13, 5, 0, DateTimeKind.Utc));
-                x.VaultHttp = vault;
-                x.VaultToken = delegate { return "demo-vault-token"; };
+                UseVault(x, vault);
+                SignIn(x, OffboardNeed.Vault);
+            }
+        }
+
+        // The Key Vault of Settings > Customers with the customer's secret in it, not signed in yet.
+        public static void UseVault(OffboardContext x, DemoOffboardVault vault)
+        {
+            string p;
+            x.Vault = VaultAddress.Parse("fabrikam-vault", out p);
+            vault.Vault.Host = x.Vault.Host;
+            vault.Vault.Add(VaultCustomers.SecretName(Customer), Customer, "{}", new DateTime(2026, 11, 12, 13, 5, 0, DateTimeKind.Utc));
+            x.VaultHttp = vault;
+        }
+
+        // One sign-in, with a made-up token.
+        public static void SignIn(OffboardContext x, OffboardNeed need)
+        {
+            switch (need)
+            {
+                case OffboardNeed.Intune:
+                    x.Graph = delegate { return "demo-graph-token"; };
+                    x.GraphUsage = x.Graph;
+                    break;
+                case OffboardNeed.Azure:
+                    Arm arm = new Arm(x.Web, delegate { return "demo-arm-token"; });
+                    arm.Pause = delegate { };
+                    x.Azure = arm;
+                    break;
+                case OffboardNeed.Vault:
+                    if (x.Vault != null) x.VaultToken = delegate { return "demo-vault-token"; };
+                    break;
             }
         }
     }
