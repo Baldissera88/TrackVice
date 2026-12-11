@@ -12,6 +12,36 @@ namespace TrackVice.Tests
             KeyAccessOffStops();
             ListFailsMakesNothing();
             NameKeptWhenLaterPartFails();
+            ScriptKeptWhenAssignFails();
+        }
+
+        // The platform script was added and its assignment failed: Retry assigns the script this wizard added, without
+        // asking whether to replace a script it did not add, and adds no second one.
+        static void ScriptKeptWhenAssignFails()
+        {
+            Kit b = new Kit("azure");
+            b.Run.RunStorage(b.Arm(), b.Plan(), Exe, "2.2.0");
+            b.Run.RunCustomer("Woodgrove", "", null, false);
+            b.Run.ConfirmTenant(DemoWizardWeb.TenantId);
+            b.Web.Status = 500;
+            b.Web.Only = "/assign";
+            T.Check(Throws(delegate { b.Run.RunDevices(SetupWizard.TargetAutopilot, null, b.Intune(), delegate { return false; }, null); }), "assign fails: the step stops");
+            T.Eq(DemoAddCustomerWeb.ScriptId, b.Run.State.ScriptId, "assign fails: the script added is kept as this wizard's own");
+            T.Eq(DemoWizardWeb.TenantId, b.Run.State.ScriptTenant, "assign fails: with its tenant");
+            T.Check(!b.Run.State.DevicesDone, "assign fails: the step is not done");
+            Predicate<WebCall> create = delegate (WebCall c) { return c.Method == "POST" && c.Url == IntuneScripts.ScriptsUrl; };
+            int creates = b.Web.Calls.FindAll(create).Count;
+            T.Eq(1, creates, "assign fails: one script was added");
+            b.Web.Status = 0;
+            bool asked = false;
+            SetupWizardRun again = new SetupWizardRun(SetupWizardState.Parse(b.Run.State.Text()), b.Web, b.Secrets, b.Keys, b.Book);
+            again.Now = delegate { return Now; };
+            again.SaveBook = delegate { b.Saves++; };
+            again.SignedTenantId = DemoWizardWeb.TenantId;
+            again.RunDevices(SetupWizard.TargetAutopilot, null, b.Intune(), delegate { asked = true; return false; }, null);
+            T.Check(!asked, "assign fails: Retry does not ask about the wizard's own script");
+            T.Eq(creates, b.Web.Calls.FindAll(create).Count, "assign fails: no second script");
+            T.Check(again.State.DevicesDone && b.Web.Assigned == DemoAddCustomerWeb.GroupId, "assign fails: Retry assigns it");
         }
 
         sealed class FailPut : IWeb

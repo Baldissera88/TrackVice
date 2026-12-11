@@ -2645,12 +2645,22 @@ namespace TrackVice
                 r.Upload = UploadOfCode();
                 r.MadeUtc = Now();
                 Progress("Adding the platform script to Intune...");
-                r.ToIntune(api, delegate
+                try
                 {
-                    // The script this wizard added for this customer gets the new content without a question.
-                    if (mine.Length > 0 && string.Equals(r.ScriptId, mine, StringComparison.OrdinalIgnoreCase)) return true;
-                    return replace != null && replace();
-                });
+                    r.ToIntune(api, delegate
+                    {
+                        // The script this wizard added for this customer gets the new content without a question.
+                        if (mine.Length > 0 && string.Equals(r.ScriptId, mine, StringComparison.OrdinalIgnoreCase)) return true;
+                        return replace != null && replace();
+                    });
+                }
+                catch (Exception)
+                {
+                    // The script was added and a later part (such as its assignment) failed: it is this wizard's own, so
+                    // Retry updates and assigns it without asking whether to replace a script it did not add.
+                    if (!r.ScriptExisted && GraphClient.IsGuid(r.ScriptId)) { State.ScriptId = r.ScriptId; State.ScriptTenant = tid; }
+                    throw;
+                }
                 State.ScriptId = r.ScriptId;
                 State.ScriptTenant = tid;
                 if (r.Group != null)
