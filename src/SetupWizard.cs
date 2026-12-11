@@ -706,6 +706,8 @@ namespace TrackVice
         }
 
         public const string AnswerAbove = "Answer the question above.";
+        // Set up a customer is open in this or another TrackVice window: two would make the same things at once.
+        public const string OpenAlready = "Set up a customer is open already, in this or another TrackVice window. Switch to that window to go on; it continues where it is. Or close it there and choose Set up a customer again.";
         public const string Working = "Checking\u2026";
 
         // The tenant box of the Customer step: empty, a domain such as contoso.onmicrosoft.com, or a tenant ID.

@@ -16,6 +16,7 @@ namespace TrackVice.Tests
             SignInAgainKeepsReason();
             SetupWizardTests.SetupFlowStorage();
             Conflicts();
+            T.Check(SetupWizard.OpenAlready.Contains("Switch to that window") && SetupWizard.OpenAlready.Contains("close it"), "open already: says what to do next");
         }
 
         // A sign-in that failed: the card has Retry (the same sign-in again), never "press Retry" without one, and keeps

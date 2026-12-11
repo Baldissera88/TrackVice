@@ -2351,7 +2351,7 @@ namespace TrackVice
             SetupWizardDialog open;
             try { open = add == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, delegate { return SetupWizardDialog.ForAdd(theme, add, way); }); }
             catch (SetupException ex) { Status(ex.Message); return; }
-            if (open == null) { Status("Set up a customer is open already, in this or another TrackVice window."); return; }
+            if (open == null) { Status(SetupWizard.OpenAlready); return; }
             using (SetupWizardDialog d = open)
             {
                 d.ShowDialog(this);
