@@ -13,6 +13,7 @@ namespace TrackVice.Tests
         {
             SignInProblems();
             ForgetSignIn();
+            SignInAgainKeepsReason();
         }
 
         // A sign-in that failed: the card has Retry (the same sign-in again), never "press Retry" without one, and keeps
@@ -50,6 +51,23 @@ namespace TrackVice.Tests
 
             SetupProblem key = SetupErrorMap.ExplainSignIn("Bad token sig=abcdef1234567890", "sign in to Intune");
             T.Check(!key.Text.Contains("abcdef1234567890"), "a link signature in a sign-in error is masked");
+        }
+
+        // A step refused for its sign-in says why (which tenant) and not only "sign in again".
+        static void SignInAgainKeepsReason()
+        {
+            SetupProblem p = SetupErrorMap.Explain(new SetupException("Nothing was changed in Intune. The sign-in is to the tenant of Fabrikam. Sign in again to the tenant of Contoso."), "add the script");
+            T.Check(p.SignInAgain, "the other tenant offers Sign in again");
+            T.Check(p.Why.Contains("tenant of Fabrikam") && p.Why.StartsWith("Nothing was changed", StringComparison.Ordinal), "the reason names the tenant signed in to: " + p.Why);
+            T.Check(p.Do.StartsWith("Sign in again to the tenant of Contoso.", StringComparison.Ordinal) && p.Do.Contains("Retry"), "the advice names the right tenant: " + p.Do);
+
+            p = SetupErrorMap.Explain(new SetupException("Sign in again to Azure. The account key of Hosted storage is not kept on this PC."), "add the customer");
+            T.Check(p.Do.Contains("account key of Hosted storage is not kept") && p.Do.StartsWith("Sign in again to Azure.", StringComparison.Ordinal), "advice first, with its reason: " + p.Text);
+            T.Check(p.Why.Length > 0, "and the reason is never empty");
+
+            p = SetupErrorMap.Explain(new SetupException("TrackVice could not read which tenant you signed in to. Sign in again."), "add the script");
+            T.Eq("TrackVice could not read which tenant you signed in to.", p.Why, "one reason, one advice");
+            T.Check(p.Do.StartsWith("Sign in again. Then press Retry.", StringComparison.Ordinal), "advice: " + p.Do);
         }
 
         sealed class TokenWeb : IWeb

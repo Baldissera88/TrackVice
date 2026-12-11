@@ -1162,8 +1162,21 @@ namespace TrackVice
             }
             if (status == 401 || msg.IndexOf("Sign in again", StringComparison.OrdinalIgnoreCase) >= 0 || msg == "Not signed in.")
             {
-                p.Why = status == 401 || msg == "Not signed in." ? "The sign-in has expired or is not there." : First(msg);
-                p.Do = "Sign in again, then press Retry. " + RetrySafe;
+                if (status == 401 || msg == "Not signed in.")
+                {
+                    p.Why = "The sign-in has expired or is not there.";
+                    p.Do = "Sign in again, then press Retry. " + RetrySafe;
+                }
+                else
+                {
+                    // The reason is every sentence but the one that says to sign in again, which, with what follows it,
+                    // is the advice: "Nothing was changed. The sign-in is to the tenant of Fabrikam. Sign in again to ...".
+                    List<string> why = new List<string>(), todo = new List<string>();
+                    foreach (string x in Sentences(msg))
+                        (todo.Count > 0 || x.IndexOf("Sign in again", StringComparison.OrdinalIgnoreCase) >= 0 ? todo : why).Add(x);
+                    p.Why = why.Count > 0 ? string.Join(" ", why.ToArray()) : "The sign-in cannot be used for this step.";
+                    p.Do = string.Join(" ", todo.ToArray()) + " Then press Retry. " + RetrySafe;
+                }
                 p.SignInAgain = true;
                 return p;
             }
@@ -1247,6 +1260,20 @@ namespace TrackVice
             for (int i = 0; i + 2 < s.Length; i++)
                 if (s[i] == '.' && s[i + 1] == ' ' && char.IsUpper(s[i + 2])) return i + 1;
             return -1;
+        }
+
+        static List<string> Sentences(string msg)
+        {
+            List<string> l = new List<string>();
+            string s = (msg ?? "").Trim();
+            while (s.Length > 0)
+            {
+                int c = Cut(s);
+                if (c < 0) { l.Add(Sentence(s)); break; }
+                l.Add(Sentence(s.Substring(0, c)));
+                s = s.Substring(c).Trim();
+            }
+            return l;
         }
 
         static string First(string msg)
