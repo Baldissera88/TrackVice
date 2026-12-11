@@ -46,6 +46,13 @@ namespace TrackVice
             }
         }
 
+        // The sign-in for this app and tenant is dropped, so the next Get starts a new one (Sign in again).
+        public static void Forget(WebSignIn s)
+        {
+            if (s == null) return;
+            lock (gate) kept.Remove(Key(s));
+        }
+
         public static void Clear()
         {
             lock (gate) kept.Clear();
