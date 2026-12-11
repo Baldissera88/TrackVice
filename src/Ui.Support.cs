@@ -384,7 +384,7 @@ namespace TrackVice
 
         static bool HasNote(RemoteDeployment d, string q)
         {
-            return (d.EnrollUser != null && d.EnrollUser.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) || DeviceNotes.Of(d.Device).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+            return TextFind.Has(d.EnrollUser, q) || TextFind.Has(DeviceNotes.Of(d.Device), q);
         }
 
         void CopyTicket(RemoteDeployment d)

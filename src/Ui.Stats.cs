@@ -445,7 +445,7 @@ namespace TrackVice
 
         static bool Has(string s, string q)
         {
-            return s != null && s.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+            return TextFind.Has(s, q);
         }
 
         void Export()

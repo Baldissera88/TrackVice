@@ -24,6 +24,56 @@ namespace TrackVice.Tests
             ExpectedTimesBig();
             ExpectedTimesKept();
             ClusterSameAsBefore();
+            TextFindSameAsIndexOf();
+            TextFindBig();
+        }
+
+        // The search of the lists gives what IndexOf with OrdinalIgnoreCase gives, also for text outside ASCII.
+        static void TextFindSameAsIndexOf()
+        {
+            string[] fixedCases = { "", "a", "A", "ab", "Contoso", "CONTOSO-PC12", "pc1", "\u0131", "i", "I", "K", "\u212a", "\u00e5", "\u00c5", "Str\u00e5le", "STR\u00c5LE", "x\u0131y", "XIY", "\ud83d\ude00", "Number 4", "number 4 " };
+            int differ = 0, n = 0;
+            foreach (string a in fixedCases)
+                foreach (string b in fixedCases)
+                {
+                    n++;
+                    if (TextFind.Has(a, b) != TextFind.Slow(a, b)) { differ++; Console.WriteLine("textfind differs: '" + a + "' '" + b + "'"); }
+                }
+            Random r = new Random(9);
+            string alphabet = "aAbBzZ09 -_.|@kKiI\u0131\u0130\u212a\u00e5\u00c5\u00df[]";
+            for (int k = 0; k < 20000; k++)
+            {
+                char[] x = new char[r.Next(0, 12)], y = new char[r.Next(0, 4)];
+                for (int i = 0; i < x.Length; i++) x[i] = alphabet[r.Next(r.Next(3) == 0 ? alphabet.Length : 18)];
+                for (int i = 0; i < y.Length; i++) y[i] = alphabet[r.Next(r.Next(3) == 0 ? alphabet.Length : 18)];
+                string a = new string(x), b = new string(y);
+                n++;
+                if (TextFind.Has(a, b) != TextFind.Slow(a, b)) differ++;
+            }
+            T.Eq(0, differ, "text find: the same as IndexOf with OrdinalIgnoreCase in " + n + " cases");
+            T.Check(!TextFind.Has(null, "a") && !TextFind.Has("a", null) && TextFind.Has("a", ""), "text find: null finds nothing, an empty search finds everything");
+        }
+
+        // Typing in the timeline search of a session with 40,000 events: every event is looked at.
+        static void TextFindBig()
+        {
+            List<string> texts = new List<string>();
+            for (int e = 0; e < 40000; e++) texts.Add("[Win32App][ActionProcessor] Event number " + e + " for app " + (e % 9000) + ": detection, download and install progress line");
+            string[] typed = { "n", "nu", "num", "numb", "number 4", "NUMBER 43", "zzz" };
+            int hitsNew = 0, hitsOld = 0;
+            long fast = long.MaxValue, slow = long.MaxValue;
+            for (int round = 0; round < 3; round++)
+            {
+                Stopwatch w = Stopwatch.StartNew();
+                foreach (string q in typed) foreach (string t in texts) if (TextFind.Has(t, q)) hitsNew++;
+                fast = Math.Min(fast, w.ElapsedMilliseconds);
+                w.Restart();
+                foreach (string q in typed) foreach (string t in texts) if (TextFind.Slow(t, q)) hitsOld++;
+                slow = Math.Min(slow, w.ElapsedMilliseconds);
+            }
+            Console.WriteLine("speed: 7 searches of 40,000 events " + fast + " ms, before " + slow + " ms");
+            T.Eq(hitsOld, hitsNew, "text find: the same events are found");
+            T.Check(fast < 10000, "text find: 7 searches of 40,000 events within 10 s (" + fast + " ms)");
         }
 
         // Kept answers follow every change: the name, the kind, Set, other history, and a share given by the caller.
