@@ -720,6 +720,17 @@ namespace TrackVice
             return m;
         }
 
+        // When the device last uploaded. The summary has the device's own time; the store has its own (Last-Modified of
+        // the blob, or the time the share wrote the file). A device whose clock is off would look silent, or alive when it
+        // is not, so when the two differ by more than DeviceClock.MaxOffset the store's time is taken.
+        public static DateTime LastUpload(DateTime? deviceUtc, DateTime storeUtc)
+        {
+            if (!deviceUtc.HasValue) return storeUtc;
+            if (storeUtc.Year <= 2000) return deviceUtc.Value;
+            TimeSpan off = deviceUtc.Value - storeUtc;
+            return off.Duration() > DeviceClock.MaxOffset ? storeUtc : deviceUtc.Value;
+        }
+
         public static RemoteDeployment ToDeployment(StoreEntry e, DateTime nowUtc)
         {
             RemoteDeployment d = new RemoteDeployment();
@@ -734,7 +745,7 @@ namespace TrackVice
             d.EnrollUser = Who.Join(Str(e, "username"), Str(e, "user"));
             d.Version = Str(e, "version");
             d.StartUtc = Time(e, "started");
-            d.LastUtc = Time(e, "updated") ?? e.ModifiedUtc;
+            d.LastUtc = LastUpload(Time(e, "updated"), e.ModifiedUtc);
             d.Stamp = StoreVersion.Content(e);
             d.Size = e.Size;
             int items = Int(e, "items"), done = Int(e, "done"), failed = Int(e, "failed"), active = Int(e, "active");
@@ -1136,6 +1147,32 @@ namespace TrackVice
             }
         }
 
+        // Sets up what keeps uploads going on a device: jitter on the waits, the proxies to try, and the queue for logs.
+        public static void PrepareNet(Agent a, LogUploads logs, string upload, Action<string> log)
+        {
+            a.Cadence.Jitter = new Random();
+            try
+            {
+                ProxyChoice p = ProxyChoice.ForDevice(upload, log);
+                ProxyChoice.Active = p;
+                a.Proxies = p;
+                if (log != null && Stores.IsUrl(upload)) log(p.Describe());
+            }
+            catch (Exception ex) { if (log != null) log("Proxy settings could not be read: " + ex.Message); }
+            if (logs != null)
+            {
+                logs.Queue = new UploadQueue(log);
+                logs.Online = delegate { return a.LastError == null; };
+            }
+        }
+
+        // The device clock as the last upload measured it, for the text of a TLS failure.
+        public static void NoteClock(ISessionStore store, Session s)
+        {
+            AzureStore z = store as AzureStore;
+            if (z != null && s != null) z.ClockOffset = DeviceClock.OffsetOf(s);
+        }
+
         // ---- running as the scheduled task ----
 
         public static string InstallDir
@@ -1256,6 +1293,7 @@ namespace TrackVice
                     diag.PackSent = pack.Record;
                     pack.Hold = delegate { return diag.Busy; };
                 }
+                PrepareNet(a, logs, upload, Log);
                 AgentCostLog cost = new AgentCostLog(Log);
                 // The live view: agent/live.json, signed with the update key, in the place updates come from.
                 LiveViewWriter live = installed && !o.Once ? LiveFor(new RegistryLiveViewStore(), new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, oldSession, Reg("UpdateKey"), Reg("UpdateLink"), upload, Log) : null;
@@ -1276,6 +1314,7 @@ namespace TrackVice
                         bool last = o.Once || decision.Remove;
                         if (decision.Remove) ending = decision.Reason;
                         DeviceClock.FromStore(store, e.S);
+                        NoteClock(store, e.S);
                         if (live != null) LiveStamp(live, e.S);
                         bool shutting = OffTime.ShuttingDown(e.S, ref offTold);
                         if (shutting) a.Cycle(e.S, now, o, true);

@@ -81,7 +81,10 @@ function Wait-ForHost {
     }
 }
 
-# Runs a download up to 5 times, with 5, 15, 30 and 60 seconds between the attempts. The last failure ends the script with exit code 1.
+# Runs a download up to 5 times, with 5, 15, 30 and 60 seconds between the attempts, a few seconds more or less so many
+# devices do not come back at the same second. A wait the storage asks for (HTTP 429 or 503 with Retry-After) is kept,
+# up to 5 minutes. A refused link (HTTP 401, 403 or 404) is not tried again. The last failure ends the script with exit code 1.
+# Only cmdlets and properties are used here, so it also runs in Constrained Language Mode.
 function Invoke-WithRetry {
     param([scriptblock]$Action, [string]$HostName, [string]$Path)
     $delays = 5, 15, 30, 60
@@ -93,10 +96,31 @@ function Invoke-WithRetry {
         catch {
             $reason = $_.Exception.Message
             Remove-Item -Path $Path -Force -ErrorAction SilentlyContinue
+            $status = 0
+            $asked = 0
+            try {
+                $status = [int]$_.Exception.Response.StatusCode
+                $retryAfter = [string]$_.Exception.Response.Headers['Retry-After']
+                if ($retryAfter -match '^\d{1,5}$') {
+                    $asked = [int]$retryAfter
+                    if ($asked -gt 300) {
+                        $asked = 300
+                    }
+                }
+            }
+            catch {
+                $asked = 0
+            }
+            if ($status -eq 401 -or $status -eq 403 -or $status -eq 404) {
+                throw "TrackVice.exe could not be downloaded from $HostName (HTTP $status): $reason The link has expired, was removed or lacks Read. It is not tried again. Make a new script in TrackVice."
+            }
             if ($attempt -eq 5) {
                 throw "TrackVice.exe could not be downloaded from $HostName after 5 attempts: $reason"
             }
-            $delay = $delays[$attempt - 1]
+            $delay = $delays[$attempt - 1] + (Get-Random -Minimum 0 -Maximum 5)
+            if ($asked -gt $delay) {
+                $delay = $asked
+            }
             Write-Output "Download attempt $attempt from $HostName failed: $reason Trying again in $delay seconds."
             Start-Sleep -Seconds $delay
         }
