@@ -18,6 +18,8 @@ namespace TrackVice
         // The update location has a signed version older than one the agent saw there before: an old agent/latest.json was
         // put back. Viewers before this one show no text for it.
         public const string Rollback = "rollback";
+        // A new version was installed but did not start, so the update helper put the earlier one back (2.9).
+        public const string NotStarted = "notstarted";
 
         // An installed agent checks every 6 hours; a little more is allowed for the check itself.
         public static readonly TimeSpan Grace = TimeSpan.FromHours(6);
@@ -105,6 +107,7 @@ namespace TrackVice
                 case Download: return "The download did not match its signed size or SHA-256.";
                 case Invalid: return "The published update information is not valid.";
                 case Rollback: return "Held back: the update location has an older version than one the agent saw there before. If you did not publish it, someone who can write there put an old one back. Publish agent update again.";
+                case NotStarted: return "Held back: the published version did not start on this device, so the agent went back to the version it had. Check AppLocker or App Control for Business, then publish a newer version.";
                 default: return null;
             }
         }
@@ -122,6 +125,7 @@ namespace TrackVice
                 case Download: return "The download did not match its signature.";
                 case Invalid: return "The published update information is not valid.";
                 case Rollback: return "The update location has an older version than one the agent saw there before; it may have been changed.";
+                case NotStarted: return "The published version did not start on this device and was taken back.";
                 case On: return "The agent's last check is more than 6 hours ago.";
                 default: return "Likely: no update key or link in the script, the signature check failed, or the link expired.";
             }

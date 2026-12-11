@@ -111,7 +111,8 @@ namespace TrackVice
             inherits = false;
             try
             {
-                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(subKey, false))
+                using (Microsoft.Win32.RegistryKey hklm = AgentFiles.Machine())
+                using (Microsoft.Win32.RegistryKey k = hklm.OpenSubKey(subKey, false))
                 {
                     if (k == null) return null;
                     RegistrySecurity sec = k.GetAccessControl(AccessControlSections.Access);

@@ -383,7 +383,8 @@ namespace TrackVice
             f.KeyInherits = inherits;
             try
             {
-                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(Agent.Key, false))
+                using (Microsoft.Win32.RegistryKey m = AgentFiles.Machine())
+                using (Microsoft.Win32.RegistryKey k = m.OpenSubKey(Agent.Key, false))
                 {
                     f.KeyThere = k != null;
                     if (k != null)

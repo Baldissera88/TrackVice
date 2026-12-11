@@ -385,6 +385,37 @@ namespace TrackVice
         public const string TriedFile = "update-tried.txt";
         // The highest version the agent found signed in the update location, kept over restarts and its own updates.
         public const string SeenFile = "update-seen.txt";
+        // Written by the agent as soon as it runs as the installed agent: the version that runs. The update helper waits
+        // for it after it put a new version in place, and puts the earlier one back when the new one never writes it.
+        // Every later version must keep writing it, or the helper of the version before puts that one back.
+        public const string StartedFile = "update-started.txt";
+        // The version the helper had to take back because it did not start. It is not installed again; a newer one is.
+        public const string FailedFile = "update-failed.txt";
+
+        // Called by the installed agent when it starts.
+        public static void MarkStarted(string installDir, string version)
+        {
+            try { File.WriteAllText(Path.Combine(installDir, StartedFile), version ?? ""); }
+            catch (Exception) { }
+        }
+
+        // The version in FailedFile, or null.
+        public static string ReadFailed(string installDir)
+        {
+            try
+            {
+                string f = Path.Combine(installDir ?? "", FailedFile);
+                if (string.IsNullOrEmpty(installDir) || !File.Exists(f) || new FileInfo(f).Length > 256) return null;
+                string v = File.ReadAllText(f).Trim();
+                return SemVer.IsValid(v) ? v : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        public static string NotStartedText(string version)
+        {
+            return "Version " + version + " did not start on this device, so the agent went back to the version it had. It is not installed again; a newer published version is.";
+        }
 
         public static UpdateDecision Decide(string current, string key, string link, string published)
         {
@@ -464,6 +495,12 @@ namespace TrackVice
         // agent/latest.json with an older version is an old one put back, which holds every agent at that version.
         public static UpdateCheck Check(ISessionStore store, string publicKey, string current, string stageDir, string seen)
         {
+            return Check(store, publicKey, current, stageDir, seen, null);
+        }
+
+        // failed: a version that did not start on this device (FailedFile). It is not downloaded again.
+        public static UpdateCheck Check(ISessionStore store, string publicKey, string current, string stageDir, string seen, string failed)
+        {
             UpdateCheck r = new UpdateCheck();
             r.Decision = UpdateDecision.Invalid;
             UpdateManifest m;
@@ -537,6 +574,14 @@ namespace TrackVice
             if (r.Decision == UpdateDecision.Older)
             {
                 r.Message = "The published version " + m.Version + " is older than " + current + ". It is not installed.";
+                return r;
+            }
+            if (SemVer.IsValid(failed) && SemVer.Compare(m.Version, failed) == 0)
+            {
+                r.Decision = UpdateDecision.Same;
+                r.Kind = UpdateKind.Refused;
+                r.Why = AgentVersions.NotStarted;
+                r.Message = NotStartedText(m.Version);
                 return r;
             }
             byte[] exe;
@@ -932,7 +977,7 @@ namespace TrackVice
             UpdateCheck r;
             CheckedUtc = nowUtc;
             lastCheckUtc = nowUtc;
-            try { r = AgentUpdate.Check(store, key, current, Path.Combine(dir, AgentUpdate.StageFolder), seen); }
+            try { r = AgentUpdate.Check(store, key, current, Path.Combine(dir, AgentUpdate.StageFolder), seen, AgentUpdate.ReadFailed(dir)); }
             catch (Exception ex)
             {
                 r = new UpdateCheck();
@@ -989,6 +1034,20 @@ namespace TrackVice
         void Sleep(int ms);
     }
 
+    // What the helper uses to see that the new version started. WinUpdateOps has it; an IUpdateOps without it
+    // replaces the exe and starts the task, as before 2.9.
+    public interface IUpdateWatch
+    {
+        // Deletes AgentUpdate.StartedFile before the task is started.
+        void ClearStarted();
+        // True when the new version wrote AgentUpdate.StartedFile within the time.
+        bool WaitForStart(int ms);
+        // The new version started: the backup of the earlier one is not needed any more.
+        void Started(string target);
+        // Keeps the version that did not start in AgentUpdate.FailedFile, from AgentUpdate.TriedFile.
+        void MarkFailed();
+    }
+
     public static class UpdateApply
     {
         public const int WaitMs = 60000;
@@ -1037,10 +1096,28 @@ namespace TrackVice
                 return Fail(ops, log, "The replaced TrackVice.exe does not have the checked SHA-256. The earlier one is put back.", newExe);
             }
             ops.Delete(newExe);
+            IUpdateWatch watch = ops as IUpdateWatch;
+            if (watch != null) watch.ClearStarted();
             ops.StartTask();
+            if (watch != null)
+            {
+                if (!watch.WaitForStart(StartMs))
+                {
+                    log("The new TrackVice.exe did not start within " + (StartMs / 1000) + " seconds. The earlier one is put back.");
+                    string still = ops.StopAgents(target);
+                    if (still != null) log("Still running: " + still + ".");
+                    ops.Restore(target);
+                    watch.MarkFailed();
+                    return Fail(ops, log, "The update did not start.", null);
+                }
+                watch.Started(target);
+            }
             log("TrackVice.exe is replaced and the agent is started again.");
             return 0;
         }
+
+        // How long the helper waits for the new version to write AgentUpdate.StartedFile.
+        public const int StartMs = 180000;
 
         static int Fail(IUpdateOps ops, Action<string> log, string why, string delete)
         {
@@ -1221,13 +1298,58 @@ namespace TrackVice
         }
     }
 
-    public sealed class WinUpdateOps : IUpdateOps
+    public sealed class WinUpdateOps : IUpdateOps, IUpdateWatch
     {
         readonly Func<string, int> schtasks;
+        readonly string dir;
 
-        public WinUpdateOps(Func<string, int> schtasks)
+        public WinUpdateOps(Func<string, int> schtasks) : this(schtasks, null) { }
+
+        public WinUpdateOps(Func<string, int> schtasks, string installDir)
         {
             this.schtasks = schtasks;
+            dir = installDir;
+        }
+
+        string Started()
+        {
+            return Path.Combine(dir, AgentUpdate.StartedFile);
+        }
+
+        public void ClearStarted()
+        {
+            if (dir != null) Delete(Started());
+        }
+
+        public bool WaitForStart(int ms)
+        {
+            // Without the folder there is nothing to wait for: taken as started, as before.
+            if (dir == null) return true;
+            DateTime end = DateTime.UtcNow.AddMilliseconds(ms);
+            while (true)
+            {
+                if (File.Exists(Started())) return true;
+                if (DateTime.UtcNow >= end) return false;
+                Thread.Sleep(1000);
+            }
+        }
+
+        public void Started(string target)
+        {
+            Delete(target + ".old");
+            Delete(target + ".new");
+        }
+
+        public void MarkFailed()
+        {
+            if (dir == null) return;
+            try
+            {
+                string tried = Path.Combine(dir, AgentUpdate.TriedFile);
+                string v = File.Exists(tried) && new FileInfo(tried).Length <= 256 ? File.ReadAllText(tried).Trim() : "";
+                if (SemVer.IsValid(v)) File.WriteAllText(Path.Combine(dir, AgentUpdate.FailedFile), v);
+            }
+            catch (Exception) { }
         }
 
         public bool Exists(string path)

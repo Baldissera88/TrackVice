@@ -1082,7 +1082,7 @@ namespace TrackVice
 
         public static string InstallDir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TrackVice Agent"); }
+            get { return Path.Combine(AgentFiles.ProgramFiles, "TrackVice Agent"); }
         }
 
         static string LogPath
@@ -1090,8 +1090,12 @@ namespace TrackVice
             get { return Path.Combine(InstallDir, "agent.log"); }
         }
 
+        // Set once the agent removed its files: nothing is written to its folder after that.
+        static bool removed;
+
         public static void Log(string text)
         {
+            if (removed) return;
             try
             {
                 string path = LogPath;
@@ -1106,7 +1110,8 @@ namespace TrackVice
         {
             try
             {
-                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Key))
+                using (RegistryKey m = AgentFiles.Machine())
+                using (RegistryKey k = m.OpenSubKey(Key))
                     return k == null ? null : k.GetValue(name) as string;
             }
             catch (Exception) { return null; }
@@ -1114,7 +1119,8 @@ namespace TrackVice
 
         static void SetReg(string name, string value)
         {
-            using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Key)) k.SetValue(name, value);
+            using (RegistryKey m = AgentFiles.Machine())
+            using (RegistryKey k = m.CreateSubKey(Key)) k.SetValue(name, value);
         }
 
         public static int Run(AgentOptions o)
@@ -1134,6 +1140,12 @@ namespace TrackVice
                     return 0;
                 }
                 if (one == null) Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                if (o.Upload == null)
+                {
+                    // Tells the update helper that this version starts (see AgentUpdate.StartedFile).
+                    AgentUpdate.MarkStarted(InstallDir, Program.Version);
+                    LockFolder(InstallDir, false);
+                }
                 ISessionStore store = Stores.Open(upload);
                 bool installed = o.Upload == null;
                 string sid = installed ? Reg("SessionId") : null;
@@ -1338,17 +1350,21 @@ namespace TrackVice
             if (!string.IsNullOrWhiteSpace(o.UpdateKey) && UpdateKeys.Problem(o.UpdateKey) != null) throw new ArgumentException(UpdateKeys.Problem(o.UpdateKey));
             if (!string.IsNullOrWhiteSpace(o.UpdateLink)) Stores.Open(o.UpdateLink);
             if (!Program.IsAdmin) throw new UnauthorizedAccessException("Installing the agent needs administrator rights.");
+            if (TsAgent.InWinPE) throw new InvalidOperationException(WinPeText);
             Stores.Open(o.Upload);
             string dir = InstallDir;
             Directory.CreateDirectory(dir);
+            LockFolder(dir, true);
             string target = Path.Combine(dir, "TrackVice.exe");
             bool newer = File.Exists(target) && SemVer.Compare(SemVer.OfFile(target), SemVer.OfFile(exePath)) > 0;
             if (newer) Log("The installed agent " + SemVer.OfFile(target) + " is newer than " + SemVer.OfFile(exePath) + " and is kept.");
             if (!newer && !string.Equals(Path.GetFullPath(exePath), target, StringComparison.OrdinalIgnoreCase) && !SameFile(exePath, target))
                 Replace(exePath, target);
             bool keyWasThere;
-            using (RegistryKey before = Registry.LocalMachine.OpenSubKey(Key)) keyWasThere = before != null;
-            using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Key))
+            using (RegistryKey hklm = AgentFiles.Machine())
+            {
+            using (RegistryKey before = hklm.OpenSubKey(Key)) keyWasThere = before != null;
+            using (RegistryKey k = hklm.CreateSubKey(Key))
             {
                 // The upload link is only for administrators and SYSTEM to read. When the key cannot be made so, no link
                 // or key is left in it for users to read, and the install stops.
@@ -1374,7 +1390,7 @@ namespace TrackVice
                     k.Close();
                     if (!keyWasThere)
                     {
-                        try { Registry.LocalMachine.DeleteSubKeyTree(Key, false); }
+                        try { hklm.DeleteSubKeyTree(Key, false); }
                         catch (Exception) { }
                     }
                     throw new InvalidOperationException("The agent was not installed: its registry key HKLM\\" + Key + " could not be made readable for administrators and SYSTEM only ("
@@ -1399,12 +1415,12 @@ namespace TrackVice
                 if (!string.IsNullOrWhiteSpace(o.CustomerName)) k.SetValue("CustomerName", o.CustomerName.Trim());
                 else k.DeleteValue("CustomerName", false);
             }
+            }
             if (o.AutoTimeZone) AutoTimeZone.Apply(new WinTimeHost(), Log);
             string xml = Path.Combine(dir, "task.xml");
-            File.WriteAllText(xml, TaskXml(target), Encoding.Unicode);
             try
             {
-                int rc = Schtasks("/Create /TN \"" + TaskName + "\" /XML \"" + xml + "\" /F");
+                int rc = CreateTask(xml, target, delegate (string x) { File.WriteAllText(xml, x, Encoding.Unicode); }, Schtasks, Log);
                 if (rc != 0) throw new InvalidOperationException("The scheduled task could not be created (schtasks returned " + rc + ").");
             }
             finally
@@ -1461,14 +1477,54 @@ namespace TrackVice
         public static int ApplyUpdate(string newExe, string sha256)
         {
             if (!Program.IsAdmin) throw new UnauthorizedAccessException("Updating the agent needs administrator rights.");
-            return UpdateApply.Run(new WinUpdateOps(Schtasks), newExe, Path.Combine(InstallDir, "TrackVice.exe"), sha256, Log);
+            return UpdateApply.Run(new WinUpdateOps(Schtasks, InstallDir), newExe, Path.Combine(InstallDir, "TrackVice.exe"), sha256, Log);
+        }
+
+        public const string WinPeText = "The agent is not installed in Windows PE: what is installed there is gone after the restart. In a task sequence, run TrackVice.exe /agent /ts instead (see docs/AGENT.md), or install the agent after Windows is set up.";
+
+        // Registers the task with permissions of its own (AgentFiles.TaskSddl). When Windows refuses that definition, it
+        // is registered as before 2.9, without them: the task then has the permissions of its folder, and the agent works.
+        public static int CreateTask(string xml, string exe, Action<string> write, Func<string, int> schtasks, Action<string> log)
+        {
+            string args = "/Create /TN \"" + TaskName + "\" /XML \"" + xml + "\" /F";
+            write(TaskXml(exe, true));
+            int rc = schtasks(args);
+            if (rc == 0) return 0;
+            if (log != null) log("The scheduled task with its own permissions could not be created (schtasks returned " + rc + "). It is created with the permissions of its folder.");
+            write(TaskXml(exe, false));
+            return schtasks(args);
+        }
+
+        // Makes the agent's folder SYSTEM's and the administrators' to change (AgentFiles.FolderSddl). always: at
+        // install; otherwise only when someone else may change it now, as on agents installed before 2.9.
+        static void LockFolder(string dir, bool always)
+        {
+            try
+            {
+                if (!always)
+                {
+                    List<AceFact> aces = AclFacts.OfPath(dir, true);
+                    if (aces != null && AclFacts.OthersWhoWrite(aces, null).Count == 0) return;
+                }
+                string problem = AgentFiles.Lock(dir);
+                if (problem != null) Log("Could not set the permissions of " + dir + ": " + problem);
+                else if (!always) Log("Others could change " + dir + ". Its permissions are set again: SYSTEM and administrators only.");
+            }
+            catch (Exception ex) { Log("Could not check the permissions of " + dir + ": " + ex.Message); }
         }
 
         public static string TaskXml(string exe)
         {
+            return TaskXml(exe, true);
+        }
+
+        // secured: with AgentFiles.TaskSddl, so only SYSTEM and administrators can change or delete the task.
+        public static string TaskXml(string exe, bool secured)
+        {
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
                 + "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
-                + "  <RegistrationInfo><Description>Uploads the deployment progress of this device for TrackVice. Removes itself when its time is up.</Description></RegistrationInfo>\r\n"
+                + "  <RegistrationInfo><Description>Uploads the deployment progress of this device for TrackVice. Removes itself when its time is up.</Description>"
+                + (secured ? "<SecurityDescriptor>" + AgentFiles.TaskSddl + "</SecurityDescriptor>" : "") + "</RegistrationInfo>\r\n"
                 + "  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>\r\n"
                 + "  <Principals><Principal id=\"Author\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n"
                 + "  <Settings>\r\n"
@@ -1483,14 +1539,59 @@ namespace TrackVice
                 + "</Task>\r\n";
         }
 
-        // Removes the task and the saved upload link. The files stay until the folder is deleted.
+        // Removes the task, the agent's registry key and its files. What is in use (TrackVice.exe that runs this) is
+        // deleted at the next restart.
         public static int Remove()
         {
+            return Remove(false);
+        }
+
+        // stopOthers: /agent-remove, run while the agent may run in another process. That process is stopped first,
+        // or it would go on uploading until the next restart.
+        public static int Remove(bool stopOthers)
+        {
+            string sid = Reg("SessionId");
+            if (stopOthers)
+            {
+                Schtasks("/End /TN \"" + TaskName + "\"");
+                StopRunning(Path.Combine(InstallDir, FileSys.ExeName));
+            }
             Schtasks("/Delete /TN \"" + TaskName + "\" /F");
-            try { Registry.LocalMachine.DeleteSubKeyTree(Key, false); }
-            catch (Exception ex) { Log("Could not remove the registry key: " + ex.Message); }
+            using (RegistryKey hklm = AgentFiles.Machine())
+            {
+                try { hklm.DeleteSubKeyTree(Key, false); }
+                catch (Exception ex) { Log("Could not remove the registry key: " + ex.Message); }
+                RemoveOwner(new RegistryLiveViewStore(LiveViewWriter.OwnerKey), sid);
+                DeleteIfEmpty(hklm, LiveViewWriter.OwnerKey);
+                DeleteIfEmpty(hklm, @"SOFTWARE\TrackVice");
+            }
             Log("Agent removed.");
+            removed = true;
+            AgentFiles.Remove(new WinAgentFileOps(), InstallDir);
             return 0;
+        }
+
+        // The device's live summary is owned by this session: that is forgotten with it. Another session's is kept.
+        public static void RemoveOwner(ILiveViewStore owner, string sid)
+        {
+            if (owner == null || string.IsNullOrEmpty(sid)) return;
+            string v = owner.Get(LiveViewWriter.RegOwner);
+            if (v != null && (v == sid || v.StartsWith(sid + " ", StringComparison.Ordinal))) owner.Set(LiveViewWriter.RegOwner, null);
+        }
+
+        static void DeleteIfEmpty(RegistryKey hklm, string sub)
+        {
+            try
+            {
+                bool empty;
+                using (RegistryKey k = hklm.OpenSubKey(sub))
+                {
+                    if (k == null) return;
+                    empty = k.ValueCount == 0 && k.SubKeyCount == 0;
+                }
+                if (empty) hklm.DeleteSubKey(sub, false);
+            }
+            catch (Exception) { }
         }
 
         static int Schtasks(string args)
@@ -1533,7 +1634,8 @@ namespace TrackVice
         {
             try
             {
-                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(key))
+                using (RegistryKey m = AgentFiles.Machine())
+                using (RegistryKey k = m.OpenSubKey(key))
                     return k == null ? null : k.GetValue(name) as string;
             }
             catch (Exception) { return null; }
@@ -1543,7 +1645,8 @@ namespace TrackVice
         {
             try
             {
-                using (RegistryKey k = Registry.LocalMachine.CreateSubKey(key))
+                using (RegistryKey m = AgentFiles.Machine())
+                using (RegistryKey k = m.CreateSubKey(key))
                 {
                     if (value == null) k.DeleteValue(name, false);
                     else k.SetValue(name, value);
