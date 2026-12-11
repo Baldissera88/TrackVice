@@ -209,7 +209,7 @@ namespace TrackVice.Tests
             RecentDevice kept = s.Touch(d);
             T.Check(kept != null && kept.Device.IndexOf('\u0001') < 0 && kept.Device.IndexOf('\u0085') < 0 && kept.Device.IndexOf('\u2028') < 0, "recent: no control or line separator characters are kept");
             string line = RecentStore.Format(kept);
-            T.Check(RecentStore.Parse(line) != null && line.Split('\t').Length == 11, "recent: a kept device stays one line of eleven fields");
+            T.Check(RecentStore.Parse(line) != null && line.Split('\t').Length == 11, "recent: a kept device stays one line of eleven fields (twelve with an agent version)");
         }
 
         sealed class DpapiLessProtector : ICustomerProtector

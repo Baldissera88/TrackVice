@@ -464,7 +464,8 @@ namespace TrackVice.Tests
                 if (d == null) return null;
                 string why = Text("recent device", d.Device, Session.MaxName, false) ?? Text("recent user", d.User, Session.MaxName, false) ?? Text("recent state", d.StateText, 400, false);
                 if (why != null) return why;
-                if (RecentStore.Format(d).Split('\t').Length != 11) return "a recent line that is not read back the same";
+                int fields = RecentStore.Format(d).Split('\t').Length;
+                if (fields != 11 && (fields != 12 || d.AgentVersion.Length == 0)) return "a recent line that is not read back the same";
                 return null;
             });
         }

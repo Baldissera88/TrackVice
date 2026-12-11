@@ -1223,17 +1223,29 @@ namespace TrackVice
             count.Font = Fonts.Small;
             count.Margin = new Padding(Dpi.S(8), Dpi.S(9), 0, 0);
             bar.Controls.Add(count);
-            table.Col("Device", 170, delegate (FoundDevice f) { return f.Device; });
-            table.Col("State", 220, delegate (FoundDevice f) { return f.StateText; }).Fill = true;
-            table.Col("Customer", 130, delegate (FoundDevice f) { return f.Customer; });
-            table.Col("Source", 130, delegate (FoundDevice f) { return RecentSources.Name(f.Source); });
-            table.Col("Profile or task sequence", 200, delegate (FoundDevice f) { return f.Profile; }).Fill = true;
-            table.Col("User", 170, delegate (FoundDevice f) { return f.User; });
-            table.Col("Serial number", 120, delegate (FoundDevice f) { return f.Serial; });
-            table.Col("Note", 160, delegate (FoundDevice f) { return f.Note; });
-            Column<FoundDevice> seen = table.Col("Last seen", 110, delegate (FoundDevice f) { return f.LastUtc.Year > 2000 ? Txt.Ago(f.LastUtc, DateTime.UtcNow) : ""; });
-            seen.SortKey = delegate (FoundDevice f) { return (DateTime.UtcNow - f.LastUtc).TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture); };
-            table.Col("Pinned", 70, delegate (FoundDevice f) { return f.Pinned ? "Pinned" : ""; });
+            // The widths are set by FitColumns: the device, its state and its profile or task sequence get room first, and
+            // in a narrow window Note, Pinned and Serial number go before they would be cut.
+            Col("Device", 120, 150, 1, 0, 1, delegate (FoundDevice f) { return f.Device; });
+            Col("State", 120, 220, 1, 0, 2, delegate (FoundDevice f) { return f.StateText; });
+            Col("Customer", 80, 120, 2, 5, 0, delegate (FoundDevice f) { return f.Customer; });
+            Col("Source", 90, 130, 2, 6, 0, delegate (FoundDevice f) { return RecentSources.Name(f.Source); });
+            Col("Profile or task sequence", 160, 230, 1, 0, 3, delegate (FoundDevice f) { return f.Profile; });
+            Col("User", 110, 180, 2, 7, 1, delegate (FoundDevice f) { return f.User; });
+            Col("Agent", 70, 120, 2, 4, 0, delegate (FoundDevice f) { return AgentVersions.Cell(f.AgentVersion, AgentVersions.PublishedNow()); })
+                .SortKey = delegate (FoundDevice f) { return AgentVersions.SortKey(f.AgentVersion); };
+            Col("Serial number", 100, 120, 3, 3, 0, delegate (FoundDevice f) { return f.Serial; });
+            Col("Note", 80, 160, 3, 1, 1, delegate (FoundDevice f) { return f.Note; });
+            Col("Last seen", 90, 110, 2, 8, 0, delegate (FoundDevice f) { return f.LastUtc.Year > 2000 ? Txt.Ago(f.LastUtc, DateTime.UtcNow) : ""; })
+                .SortKey = delegate (FoundDevice f) { return (DateTime.UtcNow - f.LastUtc).TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture); };
+            Col("Pinned", 60, 70, 3, 2, 0, delegate (FoundDevice f) { return f.Pinned ? "Pinned" : ""; });
+            table.Grid.ColumnWidthChanged += delegate (object s, DataGridViewColumnEventArgs e)
+            {
+                // A width the user drags is kept while the window is open.
+                if (fittingColumns || e.Column.Index >= specs.Count) return;
+                specs[e.Column.Index].Fixed = e.Column.Width;
+                FitColumns();
+            };
+            table.Grid.Resize += delegate { FitColumns(); };
             table.ForeColor = delegate (FoundDevice f) { return f.State == State.Failed ? theme.ErrFg : States.IsActive(f.State) ? theme.Accent : Color.Empty; };
             table.SelectionChanged += delegate { UpdateButtons(); };
             table.Grid.CellDoubleClick += delegate (object s, DataGridViewCellEventArgs e) { if (e.RowIndex >= 0) Safe.Run(OpenCurrent); };
@@ -1272,6 +1284,38 @@ namespace TrackVice
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
 
+        readonly List<ColumnFit.Spec> specs = new List<ColumnFit.Spec>();
+        bool fittingColumns;
+
+        // min and pref in 100 % pixels; the minimum is never under the width of the header.
+        Column<FoundDevice> Col(string header, int min, int pref, int priority, int hideOrder, int grow, Func<FoundDevice, string> text)
+        {
+            Column<FoundDevice> c = table.Col(header, pref, text);
+            int head = TextRenderer.MeasureText(header, Fonts.UiSemibold).Width + Dpi.S(28);
+            specs.Add(new ColumnFit.Spec(Math.Max(Dpi.S(min), head), Math.Max(Dpi.S(pref), head), priority, hideOrder, grow));
+            return c;
+        }
+
+        void FitColumns()
+        {
+            if (fittingColumns || table.Grid.ClientSize.Width <= 0) return;
+            int room = table.Grid.ClientSize.Width - 1;
+            foreach (Control c in table.Grid.Controls) if (c is VScrollBar && c.Visible) room -= c.Width;
+            ColumnFit.Plan p = ColumnFit.Fit(specs.ToArray(), room);
+            fittingColumns = true;
+            try
+            {
+                for (int i = 0; i < specs.Count && i < table.Grid.Columns.Count; i++)
+                {
+                    DataGridViewColumn col = table.Grid.Columns[i];
+                    col.MinimumWidth = Math.Min(specs[i].Min, Dpi.S(40));
+                    if (col.Visible == p.Hidden[i]) col.Visible = !p.Hidden[i];
+                    if (!p.Hidden[i] && col.Width != p.Widths[i]) col.Width = p.Widths[i];
+                }
+            }
+            finally { fittingColumns = false; }
+        }
+
         // Shows a list. rowsFor gives the rows for what is typed in the search box. With a store, Pin and Remove work on
         // the recent devices.
         public void Show(string id, string title, string desc, Func<string, List<FoundDevice>> rowsFor, RecentStore recent, string query)
@@ -1295,6 +1339,7 @@ namespace TrackVice
         {
             List<FoundDevice> l = rows == null ? new List<FoundDevice>() : rows(Search.Text.Trim());
             table.SetRows(l);
+            FitColumns();
             count.Text = l.Count + " device" + (l.Count == 1 ? "" : "s");
             if (l.Count > 0 && table.Current == null) table.Select(l[0]);
             UpdateButtons();

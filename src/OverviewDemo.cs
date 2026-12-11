@@ -23,7 +23,9 @@ namespace TrackVice
         public static RecentStore Recent(DateTime nowUtc)
         {
             RecentStore s = new RecentStore(null);
-            s.Touch(Recent(RecentSources.Agent, "Fabrikam", "FAB-LT0007", "sessions/fab-lt0007.json.gz", "Failed", State.Failed, nowUtc.AddHours(-26), "Fabrikam user-driven", "FAB0007XQ"));
+            RecentDevice fab = Recent(RecentSources.Agent, "Fabrikam", "FAB-LT0007", "sessions/fab-lt0007.json.gz", "Failed", State.Failed, nowUtc.AddHours(-26), "Fabrikam user-driven", "FAB0007XQ");
+            fab.AgentVersion = "2.7.4";
+            s.Touch(fab);
             s.Touch(Recent(RecentSources.Sccm, "Contoso", "CONTOSO-PC109", "16777245|P0120006|0", "Completed", State.Succeeded, nowUtc.AddMinutes(-12), "Windows 11 24H2 Standard", ""));
             s.Touch(Recent(RecentSources.Agent, "Contoso", "CONTOSO-LT0433", "sessions/contoso-lt0433.json.gz", "24 of 26 done, 1 failed", State.Failed, nowUtc.AddMinutes(-4), "Contoso standard user-driven", ""));
             s.Touch(Recent(RecentSources.ThisPc, "", "CONTOSO-ADM01", "", "Nothing found yet", State.Unknown, nowUtc.AddHours(-3), "", ""));

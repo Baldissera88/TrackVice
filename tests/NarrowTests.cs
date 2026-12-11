@@ -12,6 +12,8 @@ namespace TrackVice.Tests
         {
             Fold();
             HeaderBadge();
+            DeviceColumns();
+            AgentColumn();
             Columns();
             ChipRows();
             Counting();
@@ -74,6 +76,96 @@ namespace TrackVice.Tests
                 T.Check(p.Badge >= 0 && p.Badge <= 2, "header " + room + ": the badge always shows in some form");
             }
             T.Eq(2, NarrowFit.Header(HeadW, HeadOrder, 70, 300, onMark).Badge, "header: the dot on the mark in the narrowest window");
+        }
+
+        // The columns of the recent devices list, as the window has them at 100 %.
+        static ColumnFit.Spec[] DeviceSpecs()
+        {
+            return new ColumnFit.Spec[]
+            {
+                new ColumnFit.Spec(120, 150, 1, 0, 1), // 0 Device
+                new ColumnFit.Spec(120, 220, 1, 0, 2), // 1 State
+                new ColumnFit.Spec(80, 120, 2, 5, 0),  // 2 Customer
+                new ColumnFit.Spec(90, 130, 2, 6, 0),  // 3 Source
+                new ColumnFit.Spec(200, 230, 1, 0, 3), // 4 Profile or task sequence
+                new ColumnFit.Spec(110, 180, 2, 7, 1), // 5 User
+                new ColumnFit.Spec(70, 104, 2, 4, 0),  // 6 Agent
+                new ColumnFit.Spec(126, 126, 3, 3, 0), // 7 Serial number
+                new ColumnFit.Spec(80, 160, 3, 1, 1),  // 8 Note
+                new ColumnFit.Spec(90, 110, 2, 8, 0),  // 9 Last seen
+                new ColumnFit.Spec(70, 70, 3, 2, 0),   // 10 Pinned
+            };
+        }
+
+        static void DeviceColumns()
+        {
+            ColumnFit.Spec[] c = DeviceSpecs();
+            int[] rooms = { 2400, 1700, 1340, 1040, 900, 700, 500 };
+            int lastHidden = 0;
+            foreach (int room in rooms)
+            {
+                ColumnFit.Plan p = ColumnFit.Fit(c, room);
+                int sum = 0, hidden = 0;
+                for (int i = 0; i < c.Length; i++)
+                {
+                    if (p.Hidden[i]) { hidden++; T.Eq(0, p.Widths[i], "columns " + room + ": a hidden column has no width"); continue; }
+                    sum += p.Widths[i];
+                    T.Check(p.Widths[i] >= c[i].Min, "columns " + room + ": column " + i + " not under its minimum");
+                }
+                int need = 0;
+                for (int i = 0; i < c.Length; i++) if (!p.Hidden[i] && c[i].HideOrder == 0) need += c[i].Pref;
+                if (need <= room) T.Check(p.Widths[0] >= 150 && p.Widths[1] >= 220 && p.Widths[4] >= 230, "columns " + room + ": Device, State and Profile get their width when there is room for them");
+                T.Check(sum <= room || hidden == 8, "columns " + room + ": the columns fit, or only the ones that never hide are left");
+                T.Check(sum >= room || hidden == 8, "columns " + room + ": the whole width is used");
+                T.Check(hidden >= lastHidden, "columns " + room + ": columns only hide as the room shrinks");
+                lastHidden = hidden;
+                T.Check(!p.Hidden[0] && !p.Hidden[1] && !p.Hidden[4], "columns " + room + ": Device, State and Profile never hide");
+            }
+            ColumnFit.Plan wide = ColumnFit.Fit(c, 1700);
+            foreach (bool h in wide.Hidden) T.Check(!h, "columns: nothing hides in a wide list");
+            T.Check(wide.Widths[4] > 230 && wide.Widths[1] > 220 && wide.Widths[7] == 126, "columns: the extra width goes to Profile and State, not to Serial number");
+            // 1100 px window: the grid has about 1040.
+            ColumnFit.Plan mid = ColumnFit.Fit(c, 1040);
+            T.Check(mid.Hidden[8] && mid.Hidden[10] && mid.Hidden[7], "columns: Note, Pinned and Serial number hide first");
+            T.Check(!mid.Hidden[6] && !mid.Hidden[2], "columns: Agent and Customer stay at 1040");
+            T.Eq(230, mid.Widths[4], "columns: Profile keeps its width instead of being cut");
+            ColumnFit.Plan order = ColumnFit.Fit(c, 1300);
+            T.Check(order.Hidden[8] && !order.Hidden[10] && !order.Hidden[7], "columns: Note goes first");
+            // Where even the columns that never hide do not fit, they keep their minimum and the list scrolls.
+            ColumnFit.Plan tiny = ColumnFit.Fit(c, 300);
+            T.Check(tiny.Widths[0] >= 120 && tiny.Widths[4] >= 200, "columns: never under the minimum, the list scrolls");
+            // A width the user dragged stays, and that column does not hide.
+            ColumnFit.Spec[] d = DeviceSpecs();
+            d[8].Fixed = 300;
+            ColumnFit.Plan kept = ColumnFit.Fit(d, 1700);
+            T.Eq(300, kept.Widths[8], "columns: a dragged width is kept");
+            ColumnFit.Plan keptNarrow = ColumnFit.Fit(d, 1100);
+            T.Check(!keptNarrow.Hidden[8] && keptNarrow.Widths[8] == 300, "columns: a dragged column does not hide");
+        }
+
+        static void AgentColumn()
+        {
+            T.Eq("2.8.1", AgentVersions.Cell("2.8.1", "2.8.1"), "agent column: the version");
+            T.Eq("2.8.0 \u00b7 older", AgentVersions.Cell("2.8.0", "2.8.1"), "agent column: older than published");
+            T.Eq("2.9.0", AgentVersions.Cell("2.9.0", "2.8.1"), "agent column: newer is not marked");
+            T.Eq("2.8.0", AgentVersions.Cell("2.8.0", null), "agent column: nothing published, no marker");
+            T.Eq("", AgentVersions.Cell(null, "2.8.1"), "agent column: blank without the agent");
+            T.Check(string.CompareOrdinal(AgentVersions.SortKey("2.10.0"), AgentVersions.SortKey("2.9.3")) > 0, "agent column: sorts by number");
+            RecentDevice r = new RecentDevice();
+            r.Source = RecentSources.Agent;
+            r.Device = "CONTOSO-LT0433";
+            r.Id = "sessions/contoso-lt0433.json.gz";
+            r.AgentVersion = "2.8.1";
+            RecentDevice back = RecentStore.Parse(RecentStore.Format(r));
+            T.Eq("2.8.1", back.AgentVersion, "agent column: the recent list keeps the version");
+            T.Eq(12, RecentStore.Format(r).Split('\t').Length, "agent column: the version is a twelfth field");
+            T.Eq("", RecentStore.Parse(RecentStore.Format(r).Substring(0, RecentStore.Format(r).LastIndexOf('\t'))).AgentVersion, "agent column: a line from an older viewer reads");
+            r.AgentVersion = "x\u2028y";
+            T.Eq("", RecentStore.Parse(RecentStore.Format(r)).AgentVersion, "agent column: only a version is kept");
+            r.Source = RecentSources.Intune;
+            r.AgentVersion = "2.8.1";
+            T.Eq("", RecentStore.Parse(RecentStore.Format(r)).AgentVersion, "agent column: blank for Intune");
+            T.Eq("2.8.1", FoundDevice.Of(back).AgentVersion, "agent column: the found device has it");
         }
 
         static void ChipRows()

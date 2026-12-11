@@ -134,7 +134,7 @@ namespace TrackVice
             {
                 table.Col("Deployment", 150, delegate (RemoteDeployment d) { return d.User; });
                 table.Col("Profile or task sequence", 190, delegate (RemoteDeployment d) { return d.Profile; });
-                table.Col("Version", 72, delegate (RemoteDeployment d) { return d.Version; }).SortKey = delegate (RemoteDeployment d) { return AgentVersions.SortKey(d.Version); };
+                table.Col("Agent", 120, delegate (RemoteDeployment d) { return AgentVersions.Cell(d.Version, AgentVersions.PublishedNow()); }).SortKey = delegate (RemoteDeployment d) { return AgentVersions.SortKey(d.Version); };
             }
             else
             {

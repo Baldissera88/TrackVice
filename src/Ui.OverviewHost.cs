@@ -633,7 +633,7 @@ namespace TrackVice
             State st;
             string text;
             RecentStore.StateOf(engine.S, out st, out text);
-            string sig = st + "|" + text + "|" + engine.S.Computer + "|" + Who.Label(engine.S);
+            string sig = st + "|" + text + "|" + engine.S.Computer + "|" + Who.Label(engine.S) + "|" + engine.S.AppVersion;
             if (sig == savedState) return;
             if (st == currentTarget.State && DateTime.UtcNow - savedAt < TimeSpan.FromSeconds(30) && savedState != null) return;
             savedState = sig;
@@ -645,6 +645,7 @@ namespace TrackVice
             string profile = engine.S.GetInfo("Task sequence") ?? engine.S.GetInfo("Autopilot profile");
             if (!string.IsNullOrEmpty(profile)) currentTarget.Profile = profile;
             if (Who.Label(engine.S) != null) currentTarget.User = Who.Label(engine.S);
+            if (currentTarget.Source == RecentSources.Agent && !string.IsNullOrEmpty(engine.S.AppVersion)) currentTarget.AgentVersion = engine.S.AppVersion;
             if (engine.S.GetInfo(DeviceFacts.Serial) != null && currentTarget.Source != RecentSources.Agent) currentTarget.Serial = engine.S.GetInfo(DeviceFacts.Serial);
             RecentDevice kept = Recent.Touch(currentTarget);
             if (kept != null) currentTarget = kept;
