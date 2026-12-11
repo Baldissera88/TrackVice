@@ -1346,12 +1346,32 @@ namespace TrackVice
         }
 
         // The plan of the storage with Change, and the boxes Change opens.
+        // The row at the top of the Storage step, kept so the names typed below show in it at once.
+        SettingRow planRow;
+
+        static string PlanText(StoragePlan p)
+        {
+            return string.Join("\n", p.Lines().ToArray()) + (p.FoundWhy.Length > 0 ? "\n" + p.FoundWhy : "");
+        }
+
+        void RefreshPlanRow(StoragePlan p)
+        {
+            if (planRow == null || planRow.IsDisposed || p == null) return;
+            string title = p.Headline, text = PlanText(p);
+            if (planRow.Title == title && planRow.Desc == text) return;
+            planRow.Title = title;
+            planRow.Desc = text;
+            planRow.Invalidate();
+            Relayout();
+        }
+
         void PlanRows(List<Control> l, StoragePlan p)
         {
             bChange.Text = changing ? "Done" : "Change";
             bChange.AutoWidth();
             bChange.Width += Dpi.S(8);
-            l.Add(Row(Glyphs2.Folder, p.Headline, string.Join("\n", p.Lines().ToArray()) + (p.FoundWhy.Length > 0 ? "\n" + p.FoundWhy : ""), bChange));
+            planRow = Row(Glyphs2.Folder, p.Headline, PlanText(p), bChange);
+            l.Add(planRow);
             if (!changing) return;
             FillChange();
             l.Add(Row(Glyphs2.Settings, "Subscription", p.ForCustomer && !p.OwnOrganization ? "The customer's subscription where the storage account is." : "Where the storage account is.", cSub));
@@ -1509,6 +1529,7 @@ namespace TrackVice
             List<Customer> all = new List<Customer>(book.All);
             string whose = SetupWords.Whose(OwnOrg);
             NamingPattern pattern = NamingStyle;
+            run.FillNamesFromCustomer();
             List<SetupName> kept = new List<SetupName>(state.Names);
             Step("Looking for the storage in " + whose + " Azure...", "look for the storage in " + whose + " Azure", delegate
             {

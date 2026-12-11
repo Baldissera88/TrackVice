@@ -229,11 +229,11 @@ namespace TrackVice
                 Exception scriptError = null;
                 if (signed)
                 {
-                    try { sc = new ScriptCheckApi(web, g.Token, GroupToken(g)).CheckFor(customer.Name, SavedScriptId(g), out script); }
+                    try { sc = new ScriptCheckApi(web, g.Token, GroupToken(g)).CheckFor(customer.Name, SavedScriptId(g), CustomerNames.ScriptTitleOf(customer), out script); }
                     catch (Exception ex) { scriptError = ex; }
                 }
                 got.Add(SetupCheck.ScriptLine(signed, sc, scriptError));
-                CheckLine named = SetupCheck.ScriptNameLine(script, customer.Name);
+                CheckLine named = SetupCheck.ScriptNameLine(script, customer.Name, CustomerNames.ScriptTitleOf(customer));
                 if (named != null) got.Add(named);
                 // Another customer's TrackVice script in the same tenant that reaches the same devices.
                 foreach (ScriptOverlap o in Overlaps(signed ? g : null)) got.Add(ScriptOverlaps.Line(o));
@@ -368,13 +368,13 @@ namespace TrackVice
         {
             FoundScript f = foundScript;
             if (f == null || !IntuneReady) return;
-            if (demo) { note.Say("Renames the platform script to " + ScriptNames.Name(customer.Name) + " and gives it a description for " + customer.Name + ". Its content and assignments stay.", false); return; }
-            if (MessageBox.Show(this, SetupCheck.RenameQuestion(f, customer.Name), "Check my setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (demo) { note.Say("Renames the platform script to " + CustomerNames.ScriptTitleOf(customer) + " and gives it a description for " + customer.Name + ". Its content and assignments stay.", false); return; }
+            if (MessageBox.Show(this, SetupCheck.RenameQuestion(f, customer.Name, CustomerNames.ScriptTitleOf(customer)), "Check my setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             string upload = "";
             try { string code = CustomerCodes.Load(secrets, customer.Name); if (code != null) upload = CustomerCode.Parse(code).Upload; }
             catch (Exception) { upload = ""; }
             WebSignIn g = graphIn;
-            string name = ScriptNames.Name(customer.Name);
+            string name = CustomerNames.ScriptTitleOf(customer);
             string desc = ScriptNames.Description(customer.Name, upload, running, DateTime.UtcNow);
             Work("Renaming the script in Intune...", delegate { new IntuneSetup(web, g.Token).RenameScript(f.Id, name, desc); }, delegate
             {

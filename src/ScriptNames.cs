@@ -93,6 +93,12 @@ namespace TrackVice
         // there is none.
         public static FoundScript Pick(IList<Dictionary<string, object>> scripts, string customer, string savedId)
         {
+            return Pick(scripts, customer, savedId, null);
+        }
+
+        // title: the name chosen for the customer's script in Set up a customer (Customer.Names), found by it too.
+        public static FoundScript Pick(IList<Dictionary<string, object>> scripts, string customer, string savedId, string title)
+        {
             List<FoundScript> l = new List<FoundScript>();
             foreach (Dictionary<string, object> d in scripts)
             {
@@ -107,6 +113,7 @@ namespace TrackVice
             string c = Clean(customer);
             string file = AgentScript.FileName(c);
             if (id.Length > 0) foreach (FoundScript f in l) if (string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase) && IsTrackVice(f.Name, f.Description)) return f;
+            if (!string.IsNullOrEmpty(title)) foreach (FoundScript f in l) if (string.Equals(f.Name, title.Trim(), StringComparison.OrdinalIgnoreCase)) return f;
             foreach (FoundScript f in l) if (string.Equals(f.Name, Name(c), StringComparison.OrdinalIgnoreCase)) return f;
             foreach (FoundScript f in l) if (c.Length > 0 && f.Description.StartsWith(DescriptionStart + " for " + c + ".", StringComparison.Ordinal)) return f;
             foreach (FoundScript f in l) if (string.Equals(f.Name, Legacy, StringComparison.OrdinalIgnoreCase) && string.Equals(f.FileName, file, StringComparison.OrdinalIgnoreCase)) return f;

@@ -963,11 +963,11 @@ namespace TrackVice
                 }
                 CustomerWay w = demo ? null : CustomerWaysUi.Find(name);
                 string saved = w != null && string.Equals(w.ScriptTenant, tid ?? "", StringComparison.OrdinalIgnoreCase) ? w.ScriptId : "";
-                CustomerCodeChange.UpdateIntune(api, name, c, saved);
+                CustomerCodeChange.UpdateIntune(api, name, c, saved, CustomerNames.ScriptTitleOf(b, name));
             }, delegate
             {
                 if (!demo) StaleScriptsUi.Done(name);
-                updateText = "The platform script " + ScriptNames.Name(name) + " has the new content, name and description. Devices that run it from now on get the new customer code.";
+                updateText = "The platform script " + CustomerNames.ScriptTitleOf(book ?? CustomerUi.Book, name) + " has the new content, name and description. Devices that run it from now on get the new customer code.";
             }, null);
         }
     }

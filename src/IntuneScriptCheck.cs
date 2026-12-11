@@ -316,8 +316,14 @@ namespace TrackVice
         // checked. found is what was found, for the line about its name.
         public ScriptCheck CheckFor(string customer, string savedId, out FoundScript found)
         {
-            found = new IntuneSetup(web, scriptToken).FindScriptFor(customer, savedId);
-            if (found == null) throw new SetupException("This tenant has no platform script called " + ScriptNames.Name(customer) + " or " + AddCustomerRun.ScriptName + ". Set up a customer adds it.");
+            return CheckFor(customer, savedId, null, out found);
+        }
+
+        // title: the name chosen in Set up a customer, found by it too.
+        public ScriptCheck CheckFor(string customer, string savedId, string title, out FoundScript found)
+        {
+            found = new IntuneSetup(web, scriptToken).FindScriptFor(customer, savedId, title);
+            if (found == null) throw new SetupException("This tenant has no platform script called " + (string.IsNullOrEmpty(title) ? ScriptNames.Name(customer) : title) + " or " + AddCustomerRun.ScriptName + ". Set up a customer adds it.");
             WebReply r = Get(IntuneScripts.ScriptsUrl + "/" + IntuneScripts.Segment(found.Id) + "?$select=id,displayName,runAsAccount,enforceSignatureCheck,runAs32Bit", scriptToken, false);
             if (r.Status != 200) throw IntuneSetup.Fail(r, "read the platform script");
             ScriptSettings s = new ScriptSettings();

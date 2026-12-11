@@ -13,8 +13,13 @@ namespace TrackVice
             NamingPattern.Store = new PrefsSettingStore();
             NamingPattern.ExistingInstall = delegate
             {
-                if (CustomerUi.Book.Count > 0) return true;
-                return OwnStorage.Load(new PrefsSecrets()) != null;
+                bool vault = false, kept = false, hosted = false;
+                int customers = 0;
+                try { customers = CustomerUi.Book.Count; } catch (Exception) { }
+                try { hosted = OwnStorage.Load(new PrefsSecrets()) != null; } catch (Exception) { }
+                try { vault = !string.IsNullOrEmpty(Prefs.Get("VaultAddress", null)); } catch (Exception) { }
+                try { kept = !string.IsNullOrEmpty(Prefs.Get(SetupWizard.StatePref, null)); } catch (Exception) { }
+                return NamingPattern.LooksExisting(customers, hosted, vault, kept);
             };
         }
 

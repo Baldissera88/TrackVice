@@ -351,8 +351,14 @@ namespace TrackVice
         // description only.
         public static CheckLine ScriptNameLine(FoundScript f, string customer)
         {
-            if (f == null || !ScriptNames.Outdated(f, customer)) return null;
-            string to = ScriptNames.Name(customer);
+            return ScriptNameLine(f, customer, null);
+        }
+
+        // title: the name chosen for the script in Set up a customer (CustomerNames.ScriptTitleOf). That name is not old.
+        public static CheckLine ScriptNameLine(FoundScript f, string customer, string title)
+        {
+            string to = string.IsNullOrEmpty(title) ? ScriptNames.Name(customer) : title.Trim();
+            if (f == null || !ScriptNames.Outdated(f, customer, to)) return null;
             string detail = "In Intune it is called " + f.Name + (string.Equals(f.Name, to, StringComparison.Ordinal) ? ", with the description from before 2.8.1" : "") + ". Rename gives it the name " + to + " and a description that names " + customer + " and its storage. Its content and assignments stay as they are.";
             if (f.Unsure) detail += " TrackVice found it by its old name only: rename it only if it is " + customer + "'s.";
             return CheckLine.Make(ScriptNameId, CheckLevel.Warn, "The script has the old name", detail, "Rename", DoRenameScript);
@@ -360,7 +366,12 @@ namespace TrackVice
 
         public static string RenameQuestion(FoundScript f, string customer)
         {
-            return "Rename the platform script " + f.Name + " to " + ScriptNames.Name(customer) + " and give it a description for " + customer + "?\n\nOnly the name and description change. Its content and assignments stay as they are."
+            return RenameQuestion(f, customer, null);
+        }
+
+        public static string RenameQuestion(FoundScript f, string customer, string title)
+        {
+            return "Rename the platform script " + f.Name + " to " + (string.IsNullOrEmpty(title) ? ScriptNames.Name(customer) : title.Trim()) + " and give it a description for " + customer + "?\n\nOnly the name and description change. Its content and assignments stay as they are."
                 + (f.Unsure ? "\n\nTrackVice found it by its old name only. Choose Yes only if it holds " + customer + "'s customer code." : "");
         }
 

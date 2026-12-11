@@ -41,6 +41,13 @@ namespace TrackVice
         public static ISettingStore Store;
         public static Func<bool> ExistingInstall;
 
+        // A PC that used TrackVice before naming styles came: customers in the list, Hosted storage, a Key Vault for the
+        // customers (whose customers may live only there), or a Set up a customer kept half way. It keeps the classic names.
+        public static bool LooksExisting(int customers, bool hostedStorage, bool keyVault, bool keptSetup)
+        {
+            return customers > 0 || hostedStorage || keyVault || keptSetup;
+        }
+
         public NamingPattern()
         {
             Style = Caf;
