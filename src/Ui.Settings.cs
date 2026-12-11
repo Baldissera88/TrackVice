@@ -283,6 +283,10 @@ namespace TrackVice
         readonly Dictionary<string, SettingRow> rows = new Dictionary<string, SettingRow>();
         readonly Dictionary<string, Control> cards = new Dictionary<string, Control>();
         readonly List<Control> results = new List<Control>();
+        // The settings a policy sets, read once when Settings opens.
+        readonly Dictionary<string, PolicyLock> locks = new Dictionary<string, PolicyLock>();
+        readonly FlatButton changedButton = new FlatButton("Changed", null);
+        bool showingChanged;
         string current;
         SettingRow lit;
         Control pendingScroll;
@@ -329,6 +333,17 @@ namespace TrackVice
                 else if (e.KeyCode == Keys.Down) { e.Handled = true; subjects.Focus(); }
             };
             head.Controls.Add(search);
+            changedButton.Compact = true;
+            changedButton.AutoWidth();
+            changedButton.ApplyTheme(t);
+            changedButton.Click += Safe.Wrap(delegate { ShowChanged(); });
+            head.Controls.Add(changedButton);
+            try
+            {
+                using (LiveRegistry reg = new LiveRegistry())
+                    foreach (PolicyLock k in SettingsPolicy.Locks(reg)) locks[k.Policy.Setting] = k;
+            }
+            catch (Exception) { }
             HandleCreated += delegate
             {
                 try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Name or description (Ctrl+F)"); } catch (Exception) { }
@@ -361,6 +376,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             subjects.ApplyTheme(t);
+            changedButton.ApplyTheme(t);
         }
 
         void ApplyNewTheme(Theme t)
@@ -378,7 +394,8 @@ namespace TrackVice
             bool narrow = ClientSize.Width < Dpi.S(700);
             subjects.Compact = narrow;
             subjects.Width = narrow ? Dpi.S(60) : Dpi.S(224);
-            search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(380), ClientSize.Width - search.Left - Dpi.S(16)));
+            search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(380), ClientSize.Width - search.Left - changedButton.Width - Dpi.S(28)));
+            changedButton.Location = new Point(search.Right + Dpi.S(12), search.Top + (search.Height - changedButton.Height) / 2);
         }
 
         protected override void OnShown(EventArgs e)
@@ -410,6 +427,9 @@ namespace TrackVice
             if (SettingsCatalog.Page(id) == null) id = SettingsCatalog.General;
             if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
             current = id;
+            showingChanged = false;
+            changedButton.Checked = false;
+            changedButton.Invalidate();
             subjects.Selected = id;
             ClearResults();
             ClearItems();
@@ -464,11 +484,29 @@ namespace TrackVice
                     cards[d.Id] = c;
                     r.WrapAccessory = true;
                     r.MoreToggled += delegate { Relayout(); };
+                    if (d.Resettable) { string one = d.Id; r.ResetClicked += Safe.Wrap(delegate { ResetSetting(one); }); }
                     break;
                 }
             }
+            foreach (SettingDef d in SettingsCatalog.On(id))
+            {
+                SettingRow r;
+                PolicyLock k;
+                if (rows.TryGetValue(d.Id, out r) && locks.TryGetValue(d.Id, out k)) ShowLock(d, r, k);
+            }
             built[id] = l;
             return l;
+        }
+
+        // A setting a policy sets: the row says so first, and its control cannot be changed.
+        static void ShowLock(SettingDef d, SettingRow r, PolicyLock k)
+        {
+            string desc = r.Desc ?? "";
+            // A row that explains the policy in its own words gets the same words as every other locked row.
+            if (desc.IndexOf(k.Policy.Name, StringComparison.Ordinal) >= 0) desc = d.Summary;
+            r.Desc = SettingsPolicy.Text(k) + (desc.Length > 0 ? " " + desc : "");
+            r.Locked = true;
+            if (r.Accessory != null) r.Accessory.Enabled = false;
         }
 
         static SettingRow RowOf(Control c)
@@ -485,10 +523,13 @@ namespace TrackVice
             SettingDef d = SettingsCatalog.Find(id);
             if (row.Desc == null) row.Desc = d.Summary;
             if (row.More == null) row.More = d.More;
+            string at = d.Resettable ? SettingsCatalog.ApplyText(SettingsCatalog.Applies(id)) : null;
+            if (at != null && (row.Desc ?? "").IndexOf(at, StringComparison.Ordinal) < 0) row.Desc = (row.Desc ?? "") + " " + at;
             row.WrapAccessory = true;
             rows[id] = row;
             cards[id] = row;
             row.MoreToggled += delegate { Relayout(); };
+            if (d.Resettable) row.ResetClicked += Safe.Wrap(delegate { ResetSetting(id); });
             Watch(row.Accessory);
             return row;
         }
@@ -519,6 +560,15 @@ namespace TrackVice
             foreach (SettingPage p in SettingsCatalog.Pages) if (SettingsCatalog.ChangedOn(p.Id, store).Count > 0) pages.Add(p.Id);
             subjects.SetChanged(pages);
             foreach (KeyValuePair<string, SettingsHeader> kv in headers) UpdateHeader(kv.Key, kv.Value);
+            int n = SettingsCatalog.ChangedAll(store).Count;
+            string text = n == 0 ? "Changed" : "Changed (" + n + ")";
+            if (changedButton.Text != text)
+            {
+                changedButton.Text = text;
+                changedButton.AutoWidth();
+                Fit();
+                changedButton.Invalidate();
+            }
         }
 
         void UpdateHeader(string page, SettingsHeader h)
@@ -542,27 +592,97 @@ namespace TrackVice
             foreach (SettingDef d in changed) names.Add(d.Title);
             string what = string.Join(", ", names.ToArray());
             if (MessageBox.Show(this, "Put back the default of " + what + "? Customers, sign-ins and Hosted storage are not changed.", "Reset " + SettingsCatalog.Page(page).Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-            bool themeChanged = changed.Contains(SettingsCatalog.Find("theme"));
             SettingsCatalog.Reset(page, store);
+            Changed(changed, delegate { ShowPage(page, null); });
+        }
+
+        // Reset beside one changed setting, on its page or in the list of changes.
+        void ResetSetting(string id)
+        {
+            SettingDef d = SettingsCatalog.Find(id);
+            if (d == null || !d.Changed(store)) return;
+            SettingsCatalog.ResetOne(id, store);
+            List<SettingDef> one = new List<SettingDef>();
+            one.Add(d);
+            bool list = showingChanged;
+            string page = current;
+            Changed(one, delegate { if (list) ShowChanged(); else ShowPage(page, id); });
+        }
+
+        // After Reset or an import: what the changed settings drive is used at once, and their pages are made again
+        // so their controls show the new values. What is read from the device is read again when Settings closes.
+        void Changed(List<SettingDef> defs, MethodInvoker show)
+        {
+            bool themeChanged = false, interval = false, stuck = false;
+            List<string> pages = new List<string>();
+            foreach (SettingDef d in defs)
+            {
+                if (!pages.Contains(d.Page)) pages.Add(d.Page);
+                if (d.Id == "theme") themeChanged = true;
+                else if (d.Id == "interval") interval = true;
+                else if (d.Id == "stuck") stuck = true;
+                if (SettingsCatalog.Applies(d.Id) == SettingApply.WhenClosed) ReadAgain = true;
+            }
             // Refresh is used at once, as when it is changed by hand; the timers in use read again on the new cadence.
             RefreshModes.Current = MainForm.ReadRefreshMode();
-            // The page is made again, so its controls show the defaults.
-            List<Control> old;
-            if (built.TryGetValue(page, out old))
+            List<Control> old = new List<Control>();
+            foreach (string page in pages)
             {
+                List<Control> was;
+                if (!built.TryGetValue(page, out was)) continue;
                 built.Remove(page);
                 headers.Remove(page);
                 foreach (SettingDef d in SettingsCatalog.On(page)) { rows.Remove(d.Id); cards.Remove(d.Id); }
+                old.AddRange(was);
             }
-            if (page == SettingsCatalog.ThisDevice)
-            {
-                ReadAgain = true;
-                if (IntervalChanged != null) IntervalChanged(this, EventArgs.Empty);
-                if (StuckChanged != null) StuckChanged(this, EventArgs.Empty);
-            }
-            ShowPage(page, null);
+            if (interval && IntervalChanged != null) IntervalChanged(this, EventArgs.Empty);
+            if (stuck && StuckChanged != null) StuckChanged(this, EventArgs.Empty);
+            show();
             if (themeChanged) ApplyNewTheme(Theme.Named(Theme.SavedName()));
-            if (old != null) foreach (Control c in old) c.Dispose();
+            foreach (Control c in old) c.Dispose();
+        }
+
+        // ---------- changed from the defaults ----------
+
+        // Every setting that is not at its default, on one page, with its value, the default and Reset.
+        void ShowChanged()
+        {
+            if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
+            quiet = true;
+            search.Text = "";
+            quiet = false;
+            subjects.Selected = null;
+            ClearResults();
+            ClearItems();
+            showingChanged = true;
+            changedButton.Checked = true;
+            changedButton.Invalidate();
+            List<SettingDef> changed = SettingsCatalog.ChangedAll(store);
+            SettingsHeader h = new SettingsHeader("Changed from the defaults", changed.Count == 0
+                ? "Every setting has its default."
+                : (changed.Count == 1 ? "1 setting is" : changed.Count + " settings are") + " not at the default. Reset puts back the default of one; Show opens its page.");
+            h.Reset.Visible = false;
+            results.Add(h);
+            foreach (SettingDef d in changed)
+            {
+                SettingDef one = d;
+                SettingPage p = SettingsCatalog.Page(d.Page);
+                FlatButton show = SmallButton("Show", delegate { Open(one); });
+                FlatButton reset = SmallButton("Reset", delegate { ResetSetting(one.Id); });
+                PolicyLock k;
+                bool locked = locks.TryGetValue(d.Id, out k);
+                reset.Enabled = !locked;
+                string desc = p.Title + ". Now: " + SettingValues.Now(d, store) + ". Default: " + SettingValues.Default(d) + ".";
+                if (locked) desc = SettingsPolicy.Text(k) + " " + desc + " Your own value is used when the policy is removed.";
+                SettingRow r = new SettingRow(PageGlyphs[Array.IndexOf(SettingsCatalog.Pages, p)], d.Title, desc, new ButtonStrip(show, reset));
+                r.Marked = true;
+                r.Locked = locked;
+                r.WrapAccessory = true;
+                r.ApplyTheme(theme);
+                results.Add(r);
+            }
+            foreach (Control c in results) Add(c);
+            Relayout();
         }
 
         // ---------- search ----------
@@ -573,6 +693,9 @@ namespace TrackVice
             if (text.Length == 0) { ShowPage(current, null); return; }
             if (lit != null) { lit.Highlight = false; lit.Invalidate(); lit = null; }
             subjects.Selected = null;
+            showingChanged = false;
+            changedButton.Checked = false;
+            changedButton.Invalidate();
             ClearResults();
             ClearItems();
             List<SettingDef> hits = SettingsCatalog.Search(text);
@@ -586,8 +709,11 @@ namespace TrackVice
                 SettingDef one = d;
                 SettingPage p = SettingsCatalog.Page(d.Page);
                 FlatButton show = SmallButton("Show", delegate { Open(one); });
-                SettingRow r = new SettingRow(PageGlyphs[Array.IndexOf(SettingsCatalog.Pages, p)], d.Title, p.Title + ": " + d.Summary, show);
+                PolicyLock k;
+                string lockText = locks.TryGetValue(d.Id, out k) ? SettingsPolicy.Text(k) + " " : "";
+                SettingRow r = new SettingRow(PageGlyphs[Array.IndexOf(SettingsCatalog.Pages, p)], d.Title, lockText + p.Title + ": " + d.Summary, show);
                 r.Marked = d.Changed(store);
+                r.Locked = k != null;
                 results.Add(r);
             }
             foreach (Control c in results) Add(c);
@@ -636,9 +762,7 @@ namespace TrackVice
                 Prefs.Set(RefreshModes.PrefName, m.ToString());
                 RefreshModes.Current = MainForm.ReadRefreshMode();
             });
-            SettingRow refreshRow = Bind("refresh", new SettingRow(Glyphs2.Sync, "Refresh", null, segRefresh));
-            if (refreshPolicy) refreshRow.Desc = "Set by your organization (policy value " + RefreshModes.PolicyValue + "). " + refreshRow.Desc;
-            l.Add(refreshRow);
+            l.Add(Bind("refresh", new SettingRow(Glyphs2.Sync, "Refresh", null, segRefresh)));
         }
 
         void BuildDevice(List<Control> l)
@@ -775,7 +899,6 @@ namespace TrackVice
             segMethod.Enabled = !locked;
             segMethod.Changed += Safe.Wrap(delegate { SignInMethod.SetUser(segMethod.Selected == 1 ? SignInMethod.DeviceCode : SignInMethod.Browser); });
             SettingRow methodRow = Bind("signinmethod", new SettingRow(Glyphs2.Code, "Sign in with", null, segMethod));
-            if (locked) methodRow.Desc = methodRow.Desc + " Your organization has set it to " + (SignInMethod.Policy == SignInMethod.DeviceCode ? "a code" : "the browser") + ", so it cannot be changed here.";
             methodRow.Desc = methodRow.Desc + " " + SignInMethod.LocalhostHelp;
             l.Add(methodRow);
             SettingRow clientRow = Bind("clientid", new SettingRow(Glyphs2.Code, "Client ID", null, client));

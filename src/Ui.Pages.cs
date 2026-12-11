@@ -380,8 +380,16 @@ namespace TrackVice
         // Puts a wide control under the text instead of beside it when the row is too narrow for both.
         public bool WrapAccessory;
         public event EventHandler MoreToggled;
-        bool expanded, linkHot;
-        Rectangle link;
+        // Reset beside the changed mark puts back the default of this one setting. Locked: a policy sets it, so no Reset.
+        public event EventHandler ResetClicked;
+        public bool Locked;
+        bool expanded, linkHot, resetHot;
+        Rectangle link, resetLink;
+
+        bool ShowReset
+        {
+            get { return Marked && !Locked && ResetClicked != null; }
+        }
 
         public SettingRow(string glyph, string title, string desc, Control right)
         {
@@ -468,19 +476,27 @@ namespace TrackVice
         protected override void OnMouseMove(MouseEventArgs e)
         {
             bool hot = HasMore && link.Contains(e.Location);
-            if (hot != linkHot) { linkHot = hot; Cursor = hot ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            bool rhot = ShowReset && resetLink.Contains(e.Location);
+            if (hot != linkHot || rhot != resetHot) { linkHot = hot; resetHot = rhot; Cursor = hot || rhot ? Cursors.Hand : Cursors.Default; Invalidate(); }
             base.OnMouseMove(e);
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
-            if (linkHot) { linkHot = false; Cursor = Cursors.Default; Invalidate(); }
+            if (linkHot || resetHot) { linkHot = false; resetHot = false; Cursor = Cursors.Default; Invalidate(); }
             base.OnMouseLeave(e);
         }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
             if (HasMore && link.Contains(e.Location)) Expanded = !expanded;
+            else if (ShowReset && resetLink.Contains(e.Location))
+            {
+                resetHot = false;
+                Cursor = Cursors.Default;
+                EventHandler h = ResetClicked;
+                if (h != null) h(this, EventArgs.Empty);
+            }
             base.OnMouseClick(e);
         }
 
@@ -500,11 +516,26 @@ namespace TrackVice
             int block = th + (dh > 0 ? Dpi.S(2) + dh : 0) + mh;
             int y = Under(Width) ? Dpi.S(14) : (Height - block) / 2;
             Draw.Text(g, Title, Fonts.Ui, new Rectangle(tx, y, tw, th), theme.Text, Draw.Line);
+            resetLink = Rectangle.Empty;
             if (Marked)
             {
                 int d = Dpi.S(7);
                 int x = tx + Math.Min(tw - d, Draw.Measure(Title, Fonts.Ui).Width + Dpi.S(8));
                 Shapes.Fill(g, new RectangleF(x, y + (th - d) / 2f, d, d), d / 2f, theme.Accent);
+                if (ShowReset)
+                {
+                    Font rf = resetHot ? new Font(Fonts.Small, FontStyle.Underline) : Fonts.Small;
+                    try
+                    {
+                        int rx = x + d + Dpi.S(8), rw = Draw.Measure("Reset", rf).Width + Dpi.S(4);
+                        if (rx + rw <= tx + tw)
+                        {
+                            resetLink = new Rectangle(rx, y + (th - Fonts.Small.Height) / 2, rw, Fonts.Small.Height);
+                            Draw.Text(g, "Reset", rf, resetLink, theme.Accent, Draw.Line);
+                        }
+                    }
+                    finally { if (resetHot) rf.Dispose(); }
+                }
             }
             int ly = y + th;
             if (dh > 0)
