@@ -37,7 +37,7 @@ namespace TrackVice.Tests
     }
 
     // A container of Azure Blob storage on this computer for the agent's uploads, with failures put in on purpose: no
-    // network (the port is closed), dropped connections, throttling with Retry-After, a refused or expired link, a proxy
+    // network (the port is closed), throttling with Retry-After, a refused or expired link, a proxy
     // block page, a proxy that wants a sign-in, and a clock of its own. It also answers as a plain HTTP proxy: a request
     // for another host is served the same way and the host is recorded.
     public sealed class FaultBlobServer : IDisposable
