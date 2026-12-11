@@ -18,6 +18,11 @@ namespace TrackVice.Tests
             NamesDevicesFlow();
             NamesStatusGroup();
             NamesKept();
+            NamesOnCustomer();
+            NamesTakenAtCreate();
+            NamesHeadline();
+            NamesExistingInstall();
+            NamesSources();
         }
 
         static NamingContext Ctx(string customer)
@@ -427,6 +432,164 @@ namespace TrackVice.Tests
             north.Region = "northeurope";
             r.Resuggest(north);
             T.Eq("rg-trackvice-northwind-neu", r.Name(NameKind.ResourceGroup), "kept: another region renames the resource group that was not typed");
+        }
+
+        // The names chosen go on the customer record, travel with export and the Key Vault, and are used by a later run,
+        // Publish agent update and Check my setup.
+        static void NamesOnCustomer()
+        {
+            NamedIntune web = new NamedIntune();
+            Kit k = new Kit("azure");
+            k.Run.RunStorage(k.Arm(), k.Plan(), Exe, "2.8.2");
+            k.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false);
+            T.Check(k.Book.Find("Northwind Traders").Names == null, "on customer: no Names card, nothing on the record");
+            SetupWizardRun run = new SetupWizardRun(k.Run.State, web, k.Secrets, k.Keys, k.Book);
+            run.Now = delegate { return Now; };
+            IntuneSetup api = new IntuneSetup(web, IntuneToken);
+            NamePlan names = NamePlan.ForDevices(Ctx("Northwind Traders"), Caf(), true, true, false, false, false);
+            names.Edit(NameKind.IntuneScript, "NW agent");
+            names.Edit(NameKind.EntraGroup, "NW Autopilot");
+            run.DeviceNames = names;
+            run.RunDevices(SetupWizard.TargetAutopilot, null, api, null, null);
+            Customer c = k.Book.Find("Northwind Traders");
+            T.Check(c.Names != null && c.Names.ScriptTitle == "NW agent", "on customer: the script title is kept on the record");
+            T.Check(c.Names.GroupName == "NW Autopilot" && GraphClient.IsGuid(c.Names.GroupId) && c.Names.GroupId == web.Groups["NW Autopilot"], "on customer: the group name and ID");
+            T.Eq("NW agent", CustomerNames.ScriptTitleOf(c), "on customer: the title of its script");
+            T.Eq(ScriptNames.Name("Other"), CustomerNames.ScriptTitleOf(k.Book, "Other"), "on customer: another customer has the name of 2.8.1");
+
+            // Export, import and the Key Vault carry them; names on this PC win, a bad one is dropped.
+            string file = k.Book.Export(false);
+            T.Check(file.Contains("\"Names\"") && file.Contains("NW Autopilot"), "on customer: in the export");
+            CustomerBook other = new CustomerBook(new MemoryCustomerStorage(), new Plain());
+            other.Import(file);
+            T.Eq("NW agent", other.Find("Northwind Traders").Names.ScriptTitle, "on customer: read by Import");
+            string vault = VaultCustomers.ToValue(c, null);
+            CustomerBook third = new CustomerBook(new MemoryCustomerStorage(), new Plain());
+            Customer mine = new Customer();
+            mine.Name = "Northwind Traders";
+            mine.Names = new CustomerNames();
+            mine.Names.ScriptTitle = "Mine here";
+            third.Add(mine);
+            VaultSecret sec = new VaultSecret();
+            sec.Name = VaultCustomers.SecretName("Northwind Traders");
+            sec.Value = vault;
+            sec.ContentType = VaultCustomers.ContentType;
+            VaultCustomers.Merge(third, new VaultSecret[] { sec }, null, null);
+            Customer merged = third.Find("Northwind Traders");
+            T.Check(merged.Names.ScriptTitle == "Mine here" && merged.Names.GroupName == "NW Autopilot", "on customer: the vault fills in, the names here win");
+            string bad = file.Replace("NW Autopilot", "NW\\tAutopilot").Replace(c.Names.GroupId, "not-a-guid");
+            CustomerBook fourth = new CustomerBook(new MemoryCustomerStorage(), new Plain());
+            fourth.Import(bad);
+            T.Check(fourth.Find("Northwind Traders").Names.GroupName == "" && fourth.Find("Northwind Traders").Names.GroupId == "", "on customer: a name that breaks the rules is dropped");
+            MemoryCustomerStorage store = new MemoryCustomerStorage();
+            CustomerBook saved = new CustomerBook(store, new Plain());
+            saved.Add(c);
+            saved.Save();
+            CustomerBook loaded = new CustomerBook(store, new Plain());
+            loaded.Load();
+            T.Check(CustomerNames.Same(c.Names, loaded.Find("Northwind Traders").Names), "on customer: saved and loaded");
+
+            // A later run with a fresh state (the guide opened again later): the record gives the names, nothing twice.
+            SetupWizardState fresh = new SetupWizardState();
+            fresh.Destination = SetupDestinations.Azure;
+            fresh.Customer = "Northwind Traders";
+            fresh.CustomerDone = true;
+            fresh.Way = SetupWays.Intune;
+            SetupWizardRun later = new SetupWizardRun(fresh, web, k.Secrets, k.Keys, k.Book);
+            later.Now = delegate { return Now; };
+            later.FillNamesFromCustomer();
+            T.Eq("NW Autopilot", NamePlan.Kept(fresh.Names, NameKind.EntraGroup), "on customer: the card starts from the record");
+            NamePlan card = NamePlan.ForDevices(Ctx("Northwind Traders"), Caf(), true, true, false, false, false);
+            card.Restore(fresh.Names);
+            T.Eq("NW agent", card.Name(NameKind.IntuneScript), "on customer: with the script title");
+            later.RunDevices(SetupWizard.TargetAutopilot, null, api, delegate { return false; }, null);
+            T.Eq(1, web.Groups.Count, "on customer: no second group");
+            T.Eq(1, web.Scripts.Count, "on customer: no second script");
+            T.Eq("NW agent", web.Scripts[0][1], "on customer: the script keeps its name");
+            // The card shows a found script as reused: its custom name is kept, not renamed back.
+            NamePlan reuse = NamePlan.ForDevices(Ctx("Northwind Traders"), Caf(), true, true, false, false, false);
+            reuse.Reuse(NameKind.IntuneScript, "NW agent", "found");
+            later.DeviceNames = reuse;
+            later.RunDevices(SetupWizard.TargetAutopilot, null, api, delegate { return false; }, null);
+            T.Eq("NW agent", web.Scripts[0][1], "on customer: a reused script keeps its chosen name");
+
+            // Publish agent update (the customer code window) keeps the chosen name.
+            string id = CustomerCodeChange.UpdateIntune(api, "Northwind Traders", k.Run.Code, "", CustomerNames.ScriptTitleOf(c));
+            T.Check(id == web.Scripts[0][0] && web.Scripts[0][1] == "NW agent", "on customer: updating the script keeps the chosen name");
+            CustomerCodeChange.UpdateIntune(api, "Northwind Traders", k.Run.Code, "");
+            T.Eq(ScriptNames.Name("Northwind Traders"), web.Scripts[0][1], "on customer: without it, the name of 2.8.1 as before");
+            web.Scripts[0][1] = "NW agent";
+
+            // Check my setup: the chosen name is not an old name.
+            FoundScript f = api.FindScriptFor("Northwind Traders", "", "NW agent");
+            T.Check(f != null && f.Name == "NW agent", "on customer: found by the chosen title");
+            T.Eq(null, SetupCheck.ScriptNameLine(f, "Northwind Traders", "NW agent"), "on customer: Check my setup offers no rename");
+            T.Check(SetupCheck.ScriptNameLine(f, "Northwind Traders") != null, "on customer: without the title it would");
+            T.Check(SetupCheck.RenameQuestion(f, "Northwind Traders", "NW agent").Contains("to NW agent"), "on customer: a rename keeps the chosen name");
+        }
+
+        // The account name was free when checked and taken when it was made: the resource group stays, free names are offered.
+        static void NamesTakenAtCreate()
+        {
+            Kit k = new Kit("azure");
+            Arm a = k.Arm();
+            StoragePlan plan = SetupStorage.PlanForCustomer(a, a.Subscriptions(), null, k.Book.All, "northwind", Caf(), k.Run.State.Names);
+            T.Eq("stnorthwindtv01", plan.AccountName, "taken at create: free when checked");
+            k.Web.Inner.TakenAccounts.Add("stnorthwindtv01");
+            SetupProblem p = SetupErrorMap.Explain(Catch(delegate { k.Run.RunCustomerStorage(a, plan, Exe, "2.8.2"); }), "set up the storage");
+            T.Check(p != null && p.Why.Contains("was taken just before") && p.Do.Contains("stnorthwindtv02") && p.Do.Contains("stays"), "taken at create: the error says so, names a free one and keeps the resource group");
+            T.Eq(1, k.Web.Count("PUT", "/resourcegroups/rg-trackvice-northwind-weu?"), "taken at create: the resource group was made");
+            NameRow st = plan.Names.Row(NameKind.StorageAccount);
+            T.Check(st.Taken && st.Alternatives.Count > 0 && st.Alternatives[0] == "stnorthwindtv02", "taken at create: the card shows it taken, with Naming.Alternatives");
+            T.Check(plan.Names.Row(NameKind.ResourceGroup).Exists && !plan.NewGroup, "taken at create: the group is now one that is there");
+            T.Check(plan.Problem() != null, "taken at create: Next is blocked until another name is used");
+            plan.Names.UseAlternative(NameKind.StorageAccount);
+            k.Run.RunCustomerStorage(a, plan, Exe, "2.8.2");
+            T.Eq(1, k.Web.Count("PUT", "/resourcegroups/rg-trackvice-northwind-weu?"), "taken at create: the resource group is not made again");
+            T.Eq(1, k.Web.Count("PUT", "/storageAccounts/stnorthwindtv02?"), "taken at create: the alternative is made, in it");
+            T.Eq("stnorthwindtv02", k.Run.State.StorageAccount, "taken at create: and set up");
+        }
+
+        // The row at the top of the Storage step follows the card: no name it would not make.
+        static void NamesHeadline()
+        {
+            Kit k = new Kit("azure");
+            Arm a = k.Arm();
+            StoragePlan plan = SetupStorage.PlanForCustomer(a, a.Subscriptions(), null, k.Book.All, "northwind", Caf(), null);
+            T.Check(plan.Headline.Contains("stnorthwindtv01"), "headline: names the account");
+            plan.Names.Edit(NameKind.StorageAccount, "nwother");
+            plan.TakeNames();
+            T.Check(plan.Headline.Contains("nwother"), "headline: follows an edit");
+            FakeNameAvailability f = new FakeNameAvailability();
+            f.Taken.Add("nwother");
+            plan.Names.CheckAll(f);
+            plan.TakeNames();
+            T.Check(!plan.Headline.Contains("nwother") && plan.Headline.Contains("names below"), "headline: a taken name is not said to be made");
+            plan.Names.Edit(NameKind.StorageAccount, "NW_bad");
+            plan.TakeNames();
+            T.Check(!plan.Headline.Contains("NW_bad"), "headline: nor a bad one");
+        }
+
+        static void NamesExistingInstall()
+        {
+            T.Check(!NamingPattern.LooksExisting(0, false, false, false), "existing install: a new PC");
+            T.Check(NamingPattern.LooksExisting(2, false, false, false), "existing install: customers");
+            T.Check(NamingPattern.LooksExisting(0, true, false, false), "existing install: Hosted storage");
+            T.Check(NamingPattern.LooksExisting(0, false, true, false), "existing install: a Key Vault, its customers only there");
+            T.Check(NamingPattern.LooksExisting(0, false, false, true), "existing install: a kept setup");
+            T.Eq(NamingPattern.Classic, NamingPattern.DefaultStyle(null, NamingPattern.LooksExisting(0, false, true, false)), "existing install: classic for it");
+        }
+
+        static void NamesSources()
+        {
+            string h = System.IO.File.ReadAllText("tests/Harness.cs");
+            int n = 0, at = 0;
+            while ((at = h.IndexOf("args[0] == \"wizard\"", at, StringComparison.Ordinal)) >= 0) { n++; at++; }
+            T.Eq(1, n, "sources: one wizard case in the harness");
+            string rc = System.IO.File.ReadAllText("release-check.sh");
+            T.Check(rc.Contains("convert could not read") && rc.Contains("tesseract could not read") && rc.Contains("could not all be read"), "sources: release-check.sh says why reading a picture failed");
+            string ui = System.IO.File.ReadAllText("src/Ui.SetupNames.cs");
+            T.Check(ui.Contains("new ThemedField(b, NameWidth)") && !ui.Contains("Field(kind =="), "sources: the name boxes are themed and of one width");
         }
     }
 }

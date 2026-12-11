@@ -55,7 +55,11 @@ if [ "${TV_NO_OCR:-0}" != 1 ] && command -v tesseract >/dev/null 2>&1 && command
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   # Small text reads well only enlarged; one picture per process, four at a time.
-  ls docs/images/*.png | xargs -P 4 -I {} sh -c 'b=$(basename "{}" .png); convert "{}" -resize 300% -colorspace Gray "$1/$b.png" && tesseract "$1/$b.png" "$1/$b" >/dev/null 2>&1' _ "$work"
+  # A picture that convert or tesseract cannot read says so, instead of ending the check without a word.
+  ls docs/images/*.png | xargs -P 4 -I {} sh -c 'b=$(basename "{}" .png)
+    convert "{}" -resize 300% -colorspace Gray "$1/$b.png" 2>"$1/$b.err" || { echo "release-check: convert could not read {}: $(head -c 400 "$1/$b.err")" >&2; exit 1; }
+    tesseract "$1/$b.png" "$1/$b" >/dev/null 2>"$1/$b.err" || { echo "release-check: tesseract could not read {}: $(head -c 400 "$1/$b.err")" >&2; exit 1; }' _ "$work" \
+    || fail "the pictures in docs/images could not all be read (see above). Fix them, or set TV_NO_OCR=1 to skip reading their text."
   hits=$(grep -l -e '/tmp/' -e '/root/' -e '/home/' "$work"/*.txt 2>/dev/null | sed 's#.*/##; s#\.txt$#.png#' | tr '\n' ' ')
   [ -z "$hits" ] || fail "the text of these pictures in docs/images shows a Linux path: $hits Retake them, see Screenshots in docs/RELEASE.md."
   echo "No Linux paths in docs/images (read with tesseract)."

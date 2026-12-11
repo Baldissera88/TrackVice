@@ -729,6 +729,12 @@ namespace TrackVice
             return ScriptNames.Pick(ListScripts(), customer, savedId);
         }
 
+        // The same, found by the title chosen in Set up a customer too.
+        public FoundScript FindScriptFor(string customer, string savedId, string title)
+        {
+            return ScriptNames.Pick(ListScripts(), customer, savedId, title);
+        }
+
         // Every platform script of the tenant with id, displayName, description and fileName.
         public List<Dictionary<string, object>> ListScripts()
         {
@@ -1213,14 +1219,21 @@ namespace TrackVice
 
         public static string UpdateIntune(IntuneSetup api, string customer, string code, string savedId)
         {
+            return UpdateIntune(api, customer, code, savedId, null);
+        }
+
+        // title: the name of the script chosen in Set up a customer (CustomerNames.ScriptTitleOf), which it keeps.
+        public static string UpdateIntune(IntuneSetup api, string customer, string code, string savedId, string title)
+        {
             string checkedCode = CustomerCodes.Checked(code);
-            FoundScript f = api.FindScriptFor(customer, savedId);
-            if (f == null) throw new SetupException("This tenant has no platform script called " + ScriptNames.Name(customer) + " or " + AddCustomerRun.ScriptName + ". Set up a customer adds it.");
+            string name = string.IsNullOrEmpty(title) ? ScriptNames.Name(customer) : title.Trim();
+            FoundScript f = api.FindScriptFor(customer, savedId, name);
+            if (f == null) throw new SetupException("This tenant has no platform script called " + name + " or " + AddCustomerRun.ScriptName + ". Set up a customer adds it.");
             // Found by the old name only: it may hold another customer's code, so its content is never replaced from here.
             if (f.Unsure) throw new SetupException("The platform script " + f.Name + " in this tenant does not say whose it is (no file name or description for " + customer + "), so TrackVice does not replace its content. Run Set up a customer for " + customer + ", which asks, or check the script in Intune.");
             string upload = "";
             try { upload = CustomerCode.Parse(checkedCode).Upload; } catch (Exception) { }
-            api.UpdateScript(f.Id, ScriptNames.Name(customer), AgentScript.FileName(customer), CustomerScript.For(checkedCode), ScriptNames.Description(customer, upload, ScriptNames.RunningVersion(), DateTime.UtcNow));
+            api.UpdateScript(f.Id, name, AgentScript.FileName(customer), CustomerScript.For(checkedCode), ScriptNames.Description(customer, upload, ScriptNames.RunningVersion(), DateTime.UtcNow));
             return f.Id;
         }
     }

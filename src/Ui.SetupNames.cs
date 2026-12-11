@@ -15,6 +15,9 @@ namespace TrackVice
         NamingPattern naming;
         // The boxes of the names, kept between pages so typing is not lost: one per card and kind.
         readonly Dictionary<string, TextBox> nameBoxes = new Dictionary<string, TextBox>();
+        readonly Dictionary<string, ThemedField> nameFields = new Dictionary<string, ThemedField>();
+        // Every name box has the width of the other boxes of the guide.
+        const int NameWidth = 300;
         readonly Dictionary<string, SettingRow> nameRows = new Dictionary<string, SettingRow>();
         System.Windows.Forms.Timer nameTimer;
         NamePlan nameAsk;
@@ -68,10 +71,10 @@ namespace TrackVice
                 }
                 else
                 {
-                    TextBox b = NameBox(key, names, r.Kind, check, changed);
+                    ThemedField b = NameBox(key, names, r.Kind, check, changed);
                     Control right = b;
                     if (r.Taken && r.Alternatives.Count > 0)
-                        right = new ButtonStrip(b, SmallButton("Use " + r.Alternatives[0], delegate { UseAlternative(key, names, row.Kind, check, changed); }));
+                        right = new NameStack(b, SmallButton("Use " + r.Alternatives[0], delegate { UseAlternative(key, names, row.Kind, check, changed); }));
                     s = Row(Glyph(r.Kind), r.Label, r.Line, right);
                 }
                 nameRows[key] = s;
@@ -91,23 +94,55 @@ namespace TrackVice
             return Glyphs2.Apps;
         }
 
-        TextBox NameBox(string key, NamePlan names, NameKind kind, Func<INameAvailability> check, Action changed)
+        ThemedField NameBox(string key, NamePlan names, NameKind kind, Func<INameAvailability> check, Action changed)
         {
             TextBox b;
+            ThemedField f;
             NameRow r = names.Row(kind);
             if (!nameBoxes.TryGetValue(key, out b))
             {
-                b = Field(kind == NameKind.StorageAccount ? 220 : 300, false);
+                b = new TextBox();
+                b.Font = Fonts.Ui;
                 b.AccessibleName = r.Label;
+                f = Kept(new ThemedField(b, NameWidth));
+                f.ApplyTheme(theme);
                 nameBoxes[key] = b;
+                nameFields[key] = f;
             }
+            f = nameFields[key];
             // The box follows the plan it shows now: a new plan (another subscription, customer) gets its own handler.
             b.Tag = new NameBinding(names, kind, check, changed);
             if (b.Text != r.Value) { filling = true; b.Text = r.Value; filling = false; }
             b.TextChanged -= NameTyped;
             b.TextChanged += NameTyped;
             b.MaxLength = Math.Max(1, global::TrackVice.Naming.MaxLength(kind));
-            return b;
+            return f;
+        }
+
+        // The name box with Use under it, right-aligned, so the box stays where the boxes of the other rows are.
+        sealed class NameStack : Panel, IThemed
+        {
+            readonly Control top, under;
+
+            public NameStack(Control box, Control button)
+            {
+                top = box;
+                under = button;
+                Width = Math.Max(box.Width, button.Width);
+                Height = box.Height + Dpi.S(6) + button.Height;
+                box.Location = new System.Drawing.Point(Width - box.Width, 0);
+                button.Location = new System.Drawing.Point(Width - button.Width, box.Height + Dpi.S(6));
+                Controls.Add(box);
+                Controls.Add(button);
+            }
+
+            public void ApplyTheme(Theme t)
+            {
+                BackColor = t.Card;
+                IThemed a = top as IThemed, b = under as IThemed;
+                if (a != null) a.ApplyTheme(t);
+                if (b != null) b.ApplyTheme(t);
+            }
         }
 
         sealed class NameBinding
@@ -213,6 +248,7 @@ namespace TrackVice
                     if (names.Row(kinds[i]).Taken != was) redraw = true;
                 }
                 if (names == devNames) KeepNames();
+                if (cplan != null && names == cplan.Names) { cplan.TakeNames(); RefreshPlanRow(cplan); }
                 if (redraw) RedrawKeepingFocus();
                 else ShowNameLines(names, false);
                 Nav();
@@ -264,7 +300,7 @@ namespace TrackVice
             {
                 if (p.Subscription == null) return null;
                 return new GroupsFirst(p, new CloudNameAvailability(ArmApi(), p.Subscription.Id, null));
-            }, delegate { p.TakeNames(); });
+            }, delegate { p.TakeNames(); RefreshPlanRow(p); });
         }
 
         // A resource group is looked up in the list read with the plan, so no request is needed for it.
@@ -315,6 +351,7 @@ namespace TrackVice
             string key = state.Customer + "|" + script + group + remediation + package;
             if (devNames == null || key != devNamesKey)
             {
+                run.FillNamesFromCustomer();
                 NamingContext ctx = new NamingContext();
                 ctx.Customer = state.Customer;
                 ctx.OwnOrganization = OwnOrg;
@@ -358,11 +395,12 @@ namespace TrackVice
             devNamesLooked = true;
             WebSignIn g = graphIn;
             string customer = state.Customer, known = state.ScriptId;
+            string title = CustomerNames.ScriptTitleOf(book, customer);
             FoundScript found = null;
             Action look = delegate
             {
                 if (!names.Has(NameKind.IntuneScript)) return;
-                try { found = new IntuneSetup(web, g.Token).FindScriptFor(customer, known); }
+                try { found = new IntuneSetup(web, g.Token).FindScriptFor(customer, known, title); }
                 catch (Exception) { found = null; }
             };
             Action take = delegate

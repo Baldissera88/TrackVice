@@ -1337,6 +1337,7 @@ namespace TrackVice
             {
                 if (Saved != null) return "Hosted storage is set up: " + Saved.Account + ".";
                 if (ForCustomer && Existing != null) return "Found the storage account " + Existing.Name + " in " + SetupWords.Whose(OwnOrganization) + " Azure. TrackVice uses it.";
+                if (ForCustomer && Names != null && Names.Problem() != null) return "TrackVice makes a storage account in " + SetupWords.Whose(OwnOrganization) + " Azure once the names below are right.";
                 if (ForCustomer) return "TrackVice makes the storage account " + AccountName + " in " + SetupWords.Whose(OwnOrganization) + " Azure.";
                 if (Existing != null) return "Found the storage account " + Existing.Name + ". TrackVice uses it.";
                 return "TrackVice makes the storage account " + AccountName + ".";
@@ -1918,7 +1919,16 @@ namespace TrackVice
                 }
                 customerStorage = st;
             }
-            if (!st.StorageReady) st.SetUpStorage(arm, Progress);
+            if (!st.StorageReady)
+            {
+                try { st.SetUpStorage(arm, Progress); }
+                catch (SetupException ex)
+                {
+                    SetupException taken = TakenAtCreate(arm, plan, st, ex);
+                    if (taken != null) throw taken;
+                    throw;
+                }
+            }
             AzureAccount acct = st.Account;
             List<string> users = KeptOn(acct.Name);
             if (users.Count == 0 && st.Links == null)
@@ -1974,6 +1984,44 @@ namespace TrackVice
             if (plan.Names != null) plan.Names.Keep(State.Names);
             customerStorageOk = true;
             State.StorageDone = true;
+        }
+
+        // The account name was free when it was checked and taken when the account was made (storage account names are
+        // unique in all of Azure). The resource group made already stays and is used, so it is not made again; the Names
+        // card shows the name as taken, with free ones from Naming.Alternatives. Null when the name is not the problem.
+        SetupException TakenAtCreate(Arm arm, StoragePlan plan, NewCustomerRun st, SetupException ex)
+        {
+            if (st.Account != null || !st.NewAccount || plan.Existing != null || plan.Subscription == null) return null;
+            string name = st.AccountName;
+            string why;
+            try { why = arm.NameProblem(plan.Subscription.Id, name); }
+            catch (SetupException) { return null; }
+            if (why == null || Arm.NameRule(name) != null) return null;
+            if (!st.NewGroup)
+            {
+                // Made by this try, or there before: from now on it is one that is there.
+                plan.NewGroup = false;
+                bool known = false;
+                foreach (string g in plan.Groups) if (string.Equals(g, st.ResourceGroup, StringComparison.OrdinalIgnoreCase)) known = true;
+                if (!known) plan.Groups.Add(st.ResourceGroup);
+            }
+            customerStorage = null;
+            List<string> free = new List<string>();
+            if (plan.Names != null)
+            {
+                NameRow r = plan.Names.Row(NameKind.StorageAccount);
+                foreach (string a in NamePlan.AlternativesFor(NameKind.StorageAccount, name, plan.Names.Context, plan.Names.Pattern, r != null ? r.Suggested : name, 5))
+                {
+                    if (free.Count >= 2) break;
+                    try { if (arm.NameProblem(plan.Subscription.Id, a) == null) free.Add(a); }
+                    catch (SetupException) { }
+                }
+                plan.Names.Take(NameKind.StorageAccount, name, NameCheck.Of(NameState.Taken, why), free);
+                plan.MarkGroup();
+            }
+            string msg = "The storage account name " + name + " was taken just before TrackVice could make it." + (free.Count > 0 ? " Use " + free[0] + " on the Names card, then set up the storage again." : " Type another name on the Names card, then set up the storage again.")
+                + (st.ResourceGroup.Length > 0 ? " The resource group " + st.ResourceGroup + " stays and is used." : "");
+            return new SetupException(msg);
         }
 
         static bool SameCustomerPlan(NewCustomerRun r, StoragePlan p)
@@ -2218,6 +2266,55 @@ namespace TrackVice
             if (t.Length > 0) State.Tenant = t;
             State.CustomerDone = true;
             SetupWays.Sync(State);
+            SaveNames(null, false);
+        }
+
+        // The names chosen on the Names cards go on the customer record (Customer.Names), so that a later run, Publish
+        // agent update, Check my setup and Remove everything use and find them. Only names this setup chose: a run without
+        // Names cards changes nothing. scriptTitle is the title of the platform script in Intune; groupMade says the group
+        // of State.GroupName was made or found by its name.
+        void SaveNames(string scriptTitle, bool groupMade)
+        {
+            if (State.Names.Count == 0 || State.Customer.Length == 0) return;
+            Customer have = book.Find(State.Customer);
+            if (have == null) return;
+            CustomerNames n = have.Names == null ? new CustomerNames() : have.Names.Copy();
+            if (SetupWizard.InCustomerAzure(State))
+            {
+                string rg = NamePlan.Kept(State.Names, NameKind.ResourceGroup), st = NamePlan.Kept(State.Names, NameKind.StorageAccount);
+                if (rg != null) n.Set(NameKind.ResourceGroup, rg);
+                if (st != null) n.Set(NameKind.StorageAccount, State.StorageAccount.Length > 0 ? State.StorageAccount : st);
+            }
+            bool scriptNamed = NamePlan.Kept(State.Names, NameKind.IntuneScript) != null || (DeviceNames != null && DeviceNames.Has(NameKind.IntuneScript));
+            if (!string.IsNullOrEmpty(scriptTitle) && scriptNamed) n.Set(NameKind.IntuneScript, scriptTitle);
+            if (groupMade && State.GroupName.Length > 0 && NamePlan.Kept(State.Names, NameKind.EntraGroup) != null)
+            {
+                n.Set(NameKind.EntraGroup, State.GroupName);
+                n.GroupId = GraphClient.IsGuid(State.GroupId) ? State.GroupId : "";
+            }
+            CustomerNames c = CustomerNames.Checked(n);
+            if (CustomerNames.Same(c, have.Names)) return;
+            Customer d = have.Copy();
+            d.Names = c;
+            book.Update(have.Name, d);
+            SaveBook();
+        }
+
+        // The names on the record of the customer of this setup fill in what the state does not have, so the Names cards
+        // and the steps start from them: a run for a customer that exists makes nothing twice.
+        public void FillNamesFromCustomer()
+        {
+            Customer have = State.Customer.Length > 0 ? book.Find(State.Customer) : null;
+            if (have == null || have.Names == null) return;
+            foreach (NameKind k in new NameKind[] { NameKind.ResourceGroup, NameKind.StorageAccount, NameKind.IntuneScript, NameKind.EntraGroup })
+            {
+                string v = have.Names.Get(k);
+                if (v.Length == 0 || NamePlan.Kept(State.Names, k) != null) continue;
+                SetupName s = new SetupName();
+                s.Kind = k.ToString();
+                s.Name = v;
+                State.Names.Add(s);
+            }
         }
 
         // The customer step of the customer's own storage: the customer code holds the links of its storage account, for
@@ -2375,6 +2472,7 @@ namespace TrackVice
         public void RunDevices(string target, TenantGroup chosen, IntuneSetup api, Func<string> token, Func<bool> replace, Func<Customer, bool> otherTenant)
         {
             if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Add the customer first.");
+            FillNamesFromCustomer();
             string t = string.IsNullOrEmpty(target) ? SetupWizard.TargetAutopilot : target;
             if (t != SetupWizard.TargetTaskSequence) State.Forget(SetupWizard.Devices);
             if (State.Destination == SetupDestinations.Share)
@@ -2403,6 +2501,7 @@ namespace TrackVice
                 Progress("Adding to Intune...");
                 if (token == null) throw new SetupException("Not signed in.");
                 Work.Run(State, api, web, token, chosen, replace ?? delegate { return false; });
+                SaveNames(null, t == SetupWizard.TargetAutopilot);
             }
             else
             {
@@ -2414,9 +2513,11 @@ namespace TrackVice
                 AddCustomerRun r = new AddCustomerRun();
                 r.Customer = State.Customer;
                 r.Script = Script;
-                // The names of the Names card. A script that is there keeps its name (reuse wins), so none is asked for.
+                // The names of the Names card, else those kept for this customer.
                 NameRow sr = DeviceNames != null ? DeviceNames.Row(NameKind.IntuneScript) : null;
-                r.ScriptTitleWanted = sr != null ? (sr.Reused ? "" : sr.Value) : NamePlan.Kept(State.Names, NameKind.IntuneScript) ?? "";
+                // A reused script keeps the name it has, except the old TrackVice agent of before 2.8.1, which gets this
+                // customer's name as before.
+                r.ScriptTitleWanted = sr != null ? (sr.Reused && string.Equals(sr.Value, ScriptNames.Legacy, StringComparison.OrdinalIgnoreCase) ? "" : sr.Value) : NamePlan.Kept(State.Names, NameKind.IntuneScript) ?? "";
                 r.NewGroupName = NamePlan.Kept(State.Names, NameKind.EntraGroup) ?? "";
                 r.AddScript = true;
                 r.Target = t == SetupWizard.TargetGroup ? ScriptTarget.ChosenGroup : ScriptTarget.NewGroup;
@@ -2446,6 +2547,7 @@ namespace TrackVice
                 State.Note(SetupWizard.Devices, "Platform script " + (r.ScriptTitle.Length > 0 ? r.ScriptTitle : ScriptNames.Name(State.Customer)),
                     (!r.ScriptExisted ? "Added to Intune" : r.ScriptReplaced ? "Was there, and got this customer's script" : r.ScriptRenamed ? "Was there, and got the name and description of this customer; its content was kept" : "Was there, and its content was kept") + (r.Group != null ? ", assigned to " + r.Group.Name + "." : "."),
                     ScriptsLink, r.ScriptExisted);
+                SaveNames(r.ScriptTitle, r.Group != null && t == SetupWizard.TargetAutopilot);
                 if (GraphClient.IsGuid(tid) && State.Tenant.Length == 0)
                 {
                     State.Tenant = tid;
