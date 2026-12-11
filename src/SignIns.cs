@@ -46,6 +46,14 @@ namespace TrackVice
             }
         }
 
+        // Forgets the sign-in kept for the app and tenant of this one, so the next Get starts a new one. For a sign-in
+        // that worked but went to an account that cannot be used, such as one of another tenant.
+        public static bool Forget(WebSignIn s)
+        {
+            if (s == null) return false;
+            lock (gate) return kept.Remove(Key(s));
+        }
+
         public static void Clear()
         {
             lock (gate) kept.Clear();

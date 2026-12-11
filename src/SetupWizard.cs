@@ -1204,6 +1204,35 @@ namespace TrackVice
             return p;
         }
 
+        public const string SignInRetry = "Press Retry to sign in again.";
+        public const string SignInCancelled = "The sign-in was cancelled in the browser.";
+
+        // A sign-in that failed or was cancelled. The card's Retry starts the same sign-in again, so the advice says that,
+        // and everything Microsoft's answer says to do (who can give consent, where) is kept. Nothing was changed by it.
+        public static SetupProblem ExplainSignIn(string message, string doing)
+        {
+            SetupProblem p = new SetupProblem();
+            p.What = "Could not " + doing + ".";
+            string msg = (ShareMask.Text(Txt.Clean(message ?? "", 2000, false) ?? "") ?? "").Trim();
+            if (msg.Length == 0 || msg == SignInCancelled)
+            {
+                p.What = "The sign-in was not finished.";
+                p.Why = msg.Length == 0 ? "The sign-in stopped before an account was chosen." : SignInCancelled;
+                p.Do = SignInRetry + " Nothing was changed.";
+                return p;
+            }
+            if (msg.StartsWith("Could not reach ", StringComparison.Ordinal))
+            {
+                p.Why = Sentence(msg);
+                p.Do = "Check the internet connection and the proxy. " + SignInRetry;
+                return p;
+            }
+            p.Why = First(msg);
+            string rest = Rest(msg);
+            p.Do = (rest.Length > 0 ? rest + " " : "") + SignInRetry;
+            return p;
+        }
+
         static string Sentence(string s)
         {
             string t = (s ?? "").Trim();

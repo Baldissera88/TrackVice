@@ -239,6 +239,8 @@ namespace TrackVice
         Action retry;
         bool signInFailed;
         string signInDoing = "";
+        // The sign-in that failed, so the problem card's Retry starts it again.
+        Action signInRetry;
         // Done: the first device, polled while the page shows.
         readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
         bool polling;
@@ -966,9 +968,9 @@ namespace TrackVice
             if (signInFailed)
             {
                 signInFailed = false;
-                string msg = note.Text;
-                problem = msg.Length > 0 ? SetupErrorMap.Explain(new SetupException(msg), signInDoing) : null;
-                retry = null;
+                // The error of the sign-in itself, not what the footer said while it waited (empty: it was cancelled).
+                problem = SetupErrorMap.ExplainSignIn(lastError ?? "", signInDoing);
+                retry = signInRetry;
                 Rebuild();
             }
             if (problem != null) note.Say(problem.What, true);
@@ -1213,6 +1215,7 @@ namespace TrackVice
             List<PreflightLine> lines = null;
             string tid = "";
             signInDoing = customer ? "sign in to " + SetupWords.Whose(OwnOrg) + " Azure" : "sign in to Azure";
+            signInRetry = SignInAzure;
             SignIn(s, delegate (string text) { armText = text; }, delegate
             {
                 Arm a = ArmApi();
@@ -1221,7 +1224,11 @@ namespace TrackVice
                     // The storage goes in the tenant of the customer: a sign-in that landed in another tenant is not used.
                     tid = AddCustomerRun.TenantOf(s.Token()) ?? "";
                     if (GraphClient.IsGuid(want) && !string.Equals(tid, want, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Not kept: Retry would use the same account again without asking.
+                        SignIns.Forget(s);
                         throw new SetupException("The Azure sign-in went to the tenant " + (tid.Length > 0 ? tid : "that could not be read") + ", not to the customer's tenant " + want + ". Sign in again with an account of the customer's tenant, or a guest account there.");
+                    }
                 }
                 got = a.Subscriptions();
                 if (!customer) lines = SetupPreflight.Azure(a, got, got.Count > 0 ? got[0] : null);
@@ -1256,6 +1263,7 @@ namespace TrackVice
             List<PreflightLine> lines = null;
             bool makesGroup = state.Target == SetupWizard.TargetAutopilot || state.Target.Length == 0;
             signInDoing = "sign in to Intune";
+            signInRetry = SignInIntune;
             SignIn(s, delegate (string text) { graphText = text; }, delegate
             {
                 string token = s.Token();

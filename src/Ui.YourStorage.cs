@@ -179,9 +179,13 @@ namespace TrackVice
             catch (Exception ex) { return LaunchGuard.Hide(ex.Message) ?? ""; }
         }
 
+        // The error text of the last step that failed: empty when it was cancelled, null when it did not fail.
+        protected string lastError;
+
         void Finish(string err, Action done, Action failed)
         {
             busy = false;
+            lastError = err;
             if (IsDisposed) return;
             // The page and its buttons are drawn again even when what follows the step throws, so a step that failed
             // in an unexpected way never leaves the buttons as they were while it ran.
