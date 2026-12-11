@@ -147,6 +147,14 @@ namespace TrackVice
             return b.ToString();
         }
 
+        // The agent version in a list of devices: "2.8.1", with a quiet "· older" when this PC publishes a newer one, and
+        // nothing for a device without the agent.
+        public static string Cell(string version, string published)
+        {
+            if (string.IsNullOrEmpty(version)) return "";
+            return Older(version, published) ? version + " \u00b7 older" : version;
+        }
+
         public static bool Older(string version, string published)
         {
             return SemVer.IsValid(version) && SemVer.IsValid(published) && SemVer.Compare(version, published) < 0;

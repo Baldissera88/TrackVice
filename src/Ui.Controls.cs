@@ -878,6 +878,8 @@ namespace TrackVice
             Grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = t.Text2;
             Grid.ColumnHeadersDefaultCellStyle.Font = Fonts.UiSemibold;
             Grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(Dpi.S(6), 0, Dpi.S(4), 0);
+            // A header stays on one line: two lines do not fit the header row.
+            Grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             if (Grid.IsHandleCreated) Draw.ScrollTheme(Grid, t);
             Grid.Invalidate();
         }

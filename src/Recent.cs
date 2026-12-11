@@ -47,6 +47,9 @@ namespace TrackVice
         public string StateText = "";
         public DateTime LastSeenUtc;
         public bool Pinned;
+        // The TrackVice version of the agent, for devices with the agent; "" for the others. Kept after the pin, so
+        // viewers before 2.8.2 read the file as before.
+        public string AgentVersion = "";
 
         public string Key
         {
@@ -151,6 +154,7 @@ namespace TrackVice
                     if (clean.Serial.Length == 0) clean.Serial = have.Serial;
                     if (clean.User.Length == 0) clean.User = have.User;
                     if (clean.Profile.Length == 0) clean.Profile = have.Profile;
+                    if (clean.AgentVersion.Length == 0) clean.AgentVersion = have.AgentVersion;
                     if (clean.StateText.Length == 0) { clean.StateText = have.StateText; clean.State = have.State; }
                     list.Remove(have);
                 }
@@ -243,6 +247,7 @@ namespace TrackVice
             c.User = Field(c.User);
             c.Profile = Field(c.Profile);
             c.StateText = Field(c.StateText);
+            c.AgentVersion = c.Source == RecentSources.Agent && SemVer.IsValid(c.AgentVersion) ? c.AgentVersion : "";
             if (c.Id.IndexOf("://", StringComparison.Ordinal) >= 0 || c.Id.IndexOf("sig=", StringComparison.OrdinalIgnoreCase) >= 0) return null;
             if (c.Device.Length == 0 && c.Id.Length == 0) return null;
             if (c.LastSeenUtc.Kind != DateTimeKind.Utc) c.LastSeenUtc = DateTime.SpecifyKind(c.LastSeenUtc, DateTimeKind.Utc);
@@ -305,16 +310,19 @@ namespace TrackVice
             DateTime t;
             if (DateTime.TryParse(p[9], CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) d.LastSeenUtc = DateTime.SpecifyKind(t, DateTimeKind.Utc);
             d.Pinned = p[10] == "1";
+            if (p.Length > 11) d.AgentVersion = p[11];
             return Clean(d);
         }
 
+        // Eleven fields, and the agent version as a twelfth when there is one.
         public static string Format(RecentDevice d)
         {
-            return string.Join("\t", new string[]
+            string line = string.Join("\t", new string[]
             {
                 d.Source, d.Customer, d.Device, d.Id, d.Serial, d.User, d.Profile, d.State.ToString(), d.StateText,
                 d.LastSeenUtc.ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", CultureInfo.InvariantCulture), d.Pinned ? "1" : "0"
             });
+            return string.IsNullOrEmpty(d.AgentVersion) ? line : line + "\t" + d.AgentVersion;
         }
 
         void Save()
@@ -350,6 +358,8 @@ namespace TrackVice
         public string Source = "", Customer = "", Device = "", Id = "", Serial = "", User = "", Profile = "", StateText = "";
         // The note kept on this PC for the device, or "".
         public string Note = "";
+        // The agent version, for devices with the agent.
+        public string AgentVersion = "";
         public State State;
         public DateTime LastUtc;
         public bool Pinned, Recent;
@@ -375,6 +385,7 @@ namespace TrackVice
             f.StateText = r.StateText;
             f.LastUtc = r.LastSeenUtc;
             f.Pinned = r.Pinned;
+            f.AgentVersion = r.AgentVersion ?? "";
             f.Recent = true;
             return f;
         }
@@ -394,6 +405,7 @@ namespace TrackVice
             f.State = d.State;
             f.StateText = d.StateText ?? "";
             f.LastUtc = d.LastUtc;
+            f.AgentVersion = AgentVersions.VersionOf(o) ?? "";
             f.Loaded = o;
             return f;
         }
@@ -411,6 +423,7 @@ namespace TrackVice
             r.State = State;
             r.StateText = StateText;
             r.LastSeenUtc = LastUtc;
+            r.AgentVersion = AgentVersion;
             return r;
         }
     }
@@ -461,6 +474,7 @@ namespace TrackVice
                         if (have.Serial.Length == 0) have.Serial = f.Serial;
                         if (have.User.Length == 0) have.User = f.User;
                         if (have.Profile.Length == 0) have.Profile = f.Profile;
+                        if (f.AgentVersion.Length > 0) have.AgentVersion = f.AgentVersion;
                         continue;
                     }
                     byKey[f.Key] = f;
