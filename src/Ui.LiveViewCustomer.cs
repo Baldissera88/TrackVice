@@ -559,7 +559,7 @@ namespace TrackVice
             Controls.Add(ok);
             Controls.Add(cancel);
             ClientSize = new Size(w, y + ok.Height + pad);
-            HandleCreated += delegate { Draw.TitleBar(Handle, t); };
+            Draw.Follow(this, delegate { return t; });
         }
 
         public List<string> Again

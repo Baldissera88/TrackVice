@@ -245,7 +245,7 @@ namespace TrackVice
             Controls.Add(head);
             Controls.Add(footer);
             ApplyTheme(t);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
                 try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Filter by name, kind or device"); } catch (Exception) { }
@@ -292,7 +292,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             foreach (IThemed x in themed) x.ApplyTheme(t);
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         void Status(string s)

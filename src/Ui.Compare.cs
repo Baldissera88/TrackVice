@@ -167,7 +167,7 @@ namespace TrackVice
             capA.Text = "A";
             capB.Text = "B";
             ApplyTheme(t);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
                 try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Search items and differences"); } catch (Exception) { }
@@ -240,7 +240,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             foreach (IThemed x in themed) x.ApplyTheme(t);
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         void Ui(MethodInvoker m)

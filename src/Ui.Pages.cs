@@ -57,6 +57,71 @@ namespace TrackVice
             catch (Exception) { }
         }
 
+        // A Windows control that draws its own scroll bars or drop-down: multi-line text boxes, lists, trees, grids,
+        // drop-downs and scrolling panels. Their scroll bars stay light on a dark theme unless they are told.
+        public static bool NativeScroller(Control c)
+        {
+            TextBoxBase tb = c as TextBoxBase;
+            if (tb != null) return tb.Multiline;
+            if (c is ListBox || c is TreeView || c is ListView || c is DataGridView || c is ComboBox) return true;
+            ScrollableControl sc = c as ScrollableControl;
+            return sc != null && !(c is Form) && sc.AutoScroll;
+        }
+
+        // Gives the title bar of a form and every native scroll bar and drop-down in it the theme, also those added later,
+        // and again when the theme changes (call Restyle then).
+        public static void Follow(Form f, Func<Theme> theme)
+        {
+            f.HandleCreated += delegate { TitleBar(f.Handle, theme()); };
+            FollowChildren(f, theme);
+        }
+
+        static void FollowChildren(Control parent, Func<Theme> theme)
+        {
+            parent.ControlAdded += delegate (object s, ControlEventArgs e) { FollowOne(e.Control, theme); };
+            foreach (Control c in parent.Controls) FollowOne(c, theme);
+        }
+
+        static void FollowOne(Control c, Func<Theme> theme)
+        {
+            if (c == null || c is ThemedScroll) return;
+            if (NativeScroller(c))
+            {
+                c.HandleCreated += delegate { NativeLook(c, theme()); };
+                if (c.IsHandleCreated) NativeLook(c, theme());
+            }
+            FollowChildren(c, theme);
+        }
+
+        static void NativeLook(Control c, Theme t)
+        {
+            // The drop-down of a ComboBox takes the dark look under another name.
+            if (c is ComboBox)
+            {
+                try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_CFD" : "CFD", null); }
+                catch (Exception) { }
+                return;
+            }
+            ScrollTheme(c, t);
+        }
+
+        // After a change of theme: the title bar and every native scroll bar and drop-down of the form.
+        public static void Restyle(Control root, Theme t)
+        {
+            Form f = root as Form;
+            if (f != null && f.IsHandleCreated) TitleBar(f.Handle, t);
+            Walk(root, t);
+        }
+
+        static void Walk(Control parent, Theme t)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (NativeScroller(c)) NativeLook(c, t);
+                Walk(c, t);
+            }
+        }
+
         public static void Glyph(Graphics g, string glyph, Rectangle r, Color c)
         {
             if (Fonts.Icons == null || string.IsNullOrEmpty(glyph)) return;
@@ -741,7 +806,7 @@ namespace TrackVice
             footer.Controls.Add(bClose);
             Controls.Add(scroll);
             Controls.Add(footer);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HookWheel(scroll);
             ThemedScroll.Attach(scroll, delegate { return theme; });
         }
@@ -776,8 +841,7 @@ namespace TrackVice
             ForeColor = t.Text;
             foreach (Control c in items) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
             foreach (Control c in footer.Controls) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
-            Draw.ScrollTheme(scroll, t);
+            Draw.Restyle(this, t);
             footer.Invalidate();
             Invalidate(true);
         }

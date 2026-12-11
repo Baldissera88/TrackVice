@@ -99,7 +99,7 @@ namespace TrackVice
             {
                 if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; DialogResult = DialogResult.Cancel; Close(); }
             };
-            HandleCreated += delegate { Draw.TitleBar(Handle, t); };
+            Draw.Follow(this, delegate { return t; });
         }
 
         static Label Caption(string text, Theme t, int x, int y, int w)

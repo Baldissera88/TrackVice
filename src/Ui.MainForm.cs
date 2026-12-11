@@ -94,6 +94,7 @@ namespace TrackVice
             Icon = Program.AppIcon();
             Font = Fonts.Ui;
             KeyPreview = true;
+            Draw.Follow(this, delegate { return theme; });
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(Dpi.S(1320), Dpi.S(860));
             MinimumSize = new Size(Dpi.S(600), Dpi.S(400));
@@ -643,7 +644,7 @@ namespace TrackVice
                 r.ForeColor = t.Text;
             }
             foreach (IThemed x in themed) x.ApplyTheme(t);
-            Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
             if (compact != null) compact.Retheme(t);
             shownSig = null;
             ShowSelection(false);

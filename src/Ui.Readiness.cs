@@ -282,7 +282,7 @@ namespace TrackVice
             UpdateButtons();
             Status(demo ? "Demo data: a made-up Contoso tenant and earlier enrollments." : catalog != null ? "Predictions use the uploads in " + catalog.Source + "." : "No upload location of the agents is connected, so there are no predictions from earlier enrollments.");
             ApplyTheme(t);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             Shown += Safe.Wrap(delegate { if (RunAtStart) Check(); });
             FormClosed += delegate { if (cancel != null) cancel.Set(); };
         }
@@ -329,7 +329,7 @@ namespace TrackVice
             serials.ForeColor = t.Text;
             foreach (IThemed x in themed) x.ApplyTheme(t);
             table.Grid.Invalidate();
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         void Status(string s)
@@ -647,7 +647,7 @@ namespace TrackVice
             Controls.Add(head);
             Controls.Add(footer);
             ApplyTheme(t);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
                 try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Filter by serial number, model or group tag"); } catch (Exception) { }
@@ -675,7 +675,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             foreach (IThemed x in themed) x.ApplyTheme(t);
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         void ReadList()

@@ -207,7 +207,7 @@ namespace TrackVice
             Controls.Add(footer);
             ApplyTheme(t);
             refresher = new RefreshTimer(this, RefreshKind.List, Modes.Agent, delegate { if (Catalog != null && !loading) LoadList(); });
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
                 try { SendMessage(search.Handle, 0x1501, (IntPtr)1, kind == Agents ? "Search devices and profiles" : "Search devices, users and profiles"); } catch (Exception) { }
@@ -326,7 +326,7 @@ namespace TrackVice
             search.ForeColor = t.Text;
             ThemeEarlierRuns(t);
             foreach (IThemed x in themed) x.ApplyTheme(t);
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         // Shows a state of the sign-in panel without signing in, for screenshots.
