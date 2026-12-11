@@ -35,6 +35,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "fuzz") return FuzzTests.Only(args);
             if (args.Length > 0 && args[0] == "qint") { AgentSecurityTests.Run(); IntuneNewsTests.Run(); RefreshTests.Run(); OverviewTests.Run(); RemoteTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "tsagent") { TsAgentSetupTests.Run(); Round4Tests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "wizard") { SetupWizardTests.Run(); HostedLaterTests.Run(); AddCustomerTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "hosted") { HostedLaterTests.Run(); GetStartedTests.Run(); WelcomeTests.Run(); OverviewTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "a281") { SetupWizardTests.AgentPlaces(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "wizard") { SetupWizardTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }

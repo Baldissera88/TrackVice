@@ -142,6 +142,7 @@ namespace TrackVice.Tests
             StatusThroughIntune();
             ShareIsPinned();
             TenantIsConfirmed();
+            NamesCards();
             ScriptIsSavedOnlyOnRequest();
             PrimaryButtonSaysWhy();
             ShareTakesAnyNameAndTenantId();

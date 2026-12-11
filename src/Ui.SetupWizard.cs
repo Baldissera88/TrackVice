@@ -427,8 +427,9 @@ namespace TrackVice
         static SetupWizardDialog OpenWith(Theme t)
         {
             SetupWizardState s = SetupWizardState.Parse(Prefs.Get(SetupWizard.StatePref, ""));
-            // A setup that is finished is not shown again: the next one starts. Hosted storage and the customers stay.
-            if (SetupWizard.Finished(s)) s = new SetupWizardState();
+            // A setup that is finished, or whose customer was removed, is not shown again: the next one starts with
+            // customer storage chosen. Hosted storage and the customers stay.
+            s = SetupWizard.Opening(s, delegate (string name) { return CustomerUi.Book.Find(name) != null; });
             return new SetupWizardDialog(t, s, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, YourStorageUi.Keys, AddCustomerUi.ScriptFolder, false);
         }
 
@@ -440,6 +441,9 @@ namespace TrackVice
             if (sel == "error") w.Fail = "storage";
             if (sel == "roles") w.Fail = "roles";
             if (sel == "storage-gone") w.Fail = "gone";
+            // The Names card: a storage account name that is taken in Azure, and a resource group that is there.
+            if (sel == "names-taken") w.TakenAccounts.Add("northwindtrackvice");
+            if (sel == "names-reused") w.Groups.Add("rg-trackvice-northwind-weu");
             MemorySecrets sec = new MemorySecrets();
             if (sel == "storage-gone")
             {
@@ -484,6 +488,7 @@ namespace TrackVice
             if (sel == "share-customer-tenant") { d.tName.Text = "N\u00f8rdvindTrackVice"; d.tTenant.Text = "187a735c-5a24-4194-932b-d8363c7c5c41"; }
             if (sel == "devices-ts" || sel == "share-ts" || sel == "devices-ts-new" || sel == "devices-ts-connect") d.ShotScrollTo("Task sequence");
             if (sel == "devices-both") d.ShotScrollTo("Two parts");
+            if (sel.StartsWith("names", StringComparison.Ordinal)) d.DemoNames(sel);
             if (sel == "share-devices-intune") d.ShotScrollTo("How are your devices installed?");
             d.Nav();
             return d;
@@ -494,6 +499,7 @@ namespace TrackVice
             switch (sel)
             {
                 case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
+                case "names": case "names-taken": case "names-reused":
                 case "storage": case "storage-own": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices":
@@ -814,6 +820,7 @@ namespace TrackVice
                 g.OwnOrg = OwnOrg;
                 g.NeedsAzure = !state.StorageDone && !AzureReady;
                 g.StorageReady = state.StorageDone || (cplan != null && cplan.Subscription != null);
+                g.NamesProblem = StorageNamesProblem();
             }
             else if (step == SetupWizard.Storage && !g.IsShare)
             {
@@ -828,6 +835,7 @@ namespace TrackVice
                 g.NeedsGroup = state.Target == SetupWizard.TargetGroup && chosen == null;
                 g.NeedsIntune = SetupWizard.UsesIntune(state.Target) && !IntuneReady;
             }
+            if (step == SetupWizard.Devices) g.NamesProblem = DeviceNamesProblem();
             return g;
         }
 
@@ -1465,6 +1473,7 @@ namespace TrackVice
             }
             cplan.OwnOrganization = OwnOrg;
             PlanRows(l, cplan);
+            StorageNames(l);
             if (storageLines != null)
                 foreach (PreflightLine p in storageLines)
                     if (p.Id == "storage") l.Add(PreflightRow(p));
@@ -1499,6 +1508,8 @@ namespace TrackVice
             OwnStorage own = run.Own;
             List<Customer> all = new List<Customer>(book.All);
             string whose = SetupWords.Whose(OwnOrg);
+            NamingPattern pattern = NamingStyle;
+            List<SetupName> kept = new List<SetupName>(state.Names);
             Step("Looking for the storage in " + whose + " Azure...", "look for the storage in " + whose + " Azure", delegate
             {
                 Arm a = ArmApi();
@@ -1509,7 +1520,7 @@ namespace TrackVice
                     try { tenantName = SetupWizard.TenantName(web, graph.Token()); }
                     catch (Exception) { tenantName = null; }
                 }
-                got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount));
+                got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount), pattern, kept);
                 lines = SetupPreflight.Azure(a, s, got.Subscription);
                 if (tenantName != null) tenantLabel = SetupWizard.DomainLabel(tenantName);
             }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
@@ -1581,8 +1592,17 @@ namespace TrackVice
                 foreach (string x in plan.Groups) if (string.Equals(x, plan.ResourceGroup, StringComparison.OrdinalIgnoreCase)) known = true;
                 plan.NewGroup = !known;
                 string region = (cRegion.Text ?? "").Trim().ToLowerInvariant().Replace(" ", "");
+                bool otherRegion = region.Length > 0 && region != plan.Region;
                 if (region.Length > 0) plan.Region = region;
+                if (plan.Names != null && otherRegion)
+                {
+                    // A name with the region in it, such as the CAF resource group, follows the region unless it was typed.
+                    plan.SyncNames();
+                    plan.Names.Resuggest(plan.NameContext());
+                    plan.TakeNames();
+                }
             }
+            plan.SyncNames();
         }
 
         void SubscriptionChanged()
@@ -1773,6 +1793,7 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Customer"));
             l.Add(Row(Glyphs2.Device, "Name", "Shown at the top of the device lists. For your own organization, use its name.", tName));
+            VaultNameRow(l);
             string signed = run.UsesSignedTenant ? SignedTenant() : "";
             if (signed.Length > 0)
             {
@@ -1959,6 +1980,7 @@ namespace TrackVice
                         }
                 }
                 l.Add(Row(Glyphs.Info, "What this makes in Intune", run.Work != null ? run.Work.Plan(state) : IntunePlan(), null));
+                DeviceNamesCard(l);
             }
             else if (t == SetupWizard.TargetTaskSequence)
             {
@@ -2043,10 +2065,11 @@ namespace TrackVice
 
         string IntunePlan()
         {
-            string script = "The platform script " + ScriptNames.Name(state.Customer) + ", which installs the agent";
+            NamePlan names = DeviceNames();
+            string script = "The platform script " + (names.Has(NameKind.IntuneScript) ? names.Name(NameKind.IntuneScript) : ScriptNames.Name(state.Customer)) + ", which installs the agent";
             if (state.Target == SetupWizard.TargetGroup)
                 return script + ", assigned to " + (chosen != null ? chosen.Name : "the group you pick") + ". If a script of that name is there, TrackVice asks before it replaces its content.";
-            return "The group " + AddCustomerRun.GroupName + ", or the one that is there.\n" + script + ", assigned to that group. If a script of that name is there, TrackVice asks before it replaces its content.";
+            return "The group " + (names.Has(NameKind.EntraGroup) ? names.Name(NameKind.EntraGroup) : AddCustomerRun.GroupName) + ", or the one that is there.\n" + script + ", assigned to that group. If a script of that name is there, TrackVice asks before it replaces its content.";
         }
 
         void SearchGroups()
@@ -2190,7 +2213,7 @@ namespace TrackVice
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);
             FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
-            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " Hosted storage is used again.") : ""), another));
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " " + SetupWizard.AnotherHosted) : ""), another));
         }
 
         // The checklist of what a step made, or of all steps.

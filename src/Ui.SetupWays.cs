@@ -355,6 +355,7 @@ namespace TrackVice
                         }
                 }
                 l.Add(Row(Glyphs.Info, "What this makes in Intune", IntunePlan(), null));
+                DeviceNamesCard(l);
             }
             else ScriptRow(l, "The script", "Add it in Intune as a platform script: system context, no signature check, 64-bit PowerShell. Next marks Intune as done.");
         }
@@ -363,6 +364,7 @@ namespace TrackVice
         void BuildTsPart(List<Control> l)
         {
             TsAgentTarget target = run.TsTarget();
+            DeviceNamesCard(l);
             l.Add(new SectionTitle("Task sequence"));
             if (!TsConnected)
             {
@@ -836,7 +838,7 @@ namespace TrackVice
                     "Settings > Customers shows how the devices of " + who + " are set up, with " + (state.Way == SetupWays.Later ? "Add Intune and Add a task sequence" : hasIntune ? "Add a task sequence" : "Add Intune") + ". Nothing made here is made twice.", null));
             }
             FlatButton another = SmallButton("Set up another customer", delegate { StartOver(); });
-            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " Hosted storage is used again.") : ""), another));
+            l.Add(Row(Glyphs2.Apps, "Another customer", "Starts again at the first step." + (Dest == SetupDestinations.Azure ? (CustomerPlace ? " Each customer gets a storage account of its own." : " " + SetupWizard.AnotherHosted) : ""), another));
         }
 
         // ---------- demo ----------

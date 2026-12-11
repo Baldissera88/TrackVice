@@ -16,6 +16,7 @@ namespace TrackVice.Tests
             NewSetup();
             InProgress();
             Existing();
+            EveryNewSetup();
             EntryPoints();
             UiSources();
             bool was = Features.HostedStorageForNew;
@@ -164,6 +165,57 @@ namespace TrackVice.Tests
             T.Eq(0, OverviewModel.SetupNeeds(true, true, true, DeviceSides.Both).Count, "existing: Overview asks for nothing");
             T.Eq(1, OverviewModel.SetupNeeds(true, false, false, DeviceSides.Both).Count, "existing: Overview asks only for the customer");
             foreach (string id in SettingsCatalog.HostedOnly) T.Check(SettingsCatalog.Find(id) != null, "existing: the setting is still there: " + id);
+        }
+
+        // Hosted storage set up on this PC, even with every customer removed: each new setup starts with customer
+        // storage. Hosted storage only when it is picked in that setup; a setup in progress keeps what it chose.
+        static void EveryNewSetup()
+        {
+            Func<string, bool> none = delegate (string n) { return false; };
+            Func<string, bool> all = delegate (string n) { return true; };
+
+            SetupWizardState removed = Kept(SetupWizard.PlaceYours, true, true);
+            SetupWizardState fresh = SetupWizard.Opening(removed, none);
+            T.Check(!fresh.HasStarted && fresh.Place == "", "every new setup: a setup whose customer was removed is over");
+            SetupWizardRun run = new SetupWizardRun(fresh, new DemoWizardWeb(), WithHosted(), new MemoryKeyStore(), new CustomerBook(new MemoryCustomerStorage(), new Plain()));
+            T.Check(run.HostedOffered, "every new setup: Hosted storage is still offered");
+            run.Choose(SetupDestinations.Azure);
+            T.Eq(SetupWizard.PlaceCustomer, run.State.Place, "every new setup: customer storage is chosen, not the last choice");
+            T.Check(run.SettleHostedPlace() == null && SetupWizard.InCustomerAzure(run.State), "every new setup: and stays chosen");
+            run.ChoosePlace(SetupWizard.PlaceYours);
+            T.Eq(SetupWizard.PlaceYours, run.State.Place, "every new setup: Hosted storage when picked in this setup");
+
+            // Through the text it is kept as, as when the window opens again.
+            SetupWizardState parsed = SetupWizard.Opening(SetupWizardState.Parse(removed.Text()), none);
+            T.Check(!parsed.HasStarted, "every new setup: also from the kept text");
+
+            SetupWizardState listed = Kept(SetupWizard.PlaceYours, true, true);
+            T.Check(SetupWizard.Opening(listed, all) == listed && listed.Place == SetupWizard.PlaceYours, "every new setup: a setup waiting for its first device keeps Hosted storage");
+            SetupWizardState going = Kept(SetupWizard.PlaceYours, true, false);
+            T.Check(SetupWizard.Opening(going, none) == going && going.Place == SetupWizard.PlaceYours && going.StorageDone, "every new setup: a saved setup in progress keeps its choice");
+            SetupWizardState theirs = Kept(SetupWizard.PlaceCustomer, false, false);
+            T.Check(SetupWizard.Opening(theirs, none).Place == SetupWizard.PlaceCustomer, "every new setup: customer storage in progress stays");
+
+            SetupWizardState done = Kept(SetupWizard.PlaceYours, true, true);
+            done.Way = SetupWays.Intune;
+            done.FirstDeviceSeen = true;
+            T.Check(!SetupWizard.Opening(done, all).HasStarted, "every new setup: a finished setup is not shown again");
+
+            SetupWizardState old = SetupWizardState.Parse("{\"Destination\":\"azure\",\"Step\":\"storage\"}");
+            T.Eq(SetupWizard.PlaceCustomer, SetupWizard.Opening(old, none).Place, "every new setup: a 2.6.0 state that made nothing gets customer storage");
+            SetupWizardState oldMade = SetupWizardState.Parse("{\"Destination\":\"azure\",\"Step\":\"customer\",\"StorageDone\":true}");
+            T.Eq("", SetupWizard.Opening(oldMade, none).Place, "every new setup: a 2.6.0 state with Hosted storage set up keeps it");
+            SetupWizardState add = Kept(SetupWizard.PlaceYours, true, true);
+            add.AddOnly = true;
+            T.Check(SetupWizard.Opening(add, none) == add, "every new setup: adding a way is left to Resume");
+            T.Check(!SetupWizard.Opening(null, none).HasStarted, "every new setup: nothing kept");
+
+            // Set up another customer after a setup with Hosted storage.
+            SetupWizardRun again = new SetupWizardRun(Kept(SetupWizard.PlaceYours, true, true), new DemoWizardWeb(), WithHosted(), new MemoryKeyStore(), new CustomerBook(new MemoryCustomerStorage(), new Plain()));
+            again.StartOver();
+            again.Choose(SetupDestinations.Azure);
+            T.Eq(SetupWizard.PlaceCustomer, again.State.Place, "every new setup: another customer starts with customer storage");
+            T.Check(!SetupWizard.AnotherHosted.Contains("used again"), "every new setup: the last page does not promise Hosted storage again");
         }
 
         static MemorySecrets WithHosted()

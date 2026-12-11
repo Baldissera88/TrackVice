@@ -74,8 +74,14 @@ namespace TrackVice
         // The name or the description is not the one of 2.8.1 for this customer.
         public static bool Outdated(FoundScript s, string customer)
         {
+            return Outdated(s, customer, Name(customer));
+        }
+
+        // The same with the name the script should have, such as one chosen in Set up a customer.
+        public static bool Outdated(FoundScript s, string customer, string name)
+        {
             if (s == null) return false;
-            if (!string.Equals(s.Name, Name(customer), StringComparison.Ordinal)) return true;
+            if (!string.Equals(s.Name, string.IsNullOrEmpty(name) ? Name(customer) : name, StringComparison.Ordinal)) return true;
             string c = Clean(customer);
             return !(s.Description ?? "").StartsWith(DescriptionStart + " for " + c + ".", StringComparison.Ordinal);
         }
