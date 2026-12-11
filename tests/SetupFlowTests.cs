@@ -14,6 +14,7 @@ namespace TrackVice.Tests
             SignInProblems();
             ForgetSignIn();
             SignInAgainKeepsReason();
+            SetupWizardTests.SetupFlowStorage();
         }
 
         // A sign-in that failed: the card has Retry (the same sign-in again), never "press Retry" without one, and keeps

@@ -2166,7 +2166,12 @@ namespace TrackVice
             if (State.Destination == SetupDestinations.Share)
                 return string.Equals(ShareStorage.Normalize(have.AgentLocation), State.Share, StringComparison.OrdinalIgnoreCase) || Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
             CustomerCode kept = SetupWizard.InCustomerAzure(State) ? KeptCodeOn(have, State.StorageAccount) : KeptCode(have);
-            return kept != null ? CustomerSituation.Reuse : Customer.Blank(have.AgentLocation) ? CustomerSituation.Reuse : CustomerSituation.Update;
+            if (kept != null || Customer.Blank(have.AgentLocation)) return CustomerSituation.Reuse;
+            // A run that stopped after the customer was saved and before its code was kept: the customer reads the same
+            // storage account in the customer's Azure, so going on gives it its code and replaces nothing else.
+            if (SetupWizard.InCustomerAzure(State) && State.StorageAccount.Length > 0 && StorageFinder.AccountOf(have.AgentLocation) == State.StorageAccount.ToLowerInvariant())
+                return CustomerSituation.Reuse;
+            return CustomerSituation.Update;
         }
 
         // The customer code kept for a customer whose data is in Hosted storage, or null.
