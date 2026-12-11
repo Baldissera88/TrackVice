@@ -17,6 +17,7 @@ namespace TrackVice.Tests
             Keys();
             ScreenReader();
             Tables();
+            MenuHosts();
         }
 
         // Every settings row decides with NarrowFit.AccessoryUnder whether its control goes under the text.
@@ -144,6 +145,20 @@ namespace TrackVice.Tests
             string stats = Src("src/Ui.Stats.cs");
             T.Check(stats.Contains("bar.WrapContents = true;") && stats.Contains("bar.AutoSize = true;"), "Statistics: the buttons and the search wrap to a second row");
             T.Check(stats.Contains("chips.WrapContents = true;") && stats.Contains("chips.AutoSize = true;"), "Statistics: the numbers wrap to a second row");
+        }
+
+        // A control put in a menu takes the menu's colour, not the light grey of Windows controls.
+        static void MenuHosts()
+        {
+            foreach (string f in Directory.GetFiles("src", "Ui.*.cs"))
+            {
+                string s = File.ReadAllText(f);
+                foreach (Match m in Regex.Matches(s, @"ToolStripControlHost (\w+) = new ToolStripControlHost\((\w+)\);"))
+                {
+                    string host = m.Groups[1].Value;
+                    T.Check(Regex.IsMatch(s.Substring(m.Index, Math.Min(400, s.Length - m.Index)), host + @"\.BackColor = \w+\.BackColor = theme\.Card;"), Path.GetFileName(f) + ": the menu host " + host + " takes the menu's colour");
+                }
+            }
         }
 
         internal static string Src(string path)

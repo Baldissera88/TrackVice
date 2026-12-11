@@ -376,7 +376,8 @@ namespace TrackVice
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : T.Card);
+            // Its own colour when one was given, such as in a menu, where the parent is not what is around it.
+            g.Clear(BackColor.A == 255 ? BackColor : Parent != null ? Parent.BackColor : T.Card);
             RectangleF outer = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             float orad = outer.Height / 2f;
             Shapes.Fill(g, outer, orad, T.Field);
