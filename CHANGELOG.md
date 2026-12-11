@@ -1,5 +1,37 @@
 # Changelog
 
+## TrackVice 2.8.2
+
+11 December 2026.
+
+- Set up a customer starts every new setup with customer storage (Your organization's storage), also on a PC that still has Hosted storage set up after all customers were removed. Hosted storage is used only when it is picked in that setup; a setup in progress keeps its choice.
+- Set up a customer shows a Names card before anything is made: the resource group, storage account and containers on the Storage step, the platform script, Entra group, remediation and SCCM package on the Devices step, and the Key Vault secret on the Customer step. Each name is suggested by the naming style, can be edited, is checked as you type and checked for availability; a taken name offers a free one, and what is there already is reused. The names chosen are the ones made, and a second run finds them again.
+- The names chosen in Set up a customer are kept with the customer (also in exports and the Key Vault): a later run, Publish agent update and Check my setup use them, and nothing is made twice.
+- A storage account name taken just before it is made: Set up a customer offers a free one and uses the resource group it made.
+- A PC with customers only in a Key Vault, or a setup in progress, keeps the classic names.
+- Naming: Set up a customer suggests names for what it makes, checked against Azure's rules before anything is created. New installs use Microsoft's Cloud Adoption Framework names, such as rg-trackvice-contoso-weu and stcontosotv01; a PC that already had customers or Hosted storage keeps the names it has always used.
+- Settings > Customers > Naming: choose CAF, Classic or Custom, with templates ({customer} {region} {env} {nn}), a prefix and a suffix, and a live preview for a sample customer. Settings search finds it by "naming" and "resource group name".
+- Names with Danish letters are written so Azure takes them: Køge becomes koege, Blåbær becomes blaabaer.
+- When a storage account name is taken in Azure, the next free one is offered: 02, 03 and on.
+- The containers (trackvice, trackvice-agent, trackvice-live, trackvice-web), the vault secrets, the remediation and the task sequence package keep their names, because the agents and TrackVice find them by name.
+- Remove a customer: a step that needs a sign-in you have not done yet now says so on the step ("Needs sign-in to Azure (...)", "Needs sign-in to Intune (...)") with a Sign in button right there, and is not run. Next waits until you sign in, or until you choose Continue without these, which unticks those steps. Before, the steps for Hosted storage ran and failed with "Sign in to Azure first", and the Intune steps ended up as steps to do by hand.
+- Remove a customer: after a sign-in the plan reads again by itself, keeping the switches you set. Read again is still there.
+- Remove a customer and Remove TrackVice from this PC: a step that failed because its sign-in was missing or had expired shows Sign in next to it. Retry what failed then runs it, along with the steps that waited for it, such as forgetting the customer.
+- Remove a customer: when a Key Vault is set up, its sign-in is offered on the plan, so the customer's secret can be deleted there instead of only being listed as a step to do by hand. A Configuration Manager server you did not confirm gets a Connect button.
+- Remove a customer: when the account key of Hosted storage is not kept on this PC, the Azure sign-in reads it for the removal (it is still not kept), so stopping the links and deleting the container work.
+- Remove a customer finds the customer's Entra ID group even after it was renamed: first by the group ID recorded when the customer was set up, then by its recorded name, then by the groups TrackVice's script and remediation are assigned to (only one carrying TrackVice's marks), and last by the name TrackVice - Autopilot devices.
+- Remove a customer can now delete a resource group with the CAF names, rg-trackvice-<customer>-<region>, as well as rg-trackvice. It still does so only when the group holds nothing but TrackVice's storage account.
+- Remove a customer and Remove TrackVice from this PC check the tenant of the sign-in before each step. If you signed in again with an account in another tenant, Retry refuses the step. A retry on the customer's side is also refused when no tenant is recorded for the customer.
+- A step waiting for a sign-in that you unticked stays unticked after you sign in.
+- Remove a customer uses the names Set up a customer kept on the customer first: the storage account, the resource group (deleted only when it holds nothing but TrackVice's account), the platform script title and the group ID. When those names are not there, it falls back to looking the items up as before.
+- The reference badge beside the title in the main window is no longer cut off by the buttons in a narrow window. It shows "4 differences" while there is room, then only the number, and in the narrowest window a dot on the corner of the TrackVice mark; the buttons fold into More as before. The tooltip always has the full text.
+- Recent devices and search: the column headers stay on one line, and the columns share the width by importance. Device, State and Profile or task sequence get their room first; in a narrow window Note, Pinned and Serial number hide before a profile is cut to a few letters. A column you drag to a width keeps it while the window is open.
+- A new Agent column in Recent devices and search shows the TrackVice agent version of devices with the agent, with "· older" when this PC publishes a newer one, and sorts by version. In Devices with the TrackVice agent the Version column is now called Agent and shows the same.
+- **Pictures show Windows paths.** In the demos and for screenshots (`--demo`, `--shot`), TrackVice shows its own path, `%LOCALAPPDATA%`, the temp folder and other local folders as made-up Windows paths, such as `C:\Program Files\TrackVice\TrackVice.exe`, in Publish agent update, Settings, status lines and notes. Other runs show the real paths as before. The pictures of Publish agent update, its Agent settings and Settings > Downloads are retaken.
+- **release-check.sh** stops a release when the version in `src/AssemblyInfo.cs`, `TrackVice.wxs`, the live view contract and the built live page differ, when the top section of `CHANGELOG.md` has no date or items, when a picture in `docs/images/` shows a Linux path (read with tesseract when installed), or when a tracked file has a word from its list. Then it builds and runs the tests.
+- **bump.sh** also builds the live view page again with the new page version when Node is installed. docs/RELEASE.md describes merging the work branches, `release-check.sh`, retaking a picture at the same size and the live view check against real Azure.
+- **Live view page version.** TrackVice 2.8.1 still called the live view page it publishes 2.8.0 inside the app, while the page itself was 2.8.1. The app now takes the page version from its own version, so the two cannot differ again; `release-check.sh` also compares it with the live view contract.
+
 ## TrackVice 2.8.1
 
 11 December 2026.

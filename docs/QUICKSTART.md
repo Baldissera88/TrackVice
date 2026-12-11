@@ -48,6 +48,10 @@ When the customer is your own organization (you chose **My own organization** on
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage: customer storage, found or made with sensible names">
 
+*Names.* Before anything is made, the **Names** card shows the resource group and the storage account TrackVice will use, as the naming style suggests them (Settings > Customers > Naming). Each name can be edited and is checked as you type and for availability in Azure; a taken storage account name offers a free one (02, 03 and on), and what is there already is reused. The containers keep their names, because the agents find them by name. The names chosen are kept with the customer.
+
+<img src="images/trackvice-setup-names.png" width="620" alt="The Names card: resource group, storage account and containers">
+
 *Hosted storage* (a PC that has it set up). TrackVice looks for Hosted storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Change** is there for the rare case. **Set up storage** makes it and publishes this TrackVice for the devices. Storage saved on this PC is checked first: if the account was deleted in Azure, the page says so and offers **Set up storage again** (it forgets the saved storage on this PC, then finds or makes one; the customers that used it need a new customer code) and **Look again** (after a restore in the Azure portal).
 
 *A file share.* This step asks for the path instead, copies this TrackVice.exe there and copies the permission commands for the file server. The script for the devices pins the SHA-256 of that exact file; if TrackVice.exe on the share is changed later, TrackVice refuses to make the script and asks you to choose **Use this share** again.

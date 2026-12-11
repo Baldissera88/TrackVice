@@ -2,7 +2,7 @@
 
 What is planned for the next version of TrackVice.
 
-Everything released so far is in CHANGELOG.md (latest: TrackVice 2.8.1).
+Everything released so far is in CHANGELOG.md (latest: TrackVice 2.8.2).
 
 ## 1. First use in a few minutes: Quick start
 
@@ -54,3 +54,9 @@ TrackVice Live is new in 2.8.0 ([docs/LIVE.md](docs/LIVE.md)). What comes after 
 Planned. Hosted storage, one storage account in your Azure for all your customers, is shown as coming later for new setups in 2.7.2. It is offered again when it is ready; PCs that have it set up keep using it until then.
 
 Wishes are welcome: in TrackVice, Help > Suggest a feature, or [Discussions](https://github.com/Baldissera88/TrackVice/discussions).
+
+## 7. TrackVice 3.0: a sidebar and a Reports page
+
+The main window moves from buttons along the top to a fixed sidebar on the left that can fold to icons: Overview, Watch, Devices, Customers, Reports and Vice tools, with Settings and Help at the bottom. The top keeps the search (Ctrl+K) and one time range (for example Last 7 days) that every card on the page follows. A new Reports page gathers what is spread out today: the customer report, statistics per customer and profile, and exports. Cards get a "View all" link to the full list behind them.
+
+The Vice look stays: the same colours as LogVice, PolicyVice and TrackVice Live, colour that means state (good, needs attention, failed) and not a kind of card, and no decoration that does not carry information. Mockups come first, before anything is built.
