@@ -20,6 +20,8 @@ namespace TrackVice
         public int LineNo;
         // The time was local time without a zone, as the Intune Management Extension writes it.
         public bool LocalTime;
+        // The record was cut off before its end, so it has no time or component of its own.
+        public bool Cut;
     }
 
     // Reads the CMTrace format that ConfigMgr and the Intune Management Extension write, the older simple
@@ -40,6 +42,14 @@ namespace TrackVice
         // lineNo is the line number of the first character of text, and is moved past what was used.
         public static List<LogLine> Parse(string text, string file, ref int lineNo, bool final, TimeZoneInfo zone, out int used)
         {
+            DateTime? last = null;
+            return Parse(text, file, ref lineNo, final, zone, out used, ref last);
+        }
+
+        // last is the time of the record before text, from an earlier read of the same file, and is moved on. It settles
+        // the local times that happen twice when the clocks go back.
+        public static List<LogLine> Parse(string text, string file, ref int lineNo, bool final, TimeZoneInfo zone, out int used, ref DateTime? last)
+        {
             List<LogLine> list = new List<LogLine>();
             int pos = 0;
             used = 0;
@@ -49,7 +59,8 @@ namespace TrackVice
                 int start = pos;
                 // Skip blank line ends between records. The line count moves only once the record after them is used.
                 int skipped = 0;
-                while (start < n && (text[start] == '\r' || text[start] == '\n'))
+                // NUL characters are where a write was lost, as when the power went during a restart: they hold no record.
+                while (start < n && (text[start] == '\r' || text[start] == '\n' || text[start] == '\0'))
                 {
                     if (text[start] == '\n') skipped++;
                     start++;
@@ -65,10 +76,14 @@ namespace TrackVice
                 if (string.CompareOrdinal(text, start, Open, 0, Open.Length) == 0)
                 {
                     int close = text.IndexOf(Close, start + Open.Length, StringComparison.Ordinal);
-                    if (close < 0) { if (final) close = -1; else break; }
+                    // A record cut off, by a lost write or a copy taken while the log was written, is followed by the
+                    // start of the next record before its own end. It ends there, so it does not swallow the next one.
+                    int cut = CutAt(text, start + Open.Length, close);
+                    if (cut >= 0) close = -1;
+                    else if (close < 0) { if (final) close = -1; else break; }
                     int end = close < 0 ? -1 : text.IndexOf('>', close + Close.Length);
-                    if (end < 0 && !final) break;
-                    int lineEnd = end < 0 ? NextLineEnd(text, start) : end + 1;
+                    if (end < 0 && !final && cut < 0) break;
+                    int lineEnd = cut >= 0 ? cut : end < 0 ? NextLineEnd(text, start) : end + 1;
                     string raw = text.Substring(start, lineEnd - start);
                     l = new LogLine();
                     if (close >= 0)
@@ -81,11 +96,15 @@ namespace TrackVice
                             l.Thread = m.Groups["thread"].Value;
                             int type;
                             if (int.TryParse(m.Groups["type"].Value, out type)) l.Severity = type >= 3 ? 2 : type == 2 ? 1 : 0;
-                            l.Utc = Time(m.Groups["date"].Value, m.Groups["time"].Value, zone);
+                            l.Utc = Time(m.Groups["date"].Value, m.Groups["time"].Value, zone, last);
                             l.LocalTime = l.Utc.HasValue && !HasBias(m.Groups["time"].Value);
                         }
                     }
-                    else l.Text = raw.Substring(Open.Length);
+                    else
+                    {
+                        l.Text = raw.Substring(Open.Length).TrimEnd('\r', '\n', '\0', ' ');
+                        l.Cut = true;
+                    }
                     l.Raw = raw;
                     next = lineEnd;
                 }
@@ -103,7 +122,7 @@ namespace TrackVice
                         l.Text = raw.Substring(0, tail).TrimEnd();
                         l.Component = m.Groups["comp"].Value;
                         l.Thread = m.Groups["thread"].Value;
-                        l.Utc = Time(m.Groups["date"].Value, m.Groups["time"].Value, zone);
+                        l.Utc = Time(m.Groups["date"].Value, m.Groups["time"].Value, zone, last);
                         l.LocalTime = l.Utc.HasValue && !HasBias(m.Groups["time"].Value);
                     }
                     else l.Text = raw;
@@ -114,11 +133,29 @@ namespace TrackVice
                 l.LineNo = lineNo + 1;
                 for (int k = start; k < next && k < n; k++) if (text[k] == '\n') lineNo++;
                 if (l.Severity == 0) l.Severity = Guess(l.Text);
+                if (l.Utc.HasValue) last = l.Utc;
                 list.Add(l);
                 pos = next;
                 used = pos;
             }
             return list;
+        }
+
+        // Where the record that starts before from was cut off: the start of another record at the start of a line, or
+        // after NUL characters, before close (or anywhere when close is -1). -1 when the record is whole.
+        static int CutAt(string text, int from, int close)
+        {
+            int limit = close < 0 ? text.Length : close;
+            int at = from;
+            while (at < limit)
+            {
+                int i = text.IndexOf(Open, at, limit - at, StringComparison.Ordinal);
+                if (i < 0) return -1;
+                char c = text[i - 1];
+                if (c == '\n' || c == '\r' || c == '\0') return i;
+                at = i + Open.Length;
+            }
+            return -1;
         }
 
         static int NextLineEnd(string text, int start)
@@ -181,6 +218,12 @@ namespace TrackVice
 
         public static DateTime? Time(string date, string time, TimeZoneInfo zone)
         {
+            return Time(date, time, zone, null);
+        }
+
+        // after: the time of the record before, when known, for a local time that happens twice when the clocks go back.
+        public static DateTime? Time(string date, string time, TimeZoneInfo zone, DateTime? after)
+        {
             if (string.IsNullOrEmpty(date) || string.IsNullOrEmpty(time)) return null;
             int bias = 0;
             bool hasBias = false;
@@ -209,8 +252,85 @@ namespace TrackVice
                 if (hasBias) return DateTime.SpecifyKind(local.AddMinutes(bias), DateTimeKind.Utc);
             }
             catch (ArgumentOutOfRangeException) { return null; }
-            try { return TimeZoneInfo.ConvertTimeToUtc(local, zone ?? TimeZoneInfo.Local); }
+            return LocalToUtc(local, zone ?? TimeZoneInfo.Local, after);
+        }
+
+        // Records after one another more than this much back in time are not taken as written in the order of the log.
+        static readonly TimeSpan Backwards = TimeSpan.FromMinutes(30);
+
+        // Local time without a zone, as UTC. A time in the hour the clocks skip when they go forward cannot come from a
+        // clock in this zone, so it gets the offset from before the change, as a clock not yet moved would have. A time in
+        // the hour that happens twice when they go back is the first time round while the log goes on forward, and the
+        // second time round once it would go back in time.
+        public static DateTime? LocalToUtc(DateTime local, TimeZoneInfo zone, DateTime? after)
+        {
+            try
+            {
+                if (zone.IsInvalidTime(local))
+                {
+                    TimeSpan before = zone.GetUtcOffset(DateTime.SpecifyKind(local.AddHours(-3), DateTimeKind.Unspecified));
+                    return DateTime.SpecifyKind(local - before, DateTimeKind.Utc);
+                }
+                if (after.HasValue && zone.IsAmbiguousTime(local))
+                {
+                    TimeSpan[] offsets = zone.GetAmbiguousTimeOffsets(local);
+                    if (offsets.Length >= 2)
+                    {
+                        TimeSpan hi = offsets[0] > offsets[1] ? offsets[0] : offsets[1];
+                        TimeSpan lo = offsets[0] > offsets[1] ? offsets[1] : offsets[0];
+                        DateTime first = DateTime.SpecifyKind(local - hi, DateTimeKind.Utc);
+                        DateTime second = DateTime.SpecifyKind(local - lo, DateTimeKind.Utc);
+                        return first >= after.Value - Backwards ? first : second;
+                    }
+                }
+                return TimeZoneInfo.ConvertTimeToUtc(local, zone);
+            }
             catch (ArgumentException) { return DateTime.SpecifyKind(local, DateTimeKind.Utc); }
+        }
+
+        // Where a copy of a log comes in its history: a copy with the rollover date in its name by that date, then the
+        // copy ending in .lo_, then the log itself. Logs copied off a device, as from a zip of collected logs, often all
+        // have the same write time, so the write time only decides between copies the name does not tell apart.
+        public static int RollOrder(System.IO.FileInfo a, System.IO.FileInfo b)
+        {
+            int c = RollRank(a.Name).CompareTo(RollRank(b.Name));
+            if (c == 0) c = string.CompareOrdinal(RollStamp(a.Name), RollStamp(b.Name));
+            if (c == 0) c = a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc);
+            if (c == 0) c = string.CompareOrdinal(a.Name, b.Name);
+            return c;
+        }
+
+        static int RollRank(string name)
+        {
+            if (RollStamp(name).Length > 0) return 0;
+            return name.EndsWith(".lo_", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+        }
+
+        static string RollStamp(string name)
+        {
+            Match m = Regex.Match(name ?? "", @"-(?<d>\d{8})(?:-(?<t>\d{6}))?\.[^.]+$");
+            return m.Success ? m.Groups["d"].Value + (m.Groups["t"].Success ? m.Groups["t"].Value : "000000") : "";
+        }
+
+        // Puts the copies of each log in RollOrder and leaves every other file where it is.
+        public static void SortRolled(List<System.IO.FileInfo> files)
+        {
+            Dictionary<string, List<int>> at = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < files.Count; i++)
+            {
+                string bn = System.IO.Path.Combine(files[i].DirectoryName ?? "", BaseName(files[i].Name));
+                List<int> l;
+                if (!at.TryGetValue(bn, out l)) at[bn] = l = new List<int>();
+                l.Add(i);
+            }
+            foreach (List<int> l in at.Values)
+            {
+                if (l.Count < 2) continue;
+                List<System.IO.FileInfo> mine = new List<System.IO.FileInfo>();
+                foreach (int i in l) mine.Add(files[i]);
+                mine.Sort(RollOrder);
+                for (int k = 0; k < l.Count; k++) files[l[k]] = mine[k];
+            }
         }
 
         // The name a log file goes by, without the rollover date: AppEnforce-20261111-101010.log and AppEnforce.lo_ are AppEnforce.
@@ -239,6 +359,12 @@ namespace TrackVice
         string pending = "";
         Encoding encoding;
         DateTime lastWrite;
+        // The first bytes of the file, to see that it was rolled over: the log renamed to a copy and a new one started
+        // under its name, which can be longer than the old one by the next read.
+        byte[] head;
+        // The time of the last record read, for the local times that happen twice when the clocks go back.
+        DateTime? lastUtc;
+        const int HeadBytes = 128;
         public long MaxRead = 16L * 1024 * 1024;
         public TimeZoneInfo Zone;
         public string Note;
@@ -271,15 +397,11 @@ namespace TrackVice
             }
             catch (Exception) { return result; }
             long len = fi.Length;
-            if (len < offset || (len == offset && fi.LastWriteTimeUtc > lastWrite && offset > 0 && len < 16))
-            {
-                offset = 0;
-                lineNo = 0;
-                pending = "";
-                encoding = null;
-            }
+            if (len < offset || (len == offset && fi.LastWriteTimeUtc > lastWrite && offset > 0 && len < 16)) Restart(result);
+            bool touched = fi.LastWriteTimeUtc != lastWrite;
             lastWrite = fi.LastWriteTimeUtc;
-            if (len == offset) return result;
+            // Nothing new and not written since the last read: the file is not opened.
+            if (len == offset && (!touched || head == null)) return result;
             byte[] buf;
             try
             {
@@ -290,6 +412,13 @@ namespace TrackVice
                         Note = Path + " was not read: it is not owned by SYSTEM or the administrators, so anyone could have written it.";
                         return result;
                     }
+                    len = fs.Length;
+                    if (!SameHead(fs, len))
+                    {
+                        Restart(result);
+                        SameHead(fs, len);
+                    }
+                    if (len == offset) return result;
                     if (offset == 0 && len > MaxRead)
                     {
                         // A very large file: read its end only.
@@ -333,11 +462,132 @@ namespace TrackVice
             }
             int used;
             int ln = lineNo;
-            result = CmLog.Parse(text, Path, ref ln, false, Zone, out used);
+            result.AddRange(CmLog.Parse(text, Path, ref ln, false, Zone, out used, ref lastUtc));
             lineNo = ln;
             pending = text.Substring(used);
             if (pending.Length > 4 * 1024 * 1024) pending = "";
             return result;
+        }
+
+        // Keeps the first bytes of the file, or compares them with those kept. False when they differ: the file at the
+        // path is another one now.
+        bool SameHead(FileStream fs, long len)
+        {
+            int want = (int)Math.Min(HeadBytes, len);
+            byte[] now = new byte[want];
+            fs.Seek(0, SeekOrigin.Begin);
+            int got = 0;
+            while (got < want)
+            {
+                int r = fs.Read(now, got, want - got);
+                if (r <= 0) break;
+                got += r;
+            }
+            if (got < want) Array.Resize(ref now, got);
+            if (head == null || offset == 0)
+            {
+                head = now;
+                return true;
+            }
+            int n = Math.Min(head.Length, now.Length);
+            if (now.Length < head.Length && len >= head.Length) return false;
+            for (int i = 0; i < n; i++) if (head[i] != now[i]) return false;
+            if (now.Length > head.Length) head = now;
+            return true;
+        }
+
+        // The file was rolled over. What was written to the old file after the last read is read from the copy it was
+        // renamed to, when that copy is in the same folder, and the new file is then read from its start.
+        void Restart(List<LogLine> result)
+        {
+            if (offset > 0 && head != null && encoding != null)
+            {
+                string copy = RolledCopy();
+                string text = pending;
+                if (copy != null)
+                {
+                    try
+                    {
+                        using (FileStream fs = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        {
+                            if (Trusted == null || Trusted(fs))
+                            {
+                                long want = Math.Min(fs.Length - offset, MaxRead);
+                                if (want > 0)
+                                {
+                                    byte[] buf = new byte[want];
+                                    fs.Seek(offset, SeekOrigin.Begin);
+                                    int got = 0;
+                                    while (got < want)
+                                    {
+                                        int r = fs.Read(buf, got, (int)(want - got));
+                                        if (r <= 0) break;
+                                        got += r;
+                                    }
+                                    text += encoding.GetString(buf, 0, got);
+                                }
+                            }
+                        }
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                if (text.Length > 0)
+                {
+                    int used, ln = lineNo;
+                    result.AddRange(CmLog.Parse(text, copy ?? Path, ref ln, true, Zone, out used, ref lastUtc));
+                }
+            }
+            offset = 0;
+            lineNo = 0;
+            pending = "";
+            encoding = null;
+            head = null;
+        }
+
+        // The copy in the same folder, with the same base name, that starts as the file did and is at least as long as
+        // what was read of it. The newest such copy.
+        string RolledCopy()
+        {
+            try
+            {
+                string dir = System.IO.Path.GetDirectoryName(Path);
+                string bn = CmLog.BaseName(Path);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
+                FileInfo best = null;
+                foreach (FileInfo f in new DirectoryInfo(dir).GetFiles(bn + "*"))
+                {
+                    if (string.Equals(f.FullName, System.IO.Path.GetFullPath(Path), StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(CmLog.BaseName(f.FullName), bn, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (f.Length < offset || f.Length < head.Length) continue;
+                    if (best != null && f.LastWriteTimeUtc <= best.LastWriteTimeUtc) continue;
+                    if (StartsWith(f.FullName, head)) best = f;
+                }
+                return best == null ? null : best.FullName;
+            }
+            catch (Exception) { return null; }
+        }
+
+        static bool StartsWith(string path, byte[] start)
+        {
+            try
+            {
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    byte[] b = new byte[start.Length];
+                    int got = 0;
+                    while (got < b.Length)
+                    {
+                        int r = fs.Read(b, got, b.Length - got);
+                        if (r <= 0) break;
+                        got += r;
+                    }
+                    if (got < b.Length) return false;
+                    for (int i = 0; i < b.Length; i++) if (b[i] != start[i]) return false;
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
         }
 
         static int Utf8Whole(byte[] b, int start, int end)
@@ -376,7 +626,7 @@ namespace TrackVice
             if (t.pending.Length > 0)
             {
                 int used, ln = t.lineNo;
-                l.AddRange(CmLog.Parse(t.pending, path, ref ln, true, zone, out used));
+                l.AddRange(CmLog.Parse(t.pending, path, ref ln, true, zone, out used, ref t.lastUtc));
             }
             return l;
         }

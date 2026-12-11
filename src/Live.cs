@@ -135,7 +135,7 @@ namespace TrackVice
                     List<FileInfo> old = new List<FileInfo>();
                     foreach (FileInfo f in new DirectoryInfo(dir).GetFiles("smsts-*.log"))
                         if (!known.Contains(f.FullName) && f.LastWriteTimeUtc >= SinceUtc && string.Equals(CmLog.BaseName(f.FullName), "smsts", StringComparison.OrdinalIgnoreCase)) old.Add(f);
-                    old.Sort(delegate (FileInfo x, FileInfo y) { return x.LastWriteTimeUtc.CompareTo(y.LastWriteTimeUtc); });
+                    old.Sort(CmLog.RollOrder);
                     foreach (FileInfo f in old)
                     {
                         known.Add(f.FullName);
@@ -167,7 +167,7 @@ namespace TrackVice
                     if (f.LastWriteTimeUtc < SinceUtc) continue;
                     old.Add(f);
                 }
-                old.Sort(delegate (FileInfo x, FileInfo y) { return x.LastWriteTimeUtc.CompareTo(y.LastWriteTimeUtc); });
+                old.Sort(CmLog.RollOrder);
                 foreach (FileInfo f in old)
                 {
                     foreach (LogLine l in LogTail.ReadAll(f.FullName, null)) Feed(parser, l, b);
@@ -639,6 +639,7 @@ namespace TrackVice
             }
             // Oldest first per log, so a rolled-over copy comes before the current one.
             files.Sort(delegate (FileInfo x, FileInfo y) { return x.LastWriteTimeUtc.CompareTo(y.LastWriteTimeUtc); });
+            CmLog.SortRolled(files);
             Dictionary<string, LogParser> parsers = new Dictionary<string, LogParser>(StringComparer.OrdinalIgnoreCase);
             foreach (FileInfo f in files)
             {
