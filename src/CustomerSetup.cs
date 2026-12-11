@@ -666,7 +666,8 @@ namespace TrackVice
 
         public void CreateResourceGroup(string sub, string name, string location)
         {
-            WebReply r = Call("PUT", "/subscriptions/" + Esc(sub) + "/resourcegroups/" + Esc(name) + "?api-version=" + GroupApi, SetupJson.Obj("location", location));
+            // Tagged as the account is, so that Remove can tell a group TrackVice made from one that was there.
+            WebReply r = Call("PUT", "/subscriptions/" + Esc(sub) + "/resourcegroups/" + Esc(name) + "?api-version=" + GroupApi, SetupJson.Obj("location", location, "tags", SetupJson.Obj("createdBy", "TrackVice")));
             if (r.Status == 200 || r.Status == 201) return;
             SetupException ex = Fail(r, "create the resource group " + name);
             if (r.Status == 403) throw new SetupException(ex.Message + " Pick an existing resource group instead.", 403, ex.Code);

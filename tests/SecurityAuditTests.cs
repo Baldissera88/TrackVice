@@ -30,6 +30,57 @@ namespace TrackVice.Tests
         public static void Run()
         {
             ChosenTitleIsNotEnough();
+            ChosenResourceGroupMustBeMade();
+        }
+
+        static OffboardItem Item(OffboardPlan p, string idStart)
+        {
+            foreach (OffboardItem i in p.Items) if (i.Id.StartsWith(idStart, StringComparison.Ordinal)) return i;
+            return null;
+        }
+
+        // A resource group picked by name in Set up a customer may have been there before. Remove deletes a group with a
+        // name of its own only when it carries the tag createdBy TrackVice, which a group TrackVice makes now gets.
+        static void ChosenResourceGroupMustBeMade()
+        {
+            DemoOffboardWeb web = new DemoOffboardWeb();
+            web.CustomerGroup = "rg-fabrikam-storage";
+            web.GroupHasOthers = false;
+            web.GroupTagged = false;
+            OffboardContext x = OffboardDemo.Context(web, CustomerBook.Demo(), new MemorySecrets(), new MemorySettingStore(), OffboardDemo.Site(), new MemoryKeyStore());
+            OffboardDemo.SignedIn(x, new DemoOffboardVault());
+            x.Customer.Names = new CustomerNames();
+            x.Customer.Names.ResourceGroup = "rg-fabrikam-storage";
+            OffboardPlan p = OffboardCustomer.Build(x);
+            OffboardItem g = Item(p, "storage-group");
+            T.Check(g != null && !g.Offered && g.Refused != null && g.Refused.Contains("createdBy TrackVice"), "rg: a recorded group without the tag is kept");
+            OffboardItem a = Item(p, "storage-account");
+            T.Check(a != null && a.Offered, "rg: the account in it may still go");
+
+            bool threw = false;
+            try { OffboardStorage.DeleteGroup(x.Azure, DemoOffboardWeb.SubCustomer, "rg-fabrikam-storage", "/subscriptions/" + DemoOffboardWeb.SubCustomer + "/resourceGroups/rg-fabrikam-storage/providers/Microsoft.Storage/storageAccounts/none", "rg-fabrikam-storage"); }
+            catch (SetupException ex) { threw = ex.Message.Contains("createdBy TrackVice"); }
+            T.Check(threw && !web.Deleted.Contains("rg/" + DemoOffboardWeb.SubCustomer), "rg: deleting it is refused when it is read again");
+
+            web.GroupTagged = true;
+            g = Item(OffboardCustomer.Build(x), "storage-group");
+            T.Check(g != null && g.Offered, "rg: a recorded group with the tag is offered");
+
+            // rg-trackvice keeps the rules of 2.8: by its name.
+            DemoOffboardWeb old = new DemoOffboardWeb();
+            old.GroupHasOthers = false;
+            old.GroupTagged = false;
+            OffboardContext y = OffboardDemo.Context(old, CustomerBook.Demo(), new MemorySecrets(), new MemorySettingStore(), OffboardDemo.Site(), new MemoryKeyStore());
+            OffboardDemo.SignedIn(y, new DemoOffboardVault());
+            g = Item(OffboardCustomer.Build(y), "storage-group");
+            T.Check(g != null && g.Offered, "rg: rg-trackvice without the tag is still offered");
+
+            // A group Set up makes gets the tag.
+            Web w = new Web();
+            w.Answer = delegate (WebCall c) { return c.Method == "PUT" ? new WebReply(201, "{}") : null; };
+            new Arm(w, delegate { return "token"; }).CreateResourceGroup("00000000-0000-4000-8000-000000000001", "rg-contoso", "westeurope");
+            string body = w.Calls.Count == 1 && w.Calls[0].Body != null ? Encoding.UTF8.GetString(w.Calls[0].Body) : "";
+            T.Check(body.Contains("\"createdBy\"") && body.Contains("\"TrackVice\""), "rg: a new group is tagged createdBy TrackVice: " + body);
         }
 
         static Dictionary<string, object> Script(string id, string name, string description, string file)

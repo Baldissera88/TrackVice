@@ -32,6 +32,8 @@ namespace TrackVice
         public bool GroupHasOthers = true, HostedHasForeign = true, CustomerHasForeign;
         // The resource group of the customer's account: rg-trackvice, or a CAF name such as rg-trackvice-fabrikam-weu.
         public string CustomerGroup = "rg-trackvice";
+        // The resource group carries the tag createdBy TrackVice, as one Set up a customer makes does.
+        public bool GroupTagged = true;
         // The name of the platform script when Set up a customer chose one.
         public string ScriptTitle = "";
 
@@ -211,7 +213,7 @@ namespace TrackVice
                 string acct = sub == SubOwn ? HostedAccount : CustomerAccount;
                 if (Deleted.Contains("rg/" + sub)) return new WebReply(404, "{\"error\":{\"code\":\"ResourceGroupNotFound\"}}");
                 if (c.Method == "DELETE") { Deleted.Add("rg/" + sub); Deleted.Add(acct); return new WebReply(202, ""); }
-                if (m.Groups[3].Value.Length == 0) return Json("{\"name\":\"" + GroupFor(sub) + "\",\"location\":\"westeurope\"}");
+                if (m.Groups[3].Value.Length == 0) return Json("{\"name\":\"" + GroupFor(sub) + "\",\"location\":\"westeurope\"" + (GroupTagged ? ",\"tags\":{\"createdBy\":\"TrackVice\"}" : "") + "}");
                 List<string> l = new List<string>();
                 if (!Deleted.Contains(acct)) l.Add("{\"id\":\"" + AccountId(sub, acct) + "\",\"name\":\"" + acct + "\",\"type\":\"Microsoft.Storage/storageAccounts\"}");
                 if (sub == SubCustomer && GroupHasOthers) l.Add("{\"id\":\"/subscriptions/" + sub + "/resourceGroups/" + GroupFor(sub) + "/providers/Microsoft.KeyVault/vaults/kv-fabrikam-ops\",\"name\":\"kv-fabrikam-ops\",\"type\":\"Microsoft.KeyVault/vaults\"}");
