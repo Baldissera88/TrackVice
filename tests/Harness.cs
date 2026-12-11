@@ -42,6 +42,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "third") { ThirdPassTests.Run(); StorageReachTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "mdmpack") { MdmPackTests.Run(); PolicyViceTests.Run(); DiagnosticsTests.Run(); DeviceLogTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "naming") { NamingTests.Run(); SettingsTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "parse") { ParseTests.Run(); ParserTests.Run(); LogTests.Run(); ZoneHistoryTests.Run(); EspStepTests.Run(); AutopilotTests.Run(); AppGroupTests.Run(); SccmRunTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
             if (args.Length > 0 && args[0] == "live")
@@ -56,6 +57,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "refresh") { RefreshTests.Run(); if (args.Length > 1) RefreshBench.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             LogTests.Run();
             ParserTests.Run();
+            ParseTests.Run();
             TrackerTests.Run();
             DemoTests.Run();
             RemoteTests.Run();
