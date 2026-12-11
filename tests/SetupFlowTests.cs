@@ -15,6 +15,7 @@ namespace TrackVice.Tests
             ForgetSignIn();
             SignInAgainKeepsReason();
             SetupWizardTests.SetupFlowStorage();
+            Conflicts();
         }
 
         // A sign-in that failed: the card has Retry (the same sign-in again), never "press Retry" without one, and keeps
@@ -69,6 +70,27 @@ namespace TrackVice.Tests
             p = SetupErrorMap.Explain(new SetupException("TrackVice could not read which tenant you signed in to. Sign in again."), "add the script");
             T.Eq("TrackVice could not read which tenant you signed in to.", p.Why, "one reason, one advice");
             T.Check(p.Do.StartsWith("Sign in again. Then press Retry.", StringComparison.Ordinal), "advice: " + p.Do);
+        }
+
+        // A conflict in Azure that is not about a name does not say to give another name.
+        static void Conflicts()
+        {
+            string locked = SetupErrors.Azure(409, "ScopeLocked", "The scope cannot perform write operation because it is locked.", "create the resource group rg-trackvice");
+            SetupProblem p = SetupErrorMap.Explain(new SetupException(locked, 409, "ScopeLocked"), "set up the storage");
+            T.Check(p.Why.Contains("a lock is on") && p.Do.Contains("Locks") && p.Do.Contains("Retry"), "a lock says where to remove it: " + p.Text);
+            T.Check(!p.Do.Contains("another name"), "a lock is not a name problem");
+
+            string deleting = SetupErrors.Azure(409, "ResourceGroupBeingDeleted", "The resource group rg-trackvice is in deprovisioning state.", "create the resource group rg-trackvice");
+            p = SetupErrorMap.Explain(new SetupException(deleting, 409, "ResourceGroupBeingDeleted"), "set up the storage");
+            T.Check(p.Why.Contains("being deleted") && p.Do.StartsWith("Wait until Azure has deleted it", StringComparison.Ordinal), "a group being deleted: wait: " + p.Text);
+
+            p = SetupErrorMap.Explain(new SetupException("Azure could not create the container trackvice.", 409, "Conflict"), "set up the storage");
+            T.Check(p.Do.StartsWith("Wait a minute", StringComparison.Ordinal) && p.Do.Contains(SetupErrorMap.RetrySafe), "an unknown conflict: wait and retry: " + p.Do);
+
+            p = SetupErrorMap.Explain(new SetupException("Azure could not create the storage account x.", 409, "StorageAccountAlreadyTaken"), "set up the storage");
+            T.Check(p.Do.Contains("another name"), "a name taken still says to give another one");
+            p = SetupErrorMap.Explain(new SetupException("The storage account name northwindtrackvice is already taken.", 409, ""), "set up the storage");
+            T.Check(p.Do.StartsWith("Choose Change", StringComparison.Ordinal), "as before for a taken name");
         }
 
         sealed class TokenWeb : IWeb

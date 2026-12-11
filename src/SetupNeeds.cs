@@ -145,6 +145,10 @@ namespace TrackVice
                 return "The subscription is not registered for storage accounts. An Owner or Contributor of the subscription can register it: Azure portal > Subscriptions > the subscription > Resource providers > Microsoft.Storage > Register." + said;
             if (c == "SubscriptionNotFound")
                 return "Your account cannot use this subscription. It may have no role on it, or the sign-in is for another tenant. Check Azure tenant and the role on the subscription." + said;
+            if (c == "ScopeLocked")
+                return "Azure could not " + doing + ": a lock is on the subscription, the resource group or the storage account. An Owner can remove it in the Azure portal, under Locks of that resource, or you can pick another resource group." + said;
+            if (c.EndsWith("BeingDeleted", StringComparison.Ordinal))
+                return "Azure could not " + doing + ": it is being deleted. Wait until Azure has deleted it, a few minutes, or give another name." + said;
             if (c == "InvalidAuthenticationTokenTenant")
                 return "The Azure sign-in is for another tenant than the resource. Enter the tenant of the subscription in Azure tenant and sign in again." + said;
             if (status == 403 || c == "AuthorizationFailed")

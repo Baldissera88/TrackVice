@@ -1193,10 +1193,21 @@ namespace TrackVice
                 p.Do = (rest.Length > 0 ? rest + " " : "Ask for the role that is missing. ") + "Then press Retry.";
                 return p;
             }
-            if (status == 409 || msg.IndexOf("already taken", StringComparison.OrdinalIgnoreCase) >= 0 || msg.IndexOf("already in use", StringComparison.OrdinalIgnoreCase) >= 0)
+            bool nameTaken = msg.IndexOf("already taken", StringComparison.OrdinalIgnoreCase) >= 0 || msg.IndexOf("already in use", StringComparison.OrdinalIgnoreCase) >= 0
+                || code.IndexOf("AlreadyTaken", StringComparison.OrdinalIgnoreCase) >= 0 || code.IndexOf("AlreadyExists", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (nameTaken)
             {
                 p.Why = Sentence(msg);
                 p.Do = "Choose Change and give another name, then press Retry.";
+                return p;
+            }
+            if (status == 409)
+            {
+                // A conflict that is not about a name, such as a resource group that is being deleted or a lock: another
+                // name does not help.
+                p.Why = First(msg);
+                string rest = Rest(msg);
+                p.Do = (rest.Length > 0 ? rest + " " : "Wait a minute, then press Retry. If it happens again, look at the resource in the Azure portal. ") + (rest.Length > 0 ? "Then press Retry. " : "") + RetrySafe;
                 return p;
             }
             if (ex is UnauthorizedAccessException || ex is IOException)
