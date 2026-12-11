@@ -404,9 +404,12 @@ namespace TrackVice
             return Fonts.Icons != null && !string.IsNullOrEmpty(Glyph) ? Dpi.S(56) : Dpi.S(20);
         }
 
+        // The narrowest the title and description get beside the control on the right, at 100 %.
+        public const int MinTextWidth = 200;
+
         bool Under(int width)
         {
-            return WrapAccessory && Accessory != null && Accessory.Width + Dpi.S(32) > (width - TextX()) / 2;
+            return Accessory != null && NarrowFit.AccessoryUnder(width - TextX(), Accessory.Width + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth));
         }
 
         int RightW(int width)

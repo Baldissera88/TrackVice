@@ -163,6 +163,17 @@ namespace TrackVice
                 if (widths[i] > Math.Min(min[i], nat[i])) { widths[i]--; sum--; }
         }
 
+        // Whether the control on the right of a settings row goes under its text. room: the row's width from where the
+        // text starts; accessory: the control with its margins. wrapWide: the row asks for it whenever the control takes
+        // more than half the room. Any row puts it under once the text beside it would be narrower than minText, so a
+        // row of buttons never squeezes its title and description into a sliver.
+        public static bool AccessoryUnder(int room, int accessory, bool wrapWide, int minText)
+        {
+            if (accessory <= 0 || room <= 0) return false;
+            if (wrapWide && accessory > room / 2) return true;
+            return room - accessory < minText;
+        }
+
         // Overview shows its tiles in two columns only when the narrower right one, leftPercent being the left one's share
         // of the width without the gap, keeps at least minRight.
         public static bool TwoColumns(int width, int minRight, int gap, int leftPercent)
