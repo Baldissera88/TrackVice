@@ -1133,6 +1133,7 @@ namespace TrackVice
                 UploadFault kind = UploadFaults.Of(ex);
                 Cadence.Failed(nowUtc, kind, UploadFaults.RetryAfterOf(ex), idle, built);
                 LastError = ex.Message;
+                if (kind == UploadFault.Refused && LastError.IndexOf("stops retrying", StringComparison.Ordinal) < 0) LastError += " The agent stops retrying and checks once an hour.";
                 // Only a missing network is an outage: a refused link, a throttled storage or a full share is not.
                 if (!(ex is UploadException) || kind == UploadFault.Network) Outages.Failure(nowUtc, ex.Message);
                 if (Proxies != null)

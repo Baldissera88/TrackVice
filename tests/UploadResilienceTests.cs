@@ -31,6 +31,7 @@ namespace TrackVice.Tests
                 Proxy(srv);
             }
             WinHttp();
+            Receiver();
             DiskFull();
             Queue();
             LogsWhileOffline();
@@ -403,6 +404,32 @@ namespace TrackVice.Tests
             T.Check(!l.IsBypassed(new Uri("https://contosotrackvice.blob.core.windows.net/")), "bypass: the storage goes through the proxy");
             T.Eq("http://p:3128/", l.GetProxy(new Uri("https://contosotrackvice.blob.core.windows.net/c")).ToString(), "bypass: the proxy for the storage");
             T.Check(AgentProxy.Wildcard("*.Blob.Core.Windows.Net", "acct.blob.core.windows.net") && !AgentProxy.Wildcard("*.contoso.com", "contoso.com.evil"), "wildcard: case and ends");
+        }
+
+        sealed class StatusReceiver : IReceiverHttp
+        {
+            public int Status;
+            public ReceiverReply Send(string method, string url, byte[] body, long maxBytes) { ReceiverReply r = new ReceiverReply(); r.Status = Status; return r; }
+        }
+
+        // The customer's own receiver: a refused token stops, a busy receiver is waited for, the texts are as before.
+        static void Receiver()
+        {
+            StatusReceiver h = new StatusReceiver();
+            ReceiverStore st = new ReceiverStore("https://tv.contoso.example/tv-contoso?tvr=1&sig=" + new string('U', 43), h);
+            h.Status = 403;
+            UploadException ex = Put(st);
+            T.Check(ex != null && ex.Kind == UploadFault.Refused && ex.Message.Contains("refused the link (HTTP 403)"), "receiver: a refused token is refused");
+            h.Status = 429;
+            ex = Put(st);
+            T.Check(ex != null && ex.Kind == UploadFault.Throttled && ex.RetryAfter == TimeSpan.FromSeconds(30) && ex.Message.Contains("is busy"), "receiver: busy is throttled, 30 s");
+            h.Status = 502;
+            ex = Put(st);
+            T.Check(ex != null && ex.Kind == UploadFault.Server, "receiver: 502 is the server");
+            Agent a = new Agent(st, "recv", T0);
+            h.Status = 401;
+            a.Cycle(Demo(600), T0, new AgentOptions(), false);
+            T.Check(a.Cadence.Stopped && a.LastError.Contains("stops retrying"), "receiver: the agent stops and says so: " + a.LastError);
         }
 
         static void DiskFull()
