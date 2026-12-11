@@ -1213,7 +1213,9 @@ namespace TrackVice
         static readonly string[] Us = { "M/d/yyyy H:mm:ss", "M/d/yyyy h:mm:ss tt", "M/d/yyyy H:mm", "M/d/yyyy h:mm tt", "M/d/yyyy H:mm:ss.FFFFFFF" };
         static readonly string[] DaySlash = { "d/M/yyyy H:mm:ss", "d/M/yyyy H:mm" };
         static readonly string[] DayDot = { "d.M.yyyy H:mm:ss", "d.M.yyyy H:mm", "d.M.yyyy H:mm:ss.FFFFFFF" };
-        static readonly string[] DayDash = { "d-M-yyyy H:mm:ss", "d-M-yyyy H:mm" };
+        static readonly string[] DayDash = { "d-M-yyyy H:mm:ss", "d-M-yyyy H:mm", "d-M-yyyy H.mm.ss", "d-M-yyyy H.mm" };
+        // Times with dots, as Danish (older Windows) and Finnish write them.
+        static readonly string[] DayDotTime = { "d.M.yyyy H.mm.ss", "d.M.yyyy H.mm" };
 
         // Returns the time in UTC, or null when the text is not a date this reader knows.
         public static DateTime? Parse(string raw)
@@ -1237,8 +1239,11 @@ namespace TrackVice
                 if (DateTime.TryParseExact(s, DaySlash, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
                 // Dotted dates are day first in every culture that uses them.
                 if (DateTime.TryParseExact(s, DayDot, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
-                if (DateTime.TryParse(s, CultureInfo.CurrentCulture, Utc, out d)) return AsUtc(d);
+                if (DateTime.TryParseExact(s, DayDotTime, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
+                // Dashed dates are day first too (Danish, Dutch). Read before the culture of this PC, which may read
+                // them month first when the times come from a device in another language.
                 if (DateTime.TryParseExact(s, DayDash, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
+                if (DateTime.TryParse(s, CultureInfo.CurrentCulture, Utc, out d)) return AsUtc(d);
                 if (DateTime.TryParse(s, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
             }
             catch (Exception) { }

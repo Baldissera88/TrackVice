@@ -24,7 +24,10 @@ namespace TrackVice
             foreach (string sub in subs)
             {
                 DateTime t;
-                if (DateTime.TryParse(sub, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t))
+                // The ESP names the keys in the device's own date format, which is day first in Danish and German.
+                DateTime? local = sub != null && sub.IndexOf(':') < 0 && sub.IndexOf('.') < 0 && sub.IndexOf('-') < 0 && sub.IndexOf('/') < 0 ? null : ImeTime.Parse(sub);
+                if (local.HasValue && !RxSid.IsMatch(sub)) times.Add(new KeyValuePair<DateTime, string>(local.Value, sub));
+                else if (DateTime.TryParse(sub, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t))
                     times.Add(new KeyValuePair<DateTime, string>(t, sub));
             }
             times.Sort(delegate (KeyValuePair<DateTime, string> a, KeyValuePair<DateTime, string> b) { return a.Key.CompareTo(b.Key); });
