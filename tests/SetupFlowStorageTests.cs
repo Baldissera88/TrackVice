@@ -9,6 +9,43 @@ namespace TrackVice.Tests
         public static void SetupFlowStorage()
         {
             CodeLostAfterSave();
+            KeyAccessOffStops();
+        }
+
+        sealed class Switch : IWeb
+        {
+            readonly IWeb inner;
+            public string List;
+            public Switch(IWeb inner) { this.inner = inner; }
+            public WebReply Send(WebCall c) { return List != null && c.Url.Contains("/providers/Microsoft.Storage/storageAccounts?") ? new WebReply(200, List) : inner.Send(c); }
+        }
+
+        // An account that is there with account key access off is not used for links that cannot work; turned on in the
+        // portal, Retry goes on with the same plan.
+        static void KeyAccessOffStops()
+        {
+            Kit k = new Kit("azure");
+            Switch w = new Switch(k.Web);
+            string off = AccountJson(CustomerAccount, "rg-trackvice").Replace("\"properties\":{", "\"properties\":{\"allowSharedKeyAccess\":false,");
+            w.List = "{\"value\":[" + off + "]}";
+            Arm b = new Arm(w, delegate { return DemoWizardWeb.Token("user_impersonation"); });
+            b.Pause = delegate { };
+            SetupWizardRun run = new SetupWizardRun(new SetupWizardState(), w, k.Secrets, k.Keys, k.Book);
+            run.Now = delegate { return Now; };
+            run.Choose("azure");
+            StoragePlan p = SetupStorage.PlanForCustomer(b, b.Subscriptions(), null, k.Book.All, "northwind");
+            T.Check(p.Existing != null && p.Existing.SharedKeyOff, "key off: the account is found, with key access off");
+            int puts = k.Web.Count("PUT", "");
+            SetupProblem pr = SetupErrorMap.Explain(Catch(delegate { run.RunCustomerStorage(b, p, Exe, "2.2.0"); }), "set up the storage");
+            T.Check(pr != null && pr.Why.Contains("does not allow storage account key access") && pr.Do.Contains("Allow storage account key access") && pr.Do.Contains("Nothing was changed"), "key off: says what and where to turn on: " + (pr == null ? "" : pr.Text));
+            T.Eq(puts, k.Web.Count("PUT", ""), "key off: nothing is made");
+            T.Check(!run.State.StorageDone && !run.HoldsCustomerStorage, "key off: the storage is not done");
+
+            w.List = "{\"value\":[" + AccountJson(CustomerAccount, "rg-trackvice") + "]}";
+            run.RunCustomerStorage(b, p, Exe, "2.2.0");
+            T.Check(run.State.StorageDone && run.HoldsCustomerStorage && !p.Existing.SharedKeyOff, "key off: turned on, Retry with the same plan goes on");
+            string made = SetupWizardRun.KeyAccessOff("x", true);
+            T.Check(made.Contains("were made and stay") && !made.Contains("Nothing was changed"), "key off on a new account: says what was made");
         }
 
         // The customer was saved to the list, and the run stopped before its customer code was kept. Opened again, the

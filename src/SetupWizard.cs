@@ -1963,6 +1963,10 @@ namespace TrackVice
                 throw new SetupException(name + " is Hosted storage, which holds the data of all your customers. Choose Change and pick or name another storage account in the customer's Azure.");
             State.Place = SetupWizard.PlaceCustomer;
             customerStorageOk = false;
+            // An account that is there (such as one made by an older setup, or by hand) with account key access turned
+            // off: the links of the customer code are signed with the key, so its devices could not send. Stopped before
+            // anything is changed; read again on Retry, so it goes on once the setting is turned on.
+            if (plan.Existing != null && plan.Existing.SharedKeyOff) plan.Existing = KeyAccessOn(arm, plan.Subscription, plan.Existing, false);
             NewCustomerRun st = customerStorage;
             if (st == null || !SameCustomerPlan(st, plan))
             {
@@ -1996,6 +2000,8 @@ namespace TrackVice
                     throw;
                 }
             }
+            // A new account that an Azure Policy made without account key access.
+            if (st.Account.SharedKeyOff) st.Account = KeyAccessOn(arm, plan.Subscription, st.Account, st.NewAccount);
             AzureAccount acct = st.Account;
             List<string> users = KeptOn(acct.Name);
             if (users.Count == 0 && st.Links == null)
@@ -2051,6 +2057,29 @@ namespace TrackVice
             if (plan.Names != null) plan.Names.Keep(State.Names);
             customerStorageOk = true;
             State.StorageDone = true;
+        }
+
+        // made: the account was made by this run (an Azure Policy turned key access off), else it was there.
+        public static string KeyAccessOff(string account, bool made)
+        {
+            return "The storage account " + account + " does not allow storage account key access, and the links in the customer code are signed with the key, so its devices could not send. " + (made ? "The account and its containers were made and stay; no links were made. " : "Nothing was changed. ") + "If an Azure Policy turns it off, ask the Owner of the subscription for an exception. In the Azure portal, open " + account + ", then Settings > Configuration, set Allow storage account key access to Enabled and save. Then press Retry. Or choose Change and pick or name another storage account.";
+        }
+
+        // The account as Azure has it now, when its account key access is on; otherwise stops with what to do.
+        static AzureAccount KeyAccessOn(Arm arm, AzureSubscription sub, AzureAccount a, bool made)
+        {
+            AzureAccount now = null;
+            if (sub != null)
+            {
+                try
+                {
+                    foreach (AzureAccount x in arm.StorageAccounts(sub.Id))
+                        if (string.Equals(x.Name, a.Name, StringComparison.OrdinalIgnoreCase)) now = x;
+                }
+                catch (SetupException) { now = null; }
+            }
+            if (now == null || now.SharedKeyOff) throw new SetupException(KeyAccessOff(a.Name, made));
+            return now;
         }
 
         // The account name was free when it was checked and taken when the account was made (storage account names are
