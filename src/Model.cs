@@ -306,6 +306,8 @@ namespace TrackVice
         // viewer, is never saved or uploaded, and ExpectedSource says where the expectation comes from.
         public bool Expected;
         public string ExpectedSource;
+        // What OverallProgress worked out from the kind and the name, kept while they stay the same. Not saved.
+        internal object TimeKey;
 
         List<TEvent> events;
 

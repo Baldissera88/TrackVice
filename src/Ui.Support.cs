@@ -257,9 +257,11 @@ namespace TrackVice
                 Reference r = ReferenceUi.Get(ReferenceCustomer);
                 if (r == null && engine.Mode == Modes.Demo) r = ReferenceUi.DemoReference();
                 UpdateExpected(s, r);
-                overall.Progress = OverallProgress.Fraction(s, engine.Now, expected);
+                DateTime now = engine.Now;
+                double share = OverallProgress.Fraction(s, now, expected);
+                overall.Progress = share;
                 overall.Invalidate();
-                estimate = DeploymentEstimate.Make(s, engine.Now, AutopilotFlow.BoxedTime(s, engine.Now), expected);
+                estimate = DeploymentEstimate.Make(s, now, AutopilotFlow.BoxedTime(s, now), expected, share);
             }
             catch (Exception)
             {

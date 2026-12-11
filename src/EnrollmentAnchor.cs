@@ -32,11 +32,15 @@ namespace TrackVice
         public static DateTime? Cluster(List<DateTime> times)
         {
             if (times == null || times.Count == 0) return null;
-            List<DateTime> l = new List<DateTime>(times);
-            l.Sort();
-            int from = l.Count - 1;
-            while (from > 0 && l[from] - l[from - 1] <= Gap) from--;
-            return l[from];
+            // Sorted as plain ticks, which is much faster than sorting DateTime values; the same order.
+            long[] l = new long[times.Count];
+            for (int k = 0; k < l.Length; k++) l[k] = times[k].Ticks;
+            Array.Sort(l);
+            int from = l.Length - 1;
+            long gap = Gap.Ticks;
+            while (from > 0 && l[from] - l[from - 1] <= gap) from--;
+            foreach (DateTime t in times) if (t.Ticks == l[from]) return t;
+            return new DateTime(l[from], DateTimeKind.Utc);
         }
 
         // From observations not applied yet. Null when nothing shows when the deployment began.
