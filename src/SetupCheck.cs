@@ -11,6 +11,8 @@ namespace TrackVice
     {
         public string Id = "", Title = "", Detail = "", Action = "", ActionId = "";
         public CheckLevel Level;
+        // The action changes only what the line names and needs no choice, so Fix all may run it after one question.
+        public bool Safe;
 
         public static CheckLine Make(string id, CheckLevel level, string title, string detail, string action, string actionId)
         {
@@ -27,7 +29,7 @@ namespace TrackVice
 
     // Check my setup for a customer that exists: each check reads, nothing is changed. The window gathers the stores
     // and sign-ins and shows the lines; each line says what to do with one button.
-    public static class SetupCheck
+    public static partial class SetupCheck
     {
         public const string Storage = "storage", Links = "links", Published = "published", Agents = "agents", LastDevice = "last", Script = "script", AgentLinks = "agentlinks";
         public const string Retention = "retention", StorageSettings = "storagesettings";
@@ -67,6 +69,10 @@ namespace TrackVice
             CheckLevel o = Overall(lines);
             int fix = 0, soon = 0;
             foreach (CheckLine l in lines) { if (l.Level == CheckLevel.Bad) fix++; if (l.Level == CheckLevel.Warn) soon++; }
+            int notChecked = 0;
+            foreach (CheckLine l in lines) if (l.Level == CheckLevel.Unknown) notChecked++;
+            // Lines that could not be checked are not called good.
+            if (o == CheckLevel.Good && notChecked > 0) return "Nothing to fix in what was checked; " + notChecked + (notChecked == 1 ? " line was" : " lines were") + " not checked.";
             if (o == CheckLevel.Good) return customer + " is set up well.";
             if (o == CheckLevel.Unknown) return "Nothing could be checked yet.";
             if (fix > 0) return fix + (fix == 1 ? " thing needs" : " things need") + " fixing" + (soon > 0 ? ", and " + soon + " soon." : ".");
@@ -108,11 +114,15 @@ namespace TrackVice
             if (ReceiverStore.IsReceiver(uploadLink))
                 return CheckLine.Make(Links, CheckLevel.Good, "The customer code has no end date", "Its upload token works until it is changed in the configuration of your web server.", "", "");
             DateTime? end = null;
-            if (policies != null)
+            string id = PolicyOf(uploadLink);
+            if (policies != null && id != null)
             {
-                string id = PolicyOf(uploadLink);
+                bool found = false;
                 foreach (AccessPolicy p in policies)
-                    if (id != null && p.Id == id) end = Time(p.Expiry);
+                    if (p.Id == id) { found = true; end = Time(p.Expiry); }
+                // Azure refuses a link whose access policy is not on the container any more, whatever its own end date says.
+                if (!found)
+                    return CheckLine.Make(Links, CheckLevel.Bad, "The customer code's access policy is gone", "The container has no access policy " + Txt.Clean(id, 64, false) + ", so Azure refuses the upload link. Devices with this code cannot send their progress. Make new links, then update the script in Intune.", "New links", DoNewLinks);
             }
             if (end == null) end = Time(Query(uploadLink, "se"));
             if (end == null) end = known;
@@ -267,17 +277,17 @@ namespace TrackVice
             switch (p.Found)
             {
                 case PlaceFound.Nothing:
-                    return CheckLine.Make(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published where its agents read updates. Publish puts " + running + " there.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published where its agents read updates. Publish puts " + running + " there.", "Publish", DoPublish);
                 case PlaceFound.Older:
-                    return CheckLine.Make(Published, CheckLevel.Warn, title, "New devices install " + p.Version + ". Publish puts " + running + " there, signed with the update key of this PC; installed agents update within 6 hours of their next start.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Warn, title, "New devices install " + p.Version + ". Publish puts " + running + " there, signed with the update key of this PC; installed agents update within 6 hours of their next start.", "Publish", DoPublish);
                 case PlaceFound.NoExe:
-                    return CheckLine.Make(Published, CheckLevel.Bad, "The devices get TrackVice " + p.Version + ", but its exe is missing", "New devices cannot install the agent. Publish puts " + running + " there again.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Bad, "The devices get TrackVice " + p.Version + ", but its exe is missing", "New devices cannot install the agent. Publish puts " + running + " there again.", "Publish", DoPublish);
                 case PlaceFound.OtherKey:
                     if (p.Hosted)
                         return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update key", AgentPlace.OtherKeyText(p.Where, p.Version) + " Hosted storage holds the agents of every customer, so TrackVice does not replace it: publish from the PC that has that key.", "", "");
                     return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update key", AgentPlace.OtherKeyText(p.Where, p.Version) + (p.OtherIsNewer ? " It is newer than this PC's, so publishing here would be a downgrade." : "") + " Publish asks before it replaces it.", "Publish", DoPublish);
                 case PlaceFound.Damaged:
-                    return CheckLine.Make(Published, CheckLevel.Bad, UpdateManifest.Name + " for the devices is damaged", "No device can install or update from it. Publish puts " + running + " there, signed with the update key of this PC.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Bad, UpdateManifest.Name + " for the devices is damaged", "No device can install or update from it. Publish puts " + running + " there, signed with the update key of this PC.", "Publish", DoPublish);
                 case PlaceFound.Newer:
                     return CheckLine.Make(Published, CheckLevel.Good, title, "A newer version than this PC's. It is kept: TrackVice never publishes an older one.", "", "");
                 default:
@@ -288,16 +298,20 @@ namespace TrackVice
         // The versions the recent devices report, against the published one.
         public static CheckLine AgentsLine(List<StoreEntry> sessions, string published, DateTime nowUtc)
         {
+            if (sessions == null)
+                return CheckLine.Make(Agents, CheckLevel.Unknown, "Agent versions on the devices", "Not checked: the uploads could not be read.", "", "");
             int recent = 0, older = 0;
-            if (sessions != null)
-                foreach (StoreEntry e in Recent(sessions, nowUtc))
-                {
-                    recent++;
-                    string v = Meta(e, "version");
-                    if (v != null && !string.IsNullOrEmpty(published) && AgentVersions.Older(v, published)) older++;
-                }
+            foreach (StoreEntry e in Recent(sessions, nowUtc))
+            {
+                recent++;
+                string v = Meta(e, "version");
+                if (v != null && SemVer.IsValid(published) && SemVer.IsValid(v) && AgentVersions.Older(v, published)) older++;
+            }
             if (recent == 0)
                 return CheckLine.Make(Agents, CheckLevel.Unknown, "Agent versions on the devices", "No device has sent anything in the last " + QuietDays + " days.", "", "");
+            // Without a published version there is nothing to compare with: the line does not say they run it.
+            if (!SemVer.IsValid(published))
+                return CheckLine.Make(Agents, CheckLevel.Unknown, "Agent versions on the devices", recent + (recent == 1 ? " device" : " devices") + " in the last " + QuietDays + " days. Their versions were not compared: the published version is not known.", "", "");
             if (older > 0)
                 return CheckLine.Make(Agents, CheckLevel.Warn, older + " of " + recent + " devices run an older agent", "They update to " + published + " by themselves within 6 hours of their next start. A device that stays off keeps the old one.", "Open the device list", DoList);
             return CheckLine.Make(Agents, CheckLevel.Good, "The devices run the published agent", recent + (recent == 1 ? " device" : " devices") + " in the last " + QuietDays + " days.", "", "");
@@ -306,10 +320,11 @@ namespace TrackVice
         // The device heard from last.
         public static CheckLine LastLine(List<StoreEntry> sessions, DateTime nowUtc)
         {
+            if (sessions == null)
+                return CheckLine.Make(LastDevice, CheckLevel.Unknown, "The last device", "Not checked: the uploads could not be read.", "", "");
             StoreEntry last = null;
-            if (sessions != null)
-                foreach (StoreEntry e in Sessions(sessions))
-                    if (last == null || Updated(e) > Updated(last)) last = e;
+            foreach (StoreEntry e in Sessions(sessions))
+                if (last == null || Updated(e) > Updated(last)) last = e;
             if (last == null)
                 return CheckLine.Make(LastDevice, CheckLevel.Warn, "No device yet", "Enroll or reset one device to test the setup.", "How to test", DoTest);
             DateTime t = Updated(last);
@@ -324,6 +339,13 @@ namespace TrackVice
         // ScriptCheckApi.Check, or null with the error; signedIn false when there is no Intune sign-in yet.
         public static CheckLine ScriptLine(bool signedIn, ScriptCheck check, Exception error)
         {
+            return ScriptLine(signedIn, check, error, false);
+        }
+
+        // canAdd: Add Intune can work for this customer (it has a customer code or a share on this PC). It assigns the
+        // script that is there to a device group and keeps the assignments it has.
+        public static CheckLine ScriptLine(bool signedIn, ScriptCheck check, Exception error, bool canAdd)
+        {
             if (!signedIn)
                 return CheckLine.Make(Script, CheckLevel.Unknown, "The script in Intune", "Sign in to the customer's Intune to check it. Signing in changes nothing.", "Sign in", DoSignIn);
             if (error != null)
@@ -336,9 +358,15 @@ namespace TrackVice
             if (check == null) return CheckLine.Make(Script, CheckLevel.Unknown, "The script in Intune", "Not checked.", "", "");
             string text = check.Text;
             if (check.UsersTargeted)
-                return CheckLine.Make(Script, CheckLevel.Bad, "The script also runs for users", text, check.CanFix ? check.FixButton : "Open the customer code", check.CanFix ? DoFixScript : DoCustomerCode);
-            if (text.IndexOf("Assigned to: nothing", StringComparison.Ordinal) >= 0)
-                return CheckLine.Make(Script, CheckLevel.Bad, "The script is not assigned", text, "Set up a customer", DoWizard);
+            {
+                // Without a device assignment to keep, the assignments are changed in Intune: the customer code cannot do it.
+                if (!check.CanFix) return CheckLine.Make(Script, CheckLevel.Bad, "The script also runs for users", text, "Open in Intune", ScriptOverlaps.DoOpenScripts);
+                CheckLine u = CheckLine.Make(Script, CheckLevel.Bad, "The script also runs for users", text, check.FixButton, DoFixScript);
+                u.Safe = true;
+                return u;
+            }
+            if (check.NotAssigned || text.IndexOf("Assigned to: nothing", StringComparison.Ordinal) >= 0)
+                return CheckLine.Make(Script, CheckLevel.Bad, "The script is not assigned to any group", text, canAdd ? "Add Intune" : "Set up a customer", canAdd ? DoAddIntune : DoWizard);
             if (check.RunsAsUser || text.IndexOf("Update the script in Intune", StringComparison.Ordinal) >= 0)
                 return CheckLine.Make(Script, CheckLevel.Warn, "The script has a setting to change", text, "Open the customer code", DoCustomerCode);
             return CheckLine.Make(Script, CheckLevel.Good, "The script is in Intune and assigned", text, "", "");
@@ -361,7 +389,10 @@ namespace TrackVice
             if (f == null || !ScriptNames.Outdated(f, customer, to)) return null;
             string detail = "In Intune it is called " + f.Name + (string.Equals(f.Name, to, StringComparison.Ordinal) ? ", with the description from before 2.8.1" : "") + ". Rename gives it the name " + to + " and a description that names " + customer + " and its storage. Its content and assignments stay as they are.";
             if (f.Unsure) detail += " TrackVice found it by its old name only: rename it only if it is " + customer + "'s.";
-            return CheckLine.Make(ScriptNameId, CheckLevel.Warn, "The script has the old name", detail, "Rename", DoRenameScript);
+            CheckLine l = CheckLine.Make(ScriptNameId, CheckLevel.Warn, "The script has the old name", detail, "Rename", DoRenameScript);
+            // Found by its old name only, it may be another customer's: that is a choice, not for Fix all.
+            l.Safe = !f.Unsure;
+            return l;
         }
 
         public static string RenameQuestion(FoundScript f, string customer)
@@ -406,6 +437,13 @@ namespace TrackVice
 
         // ---------- helpers ----------
 
+        static CheckLine SafeLine(string id, CheckLevel level, string title, string detail, string action, string actionId)
+        {
+            CheckLine l = CheckLine.Make(id, level, title, detail, action, actionId);
+            l.Safe = true;
+            return l;
+        }
+
         static IEnumerable<StoreEntry> Sessions(List<StoreEntry> all)
         {
             foreach (StoreEntry e in all)
@@ -430,8 +468,10 @@ namespace TrackVice
         {
             DateTime? t = Time(Meta(e, "updated"));
             // A device clock ahead, or a time made up, does not make a device the last one for ever: the store's time caps it.
+            // A device clock behind does not make a device that just sent look quiet: the store's time is when it was heard.
             DateTime u = t ?? e.ModifiedUtc;
-            return e.ModifiedUtc > DateTime.MinValue && u > e.ModifiedUtc.AddHours(1) ? e.ModifiedUtc : u;
+            if (e.ModifiedUtc > DateTime.MinValue && (u > e.ModifiedUtc.AddHours(1) || u < e.ModifiedUtc)) return e.ModifiedUtc;
+            return u;
         }
 
         static string Meta(StoreEntry e, string key)
@@ -596,15 +636,17 @@ namespace TrackVice
         public static CheckLine CoverageLine(List<StoreEntry> sessions, DateTime nowUtc)
         {
             int all = 0, old = 0;
-            if (sessions != null)
-                foreach (StoreEntry e in sessions)
-                {
-                    if (nowUtc - e.ModifiedUtc > TimeSpan.FromDays(7)) continue;
-                    all++;
-                    string id;
-                    if (!e.Meta.TryGetValue(AgentData.LiveIdMeta, out id) || !LiveViewContract.Did.IsMatch(id ?? "")) old++;
-                }
             string title = "Agents that write the live view";
+            if (sessions == null) return CheckLine.Make(Coverage, CheckLevel.Unknown, title, "Not checked: the uploads could not be read.", null, null);
+            foreach (StoreEntry e in sessions)
+            {
+                // The .meta files next to the uploads are not devices.
+                if (e == null || string.IsNullOrEmpty(e.Name) || e.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) continue;
+                if (nowUtc - e.ModifiedUtc > TimeSpan.FromDays(7)) continue;
+                all++;
+                string id;
+                if (!e.Meta.TryGetValue(AgentData.LiveIdMeta, out id) || !LiveViewContract.Did.IsMatch(id ?? "")) old++;
+            }
             if (all == 0) return CheckLine.Make(Coverage, CheckLevel.Unknown, title, "No device uploaded in the last 7 days.", null, null);
             if (old == 0) return CheckLine.Make(Coverage, CheckLevel.Good, title, "All " + all + (all == 1 ? " device" : " devices") + " of the last 7 days run an agent that writes the live view.", null, null);
             return CheckLine.Make(Coverage, CheckLevel.Warn, title, old + " of " + all + " devices run an agent older than 2.8. They update themselves once 2.8 is published to this customer.", "Publish…", SetupCheck.DoPublish);

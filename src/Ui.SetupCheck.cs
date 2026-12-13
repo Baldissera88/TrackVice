@@ -109,7 +109,15 @@ namespace TrackVice
             CheckLevel o = SetupCheck.Overall(lines);
             FlatButton again = SmallButton("Check again", delegate { RunChecks(); });
             StatusCard.Kinds k = o == CheckLevel.Good ? StatusCard.Kinds.Good : o == CheckLevel.Bad ? StatusCard.Kinds.Problem : o == CheckLevel.Warn ? StatusCard.Kinds.Waiting : StatusCard.Kinds.Note;
-            l.Add(new StatusCard(k, SetupCheck.Headline(lines, customer.Name), "Each line says what to do. Checking reads only; nothing is changed.", again));
+            List<CheckLine> safe = SetupCheck.SafeFixes(lines);
+            if (safe.Count > 1)
+            {
+                FlatButton all = SmallButton("Fix all (" + safe.Count + ")", delegate { FixAll(); });
+                all.Primary = true;
+                all.AccessibleDescription = "Runs the fixes that need no choice, after one question";
+                l.Add(new StatusCard(k, SetupCheck.Headline(lines, customer.Name), "Each line says what to do. Checking reads only; nothing is changed. Fix all runs the " + safe.Count + " fixes that need no choice, after one question.", again, all));
+            }
+            else l.Add(new StatusCard(k, SetupCheck.Headline(lines, customer.Name), "Each line says what to do. Checking reads only; nothing is changed.", again));
             foreach (CheckLine line in lines) l.Add(LineRow(line));
             FlatButton pc = SmallButton("Security check", delegate { if (demo) note.Say("Opens the Security check of this PC.", false); else { After = PcSecurity.DoPc; Close(); } });
             pc.Outline = true;
@@ -154,43 +162,23 @@ namespace TrackVice
             Work("Checking " + customer.Name + "...", delegate
             {
                 DateTime now = DateTime.UtcNow;
-                List<StoreEntry> sessions = null;
-                Exception storeError = null;
-                ISessionStore store = null;
-                try
-                {
-                    store = openStore();
-                    if (store != null) sessions = store.List(AgentData.Prefix);
-                }
-                catch (Exception ex) { storeError = ex; }
-                got.Add(SetupCheck.StorageLine(customer, sessions, storeError));
-                if (Customer.Blank(customer.AgentLocation)) return;
-
+                if (Customer.Blank(customer.AgentLocation)) { got.Add(SetupCheck.StorageLine(customer, null, null)); return; }
+                // What this PC keeps is read first, on one thread; the reads over the network then run together.
+                ClockWatch w = new ClockWatch(web);
                 OwnStorage own = OwnStorage.Load(secrets);
                 string code = CustomerCodes.Load(secrets, customer.Name);
-                string upload = null;
-                try { if (code != null) upload = CustomerCode.Parse(CustomerCodes.Checked(code)).Upload; }
-                catch (Exception) { upload = null; }
-                List<AccessPolicy> policies = null;
+                bool stale = StaleScriptsUi.Has(customer.Name);
+                DateTime? knownEnd = SetupCheck.LinkEnds.Load(secrets, customer.Name);
+                string upload = null, agentRead = null;
+                try { if (code != null) { CustomerCode cc = CustomerCode.Parse(CustomerCodes.Checked(code)); upload = cc.Upload; agentRead = cc.Agent; } }
+                catch (Exception) { upload = null; agentRead = null; }
                 string container = CustomerAccess.ContainerOf(own, upload);
                 bool canRead = own != null && (own.KeyKept || ownIn);
-                if (container != null && canRead)
-                {
-                    try { policies = ContainerAcl.Get(web, OwnWithKey(own), container, now); }
-                    catch (Exception) { policies = null; }
-                }
-                got.Add(SetupCheck.LinksLine(upload, policies, canRead || container == null, now, container == null ? SetupCheck.LinkEnds.Load(secrets, customer.Name) : null));
-                CheckLine agentLine = SetupCheck.AgentLinksLine(own, code, StaleScriptsUi.Has(customer.Name), now);
-                if (agentLine != null) got.Add(agentLine);
-
-                string published = null;
-                Exception pubError = null;
-                string agentRead = null;
-                try { if (code != null) agentRead = CustomerCode.Parse(CustomerCodes.Checked(code)).Agent; }
-                catch (Exception) { agentRead = null; }
+                string place = SetupCheck.PlaceOf(customer, container != null);
                 string agentAccount = StorageFinder.AccountOf(agentRead);
                 string readLink = null, where = null;
                 bool hosted = false;
+                Exception pubError = null;
                 if (agentAccount != null && (own == null || !string.Equals(agentAccount, own.Account, StringComparison.OrdinalIgnoreCase)))
                 {
                     // The agents of this customer read their updates from its own storage account.
@@ -199,48 +187,110 @@ namespace TrackVice
                 }
                 else if (own != null) { readLink = own.AgentRead; where = own.Account; hosted = true; }
                 else pubError = new SetupException("Hosted storage is not set up on this PC");
+                string publicKey = PublicKeyHere();
+                CustomerWay way = demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name);
+                bool canAdd = demo || CustomerWaysUi.CanAdd(customer, secrets);
+                CustomerWays ways = demo ? (cleanDemo ? CustomerWaysUi.Demo() : DemoOverlapWays()) : CustomerWaysUi.Load();
+                CustomerBook book = demo ? CustomerBook.Demo() : CustomerUi.Book;
+                string pageUrl = null;
+                if (customer.LiveOn && !liveDemo) { try { pageUrl = secrets.Load(LiveViewService.PageSecret(customer.Name)); } catch (Exception) { } }
+
+                List<StoreEntry> sessions = null;
+                Exception storeError = null;
+                List<AccessPolicy> policies = null;
+                SecurityCheck sec = null;
+                Exception secError = null;
                 PlaceLook look = null;
-                if (readLink != null)
-                {
-                    // What the devices get, against this TrackVice: an older version, a missing exe or another key.
-                    try { look = AgentPlace.Look(new WebContainer(web, readLink), PublicKeyHere(), running, where); look.Hosted = hosted; }
-                    catch (Exception ex) { pubError = ex; }
-                }
-                if (look != null && look.Found != PlaceFound.Nothing) published = look.Version;
+                CheckLine tenantLine = null, scriptLine = null, namedLine = null;
+                List<ScriptOverlap> overlaps = new List<ScriptOverlap>();
+                List<CheckLine> live = new List<CheckLine>();
+                CheckWork.Run(!demo,
+                    delegate
+                    {
+                        try
+                        {
+                            ISessionStore store = openStore();
+                            if (store != null) sessions = store.List(AgentData.Prefix);
+                        }
+                        catch (Exception ex) { storeError = ex; }
+                    },
+                    delegate
+                    {
+                        // Both read with the Azure sign-in, one after the other.
+                        if (container != null && canRead)
+                        {
+                            try { policies = ContainerAcl.Get(w, OwnWithKey(own), container, now); }
+                            catch (Exception) { policies = null; }
+                        }
+                        if (place == SetupCheck.PlaceOwn && own != null && ownArm != null)
+                        {
+                            try { sec = new StorageSecurity(ownArm).Read(StorageFinder.Locate(ownArm, own)); }
+                            catch (Exception ex) { secError = ex; }
+                        }
+                    },
+                    delegate
+                    {
+                        if (readLink == null) return;
+                        // What the devices get, against this TrackVice: an older version, a missing exe or another key.
+                        try { look = AgentPlace.Look(new WebContainer(w, readLink), publicKey, running, where); look.Hosted = hosted; }
+                        catch (Exception ex) { pubError = ex; }
+                    },
+                    delegate
+                    {
+                        string title = CustomerNames.ScriptTitleOf(customer);
+                        if (signed) tenantLine = TenantCheck(g, book, way, w);
+                        // A sign-in to another tenant reads another tenant's Intune: those lines would not be true.
+                        bool intune = signed && !SetupCheck.WrongTenant(tenantLine);
+                        Exception scriptError = null;
+                        ScriptCheckApi api = intune ? new ScriptCheckApi(w, g.Token, GroupToken(g)) : null;
+                        if (api != null) api.Cache = new Dictionary<string, GroupFacts>(StringComparer.OrdinalIgnoreCase);
+                        if (intune)
+                        {
+                            try { sc = api.CheckFor(customer.Name, SavedScriptId(g), title, out script); }
+                            catch (Exception ex) { scriptError = ex; }
+                        }
+                        scriptLine = signed && !intune
+                            ? CheckLine.Make(SetupCheck.Script, CheckLevel.Unknown, "The script in Intune", "Not checked: the sign-in is to another tenant.", "", "")
+                            : SetupCheck.ScriptLine(signed, sc, scriptError, canAdd);
+                        namedLine = SetupCheck.ScriptNameLine(script, customer.Name, title);
+                        // Another customer's TrackVice script in the same tenant that reaches the same devices.
+                        overlaps = Overlaps(intune ? g : null, ways, book, api, w);
+                    },
+                    delegate
+                    {
+                        if (liveDemo) live = DemoLiveLines(now);
+                        else if (customer.LiveOn) live = LiveLines(own, code, pageUrl, now, w);
+                    });
+
+                got.Add(SetupCheck.StorageLine(customer, sessions, storeError));
+                got.Add(SetupCheck.LinksLine(upload, policies, canRead || container == null, now, container == null ? knownEnd : null));
+                CheckLine agentLine = SetupCheck.AgentLinksLine(own, code, stale, now);
+                if (agentLine != null) got.Add(agentLine);
+                string published = look != null && look.Found != PlaceFound.Nothing ? look.Version : null;
                 foundPlace = look;
                 got.Add(SetupCheck.VersionLine(look, running, pubError));
                 got.Add(SetupCheck.AgentsLine(sessions, published, now));
                 got.Add(SetupCheck.LastLine(sessions, now));
-                string place = SetupCheck.PlaceOf(customer, container != null);
+                CheckLine stopped = SetupCheck.UploadsLine(sessions, now);
+                if (stopped != null) got.Add(stopped);
+                CheckLine clocks = SetupCheck.DeviceClockLine(sessions, now);
+                if (clocks != null) got.Add(clocks);
                 CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : StorageSecurity.DefaultDays, now);
                 if (kept != null) got.Add(kept);
-                if (place == SetupCheck.PlaceOwn && own != null)
-                {
-                    SecurityCheck sec = null;
-                    Exception secError = null;
-                    if (ownArm != null)
-                    {
-                        try { sec = new StorageSecurity(ownArm).Read(StorageFinder.Locate(ownArm, own)); }
-                        catch (Exception ex) { secError = ex; }
-                    }
-                    got.Add(SetupCheck.StorageSettingsLine(sec, own.RetentionDays, secError, ownArm != null));
-                }
-
-                Exception scriptError = null;
-                if (signed)
-                {
-                    try { sc = new ScriptCheckApi(web, g.Token, GroupToken(g)).CheckFor(customer.Name, SavedScriptId(g), CustomerNames.ScriptTitleOf(customer), out script); }
-                    catch (Exception ex) { scriptError = ex; }
-                }
-                got.Add(SetupCheck.ScriptLine(signed, sc, scriptError));
-                CheckLine named = SetupCheck.ScriptNameLine(script, customer.Name, CustomerNames.ScriptTitleOf(customer));
-                if (named != null) got.Add(named);
-                // Another customer's TrackVice script in the same tenant that reaches the same devices.
-                foreach (ScriptOverlap o in Overlaps(signed ? g : null)) got.Add(ScriptOverlaps.Line(o));
+                if (place == SetupCheck.PlaceOwn && own != null) got.Add(SetupCheck.StorageSettingsLine(sec, own.RetentionDays, secError, ownArm != null));
+                if (tenantLine != null) got.Add(tenantLine);
+                got.Add(scriptLine);
+                if (namedLine != null) got.Add(namedLine);
+                foreach (ScriptOverlap o in overlaps) got.Add(ScriptOverlaps.Line(o));
                 // How the devices get the agent: a line per way, with Add Intune or Add a task sequence when it is missing.
-                got.AddRange(SetupCheck.WayLines(demo ? CustomerWaysUi.Demo().Find(customer.Name) : CustomerWaysUi.Find(customer.Name), demo || CustomerWaysUi.CanAdd(customer, secrets), customer.Name));
-                if (liveDemo) got.AddRange(DemoLiveLines(now));
-                else if (customer.LiveOn) got.AddRange(LiveLines(own, code, sessions, now));
+                got.AddRange(SetupCheck.WayLines(way, canAdd, customer.Name));
+                if (liveDemo || customer.LiveOn)
+                {
+                    got.AddRange(live);
+                    if (!liveDemo && LiveViewPlace.Of(code, own).Usable) got.Add(LiveViewCheck.CoverageLine(sessions, now));
+                }
+                CheckLine pc = SetupCheck.PcClockLine(w.Offset);
+                if (pc != null) got.Add(pc);
             }, delegate
             {
                 lines = got;
@@ -251,15 +301,29 @@ namespace TrackVice
             }, delegate { checkedOnce = true; });
         }
 
+        // The tenant line for the Intune sign-in: the tenant ID in its token against the one kept for the customer, or the
+        // one this PC added its script in.
+        CheckLine TenantCheck(WebSignIn g, CustomerBook book, CustomerWay way, IWeb w)
+        {
+            string tid = null;
+            try { tid = AddCustomerRun.TenantOf(g.Token()); }
+            catch (Exception) { tid = null; }
+            string kept = (customer.Tenant ?? "").Trim();
+            string keptTid = null;
+            if (kept.Length > 0 && !string.Equals(kept, g.Tenant, StringComparison.OrdinalIgnoreCase) && GraphClient.IsGuid(tid))
+                keptTid = SetupCheck.TenantIds.Of(kept, delegate (string d) { return SetupWizard.TenantIdOf(w, d); });
+            Customer other = demo ? null : AddCustomerRun.OtherInTenant(book, customer.Name, tid);
+            return SetupCheck.TenantLine(customer.Name, kept, g.Tenant, tid, keptTid, way == null ? "" : way.ScriptTenant, other == null ? null : other.Name);
+        }
+
         // The live view lines: the page, agent/live.json and how many agents write it, read with the links this PC has.
-        List<CheckLine> LiveLines(OwnStorage own, string code, List<StoreEntry> sessions, DateTime now)
+        // The line of how many agents write it is added after the uploads are listed.
+        List<CheckLine> LiveLines(OwnStorage own, string code, string pageUrl, DateTime now, IWeb web)
         {
             List<CheckLine> l = new List<CheckLine>();
             LiveViewPlace place = LiveViewPlace.Of(code, own);
             if (!place.Usable) return l;
             byte[] page = LiveViewPage.Embedded();
-            string pageUrl = null;
-            try { pageUrl = secrets.Load(LiveViewService.PageSecret(customer.Name)); } catch (Exception) { }
             if (!string.IsNullOrEmpty(pageUrl) && page != null)
             {
                 try
@@ -276,7 +340,6 @@ namespace TrackVice
             catch (Exception ex) { err = ex; }
             l.Add(LiveViewCheck.SettingsLine(file, err, place.UpdateKey, place.AgentRead, place.Upload, now));
             l.Add(LiveViewCheck.StorageLine(null));
-            l.Add(LiveViewCheck.CoverageLine(sessions, now));
             return l;
         }
 
@@ -320,17 +383,16 @@ namespace TrackVice
         }
 
         // The overlaps of this customer from what this PC recorded, checked in Intune when the sign-in is to that tenant.
-        List<ScriptOverlap> Overlaps(WebSignIn g)
+        // api: the one the script was checked with, so a group read there is not read again.
+        List<ScriptOverlap> Overlaps(WebSignIn g, CustomerWays ways, CustomerBook book, ScriptCheckApi api, IWeb web)
         {
-            CustomerWays ways = demo ? (cleanDemo ? CustomerWaysUi.Demo() : DemoOverlapWays()) : CustomerWaysUi.Load();
-            CustomerBook book = demo ? CustomerBook.Demo() : CustomerUi.Book;
             Func<string, string> tenantOf = delegate (string name) { Customer c = book == null ? null : book.Find(name); return c == null ? null : c.Tenant; };
             List<ScriptOverlap> l = ScriptOverlaps.For(ScriptOverlaps.Find(ways.All, tenantOf), customer.Name);
             if (g == null || demo || l.Count == 0) return l;
             string tenant;
             try { tenant = AddCustomerRun.TenantOf(g.Token()) ?? ""; }
             catch (Exception) { return l; }
-            ScriptCheckApi api = new ScriptCheckApi(web, g.Token, GroupToken(g));
+            if (api == null) api = new ScriptCheckApi(web, g.Token, GroupToken(g));
             List<Dictionary<string, object>> scripts = null;
             try { scripts = new IntuneSetup(web, g.Token).ListScripts(); }
             catch (Exception) { scripts = null; }
@@ -370,17 +432,95 @@ namespace TrackVice
             if (f == null || !IntuneReady) return;
             if (demo) { note.Say("Renames the platform script to " + CustomerNames.ScriptTitleOf(customer) + " and gives it a description for " + customer.Name + ". Its content and assignments stay.", false); return; }
             if (MessageBox.Show(this, SetupCheck.RenameQuestion(f, customer.Name, CustomerNames.ScriptTitleOf(customer)), "Check my setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            string name = CustomerNames.ScriptTitleOf(customer);
+            Action job = RenameJob(f);
+            Work("Renaming the script in Intune...", job, delegate
+            {
+                note.Say("The platform script is now called " + name + ". Its content and assignments are as they were.", false);
+                BeginInvoke((MethodInvoker)delegate { RunChecks(); });
+            }, null);
+        }
+
+        // The rename of the script in Intune: its name and description only.
+        Action RenameJob(FoundScript f)
+        {
             string upload = "";
             try { string code = CustomerCodes.Load(secrets, customer.Name); if (code != null) upload = CustomerCode.Parse(code).Upload; }
             catch (Exception) { upload = ""; }
             WebSignIn g = graphIn;
             string name = CustomerNames.ScriptTitleOf(customer);
             string desc = ScriptNames.Description(customer.Name, upload, running, DateTime.UtcNow);
-            Work("Renaming the script in Intune...", delegate { new IntuneSetup(web, g.Token).RenameScript(f.Id, name, desc); }, delegate
+            return delegate { new IntuneSetup(web, g.Token).RenameScript(f.Id, name, desc); };
+        }
+
+        // Fix all: the fixes that need no choice, after one question, one after the other. Then the check runs again.
+        void FixAll()
+        {
+            if (busy) return;
+            List<CheckLine> fixes = SetupCheck.SafeFixes(lines);
+            if (fixes.Count == 0) return;
+            List<string> names = new List<string>();
+            foreach (CheckLine x in fixes) names.Add(x.Action);
+            if (demo) { note.Say("Asks once, then runs " + string.Join(", ", names.ToArray()) + ", and checks again.", false); return; }
+            if (MessageBox.Show(this, SetupCheck.FixAllQuestion(fixes), "Check my setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            List<string> done = new List<string>(), failed = new List<string>();
+            List<string> whats = new List<string>();
+            List<Action> jobs = new List<Action>();
+            foreach (CheckLine x in fixes)
             {
-                note.Say("The platform script is now called " + name + ". Its content and assignments are as they were.", false);
+                string why = null;
+                Action job = null;
+                if (x.ActionId == SetupCheck.DoFixScript)
+                {
+                    ScriptCheck c = scriptCheck;
+                    WebSignIn g = graphIn;
+                    if (c == null || !c.CanFix || !IntuneReady) why = "sign in to Intune and check again";
+                    else job = delegate { new ScriptCheckApi(web, g.Token, null).Fix(c); };
+                }
+                else if (x.ActionId == SetupCheck.DoRenameScript)
+                {
+                    if (foundScript == null || foundScript.Unsure || !IntuneReady) why = "sign in to Intune and check again";
+                    else job = RenameJob(foundScript);
+                }
+                else if (x.ActionId == SetupCheck.DoPublish && x.Id == SetupCheck.Published) job = PublishJob(out why);
+                else why = "use its own button";
+                if (job == null) failed.Add(x.Action + " (" + why + ")");
+                else { jobs.Add(job); whats.Add(x.Action); }
+            }
+            if (jobs.Count == 0) { note.Say(SetupCheck.FixAllResult(done, failed), true); return; }
+            Work("Fixing " + jobs.Count + (jobs.Count == 1 ? " thing" : " things") + "...", delegate
+            {
+                for (int i = 0; i < jobs.Count; i++)
+                {
+                    try { jobs[i](); done.Add(whats[i]); }
+                    catch (Exception ex) { failed.Add(whats[i] + " (" + SetupCheck.Plain(LaunchGuard.Hide(ex.Message) ?? "").TrimEnd('.') + ")"); }
+                }
+            }, delegate
+            {
+                note.Say(SetupCheck.FixAllResult(done, failed), failed.Count > 0);
                 BeginInvoke((MethodInvoker)delegate { RunChecks(); });
             }, null);
+        }
+
+        // Publish for Fix all: only where this PC can write and nothing signed with another key is there. Null with why.
+        Action PublishJob(out string why)
+        {
+            why = null;
+            UpdateLocation place = UpdatePlacesUi.For(customer);
+            if (place == null || place.IsFolder || !place.CanWrite || !place.CanRead) { why = "use Publish on its line"; return null; }
+            if (placeLook == null || placeLook.Found == PlaceFound.OtherKey) { why = "it needs your choice"; return null; }
+            byte[] exe;
+            try { exe = System.IO.File.ReadAllBytes(Program.Location); }
+            catch (Exception) { why = "TrackVice.exe could not be read"; return null; }
+            string where = place.Short;
+            IUpdateKeyStore k0 = keys;
+            string version = running;
+            return delegate
+            {
+                bool created;
+                using (System.Security.Cryptography.RSACryptoServiceProvider k = UpdateKeys.LoadOrCreate(k0, out created))
+                    AgentPlace.Ensure(new WebContainer(web, place.ReadLink), new WebContainer(web, place.WriteLink), exe, version, k, DateTime.UtcNow, false, where);
+            };
         }
 
         string PublicKeyHere()
@@ -419,9 +559,23 @@ namespace TrackVice
                     else { After = line.ActionId; Close(); }
                     break;
                 case ScriptOverlaps.DoOpenScripts:
-                    if (demo) { note.Say("Opens the platform scripts in Intune, where you remove one of the two scripts or change its assignment.", false); break; }
+                    bool own = line.Id == SetupCheck.Script;
+                    if (demo) { note.Say(own ? "Opens the platform scripts in Intune, where you assign the script to a device group instead of users." : "Opens the platform scripts in Intune, where you remove one of the two scripts or change its assignment.", false); break; }
                     Open(SetupWizardRun.ScriptsLink);
-                    note.Say("Remove one of the two TrackVice scripts, or assign it to another group, then choose Check again.", false);
+                    note.Say(own ? "Assign the script to a device group and remove All users, then choose Check again." : "Remove one of the two TrackVice scripts, or assign it to another group, then choose Check again.", false);
+                    break;
+                case SetupCheck.DoSignInAgain:
+                    // The kept sign-in is to another tenant: it is dropped, and a new one starts for this customer's tenant.
+                    if (demo) { note.Say("Signs out of Intune and signs in again, to the tenant of " + customer.Name + ".", false); break; }
+                    SignIns.Forget(graphIn);
+                    graphIn = null;
+                    graphText = "";
+                    SignInIntune();
+                    break;
+                case SetupCheck.DoClock:
+                    if (demo) { note.Say("Opens Date and time in Windows Settings, where Set time automatically and Sync now are.", false); break; }
+                    try { System.Diagnostics.Process.Start(SetupCheck.ClockSettings); note.Say("Turn on Set time automatically and choose Sync now, then choose Check again.", false); }
+                    catch (Exception) { note.Say("Open Settings > Time & language > Date & time, turn on Set time automatically and choose Sync now.", false); }
                     break;
                 case SetupCheck.DoTest:
                     SetupWizardState s = new SetupWizardState();
