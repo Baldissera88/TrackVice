@@ -226,6 +226,7 @@ namespace TrackVice
                 if (uninstall) return "Not installed";
                 string f = Failure(es, errorCode, false, out failed);
                 if (f != null) return f;
+                if (Superseded(es)) return Replaced;
                 if (es >= 6000 && es < 7000) return NotAttempted(es, out failed);
                 if (es == 3000) return "Not applicable";
                 if (es >= 2000 && es < 3000) return Progress(es);
@@ -243,11 +244,21 @@ namespace TrackVice
             // No usable compliance state: go by the enforcement state alone.
             string ef = Failure(es, errorCode, uninstall, out failed);
             if (ef != null) return ef;
+            if (es == 1016 || es == 6011) return Replaced;
             if (es >= 1000 && es < 2000) return uninstall ? "Uninstalled" : "Installed";
             if (es >= 2000 && es < 3000) return Progress(es);
             if (es == 3000) return "Not applicable";
             if (es >= 6000 && es < 7000) return NotAttempted(es, out failed);
             return "Unknown";
+        }
+
+        // An app that is not installed because a newer app that supersedes it is: removed by the supersedence (1016), or
+        // left alone because the superseding app is already there (1014, 6011). Nothing more happens to it.
+        public const string Replaced = "Replaced by a newer app";
+
+        static bool Superseded(long es)
+        {
+            return es == 1014 || es == 1016 || es == 6011;
         }
 
         static string Failure(long es, long errorCode, bool uninstall, out bool failed)
@@ -957,6 +968,17 @@ namespace TrackVice
             return map.TryGetValue(v.Value, out n) ? n + " (" + num + ")" : "unknown value " + num;
         }
 
+        // The names of the IME's own numbers, for log lines that carry the number.
+        public static string EnforcementName(long v)
+        {
+            return Lookup(v, EnforcementStates);
+        }
+
+        public static string ApplicabilityName(long v)
+        {
+            return Lookup(v, Applicabilities);
+        }
+
         static string Lookup(long v, Dictionary<long, string> map)
         {
             string n;
@@ -1191,7 +1213,9 @@ namespace TrackVice
         static readonly string[] Us = { "M/d/yyyy H:mm:ss", "M/d/yyyy h:mm:ss tt", "M/d/yyyy H:mm", "M/d/yyyy h:mm tt", "M/d/yyyy H:mm:ss.FFFFFFF" };
         static readonly string[] DaySlash = { "d/M/yyyy H:mm:ss", "d/M/yyyy H:mm" };
         static readonly string[] DayDot = { "d.M.yyyy H:mm:ss", "d.M.yyyy H:mm", "d.M.yyyy H:mm:ss.FFFFFFF" };
-        static readonly string[] DayDash = { "d-M-yyyy H:mm:ss", "d-M-yyyy H:mm" };
+        static readonly string[] DayDash = { "d-M-yyyy H:mm:ss", "d-M-yyyy H:mm", "d-M-yyyy H.mm.ss", "d-M-yyyy H.mm" };
+        // Times with dots, as Danish (older Windows) and Finnish write them.
+        static readonly string[] DayDotTime = { "d.M.yyyy H.mm.ss", "d.M.yyyy H.mm" };
 
         // Returns the time in UTC, or null when the text is not a date this reader knows.
         public static DateTime? Parse(string raw)
@@ -1215,8 +1239,11 @@ namespace TrackVice
                 if (DateTime.TryParseExact(s, DaySlash, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
                 // Dotted dates are day first in every culture that uses them.
                 if (DateTime.TryParseExact(s, DayDot, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
-                if (DateTime.TryParse(s, CultureInfo.CurrentCulture, Utc, out d)) return AsUtc(d);
+                if (DateTime.TryParseExact(s, DayDotTime, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
+                // Dashed dates are day first too (Danish, Dutch). Read before the culture of this PC, which may read
+                // them month first when the times come from a device in another language.
                 if (DateTime.TryParseExact(s, DayDash, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
+                if (DateTime.TryParse(s, CultureInfo.CurrentCulture, Utc, out d)) return AsUtc(d);
                 if (DateTime.TryParse(s, CultureInfo.InvariantCulture, Utc, out d)) return AsUtc(d);
             }
             catch (Exception) { }

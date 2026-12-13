@@ -76,9 +76,12 @@ namespace TrackVice
             get { return source; }
         }
 
+        // Microsoft Store apps (new): the agent installs them with WinGet and logs them with the Win32 apps.
+        readonly HashSet<string> storeApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         Obs ForApp(LogLine l, string id)
         {
-            Obs o = Item(New(l), IntuneKeys.App(id), null, Kinds.Win32App, Origins.Intune, Phases.IntuneApps);
+            Obs o = Item(New(l), IntuneKeys.App(id), null, storeApps.Contains(id) ? Kinds.StoreApp : Kinds.Win32App, Origins.Intune, Phases.IntuneApps);
             o.AddInfo("ID", id);
             AppGroups.Policy p;
             if (policies.TryGetValue(id, out p)) o.AddInfo(AppGroups.AssignmentKey, p.Assignment).AddInfo(AppGroups.TargetKey, p.Target);
@@ -97,6 +100,7 @@ namespace TrackVice
             {
                 bool known = policies.ContainsKey(p.Id);
                 policies[p.Id] = p;
+                if (p.Store) storeApps.Add(p.Id);
                 Obs o = ForApp(l, p.Id);
                 o.Text = null;
                 o.Severity = 0;
@@ -135,6 +139,7 @@ namespace TrackVice
             }
             else currentByThread.TryGetValue(thread, out id);
             if (id == null) return;
+            if (m.Success && t.IndexOf("WinGet", StringComparison.OrdinalIgnoreCase) >= 0) storeApps.Add(id);
             // The agent first walks through every app without doing anything, to work out what the ESP has to wait for.
             if (t.IndexOf("[Simulated", StringComparison.OrdinalIgnoreCase) >= 0) return;
             if (downloads.Read(l, id, delegate { return ForApp(l, id); }, output)) return;
@@ -169,8 +174,25 @@ namespace TrackVice
                 deltas.Add(new string[] { d.Groups["f"].Value, d.Groups["from"].Success ? d.Groups["from"].Value : d.Groups["fromn"].Value, d.Groups["to"].Success ? d.Groups["to"].Value : d.Groups["ton"].Value });
             foreach (string[] d in deltas)
             {
-                string f = d[0], from = d[1], to = d[2];
+                string f = d[0], from = Named(d[0], d[1]), to = Named(d[0], d[2]);
                 useful = true;
+                long num;
+                if (f.Equals("EnforcementState", StringComparison.OrdinalIgnoreCase) && Number(d[2], out num))
+                {
+                    o.State = EnforcementNumber(num, ref o.Reboot) ?? o.State;
+                    say = "Enforcement state: " + (from.Length > 0 ? from + " \u2192 " : "") + to;
+                    continue;
+                }
+                if (f.Equals("ApplicabilityState", StringComparison.OrdinalIgnoreCase) && Number(d[2], out num))
+                {
+                    if (num == 0) { if (say == null) say = "Applicable to this device"; }
+                    else
+                    {
+                        o.State = State.NotApplicable;
+                        say = "Not applicable: " + to.ToLowerInvariant();
+                    }
+                    continue;
+                }
                 if (f.Equals("EnforcementState", StringComparison.OrdinalIgnoreCase))
                 {
                     o.State = Enforcement(to, ref o.Reboot) ?? o.State;
@@ -302,6 +324,37 @@ namespace TrackVice
             o.Severity = 0;
             o.OnlyIfExists = true;
             output.Add(o);
+        }
+
+        static bool Number(string v, out long n)
+        {
+            return long.TryParse((v ?? "").Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n);
+        }
+
+        // A state the IME wrote as its number, by the names the IME registry reader knows.
+        static string Named(string field, string v)
+        {
+            long n;
+            if (!Number(v, out n)) return v;
+            if (field.Equals("EnforcementState", StringComparison.OrdinalIgnoreCase)) return ImeCollector.EnforcementName(n);
+            if (field.Equals("ApplicabilityState", StringComparison.OrdinalIgnoreCase)) return ImeCollector.ApplicabilityName(n);
+            return v;
+        }
+
+        // The enforcement state numbers: 1000s success, 2000s in progress, 3000 requirements not met, 5000s error,
+        // 6000s not attempted.
+        static State? EnforcementNumber(long n, ref bool reboot)
+        {
+            if (n == 1006 || n == 1011 || n == 1013 || n == 2008 || n == 2011 || n == 6002 || n == 6010) reboot = true;
+            if (n == 1016) return State.Skipped;
+            if (n >= 1000 && n < 2000) return State.Succeeded;
+            if (n >= 2000 && n < 3000) return State.Installing;
+            if (n == 3000) return State.NotApplicable;
+            if (n >= 5000 && n < 6000) return State.Failed;
+            if (n == 6001 || n == 6009) return State.Failed;
+            if (n == 6011) return State.Skipped;
+            if (n >= 6000 && n < 7000) return State.Pending;
+            return null;
         }
 
         static State? Enforcement(string v, ref bool reboot)
@@ -551,6 +604,7 @@ namespace TrackVice
             if (failed) return State.Failed;
             string s = (status ?? "").ToLowerInvariant();
             if (s.Contains("reboot pending")) { reboot = true; return State.WaitingReboot; }
+            if (s == ImeCollector.Replaced.ToLowerInvariant()) return State.Skipped;
             if (s == "installed" || s.StartsWith("installed")) return State.Succeeded;
             if (s.Contains("not applicable")) return State.NotApplicable;
             if (s.Contains("downloaded") || s.Contains("in progress") || s.Contains("waiting for dependencies")) return State.Installing;

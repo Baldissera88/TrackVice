@@ -361,6 +361,8 @@ namespace TrackVice
                 if (n != null) i.Name = n;
             }
             if (string.IsNullOrEmpty(i.Kind)) i.Kind = o.ItemKind;
+            // A Store app (new) is tracked as a Win32 app by the ESP and the IME registry; the log tells it apart later.
+            else if (o.ItemKind == Kinds.StoreApp && i.Kind == Kinds.Win32App) i.Kind = o.ItemKind;
             if (string.IsNullOrEmpty(i.Origin)) i.Origin = o.Origin;
             // An ESP phase is where the item really belongs.
             if (o.PhaseKey != null && Phases.IsEsp(o.PhaseKey) && i.PhaseKey != o.PhaseKey && !Phases.IsEsp(i.PhaseKey))
