@@ -78,9 +78,32 @@ namespace TrackVice.Tests
             // A group Set up makes gets the tag.
             Web w = new Web();
             w.Answer = delegate (WebCall c) { return c.Method == "PUT" ? new WebReply(201, "{}") : null; };
-            new Arm(w, delegate { return "token"; }).CreateResourceGroup("00000000-0000-4000-8000-000000000001", "rg-contoso", "westeurope");
-            string body = w.Calls.Count == 1 && w.Calls[0].Body != null ? Encoding.UTF8.GetString(w.Calls[0].Body) : "";
-            T.Check(body.Contains("\"createdBy\"") && body.Contains("\"TrackVice\""), "rg: a new group is tagged createdBy TrackVice: " + body);
+            bool made = new Arm(w, delegate { return "token"; }).CreateResourceGroup("00000000-0000-4000-8000-000000000001", "rg-contoso", "westeurope");
+            WebCall put = w.Calls.Find(delegate (WebCall c) { return c.Method == "PUT"; });
+            string body = put != null && put.Body != null ? Encoding.UTF8.GetString(put.Body) : "";
+            T.Check(made && body.Contains("\"createdBy\"") && body.Contains("\"TrackVice\""), "rg: a new group is tagged createdBy TrackVice: " + body);
+
+            // A group that is there (the list of groups could not be read, or its name was typed) is not put again: a PUT
+            // would replace its tags and mark it createdBy TrackVice, so Remove would offer to delete it.
+            Web there = new Web();
+            there.Answer = delegate (WebCall c)
+            {
+                if (c.Method == "GET" && c.Url.Contains("/resourcegroups/rg-fabrikam-ops?")) return new WebReply(200, "{\"name\":\"rg-fabrikam-ops\",\"location\":\"westeurope\",\"tags\":{\"owner\":\"ops\"}}");
+                return c.Method == "PUT" ? new WebReply(200, "{}") : null;
+            };
+            made = new Arm(there, delegate { return "token"; }).CreateResourceGroup("00000000-0000-4000-8000-000000000001", "rg-fabrikam-ops", "westeurope");
+            T.Check(!made && there.Count("PUT") == 0, "rg: a group that is there keeps its tags and is not tagged createdBy TrackVice");
+            NewCustomerRun run = new NewCustomerRun();
+            run.Customer = "Fabrikam";
+            run.Subscription = new AzureSubscription();
+            run.Subscription.Id = "00000000-0000-4000-8000-000000000001";
+            run.ResourceGroup = "rg-fabrikam-ops";
+            run.NewGroup = true;
+            run.AccountName = "fabrikamtrackvice";
+            try { run.SetUpStorage(new Arm(there, delegate { return "token"; }), delegate (string said) { }); }
+            catch (SetupException) { }
+            T.Check(there.Count("PUT") == 0 || !there.Calls.Exists(delegate (WebCall c) { return c.Method == "PUT" && c.Url.Contains("/resourcegroups/rg-fabrikam-ops?"); }), "rg: setup with a group it took for new does not put it");
+            T.Check(run.Done.Contains("Resource group rg-fabrikam-ops, there already"), "rg: setup says the group was there");
         }
 
         static Dictionary<string, object> Script(string id, string name, string description, string file)

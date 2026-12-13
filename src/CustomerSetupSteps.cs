@@ -322,8 +322,8 @@ namespace TrackVice
                 if (NewGroup)
                 {
                     progress("Creating the resource group " + ResourceGroup + "...");
-                    arm.CreateResourceGroup(Subscription.Id, ResourceGroup, Region);
-                    Done.Add("Resource group " + ResourceGroup + " in " + Region);
+                    bool madeGroup = arm.CreateResourceGroup(Subscription.Id, ResourceGroup, Region);
+                    Done.Add("Resource group " + ResourceGroup + (madeGroup ? " in " + Region : ", there already"));
                     NewGroup = false;
                 }
             }

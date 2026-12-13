@@ -664,11 +664,18 @@ namespace TrackVice
             return l;
         }
 
-        public void CreateResourceGroup(string sub, string name, string location)
+        // Returns false when the group was there already: it is then left as it is.
+        public bool CreateResourceGroup(string sub, string name, string location)
         {
+            string path = "/subscriptions/" + Esc(sub) + "/resourcegroups/" + Esc(name) + "?api-version=" + GroupApi;
+            // A PUT on a group that is there replaces its tags, and would mark a group TrackVice did not make as made by
+            // it, so Remove would offer to delete it. That happens when the list of groups could not be read, or the name
+            // was typed. A group that is there is never changed.
+            WebReply there = Call("GET", path, null);
+            if (there.Status == 200) return false;
             // Tagged as the account is, so that Remove can tell a group TrackVice made from one that was there.
-            WebReply r = Call("PUT", "/subscriptions/" + Esc(sub) + "/resourcegroups/" + Esc(name) + "?api-version=" + GroupApi, SetupJson.Obj("location", location, "tags", SetupJson.Obj("createdBy", "TrackVice")));
-            if (r.Status == 200 || r.Status == 201) return;
+            WebReply r = Call("PUT", path, SetupJson.Obj("location", location, "tags", SetupJson.Obj("createdBy", "TrackVice")));
+            if (r.Status == 200 || r.Status == 201) return true;
             SetupException ex = Fail(r, "create the resource group " + name);
             if (r.Status == 403) throw new SetupException(ex.Message + " Pick an existing resource group instead.", 403, ex.Code);
             throw ex;
