@@ -125,7 +125,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 | `recent.txt` | Recent devices: name, serial number, user, profile and state | Up to 100 that are not pinned. A device that is not pinned leaves the list 90 days after it was last opened |
 | `notes.txt` | Your notes per device name | Until you clear the note |
 | `Logs\<device>-<id>` | Log files downloaded with **Logs from the device** or Collect diagnostics, and the MDM pack (`<device>-<id>-mdm`) opened from a finding | 30 days after the download; removed at the next start or download |
-| `Names` | Names of apps, scripts and profiles read from Intune, per customer | Until you sign out of that customer, or Settings > Data > Kept names and logs > Delete |
+| `Names` | Names of apps, scripts and profiles read from Intune, per customer | Until you sign out of that customer, or Settings > Data and privacy > Kept names and logs > Delete |
 | `References` | The reference deployment of each customer, with the name of the device it came from | Until you remove it |
 | `task-sequence-copies` | Task sequences as they were before TrackVice changed them, for Undo | Until you delete them |
 | `receiver` | The nginx configuration and Docker files of Your own web server, when you save them there: they hold the upload and viewer tokens | Until you delete them; delete your copy once they are on the server |
@@ -136,7 +136,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 
 **In your Key Vault**, when you use one: one secret per customer (the customer, its links and its customer code), and your setup (Hosted storage with its key, and the update key). See [Same setup on every PC](AGENT.md#same-setup-on-every-pc-key-vault).
 
-The **Security check of this PC** (Settings > Data, Check my setup, or Ctrl+K) lists these files with their sizes and checks that only you can open the folder.
+The **Security check of this PC** (Settings > Data and privacy, Check my setup, or Ctrl+K) lists these files with their sizes and checks that only you can open the folder.
 
 ## What TrackVice sends, and where
 

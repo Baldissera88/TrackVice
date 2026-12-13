@@ -48,6 +48,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "parse") { ParseTests.Run(); ParserTests.Run(); LogTests.Run(); ZoneHistoryTests.Run(); EspStepTests.Run(); AutopilotTests.Run(); AppGroupTests.Run(); SccmRunTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "layout") { NarrowTests.Run(); ThemeTests.Run(); LayoutTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "security") { SecurityAuditTests.Run(); CustomerSetupTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "docs") { DocsTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
             if (args.Length > 0 && args[0] == "live")
@@ -198,6 +199,7 @@ namespace TrackVice.Tests
             RefreshTests.Run();
             NightTests.Run();
             FinalTests.Run();
+            DocsTests.Run();
             ViewerSpeedTests.Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
             return T.Failed == 0 ? 0 : 1;

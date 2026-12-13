@@ -1,6 +1,6 @@
 # The TrackVice agent
 
-**TrackVice 2.5.0.** Intune and SCCM only know what a device has reported. The agent is TrackVice itself, running on the device without a window while it deploys. It reads the device the way the window does and uploads the whole session as it changes: every app, policy and task sequence step, with the log lines, registry values and events behind them.
+Intune and SCCM only know what a device has reported. The agent is TrackVice itself, running on the device without a window while it deploys. It reads the device the way the window does and uploads the whole session as it changes: every app, policy and task sequence step, with the log lines, registry values and events behind them.
 
 On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** lists every device that has uploaded and follows one live, and **Devices > Wall view** shows them all on one screen. For task sequences, **Devices > SCCM / on-premises** has the same list for devices with the agent in a task sequence. The switch at the top of the Devices menu chooses the side.
 
@@ -11,7 +11,7 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 ## The big picture
 
 ```text
- YOUR PC (TrackVice 2.5.0)             YOUR AZURE                         THE DEVICE
+ YOUR PC                               YOUR AZURE                         THE DEVICE
  -------------------------             ----------                         ----------
  1. Hosted storage (once)  ----------->  storage account
  2. Publish TrackVice    ----------->    trackvice-agent/                 (downloads TrackVice from here,
@@ -46,7 +46,7 @@ In words:
 | Use the same setup on a second PC | [Same setup on every PC: Key Vault](#same-setup-on-every-pc-key-vault) |
 | Follow SCCM task sequences | [SCCM task sequences](#sccm-task-sequences) |
 | Send a new TrackVice version to the devices | [New TrackVice versions](#new-trackvice-versions) |
-| Fix a problem | [Troubleshooting](#troubleshooting), and [Where the logs are](#where-the-logs-are) |
+| Fix a problem | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) (symptom, cause, fix), [Troubleshooting](#troubleshooting) below, and [Where the logs are](#where-the-logs-are) |
 | Know who needs which role | [What you need](#what-you-need) |
 
 Setups made before customer codes, with a storage account and links per customer, keep working. They are described in [Setup with links](#setup-with-links-existing-setups).
@@ -451,7 +451,10 @@ Keep the list open on your PC. The device appears during device setup. The list 
 |---|---|
 | State | How many items are done, what is running right now, and how many failed |
 | Deployment | Autopilot, task sequence, or both |
+| Agent | The TrackVice version the agent runs, with "· older" when a newer one is published. See [Agent updates](#agent-updates) |
 | Last upload | When the device last uploaded. A running device that has been silent for 5 minutes says so: it is off, has no network, or is restarting |
+
+The period at the top (24 h, 3 d, 7 d or 30 d; 3 d at first) counts from the last upload, so a device that has not uploaded for longer is not listed. An empty list says "No deployments in this period.": choose a longer period. More in [Troubleshooting](TROUBLESHOOTING.md).
 
 Add customer saves the viewer link with the customer, encrypted for your Windows account, so there is nothing to paste.
 
@@ -579,9 +582,9 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 **Set up a customer** keeps the data here by default: its Storage step starts on **Customer storage (recommended)**: a storage account in the customer's own Azure, for this customer only. The customer owns the data and pays for it, usually less than 1 USD or EUR a month. **Hosted storage**, one storage account in your Azure that holds all your customers, is shown under it, greyed out as coming later; on a PC that has Hosted storage set up it can still be chosen. When the customer is your own organization (**My own organization** on the welcome page, or the same tenant as Hosted storage), the first choice reads **Your organization's storage (recommended)** and the page names no customer.
 
 1. **Sign in** asks for the customer's Intune, which gives the customer's tenant.
-2. **Storage** signs in to Azure in that tenant, with the public client of Azure PowerShell. Without an Intune sign-in (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group `rg-trackvice`, or **Storage Account Contributor** on a storage account that is there. It can be a guest account in the customer's tenant: the sign-in goes to that tenant by its ID, and a sign-in that lands in another tenant is refused.
+2. **Storage** signs in to Azure in that tenant, with the public client of Azure PowerShell. Without an Intune sign-in (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group TrackVice uses, or **Storage Account Contributor** on a storage account that is there. It can be a guest account in the customer's tenant: the sign-in goes to that tenant by its ID, and a sign-in that lands in another tenant is refused.
 3. TrackVice suggests the first subscription (**Change** picks another) and shows whether your account may make the storage account there. When a role is missing, **Copy request** puts a request with the exact role on the clipboard, to send to the customer.
-4. It looks for the account first: the one this customer uses on this PC, one with the name TrackVice gives the customer (`<customer>trackvice`, such as `northwindtrackvice`), or one it made before in `rg-trackvice` that no other customer on this PC uses. Hosted storage is never used for it. Otherwise it makes a new one in `rg-trackvice`.
+4. It looks for the account first: the one this customer uses on this PC, one with the name TrackVice gives the customer, or one it made before (in `rg-trackvice` or an `rg-trackvice-…` group, or with a name that ends in `trackvice`) that no other customer on this PC uses. Hosted storage is never used for it. Otherwise it makes a new one with the names of **Settings > Customers > Naming**: on a new PC `st<customer>tv01` in `rg-trackvice-<customer>-<region>`, such as `stnorthwindtv01` in `rg-trackvice-northwind-weu`; on a PC that had customers before 2.8.2 `<customer>trackvice` in `rg-trackvice`, such as `northwindtrackvice` in `rg-trackvice`. The **Names** card shows them, and each can be changed.
 5. **Set up storage** makes, in the customer's account:
 
 | | |
@@ -724,7 +727,7 @@ The demo device CONTOSO-LT0433 under **Devices > Demos > Devices with the agent*
 
 ## Collect diagnostics
 
-When the logs are not enough, ask a device for more. Watch the device from the list and choose **Collect diagnostics** beside Copy for ticket (it is also under **LogVice**). TrackVice shows what is collected and where the request is written. The agent then collects:
+When the logs are not enough, ask a device for more. Watch the device from the list and choose **Collect diagnostics** beside Copy for ticket (it is also under **Vice tools**). TrackVice shows what is collected and where the request is written. The agent then collects:
 
 | What | In the zip as |
 |---|---|
@@ -933,7 +936,7 @@ Limits: it fits SCCM task sequences in full Windows, and Hybrid Autopilot device
 
 ## Setup with links (existing setups)
 
-Before customer codes, each customer had its own storage account, and the platform script held the links and the SHA-256 of TrackVice.exe. Those setups keep working. Their script is `agent/Install-TrackViceAgent-Links.ps1`, with `$Download`, `$Sha256`, `$Upload`, `$KeepHours`, `$MaxAgeHours`, `$Alert`, `$UpdateKey` and `$UpdateLink`. For a new customer, use [Add customer](#add-a-customer-in-three-steps) instead.
+Before customer codes, each customer had its own storage account, and the platform script held the links and the SHA-256 of TrackVice.exe. Those setups keep working. Their script is `agent/Install-TrackViceAgent-Links.ps1`, with `$Download`, `$Sha256`, `$Upload`, `$KeepHours`, `$MaxDays`, `$MaxAgeHours`, `$Alert`, `$UpdateKey`, `$UpdateLink` and `$MdmPack`. For a new customer, use [Add customer](#add-a-customer-in-three-steps) instead.
 
 ### New customer with links
 
@@ -957,7 +960,7 @@ The Azure sign-in needs the same roles as [Hosted storage](#who-signs-in-and-wha
 .\New-TrackViceCustomer.ps1 -CustomerName Contoso -SubscriptionId <subscription id> -ResourceGroupName rg-trackvice
 ```
 
-Its other parameters are `-StorageAccountName`, `-Location` (default westeurope), `-RetentionDays` (30), `-LinkDays` (365), `-ExePath`, `-Alert`, `-MaxAgeHours` (24), `-UpdateKey` and `-OutputPath`. `Get-Help .\New-TrackViceCustomer.ps1 -Detailed` describes them.
+Its other parameters are `-TenantId`, `-StorageAccountName`, `-Location` (default westeurope), `-RetentionDays` (30), `-LinkDays` (365), `-ExePath`, `-Alert`, `-MaxAgeHours` (24), `-UpdateKey` and `-OutputPath`. `Get-Help .\New-TrackViceCustomer.ps1 -Detailed` describes them.
 
 `$MaxAgeHours` is 24 in the filled script, so it installs nothing on a PC that was enrolled long ago. To test on your own PC as in [step 4](#step-4-test-from-your-own-pc) and [step 5](#step-5-fill-in-and-test-the-script), set `$MaxAgeHours = 0` in a copy of the script.
 
@@ -1124,7 +1127,7 @@ The tick in Add customer and Customer code is off by default. When it is on, the
 | The customer's links expire | Upload and viewer links from Add customer are valid 2 years. Run **Add customer** again with the same name and choose **Update <name>**: it uses the container that is there, signs new links, and replaces the upload location of the customer. Put the new script in Intune (it asks before it replaces the content) |
 | The links to `trackvice-agent` expire | They are valid 5 years. **Settings > Hosted storage and agents > Set up again** signs new ones. Codes made before keep the old Read link, so make them again as above before it expires |
 | Links of a setup with links expire | Run **New customer with links** again with the same customer name and the existing account, or make new links by hand. Then update `$Download`, `$Upload` and `$UpdateLink` in `agent/Install-TrackViceAgent-Links.ps1` in Intune, the task sequence steps and the upload location in TrackVice |
-| A new PC or Windows user | The update key, the account key and the customer codes are kept for one Windows user. With a Key Vault, press **Save my setup to the vault** on the PC that has them and **Get my setup from the vault** on the new one. Without a vault, set up Hosted storage there, which makes a new key. Publish, then make every customer code again with Add customer and update the scripts in Intune: devices only trust the key in their code. With links, put the new key in `$UpdateKey` and update the script in Intune |
+| A new PC or Windows user | The update key, the account key and the customer codes are kept for one Windows user. With a Key Vault, press **Save my setup to the vault** on the PC that has them and **Get my setup from the vault** on the new one. Without a vault, a new key is made there (**Customers > Publish agent update > Create key**, or the first Publish or Set up storage). Then publish, make every customer code again and update the scripts in Intune: devices only trust the key in their code. With links, put the new key in `$UpdateKey` and update the script in Intune |
 | A link or customer code got out | Rotate the storage account key the links were signed with (Security + networking > Access keys). That cancels every link signed with that key: in Hosted storage, every customer's links and the links to `trackvice-agent`. Then **Set up again** in Hosted storage and make the customer codes again |
 | The containers grow | Hosted storage: add the rule in **Check security**. With customer storage and with links, the rule `trackvice-cleanup` deletes uploads after 30 days |
 | Stop using it | Remove the assignment in Intune. Agents already installed remove themselves when their time is up |

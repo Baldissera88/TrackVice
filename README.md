@@ -99,8 +99,8 @@ Pick the path that fits. Each one stands on its own.
 | I want to | Setup | Go to |
 |---|---|---|
 | See what deploys on this PC now | None | [A](#a-follow-this-pc-now-no-setup) |
-| Follow SCCM task sequences on other devices | Hosted storage, a customer, a step in the task sequence | [B](#b-follow-sccm-task-sequences) |
-| Follow Intune Autopilot devices at customers | Hosted storage, Add customer, a platform script | [C](#c-follow-intune-autopilot-devices-at-customers) |
+| Follow SCCM task sequences on other devices | An SMS Provider connection, or Set up a customer and two steps in the task sequence | [B](#b-follow-sccm-task-sequences) |
+| Follow Intune Autopilot devices at customers | Set up a customer: storage, the customer and a platform script | [docs/QUICKSTART.md](docs/QUICKSTART.md#the-short-way), or [C](#c-follow-intune-autopilot-devices-at-customers) with Hosted storage |
 
 ### A. Follow this PC now (no setup)
 
@@ -117,9 +117,9 @@ Pick the path that fits. Each one stands on its own.
 You can follow a task sequence in two ways. Both show up in **Devices > SCCM / on-premises**.
 
 - **Without the agent (read only).** Choose **Devices > SCCM / on-premises > SMS Provider connection** and enter the server, usually the site server. TrackVice connects with your Windows account and reads the status message each step sends to the site. You need a role that can read task sequence deployment status, such as Read-only Analyst. Then open **Task sequences in SCCM**. A step shows only after it has reported.
-- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to your Azure storage. Follow these steps:
+- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. On a new PC, use **Customers > Set up a customer** and choose **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). The steps below use the separate windows, for a PC that has Hosted storage set up:
 
-1. **Set up Hosted storage once.** Choose **Settings > Hosted storage and agents > Set up**, sign in to Azure, pick the subscription and the storage account. The guide says what it makes and asks first.
+1. **Hosted storage.** It is set up on this PC (**Settings > Hosted storage and agents**). It is coming later for new setups, so on a PC without it use Set up a customer instead.
 2. **Add your organization as a customer.** Choose **Customers > Add customer**. In step 2 you can choose **Skip**, since SCCM needs no Intune script. Create makes a private container and a customer code.
 3. **Connect to the SMS Provider.** Choose **Devices > SCCM / on-premises > SMS Provider connection**.
 4. **Add the agent to a task sequence.** Choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, and adds a step after Partition Disk and one after Setup Windows and ConfigMgr. It shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works. To do it by hand, put the customer code in a file such as `Contoso.customer` next to TrackVice.exe in the package and use a Run Command Line step with `TrackVice.exe /agent-start /customer-file Contoso.customer`.
@@ -138,7 +138,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
 <img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
 
-1. **Set up Hosted storage once.** Choose **Settings > Hosted storage and agents > Set up**. It makes one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
+1. **Hosted storage.** On a PC that has it, **Settings > Hosted storage and agents** shows it, with **Set up again**. It is one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
 
    <img src="docs/images/trackvice-your-storage.png" width="620" alt="Hosted storage: what you need, then sign in to Azure">
 
@@ -156,7 +156,7 @@ The **Get started** page (Devices > Get started) walks through the same steps an
 
 **A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), **Customers > New customer with links** also offers **Share (UNC)** in step 2, such as `\\server\TrackVice\Contoso`. TrackVice checks the share from your PC, shows the permissions the devices need and copies the icacls commands. The Links step is skipped, TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
 
-**Without Azure storage.** **Customers > Manage customers… > Own web server…** sets up a web server of the customer's own, such as nginx, that the agents upload to; **Intune status…** on a customer's row adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. Both are in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what each gives and leaves out.
+**Without Azure storage.** **Customers > Manage customers… > Own web server…** sets up a web server of the customer's own, such as nginx, that the agents upload to (it needs Hosted storage on this PC, for TrackVice and its updates); **Intune status…** on a customer's row adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. Both are in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what each gives and leaves out.
 
 <img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
 
@@ -346,6 +346,8 @@ Notes:
 
 ## Troubleshooting
 
+[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) lists the common problems with their cause and fix in one table: an empty device list, an agent on an old version, 403 on a link, Hosted storage greyed out, and more. The ones below have more detail.
+
 **The Existing account list in Hosted storage is empty.**
 It says "This subscription has no storage accounts" and, under it, what Azure answered: the subscription, how many resource groups and storage accounts it found, and the account you are signed in as. Check two things. First, the subscription in the **Subscription** box and the **ID** line under it: it must be the one that holds the account. Pick another subscription if not. Second, your account needs **Reader** (or more) on that subscription, or Azure returns an empty list. If the subscription is in another tenant, enter that tenant in **Azure tenant** and sign in again.
 
@@ -359,7 +361,7 @@ The version in Hosted storage was signed with a different update key, often from
 A customer made with its own storage account or a share checks that place for updates, not Hosted storage. Open **Customers > Publish agent update**: it lists every place the agents check, what is published there and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Publish**. See [Update locations](docs/AGENT.md#update-locations).
 
 **No names from Intune.**
-Names come from the customer in use, so choose that customer and run **Devices > Names from Intune** for its tenant. Sign in with an account of that tenant and give consent when it asks. Each switch needs its own permission, and a lookup without it fails alone while the others still work. If the sign-in is stale, use **Settings > Intune sign-in > Sign out** and try again.
+Names come from the customer in use, so choose that customer and run **Devices > Names from Intune** for its tenant. Sign in with an account of that tenant and give consent when it asks. Each switch needs its own permission, and a lookup without it fails alone while the others still work. If the sign-in is stale, use **Settings > Intune / cloud > Intune sign-in > Sign out** and try again.
 
 **The update is refused while you follow a deployment.**
 TrackVice says "It is not installed while TrackVice follows a deployment on this device, because the update restarts TrackVice." Update when the deployment is done, or download it and install it on another PC.
@@ -376,7 +378,7 @@ TrackVice only reads. It never starts, retries or cancels a deployment, and writ
 - **Network.** At every start and every 6 hours while it is open, it asks `api.github.com` for the latest release, unless you turn that off in Settings > Updates (or the policy value `DisableUpdateCheck`). It sends nothing about you or your devices. Otherwise it connects to what you set up and follow: Overview and the device lists read the customers' upload places, Intune and SCCM on their own (more often while something deploys, not while the window is minimised; Settings > General > Refresh), and **Devices**, **Hosted storage** and **Publish agent update** talk to Microsoft Graph, the SMS Provider you name, the upload location you enter, Azure and your Key Vault.
 - **What is kept, and how.** Upload links, the Intune sign-in, the account key of Hosted storage and customer codes are encrypted for your Windows account. The update key is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
 - **The agent** is the one exception, and only where you install it: it adds a scheduled task, a folder in Program Files and a registry key, uploads the device's session to the location you gave it (a change within seconds, and every minute while nothing changes, every 10 minutes when idle), and removes itself when its time is up. Passwords, keys and tokens are masked before anything leaves the device.
-- **Checks.** **Security check of this PC** (Settings > Data, or Ctrl+K) checks the TrackVice folders, the update key and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [docs/PRIVACY.md](docs/PRIVACY.md).
+- **Checks.** **Security check of this PC** (Settings > Data and privacy, or Ctrl+K) checks the TrackVice folders, the update key and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - **Nothing is sent by TrackVice itself**, unless you turn on anonymous usage data (Settings > Data and privacy, off until you do). The Help menu can open a pre-filled GitHub issue or e-mail, and you send it.
 
 The full list of what changes where, and what the agent sends, is in [docs/REFERENCE.md](docs/REFERENCE.md#privacy-and-safety) and [docs/AGENT.md](docs/AGENT.md#what-is-uploaded-and-security).
@@ -385,7 +387,8 @@ The full list of what changes where, and what the agent sends, is in [docs/REFER
 
 | Guide | Contents |
 |---|---|
-| [docs/QUICKSTART.md](docs/QUICKSTART.md) | Set up a customer, step by step, Check my setup, and the words used |
+| [docs/QUICKSTART.md](docs/QUICKSTART.md) | The short way to the first device, Set up a customer step by step, Check my setup, and the words used |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | What you see, the usual cause and the fix, in one table |
 | [docs/AGENT.md](docs/AGENT.md) | The agent: Hosted storage, Add customer, the customer code, task sequences, updates, Key Vault, troubleshooting |
 | [docs/LIVE.md](docs/LIVE.md) | TrackVice Live: turn it on for a customer, share a device or all devices, stop links, what viewers see, cost |
 | [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md) | Status through Intune and Your own web server: what they give, set up, test and limits |

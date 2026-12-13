@@ -1,0 +1,62 @@
+# Troubleshooting index
+
+One line per problem: what you see, the usual cause, and the fix. The link at the end of a line goes to the details.
+
+## Device lists and the first device
+
+| What you see | Usual cause | Fix |
+|---|---|---|
+| A device list is empty: "No deployments in this period." | The period at the top (**24 h**, **3 d**, **7 d**, **30 d**; 3 d at first) counts from each device's last upload or report. A device that last uploaded before that is left out | Choose **30 d**. Also check the customer chosen at the top of the list, and the **Both / Intune / SCCM** filter in the list of devices with the agent |
+| Overview or Statistics shows 0 devices, but the device list has them | Their own period: Overview has Today, Last 7 days, Last 30 days and All, counted from the start of each deployment; Statistics has 24 hours, 7, 30 and 90 days | Choose a longer period, and **All customers** and **Intune and SCCM** at the top of Overview |
+| The first device never shows up after Set up a customer | Intune has not run the platform script yet (it can take a few minutes after enrollment), or the device enrolled more than 24 hours ago and the script installed nothing ("Not a new enrollment") | Wait a few minutes. On the device, look at `C:\Program Files\TrackVice Agent\agent.log`; no folder means the script did not run: check the script's status in Intune and `IntuneManagementExtension.log`. To test on an older PC, run `TrackVice.exe /agent-install /customer "<code>"` as administrator. [Test on one device first](AGENT.md#test-on-one-device-first) |
+| `agent.log` says "Upload failed" | The device cannot reach `<account>.blob.core.windows.net` (proxy, firewall, no network), or the upload link in the code has expired or was stopped | `TrackVice.exe /agent-check` as administrator on the device names the failing part. [Where the logs are](AGENT.md#where-the-logs-are) |
+| A device stopped updating, "silent for 5 minutes" | The device is off, restarting or has no network | Nothing to do: it goes on when it is back. The Session tab counts upload outages |
+| The device is in the list twice | The agent was installed again, which starts a new session. The older row stops updating | Watch the newer row |
+| A task sequence device is not in the list | The boot image lacks WinPE-NetFx, so the agent cannot start in Windows PE | Add WinPE-NetFx to the boot image. Look at `%WINDIR%\Temp\TrackVice\agent.log` with F8. [SCCM task sequences](AGENT.md#sccm-task-sequences) |
+
+## Agent versions
+
+| What you see | Usual cause | Fix |
+|---|---|---|
+| The **Agent** column says "· older", or Check my setup says "The devices get TrackVice X; this PC runs Y" | Nothing newer is published where that customer's agents read updates. With customer storage that is the customer's own `trackvice-agent`, not Hosted storage | **Customers > Publish agent update** lists every place and publishes to all of them. Installed agents check every 30 minutes during a deployment and every 6 hours after it. [Update locations](AGENT.md#update-locations) |
+| Published, but an agent in a task sequence stays old | The agent in a task sequence never updates itself: the package decides the version | **Update the package** in Add the agent to a task sequence (or update its content on the distribution points) |
+| Published, but installed agents stay old, and `agent.log` says "is not signed with the update key of this device" | The version was signed with another update key than the one in the customer code, often from another PC | Publish from the PC that made the code, or **Get my setup from the vault** on this PC. Do not make a new key. [Agent updates](AGENT.md#agent-updates) |
+| The self-update state says "Held back" | The update place has an older signed version than one the agent saw there before | Publish agent update again. [New TrackVice versions](AGENT.md#new-trackvice-versions) |
+| New devices get the old version from a script with links or a share | That script pins the SHA-256 of the plain `TrackVice.exe`, which Publish does not replace | Those devices update themselves within 6 hours. For the new version at once, make a customer code and **Customer code… > Update the script in Intune** |
+
+## 403 and refused links
+
+| What you see | Usual cause | Fix |
+|---|---|---|
+| "The storage account refused the link (AuthenticationFailed)" or HTTP 403 in a device list | The viewer link has ended (links are valid 2 years) or its access policy was removed (New links, Remove) | **Settings > Customers > Customer code… > New links**, then update the script in Intune. For a customer of Set up a customer, **Check** on its row says which link and offers the fix |
+| "... (AuthorizationFailure)" | The storage firewall of the account does not let this network in | Allow the network in the account's Networking, or follow from a network that is allowed. TrackVice changes no network setting |
+| The platform script fails at `Invoke-WebRequest` with 403 | The Read link to `trackvice-agent` in the customer code has ended or was stopped by **New agent links**, or the account key was rotated | Make the code again and update the script in Intune. [Troubleshooting in AGENT.md](AGENT.md#troubleshooting) |
+| Publish: "Cannot publish from this PC yet" | This PC has no link it may write with for that place | **Sign in to Azure and get access**, or **Add a link**. [Update locations](AGENT.md#update-locations) |
+| A live view link says "This link expired" or "This link was turned off" (403 `AuthenticationFailed`) | The link has passed its end, or it was stopped (Stop, Stop all device links, Turn off) | Make a new link. [TrackVice Live, Troubleshooting](LIVE.md#troubleshooting) |
+
+## Setup and sign-in
+
+| What you see | Usual cause | Fix |
+|---|---|---|
+| **Hosted storage** and **Add customer** are greyed out with "Coming later" | Hosted storage is not offered for new setups in this version. Only a PC that has it set up keeps it | Use **Customers > Set up a customer**, which keeps the data in the customer's own Azure. A second PC gets Hosted storage from the first one with **Get my setup from the vault**. [Customer storage](AGENT.md#customer-storage) |
+| **Own web server…** says "Set up Hosted storage first." | Devices of a web server customer still get TrackVice and its updates from Hosted storage, which is coming later for new setups | On a PC without Hosted storage, use Azure (customer storage) or Status through Intune. [Your own web server](WITHOUT-AZURE.md#your-own-web-server) |
+| **Live view…** is greyed out | The customer in use keeps its data in Hosted storage. Live view works with customer storage only | Set the customer up with Set up a customer. [TrackVice Live](LIVE.md) |
+| A line in "What your account can do" is Missing | The account lacks an Azure role or Intune role, or consent | **Copy request** puts the exact role and who can give it on the clipboard. [What you need](QUICKSTART.md#what-you-need) |
+| "Your account may not create the resource group ..." | Wrong subscription, or no Contributor on it | Check the subscription and its ID line, or use an existing account with Storage Account Contributor. [README, Troubleshooting](../README.md#troubleshooting) |
+| The browser sign-in never finishes, or `AADSTS50011` in the browser | Your own app registration has no redirect URI `http://localhost` | Add it, or choose **Sign in with a code instead**. [App registration](AGENT.md#app-registration) |
+| `AADSTS65001` or `AADSTS90094` | The tenant has not given consent for the permissions | An administrator gives admin consent. [When a role or consent is missing](AGENT.md#when-a-role-or-consent-is-missing) |
+| Publish: "signed with another update key than the one on this PC" | The places were published from another PC | **Get my setup from the vault**, or publish from the first PC. Do not make a new key. [Same setup on every PC](../README.md#same-setup-on-every-pc) |
+| **Customer code…** is not on a customer's row | The customer was not made on this PC and Windows user | Get the customer from the Key Vault, or make the code on the PC that has it |
+| No names from Intune for scripts or apps | Names come from the customer in use, and each lookup needs its own permission | Choose the customer, run **Devices > Names from Intune**, give consent. **Settings > Intune / cloud > Intune sign-in > Sign out** clears a stale sign-in |
+
+## On a device you follow
+
+| What you see | Usual cause | Fix |
+|---|---|---|
+| Collect diagnostics stays at **Requested** | The agent reads requests every minute while the device deploys and every 10 minutes after; an agent before 2.1.0 ignores them; an agent that has ended reads none | Wait up to 10 minutes. The window names the agent version when it is too old. [Collect diagnostics](AGENT.md#collect-diagnostics) |
+| "The device has not uploaded its logs yet" | The agent uploads its logs when something fails, when the device goes idle and at the end | Try again later, or use Collect diagnostics |
+| The update of TrackVice is refused | TrackVice does not update while it follows a deployment on this device, because the update restarts it | Update when the deployment is done |
+| Status through Intune: the statuses do not move | Intune may pass a new remediation output on only when the result changes | Run [the test on one device](WITHOUT-AZURE.md#the-test-on-one-device) |
+| SmartScreen warns, or WDAC, AppLocker or Smart App Control blocks TrackVice | The files are not code signed | Allow it by hash, or sign it with your own certificate |
+
+More: [AGENT.md, Troubleshooting](AGENT.md#troubleshooting) (every message of the platform script, the agent and Add customer), [LIVE.md, Troubleshooting](LIVE.md#troubleshooting) and [Where the logs are](AGENT.md#where-the-logs-are).

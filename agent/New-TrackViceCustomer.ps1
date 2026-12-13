@@ -6,7 +6,7 @@
     Sets up the storage for the TrackVice agent for a new customer and writes a filled platform script.
 
 .DESCRIPTION
-    Does what TrackVice > Devices > New customer does, without Intune:
+    Does what TrackVice > Customers > New customer with links does, without Intune:
     creates the resource group and the storage account when they are missing (StorageV2, Standard_LRS,
     HTTPS only, TLS 1.2, no anonymous blob access, account key access on), the private containers
     trackvice and trackvice-agent, and a lifecycle rule that deletes sessions/ and logs/ after
@@ -17,7 +17,7 @@
     The account key is only used to sign the links; it is not written anywhere.
 
     The output object holds the links. The viewer link can read every session: paste it into
-    TrackVice > Devices with the TrackVice agent, and keep it like a password.
+    TrackVice > Devices > Devices with the TrackVice agent, and keep it like a password.
 
 .PARAMETER CustomerName
     The customer, used for the default storage account name and the script's file name.
@@ -53,7 +53,7 @@
     Only devices enrolled within this many hours install the agent. Default: 24.
 
 .PARAMETER UpdateKey
-    Optional. The public key from TrackVice > Settings > Publish agent update. With it, $UpdateKey and
+    Optional. The public key from TrackVice > Customers > Publish agent update. With it, $UpdateKey and
     $UpdateLink are filled in, and the agents install the versions you publish to trackvice-agent.
 
 .PARAMETER OutputPath

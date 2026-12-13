@@ -112,11 +112,11 @@ The agent uploads over https to a web server the customer runs. TrackVice writes
 
 The links look like a storage link: `https://trackvice.northwind.com/tv-northwind?tvr=1&sig=<token>`. That is on purpose: agents of 2.0 to 2.1.1 upload to them too. They send the summary of the session in a way only Azure keeps, so the list reads their sessions to show them (at most 25 per refresh, then only the ones that changed). Newer agents put the summary beside the session.
 
-TrackVice itself, its updates and diagnostics requests still come from **Hosted storage**: only the sessions and logs go to the customer's server.
+TrackVice itself, its updates and diagnostics requests still come from **Hosted storage**: only the sessions and logs go to the customer's server. So Your own web server needs Hosted storage set up on this PC. Hosted storage is coming later for new setups: on a PC without it, **Own web server…** says "Set up Hosted storage first." and cannot go on.
 
 ### Set it up
 
-1. **Settings > Customers > Own web server...**
+1. **Customers > Manage customers… > Own web server…** (on a PC that has Hosted storage).
 2. Enter the customer, the server (its name on the certificate, with `:port` if not 443) and a folder name. **Make** makes the two tokens and the configuration.
 3. Either **Copy** or **Save...** the configuration for an nginx you run: put it in `/etc/nginx/conf.d/`, set the paths of the certificate, then `nginx -t` and reload nginx. It needs only modules of the standard nginx packages (dav, autoindex, map, limit_req). Or **Save for Docker...**: see [In Docker, in five commands](#in-docker-in-five-commands). Both hold the two tokens: keep them like a password and delete your copy when they are on the server.
 4. **Check** writes one small file with the upload token, reads it with the viewer token, and checks that the upload token cannot read or list and the viewer token cannot write. **Add customer** stays off until every check passes.
