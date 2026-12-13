@@ -27,6 +27,7 @@ namespace TrackVice.Tests
             UpdateThenRemoved();
             RemovedMark();
             ScriptChecks();
+            WatchWaits();
         }
 
         static string TempDir()
@@ -625,6 +626,53 @@ namespace TrackVice.Tests
                 T.Check(exe > 0 && x86 > exe && x86 < s.IndexOf("Get-ScheduledTask", StringComparison.Ordinal), n + "an agent of 2.8 or older in Program Files (x86) counts as installed");
             }
             T.Check(AgentScriptTemplate.Text.Contains("-Name 'agent/latest.json' -Action") && AgentScriptTemplate.Text.Contains("-Name $blob -Action"), "scripts customer: a missing agent/latest.json or exe is named");
+        }
+
+        // The helper's start check against a real folder: it waits while the new version starts and sees its mark.
+        static void WatchWaits()
+        {
+            string dir = TempDir();
+            try
+            {
+                WinUpdateOps ops = new WinUpdateOps(delegate (string a) { return 0; }, dir);
+                string mark = Path.Combine(dir, AgentUpdate.StartedFile);
+
+                // A mark left by the version that ran before is cleared, so it does not count as a start.
+                AgentUpdate.MarkStarted(dir, "2.9.0");
+                ops.ClearStarted();
+                DateTime t0 = DateTime.UtcNow;
+                T.Check(!ops.WaitForStart(1500), "start check: no new mark within the time, no start");
+                T.Check((DateTime.UtcNow - t0).TotalMilliseconds >= 1000, "start check: it waited before it gave up");
+
+                // The new version writes its mark while the helper waits.
+                System.Threading.Thread late = new System.Threading.Thread(delegate ()
+                {
+                    System.Threading.Thread.Sleep(1200);
+                    AgentUpdate.MarkStarted(dir, "2.9.1");
+                });
+                late.Start();
+                t0 = DateTime.UtcNow;
+                bool seen = ops.WaitForStart(20000);
+                late.Join();
+                T.Check(seen, "start check: a mark written while it waits is seen");
+                T.Check((DateTime.UtcNow - t0).TotalSeconds < 15, "start check: it stops waiting once the mark is there");
+                T.Eq("2.9.1", File.ReadAllText(mark), "start check: the mark is the new version's");
+
+                // The whole helper with the start check: the new version did not start, so the backup is put back.
+                string target = Path.Combine(dir, "TrackVice.exe");
+                File.WriteAllText(target, "new");
+                File.WriteAllText(target + ".old", "old");
+                File.WriteAllText(Path.Combine(dir, AgentUpdate.TriedFile), "2.9.1");
+                ops.ClearStarted();
+                if (!ops.WaitForStart(0))
+                {
+                    ops.Restore(target);
+                    ops.MarkFailed();
+                }
+                T.Eq("old", File.ReadAllText(target), "start check: without a start the earlier exe is put back");
+                T.Eq("2.9.1", AgentUpdate.ReadFailed(dir), "start check: and the version is kept as failed");
+            }
+            finally { Directory.Delete(dir, true); }
         }
     }
 }
