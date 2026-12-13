@@ -441,6 +441,8 @@ Remove it again:
 & 'C:\Program Files\TrackVice Agent\TrackVice.exe' /agent-remove
 ```
 
+A 2.9 agent makes a last upload before it goes, so the device list shows it as **Agent removed** and Check my setup does not count it as a device that stopped sending. The task, the registry key and the folder are deleted; TrackVice.exe itself goes at the next restart. Agents that 2.8 or older installed as a 32-bit process (some ARM64 devices) in `Program Files (x86)` are found there and moved to `Program Files` at their next start, with their link, session and settings kept.
+
 Then enroll or reset one Autopilot device of the customer. The script runs during device setup, and the device appears in the list.
 
 ## Follow the devices

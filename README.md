@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.8.2" src="https://img.shields.io/badge/version-2.8.2-005fb8">
+  <img alt="Version 2.9.0" src="https://img.shields.io/badge/version-2.9.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -25,7 +25,17 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 
 **[Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest)**: `TrackVice.msi` or the portable `TrackVice.exe`. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have. The files are not code signed, so SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file. TrackVice updates itself after that, see [Updates](docs/REFERENCE.md#updates). **Settings > Updates** has Check now, the release page and What's new.
 
-**On this page:** [What's new in 2.8](#whats-new-in-28) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+**On this page:** [What's new in 2.9](#whats-new-in-29) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+
+## What's new in 2.9
+
+- **Set up a customer** handles cancelled sign-ins, the wrong tenant, Azure conflicts and a run that stopped half-way: Retry goes on where it stopped and makes nothing twice. See [Troubleshooting](docs/TROUBLESHOOTING.md).
+- **Check my setup** is right on more lines and faster, with new lines for the sign-in tenant, devices that stopped sending mid-deployment and clocks that are off, and **Fix all** for the fixes that need no choice.
+- **Settings**: **Changed** lists what is not at its default, each setting has **Reset**, policy-set values show **Locked**, and **Settings file** exports and imports your settings. The Refresh policy is now in the ADMX.
+- **Agents cope with bad networks**: throttling, expired links, proxies, TLS inspection and offline time are told apart and waited out, and a failed self-update is rolled back. Folder and task are locked to SYSTEM and administrators.
+- **Reading deployments**: summer and winter time, cut-off and rolled-over logs, superseded and Store apps, Continue on error steps, and Danish and German dates.
+- **Faster** with large deployments, **better in dark themes and narrow windows**, and **keyboard and screen reader** support across the app.
+- **Safer removal**: resource groups that Set up a customer makes are tagged, and Remove deletes a group with a chosen name only when it has that tag.
 
 ## What's new in 2.8
 

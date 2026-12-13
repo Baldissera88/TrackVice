@@ -1,5 +1,93 @@
 # Changelog
 
+## TrackVice 2.9.0
+
+13 December 2026.
+
+- Set up a customer: a sign-in that was cancelled or refused now offers Retry, which starts the same sign-in again. The message keeps all of Microsoft's advice, such as who can give consent, and no longer says "press Retry" when there was no Retry button.
+- Set up a customer: an Azure sign-in that went to the wrong tenant is forgotten, so Retry asks for an account again instead of using the same one.
+- Set up a customer: an error that asks you to sign in again now also says why, such as which tenant you signed in to.
+- Set up a customer: a run that stopped after the customer was saved but before its customer code was kept now gives the same customer its code when it runs again. Before, it asked to replace "other storage" the customer did not have.
+- Set up a customer: an Azure conflict that is not a taken name, such as a lock or a resource group that is being deleted, says what to do instead of asking for another name.
+- Set up a customer: a storage account with account key access turned off is stopped before links are made that could not work. The message says where to turn it on, and Retry goes on once it is on.
+- Set up a customer: when the storage accounts in the customer's subscription cannot be read (for example when Azure is busy), no second storage account is made. Retry reads them again and finds the one that is there.
+- Set up a customer: the name of a new storage account is kept as soon as the account is made. A run that fails later and is opened again finds the account, also with a name you typed yourself.
+- Set up a customer: if the platform script was added but its assignment failed, Retry assigns it without asking whether to replace a script TrackVice did not add, and adds no second script.
+- "Set up a customer is open already" now says what to do next.
+- Check my setup no longer says "No device yet" or "no device in 30 days" when the uploads could not be read; those lines now say they were not checked.
+- Check my setup no longer says the devices run the published agent when no published version could be read.
+- Check my setup finds a customer code whose access policy was removed from the container (Azure refuses its links), instead of showing it as working.
+- Check my setup finds a script in Intune that has only exclusions, or whose groups were all deleted, as not assigned. Add Intune fixes it from the line.
+- A script assigned only to All users now opens the scripts in Intune, where it can be fixed, instead of the customer code.
+- A device with its clock behind no longer looks quiet in Check my setup.
+- The live view line no longer counts the .meta files next to uploads as old agents.
+- When some lines could not be checked, the headline says so instead of "is set up well".
+- New line: the tenant of the Intune sign-in against the customer's tenant. A sign-in to another tenant is shown, with Sign in again, and the Intune lines are not read with it.
+- New line: devices that stopped sending in the middle of a deployment (uploads failing or turned off), by name.
+- New line: devices whose clock is off against the storage's clock.
+- New line: this PC's clock against Azure's. A clock far enough off makes the links TrackVice signs fail; Date and time opens the Windows setting.
+- Fix all runs the fixes that need no choice (publish, rename the script, remove user assignments) after one question.
+- Check my setup is faster: the storage, the published version, Azure and Intune are read at the same time, and each group is read once.
+- Settings: **Changed** beside the search lists every setting that is not at its default, with its value now, the default, and Reset for each one.
+- Settings: a changed setting has **Reset** beside its mark, so one setting can go back to its default without resetting the whole page.
+- Settings: a setting your organization sets by policy says **Locked**, with the value and the policy name, in its row, in search and in the Changed list. It cannot be changed or reset there.
+- Settings > Data and privacy > **Settings file**: Export saves your settings to a file, Import reads them back, such as on another PC. Import shows each change first and checks every value. Customers, sign-ins, keys, Hosted storage and the usage data choice are never in the file.
+- Settings that are used when Settings closes (History to read, ConfigMgr client WMI, Event logs) or at the next start (Watch when TrackVice opens) now say so. Everything else is used at once, also after Reset and Import.
+- Policy files: the **Refresh** policy (Automatic, Fast or Battery saver) is now in TrackVice.admx and TrackVice.adml. It was read since 2.2.1 but had no template.
+- Agent: when the storage asks to wait (HTTP 429 or 503 with Retry-After), the agent waits that long before it tries again, with a small random spread so many devices do not come back at once.
+- Agent: an expired or removed upload link (HTTP 403 AuthenticationFailed and the like) no longer makes the agent retry every 30 seconds. It says so in agent.log and checks once an hour.
+- Agent: a 403 from a proxy or firewall, a proxy that asks for a sign-in (407), a TLS failure (for example a proxy that inspects TLS) and a full share are each told apart in agent.log, with what to do, and retried every few minutes. They no longer count as network outages.
+- Agent: when uploads fail through the system's proxy settings, the agent tries the device's WinHTTP proxy (netsh winhttp), and keeps the one that works.
+- Agent: logs that could not go up while the device was offline are kept in a small queue and sent when the storage can be reached again. When the queue is full, the oldest is dropped.
+- Agent: alerts wait for the network instead of being given up after a few minutes offline (up to 6 hours, at most 30 waiting).
+- Agent: a wait asked as a date is read against the storage's clock, so a device whose clock is off waits the right time.
+- Live view: the agent waits as long as the storage asks after HTTP 429 or 503.
+- Device list: a device whose clock is off no longer shows "No upload for ..." while it uploads.
+- Install scripts: a refused download link (HTTP 401, 403, 404) stops at once with a clear message; Retry-After is followed, up to 5 minutes.
+- Agent self-update: when a new version does not start within 3 minutes (for example blocked by AppLocker or App Control for Business), the version the device had is put back and that version is not tried again there. The device shows "Held back" with the reason.
+- Removing the agent (when its time is up, or with /agent-remove) now also stops the running agent and deletes its folder in Program Files. TrackVice.exe itself goes at the next restart.
+- The uninstall script for offboarding finds the agent also when Intune runs it in 32-bit PowerShell, and waits for the removal to finish.
+- The agent's folder and its scheduled task can be changed only by SYSTEM and administrators. Agents installed earlier fix the folder permissions at their next start.
+- ARM64: the agent always uses the 64-bit Program Files and registry, so the install script finds it again.
+- The install scripts stop with a clear message in PowerShell Constrained Language Mode, in Windows PE, and when AppLocker or App Control for Business blocks TrackVice.exe.
+- Two customers' scripts on one device: the second script now says the agent belongs to another place and leaves it, instead of saying "already installed". The warning in Check my setup now says the first script wins.
+- Links and share scripts: a device whose agent updated itself and lost its task registers it again instead of failing on the SHA-256 check.
+- The agent cannot be installed in Windows PE by mistake; it points to the task sequence agent (/agent /ts).
+- Log times stay right when the clocks change for summer or winter time: the hour that happens twice is read in order, and a time in the skipped hour is no longer an hour off.
+- A log record cut off by a restart or power loss no longer hides the record after it. Empty (NUL) gaps in a log are skipped.
+- A followed log that is rolled over is read correctly: the lines written just before the rollover are read from the renamed copy, and the new log is read from its start.
+- Rolled-over copies of a log (with a date in the name, or .lo_) are read oldest first by their names, also when they come from a zip where every file has the same time.
+- Intune app states written as numbers in the IME log are read correctly. An app could show as Not applicable when it was applicable.
+- Apps removed or not installed because a newer app supersedes them show as Skipped (Replaced by a newer app) instead of Waiting.
+- Microsoft Store apps (new) show as Store apps, not as Win32 apps.
+- Task sequence: a step that failed with Continue on error is marked so, a group skipped by its condition is shown as skipped, and "Failed to run the last action" is read as a failed step that ends the task sequence.
+- Dates from Danish and German devices (day first, also with dots in the time) are read correctly on a PC in another language.
+- Large deployments (thousands of items) refresh faster: the overall progress and the time left take a fraction of the time they did, also every second while watching.
+- Searching the item list, the timeline and the device lists is faster.
+- The demo no longer stutters every second while it runs: the made-up devices it compares with are read once, in the background.
+- Settings and dialogs: when a row's buttons leave less than about 200 px for its title and description, the buttons move under the text instead of squeezing it to a few words (for example Customers in a narrow window or at 150 %).
+- Dark themes: the scroll bars of multi-line text boxes, the item details, lists and grids, and the drop-down of a combo box are dark in every window, also after you change the theme.
+- A selected or hovered row in a table keeps its colour (failed, running, waiting) but is now always readable at 4.5:1 or better, in all six themes. The same goes for the state on the selected line in Ctrl+K.
+- Devices menu: the Intune / cloud and SCCM / on-premises switch sits on the menu's colour instead of a light grey box.
+- Statistics: in a narrow window or at 125 % and 150 % the buttons, the search and the numbers wrap to a second row instead of running past the edge, and the Name column keeps at least 140 px (the table scrolls sideways) instead of being cut to two letters. Other tables do the same for their main column.
+- Keyboard: Ctrl+Tab and Ctrl+Shift+Tab (or Ctrl+PageDown and Ctrl+PageUp) go to the next and previous view of a device (Progress, Timeline, Gantt, Findings, Session) and the tables in Statistics. The views can be reached with Tab and switched with Left, Right, Home and End, with a visible focus ring. Help > Keyboard shortcuts lists them.
+- Choices such as Automatic / Fast / Battery saver also take Home and End.
+- The Gantt chart is no longer a Tab stop that did nothing with the keyboard; a click still gives it the focus for the mouse wheel.
+- Screen readers: switches are read as check boxes with their setting's name and On or Off; tabs, choices, the settings subjects, the theme tiles and the needs in Set up a customer are read as lists of items with which one is selected or ticked. Buttons that show only an icon (Back, Forward, Theme, Settings, Help, closing the wall) are named after their tooltip instead of an icon character. Buttons in a settings row carry the row's title as their description, search boxes are named by their grey hint, and the customer picker, Welcome cards and the header search say what they are.
+- Update in Intune and Remove a customer no longer treat a platform script as TrackVice's only because it has the name chosen in Set up a customer; a script without TrackVice's description is shown as not sure and its content is never replaced.
+- Resource groups that Set up a customer makes are now tagged createdBy TrackVice. Remove a customer deletes a resource group with a name you chose only when it has that tag, so a group that was there before is never deleted.
+- A resource group with a chosen name that 2.8.2 made has no such tag, so Remove keeps it and says to delete it in Azure.
+- New troubleshooting page (docs/TROUBLESHOOTING.md): what you see, the usual cause and the fix, for an empty device list, an agent on an old version, 403 on a link, Hosted storage greyed out and more.
+- The quick start now starts with the short way from install to the first device.
+- Docs: the storage names Set up a customer suggests on a new PC (such as stnorthwindtv01 in rg-trackvice-northwind-weu) are shown, not only the classic ones.
+- Docs: corrected menu paths (Settings > Intune / cloud > Intune sign-in, Settings > Data and privacy, Vice tools > Collect diagnostics, Publish agent update) and the keyboard shortcuts (Ctrl+K, Alt+Home, Alt+Left and Right).
+- Docs: Your own web server is said to need Hosted storage on the PC, and the device list period (24 h to 30 d) and the Agent column are explained.
+- Agents installed by 2.8 or older as a 32-bit process (some ARM64 devices) are found in Program Files (x86) and WOW6432Node again. They move to Program Files on their next start or install, with their upload link, session and settings kept. Update rollback works for them, and removal deletes the old key and folder too.
+- An update that starts while the agent removes itself no longer leaves update-failed.txt or agent.log in the folder that is deleted at the next restart.
+- /agent-remove asks a running 2.9 agent to make its last upload and remove itself. The device list shows it as "Agent removed", and Check my setup no longer counts it as a device that stopped sending. Older agents are stopped as before.
+- Install scripts: an HTTP 404 now says which file is not there (for example agent/latest.json when nothing is published yet) instead of saying the link has expired.
+- Install scripts: the one-agent-per-device check also works when the script runs in 32-bit PowerShell, and it finds an agent that 2.8 or older put in Program Files (x86).
+
 ## TrackVice 2.8.2
 
 11 December 2026.
