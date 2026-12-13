@@ -95,10 +95,13 @@ namespace TrackVice
             head.Controls.Add(title);
             head.Controls.Add(desc);
 
+            // In a narrow window or at 150 % the buttons and the search go to a second row instead of past the edge.
             bar.Dock = DockStyle.Top;
             bar.Height = Dpi.S(46);
-            bar.Padding = new Padding(Dpi.S(22), Dpi.S(6), Dpi.S(22), 0);
-            bar.WrapContents = false;
+            bar.Padding = new Padding(Dpi.S(22), Dpi.S(6), Dpi.S(22), Dpi.S(6));
+            bar.WrapContents = true;
+            bar.AutoSize = true;
+            bar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             since.Selected = 1;
             since.Margin = new Padding(0, 0, Dpi.S(12), 0);
             since.Changed += Safe.Wrap(delegate { LoadStats(); });
@@ -147,15 +150,18 @@ namespace TrackVice
             chips.Dock = DockStyle.Top;
             chips.Height = Dpi.S(74);
             chips.Padding = new Padding(Dpi.S(22), Dpi.S(6), Dpi.S(22), 0);
-            chips.WrapContents = false;
+            chips.WrapContents = true;
+            chips.AutoSize = true;
+            chips.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             foreach (ValueChip v in new ValueChip[] { cRuns, cFinished, cFailed, cAvg, cMedian, cLongest })
             {
-                v.Margin = new Padding(0, 0, Dpi.S(10), 0);
+                v.Margin = new Padding(0, 0, Dpi.S(10), Dpi.S(10));
                 chips.Controls.Add(v);
                 themed.Add(v);
             }
 
             tabs.Dock = DockStyle.Top;
+            tabs.AccessibleName = "Tables";
             tabs.SetTabs("Apps, scripts and steps", "Enrollments");
             tabs.SelectedChanged += delegate { Safe.Run(ShowTab); };
             themed.Add(tabs);
@@ -245,10 +251,10 @@ namespace TrackVice
             Controls.Add(head);
             Controls.Add(footer);
             ApplyTheme(t);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Filter by name, kind or device"); } catch (Exception) { }
+                try { Draw.Cue(search, "Filter by name, kind or device"); } catch (Exception) { }
             };
             Shown += Safe.Wrap(delegate
             {
@@ -292,7 +298,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             foreach (IThemed x in themed) x.ApplyTheme(t);
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         void Status(string s)
@@ -488,6 +494,8 @@ namespace TrackVice
         {
             if (keyData == Keys.Escape) { Close(); return true; }
             if (keyData == Keys.F5) { Safe.Run(LoadStats); return true; }
+            if (keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.PageDown)) { tabs.Cycle(true); return true; }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.Tab) || keyData == (Keys.Control | Keys.PageUp)) { tabs.Cycle(false); return true; }
             if (keyData == Keys.Enter && runs.Grid.Focused) { Safe.Run(Pick); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }

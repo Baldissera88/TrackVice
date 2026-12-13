@@ -32,7 +32,7 @@ namespace TrackVice
             panel.DoubleClick += delegate { if (FullView != null) FullView(this, EventArgs.Empty); };
             Controls.Add(panel);
             Retheme(t);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             KeyPreview = true;
         }
 
@@ -41,7 +41,7 @@ namespace TrackVice
             theme = t;
             BackColor = t.Bg;
             panel.ApplyTheme(t);
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
         }
 
         // What items took on other devices, for the overall percentage. Null: the defaults by kind.

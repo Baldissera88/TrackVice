@@ -116,10 +116,10 @@ namespace TrackVice
                 tiles.ClearHover();
             });
             Load += delegate { SetFull(true); };
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Search devices and profiles"); } catch (Exception) { }
+                try { Draw.Cue(search, "Search devices and profiles"); } catch (Exception) { }
             };
             Shown += Safe.Wrap(delegate
             {
@@ -191,7 +191,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             foreach (Label l in labels) { l.BackColor = t.Card; l.ForeColor = "quiet".Equals(l.Tag) ? t.Text3 : t.Text2; }
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
+            Draw.Restyle(this, t);
             Invalidate(true);
         }
 
@@ -332,6 +332,7 @@ namespace TrackVice
         {
             Close.Compact = true;
             if (Fonts.Icons == null) Close.Text = "Close";
+            Close.AccessibleName = "Close the wall";
             Close.AutoWidth();
             Controls.Add(Close);
             big = new Font(Fonts.Title.FontFamily, Dpi.S(30), FontStyle.Bold, GraphicsUnit.Pixel);

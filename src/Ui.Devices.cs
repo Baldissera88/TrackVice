@@ -321,6 +321,8 @@ namespace TrackVice
                 BeginInvoke((MethodInvoker)delegate { Safe.Run(ShowDevicesMenu); });
             });
             ToolStripControlHost host = new ToolStripControlHost(sw);
+            // The host and the switch take the menu's colour; left alone they are the light grey of Windows controls.
+            host.BackColor = sw.BackColor = theme.Card;
             host.Margin = new Padding(Dpi.S(6), Dpi.S(6), Dpi.S(6), Dpi.S(4));
             host.AutoSize = false;
             host.Size = sw.Size;
@@ -333,6 +335,7 @@ namespace TrackVice
                 MenuNote note = new MenuNote(empty[0], empty[1]);
                 note.ApplyTheme(theme);
                 ToolStripControlHost nh = new ToolStripControlHost(note);
+                nh.BackColor = note.BackColor = theme.Card;
                 nh.AutoSize = false;
                 nh.Size = note.Size;
                 nh.Margin = new Padding(Dpi.S(6), 0, Dpi.S(6), 0);

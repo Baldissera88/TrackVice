@@ -155,6 +155,7 @@ namespace TrackVice
         {
             Cursor = Cursors.Hand;
             TabStop = true;
+            AccessibleRole = AccessibleRole.ButtonDropDown;
             Height = Dpi.S(32);
             Fit();
         }
@@ -162,7 +163,7 @@ namespace TrackVice
         public string Value
         {
             get { return value; }
-            set { this.value = value ?? ""; Fit(); Invalidate(); }
+            set { this.value = value ?? ""; AccessibleName = Lead + ": " + Shown; Fit(); Invalidate(); }
         }
 
         string Shown

@@ -398,7 +398,7 @@ namespace TrackVice
             Controls.Add(status);
             Controls.Add(top);
             Controls.Add(bar);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             FormClosing += delegate (object s, FormClosingEventArgs e)
             {
                 if (!done && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;

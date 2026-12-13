@@ -86,6 +86,19 @@ namespace TrackVice
             if (Picked != null) Picked(this, EventArgs.Empty);
         }
 
+        // A screen reader hears the subjects as a list, the open one selected, also when only icons show.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.List);
+            a.Count = delegate { return pages.Length; };
+            a.ItemName = delegate (int i) { return pages[i].Title; };
+            a.ItemBounds = RowRect;
+            a.ItemSelected = delegate (int i) { return pages[i].Id == selected; };
+            a.Pick = Pick;
+            a.ValueText = delegate { int i = SelectedIndex; return i >= 0 ? pages[i].Title : ""; };
+            return a;
+        }
+
         static string Initials(string title)
         {
             string t = title.Replace("/", " ").Trim();
@@ -302,6 +315,7 @@ namespace TrackVice
         public SettingsDialog(Theme t, string page) : base("TrackVice settings", t)
         {
             subjects = new SubjectList(SettingsCatalog.Pages, PageGlyphs);
+            subjects.AccessibleName = "Settings subjects";
             subjects.Dock = DockStyle.Left;
             subjects.Width = Dpi.S(224);
             subjects.ApplyTheme(t);
@@ -346,7 +360,7 @@ namespace TrackVice
             catch (Exception) { }
             HandleCreated += delegate
             {
-                try { SendMessage(search.Handle, 0x1501, (IntPtr)1, "Name or description (Ctrl+F)"); } catch (Exception) { }
+                try { Draw.Cue(search, "Name or description (Ctrl+F)"); } catch (Exception) { }
             };
             Controls.Add(subjects);
             Controls.Add(head);

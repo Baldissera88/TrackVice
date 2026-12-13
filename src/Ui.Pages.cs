@@ -46,6 +46,19 @@ namespace TrackVice
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hwnd, string app, string ids);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+
+        // The grey words in an empty text box (EM_SETCUEBANNER), shown also while it has the focus. A screen reader
+        // reads them as the box's name, unless it has one.
+        public static void Cue(TextBox box, string text)
+        {
+            if (box == null) return;
+            if (string.IsNullOrEmpty(box.AccessibleName) && !string.IsNullOrEmpty(text)) box.AccessibleName = text.TrimEnd('…', '.');
+            try { if (box.IsHandleCreated) SendMessage(box.Handle, 0x1501, (IntPtr)1, text ?? ""); }
+            catch (Exception) { }
+        }
+
         // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later).
         public static void ScrollTheme(Control c, Theme t)
         {
@@ -55,6 +68,71 @@ namespace TrackVice
                 SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
             }
             catch (Exception) { }
+        }
+
+        // A Windows control that draws its own scroll bars or drop-down: multi-line text boxes, lists, trees, grids,
+        // drop-downs and scrolling panels. Their scroll bars stay light on a dark theme unless they are told.
+        public static bool NativeScroller(Control c)
+        {
+            TextBoxBase tb = c as TextBoxBase;
+            if (tb != null) return tb.Multiline;
+            if (c is ListBox || c is TreeView || c is ListView || c is DataGridView || c is ComboBox) return true;
+            ScrollableControl sc = c as ScrollableControl;
+            return sc != null && !(c is Form) && sc.AutoScroll;
+        }
+
+        // Gives the title bar of a form and every native scroll bar and drop-down in it the theme, also those added later,
+        // and again when the theme changes (call Restyle then).
+        public static void Follow(Form f, Func<Theme> theme)
+        {
+            f.HandleCreated += delegate { TitleBar(f.Handle, theme()); };
+            FollowChildren(f, theme);
+        }
+
+        static void FollowChildren(Control parent, Func<Theme> theme)
+        {
+            parent.ControlAdded += delegate (object s, ControlEventArgs e) { FollowOne(e.Control, theme); };
+            foreach (Control c in parent.Controls) FollowOne(c, theme);
+        }
+
+        static void FollowOne(Control c, Func<Theme> theme)
+        {
+            if (c == null || c is ThemedScroll) return;
+            if (NativeScroller(c))
+            {
+                c.HandleCreated += delegate { NativeLook(c, theme()); };
+                if (c.IsHandleCreated) NativeLook(c, theme());
+            }
+            FollowChildren(c, theme);
+        }
+
+        static void NativeLook(Control c, Theme t)
+        {
+            // The drop-down of a ComboBox takes the dark look under another name.
+            if (c is ComboBox)
+            {
+                try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_CFD" : "CFD", null); }
+                catch (Exception) { }
+                return;
+            }
+            ScrollTheme(c, t);
+        }
+
+        // After a change of theme: the title bar and every native scroll bar and drop-down of the form.
+        public static void Restyle(Control root, Theme t)
+        {
+            Form f = root as Form;
+            if (f != null && f.IsHandleCreated) TitleBar(f.Handle, t);
+            Walk(root, t);
+        }
+
+        static void Walk(Control parent, Theme t)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (NativeScroller(c)) NativeLook(c, t);
+                Walk(c, t);
+            }
         }
 
         public static void Glyph(Graphics g, string glyph, Rectangle r, Color c)
@@ -136,8 +214,20 @@ namespace TrackVice
                 on = value;
                 if (IsHandleCreated && Visible) slide.To(on ? 1f : 0f); else slide.Snap(on ? 1f : 0f);
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
+        }
+
+        // A screen reader hears a switch as a check box with its setting's name (SettingRow gives it) and On or Off.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.CheckButton);
+            a.States = delegate { return on ? AccessibleStates.Checked : AccessibleStates.None; };
+            a.ValueText = delegate { return on ? "On" : "Off"; };
+            a.ActName = "Toggle";
+            a.Act = delegate { On = !On; };
+            return a;
         }
 
         protected override void OnClick(EventArgs e)
@@ -219,8 +309,30 @@ namespace TrackVice
                 sel = value;
                 if (haveDraw && Fx.On) { fromX = drawX; fromW = drawW; slide.Snap(0f); slide.To(1f); }
                 Invalidate();
+                if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 if (Changed != null) Changed(this, EventArgs.Empty);
             }
+        }
+
+        Rectangle ItemRect(int i)
+        {
+            int px = Dpi.S(3);
+            for (int j = 0; j < i && j < items.Length; j++) px += ItemW(j);
+            return new Rectangle(px, 0, i < items.Length ? ItemW(i) : 0, Height);
+        }
+
+        // A screen reader hears the choices as radio buttons, the chosen one checked.
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.List);
+            a.ItemRole = AccessibleRole.RadioButton;
+            a.Count = delegate { return items.Length; };
+            a.ItemName = delegate (int i) { return items[i]; };
+            a.ItemBounds = ItemRect;
+            a.ItemSelected = delegate (int i) { return i == sel; };
+            a.Pick = delegate (int i) { Selected = i; };
+            a.ValueText = delegate { return sel >= 0 && sel < items.Length ? items[sel] : ""; };
+            return a;
         }
 
         int IndexAt(int x)
@@ -259,13 +371,15 @@ namespace TrackVice
         protected override bool IsInputKey(Keys keyData)
         {
             Keys k = keyData & Keys.KeyCode;
-            return k == Keys.Left || k == Keys.Right || base.IsInputKey(keyData);
+            return k == Keys.Left || k == Keys.Right || k == Keys.Home || k == Keys.End || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Left) { Selected = Math.Max(0, sel - 1); e.Handled = true; }
-            else if (e.KeyCode == Keys.Right) { Selected = Math.Min(items.Length - 1, sel + 1); e.Handled = true; }
+            if (e.KeyCode == Keys.Left) { Selected = KeyNav.Step(items.Length, sel, NavKey.Previous, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Right) { Selected = KeyNav.Step(items.Length, sel, NavKey.Next, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Home) { Selected = KeyNav.Step(items.Length, sel, NavKey.First, false); e.Handled = true; }
+            else if (e.KeyCode == Keys.End) { Selected = KeyNav.Step(items.Length, sel, NavKey.Last, false); e.Handled = true; }
             base.OnKeyDown(e);
         }
 
@@ -275,7 +389,8 @@ namespace TrackVice
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : T.Card);
+            // Its own colour when one was given, such as in a menu, where the parent is not what is around it.
+            g.Clear(BackColor.A == 255 ? BackColor : Parent != null ? Parent.BackColor : T.Card);
             RectangleF outer = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             float orad = outer.Height / 2f;
             Shapes.Fill(g, outer, orad, T.Field);
@@ -398,7 +513,24 @@ namespace TrackVice
             Title = title;
             Desc = desc;
             Accessory = right;
-            if (right != null) Controls.Add(right);
+            if (right != null)
+            {
+                Controls.Add(right);
+                NameAccessory(right, title, desc);
+            }
+        }
+
+        // A screen reader names a switch, a choice or a field by the row it is on. A button keeps its own words and gets
+        // the row's title as its description, so ten buttons called Open can be told apart.
+        static void NameAccessory(Control c, string title, string desc)
+        {
+            if (string.IsNullOrEmpty(title)) return;
+            if (c is FlatButton) { if (string.IsNullOrEmpty(c.AccessibleDescription)) c.AccessibleDescription = title; return; }
+            if (c is Toggle || c is Segmented || c is TextBoxBase || c is ComboBox || c is ThemePicker)
+            {
+                if (string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = title;
+                if (string.IsNullOrEmpty(c.AccessibleDescription) && !string.IsNullOrEmpty(desc)) c.AccessibleDescription = ShownPath.InText(desc);
+            }
         }
 
         public bool Expanded
@@ -412,9 +544,12 @@ namespace TrackVice
             return Fonts.Icons != null && !string.IsNullOrEmpty(Glyph) ? Dpi.S(56) : Dpi.S(20);
         }
 
+        // The narrowest the title and description get beside the control on the right, at 100 %.
+        public const int MinTextWidth = 200;
+
         bool Under(int width)
         {
-            return WrapAccessory && Accessory != null && Accessory.Width + Dpi.S(32) > (width - TextX()) / 2;
+            return Accessory != null && NarrowFit.AccessoryUnder(width - TextX(), Accessory.Width + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth));
         }
 
         int RightW(int width)
@@ -769,7 +904,7 @@ namespace TrackVice
             footer.Controls.Add(bClose);
             Controls.Add(scroll);
             Controls.Add(footer);
-            HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
+            Draw.Follow(this, delegate { return theme; });
             HookWheel(scroll);
             ThemedScroll.Attach(scroll, delegate { return theme; });
         }
@@ -804,8 +939,7 @@ namespace TrackVice
             ForeColor = t.Text;
             foreach (Control c in items) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
             foreach (Control c in footer.Controls) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
-            if (IsHandleCreated) Draw.TitleBar(Handle, t);
-            Draw.ScrollTheme(scroll, t);
+            Draw.Restyle(this, t);
             footer.Invalidate();
             Invalidate(true);
         }
@@ -1047,6 +1181,7 @@ namespace TrackVice
                     new string[] { "F5", "Read everything again" },
                     new string[] { "Ctrl+W", "Start or pause watching" },
                     new string[] { "Ctrl+F", "Search" },
+                    new string[] { "Ctrl+Tab", "Next view: Progress, Timeline, Gantt, Findings, Session. Ctrl+Shift+Tab goes back" },
                     new string[] { "Ctrl+S", "Save the session" },
                     new string[] { "Ctrl+O", "Open a session or a log folder" },
                     new string[] { "Ctrl+E", "Export an HTML report" },

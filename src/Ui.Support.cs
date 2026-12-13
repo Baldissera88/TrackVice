@@ -65,7 +65,7 @@ namespace TrackVice
                 else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; DialogResult = DialogResult.Cancel; Close(); }
             };
             Controls.AddRange(new Control[] { what, box, count, bSave, bRemove, bCancel });
-            HandleCreated += delegate { Draw.TitleBar(Handle, t); };
+            Draw.Follow(this, delegate { return t; });
             Shown += delegate { box.Focus(); box.SelectionStart = box.Text.Length; };
         }
 

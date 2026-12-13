@@ -415,6 +415,7 @@ namespace TrackVice
                     int hw = TextRenderer.MeasureText(e.Hint, Fonts.Small, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
                     // Red is for failures only, the accent for what runs now; the rest stays quiet.
                     Color hc = e.State == State.Failed || e.State == State.Installing || e.State == State.Downloading || e.State == State.Detecting || e.State == State.WaitingReboot ? StateLook.Color(e.State, T) : T.Text2;
+                    if (on) hc = Theme.Readable(hc, T.AccentSoft);
                     TextRenderer.DrawText(g, e.Hint, Fonts.Small, new Rectangle(right - hw, r.Y, hw, r.Height), hc, TextFormatFlags.Right | one);
                     right -= hw + Dpi.S(14);
                 }

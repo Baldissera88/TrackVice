@@ -19,6 +19,7 @@ namespace TrackVice.Tests
             Counting();
             Repeats();
             FiltersAndLoader();
+            RowAccessory();
         }
 
         // Back, Forward, Overview stay; Watch, Open, Devices may fold; Settings and Help stay. More takes 70.
@@ -309,6 +310,26 @@ namespace TrackVice.Tests
             OverviewData d = OverviewModel.Build(demo, new OverviewFilter(), DateTime.UtcNow, DateTime.Today.ToUniversalTime(), null);
             T.Check(d.Counts.Find(DeployCounts.All).Runs > d.Counts.Find(DeployCounts.Week).Runs, "demo: older runs are counted in All");
             T.Check(d.Counts.Repeats.Count > 0, "demo: some devices were deployed more than once");
+        }
+
+        // A settings row puts its buttons under the text once the text beside them would be too narrow to read.
+        static void RowAccessory()
+        {
+            const int min = 200;
+            // Customers > Saved connections: three buttons, about 470 px with margins.
+            T.Check(!NarrowFit.AccessoryUnder(700, 470, false, min), "row: three buttons stay beside the text in a wide dialog");
+            T.Check(NarrowFit.AccessoryUnder(540, 470, false, min), "row: three buttons go under the text in the narrowest dialog");
+            T.Check(NarrowFit.AccessoryUnder(669, 470, false, min) && !NarrowFit.AccessoryUnder(670, 470, false, min), "row: the text keeps at least 200 px beside the buttons");
+            // A switch (96 px and margins) stays beside the text in every dialog TrackVice opens, down to 620 px wide.
+            foreach (int room in new int[] { 540, 700, 1100 })
+                T.Check(!NarrowFit.AccessoryUnder(room, 128, false, min), "row " + room + ": a switch stays beside the text");
+            // Rows that asked for it before still go under once the control takes more than half the room.
+            T.Check(NarrowFit.AccessoryUnder(700, 360, true, min) && !NarrowFit.AccessoryUnder(700, 360, false, min), "row: a wide field goes under when the row asks for it");
+            T.Check(!NarrowFit.AccessoryUnder(700, 0, true, min) && !NarrowFit.AccessoryUnder(0, 128, true, min), "row: no control, or no room, never goes under");
+            // Once under, the text has the whole row, so it is never narrower than it was beside the control.
+            for (int room = 300; room <= 1200; room += 50)
+                for (int acc = 60; acc <= 600; acc += 60)
+                    if (NarrowFit.AccessoryUnder(room, acc, false, min)) T.Check(room - 16 >= room - acc, "row " + room + "/" + acc + ": under gives the text more room");
         }
     }
 }

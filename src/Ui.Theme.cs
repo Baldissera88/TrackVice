@@ -99,6 +99,13 @@ namespace TrackVice
             return Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
         }
 
+        // fore, or as near to it as reaches 4.5:1 on back (Palettes.Readable).
+        public static Color Readable(Color fore, Color back)
+        {
+            if (fore.IsEmpty || back.IsEmpty) return fore;
+            return Hex(Palettes.Readable(fore.ToArgb() & 0xFFFFFF, back.ToArgb() & 0xFFFFFF, 4.5));
+        }
+
         public static Color Mix(Color a, Color b, float t)
         {
             if (t < 0) t = 0;

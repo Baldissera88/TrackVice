@@ -267,6 +267,21 @@ namespace TrackVice
             return (int)Math.Round(x + (y - x) * t);
         }
 
+        // A colour as near to fore as reads on back: fore itself when it has min:1 there, else fore moved in small steps
+        // towards white on a dark background or black on a light one until it has. A state colour on a selected row, for
+        // example, keeps its hue but stays readable.
+        public static int Readable(int fore, int back, double min)
+        {
+            if (Contrast(fore, back) >= min) return fore;
+            int to = Contrast(White, back) >= Contrast(Black, back) ? White : Black;
+            for (int step = 1; step <= 20; step++)
+            {
+                int c = Mix(fore, to, step / 20f);
+                if (Contrast(c, back) >= min) return c;
+            }
+            return to;
+        }
+
         // WCAG relative luminance and contrast ratio.
         public static double Luminance(int rgb)
         {
