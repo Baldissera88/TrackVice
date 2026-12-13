@@ -553,7 +553,7 @@ namespace TrackVice
 
         // A platform script or remediation: runs the agent's own removal when it is there, and does nothing otherwise.
         // The removal stops the running agent and deletes its task, registry key and files. ProgramW6432: a remediation runs in 32-bit PowerShell unless told otherwise, and there $env:ProgramFiles is
-        // Program Files (x86), where the agent is not.
+        // Program Files (x86), where the agent is not, unless a 32-bit TrackVice 2.8 or older installed it there.
         public const string UninstallScript =
             "# Removes the TrackVice agent from this device. Run as System.\r\n" +
             "$programFiles = $env:ProgramW6432\r\n" +
@@ -561,6 +561,10 @@ namespace TrackVice
             "    $programFiles = $env:ProgramFiles\r\n" +
             "}\r\n" +
             "$exe = Join-Path $programFiles 'TrackVice Agent\\TrackVice.exe'\r\n" +
+            "# A 32-bit TrackVice 2.8 or older put the agent in Program Files (x86).\r\n" +
+            "if (-not (Test-Path -LiteralPath $exe) -and ${env:ProgramFiles(x86)}) {\r\n" +
+            "    $exe = Join-Path ${env:ProgramFiles(x86)} 'TrackVice Agent\\TrackVice.exe'\r\n" +
+            "}\r\n" +
             "if (Test-Path -LiteralPath $exe) {\r\n" +
             "    # TrackVice.exe is a Windows program: PowerShell waits for it only with Start-Process -Wait.\r\n" +
             "    $process = Start-Process -FilePath $exe -ArgumentList '/agent-remove' -Wait -PassThru\r\n" +

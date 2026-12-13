@@ -1176,9 +1176,209 @@ namespace TrackVice
 
         // ---- running as the scheduled task ----
 
+        // Where the agent is: in Program Files, or in Program Files (x86) for an agent of 2.8 or older that ran as a
+        // 32-bit process and is not moved yet (AgentFiles.Legacy).
         public static string InstallDir
         {
-            get { return Path.Combine(AgentFiles.ProgramFiles, "TrackVice Agent"); }
+            get { return InstallDirFor(AgentFiles.Legacy, AgentFiles.ProgramFiles, AgentFiles.LegacyProgramFiles); }
+        }
+
+        // The agent, its update helper and the helper's start check all use this folder, so an update of an agent that
+        // is not moved yet is put back in the folder it runs from.
+        public static string InstallDirFor(bool legacy, string programFiles, string legacyProgramFiles)
+        {
+            if (legacy && !string.IsNullOrEmpty(legacyProgramFiles)) return Path.Combine(legacyProgramFiles, AgentFiles.FolderName);
+            return Path.Combine(programFiles, AgentFiles.FolderName);
+        }
+
+        public static string NewInstallDir
+        {
+            get { return Path.Combine(AgentFiles.ProgramFiles, AgentFiles.FolderName); }
+        }
+
+        // The folder in Program Files (x86), or null on a Windows without one.
+        public static string LegacyInstallDir
+        {
+            get
+            {
+                string x86 = AgentFiles.LegacyProgramFiles;
+                return x86 == null ? null : Path.Combine(x86, AgentFiles.FolderName);
+            }
+        }
+
+        // Moves an agent of 2.8 or older from Program Files (x86) and WOW6432Node to the 64-bit place (AgentMove).
+        static void MoveLegacy()
+        {
+            if (!AgentFiles.Legacy) return;
+            // Logged once the move is over, so nothing is written to the old folder after it was deleted.
+            List<string> lines = new List<string>();
+            Action<string> later = delegate (string t) { lines.Add(t); };
+            if (AgentMove.Run(new WinMoveOps(later), true, LegacyInstallDir, NewInstallDir, later) == AgentMove.Result.Moved)
+            {
+                AgentFiles.Legacy = false;
+                lines.Add("Agent " + Program.Version + " runs from " + InstallDir + " from now on.");
+            }
+            foreach (string t in lines) Log(t);
+        }
+
+        // The exe of this process, or the installed one when this one was moved away (renamed for deletion at restart).
+        static string SelfPath()
+        {
+            string self = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            if (!string.IsNullOrEmpty(self) && File.Exists(self)) return self;
+            return Path.Combine(InstallDir, FileSys.ExeName);
+        }
+
+        sealed class WinMoveOps : IAgentMoveOps
+        {
+            readonly Action<string> log;
+            bool madeLive;
+
+            public WinMoveOps(Action<string> log)
+            {
+                this.log = log;
+            }
+
+            public bool HelperRuns(string dir)
+            {
+                string helper = Path.Combine(dir, AgentUpdate.HelperName);
+                // The helper ends within a few seconds once it saw this version start.
+                for (int i = 0; i < 15; i++)
+                {
+                    try
+                    {
+                        if (!File.Exists(helper)) return false;
+                        File.Delete(helper);
+                        if (!File.Exists(helper)) return false;
+                    }
+                    catch (Exception) { }
+                    Thread.Sleep(1000);
+                }
+                return true;
+            }
+
+            public string CopyKeys()
+            {
+                try
+                {
+                    using (RegistryKey from = AgentFiles.Machine32())
+                    using (RegistryKey to = AgentFiles.Machine64())
+                    {
+                        if (from == null) return "WOW6432Node cannot be read";
+                        using (RegistryKey src = from.OpenSubKey(Key, false))
+                        {
+                            if (src == null) return "the key under WOW6432Node is gone";
+                            using (RegistryKey dst = to.CreateSubKey(Key))
+                            {
+                                Restrict(dst);
+                                CopyValues(src, dst);
+                            }
+                        }
+                        using (RegistryKey live = from.OpenSubKey(LiveViewWriter.OwnerKey, false))
+                        using (RegistryKey there = to.OpenSubKey(LiveViewWriter.OwnerKey, false))
+                        {
+                            if (live != null && there == null)
+                            {
+                                using (RegistryKey dst = to.CreateSubKey(LiveViewWriter.OwnerKey)) CopyValues(live, dst);
+                                madeLive = true;
+                            }
+                        }
+                    }
+                    return null;
+                }
+                catch (Exception ex) { return ex.Message; }
+            }
+
+            static void CopyValues(RegistryKey from, RegistryKey to)
+            {
+                foreach (string n in from.GetValueNames())
+                {
+                    object v = from.GetValue(n, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    if (v != null) to.SetValue(n, v, from.GetValueKind(n));
+                }
+            }
+
+            public void DeleteNewKeys()
+            {
+                try
+                {
+                    using (RegistryKey to = AgentFiles.Machine64())
+                    {
+                        to.DeleteSubKeyTree(Key, false);
+                        if (madeLive) to.DeleteSubKeyTree(LiveViewWriter.OwnerKey, false);
+                        DeleteIfEmpty(to, @"SOFTWARE\TrackVice");
+                    }
+                }
+                catch (Exception ex) { log("Could not remove the new registry key: " + ex.Message); }
+            }
+
+            public void DeleteOldKeys()
+            {
+                try
+                {
+                    using (RegistryKey from = AgentFiles.Machine32())
+                    {
+                        if (from == null) return;
+                        from.DeleteSubKeyTree(Key, false);
+                        from.DeleteSubKeyTree(LiveViewWriter.OwnerKey, false);
+                        DeleteIfEmpty(from, @"SOFTWARE\TrackVice");
+                    }
+                }
+                catch (Exception ex) { log("Could not remove the registry key under WOW6432Node: " + ex.Message); }
+            }
+
+            public string CopyFiles(string fromDir, string toDir)
+            {
+                try
+                {
+                    Directory.CreateDirectory(toDir);
+                    string locked = AgentFiles.Lock(toDir);
+                    if (locked != null) return "its permissions could not be set: " + locked;
+                    string exe = Path.Combine(fromDir, FileSys.ExeName);
+                    if (!File.Exists(exe)) exe = SelfPath();
+                    File.Copy(exe, Path.Combine(toDir, FileSys.ExeName), true);
+                    foreach (string n in AgentMove.Carried)
+                    {
+                        string f = Path.Combine(fromDir, n);
+                        if (File.Exists(f) && (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0) File.Copy(f, Path.Combine(toDir, n), true);
+                    }
+                    return null;
+                }
+                catch (Exception ex) { return ex.Message; }
+            }
+
+            public string CreateTask(string exe)
+            {
+                string xml = Path.Combine(Path.GetDirectoryName(exe), "task.xml");
+                try
+                {
+                    int rc = Agent.CreateTask(xml, exe, delegate (string x) { File.WriteAllText(xml, x, Encoding.Unicode); }, Schtasks, log);
+                    return rc == 0 ? null : "schtasks returned " + rc;
+                }
+                catch (Exception ex) { return ex.Message; }
+                finally
+                {
+                    try { File.Delete(xml); } catch (Exception) { }
+                }
+            }
+
+            public void RemoveDir(string dir)
+            {
+                AgentFiles.Remove(new WinAgentFileOps(), dir);
+            }
+        }
+
+        // Only administrators and SYSTEM may read and change the key: it holds the upload link.
+        static void Restrict(RegistryKey k)
+        {
+            System.Security.AccessControl.RegistrySecurity sec = new System.Security.AccessControl.RegistrySecurity();
+            sec.SetAccessRuleProtection(true, false);
+            foreach (System.Security.Principal.WellKnownSidType w in new System.Security.Principal.WellKnownSidType[] { System.Security.Principal.WellKnownSidType.LocalSystemSid, System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid })
+                sec.AddAccessRule(new System.Security.AccessControl.RegistryAccessRule(new System.Security.Principal.SecurityIdentifier(w, null),
+                    System.Security.AccessControl.RegistryRights.FullControl,
+                    System.Security.AccessControl.InheritanceFlags.ContainerInherit, System.Security.AccessControl.PropagationFlags.None,
+                    System.Security.AccessControl.AccessControlType.Allow));
+            k.SetAccessControl(sec);
         }
 
         static string LogPath
@@ -1241,6 +1441,8 @@ namespace TrackVice
                     // Tells the update helper that this version starts (see AgentUpdate.StartedFile).
                     AgentUpdate.MarkStarted(InstallDir, Program.Version);
                     LockFolder(InstallDir, false);
+                    // After the mark: an update helper that waits in the old folder sees this version start first.
+                    MoveLegacy();
                 }
                 ISessionStore store = Stores.Open(upload);
                 bool installed = o.Upload == null;
@@ -1290,7 +1492,7 @@ namespace TrackVice
                 string ending = null;
                 bool updating = false;
                 DateTime? offTold = null;
-                AgentSelfUpdate self = installed && !o.Once ? AgentSelfUpdate.For(Reg("UpdateKey"), Reg("UpdateLink"), Program.Version, InstallDir, new WinUpdateLauncher(System.Reflection.Assembly.GetExecutingAssembly().Location), Log) : null;
+                AgentSelfUpdate self = installed && !o.Once ? AgentSelfUpdate.For(Reg("UpdateKey"), Reg("UpdateLink"), Program.Version, InstallDir, new WinUpdateLauncher(SelfPath()), Log) : null;
                 DateTime? updatedAt = installed ? AgentVersions.Time(Reg("UpdatedUtc")) : null;
                 string offState = installed && self == null && !o.Once ? AgentVersions.OffState(Reg("UpdateKey"), Reg("UpdateLink")) : null;
                 // Collect diagnostics: requests the viewer signed with the update key are read from the place updates come from.
@@ -1450,6 +1652,13 @@ namespace TrackVice
             if (!Program.IsAdmin) throw new UnauthorizedAccessException("Installing the agent needs administrator rights.");
             if (TsAgent.InWinPE) throw new InvalidOperationException(WinPeText);
             Stores.Open(o.Upload);
+            if (AgentFiles.Legacy)
+            {
+                // An agent of 2.8 or older in Program Files (x86): stopped, so it writes nothing while it is moved.
+                Schtasks("/End /TN \"" + TaskName + "\"");
+                StopRunning(Path.Combine(LegacyInstallDir ?? InstallDir, FileSys.ExeName));
+                MoveLegacy();
+            }
             string dir = InstallDir;
             Directory.CreateDirectory(dir);
             LockFolder(dir, true);
@@ -1466,17 +1675,7 @@ namespace TrackVice
             {
                 // The upload link is only for administrators and SYSTEM to read. When the key cannot be made so, no link
                 // or key is left in it for users to read, and the install stops.
-                try
-                {
-                    System.Security.AccessControl.RegistrySecurity sec = new System.Security.AccessControl.RegistrySecurity();
-                    sec.SetAccessRuleProtection(true, false);
-                    foreach (System.Security.Principal.WellKnownSidType w in new System.Security.Principal.WellKnownSidType[] { System.Security.Principal.WellKnownSidType.LocalSystemSid, System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid })
-                        sec.AddAccessRule(new System.Security.AccessControl.RegistryAccessRule(new System.Security.Principal.SecurityIdentifier(w, null),
-                            System.Security.AccessControl.RegistryRights.FullControl,
-                            System.Security.AccessControl.InheritanceFlags.ContainerInherit, System.Security.AccessControl.PropagationFlags.None,
-                            System.Security.AccessControl.AccessControlType.Allow));
-                    k.SetAccessControl(sec);
-                }
+                try { Restrict(k); }
                 catch (Exception ex)
                 {
                     Log("Could not restrict the registry key: " + ex.Message);
@@ -1649,23 +1848,27 @@ namespace TrackVice
         public static int Remove(bool stopOthers)
         {
             string sid = Reg("SessionId");
+            // Both places: an agent of 2.8 or older that ran as a 32-bit process is in Program Files (x86) and WOW6432Node.
+            List<string> dirs = AgentFiles.InstallDirs(AgentFiles.ProgramFiles, AgentFiles.LegacyProgramFiles);
             if (stopOthers)
             {
                 Schtasks("/End /TN \"" + TaskName + "\"");
-                StopRunning(Path.Combine(InstallDir, FileSys.ExeName));
+                foreach (string d in dirs) StopRunning(Path.Combine(d, FileSys.ExeName));
             }
             Schtasks("/Delete /TN \"" + TaskName + "\" /F");
-            using (RegistryKey hklm = AgentFiles.Machine())
-            {
-                try { hklm.DeleteSubKeyTree(Key, false); }
-                catch (Exception ex) { Log("Could not remove the registry key: " + ex.Message); }
-                RemoveOwner(new RegistryLiveViewStore(LiveViewWriter.OwnerKey), sid);
-                DeleteIfEmpty(hklm, LiveViewWriter.OwnerKey);
-                DeleteIfEmpty(hklm, @"SOFTWARE\TrackVice");
-            }
+            foreach (RegistryKey view in AgentFiles.Views())
+                using (RegistryKey hklm = view)
+                {
+                    try { hklm.DeleteSubKeyTree(Key, false); }
+                    catch (Exception ex) { Log("Could not remove the registry key: " + ex.Message); }
+                    RegistryKey m = hklm;
+                    RemoveOwner(new RegistryLiveViewStore(LiveViewWriter.OwnerKey, delegate { return m; }), sid);
+                    DeleteIfEmpty(hklm, LiveViewWriter.OwnerKey);
+                    DeleteIfEmpty(hklm, @"SOFTWARE\TrackVice");
+                }
             Log("Agent removed.");
             removed = true;
-            AgentFiles.Remove(new WinAgentFileOps(), InstallDir);
+            foreach (string d in dirs) AgentFiles.Remove(new WinAgentFileOps(), d);
             return 0;
         }
 
@@ -1720,21 +1923,30 @@ namespace TrackVice
     public sealed class RegistryLiveViewStore : ILiveViewStore
     {
         readonly string key;
+        // The HKLM view to use, kept open by the caller. Null: AgentFiles.Machine(), opened and closed each time.
+        readonly Func<RegistryKey> view;
 
         public RegistryLiveViewStore() : this(Agent.Key) { }
 
-        public RegistryLiveViewStore(string key)
+        public RegistryLiveViewStore(string key) : this(key, null) { }
+
+        public RegistryLiveViewStore(string key, Func<RegistryKey> view)
         {
             this.key = key;
+            this.view = view;
         }
 
         public string Get(string name)
         {
             try
             {
-                using (RegistryKey m = AgentFiles.Machine())
-                using (RegistryKey k = m.OpenSubKey(key))
-                    return k == null ? null : k.GetValue(name) as string;
+                RegistryKey m = view != null ? view() : AgentFiles.Machine();
+                try
+                {
+                    using (RegistryKey k = m.OpenSubKey(key))
+                        return k == null ? null : k.GetValue(name) as string;
+                }
+                finally { if (view == null) m.Dispose(); }
             }
             catch (Exception) { return null; }
         }
@@ -1743,12 +1955,16 @@ namespace TrackVice
         {
             try
             {
-                using (RegistryKey m = AgentFiles.Machine())
-                using (RegistryKey k = m.CreateSubKey(key))
+                RegistryKey m = view != null ? view() : AgentFiles.Machine();
+                try
                 {
-                    if (value == null) k.DeleteValue(name, false);
-                    else k.SetValue(name, value);
+                    using (RegistryKey k = m.CreateSubKey(key))
+                    {
+                        if (value == null) k.DeleteValue(name, false);
+                        else k.SetValue(name, value);
+                    }
                 }
+                finally { if (view == null) m.Dispose(); }
             }
             catch (Exception) { }
         }

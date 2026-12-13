@@ -22,6 +22,8 @@ namespace TrackVice.Tests
             Scripts();
             Uninstall();
             Overlap();
+            LegacyPlace();
+            LegacyMove();
         }
 
         static string TempDir()
@@ -394,6 +396,103 @@ namespace TrackVice.Tests
             o.Customer = "Contoso"; o.Other = "Fabrikam"; o.Where = "the group Pilot";
             CheckLine c = ScriptOverlaps.Line(o);
             T.Check(c.Detail.Contains("whose script ran first") && !c.Detail.Contains("ran last"), "two customers: the first script's agent stays");
+        }
+
+        // ---- agents of 2.8 and older that ran as a 32-bit process (ARM64) ----
+
+        static void LegacyPlace()
+        {
+            T.Eq(@"C:\Program Files (x86)", AgentFiles.LegacyFolderFor(@"C:\Program Files (x86)", "", @"C:\Program Files"), "legacy: Program Files (x86) from its variable");
+            T.Eq(@"C:\Program Files (x86)", AgentFiles.LegacyFolderFor(null, @"C:\Program Files (x86)", @"C:\Program Files"), "legacy: or from the special folder");
+            T.Eq(null, AgentFiles.LegacyFolderFor(@"C:\Program Files\", "", @"C:\Program Files"), "legacy: the same folder is not a second place");
+            T.Eq(null, AgentFiles.LegacyFolderFor(" ", null, @"C:\Program Files"), "legacy: none on a 32-bit Windows");
+
+            T.Check(AgentFiles.LegacyFor(true, false, true), "legacy: only the key under WOW6432Node has the upload link");
+            T.Check(!AgentFiles.LegacyFor(true, true, true), "legacy: a key in the 64-bit view wins");
+            T.Check(!AgentFiles.LegacyFor(true, false, false), "legacy: no agent at all");
+            T.Check(!AgentFiles.LegacyFor(false, false, true), "legacy: a 32-bit Windows has one view");
+
+            T.Eq(Path.Combine(@"C:\Program Files (x86)", "TrackVice Agent"), Agent.InstallDirFor(true, @"C:\Program Files", @"C:\Program Files (x86)"), "legacy: the agent, its update helper and rollback use the folder it runs from");
+            T.Eq(Path.Combine(@"C:\Program Files", "TrackVice Agent"), Agent.InstallDirFor(false, @"C:\Program Files", @"C:\Program Files (x86)"), "legacy: a moved agent uses Program Files");
+            T.Eq(Path.Combine(@"C:\Program Files", "TrackVice Agent"), Agent.InstallDirFor(true, @"C:\Program Files", null), "legacy: without Program Files (x86) the usual folder");
+
+            List<string> dirs = AgentFiles.InstallDirs(@"C:\Program Files", @"C:\Program Files (x86)");
+            T.Check(dirs.Count == 2 && dirs[0] == Path.Combine(@"C:\Program Files", "TrackVice Agent") && dirs[1] == Path.Combine(@"C:\Program Files (x86)", "TrackVice Agent"), "legacy: removal deletes both folders, the 64-bit one first");
+            T.Eq(1, AgentFiles.InstallDirs(@"C:\Program Files", null).Count, "legacy: one folder where there is no Program Files (x86)");
+            T.Eq(1, AgentFiles.InstallDirs(@"C:\Program Files", @"c:\program files").Count, "legacy: the same folder once");
+
+            // Removal: both registry views and both folders.
+            string src = File.ReadAllText(Path.Combine("src", "Agent.cs"));
+            int at = src.IndexOf("public static int Remove(bool stopOthers)", StringComparison.Ordinal);
+            int end = src.IndexOf("public static void RemoveOwner", at, StringComparison.Ordinal);
+            string remove = src.Substring(at, end - at);
+            T.Check(remove.Contains("AgentFiles.Views()") && remove.Contains("AgentFiles.InstallDirs(") && remove.Contains("foreach (string d in dirs) AgentFiles.Remove("), "legacy: removal deletes the key under WOW6432Node and the folder in Program Files (x86) too");
+            T.Check(AgentFiles.Known.Length > 0 && AgentFiles.IsOurs(AgentUpdate.HelperName), "legacy: the old folder's helper is the agent's own file");
+
+            string u = OffboardDevices.UninstallScript;
+            int w = u.IndexOf("$env:ProgramW6432", StringComparison.Ordinal), x = u.IndexOf("${env:ProgramFiles(x86)}", StringComparison.Ordinal);
+            T.Check(w >= 0 && x > w && x < u.IndexOf("Start-Process", StringComparison.Ordinal), "legacy: the uninstall script finds an agent in Program Files (x86) when there is none in Program Files");
+        }
+
+        sealed class MoveOps : IAgentMoveOps
+        {
+            public readonly List<string> Did = new List<string>();
+            public bool Helper;
+            public string KeysFail, FilesFail, TaskFail;
+
+            public bool HelperRuns(string dir) { Did.Add("helper " + dir); return Helper; }
+            public string CopyKeys() { Did.Add("keys"); return KeysFail; }
+            public void DeleteNewKeys() { Did.Add("undo keys"); }
+            public void DeleteOldKeys() { Did.Add("old keys"); }
+            public string CopyFiles(string fromDir, string toDir) { Did.Add("files " + fromDir + " > " + toDir); return FilesFail; }
+            public string CreateTask(string exe) { Did.Add("task " + exe); return TaskFail; }
+            public void RemoveDir(string dir) { Did.Add("remove " + dir); }
+        }
+
+        static void LegacyMove()
+        {
+            string oldDir = Path.Combine("x86", "TrackVice Agent"), newDir = Path.Combine("pf", "TrackVice Agent");
+            List<string> log = new List<string>();
+            Action<string> l = delegate (string t) { log.Add(t); };
+
+            MoveOps none = new MoveOps();
+            T.Check(AgentMove.Run(none, false, oldDir, newDir, l) == AgentMove.Result.NotNeeded && none.Did.Count == 0, "move: an agent in the 64-bit place is left as it is");
+            T.Check(AgentMove.Run(none, true, null, newDir, l) == AgentMove.Result.NotNeeded && AgentMove.Run(none, true, newDir, newDir, l) == AgentMove.Result.NotNeeded && none.Did.Count == 0, "move: nothing to move without a second folder");
+
+            MoveOps ok = new MoveOps();
+            T.Check(AgentMove.Run(ok, true, oldDir, newDir, l) == AgentMove.Result.Moved, "move: an old agent is moved");
+            T.Eq("helper " + oldDir + ",keys,files " + oldDir + " > " + newDir + ",task " + Path.Combine(newDir, "TrackVice.exe") + ",old keys,remove " + oldDir, string.Join(",", ok.Did.ToArray()),
+                "move: key (with the upload link) first, then the files and the task, and only then the old key and folder are deleted");
+            T.Check(log[log.Count - 1].Contains("upload link, session and settings are kept"), "move: the log says nothing was lost");
+
+            MoveOps helper = new MoveOps();
+            helper.Helper = true;
+            T.Check(AgentMove.Run(helper, true, oldDir, newDir, l) == AgentMove.Result.Kept && helper.Did.Count == 1, "move: an update helper that still waits in the old folder is not pulled away from it");
+            T.Check(log[log.Count - 1].Contains("next start"), "move: it is moved at the next start");
+
+            foreach (string step in new string[] { "keys", "files", "task" })
+            {
+                MoveOps bad = new MoveOps();
+                if (step == "keys") bad.KeysFail = "access denied";
+                if (step == "files") bad.FilesFail = "disk full";
+                if (step == "task") bad.TaskFail = "schtasks returned 1";
+                T.Check(AgentMove.Run(bad, true, oldDir, newDir, l) == AgentMove.Result.Kept, "move: a failed " + step + " step keeps the agent where it is");
+                T.Check(bad.Did.Contains("undo keys") && bad.Did.Contains("remove " + newDir), "move: after a failed " + step + " step the new key and folder are taken back");
+                T.Check(!bad.Did.Contains("old keys") && !bad.Did.Contains("remove " + oldDir), "move: after a failed " + step + " step the old key and folder are kept");
+                T.Check(log[log.Count - 1].Contains("stays in " + oldDir) && log[log.Count - 1].Contains("next start tries again"), "move: the log says why and that it works there");
+            }
+
+            List<string> carried = new List<string>(AgentMove.Carried);
+            T.Check(carried.Contains(AgentUpdate.SeenFile) && carried.Contains(AgentUpdate.FailedFile), "move: the versions seen and the one that failed go along, so no older version is installed after the move");
+            T.Check(carried.Contains(AgentAlerts.FileName) && carried.Contains("agent.log"), "move: the alerts sent and the log go along");
+            T.Check(!carried.Contains(AgentUpdate.HelperName) && !carried.Contains(AgentUpdate.StartedFile) && !carried.Contains("TrackVice.exe.old"), "move: the update's helper and backup stay behind");
+            foreach (string n in AgentMove.Carried) T.Check(AgentFiles.IsOurs(n), "move: " + n + " is a file the agent makes");
+
+            // The old folder after the move: everything goes, the exe that runs at the next restart.
+            FakeFiles old = Installed(oldDir);
+            old.InUse.Add(Path.Combine(oldDir, "TrackVice.exe"));
+            AgentFiles.Remove(old, oldDir);
+            T.Check(old.All.Count == 1 && old.AtRestart.Contains(oldDir), "move: the old folder is deleted, the running exe and the folder at the restart");
         }
     }
 }

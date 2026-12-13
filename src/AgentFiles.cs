@@ -23,11 +23,112 @@ namespace TrackVice
 
         // HKLM as the 64-bit Windows has it, so a 32-bit TrackVice does not write to WOW6432Node, where the install scripts
         // (64-bit PowerShell) and a 64-bit TrackVice do not look. On a 64-bit process this is the same key as before.
+        // An agent of 2.8 or older that ran as a 32-bit process and is not moved yet (Legacy) is read where it is.
         public static RegistryKey Machine()
+        {
+            if (Legacy)
+            {
+                RegistryKey old = Machine32();
+                if (old != null) return old;
+            }
+            return Machine64();
+        }
+
+        public static RegistryKey Machine64()
         {
             try { return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, Environment.Is64BitOperatingSystem ? RegistryView.Registry64 : RegistryView.Default); }
             catch (Exception) { return Registry.LocalMachine; }
         }
+
+        // ---- agents of 2.8 and older that ran as a 32-bit process ----
+
+        // On ARM64, .NET Framework before 4.8.1 (and Windows 10 on ARM) runs TrackVice as a 32-bit process. Up to 2.8 such an
+        // agent put itself in Program Files (x86) and its key under WOW6432Node. 2.9 finds it there, moves it to the 64-bit
+        // place on its next start or install, and removal deletes both.
+
+        // HKLM as 32-bit programs see it (WOW6432Node), or null on a 32-bit Windows, where there is only one.
+        public static RegistryKey Machine32()
+        {
+            if (!Environment.Is64BitOperatingSystem) return null;
+            try { return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32); }
+            catch (Exception) { return null; }
+        }
+
+        // Program Files (x86), or null when there is none or it is the same folder as ProgramFiles.
+        public static string LegacyProgramFiles
+        {
+            get
+            {
+                if (!Environment.Is64BitOperatingSystem) return null;
+                return LegacyFolderFor(Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), ProgramFiles);
+            }
+        }
+
+        public static string LegacyFolderFor(string x86Variable, string x86Folder, string programFiles)
+        {
+            string x86 = !string.IsNullOrWhiteSpace(x86Variable) ? x86Variable.Trim() : (x86Folder ?? "").Trim();
+            if (x86.Length == 0) return null;
+            if (string.Equals(x86.TrimEnd('\\'), (programFiles ?? "").Trim().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return null;
+            return x86;
+        }
+
+        // The agent is one of those: only its key under WOW6432Node has an upload link.
+        public static bool LegacyFor(bool is64BitWindows, bool keyThere, bool oldKeyThere)
+        {
+            return is64BitWindows && !keyThere && oldKeyThere;
+        }
+
+        static bool? legacy;
+
+        // Found once per process; set to false once the agent is moved.
+        public static bool Legacy
+        {
+            get
+            {
+                if (!legacy.HasValue)
+                {
+                    bool found = false;
+                    try { found = LegacyFor(Environment.Is64BitOperatingSystem, HasUpload(Machine64()), HasUpload(Machine32())); }
+                    catch (Exception) { found = false; }
+                    legacy = found;
+                }
+                return legacy.Value;
+            }
+            set { legacy = value; }
+        }
+
+        static bool HasUpload(RegistryKey hklm)
+        {
+            if (hklm == null) return false;
+            using (hklm)
+            using (RegistryKey k = hklm.OpenSubKey(Agent.Key, false))
+                return k != null && !string.IsNullOrWhiteSpace(k.GetValue("Upload") as string);
+        }
+
+        // Both views of HKLM, the 64-bit one first. The caller disposes them.
+        public static List<RegistryKey> Views()
+        {
+            List<RegistryKey> l = new List<RegistryKey>();
+            l.Add(Machine64());
+            RegistryKey old = Machine32();
+            if (old != null) l.Add(old);
+            return l;
+        }
+
+        // The agent's folder in Program Files, and the one in Program Files (x86) where there is one.
+        public static List<string> InstallDirs(string programFiles, string legacyProgramFiles)
+        {
+            List<string> l = new List<string>();
+            if (!string.IsNullOrEmpty(programFiles)) l.Add(Path.Combine(programFiles, FolderName));
+            if (!string.IsNullOrEmpty(legacyProgramFiles))
+            {
+                string old = Path.Combine(legacyProgramFiles, FolderName);
+                if (l.Count == 0 || !string.Equals(l[0], old, StringComparison.OrdinalIgnoreCase)) l.Add(old);
+            }
+            return l;
+        }
+
+        public const string FolderName = "TrackVice Agent";
 
         // The agent's folder: SYSTEM and administrators may change it, users may only read and run. Program Files gives
         // the same, but a folder made earlier by something else keeps the permissions it had, so they are set here.
@@ -100,6 +201,72 @@ namespace TrackVice
             int at = name.IndexOf(DeleteMark, StringComparison.OrdinalIgnoreCase);
             return at > 0 && IsOurs(name.Substring(0, at));
         }
+    }
+
+    // Moves an agent of 2.8 or older that ran as a 32-bit process (AgentFiles.Legacy) from Program Files (x86) and
+    // WOW6432Node to the 64-bit place, keeping its upload link, session and state. When a step fails, what was made in
+    // the new place is taken back and the agent goes on where it is; the next start tries again.
+    public static class AgentMove
+    {
+        public enum Result { NotNeeded, Moved, Kept }
+
+        // The files carried over. TrackVice.exe is copied too; the update's backup and helper are not.
+        public static readonly string[] Carried =
+        {
+            "agent.log", AgentUpdate.TriedFile, AgentUpdate.SeenFile, AgentUpdate.FailedFile,
+            AgentAlerts.FileName, AgentDiagnostics.StateFile, AgentMdmPack.StateFile
+        };
+
+        public static Result Run(IAgentMoveOps ops, bool legacy, string oldDir, string newDir, Action<string> log)
+        {
+            if (!legacy || ops == null || string.IsNullOrEmpty(oldDir) || string.IsNullOrEmpty(newDir) || string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase)) return Result.NotNeeded;
+            // A 2.9 update helper may still wait in the old folder for this version to start: the move waits for the next start.
+            if (ops.HelperRuns(oldDir))
+            {
+                Say(log, "The agent is in " + oldDir + ", where 32-bit TrackVice 2.8 or older put it. The update helper still runs there, so it is moved to " + newDir + " at the next start.");
+                return Result.Kept;
+            }
+            string why = ops.CopyKeys();
+            if (why == null)
+            {
+                why = ops.CopyFiles(oldDir, newDir);
+                if (why == null) why = ops.CreateTask(Path.Combine(newDir, FileSys.ExeName));
+            }
+            if (why != null)
+            {
+                ops.DeleteNewKeys();
+                ops.RemoveDir(newDir);
+                Say(log, "The agent stays in " + oldDir + " and its key under WOW6432Node: it could not be moved to " + newDir + " (" + why + "). It works there; the next start tries again.");
+                return Result.Kept;
+            }
+            ops.DeleteOldKeys();
+            ops.RemoveDir(oldDir);
+            Say(log, "The agent is moved from " + oldDir + " and WOW6432Node, where 32-bit TrackVice 2.8 or older put it, to " + newDir + ". Its upload link, session and settings are kept.");
+            return Result.Moved;
+        }
+
+        static void Say(Action<string> log, string text)
+        {
+            if (log != null) log(text);
+        }
+    }
+
+    // What moving an old agent does to the device. Faked in tests.
+    public interface IAgentMoveOps
+    {
+        // True when the update helper still runs from the folder.
+        bool HelperRuns(string dir);
+        // Copies the agent's keys from WOW6432Node to the 64-bit view, readable for administrators and SYSTEM only. Null, or why not.
+        string CopyKeys();
+        // Deletes what CopyKeys made.
+        void DeleteNewKeys();
+        void DeleteOldKeys();
+        // Copies TrackVice.exe and AgentMove.Carried to the new folder, made with AgentFiles.FolderSddl. Null, or why not.
+        string CopyFiles(string fromDir, string toDir);
+        // Registers the scheduled task again for the exe. Null, or why not.
+        string CreateTask(string exe);
+        // Deletes the agent's files and the folder (AgentFiles.Remove).
+        void RemoveDir(string dir);
     }
 
     // What removal does with files. Faked in tests.
