@@ -552,12 +552,19 @@ namespace TrackVice
         public const string Text = "Agents that are installed can no longer upload once the links have stopped, and each removes itself when its time is up (48 hours after its deployment, at most 30 days). To remove them now, run the script below as a platform script or remediation in Intune, as System, on the devices.";
 
         // A platform script or remediation: runs the agent's own removal when it is there, and does nothing otherwise.
+        // The removal stops the running agent and deletes its task, registry key and files. ProgramW6432: a remediation runs in 32-bit PowerShell unless told otherwise, and there $env:ProgramFiles is
+        // Program Files (x86), where the agent is not.
         public const string UninstallScript =
             "# Removes the TrackVice agent from this device. Run as System.\r\n" +
-            "$exe = Join-Path $env:ProgramFiles 'TrackVice Agent\\TrackVice.exe'\r\n" +
+            "$programFiles = $env:ProgramW6432\r\n" +
+            "if (-not $programFiles) {\r\n" +
+            "    $programFiles = $env:ProgramFiles\r\n" +
+            "}\r\n" +
+            "$exe = Join-Path $programFiles 'TrackVice Agent\\TrackVice.exe'\r\n" +
             "if (Test-Path -LiteralPath $exe) {\r\n" +
-            "    & $exe /agent-remove\r\n" +
-            "    exit $LASTEXITCODE\r\n" +
+            "    # TrackVice.exe is a Windows program: PowerShell waits for it only with Start-Process -Wait.\r\n" +
+            "    $process = Start-Process -FilePath $exe -ArgumentList '/agent-remove' -Wait -PassThru\r\n" +
+            "    exit $process.ExitCode\r\n" +
             "}\r\n" +
             "exit 0\r\n";
     }

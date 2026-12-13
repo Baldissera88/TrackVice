@@ -313,8 +313,8 @@ namespace TrackVice
                 if (agent == "remove")
                 {
                     if (!Program.IsAdmin) throw new UnauthorizedAccessException("Removing the agent needs administrator rights.");
-                    Agent.Remove();
-                    Console.WriteLine("The TrackVice agent is removed. Delete " + Agent.InstallDir + " to remove its files.");
+                    Agent.Remove(true);
+                    Console.WriteLine("The TrackVice agent is removed. Its files in " + Agent.InstallDir + " are deleted; those in use go at the next restart.");
                     return 0;
                 }
                 if (agent == "start") return AgentControl.Start(ao, new WinAgentHost(System.Reflection.Assembly.GetExecutingAssembly().Location), Console.WriteLine);

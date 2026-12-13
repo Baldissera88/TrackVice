@@ -135,7 +135,10 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 - [ ] `TrackVice.exe /agent-install /customer "<code>"` as administrator on a test PC returns at once, the task TrackVice Agent runs as SYSTEM, and the PC shows in the list within a minute.
 - [ ] `C:\Program Files\TrackVice Agent\agent.log` says it started, uploaded and that self-update is on.
 - [ ] `HKLM\SOFTWARE\TrackVice\Agent` has the upload link, the alert link, the update key, the update link and the customer name. A standard user cannot read it.
-- [ ] `/agent-remove` removes the task and the key.
+- [ ] `/agent-remove` stops the running agent and removes the task, the key and the folder (TrackVice.exe after a restart).
+- [ ] An update to a version that cannot start (blocked by AppLocker) is put back within 3 minutes, and `update-failed.txt` names it.
+- [ ] On an ARM64 device the agent is in `C:\Program Files\TrackVice Agent` and its key in `HKLM\SOFTWARE\TrackVice\Agent`.
+- [ ] The task's permissions (`schtasks /Query /TN "TrackVice Agent" /XML`) have the SecurityDescriptor; standard users cannot change the task or the folder.
 - [ ] Reset an Autopilot device of the test tenant. The script runs during device setup, and the device shows in the list. Note when, compared with the ESP, and whether device preparation is in the session.
 - [ ] The script's output in Intune, or `IntuneManagementExtension.log`, says the TrackVice version and that the agent is installed.
 - [ ] After a restart the device continues as the same row in the list. Watching it shows the same items as TrackVice run on it.
