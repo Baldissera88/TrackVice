@@ -147,6 +147,10 @@ For a customer that exists, **Check** on its row in **Customers** (or **Ctrl+K**
 
 *Two customers on the same devices.* When two customers in one tenant have TrackVice scripts assigned to the same group, a device runs both and sends to whichever ran first. Check my setup and the customer's row in **Customers** warn: "Northwind and Northwind Test both send their agent to the same devices (the group NW Test devices). Remove one script or change its group (TrackVice agent · Northwind or TrackVice agent · Northwind Test).", with a button that opens the platform scripts in Intune. It comes from what this PC set up; with a sign-in to that tenant, Check my setup reads both scripts' assignments in Intune first.
 
+*Devices and clocks.* From 2.9 Check my setup also says whether the Intune sign-in is to the customer's tenant (with **Sign in again** when it is not; the Intune lines are then not read), which devices stopped sending in the middle of a deployment, which devices have a clock that is off against the storage's clock, and whether this PC's clock is off against Azure's (**Date and time** opens the Windows setting). A line that could not be read says it was not checked. **Fix all** runs the fixes that need no choice (publish, rename the script, remove user assignments) after one question.
+
+<img src="images/trackvice-check-setup-lines.png" width="620" alt="Check my setup: the customer's tenant, a device that stopped sending during a deployment, a device clock that is off and this PC's clock">
+
 <img src="images/trackvice-check-agent-version.png" width="620" alt="Check my setup: the devices get an older TrackVice than this PC runs, and two customers' scripts reach the same devices">
 
 <img src="images/trackvice-setup-check.png" width="620" alt="Check my setup">
