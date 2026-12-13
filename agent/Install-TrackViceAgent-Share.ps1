@@ -51,9 +51,42 @@ if (-not $programFiles) {
     $programFiles = $env:ProgramFiles
 }
 $agentExe = Join-Path (Join-Path $programFiles 'TrackVice Agent') 'TrackVice.exe'
+# A 32-bit TrackVice 2.8 or older put the agent in Program Files (x86). It moves itself to Program Files when it starts.
+if (-not (Test-Path -Path $agentExe) -and ${env:ProgramFiles(x86)}) {
+    $oldAgentExe = Join-Path (Join-Path ${env:ProgramFiles(x86)} 'TrackVice Agent') 'TrackVice.exe'
+    if (Test-Path -Path $oldAgentExe) {
+        $agentExe = $oldAgentExe
+    }
+}
+
+# A value of the agent's registry key. 32-bit PowerShell (a script added with "Run script in 64-bit PowerShell host" set
+# to No) sees WOW6432Node under HKLM:\SOFTWARE, so the 64-bit view is opened by itself. WOW6432Node comes second: a 32-bit
+# TrackVice 2.8 or older put the agent's key there.
+function Get-AgentValue {
+    param([string]$Name)
+    foreach ($view in 'Registry64', 'Registry32') {
+        $value = $null
+        try {
+            $hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::$view)
+            $key = $hklm.OpenSubKey('SOFTWARE\TrackVice\Agent')
+            if ($key) {
+                $value = $key.GetValue($Name)
+                $key.Close()
+            }
+            $hklm.Close()
+        }
+        catch {
+            $value = $null
+        }
+        if ($value) {
+            return [string]$value
+        }
+    }
+    return ''
+}
 
 function Get-AgentVersion {
-    $registered = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\TrackVice\Agent' -Name 'Version' -ErrorAction SilentlyContinue).Version
+    $registered = Get-AgentValue -Name 'Version'
     if ($registered) {
         return [string]$registered
     }
@@ -81,10 +114,10 @@ function Wait-ForHost {
 
 # Runs a download up to 5 times, with 5, 15, 30 and 60 seconds between the attempts, a few seconds more or less so many
 # devices do not come back at the same second. A wait the storage asks for (HTTP 429 or 503 with Retry-After) is kept,
-# up to 5 minutes. A refused link (HTTP 401, 403 or 404) is not tried again. The last failure ends the script with exit code 1.
-# Only cmdlets and properties are used here, so it also runs in Constrained Language Mode.
+# up to 5 minutes. A refused link (HTTP 401 or 403) or a file that is not there (HTTP 404) is not tried again. The last failure
+# ends the script with exit code 1. $Name is what is downloaded, for the messages.
 function Invoke-WithRetry {
-    param([scriptblock]$Action, [string]$HostName, [string]$Path)
+    param([scriptblock]$Action, [string]$HostName, [string]$Path, [string]$Name = 'TrackVice.exe')
     $delays = 5, 15, 30, 60
     for ($attempt = 1; $attempt -le 5; $attempt++) {
         try {
@@ -109,17 +142,20 @@ function Invoke-WithRetry {
             catch {
                 $asked = 0
             }
-            if ($status -eq 401 -or $status -eq 403 -or $status -eq 404) {
-                throw "TrackVice.exe could not be downloaded from $HostName (HTTP $status): $reason The link has expired, was removed or lacks Read. It is not tried again. Make a new script in TrackVice."
+            if ($status -eq 404) {
+                throw "$Name is not on $HostName (HTTP 404): $reason Nothing was put there under that name, or it was deleted. It is not tried again."
+            }
+            if ($status -eq 401 -or $status -eq 403) {
+                throw "$Name could not be downloaded from $HostName (HTTP $status): $reason The link has expired, was removed or lacks Read. It is not tried again. Make a new script in TrackVice."
             }
             if ($attempt -eq 5) {
-                throw "TrackVice.exe could not be downloaded from $HostName after 5 attempts: $reason"
+                throw "$Name could not be downloaded from $HostName after 5 attempts: $reason"
             }
             $delay = $delays[$attempt - 1] + (Get-Random -Minimum 0 -Maximum 5)
             if ($asked -gt $delay) {
                 $delay = $asked
             }
-            Write-Output "Download attempt $attempt from $HostName failed: $reason Trying again in $delay seconds."
+            Write-Output "Download attempt $attempt of $Name from $HostName failed: $reason Trying again in $delay seconds."
             Start-Sleep -Seconds $delay
         }
     }
@@ -131,7 +167,7 @@ $agentRegistered = $agentTask -and $agentTask.State -ne 'Disabled'
 $useInstalled = $false
 if (Test-Path -Path $agentExe) {
     # One agent per device: when it uploads to another place, another TrackVice script installed it. It is kept.
-    $installedUpload = [string](Get-ItemProperty -Path 'HKLM:\SOFTWARE\TrackVice\Agent' -Name 'Upload' -ErrorAction SilentlyContinue).Upload
+    $installedUpload = Get-AgentValue -Name 'Upload'
     if ($agentRegistered -and $installedUpload -and (Get-Place $installedUpload) -ne (Get-Place $Upload)) {
         Write-Output "The TrackVice agent $(Get-AgentVersion) on this device uploads to another place than this script: another TrackVice script installed it, or it was installed for earlier storage. It is kept and this script does nothing. A device has one agent at a time, so assign one TrackVice script to it."
         exit 0

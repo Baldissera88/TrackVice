@@ -26,6 +26,7 @@ namespace TrackVice.Tests
             LegacyMove();
             UpdateThenRemoved();
             RemovedMark();
+            ScriptChecks();
         }
 
         static string TempDir()
@@ -600,6 +601,30 @@ namespace TrackVice.Tests
             e.Meta["updated"] = last.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
             if (removed != null) e.Meta[AgentRemoval.Meta] = removed;
             return e;
+        }
+
+        static void ScriptChecks()
+        {
+            string[] names = { "customer", "links", "share" };
+            string[] scripts = { AgentScriptTemplate.Text, AgentScriptTemplate.Links, AgentScriptTemplate.Share };
+            for (int i = 0; i < scripts.Length; i++)
+            {
+                string s = scripts[i].Replace("\r\n", "\n");
+                string n = "scripts " + names[i] + ": ";
+                T.Check(!s.Contains("Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\TrackVice\\Agent'"), n + "the agent's key is not read through HKLM:, which 32-bit PowerShell maps to WOW6432Node");
+                int fn = s.IndexOf("function Get-AgentValue", StringComparison.Ordinal);
+                T.Check(fn > 0 && s.IndexOf("foreach ($view in 'Registry64', 'Registry32')", fn, StringComparison.Ordinal) > fn && s.Contains("[Microsoft.Win32.RegistryView]::$view"), n + "the 64-bit view first, then WOW6432Node of an old 32-bit agent");
+                T.Check(s.Contains("$installedUpload = Get-AgentValue -Name 'Upload'") && s.Contains("$registered = Get-AgentValue -Name 'Version'"), n + "the one-agent check also runs in 32-bit PowerShell");
+                T.Check(!s.Contains("so it also runs in Constrained Language Mode"), n + "no comment that says the retry runs in Constrained Language Mode, where the script stops at the top");
+                T.Check(s.Contains("$ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage'"), n + "the script still stops in Constrained Language Mode");
+                int nf = s.IndexOf("if ($status -eq 404) {", StringComparison.Ordinal), refused = s.IndexOf("if ($status -eq 401 -or $status -eq 403) {", StringComparison.Ordinal);
+                T.Check(nf > 0 && refused > nf && s.IndexOf("$Name is not on $HostName (HTTP 404)", nf, StringComparison.Ordinal) < refused, n + "a 404 says the file is not there and names it");
+                T.Check(s.IndexOf("lacks Read", nf, StringComparison.Ordinal) > refused, n + "only a refused link says it expired or lacks Read");
+                T.Check(s.Contains("[string]$Name = 'TrackVice.exe'") && s.Contains("$Name could not be downloaded from $HostName after 5 attempts"), n + "the messages name what was downloaded");
+                int exe = s.IndexOf("$agentExe = Join-Path (Join-Path $programFiles", StringComparison.Ordinal), x86 = s.IndexOf("${env:ProgramFiles(x86)}", StringComparison.Ordinal);
+                T.Check(exe > 0 && x86 > exe && x86 < s.IndexOf("Get-ScheduledTask", StringComparison.Ordinal), n + "an agent of 2.8 or older in Program Files (x86) counts as installed");
+            }
+            T.Check(AgentScriptTemplate.Text.Contains("-Name 'agent/latest.json' -Action") && AgentScriptTemplate.Text.Contains("-Name $blob -Action"), "scripts customer: a missing agent/latest.json or exe is named");
         }
     }
 }

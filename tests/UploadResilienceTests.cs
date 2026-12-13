@@ -592,7 +592,8 @@ namespace TrackVice.Tests
                 int end = s.IndexOf("\n}\n", at);
                 string f = at >= 0 && end > at ? s.Substring(at, end - at) : "";
                 string n = "Script " + names[i] + ": ";
-                T.Check(f.Contains("$status -eq 401 -or $status -eq 403 -or $status -eq 404") && f.Contains("It is not tried again"), n + "a refused link is not tried again");
+                int nf = f.IndexOf("if ($status -eq 404) {"), refused = f.IndexOf("if ($status -eq 401 -or $status -eq 403) {"), last = f.IndexOf("if ($attempt -eq 5)");
+                T.Check(nf > 0 && refused > nf && last > refused && f.IndexOf("It is not tried again", nf) < refused && f.IndexOf("It is not tried again", refused) < last, n + "a refused link (401, 403) or a missing file (404) is not tried again");
                 T.Check(f.Contains("'Retry-After'") && f.Contains("if ($asked -gt 300)") && f.Contains("if ($asked -gt $delay)"), n + "a wait the storage asks for is kept, up to 5 minutes");
                 T.Check(f.Contains("Get-Random -Minimum 0 -Maximum 5"), n + "the waits have jitter");
                 // Constrained Language Mode: no new objects, no static .NET methods and no Add-Type in the retry.
