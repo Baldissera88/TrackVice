@@ -228,9 +228,23 @@ namespace TrackVice
             StringBuilder sb = new StringBuilder();
             if (meta != null)
                 foreach (KeyValuePair<string, string> kv in meta) sb.Append(kv.Key).Append('=').Append(Uri.EscapeDataString(kv.Value ?? "")).Append('\n');
-            Replace(path, data);
-            Replace(path + ".meta", Encoding.UTF8.GetBytes(sb.ToString()));
+            try
+            {
+                Replace(path, data);
+                Replace(path + ".meta", Encoding.UTF8.GetBytes(sb.ToString()));
+            }
+            catch (IOException ex)
+            {
+                if (!UploadFaults.IsDiskFull(ex)) throw;
+                // Half a file is not left behind on a full share: it would take the space the next try needs.
+                foreach (string t in new string[] { path + ".tmp", path + ".meta.tmp" })
+                    try { if (File.Exists(t)) File.Delete(t); } catch (Exception) { }
+                throw new UploadException(UploadFault.Full, UploadFaults.FullText(root, ex.Message));
+            }
         }
+
+        // How a file is written. Tests put a full disk in its place.
+        public static Action<string, byte[]> WriteBytes = File.WriteAllBytes;
 
         // Writes beside the file and swaps, so a reader never sees half a file.
         static void Replace(string path, byte[] data)
@@ -238,7 +252,7 @@ namespace TrackVice
             string tmp = path + ".tmp";
             // A file left there is written anew, not through: it may be a link to another file.
             if (File.Exists(tmp)) File.Delete(tmp);
-            File.WriteAllBytes(tmp, data);
+            WriteBytes(tmp, data);
             if (File.Exists(path))
             {
                 try { File.Replace(tmp, path, null); return; }
@@ -374,13 +388,47 @@ namespace TrackVice
                 using (HttpWebResponse r = (HttpWebResponse)req.GetResponse())
                 {
                     int status = (int)r.StatusCode;
-                    if (status < 200 || status > 299) throw new StoreException("The storage account answered HTTP " + status + ". The upload was not stored.");
+                    if (status < 200 || status > 299) throw new UploadException(UploadFault.Other, "The storage account answered HTTP " + status + ". The upload was not stored.", status, null, null);
                     LastReceivedUtc = DateTime.UtcNow;
                     LastSentUtc = sent;
                     LastDate = r.Headers["Date"];
                 }
             }
-            catch (WebException ex) { throw Explain(ex, "upload"); }
+            catch (WebException ex) { throw ExplainUpload(ex); }
+            // The connection broke while the body was sent.
+            catch (IOException ex) { throw new UploadException(UploadFault.Network, "Could not reach " + new Uri(container).Host + ": " + ex.Message); }
+        }
+
+        // What the device clock is known to be off by, for the text of a TLS failure. Set by the agent.
+        public TimeSpan? ClockOffset;
+
+        // An upload that failed, with its kind and how long the storage asked to wait. Every answer of the storage is
+        // read here, so a throttled, refused or blocked upload is told apart from a missing network.
+        UploadException ExplainUpload(WebException ex)
+        {
+            string host = new Uri(container).Host;
+            HttpWebResponse resp = ex.Response as HttpWebResponse;
+            if (resp == null)
+            {
+                UploadFault k = UploadFaults.OfWebStatus(ex.Status);
+                if (k == UploadFault.Tls) return new UploadException(k, UploadFaults.TlsText(host, ex.Message, ClockOffset, DateTime.UtcNow));
+                return new UploadException(k == UploadFault.Other ? UploadFault.Network : k, "Could not reach " + host + ": " + ex.Message);
+            }
+            int status = (int)resp.StatusCode;
+            string code = StoreVersion.Clean(resp.Headers["x-ms-error-code"]) ?? "";
+            TimeSpan? wait = UploadFaults.Wait(status, resp.Headers["Retry-After"], resp.Headers["Date"], DateTime.UtcNow);
+            try { resp.Close(); } catch (Exception) { }
+            UploadFault kind = UploadFaults.OfStatus(status, code);
+            switch (kind)
+            {
+                case UploadFault.Refused:
+                    if (status == 404) return new UploadException(kind, "The container was not found. Check the link. The agent stops retrying and checks once an hour.", status, code, null);
+                    return new UploadException(kind, UploadFaults.RefusedText(host, code), status, code, null);
+                case UploadFault.Blocked: return new UploadException(kind, UploadFaults.BlockedText(host, status, code), status, code, null);
+                case UploadFault.Throttled: return new UploadException(kind, UploadFaults.ThrottledText(host, status, code), status, code, wait);
+                case UploadFault.Proxy: return new UploadException(kind, UploadFaults.ProxyText(host), status, code, null);
+            }
+            return new UploadException(kind, "The storage account answered HTTP " + status + (code.Length > 0 ? " (" + code + ")" : "") + ". The upload was not stored.", status, code, wait);
         }
 
         public List<StoreEntry> List(string prefix)
@@ -672,6 +720,17 @@ namespace TrackVice
             return m;
         }
 
+        // When the device last uploaded. The summary has the device's own time; the store has its own (Last-Modified of
+        // the blob, or the time the share wrote the file). A device whose clock is off would look silent, or alive when it
+        // is not, so when the two differ by more than DeviceClock.MaxOffset the store's time is taken.
+        public static DateTime LastUpload(DateTime? deviceUtc, DateTime storeUtc)
+        {
+            if (!deviceUtc.HasValue) return storeUtc;
+            if (storeUtc.Year <= 2000) return deviceUtc.Value;
+            TimeSpan off = deviceUtc.Value - storeUtc;
+            return off.Duration() > DeviceClock.MaxOffset ? storeUtc : deviceUtc.Value;
+        }
+
         public static RemoteDeployment ToDeployment(StoreEntry e, DateTime nowUtc)
         {
             RemoteDeployment d = new RemoteDeployment();
@@ -686,7 +745,7 @@ namespace TrackVice
             d.EnrollUser = Who.Join(Str(e, "username"), Str(e, "user"));
             d.Version = Str(e, "version");
             d.StartUtc = Time(e, "started");
-            d.LastUtc = Time(e, "updated") ?? e.ModifiedUtc;
+            d.LastUtc = LastUpload(Time(e, "updated"), e.ModifiedUtc);
             d.Stamp = StoreVersion.Content(e);
             d.Size = e.Size;
             int items = Int(e, "items"), done = Int(e, "done"), failed = Int(e, "failed"), active = Int(e, "active");
@@ -996,6 +1055,9 @@ namespace TrackVice
             lastChange = nowUtc;
         }
 
+        // The proxies uploads may go through, when the agent runs on a device. Null: the system's, as before 2.9.
+        public ProxyChoice Proxies;
+
         public bool Idle(Session s, DateTime nowUtc, int idleMinutes)
         {
             return s.Items.Count > 0 && s.CountActive == 0 && nowUtc - lastChange >= TimeSpan.FromMinutes(idleMinutes);
@@ -1063,19 +1125,53 @@ namespace TrackVice
                 if (UploadTimes.Count > LiveViewContract.MaxUploads) UploadTimes.RemoveAt(0);
                 LastError = null;
                 Outages.Success(nowUtc);
+                if (Proxies != null) Proxies.Worked();
                 return true;
             }
             catch (Exception ex)
             {
-                Cadence.Done(nowUtc, false, built);
+                UploadFault kind = UploadFaults.Of(ex);
+                Cadence.Failed(nowUtc, kind, UploadFaults.RetryAfterOf(ex), idle, built);
                 LastError = ex.Message;
-                Outages.Failure(nowUtc, ex.Message);
+                if (kind == UploadFault.Refused && LastError.IndexOf("stops retrying", StringComparison.Ordinal) < 0) LastError += " The agent stops retrying and checks once an hour.";
+                // Only a missing network is an outage: a refused link, a throttled storage or a full share is not.
+                if (!(ex is UploadException) || kind == UploadFault.Network) Outages.Failure(nowUtc, ex.Message);
+                if (Proxies != null)
+                {
+                    if (kind == UploadFault.Network || kind == UploadFault.Proxy) Proxies.Failed();
+                }
                 return false;
             }
             finally
             {
                 if (raised) { try { Thread.CurrentThread.Priority = before; } catch (Exception) { } }
             }
+        }
+
+        // Sets up what keeps uploads going on a device: jitter on the waits, the proxies to try, and the queue for logs.
+        public static void PrepareNet(Agent a, LogUploads logs, string upload, Action<string> log)
+        {
+            a.Cadence.Jitter = new Random();
+            try
+            {
+                ProxyChoice p = ProxyChoice.ForDevice(upload, log);
+                ProxyChoice.Active = p;
+                a.Proxies = p;
+                if (log != null && Stores.IsUrl(upload)) log(p.Describe());
+            }
+            catch (Exception ex) { if (log != null) log("Proxy settings could not be read: " + ex.Message); }
+            if (logs != null)
+            {
+                logs.Queue = new UploadQueue(log);
+                logs.Online = delegate { return a.LastError == null; };
+            }
+        }
+
+        // The device clock as the last upload measured it, for the text of a TLS failure.
+        public static void NoteClock(ISessionStore store, Session s)
+        {
+            AzureStore z = store as AzureStore;
+            if (z != null && s != null) z.ClockOffset = DeviceClock.OffsetOf(s);
         }
 
         // ---- running as the scheduled task ----
@@ -1198,6 +1294,7 @@ namespace TrackVice
                     diag.PackSent = pack.Record;
                     pack.Hold = delegate { return diag.Busy; };
                 }
+                PrepareNet(a, logs, upload, Log);
                 AgentCostLog cost = new AgentCostLog(Log);
                 // The live view: agent/live.json, signed with the update key, in the place updates come from.
                 LiveViewWriter live = installed && !o.Once ? LiveFor(new RegistryLiveViewStore(), new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, oldSession, Reg("UpdateKey"), Reg("UpdateLink"), upload, Log) : null;
@@ -1218,6 +1315,7 @@ namespace TrackVice
                         bool last = o.Once || decision.Remove;
                         if (decision.Remove) ending = decision.Reason;
                         DeviceClock.FromStore(store, e.S);
+                        NoteClock(store, e.S);
                         if (live != null) LiveStamp(live, e.S);
                         bool shutting = OffTime.ShuttingDown(e.S, ref offTold);
                         if (shutting) a.Cycle(e.S, now, o, true);

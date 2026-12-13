@@ -560,6 +560,7 @@ namespace TrackVice
                 alerts = new AgentAlerts(folderReady ? AgentAlerts.StatePath(LocalFolder) : null, sid, started.AddHours(-2), delegate (Alert x) { AlertSender.Send(url, x); }, Log);
                 alerts.Mask = o.Mask;
             }
+            Agent.PrepareNet(a, logs, o.Upload, Log);
             string shownError = null;
             int cycles = 0;
             AgentCostLog cost = new AgentCostLog(Log);

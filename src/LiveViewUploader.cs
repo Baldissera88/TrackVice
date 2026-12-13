@@ -8,6 +8,8 @@ namespace TrackVice
         // 0 when no answer came (network, timeout).
         public int Status;
         public string ETag, ErrorCode, Error;
+        // How long the storage asked to wait (429, 503), read against its own Date header. Null when it did not ask.
+        public TimeSpan? RetryAfter;
 
         public bool Ok
         {
@@ -67,6 +69,7 @@ namespace TrackVice
             r.ETag = a.Header("ETag");
             r.ErrorCode = a.Header("x-ms-error-code");
             if (!r.Ok) r.Error = "HTTP " + a.Status + (string.IsNullOrEmpty(r.ErrorCode) ? "" : " " + r.ErrorCode);
+            if (!r.Ok) r.RetryAfter = UploadFaults.Wait(a.Status, a.Header("Retry-After"), a.Header("Date"), DateTime.UtcNow);
             return r;
         }
     }

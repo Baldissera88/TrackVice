@@ -174,6 +174,15 @@ namespace TrackVice
 
         StoreException Refused(int status, string what)
         {
+            // The same texts as before 2.9, with the kind the agent's retries go by: a refused token stops them, a busy
+            // receiver is waited for.
+            StoreException e = RefusedText(status, what);
+            UploadFault kind = status == 401 || status == 403 ? UploadFault.Refused : status == 429 || status == 503 ? UploadFault.Throttled : status >= 500 || status == 408 ? UploadFault.Server : UploadFault.Other;
+            return new UploadException(kind, e.Message, status, null, kind == UploadFault.Throttled ? RetryAfter.Of(status, null, DateTime.UtcNow) : null);
+        }
+
+        StoreException RefusedText(int status, string what)
+        {
             if (status == 401 || status == 403) return new StoreException("The receiver " + Host + " refused the link (HTTP " + status + "). The token may be the one for the other use, or it was changed on the server.");
             if (status == 429) return new StoreException("The receiver " + Host + " is busy: too many requests from this address. TrackVice tries again later; raise rate= in the nginx configuration for many devices behind one address.");
             if (status >= 300 && status < 400) return new StoreException("The receiver " + Host + " answered with a redirect (HTTP " + status + "). TrackVice does not follow it with the token.");

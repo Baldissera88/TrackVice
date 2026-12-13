@@ -54,6 +54,7 @@ namespace TrackVice.Tests
                 Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
                 return T.Failed == 0 ? 0 : 1;
             }
+            if (args.Length > 0 && args[0] == "net") { UploadResilienceTests.Run(); LiveViewAgentTests.Run(); NetworkOutageTests.Run(); AgentAlertTests.Run(); ReceiverStoreTests.Run(); CustomerInstallTests.Run(); ShareStorageTests.Run(); InstallScriptSecurityTests.Run(); AgentUpdateTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "cadence") { AgentTests.Run(); AgentCadenceTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "refresh") { RefreshTests.Run(); if (args.Length > 1) RefreshBench.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             LogTests.Run();
@@ -72,6 +73,7 @@ namespace TrackVice.Tests
             AgentCadenceTests.Run();
             AgentSecurityTests.Run();
             NetworkOutageTests.Run();
+            UploadResilienceTests.Run();
             SignInsTests.Run();
             SetupFlowTests.Run();
             CommandSearchTests.Run();

@@ -349,14 +349,18 @@ namespace TrackVice
             {
                 stopped = true;
                 // One more try after the next read of live.json.
-                Say("Live view: the storage refused the live link (" + r.Error + "). The agent tries again after it reads " + LiveViewSettings.Name + " again.");
+                Say("Live view: the storage refused the live link (" + r.Error + "). The link may have expired or its access policy was removed. The agent stops writing the live view and tries again after it reads " + LiveViewSettings.Name + " again.");
                 return false;
             }
-            if (r.Status == 0 || r.Status >= 500)
+            if (r.Status == 0 || r.Status >= 500 || r.Status == 429)
             {
                 int i = Math.Min(failures, LiveViewContract.BackoffSeconds.Length - 1);
                 failures++;
                 Back(nowUtc, LiveViewContract.BackoffSeconds[i]);
+                // The storage asked to wait: never sooner than it asked.
+                if (r.RetryAfter.HasValue && nowUtc + r.RetryAfter.Value > nextTry)
+                    nextTry = nowUtc.Add(r.RetryAfter.Value).AddSeconds(Jitter.NextDouble() * 0.2 * r.RetryAfter.Value.TotalSeconds);
+                if (r.Status == 429 || r.Status == 503) Say("Live view: the storage asks to wait (" + r.Error + "). The agent writes the live view again later.");
                 return false;
             }
             Say("Live view: the write was refused (" + r.Error + ").");
