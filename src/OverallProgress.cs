@@ -8,6 +8,8 @@ namespace TrackVice
     public sealed class ExpectedTimes
     {
         readonly Dictionary<string, double> seconds = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        // Counts the changes of seconds, which WithHistory shares, so a remembered Get is not used after a Set.
+        readonly int[] version = new int[1];
 
         // What the earlier finished deployments of this customer and kind say (DeploymentHistory), or null. Their per-item
         // middle times come before the averages of the devices Overview read, and their total covers what is not visible yet.
@@ -26,28 +28,56 @@ namespace TrackVice
         // The same item times with other history stats, for another device.
         public ExpectedTimes WithHistory(HistoryStats h)
         {
-            ExpectedTimes t = new ExpectedTimes(seconds);
+            ExpectedTimes t = new ExpectedTimes(seconds, version);
             t.History = h;
             return t;
         }
 
         public ExpectedTimes() { }
 
-        ExpectedTimes(Dictionary<string, double> shared)
+        ExpectedTimes(Dictionary<string, double> shared, int[] sharedVersion)
         {
             seconds = shared;
+            version = sharedVersion;
         }
 
         public void Set(string kind, string name, double avgSeconds)
         {
-            if (avgSeconds >= 1 && !string.IsNullOrEmpty(name)) seconds[KeyOf(kind, name)] = avgSeconds;
+            if (avgSeconds >= 1 && !string.IsNullOrEmpty(name))
+            {
+                seconds[KeyOf(kind, name)] = avgSeconds;
+                version[0]++;
+            }
+        }
+
+        // What Get gave for one item key, and from which times: one object, so another thread sees all of it or none.
+        sealed class Remembered
+        {
+            public ExpectedTimes Owner;
+            public HistoryStats History;
+            public int Version, HistoryCount;
+            public double? Value;
         }
 
         public double? Get(Item i)
         {
+            OverallProgress.ItemTimeKey k = OverallProgress.KeyFor(i);
+            HistoryStats h = History;
+            int hc = h != null ? h.Items.Count : 0, ver = version[0];
+            Remembered m = k.Memo as Remembered;
+            if (m != null && ReferenceEquals(m.Owner, this) && ReferenceEquals(m.History, h) && m.Version == ver && m.HistoryCount == hc) return m.Value;
             double v;
-            if (History != null && History.Items.TryGetValue(KeyOf(i.Kind, i.DisplayName), out v) && v >= 1) return v;
-            return seconds.TryGetValue(KeyOf(i.Kind, i.DisplayName), out v) ? v : (double?)null;
+            double? r;
+            if (h != null && h.Items.TryGetValue(k.Key, out v) && v >= 1) r = v;
+            else r = seconds.TryGetValue(k.Key, out v) ? v : (double?)null;
+            m = new Remembered();
+            m.Owner = this;
+            m.History = h;
+            m.Version = ver;
+            m.HistoryCount = hc;
+            m.Value = r;
+            k.Memo = m;
+            return r;
         }
 
         // The average of each item over the other devices (the one being shown is left out, so it does not predict itself),
@@ -128,14 +158,44 @@ namespace TrackVice
 
         public static double DefaultFor(Item i)
         {
-            string name = (i.DisplayName ?? "").ToLowerInvariant();
-            if (i.Kind == Kinds.Office || ((i.Kind == Kinds.Win32App || i.Kind == Kinds.MsiApp || i.Kind == Kinds.StoreApp || i.Kind == Kinds.Application) && RxOffice.IsMatch(name)))
+            return KeyFor(i).Default;
+        }
+
+        static double DefaultFor(string kind, string displayName)
+        {
+            string name = (displayName ?? "").ToLowerInvariant();
+            if (kind == Kinds.Office || ((kind == Kinds.Win32App || kind == Kinds.MsiApp || kind == Kinds.StoreApp || kind == Kinds.Application) && RxOffice.IsMatch(name)))
                 return OfficeSeconds;
-            if (i.Kind == Kinds.Step)
+            if (kind == Kinds.Step)
                 foreach (KeyValuePair<string, double> k in StepSeconds)
                     if (name.IndexOf(k.Key, StringComparison.Ordinal) >= 0) return k.Value;
-            foreach (KeyValuePair<string, double> k in DefaultSeconds) if (k.Key == i.Kind) return k.Value;
+            foreach (KeyValuePair<string, double> k in DefaultSeconds) if (k.Key == kind) return k.Value;
             return OtherSeconds;
+        }
+
+        // The key of an item in the expected times and its time by kind, made once per kind and name: the overall figure
+        // looks at every item at every bind and every second while watching. One object, so another thread sees all of it
+        // or none.
+        internal sealed class ItemTimeKey
+        {
+            public string Kind, Name, Key;
+            public double Default;
+            // ExpectedTimes keeps its last answer for this key here.
+            public object Memo;
+        }
+
+        internal static ItemTimeKey KeyFor(Item i)
+        {
+            string kind = i.Kind, name = i.DisplayName;
+            ItemTimeKey k = i.TimeKey as ItemTimeKey;
+            if (k != null && string.Equals(k.Kind, kind, StringComparison.Ordinal) && string.Equals(k.Name, name, StringComparison.Ordinal)) return k;
+            k = new ItemTimeKey();
+            k.Kind = kind;
+            k.Name = name;
+            k.Key = ExpectedTimes.KeyOf(kind, name);
+            k.Default = DefaultFor(kind, name);
+            i.TimeKey = k;
+            return k;
         }
 
         // How long the item is expected to take: from history when there is some, else by kind.

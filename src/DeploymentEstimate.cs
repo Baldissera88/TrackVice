@@ -35,6 +35,12 @@ namespace TrackVice
         // Null when nothing runs or waits, nothing is known yet, or the deployment began less than half a minute ago.
         public static DeploymentEstimate Make(Session s, DateTime nowUtc, TimeSpan notCounted, ExpectedTimes exp)
         {
+            return Make(s, nowUtc, notCounted, exp, null);
+        }
+
+        // share: OverallProgress.Fraction of the same session, time and expected times when the caller has it already.
+        public static DeploymentEstimate Make(Session s, DateTime nowUtc, TimeSpan notCounted, ExpectedTimes exp, double? share)
+        {
             if (s == null || s.Items.Count == 0 || !TimeLeft.StillRuns(s)) return null;
             DateTime? a = EnrollmentAnchor.Of(s) ?? s.FirstUtc;
             if (!a.HasValue || nowUtc <= a.Value) return null;
@@ -73,8 +79,7 @@ namespace TrackVice
                 double more = Math.Max(0, Math.Round(h.Restarts) - restartsSeen);
                 double restarts = more * (h.RestartSeconds > 0 ? h.RestartSeconds : OverallProgress.DefaultFor(new Item { Kind = Kinds.Restart }));
                 // Items that are not visible yet are covered by what the earlier deployments took in all.
-                double share = OverallProgress.Fraction(s, nowUtc, exp);
-                double fromTotal = h.Total * (1 - share);
+                double fromTotal = h.Total * (1 - (share ?? OverallProgress.Fraction(s, nowUtc, exp)));
                 left = Math.Max(known + restarts, fromTotal);
                 r.Runs = h.Count;
                 r.Profile = h.Profile;

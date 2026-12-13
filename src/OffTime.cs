@@ -132,17 +132,27 @@ namespace TrackVice
         // The time off between two times, from shutdowns only.
         public static TimeSpan Off(Session s, DateTime fromUtc, DateTime toUtc)
         {
+            return Off(Spans(s), fromUtc, toUtc);
+        }
+
+        static TimeSpan Off(List<OffSpan> spans, DateTime fromUtc, DateTime toUtc)
+        {
             OffSpans o = new OffSpans();
-            o.List.AddRange(Spans(s));
+            o.List.AddRange(spans);
             return o.Within(fromUtc, toUtc);
         }
 
         // The running time between two times: without the time off, and without the time a pre-provisioned device was boxed.
         public static TimeSpan Active(Session s, DateTime fromUtc, DateTime toUtc)
         {
+            return Active(s, Spans(s), fromUtc, toUtc);
+        }
+
+        static TimeSpan Active(Session s, List<OffSpan> spans, DateTime fromUtc, DateTime toUtc)
+        {
             if (toUtc <= fromUtc) return TimeSpan.Zero;
             List<DateTime[]> gaps = new List<DateTime[]>();
-            foreach (OffSpan o in Spans(s))
+            foreach (OffSpan o in spans)
                 if (o.Counts(toUtc)) gaps.Add(new DateTime[] { o.FromUtc, o.End(toUtc) });
             DateTime bf;
             DateTime? bt;
@@ -181,8 +191,10 @@ namespace TrackVice
         {
             DateTime? f = s.FirstUtc;
             if (!f.HasValue) return "";
-            string t = Txt.DurationShort(Active(s, f.Value, nowUtc));
-            TimeSpan off = Off(s, f.Value, nowUtc);
+            // The spans once for both: each look at them goes over every item.
+            List<OffSpan> spans = Spans(s);
+            string t = Txt.DurationShort(Active(s, spans, f.Value, nowUtc));
+            TimeSpan off = Off(spans, f.Value, nowUtc);
             return off > TimeSpan.Zero ? t + " · off " + Txt.DurationShort(off) : t;
         }
 
