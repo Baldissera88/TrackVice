@@ -8,6 +8,7 @@
   <supportedOn>
     <definitions>
       <definition name="SUPPORTED_TrackVice_2_0" displayName="$(string.SUPPORTED_TrackVice_2_0)" />
+      <definition name="SUPPORTED_TrackVice_2_2" displayName="$(string.SUPPORTED_TrackVice_2_2)" />
       <definition name="SUPPORTED_TrackVice_2_3" displayName="$(string.SUPPORTED_TrackVice_2_3)" />
       <definition name="SUPPORTED_TrackVice_2_5" displayName="$(string.SUPPORTED_TrackVice_2_5)" />
     </definitions>
@@ -39,6 +40,29 @@
           <item displayName="$(string.SignInMethod_DeviceCode)">
             <value>
               <string>DeviceCode</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+    <policy name="Refresh" class="Machine" displayName="$(string.Refresh)" explainText="$(string.Refresh_Help)" presentation="$(presentation.Refresh)" key="Software\Policies\TrackVice">
+      <parentCategory ref="TrackVice" />
+      <supportedOn ref="SUPPORTED_TrackVice_2_2" />
+      <elements>
+        <enum id="Refresh" valueName="Refresh" required="true">
+          <item displayName="$(string.Refresh_Automatic)">
+            <value>
+              <string>Automatic</string>
+            </value>
+          </item>
+          <item displayName="$(string.Refresh_Fast)">
+            <value>
+              <string>Fast</string>
+            </value>
+          </item>
+          <item displayName="$(string.Refresh_BatterySaver)">
+            <value>
+              <string>BatterySaver</string>
             </value>
           </item>
         </enum>
