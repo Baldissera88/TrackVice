@@ -715,6 +715,7 @@ namespace TrackVice
             m["username"] = Who.Name(s);
             DateTime? off = OffTime.OffSince(s);
             if (off.HasValue) m[OffTime.MetaKey] = Iso(off.Value);
+            if (s.GetInfo(AgentRemoval.Info) != null) m[AgentRemoval.Meta] = s.GetInfo(AgentRemoval.Info);
             string live = s.GetInfo(Agent.LiveIdInfo);
             if (live != null && LiveViewContract.Did.IsMatch(live)) m[LiveIdMeta] = live;
             return m;
@@ -730,6 +731,8 @@ namespace TrackVice
             TimeSpan off = deviceUtc.Value - storeUtc;
             return off.Duration() > DeviceClock.MaxOffset ? storeUtc : deviceUtc.Value;
         }
+
+        public const string RemovedText = "Agent removed";
 
         public static RemoteDeployment ToDeployment(StoreEntry e, DateTime nowUtc)
         {
@@ -753,6 +756,9 @@ namespace TrackVice
             bool silent = !idle && nowUtc - d.LastUtc > TimeSpan.FromMinutes(5);
             // Only once the device is quiet: one that shut down has stopped uploading, one whose restart was cancelled has not.
             string off = nowUtc - d.LastUtc > TimeSpan.FromMinutes(2) ? OffTime.ListText(Time(e, OffTime.MetaKey), nowUtc) : null;
+            // Removed with /agent-remove: its last upload said so. It is not a device that stopped sending.
+            bool removed = Time(e, AgentRemoval.Meta).HasValue;
+            if (removed) off = null;
             string progress = done + " of " + items + " done";
             if (items == 0)
             {
@@ -779,6 +785,12 @@ namespace TrackVice
                 // Shut down cleanly: the device is off, like a resealed device, not stalled.
                 if (States.IsActive(d.State)) d.State = State.Pending;
                 d.StateText = off + " · " + d.StateText;
+                silent = false;
+            }
+            if (removed)
+            {
+                if (States.IsActive(d.State)) d.State = State.Pending;
+                d.StateText = RemovedText + " · " + d.StateText;
                 silent = false;
             }
             if (silent)
@@ -1526,8 +1538,12 @@ namespace TrackVice
                         if (pack != null) pack.Stamp(e.S);
                         LifetimeDecision decision = life.Check(e.S, a.Idle(e.S, now, o.IdleMinutes), now);
                         a.Paused = life.Waiting;
-                        bool last = o.Once || decision.Remove;
+                        // /agent-remove asked for the end: the last upload says the agent is removed.
+                        bool asked = installed && !o.Once && RemovalAsked();
+                        if (asked) AgentRemoval.Mark(e.S, now);
+                        bool last = o.Once || decision.Remove || asked;
                         if (decision.Remove) ending = decision.Reason;
+                        if (asked) ending = AgentRemoval.Reason;
                         DeviceClock.FromStore(store, e.S);
                         NoteClock(store, e.S);
                         if (live != null) LiveStamp(live, e.S);
@@ -1848,6 +1864,7 @@ namespace TrackVice
         public static int Remove(bool stopOthers)
         {
             string sid = Reg("SessionId");
+            if (stopOthers) AskToRemove(Reg("Version"));
             // Both places: an agent of 2.8 or older that ran as a 32-bit process is in Program Files (x86) and WOW6432Node.
             List<string> dirs = AgentFiles.InstallDirs(AgentFiles.ProgramFiles, AgentFiles.LegacyProgramFiles);
             if (stopOthers)
@@ -1870,6 +1887,28 @@ namespace TrackVice
             removed = true;
             foreach (string d in dirs) AgentFiles.Remove(new WinAgentFileOps(), d);
             return 0;
+        }
+
+        static bool RemovalAsked()
+        {
+            try { return File.Exists(Path.Combine(InstallDir, AgentRemoval.AskFile)); }
+            catch (Exception) { return false; }
+        }
+
+        // Asks the running agent to make its last upload and remove itself (AgentRemoval), and waits for it to end.
+        static void AskToRemove(string runningVersion)
+        {
+            try
+            {
+                WinAgentHost host = new WinAgentHost(Path.Combine(InstallDir, FileSys.ExeName));
+                if (!AgentRemoval.ShouldAsk(host.Running(), runningVersion)) return;
+                string dir = InstallDir;
+                if (!Directory.Exists(dir)) return;
+                File.WriteAllText(Path.Combine(dir, AgentRemoval.AskFile), "remove");
+                DateTime end = DateTime.UtcNow.AddMilliseconds(AgentRemoval.WaitMs);
+                while (host.Running() && DateTime.UtcNow < end) Thread.Sleep(1000);
+            }
+            catch (Exception ex) { Log("Could not ask the running agent to remove itself: " + ex.Message); }
         }
 
         // The device's live summary is owned by this session: that is forgotten with it. Another session's is kept.

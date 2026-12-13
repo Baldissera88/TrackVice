@@ -92,7 +92,7 @@ namespace TrackVice
         // ---------- devices that stopped sending ----------
 
         // Devices heard from in the last days that stopped sending in the middle of a deployment: their last upload says
-        // it was not idle and not ended, they did not say they were shutting down, and nothing came for longer than they
+        // it was not idle and not ended, they did not say they were shutting down or removed, and nothing came for longer than they
         // wait between uploads. Their uploads may fail, or they were turned off. Null when no device says enough.
         public static CheckLine UploadsLine(List<StoreEntry> sessions, DateTime nowUtc)
         {
@@ -107,7 +107,8 @@ namespace TrackVice
                 // Agents that do not say whether they are idle tell nothing here.
                 if (!e.Meta.TryGetValue("idle", out idle) || (idle != "0" && idle != "1")) continue;
                 told++;
-                if (idle == "1" || Meta(e, "ended") != null || Meta(e, OffTime.MetaKey) != null) continue;
+                // Removed with /agent-remove (2.9 and newer say so in their last upload).
+                if (idle == "1" || Meta(e, "ended") != null || Meta(e, OffTime.MetaKey) != null || Meta(e, AgentRemoval.Meta) != null) continue;
                 if (nowUtc - e.ModifiedUtc <= Quiet(e)) continue;
                 stuck.Add(Meta(e, "computer") ?? "A device");
                 if (e.ModifiedUtc > newest) newest = e.ModifiedUtc;

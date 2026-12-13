@@ -139,4 +139,33 @@ namespace TrackVice
             if (Save != null) Save();
         }
     }
+
+    // /agent-remove asks the running agent to make its last upload and remove itself, so the device list and Check my
+    // setup show the device as removed instead of as one that stopped sending. Agents before 2.9 do not know the
+    // request: they are stopped as before, and their devices look as before.
+    public static class AgentRemoval
+    {
+        // In the agent's folder, which only SYSTEM and administrators can write to.
+        public const string AskFile = "remove-asked.txt";
+        // The session info and the upload's summary value with the time of the removal. Viewers before 2.9 do not read it.
+        public const string Info = "Agent removed";
+        public const string Meta = "removed";
+        public const string Since = "2.9.0";
+        // The idle agent looks every 15 seconds, then makes its last upload.
+        public const int WaitMs = 90000;
+
+        // Ask only an agent that runs and knows the request; any other is stopped at once.
+        public static bool ShouldAsk(bool running, string runningVersion)
+        {
+            return running && SemVer.IsValid(runningVersion) && SemVer.Compare(runningVersion, Since) >= 0;
+        }
+
+        public const string Reason = "Removal was asked for with /agent-remove. The last upload says the agent is removed.";
+
+        // Marks the session before the last upload.
+        public static void Mark(Session s, DateTime nowUtc)
+        {
+            if (s != null && s.GetInfo(Info) == null) s.SetInfo(Info, nowUtc.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
 }

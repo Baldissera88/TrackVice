@@ -25,6 +25,7 @@ namespace TrackVice.Tests
             LegacyPlace();
             LegacyMove();
             UpdateThenRemoved();
+            RemovedMark();
         }
 
         static string TempDir()
@@ -551,6 +552,54 @@ namespace TrackVice.Tests
             old.InUse.Add(Path.Combine(oldDir, "TrackVice.exe"));
             AgentFiles.Remove(old, oldDir);
             T.Check(old.All.Count == 1 && old.AtRestart.Contains(oldDir), "move: the old folder is deleted, the running exe and the folder at the restart");
+        }
+
+        static void RemovedMark()
+        {
+            T.Check(AgentRemoval.ShouldAsk(true, "2.9.0") && AgentRemoval.ShouldAsk(true, "3.0.1"), "removed: a running agent of 2.9 or newer is asked to end itself");
+            T.Check(!AgentRemoval.ShouldAsk(true, "2.8.1") && !AgentRemoval.ShouldAsk(true, "2.2.0"), "removed: an older agent does not know the request and is stopped at once, as before");
+            T.Check(!AgentRemoval.ShouldAsk(false, "2.9.0") && !AgentRemoval.ShouldAsk(true, null) && !AgentRemoval.ShouldAsk(true, "x"), "removed: no running agent, or no version, nothing to wait for");
+            T.Check(AgentFiles.IsOurs(AgentRemoval.AskFile), "removed: the request is deleted with the agent's files");
+            T.Check(AgentRemoval.WaitMs >= 30000 && AgentRemoval.WaitMs <= 120000, "removed: /agent-remove waits long enough for the last upload, not for ever");
+
+            DateTime now = new DateTime(2026, 12, 13, 10, 0, 0, DateTimeKind.Utc);
+            Session s = new Session();
+            s.Computer = "CONTOSO-LT0417";
+            T.Check(!AgentData.Summary(s, now, false).ContainsKey(AgentRemoval.Meta), "removed: an agent that runs says nothing about it");
+            AgentRemoval.Mark(s, now);
+            AgentRemoval.Mark(s, now.AddMinutes(5));
+            Dictionary<string, string> m = AgentData.Summary(s, now, false);
+            T.Eq("2026-12-13T10:00:00.0000000Z", m.ContainsKey(AgentRemoval.Meta) ? m[AgentRemoval.Meta] : null, "removed: the last upload has the time of the removal, the first one kept");
+
+            StoreEntry silent = Entry(now.AddHours(-3), null);
+            RemoteDeployment before = AgentData.ToDeployment(silent, now);
+            T.Check(before.StateText.StartsWith("No upload for"), "removed: without the mark, as before: no upload (" + before.StateText + ")");
+            StoreEntry gone = Entry(now.AddHours(-3), "2026-12-13T07:00:00.0000000Z");
+            RemoteDeployment d = AgentData.ToDeployment(gone, now);
+            T.Check(d.StateText.StartsWith(AgentData.RemovedText + " · ") && !d.StateText.Contains("No upload"), "removed: the list says the agent was removed (" + d.StateText + ")");
+            T.Check(d.State == State.Pending && d.EndUtc.HasValue, "removed: not installing and not unknown, and it has ended");
+
+            // The running agent takes the request from its folder, and /agent-remove asks before it stops the task.
+            string src = File.ReadAllText(Path.Combine("src", "Agent.cs"));
+            int at = src.IndexOf("public static int Remove(bool stopOthers)", StringComparison.Ordinal);
+            T.Check(at > 0 && src.IndexOf("AskToRemove(", at, StringComparison.Ordinal) < src.IndexOf("/End /TN", at, StringComparison.Ordinal), "removed: /agent-remove asks the agent before it ends the task");
+            T.Check(src.Contains("bool last = o.Once || decision.Remove || asked;") && src.Contains("if (asked) AgentRemoval.Mark(e.S, now);"), "removed: the request makes the next upload the last one, marked");
+        }
+
+        static StoreEntry Entry(DateTime last, string removed)
+        {
+            StoreEntry e = new StoreEntry();
+            e.Name = "sessions/contoso-lt0417.json.gz";
+            e.ModifiedUtc = last;
+            e.Meta["computer"] = "CONTOSO-LT0417";
+            e.Meta["items"] = "10";
+            e.Meta["done"] = "4";
+            e.Meta["failed"] = "0";
+            e.Meta["active"] = "1";
+            e.Meta["idle"] = "0";
+            e.Meta["updated"] = last.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+            if (removed != null) e.Meta[AgentRemoval.Meta] = removed;
+            return e;
         }
     }
 }

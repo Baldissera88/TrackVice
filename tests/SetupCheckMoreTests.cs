@@ -223,6 +223,9 @@ namespace TrackVice.Tests
             T.Check(x.Level == CheckLevel.Warn && x.Title.StartsWith("1 device stopped") && x.Detail.StartsWith("CONTOSO-F") && x.ActionId == SetupCheck.DoList, "uploads: stopped mid-deployment; a long beat is waited for (" + x.Title + ")");
             l.Add(E("sessions/f.json.gz.meta", Now.AddHours(-2), "idle", "0"));
             T.Check(SetupCheck.UploadsLine(l, Now).Title.StartsWith("1 device"), "uploads: .meta files are not devices");
+            l.Add(E("sessions/h.json.gz", Now.AddHours(-3), "computer", "CONTOSO-H", "idle", "0", "beat", "60", AgentRemoval.Meta, Iso(Now.AddHours(-3))));
+            x = SetupCheck.UploadsLine(l, Now);
+            T.Check(x.Title.StartsWith("1 device stopped") && !x.Detail.Contains("CONTOSO-H"), "uploads: a device whose agent was removed with /agent-remove did not stop sending (" + x.Detail + ")");
         }
 
         static void Clocks()

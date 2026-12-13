@@ -169,7 +169,7 @@ namespace TrackVice
         {
             FileSys.ExeName, "agent.log", "task.xml", FileSys.ExeName + ".old", FileSys.ExeName + ".new",
             AgentUpdate.HelperName, AgentUpdate.TriedFile, AgentUpdate.SeenFile, AgentUpdate.StartedFile, AgentUpdate.FailedFile,
-            AgentAlerts.FileName, AgentDiagnostics.StateFile, AgentMdmPack.StateFile
+            AgentAlerts.FileName, AgentDiagnostics.StateFile, AgentMdmPack.StateFile, AgentRemoval.AskFile
         };
 
         // The folders the agent makes in its folder: the staged update and the diagnostics being packed.
