@@ -1048,6 +1048,14 @@ namespace TrackVice
         void MarkFailed();
     }
 
+    // What the helper uses to see that the agent was removed while it waited: a new version may start and end its
+    // lifetime at once. WinUpdateOps has it.
+    public interface IUpdateRemoval
+    {
+        // True when the agent's registry key is gone: its removal deletes the key first, then its files.
+        bool Removed();
+    }
+
     public static class UpdateApply
     {
         public const int WaitMs = 60000;
@@ -1097,11 +1105,16 @@ namespace TrackVice
             }
             ops.Delete(newExe);
             IUpdateWatch watch = ops as IUpdateWatch;
+            IUpdateRemoval removal = ops as IUpdateRemoval;
             if (watch != null) watch.ClearStarted();
             ops.StartTask();
             if (watch != null)
             {
-                if (!watch.WaitForStart(StartMs))
+                bool started = watch.WaitForStart(StartMs);
+                // The new version started and its removal deleted the folder, its start mark with it. Nothing is put back,
+                // marked or logged: the folder waits to be deleted at the restart and must stay empty.
+                if (removal != null && removal.Removed()) return 0;
+                if (!started)
                 {
                     log("The new TrackVice.exe did not start within " + (StartMs / 1000) + " seconds. The earlier one is put back.");
                     string still = ops.StopAgents(target);
@@ -1112,6 +1125,7 @@ namespace TrackVice
                 }
                 watch.Started(target);
             }
+            if (removal != null && removal.Removed()) return 0;
             log("TrackVice.exe is replaced and the agent is started again.");
             return 0;
         }
@@ -1298,17 +1312,28 @@ namespace TrackVice
         }
     }
 
-    public sealed class WinUpdateOps : IUpdateOps, IUpdateWatch
+    public sealed class WinUpdateOps : IUpdateOps, IUpdateWatch, IUpdateRemoval
     {
         readonly Func<string, int> schtasks;
         readonly string dir;
+        readonly Func<bool> removed;
 
         public WinUpdateOps(Func<string, int> schtasks) : this(schtasks, null) { }
 
-        public WinUpdateOps(Func<string, int> schtasks, string installDir)
+        public WinUpdateOps(Func<string, int> schtasks, string installDir) : this(schtasks, installDir, null) { }
+
+        // removed: true when the agent was removed. Null: never.
+        public WinUpdateOps(Func<string, int> schtasks, string installDir, Func<bool> removed)
         {
             this.schtasks = schtasks;
             dir = installDir;
+            this.removed = removed;
+        }
+
+        public bool Removed()
+        {
+            try { return removed != null && removed(); }
+            catch (Exception) { return false; }
         }
 
         string Started()

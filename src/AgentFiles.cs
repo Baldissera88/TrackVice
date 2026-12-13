@@ -97,6 +97,17 @@ namespace TrackVice
             set { legacy = value; }
         }
 
+        // The agent's key with its upload link is there, in either view. False once the agent is removed.
+        public static bool KeyThere()
+        {
+            foreach (RegistryKey v in Views())
+            {
+                try { if (HasUpload(v)) return true; }
+                catch (Exception) { return true; }
+            }
+            return false;
+        }
+
         static bool HasUpload(RegistryKey hklm)
         {
             if (hklm == null) return false;

@@ -24,6 +24,7 @@ namespace TrackVice.Tests
             Overlap();
             LegacyPlace();
             LegacyMove();
+            UpdateThenRemoved();
         }
 
         static string TempDir()
@@ -219,6 +220,63 @@ namespace TrackVice.Tests
             public bool WaitForStart(int ms) { Did.Add("watch"); return Starts; }
             public void Started(string target) { Did.Add("started"); }
             public void MarkFailed() { Did.Add("failed"); }
+        }
+
+        sealed class GoneOps : IUpdateOps, IUpdateWatch, IUpdateRemoval
+        {
+            public readonly List<string> Did = new List<string>();
+            public bool Starts, Gone;
+            public bool Exists(string path) { return true; }
+            public string Hash(string path) { return "AB"; }
+            public bool WaitForAgentExit(int ms) { Did.Add("wait"); return true; }
+            public string StopAgents(string target) { Did.Add("stop"); return null; }
+            public void Replace(string source, string target) { Did.Add("replace"); }
+            public void Restore(string target) { Did.Add("restore"); }
+            public void StartTask() { Did.Add("start"); }
+            public void Delete(string path) { Did.Add("delete " + path); }
+            public void Sleep(int ms) { }
+            public void ClearStarted() { Did.Add("clear"); }
+            // The new version starts and removes the agent before the helper looks: its start mark is gone with the folder.
+            public bool WaitForStart(int ms) { Did.Add("watch"); return Starts; }
+            public void Started(string target) { Did.Add("started"); }
+            public void MarkFailed() { Did.Add("failed"); }
+            public bool Removed() { return Gone; }
+        }
+
+        static void UpdateThenRemoved()
+        {
+            List<string> log = new List<string>();
+            Action<string> l = delegate (string s) { log.Add(s); };
+
+            GoneOps gone = new GoneOps();
+            gone.Gone = true;
+            T.Eq(0, UpdateApply.Run(gone, "new.exe", "agent.exe", "AB", l), "update and removal: the helper ends without an error");
+            T.Eq("wait,replace,delete new.exe,clear,start,watch", string.Join(",", gone.Did.ToArray()), "update and removal: nothing is put back, marked as failed or started again");
+            T.Check(!log.Exists(delegate (string s) { return s.Contains("did not start") || s.Contains("started again"); }), "update and removal: nothing is logged after the task was started, so no agent.log is left in the folder");
+
+            GoneOps quick = new GoneOps();
+            quick.Gone = true;
+            quick.Starts = true;
+            log.Clear();
+            T.Eq(0, UpdateApply.Run(quick, "new.exe", "agent.exe", "AB", l), "update and removal: a start seen just before the removal");
+            T.Check(!quick.Did.Contains("started") && !log.Exists(delegate (string s) { return s.Contains("replaced and the agent is started again"); }), "update and removal: then too nothing more is written to the folder");
+
+            GoneOps there = new GoneOps();
+            T.Eq(1, UpdateApply.Run(there, "new.exe", "agent.exe", "AB", l), "update and removal: an agent that is still there and did not start");
+            T.Eq("wait,replace,delete new.exe,clear,start,watch,stop,restore,failed,start", string.Join(",", there.Did.ToArray()), "update and removal: is put back as before");
+
+            T.Check(new WinUpdateOps(delegate (string a) { return 0; }, "x", delegate { return true; }).Removed(), "update and removal: the Windows helper asks whether the key is gone");
+            T.Check(!new WinUpdateOps(delegate (string a) { return 0; }, "x", delegate { throw new InvalidOperationException(); }).Removed(), "update and removal: a key that cannot be read counts as there, so rollback still works");
+            T.Check(!new WinUpdateOps(delegate (string a) { return 0; }, "x").Removed(), "update and removal: without the check, as before");
+
+            // The folder after such a removal: only the running helper is left, renamed, and the folder, both at the restart.
+            string dir = Path.Combine("pf", "TrackVice Agent");
+            FakeFiles f = Installed(dir);
+            string helper = Path.Combine(dir, AgentUpdate.HelperName);
+            f.All.Add(helper);
+            f.InUse.Add(helper);
+            AgentFiles.Remove(f, dir);
+            T.Check(f.All.Count == 1 && f.All[0].Contains(AgentUpdate.HelperName + AgentFiles.DeleteMark) && f.AtRestart.Count == 2 && f.AtRestart[1] == dir, "update and removal: the helper that still runs goes at the restart, with the folder");
         }
 
         static void ApplyRollback()

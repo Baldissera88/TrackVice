@@ -1774,7 +1774,7 @@ namespace TrackVice
         public static int ApplyUpdate(string newExe, string sha256)
         {
             if (!Program.IsAdmin) throw new UnauthorizedAccessException("Updating the agent needs administrator rights.");
-            return UpdateApply.Run(new WinUpdateOps(Schtasks, InstallDir), newExe, Path.Combine(InstallDir, "TrackVice.exe"), sha256, Log);
+            return UpdateApply.Run(new WinUpdateOps(Schtasks, InstallDir, delegate { return !AgentFiles.KeyThere(); }), newExe, Path.Combine(InstallDir, "TrackVice.exe"), sha256, Log);
         }
 
         public const string WinPeText = "The agent is not installed in Windows PE: what is installed there is gone after the restart. In a task sequence, run TrackVice.exe /agent /ts instead (see docs/AGENT.md), or install the agent after Windows is set up.";
