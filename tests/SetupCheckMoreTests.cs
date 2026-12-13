@@ -35,6 +35,23 @@ namespace TrackVice.Tests
             }
         }
 
+        // The platform scripts of a tenant where the chosen title belongs to a script someone else made.
+        sealed class TitleWeb : IWeb
+        {
+            public WebReply Send(WebCall c)
+            {
+                if (c.Method != "GET") return new WebReply(405, "{}");
+                if (c.Url.Contains("/deviceManagementScripts?"))
+                    return new WebReply(200, "{\"value\":[{\"id\":\"a1b2c3d4-0000-4000-8000-000000000001\",\"displayName\":\"Contoso device agent\",\"description\":\"Inventory for the service desk\",\"fileName\":\"inventory.ps1\"}]}");
+                if (c.Url.Contains("/assignments"))
+                    return new WebReply(200, "{\"value\":[{\"target\":{\"@odata.type\":\"#microsoft.graph.allLicensedUsersAssignmentTarget\"}},{\"target\":{\"@odata.type\":\"#microsoft.graph.allDevicesAssignmentTarget\"}}]}");
+                if (c.Url.Contains("/groupAssignments")) return new WebReply(200, "{\"value\":[]}");
+                if (c.Url.Contains("/deviceManagementScripts/"))
+                    return new WebReply(200, "{\"id\":\"a1b2c3d4-0000-4000-8000-000000000001\",\"displayName\":\"Contoso device agent\",\"runAsAccount\":\"system\",\"enforceSignatureCheck\":false,\"runAs32Bit\":false}");
+                return new WebReply(404, "{}");
+            }
+        }
+
         sealed class GroupWeb : IWeb
         {
             public int Reads;
@@ -273,6 +290,16 @@ namespace TrackVice.Tests
                 f.Unsure = true;
                 T.Check(!SetupCheck.ScriptNameLine(f, "Contoso").Safe, "fix all: a script found by its old name only is not renamed by Fix all");
             }
+            // A script found by its chosen name only (no TrackVice marks) may be someone else's: Fix all leaves its assignments.
+            sc.Unsure = true;
+            CheckLine unsure = SetupCheck.ScriptLine(true, sc, null);
+            T.Check(unsure.ActionId == SetupCheck.DoFixScript && !unsure.Safe && unsure.Detail.Contains("by its name only"), "fix all: the assignments of a script found by its name only are not changed by Fix all");
+            T.Eq(0, SetupCheck.SafeFixes(new List<CheckLine>(new CheckLine[] { unsure })).Count, "fix all: nothing safe on an unsure script");
+            FoundScript byTitle;
+            ScriptCheck theirs = new ScriptCheckApi(new TitleWeb(), delegate { return "t"; }, delegate { return "t"; }).CheckFor("Contoso", "", "Contoso device agent", out byTitle);
+            CheckLine otherLine = SetupCheck.ScriptLine(true, theirs, null);
+            T.Check(byTitle != null && byTitle.Unsure && theirs.Unsure && theirs.UsersTargeted, "fix all: a script found by the chosen title only is unsure: " + theirs.Text);
+            T.Check(otherLine.ActionId == SetupCheck.DoFixScript && !otherLine.Safe, "fix all: its assignments are not changed by Fix all");
             T.Eq("Fixed: Publish; Rename. Not fixed: Assign (sign in).", SetupCheck.FixAllResult(new List<string>(new string[] { "Publish", "Rename" }), new List<string>(new string[] { "Assign (sign in)" })), "fix all: what was done");
             T.Eq("Nothing was changed.", SetupCheck.FixAllResult(new List<string>(), new List<string>()), "fix all: nothing");
         }

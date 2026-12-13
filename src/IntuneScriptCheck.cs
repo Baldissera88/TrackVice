@@ -50,6 +50,10 @@ namespace TrackVice
         // No device gets the script: it has no assignment, only exclusions, or every group it is assigned to is gone.
         public bool NotAssigned;
 
+        // The script was found by a name only (FoundScript.Unsure): nothing in it says it is TrackVice's, so it may be
+        // someone else's. Its assignments are then changed only by the person's own choice, never by Fix all.
+        public bool Unsure;
+
         // The fix needs a device assignment to stay, or the script would be assigned to nothing.
         public bool CanFix { get { return UsersTargeted && KeepNames.Count > 0; } }
 
@@ -359,7 +363,9 @@ namespace TrackVice
             object sig = ImeJson.Get(r.Json, "enforceSignatureCheck"), b32 = ImeJson.Get(r.Json, "runAs32Bit");
             s.EnforceSignatureCheck = sig is bool && (bool)sig;
             s.RunAs32Bit = b32 is bool && (bool)b32;
-            return Check(s);
+            ScriptCheck c = Check(s);
+            c.Unsure = found.Unsure;
+            return c;
         }
 
         ScriptCheck Check(ScriptSettings s)

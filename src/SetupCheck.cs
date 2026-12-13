@@ -361,8 +361,10 @@ namespace TrackVice
             {
                 // Without a device assignment to keep, the assignments are changed in Intune: the customer code cannot do it.
                 if (!check.CanFix) return CheckLine.Make(Script, CheckLevel.Bad, "The script also runs for users", text, "Open in Intune", ScriptOverlaps.DoOpenScripts);
+                if (check.Unsure) text += "\nTrackVice found this script by its name only: nothing in it says it is TrackVice's. Change its assignments only if it is the one Set up a customer added.";
                 CheckLine u = CheckLine.Make(Script, CheckLevel.Bad, "The script also runs for users", text, check.FixButton, DoFixScript);
-                u.Safe = true;
+                // A script found by its name only may be someone else's: changing it is a choice, not for Fix all.
+                u.Safe = !check.Unsure;
                 return u;
             }
             if (check.NotAssigned || text.IndexOf("Assigned to: nothing", StringComparison.Ordinal) >= 0)
