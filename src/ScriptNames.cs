@@ -113,10 +113,20 @@ namespace TrackVice
             string c = Clean(customer);
             string file = AgentScript.FileName(c);
             if (id.Length > 0) foreach (FoundScript f in l) if (string.Equals(f.Id, id, StringComparison.OrdinalIgnoreCase) && IsTrackVice(f.Name, f.Description)) return f;
-            if (!string.IsNullOrEmpty(title)) foreach (FoundScript f in l) if (string.Equals(f.Name, title.Trim(), StringComparison.OrdinalIgnoreCase)) return f;
+            // A chosen title can be any name, also one of a script someone else made: by it alone, only one TrackVice made.
+            string t = string.IsNullOrEmpty(title) ? "" : title.Trim();
+            if (t.Length > 0) foreach (FoundScript f in l) if (string.Equals(f.Name, t, StringComparison.OrdinalIgnoreCase) && IsTrackVice(f.Name, f.Description)) return f;
             foreach (FoundScript f in l) if (string.Equals(f.Name, Name(c), StringComparison.OrdinalIgnoreCase)) return f;
             foreach (FoundScript f in l) if (c.Length > 0 && f.Description.StartsWith(DescriptionStart + " for " + c + ".", StringComparison.Ordinal)) return f;
             foreach (FoundScript f in l) if (string.Equals(f.Name, Legacy, StringComparison.OrdinalIgnoreCase) && string.Equals(f.FileName, file, StringComparison.OrdinalIgnoreCase)) return f;
+            // The chosen title on a script without TrackVice's marks: shown, but unsure, so its content is never replaced.
+            if (t.Length > 0)
+                foreach (FoundScript f in l)
+                    if (string.Equals(f.Name, t, StringComparison.OrdinalIgnoreCase))
+                    {
+                        f.Unsure = true;
+                        return f;
+                    }
             foreach (FoundScript f in l)
                 if (string.Equals(f.Name, Legacy, StringComparison.OrdinalIgnoreCase) && !OthersFile(f.FileName, file) && !NamesOther(f.Description, c))
                 {

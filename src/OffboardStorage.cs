@@ -39,6 +39,8 @@ namespace TrackVice
         public AzureAccount Account;
         public string Subscription = "", Group = "";
         public bool Tagged;
+        // The resource group carries the tag createdBy TrackVice (read only for a group with a recorded name).
+        public bool GroupTagged;
         // Null when they could not be listed.
         public List<ContainerFact> Containers;
         // -1 when they could not be read.
@@ -284,10 +286,34 @@ namespace TrackVice
         public static string GroupRefusal(StorageFacts f, string recorded)
         {
             if (!OurGroup(f.Group) && !Recorded(f.Group, recorded)) return "Not deleted: TrackVice only deletes the resource groups it makes (" + TrackViceGroup + " or " + TrackViceGroup + "-...), and this is " + f.Group;
+            if (!OurGroup(f.Group) && !f.GroupTagged) return NotTagged(f.Group);
             if (f.GroupOthers == null) return "Not deleted: its resources could not be listed";
             if (f.GroupOthers.Count > 0) return "Not deleted: it also holds " + string.Join(", ", f.GroupOthers.ToArray());
             if (AccountRefusal(f) != null) return "Not deleted: the storage account in it holds more than TrackVice's data";
             return null;
+        }
+
+        // A group with a name of its own may have been there before Set up a customer put the account in it.
+        static string NotTagged(string group)
+        {
+            return "Not deleted: " + group + " does not carry the tag createdBy TrackVice, so TrackVice cannot tell that it made it. It may have been there before. Delete it in Azure when you know it is only TrackVice's";
+        }
+
+        static bool HasTag(Dictionary<string, object> json)
+        {
+            Dictionary<string, object> tags = ImeJson.Get(json, "tags") as Dictionary<string, object>;
+            return string.Equals(Http.Str(tags, "createdBy"), "TrackVice", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Whether the resource group carries the tag createdBy TrackVice; false when it cannot be read.
+        public static bool GroupTag(Arm arm, string sub, string group)
+        {
+            try
+            {
+                WebReply r = arm.Send("GET", "/subscriptions/" + Uri.EscapeDataString(sub ?? "") + "/resourceGroups/" + Uri.EscapeDataString(group ?? "") + "?api-version=" + Arm.GroupApi, null);
+                return r.Status == 200 && HasTag(r.Json);
+            }
+            catch (Exception) { return false; }
         }
 
         // ---------- changes ----------
@@ -319,6 +345,7 @@ namespace TrackVice
             string path = "/subscriptions/" + Uri.EscapeDataString(sub) + "/resourceGroups/" + Uri.EscapeDataString(group);
             WebReply r = arm.Send("GET", path + "?api-version=" + Arm.GroupApi, null);
             if (r.Status == 404) return "The resource group " + group + " was deleted already";
+            if (!OurGroup(group) && (r.Status != 200 || !HasTag(r.Json))) throw new SetupException(NotTagged(group) + ".");
             List<Dictionary<string, object>> res = List(arm, path + "/resources?api-version=" + Arm.GroupApi, false);
             if (res == null) throw new SetupException("The resources of " + group + " could not be listed, so it was not deleted.");
             List<string> left = new List<string>();
@@ -496,6 +523,7 @@ namespace TrackVice
                 d.Deletes = true;
                 l.Add(d);
             }
+            if (!OurGroup(f.Group) && Recorded(f.Group, recordedGroup)) f.GroupTagged = GroupTag(arm, f.Subscription, f.Group);
             string groupNo = GroupRefusal(f, recordedGroup);
             if (groupNo != null) l.Add(OffboardItem.No(OffboardArea.Storage, 51, "storage-group", "Resource group " + f.Group, groupNo));
             else
