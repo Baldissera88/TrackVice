@@ -92,6 +92,19 @@ A device knows platform scripts, remediations and some apps by ID only. When Tra
 | Who can write | Only TrackVice: with the account key, or its own write link on your PC. The agents' upload link and the customer code cannot write in `trackvice-web`. The page still treats it as untrusted text and falls back to the ID when it is missing or not valid |
 | Kept | Until Stop all live links or Turn off deletes it, or TrackVice writes it again |
 
+## History records
+
+From 2.9.2 the agent writes one small record of each finished deployment next to the uploads, so Statistics and reports reach back a year after the sessions and logs are deleted.
+
+| | |
+|---|---|
+| What | `history/<session>.json`, about 1 KB, the same values also as the blob's metadata: device name, customer (the tenant the device knows), kind (Autopilot or task sequence), profile or task sequence name, start, end, duration, result, number of items, the failed item's name, ID and error code, and the agent version |
+| Not in it | Log lines, command lines, script output, user names and sign-in names (a name of a profile or item that holds the user's name has it taken out), serial numbers, findings |
+| Written | By the agent with the upload link it has, when the deployment is done and again if it changes; the task sequence agent when it ends. Agents before 2.9.2 write none |
+| Kept | 400 days (13 months) by the lifecycle rule `trackvice-history` in customer storage. In Hosted storage the rule `trackvice-customers` deletes them like the uploads. On a share, delete files in `history` older than 400 days. A receiver (your own web server) takes only `sessions/` and `logs/`, so no records are kept there |
+| Who can read | As the uploads: whoever has the viewer link or the account key |
+| Deleted | With the customer: **Remove…** deletes them (**Delete the history records**, ticked), and deleting the storage account or Hosted storage container deletes them too. One device: delete `history/<session>.json` as in [One device](#one-device) |
+
 ## Where the uploads are, who can read them, and for how long
 
 | Destination | Where | Who can read | Kept |
@@ -144,7 +157,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 | `downloads.log` | A line per download: time, Windows user, customer, item and file name | 365 days, at most 5,000 lines |
 | `agent-update-key.bin` | The private update key, encrypted for your Windows account | Until you delete it |
 
-**Files you save** (a session, a customer report, a CSV of Export data, a log zip, a script with a customer code) are where you save them. Copy for ticket, reports and bug reports mask secrets; they keep device and user names. Export data writes the user of each enrollment in `Enrollments.csv`.
+**Files you save** (a session, a customer report, a CSV of Export data, a log zip, a script with a customer code) are where you save them. Copy for ticket, reports and bug reports mask secrets; they keep device and user names. Export data writes the user of each enrollment in `Enrollments.csv`. Export CSV in Statistics also lists the enrollments that come from history records, with no user. A customers file (Export in Settings > Customers) holds the days each customer's data is kept, not the data.
 
 **In your Key Vault**, when you use one: one secret per customer (the customer, its links and its customer code), and your setup (Hosted storage with its key, and the update key). See [Same setup on every PC](AGENT.md#same-setup-on-every-pc-key-vault).
 
@@ -179,17 +192,18 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
        $id = $n.Substring(9) -replace '\.json\.gz$', ''
        az storage blob delete-batch --account-name $account --source $container --pattern "sessions/$id*" --auth-mode login
        az storage blob delete-batch --account-name $account --source $container --pattern "logs/$id*" --auth-mode login
+       az storage blob delete-batch --account-name $account --source $container --pattern "history/$id*" --auth-mode login
    }
    ```
 
-   With customer storage the container is `trackvice`. On a share or your own web server, delete `sessions\<id>.json.gz` and `logs\<id>*` (the session's `computer` is inside the file).
+   With customer storage the container is `trackvice`. On a share or your own web server, delete `sessions\<id>.json.gz`, `logs\<id>*` and `history\<id>.json` (the session's `computer` is inside the file).
 3. **On the device**: `TrackVice.exe /agent-remove`. It deletes `C:\Program Files\TrackVice Agent` too, TrackVice.exe at the next restart.
 
 ### One customer
 
 **Settings > Customers > Remove…** on the customer's row (or **Remove customer** in its Customer code window) removes the customer in one guided window. It first reads, live, what TrackVice made for it and shows each item with a switch; reading changes nothing.
 
-- **Storage**: the access policies are removed first, so every link of the customer stops within 30 seconds (uploads, the viewer link, the update and publish links, and TrackVice Live: device and customer links, live view off as **Turn off** does it). Then, only when ticked: in Hosted storage the customer's container `tv-<customer>` with its data, never the account; in customer storage the storage account TrackVice made, and `rg-trackvice`. An account is offered only when it holds nothing but TrackVice's containers (`trackvice`, `trackvice-agent`, `trackvice-live`, `trackvice-web`) and no file shares, queues or tables; the page lists its containers with their sizes. `rg-trackvice` is offered only when it holds nothing but that account. When one holds something else, the page says what and keeps it.
+- **Storage**: the access policies are removed first, so every link of the customer stops within 30 seconds (uploads, the viewer link, the update and publish links, and TrackVice Live: device and customer links, live view off as **Turn off** does it). Then, only when ticked: in Hosted storage the customer's container `tv-<customer>` with its data and history records, never the account; in customer storage the history records (**Delete the history records**, ticked at first), the storage account TrackVice made, and `rg-trackvice`. An account is offered only when it holds nothing but TrackVice's containers (`trackvice`, `trackvice-agent`, `trackvice-live`, `trackvice-web`) and no file shares, queues or tables; the page lists its containers with their sizes. `rg-trackvice` is offered only when it holds nothing but that account. When one holds something else, the page says what and keeps it.
 - **Intune**: the platform script **TrackVice agent** (found by its name and the ID this PC saved) and its assignments, the remediation **TrackVice status** when its script is TrackVice's, and the group **TrackVice - Autopilot devices** only when TrackVice made it (its description, mail nickname and rule) and it is empty or nothing else is assigned to it, with its member count. A group someone else made is never deleted, nor anything in a tenant that another customer on this PC also uses.
 - **Configuration Manager**: the steps **TrackVice agent (WinPE)** and **(Windows)** in the task sequences (a copy of each task sequence is kept first, as for Undo) and then the package **TrackVice agent**, when no other step uses it. When the site cannot be reached, the window lists what to do in the console.
 - **This PC**: the customer, its customer code, links, live view links, publish link, kept Intune sign-in, names and reference. Its secret in the Key Vault only when you tick it, because other PCs get their customers from the vault.

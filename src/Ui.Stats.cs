@@ -41,8 +41,8 @@ namespace TrackVice
         List<Session> loaded = new List<Session>();
         List<string> loadedKeys = new List<string>();
         readonly TextBox search = new TextBox();
-        readonly Segmented since = new Segmented("24 h", "7 d", "30 d", "90 d");
-        static readonly int[] SinceHours = { 24, 168, 720, 2160 };
+        readonly Segmented since = new Segmented("24 h", "7 d", "30 d", "90 d", "12 mo");
+        static readonly int[] SinceHours = { 24, 168, 720, 2160, 8760 };
         readonly ValueChip cRuns = new ValueChip("Enrollments", 0);
         readonly ValueChip cFinished = new ValueChip("Finished", 0);
         readonly ValueChip cFailed = new ValueChip("With failures", 2);
@@ -61,7 +61,9 @@ namespace TrackVice
         Segmented sideFilter;
         List<Session> readSessions = new List<Session>();
         List<string> readKeys = new List<string>();
-        int readTotal, readUnreadable;
+        // The history records of the period (2.9.2 agents), for the deployments whose sessions were not read.
+        List<DeploymentRecord> readHistory = new List<DeploymentRecord>();
+        int readTotal, readUnreadable, historyAdded;
 
         public StatsDialog(Theme t, AgentCatalog c, bool demo)
         {
@@ -371,11 +373,14 @@ namespace TrackVice
                         map[list[i].Key] = list[i];
                     }
                     if (stop.WaitOne(0)) return;
+                    List<DeploymentRecord> history = c.History(from, null);
+                    if (stop.WaitOne(0)) return;
                     Ui(delegate
                     {
                         if (cancel != stop) return;
                         readSessions = sessions;
                         readKeys = keys;
+                        readHistory = history;
                         readTotal = total;
                         readUnreadable = unreadable;
                         byKey = map;
@@ -400,7 +405,10 @@ namespace TrackVice
             refBadges = ReferenceCheck.Badges(reference, ss, ks);
             loaded = ss;
             loadedKeys = ks;
-            ShowStats(FleetStats.Build(ss, ks, DateTime.UtcNow), byKey, readTotal, readUnreadable);
+            FleetStats st = FleetStats.Build(ss, ks, DateTime.UtcNow);
+            // Each deployment once: from its session when it was read, else from its history record.
+            historyAdded = st.AddHistory(DeploymentRecords.Without(DeploymentRecords.OfSide(readHistory, Side), DeploymentRecords.Ids(readKeys)));
+            ShowStats(st, byKey, readTotal, readUnreadable);
         }
 
         void ShowStats(FleetStats st, Dictionary<string, RemoteDeployment> map, int total, int unreadable)
@@ -423,6 +431,7 @@ namespace TrackVice
             string s = catalog.Source + " · " + st.Runs.Count + " enrollment" + (st.Runs.Count == 1 ? "" : "s") + (Side == DeviceSides.Both ? "" : " of " + DeviceSides.Name(Side));
             if (total > MaxSessions) s += ", the newest " + MaxSessions + " of " + total + " uploads";
             if (unreadable > 0) s += ", " + unreadable + " could not be read";
+            if (historyAdded > 0) s += ", " + historyAdded + " from history records (times and results only)";
             s += ". Times count finished enrollments only · updated " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             Status(s);
         }

@@ -401,6 +401,7 @@ namespace TrackVice
                 case DeviceMenu.CheckSetup: OpenSetupCheck(CustomerUi.Book.Current); break;
                 case DeviceMenu.Publish: OpenSettings(null, "agentupdate"); break;
                 case DeviceMenu.LiveView: OpenLiveView(CustomerUi.Book.Current); break;
+                case DeviceMenu.KeepData: OpenKeepData(CustomerUi.Book.Current); break;
                 case DeviceMenu.YourStorage: OpenSettings(null, "yourstorage"); break;
                 case DeviceMenu.Intune: OpenRemote(RemoteDialog.Intune); break;
                 case DeviceMenu.Agents: OpenRemote(RemoteDialog.Agents); break;

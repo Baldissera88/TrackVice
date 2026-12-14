@@ -855,6 +855,14 @@ namespace TrackVice
             get { return store; }
         }
 
+        // The history records of finished deployments since a time (2.9.2 agents write them), newest first. Empty when
+        // there are none or the store cannot list them.
+        public List<DeploymentRecord> History(DateTime sinceUtc, string customer)
+        {
+            try { return DeploymentRecords.List(store, sinceUtc, customer); }
+            catch (Exception) { return new List<DeploymentRecord>(); }
+        }
+
         // One uploaded session, whole.
         public Session Load(string key)
         {
@@ -1526,6 +1534,8 @@ namespace TrackVice
                     pack.Hold = delegate { return diag.Busy; };
                 }
                 PrepareNet(a, logs, upload, Log);
+                // 2.9.2: one small record of the finished deployment in history/, kept 13 months, with the same upload link.
+                HistoryWriter history = installed && !o.Once ? new HistoryWriter(store, sid, Log) : null;
                 AgentCostLog cost = new AgentCostLog(Log);
                 // The live view: agent/live.json, signed with the update key, in the place updates come from.
                 LiveViewWriter live = installed && !o.Once ? LiveFor(new RegistryLiveViewStore(), new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, oldSession, Reg("UpdateKey"), Reg("UpdateLink"), upload, Log) : null;
@@ -1580,6 +1590,7 @@ namespace TrackVice
                         }
                         if (alerts != null) alerts.Cycle(e.S, idle, now);
                         logs.Cycle(e.S, idle, last, now);
+                        if (history != null) history.Cycle(e.S, life.DoneUtc.HasValue, last, now);
                         if (diag != null && !last && diag.Cycle(e.S, !life.DoneUtc.HasValue, now))
                         {
                             diag.Stamp(e.S);

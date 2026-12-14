@@ -50,7 +50,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "security") { SecurityAuditTests.Run(); CustomerSetupTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "docs") { DocsTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
-            if (args.Length > 0 && args[0] == "v292") { RetentionTests.Run(); CustomerTests.Run(); StoragePolicyTests.Run(); FleetTests.Run(); ReportTests.Run(); CustomerReportTests.Run(); DataExportTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "v292") { RetentionTests.Run(); HistoryTests.Run(); CustomerTests.Run(); StoragePolicyTests.Run(); FleetTests.Run(); ReportTests.Run(); CustomerReportTests.Run(); DataExportTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "v291") { AgentListFitTests.Run(); AgentNamesTests.Run(); LiveViewNamesTests.Run(); LiveNamesRefreshTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
             if (args.Length > 0 && args[0] == "live")
@@ -128,6 +128,7 @@ namespace TrackVice.Tests
             ReleaseVersionTests.Run();
             CustomerSetupTests.Run();
             RetentionTests.Run();
+            HistoryTests.Run();
             AgentLifetimeTests.Run();
             AppGroupTests.Run();
             CustomerInstallTests.Run();

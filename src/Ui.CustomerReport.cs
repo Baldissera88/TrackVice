@@ -12,7 +12,7 @@ namespace TrackVice
     // Asks what the customer report needs: the customer, who prepared it and, for a report over many devices, the period.
     public sealed class CustomerReportDialog : Form
     {
-        public static readonly string[] Periods = { "Today", "Last 7 days", "Last 30 days", "Custom" };
+        public static readonly string[] Periods = { "Today", "7 days", "30 days", "90 days", "12 months", "Custom" };
         readonly TextBox customer = new TextBox(), by = new TextBox();
         readonly Segmented period = new Segmented(Periods);
         readonly DateTimePicker from = new DateTimePicker(), to = new DateTimePicker();
@@ -136,12 +136,12 @@ namespace TrackVice
 
         void Custom()
         {
-            bool on = period.Selected == 3;
+            bool on = period.Selected == CustomerReportBatch.CustomPeriod;
             foreach (Control c in new Control[] { lFrom, from, lTo, to }) c.Visible = on;
             // The days a fixed period covers, where the dates of a custom one are picked.
             lRange.Visible = !on;
             DateTime today = DateTime.Today;
-            DateTime first = period.Selected == 0 ? today : today.AddDays(period.Selected == 1 ? -6 : -29);
+            DateTime first = on ? today : CustomerReportBatch.PeriodStart(period.Selected, today);
             lRange.Text = period.Selected == 0 ? today.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture)
                 : first.ToString("d MMM", CultureInfo.InvariantCulture) + " to " + today.ToString("d MMM yyyy", CultureInfo.InvariantCulture) + ", by the day the deployment started";
         }
@@ -154,9 +154,7 @@ namespace TrackVice
             PerDevice = batch && pages.Checked;
             Period = period.Selected;
             DateTime today = DateTime.Today;
-            if (Period == 0) { From = today; To = today; }
-            else if (Period == 1) { From = today.AddDays(-6); To = today; }
-            else if (Period == 2) { From = today.AddDays(-29); To = today; }
+            if (Period >= 0 && Period < CustomerReportBatch.CustomPeriod) { From = CustomerReportBatch.PeriodStart(Period, today); To = today; }
             else
             {
                 From = from.Value.Date;
@@ -196,8 +194,7 @@ namespace TrackVice
         public static string PeriodText(int period, DateTime from, DateTime to)
         {
             if (period == 0) return "Today, " + from.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
-            if (period == 1) return "Last 7 days, " + from.ToString("d MMM", CultureInfo.InvariantCulture) + " to " + to.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
-            if (period == 2) return "Last 30 days, " + from.ToString("d MMM", CultureInfo.InvariantCulture) + " to " + to.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+            if (period > 0 && period < CustomerReportBatch.CustomPeriod) return CustomerReportBatch.PeriodNames[period] + ", " + from.ToString(period == 4 ? "d MMM yyyy" : "d MMM", CultureInfo.InvariantCulture) + " to " + to.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
             return from.ToString("d MMM yyyy", CultureInfo.InvariantCulture) + (from == to ? "" : " to " + to.ToString("d MMM yyyy", CultureInfo.InvariantCulture));
         }
 
@@ -303,7 +300,9 @@ namespace TrackVice
                 o.FromDay = dlg.From;
                 o.ToDay = dlg.To;
                 o.PerDevice = dlg.PerDevice;
-                List<BatchRow> rows = CustomerReportBatch.Rows(snap, filter, day1.ToUniversalTime(), day2.AddDays(1).ToUniversalTime(), now);
+                DateTime fromUtc = day1.ToUniversalTime(), toUtc = day2.AddDays(1).ToUniversalTime();
+                List<BatchRow> rows = CustomerReportBatch.Rows(snap, filter, fromUtc, toUtc, now);
+                List<IOverviewSource> sources = overviewLoader != null ? overviewLoader.Sources : null;
                 bool pdf = dlg.MakePdf;
                 Status("Making the report over " + rows.Count + (rows.Count == 1 ? " device\u2026" : " devices\u2026"));
                 MakeReport(delegate
@@ -315,6 +314,8 @@ namespace TrackVice
                         try { CustomerReportBatch.Fill(r, r.Dev.Source.Load(r.Dev.D), now); }
                         catch (Exception) { }
                     }
+                    // Deployments whose sessions are no longer kept, from their history records (2.9.2 agents).
+                    CustomerReportBatch.AddHistory(rows, DeploymentRecords.For(sources, filter, fromUtc), fromUtc, toUtc);
                     return CustomerReportBatch.Html(rows, o, now);
                 }, path, pdf);
             }

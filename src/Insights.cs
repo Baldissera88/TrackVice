@@ -512,6 +512,8 @@ namespace TrackVice
         public DateTime? StartUtc, EndUtc;
         public int Items, Done, Failed, Running, Waiting;
         public double Seconds, SlowestSeconds;
+        // From a history record (DeploymentRecord): its session is no longer kept, so it has no items to count.
+        public bool FromHistory;
 
         // Nothing runs and nothing waits any more.
         public bool Finished
@@ -651,6 +653,41 @@ namespace TrackVice
                 st.LongestSeconds = totals[totals.Count - 1];
             }
             return st;
+        }
+
+        // Adds the runs of history records whose sessions were not read (DeploymentRecords.Without), and counts the
+        // finished ones, failures and times again over all runs. The items table stays the sessions' own.
+        public int AddHistory(IEnumerable<DeploymentRecord> records)
+        {
+            int n = 0;
+            if (records != null)
+                foreach (DeploymentRecord r in records)
+                {
+                    if (r == null) continue;
+                    Runs.Add(DeploymentRecords.RunOf(r));
+                    n++;
+                }
+            if (n == 0) return 0;
+            Runs.Sort(delegate (FleetRun a, FleetRun b) { return (b.StartUtc ?? DateTime.MinValue).CompareTo(a.StartUtc ?? DateTime.MinValue); });
+            Finished = 0;
+            WithFailures = 0;
+            List<double> totals = new List<double>();
+            foreach (FleetRun run in Runs)
+            {
+                if (run.Failed > 0) WithFailures++;
+                if (run.Finished) { Finished++; totals.Add(run.Seconds); }
+            }
+            AvgSeconds = MedianSeconds = LongestSeconds = 0;
+            if (totals.Count > 0)
+            {
+                totals.Sort();
+                double sum = 0;
+                foreach (double t in totals) sum += t;
+                AvgSeconds = sum / totals.Count;
+                MedianSeconds = totals.Count % 2 == 1 ? totals[totals.Count / 2] : (totals[totals.Count / 2 - 1] + totals[totals.Count / 2]) / 2;
+                LongestSeconds = totals[totals.Count - 1];
+            }
+            return n;
         }
 
         // The apps, scripts and steps, one per line.

@@ -14,6 +14,8 @@ namespace TrackVice
         public Session S;
         // The device in Overview, which can give the session when it was not read.
         public OverviewDevice Dev;
+        // From a history record: the session is no longer kept.
+        public bool FromHistory;
 
         public bool Finished
         {
@@ -40,6 +42,46 @@ namespace TrackVice
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         public const int MaxDays = 62, MaxTable = 500, TopItems = 8;
+        // The periods of the report over many devices; CustomPeriod is the days you pick.
+        public static readonly string[] PeriodNames = { "Today", "Last 7 days", "Last 30 days", "Last 90 days", "Last 12 months" };
+        public static readonly int[] PeriodDays = { 1, 7, 30, 90, 365 };
+        public const int CustomPeriod = 5;
+        // Above this many days the chart has a bar per month instead of per day.
+        public const int MaxMonths = 13;
+
+        // The first day of a period that ends today, both days counted.
+        public static DateTime PeriodStart(int period, DateTime today)
+        {
+            int p = Math.Max(0, Math.Min(PeriodDays.Length - 1, period));
+            return today.Date.AddDays(-(PeriodDays[p] - 1));
+        }
+
+        // Adds the history records (DeploymentRecords) of deployments that started in [fromUtc, toUtc) and have no row
+        // yet: a deployment whose session is still listed keeps its own row, so none counts twice.
+        public static int AddHistory(List<BatchRow> rows, IEnumerable<DeploymentRecord> records, DateTime fromUtc, DateTime toUtc)
+        {
+            if (rows == null || records == null) return 0;
+            HashSet<string> have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (BatchRow r in rows)
+            {
+                string id = r.Dev != null && r.Dev.D != null ? DeploymentRecord.IdOf(r.Dev.D.Key) : null;
+                if (id != null) have.Add(id);
+            }
+            int n = 0;
+            foreach (DeploymentRecord d in records)
+            {
+                if (d == null || !d.StartUtc.HasValue || d.StartUtc.Value < fromUtc || d.StartUtc.Value >= toUtc || !have.Add(d.Id)) continue;
+                rows.Add(DeploymentRecords.RowOf(d));
+                n++;
+            }
+            if (n > 0)
+                rows.Sort(delegate (BatchRow a, BatchRow b)
+                {
+                    int c = (a.StartUtc ?? DateTime.MaxValue).CompareTo(b.StartUtc ?? DateTime.MaxValue);
+                    return c != 0 ? c : string.Compare(a.Device, b.Device, StringComparison.OrdinalIgnoreCase);
+                });
+            return n;
+        }
         // A run that has not finished after this long is not running any more.
         public static readonly TimeSpan Stale = TimeSpan.FromHours(12);
 
@@ -196,9 +238,11 @@ namespace TrackVice
             if (rows.Count == 0) b.Append("<p class=\"lead\">No deployments were found for this period.</p>");
             else
             {
-                b.Append("<h2>Devices per day</h2>");
+                b.Append(ByMonth(o) ? "<h2>Devices per month</h2>" : "<h2>Devices per day</h2>");
                 DayChart(b, rows, o);
                 Devices(b, rows, o.PerDevice);
+                int old = rows.FindAll(delegate (BatchRow r) { return r.FromHistory; }).Count;
+                if (old > 0) b.Append("<p class=\"note\">").Append(Int(old)).Append(old == 1 ? " device is" : " devices are").Append(" from the history records: the details of those deployments are no longer kept, so they have times and results only.</p>");
                 Items(b, rows, nowUtc);
             }
             if (o.PerDevice)
@@ -229,21 +273,48 @@ namespace TrackVice
             b.Append("</div>");
         }
 
-        // A bar per day, stacked: done, done with failures, failed, and not finished.
+        // True when the chart of the period has a bar per month: longer than MaxDays.
+        public static bool ByMonth(BatchOptions o)
+        {
+            DateTime from = o.FromDay.Date, to = o.ToDay.Date;
+            return to > from && (to - from).TotalDays + 1 > MaxDays;
+        }
+
+        // The bar of a day: its index, or -1 outside the chart. By month, at most MaxMonths bars, ending with the month of to.
+        public static int Bucket(DateTime localDay, DateTime from, DateTime to, bool byMonth, int bars)
+        {
+            if (byMonth)
+            {
+                int k = (localDay.Year - from.Year) * 12 + localDay.Month - from.Month;
+                return k < 0 || k >= bars ? -1 : k;
+            }
+            int d = (int)(localDay.Date - from).TotalDays;
+            return d < 0 || d >= bars ? -1 : d;
+        }
+
+        // A bar per day, stacked: done, done with failures, failed, and not finished. A period longer than MaxDays has
+        // a bar per month instead.
         static void DayChart(StringBuilder b, List<BatchRow> rows, BatchOptions o)
         {
             DateTime from = o.FromDay.Date, to = o.ToDay.Date;
             if (to < from) to = from;
-            if ((to - from).TotalDays + 1 > MaxDays) from = to.AddDays(-(MaxDays - 1));
-            int days = (int)(to - from).TotalDays + 1;
+            bool byMonth = ByMonth(o);
+            int days;
+            if (byMonth)
+            {
+                from = new DateTime(from.Year, from.Month, 1);
+                days = (to.Year - from.Year) * 12 + to.Month - from.Month + 1;
+                if (days > MaxMonths) { from = new DateTime(to.Year, to.Month, 1).AddMonths(-(MaxMonths - 1)); days = MaxMonths; }
+            }
+            else days = (int)(to - from).TotalDays + 1;
             int[][] c = new int[days][];
             for (int k = 0; k < days; k++) c[k] = new int[4];
             int max = 1;
             foreach (BatchRow r in rows)
             {
                 if (!r.StartUtc.HasValue) continue;
-                int k = (int)(r.StartUtc.Value.ToLocalTime().Date - from).TotalDays;
-                if (k < 0 || k >= days) continue;
+                int k = Bucket(r.StartUtc.Value.ToLocalTime().Date, from, to, byMonth, days);
+                if (k < 0) continue;
                 int part = r.Result == ReportResult.Done ? 0 : r.Result == ReportResult.DoneWithFailures ? 1 : r.Result == ReportResult.Failed ? 2 : 3;
                 c[k][part]++;
             }
@@ -253,7 +324,7 @@ namespace TrackVice
             double plotH = height - bottom - topPad;
             double slot = (width - left) / days;
             double bw = Math.Max(3, Math.Min(34, slot * 0.7));
-            b.Append("<svg class=\"days\" viewBox=\"0 0 720 ").Append(Px(height)).Append("\" role=\"img\" aria-label=\"Devices per day\">");
+            b.Append("<svg class=\"days\" viewBox=\"0 0 720 ").Append(Px(height)).Append("\" role=\"img\" aria-label=\"").Append(byMonth ? "Devices per month" : "Devices per day").Append("\">");
             int ticks = top <= 4 ? (int)top : 4;
             for (int t = 0; t <= ticks; t++)
             {
@@ -262,7 +333,7 @@ namespace TrackVice
                 b.Append("<line x1=\"").Append(Px(left)).Append("\" x2=\"").Append(Px(width + 10)).Append("\" y1=\"").Append(Px(y)).Append("\" y2=\"").Append(Px(y)).Append("\" class=\"gl\"/>");
                 b.Append("<text x=\"").Append(Px(left - 6)).Append("\" y=\"").Append(Px(y + 4)).Append("\" text-anchor=\"end\">").Append(Math.Round(v).ToString("0", Inv)).Append("</text>");
             }
-            int every = days <= 10 ? 1 : days <= 20 ? 2 : days <= 35 ? 5 : 7;
+            int every = byMonth ? 1 : days <= 10 ? 1 : days <= 20 ? 2 : days <= 35 ? 5 : 7;
             string[] cls = { "ok", "warn", "bad", "idle" };
             for (int k = 0; k < days; k++)
             {
@@ -278,7 +349,7 @@ namespace TrackVice
                 int sum = c[k][0] + c[k][1] + c[k][2] + c[k][3];
                 if (sum > 0 && bw >= 14) b.Append("<text x=\"").Append(Px(x + bw / 2)).Append("\" y=\"").Append(Px(y - 4)).Append("\" text-anchor=\"middle\">").Append(Int(sum)).Append("</text>");
                 if (k % every == 0)
-                    b.Append("<text x=\"").Append(Px(x + bw / 2)).Append("\" y=\"").Append(Px(height - 6)).Append("\" text-anchor=\"middle\">").Append(from.AddDays(k).ToString(days > 10 ? "d MMM" : "ddd d", Inv)).Append("</text>");
+                    b.Append("<text x=\"").Append(Px(x + bw / 2)).Append("\" y=\"").Append(Px(height - 6)).Append("\" text-anchor=\"middle\">").Append(byMonth ? from.AddMonths(k).ToString("MMM", Inv) : from.AddDays(k).ToString(days > 10 ? "d MMM" : "ddd d", Inv)).Append("</text>");
             }
             b.Append("</svg><div class=\"legend\"><span><i class=\"ok\"></i>Done</span><span><i class=\"warn\"></i>Done with failures</span><span><i class=\"bad\"></i>Failed</span><span><i class=\"idle\"></i>Not finished</span></div>");
         }

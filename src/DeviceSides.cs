@@ -183,7 +183,7 @@ namespace TrackVice
             DemoIntune, DemoAgents, DemoSccm, DemoStats, DemoWall, DemoCompare, DemoReadiness, DemoNewCustomer, DemoAddCustomer
         };
 
-        public const string CheckSetup = "checksetup", Publish = "publish", YourStorage = "yourstorage", LiveView = "liveview";
+        public const string CheckSetup = "checksetup", Publish = "publish", YourStorage = "yourstorage", LiveView = "liveview", KeepData = "keepdata";
 
         // The Customers menu in the header: everything that sets a customer up or looks after one. It was part of the
         // Devices menu, which now only follows devices. current: the name of the customer in use, or null.
@@ -215,6 +215,8 @@ namespace TrackVice
                 live.Later = liveLater;
                 l.Add(live);
             }
+            // How long the customer's own storage keeps its data (2.9.2).
+            if (!string.IsNullOrEmpty(current)) l.Add(new DeviceMenuEntry(KeepData, "Keep data…"));
             l.Add(new DeviceMenuEntry(YourStorage, "Hosted storage…"));
             l.Add(DeviceMenuEntry.Line());
             l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));

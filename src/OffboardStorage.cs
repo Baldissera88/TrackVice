@@ -452,7 +452,7 @@ namespace TrackVice
                 delegate { return StopLinks(web, keyed(), new string[] { container }, now()); });
             l.Add(stop);
             OffboardItem del = OffboardItem.Do(OffboardArea.Storage, 50, "storage-container", "Delete the container " + container + " with its data",
-                "Now " + c.SizeText + ". Every session and log zip of " + customer + ". Only this container; Hosted storage and other customers' containers stay.", false,
+                "Now " + c.SizeText + ". Every session, log zip and history record of " + customer + ". Only this container; Hosted storage and other customers' containers stay.", false,
                 delegate
                 {
                     bool gone = ContainerAcl.Delete(web, keyed(), container, now());
@@ -461,6 +461,14 @@ namespace TrackVice
             del.Deletes = true;
             l.Add(del);
             return l;
+        }
+
+        // Deletes the history records in the sessions container with a link of a few minutes signed with the account key.
+        public static string DeleteHistory(IWeb web, OwnStorage withKey, DateTime nowUtc)
+        {
+            string link = SasLinks.Container(withKey.BlobEndpoint, withKey.Account, Arm.Sessions, "dl", nowUtc.AddMinutes(-5), nowUtc.AddMinutes(30), withKey.Key);
+            int n = DeploymentRecords.DeleteAll(web, link);
+            return n == 0 ? "No history records were left" : "Deleted " + n + (n == 1 ? " history record" : " history records");
         }
 
         // A customer whose data is in its own Azure: the links, live view, then the account or rg-trackvice when ticked.
@@ -503,6 +511,12 @@ namespace TrackVice
                 else l.Add(OffboardItem.Do(OffboardArea.Storage, 10, "storage-links", "Stop every link of " + customer,
                     "Removes the access policies " + string.Join("; ", found.ToArray()) + " in " + a.Name + ": uploads, the viewer link and the update and publish links stop within 30 seconds." + (oldLinks ? " Links made without a policy keep working until they expire or the account is deleted." : ""), true,
                     delegate { return StopLinks(web, keyed(), new string[] { Arm.Sessions, Arm.AgentFiles }, now()); }));
+                // The history records are kept 13 months, longer than the sessions: they go with the customer (2.9.2).
+                OffboardItem hist = OffboardItem.Do(OffboardArea.Storage, 49, "storage-history", "Delete the history records of " + customer,
+                    "The small records of finished deployments in " + Arm.Sessions + "/" + Retention.HistoryPrefix + " in " + a.Name + ", kept 13 months for Statistics and reports: device name, profile, times and result. Deleting the storage account below deletes them too.", true,
+                    delegate { return DeleteHistory(web, keyed(), now()); });
+                hist.Deletes = true;
+                l.Add(hist);
                 LiveViewPolicies lp = null;
                 try { lp = LiveViewAccess.Policies(web, o, now()); }
                 catch (Exception) { lp = null; }
