@@ -155,12 +155,14 @@ namespace TrackVice
             }, web, LiveViewPage.Embedded(), DateTime.UtcNow);
         }
 
-        // The names read from Intune for the customer's agent sessions, for names.json; null when there are none.
+        // The names read from Intune for the customer's agent sessions, for names.json: only items seen in the agent
+        // uploads of the last 7 days. Null when there are none.
         public static Dictionary<string, string> NamesFor(string customer)
         {
             try
             {
-                Dictionary<string, string> n = new AgentNameCache(NameCache.DefaultFolder).Get(customer);
+                DateTime now = DateTime.UtcNow;
+                Dictionary<string, string> n = LiveViewNames.OnlySeen(new AgentNameCache(NameCache.DefaultFolder).Get(customer), MainForm.AgentSeen.Get(customer, now), now);
                 return n.Count > 0 ? n : null;
             }
             catch (Exception) { return null; }

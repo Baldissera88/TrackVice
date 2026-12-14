@@ -151,6 +151,8 @@ namespace TrackVice
                 try { if (start.Shot == null) RestoreIntune(); }
                 catch (Exception) { }
                 StartTrace.Mark("sign-in restored");
+                // Sessions read for Statistics, Compare and reports note their items for the live view names file.
+                if (start.Shot == null) AgentCatalog.Seen = delegate (Session x) { AgentSeen.Add(IntuneKey, x, DateTime.UtcNow); };
                 TakeHistory();
                 CheckYourStorage();
                 StartTrace.Mark("storage checked");

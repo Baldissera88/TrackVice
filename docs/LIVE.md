@@ -112,10 +112,11 @@ The page has a **Hide names** button for screen sharing; it changes only what th
 
 A device knows platform scripts and remediations, and some apps, by ID only, so the page shows `Platform script bd9d626e`. From 2.9.1 the page shows their names when TrackVice on your PC has read them from Intune for the customer: with [Names from Intune](REFERENCE.md#names-from-intune), or by itself when you open a device in **Devices with the TrackVice agent** with an Intune sign-in for the customer at hand.
 
-- TrackVice writes the names to `trackvice-live/names.json` with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update) or make a new live upload link. Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
+- TrackVice writes the names to `trackvice-live/names.json` with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update) or make a new live upload link. It also writes it with the live upload link kept on this PC, without a sign-in, when it reads names or new items for a device with the agent, at most every 3 hours (an unchanged file once a day). Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
+- Only items that the customer's agent uploads of the last 7 days named by ID are in it, as TrackVice on this PC read those uploads (devices you opened, Statistics, Compare, reports), not every script and app of the tenant.
 - A link to all devices reads the file with its own access. A device link carries a second signature for this one file, under the same access policy and end, so Stop and the link's end stop it too. No link can read anything else because of it. Device links made before 2.9.1 keep working and show IDs.
 - The page reads the file only while something on it shows an ID, then at most every 10 minutes. It treats the names as untrusted text, and shows the ID when the file is missing, refused, too big or not valid. **Technical** shows the label with the start of the ID under the name.
-- Like the summaries, the file is deleted 7 days after it was last written. Make a link, or publish the page, to write it again.
+- Like the summaries, the file is deleted 7 days after it was last written. TrackVice writes it again when you make a link, publish the page, or open a device with the agent.
 
 Saving the settings publishes `agent/live.json` again, with the publish link of Publish agent update when this PC has it, else after a sign-in to the customer's Azure.
 

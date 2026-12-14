@@ -370,7 +370,7 @@ ESP and Win32 app states come from the registry, and always carry the time their
 
 **Changed** beside the search lists every setting that is not at its default, with its value now and the default, and **Reset** for each one. A changed setting also has **Reset** beside its mark on its page. A setting your organization sets by policy says **Locked** with the value and the policy, and cannot be changed or reset there. Changes are used at once; **History to read**, **ConfigMgr client WMI** and **Event logs** are used when Settings closes, when the device is read again, and **Watch when TrackVice opens** at the next start.
 
-<img src="images/trackvice-settings-changed.png" width="620" alt="Settings > Changed: every setting that is not at its default, with its value now, the default, Show and Reset">
+<img src="images/trackvice-settings-changed.png" width="620" alt="Changed in Settings, beside the search: every setting that is not at its default, with its value now, the default, Show and Reset">
 
 **Data and privacy > Settings file**: **Export** saves every setting that has a default to a JSON file; **Import** reads one, such as from another PC, shows each change first and checks every value. The file never has customers, sign-ins, keys, Hosted storage or the usage data choice. A LogVice path in the file must be the full path of an .exe on a drive, and the question says that TrackVice starts it.
 

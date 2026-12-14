@@ -599,6 +599,9 @@ namespace TrackVice
         {
             List<string> l = new List<string>();
             foreach (string p in SavedSignIns.Parts) Add(l, p + (customer ?? "").Trim());
+            // When the live view names file was last written with the upload link (2.9.1).
+            Add(l, "LiveNames.Written|" + (customer ?? "").Trim());
+            Add(l, "LiveNames.Hash|" + (customer ?? "").Trim());
             return l;
         }
 

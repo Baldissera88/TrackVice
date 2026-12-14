@@ -864,8 +864,13 @@ namespace TrackVice
         // Names read from Intune in this window, for sessions read outside a watched device: Statistics, Compare and reports.
         public static Dictionary<string, string> KnownNames;
 
+        // Told of each session read here, so the window notes the items it names by ID (the live view names file).
+        public static Action<Session> Seen;
+
         public static Session WithNames(Session s)
         {
+            Action<Session> seen = Seen;
+            if (s != null && seen != null) { try { seen(s); } catch (Exception) { } }
             Dictionary<string, string> names = KnownNames;
             if (s != null && names != null && names.Count > 0) new Tracker(s).AddNames(names);
             return s;
