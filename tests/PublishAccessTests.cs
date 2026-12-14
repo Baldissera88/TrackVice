@@ -104,7 +104,8 @@ namespace TrackVice.Tests
             string expect = SasLinks.Container("https://" + Acct + ".blob.core.windows.net/", Acct, "trackvice-agent", "rcw", Now.AddMinutes(-15), Now.AddDays(365), Key);
             T.Eq(expect, r.Link, "signed with the account key, valid for a year");
             T.Check(r.Message.Contains("2027-11-25"), "the message says when it ends");
-            T.Eq(0, w.Writes(), "nothing is changed in Azure");
+            T.Eq(1, w.Writes(), "only the history lifecycle rule is written in Azure (2.9.2)");
+            T.Eq(1, w.Count("PUT", "/managementPolicies/default"), "the one write is the lifecycle rules");
             T.Eq(1, w.Count("POST", "/listKeys"), "the key is read once");
             T.Check(w.Count("GET", "/subscriptions/" + SubA + "/providers") == 1 && w.Count("GET", "/subscriptions/" + SubB + "/providers") == 1, "both subscriptions are searched");
             T.Check(w.Calls[0].Headers.Count >= 0 && w.Calls[0].Url.StartsWith("https://management.azure.com/"), "Azure Resource Manager is used");
