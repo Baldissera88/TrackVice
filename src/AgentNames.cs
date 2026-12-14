@@ -211,7 +211,8 @@ namespace TrackVice
             lock (gate)
             {
                 Entry e = Of(customer);
-                if (e.Busy) return null;
+                // Cheap checks first: this runs each time the window draws the session.
+                if (e.Busy || nowUtc - e.TriedUtc < AgentNames.Retry) return null;
                 if (!AgentNames.Due(nowUtc, e.ReadUtc, e.TriedUtc, AgentNames.Unknown(s, e.Names))) return null;
                 LookupChoice c = new LookupChoice();
                 c.Scripts = possible.Scripts && !Refused(e, AgentNames.Scripts, nowUtc);
