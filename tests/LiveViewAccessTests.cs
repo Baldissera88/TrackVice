@@ -104,7 +104,8 @@ namespace TrackVice.Tests
             T.Eq("live-cust-b-1", p.CustB, "setup: live-cust-b-1");
             T.Eq("page-1", p.Page, "setup: page-1");
             T.Eq(4, w.Policies(LiveViewContract.LiveContainer).Count, "setup: 4 policies on trackvice-live");
-            T.Eq(1, w.Policies(LiveViewContract.WebContainer).Count, "setup: 1 policy on trackvice-web");
+            // The page policy, and the device and customer readers mirrored read only for names.json (2.9.1).
+            T.Eq("live-dev-1,live-cust-a-1,live-cust-b-1,page-1", string.Join(",", w.Policies(LiveViewContract.WebContainer).ToArray()), "setup: the page policy and 3 readers on trackvice-web");
             bool ius = false;
             foreach (WebCall c in w.Calls) if (c.Method == "PUT" && c.Url.Contains("comp=acl") && c.Headers.ContainsKey("If-Unmodified-Since")) ius = true;
             T.Check(ius, "setup: the ACL write is conditional (If-Unmodified-Since)");

@@ -167,6 +167,9 @@ namespace TrackVice
 
         public static string UploadSecret(string customer) { return UploadSecretPrefix + (customer ?? "").Trim(); }
         public static string PageSecret(string customer) { return PageSecretPrefix + (customer ?? "").Trim(); }
+        // TrackVice's own write link for names.json (2.9.1), for the refresh in the background.
+        public const string NamesSecretPrefix = "LiveNames.";
+        public static string NamesSecret(string customer) { return NamesSecretPrefix + (customer ?? "").Trim(); }
 
         // The customer's storage account with its key, found in the subscriptions the sign-in sees.
         public static LiveViewAccount Open(Arm arm, string accountName)
@@ -232,9 +235,10 @@ namespace TrackVice
             if (arm != null) LiveViewAccess.SetCleanup(arm, acct.Id);
             r.Done.Add("The lifecycle rule " + LiveViewContract.RuleName + " deletes summaries 7 days after their last change");
             Step(step, "Publishing the page...");
-            LiveViewPage.Publish(web, own, page, nowUtc);
+            bool published = LiveViewPage.Publish(web, own, page, nowUtc);
             r.PageUrl = LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, r.Policies.Page, acct.Key);
-            r.Done.Add("Published the live view page " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion));
+            r.Done.Add(published ? "Published the live view page " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion)
+                : "Kept the live view page in storage: a newer TrackVice published it. Update TrackVice on this PC");
             if (LiveViewNames.Write(web, acct, nowUtc)) r.Done.Add("Wrote " + LiveViewNames.Blob + ": the names of scripts, remediations and apps read from Intune, for the page");
             Step(step, "Publishing agent/live.json...");
             DateTime st = LiveViewSas.Start(nowUtc);
@@ -275,8 +279,7 @@ namespace TrackVice
         {
             LivePageState st = LiveViewPage.Check(web, own, nowUtc);
             if (!LiveViewPage.NeedsUpdate(st, page)) return false;
-            LiveViewPage.Publish(web, own, page, nowUtc);
-            return true;
+            return LiveViewPage.Publish(web, own, page, nowUtc);
         }
 
         // A device link: the device's blob, read only, until expiry. A device whose agent is older gets the blob of its
@@ -290,6 +293,7 @@ namespace TrackVice
             links.Seen(p);
             if (page != null) EnsurePage(web, own, page, nowUtc);
             LiveViewNames.Write(web, acct, nowUtc);
+            bool readers = Readers(web, own, p, nowUtc);
             bool old = !t.AgentReady;
             byte[] salt = LiveViewId.Salt(cfg.Salt);
             string did = old ? LiveViewId.ForSession(salt, LiveViewWriter.LiveSid(t.Sid)) : t.LiveId;
@@ -301,8 +305,8 @@ namespace TrackVice
             f.Query = LiveViewSas.Device(acct.Name, did, p.Dev, LiveViewSas.Start(nowUtc), exp, nowUtc, acct.Key);
             f.View = view == "t" ? "t" : "s";
             f.Old = old;
-            // Only with the page of this TrackVice in place: an older page refuses a link that has it.
-            if (page != null) f.NamesSig = LiveViewSas.DeviceNames(acct.Name, f.Query, acct.Key);
+            // n is a viewer parameter that a page from before 2.9.1 ignores. Only when trackvice-web has the reader.
+            if (readers) f.NamesSig = LiveViewSas.Names(acct.Name, f.Query, acct.Key);
             LiveLink l = new LiveLink();
             l.Id = f.Id;
             l.Scope = "device";
@@ -314,7 +318,7 @@ namespace TrackVice
             l.ExpiresUtc = exp;
             l.Note = LiveViewText.Clean(note ?? "", LiveViewContract.CapNote);
             l.Old = old;
-            l.Link = LiveViewLink.Compose(LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, p.Page, acct.Key), LiveViewLink.Encode(f));
+            l.Link = LiveViewLink.Compose(LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, p.Page, acct.Key), LiveViewLink.Fragment(f));
             links.Add(l);
             return l;
         }
@@ -336,12 +340,15 @@ namespace TrackVice
             }
             if (page != null) EnsurePage(web, own, page, nowUtc);
             LiveViewNames.Write(web, acct, nowUtc);
+            LiveViewPolicies now = LiveViewAccess.Policies(web, own, nowUtc);
+            bool readers = Readers(web, own, now, nowUtc);
             DateTime exp = LiveViewSettings.Whole(nowUtc).AddDays(days);
             LiveViewFragment f = new LiveViewFragment();
             f.Scope = "c";
             f.Id = LiveViewLink.NewId();
             f.Query = LiveViewSas.Customer(acct.Name, policy, LiveViewSas.Start(nowUtc), exp, nowUtc, acct.Key);
             f.View = "t";
+            if (readers && (now.CustA == policy || now.CustB == policy)) f.NamesSig = LiveViewSas.Names(acct.Name, f.Query, acct.Key);
             LiveLink l = new LiveLink();
             l.Id = f.Id;
             l.Scope = "customer";
@@ -350,9 +357,17 @@ namespace TrackVice
             l.CreatedUtc = LiveViewSettings.Whole(nowUtc);
             l.ExpiresUtc = exp;
             l.Note = LiveViewText.Clean(note ?? "", LiveViewContract.CapNote);
-            l.Link = LiveViewLink.Compose(LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, p.Page, acct.Key), LiveViewLink.Encode(f));
+            l.Link = LiveViewLink.Compose(LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, p.Page, acct.Key), LiveViewLink.Fragment(f));
             links.Add(l);
             return l;
+        }
+
+        // The readers of names.json on trackvice-web for these policies, made when missing (an account turned on before
+        // 2.9.1). False when they cannot be: the link is made without n and the page shows IDs.
+        static bool Readers(IWeb web, OwnStorage own, LiveViewPolicies p, DateTime nowUtc)
+        {
+            try { return LiveViewAccess.SyncReaders(web, own, nowUtc, p); }
+            catch (SetupException) { return false; }
         }
 
         static int Gen(LiveViewLinks links, PolicyFamily f)
@@ -372,7 +387,7 @@ namespace TrackVice
             return links.Reissue(reissue ?? new string[0], policy, pageUrl, delegate (string did, DateTime exp)
             {
                 return LiveViewSas.Device(acct.Name, did, policy, LiveViewSas.Start(nowUtc), exp, nowUtc, acct.Key);
-            }, delegate (string query) { return LiveViewSas.DeviceNames(acct.Name, query, acct.Key); }, nowUtc);
+            }, Readers(web, own, p, nowUtc) ? (Func<string, string>)delegate (string query) { return LiveViewSas.Names(acct.Name, query, acct.Key); } : null, nowUtc);
         }
 
         public static string StopSlot(IWeb web, LiveViewAccount acct, string slot, LiveViewLinks links, DateTime nowUtc)
@@ -387,6 +402,9 @@ namespace TrackVice
         {
             LiveViewPolicies p = LiveViewAccess.StopAll(web, acct.Own(), nowUtc, links.Generations);
             links.Seen(p);
+            // The stopped links can no longer read it; it goes too, and links made from now on write it again.
+            try { LiveViewNames.Delete(web, acct.Own(), nowUtc); }
+            catch (SetupException) { }
             return p;
         }
 
@@ -415,6 +433,7 @@ namespace TrackVice
             done.Add("Published " + LiveViewSettings.Name + " with live view off: agents stop writing within 10 minutes");
             LiveViewPage.Delete(web, own, nowUtc);
             done.Add("Deleted the live view page");
+            if (LiveViewNames.Delete(web, own, nowUtc)) done.Add("Deleted " + LiveViewNames.Blob + ", the names for the page");
             done.Add("Kept the containers and the cleanup rule: the summaries are deleted within 7 days");
             return done;
         }

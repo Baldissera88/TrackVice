@@ -16,27 +16,45 @@ const sig = namesSig({ st, se, si: 'live-dev-1' });
 const dev = (o = {}) => fragment({ s: 'd', i: 'K3F7QW', b: `d/${DID}.json`, q: qd, w: 's', ...o });
 const ROOT = 'https://contosotrackvice.blob.core.windows.net';
 
-test('a device link with n parses, and n is its names signature', () => {
-  const r = P.parseFragment('#' + dev({ n: sig }));
+const sigC = namesSig({ st, se: '2026-12-17T08:45:00Z', si: 'live-cust-a-1' });
+const N = v => '&n=' + encodeURIComponent(v);
+
+test('n is a viewer parameter after the token, on device and customer links', () => {
+  const r = P.parseFragment('#' + dev() + N(sig));
   assert.ok(r.ok, JSON.stringify(r.reason));
-  assert.equal(r.token.namesSig, sig);
-  assert.equal(P.parseFragment('#' + dev()).token.namesSig, null, 'links from before 2.9.1 have none');
+  assert.equal(r.params.n, sig);
+  assert.equal(P.parseFragment('#' + dev()).params.n, null, 'links from before 2.9.1 have none');
+  assert.equal(P.parseFragment('#' + fragment({ s: 'c', i: 'M4PQ2Z', q: qc }) + N(sigC)).params.n, sigC);
 });
-test('n is refused on a customer link and when it is not a signature', () => {
-  assert.equal(P.parseFragment('#' + fragment({ s: 'c', i: 'M4PQ2Z', q: qc, n: sig })).ok, false);
-  for (const bad of ['', 'x', sig.slice(1), 'https://evil.example/', 42, null, [sig]]) assert.equal(P.parseFragment('#' + dev({ n: bad })).ok, false, String(bad));
+test('n in the token is refused, as a page before 2.9.1 refuses it; a bad n parameter is left out', () => {
+  assert.equal(P.parseFragment('#' + dev({ n: sig })).ok, false);
+  for (const bad of ['', 'x', sig.slice(1), 'https://evil.example/', '42']) {
+    const r = P.parseFragment('#' + dev() + N(bad));
+    assert.ok(r.ok, bad);
+    assert.equal(r.params.n, null, bad);
+  }
 });
-test('names URL: a customer link uses its query; a device link puts n in place of sig; without n there is none', () => {
-  const c = P.parseFragment('#' + fragment({ s: 'c', i: 'M4PQ2Z', q: qc })).token;
-  assert.equal(P.namesUrl(ROOT, c), ROOT + '/trackvice-live/names.json?' + c.sas.query);
-  const d = P.parseFragment('#' + dev({ n: sig })).token;
-  const u = P.namesUrl(ROOT, d);
-  assert.ok(u.startsWith(ROOT + '/trackvice-live/names.json?sv=2022-11-02&'));
+test('n stays in the address when the page rewrites it', () => {
+  const r = P.parseFragment('#' + dev() + N(sig) + '&theme=light');
+  const h = P.buildHash(r.tokenText, r.params);
+  assert.equal(P.parseFragment(h).params.n, sig);
+  assert.equal(P.buildHash(r.tokenText, { ...r.params, n: null }).includes('n='), false);
+});
+test('names URL: trackvice-web/live/names.json with n in place of sig and sr=b; without n there is none', () => {
+  const d = P.parseFragment('#' + dev()).token;
+  const u = P.namesUrl(ROOT, d, sig);
+  assert.ok(u.startsWith(ROOT + '/trackvice-web/live/names.json?sv=2022-11-02&'), u);
   assert.ok(u.endsWith('&sig=' + encodeURIComponent(sig)));
   assert.ok(!u.includes(encodeURIComponent(d.sas.query.split('sig=')[1])), 'not the summary signature');
   assert.equal(u.split('?')[1].split('&').map(x => x.split('=')[0]).join(','), 'sv,st,se,sr,si,spr,rscd,rsct,sig');
-  assert.equal(P.namesUrl(ROOT, P.parseFragment('#' + dev()).token), null);
-  assert.equal(P.namesUrl(null, d), null);
+  const c = P.parseFragment('#' + fragment({ s: 'c', i: 'M4PQ2Z', q: qc })).token;
+  const uc = P.namesUrl(ROOT, c, sigC);
+  assert.ok(uc.includes('&sr=b&si=live-cust-a-1&'), 'a customer link reads the one blob, sr=b: ' + uc);
+  assert.ok(!uc.includes('/trackvice-live/'));
+  assert.equal(P.namesUrl(ROOT, c, null), null, 'a customer link without n reads nothing');
+  assert.equal(P.namesUrl(ROOT, d, null), null);
+  assert.equal(P.namesUrl(ROOT, d, 'abc'), null);
+  assert.equal(P.namesUrl(null, d, sig), null);
 });
 
 const good = () => ({ schema: 'trackvice.live.names/1', written: '2026-12-10T09:00:00Z', items: { [itemId('script:' + SCRIPT)]: 'Contoso - Set time zone' }, labels: { 'Platform script bd9d626e': 'Contoso - Set time zone', 'Remediation 3d8b4e5f': 'Clear the Teams cache' } });

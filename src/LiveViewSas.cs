@@ -59,13 +59,33 @@ namespace TrackVice
             return ReadQuery(st, se, "b", policy, sig);
         }
 
-        // The signature that lets a device link read names.json too: the same policy, start and end as its query, for
-        // that one blob (sr=b). The page puts it in place of the query's sig. Null when the query is not a device link's.
-        public static string DeviceNames(string account, string deviceQuery, string key)
+        // The signature that lets a device or customer link read names.json too: the same policy, start and end as its
+        // query, for that one blob in trackvice-web (sr=b), where the reader policies are mirrored (LiveViewAccess
+        // .SyncReaders). The page puts it in place of the query's sig, and sr=b in place of sr=c. Null when the query is
+        // not a link's.
+        public static string Names(string account, string query, string key)
         {
-            if (LiveViewLink.QueryProblem(deviceQuery, true) != null) return null;
-            System.Collections.Generic.Dictionary<string, string> q = LiveViewLink.ParseQuery(deviceQuery);
-            return SasLinks.Sign(StringToSign("", q["st"], q["se"], "/blob/" + account + "/" + LiveViewContract.LiveContainer + "/" + LiveViewNames.Blob, q["si"], "https", q["sv"], "b", LiveViewContract.ReadDisposition, LiveViewContract.ReadType), key);
+            bool device = LiveViewLink.QueryProblem(query, true) == null;
+            if (!device && LiveViewLink.QueryProblem(query, false) != null) return null;
+            System.Collections.Generic.Dictionary<string, string> q = LiveViewLink.ParseQuery(query);
+            return SasLinks.Sign(StringToSign("", q["st"], q["se"], NamesResource(account), q["si"], "https", q["sv"], "b", LiveViewContract.ReadDisposition, LiveViewContract.ReadType), key);
+        }
+
+        public static string NamesResource(string account)
+        {
+            return "/blob/" + account + "/" + LiveViewContract.WebContainer + "/" + LiveViewContract.NamesBlob;
+        }
+
+        // TrackVice's own link to write names.json, kept on this PC for the refresh in the background: write only, that
+        // one blob, no policy, for NamesWriteDays. Agents never get it.
+        public const int NamesWriteDays = 30;
+
+        public static string NamesWrite(string blobEndpoint, string account, DateTime nowUtc, string key)
+        {
+            string st = SasLinks.Time(Start(nowUtc)), se = SasLinks.Time(LiveViewSettings.Whole(nowUtc).AddDays(NamesWriteDays));
+            string sig = SasLinks.Sign(StringToSign("w", st, se, NamesResource(account), "", "https", Version, "b"), key);
+            return blobEndpoint.TrimEnd('/') + "/" + LiveViewContract.WebContainer + "/" + LiveViewContract.NamesBlob + "?sv=" + Version + "&sp=w&st=" + Uri.EscapeDataString(st)
+                + "&se=" + Uri.EscapeDataString(se) + "&sr=b&spr=https&sig=" + Uri.EscapeDataString(sig);
         }
 
         // Every device of the customer: read and list on the container (sr=c).

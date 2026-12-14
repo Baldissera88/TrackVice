@@ -27,6 +27,9 @@ namespace TrackVice
         public const string LiveContainer = "trackvice-live";
         public const string WebContainer = "trackvice-web";
         public const string PageBlob = "live/index.html";
+        // In trackvice-web next to the page (2.9.1): only TrackVice writes there, with the account key or its own link
+        // for this one blob. The agents' upload link is for trackvice-live and cannot write it.
+        public const string NamesBlob = "live/names.json";
         public const string BlobPrefix = "d/";
         public const string SettingsName = "agent/live.json";
         public const string RuleName = "trackvice-live-cleanup";
@@ -89,9 +92,10 @@ namespace TrackVice
         public static readonly string[] DeviceModes = { "show", "hash" };
         public static readonly string[] DetailModes = { "off", "on" };
         public static readonly string[] MetaKeys = { "v", "sid", "al", "n", "o", "k", "s", "p", "c", "t0", "t1", "tn", "tw", "l", "ph", "cu", "cd", "sg", "pr", "td", "u", "a", "q" };
-        // n (2.9.1): a device link's signature for names.json. Pages before 2.9.1 refuse it, so a link has it only when
-        // TrackVice published this page first.
-        public static readonly string[] FragmentKeys = { "s", "i", "b", "q", "w", "o", "n" };
+        public static readonly string[] FragmentKeys = { "s", "i", "b", "q", "w", "o" };
+        // n (2.9.1): the link's signature for names.json, as a viewer parameter after the token (#tvl1.x&n=...), so a
+        // page from before 2.9.1 ignores it instead of refusing the link.
+        public const string NamesParam = "n";
         // The fields of a read link (device and customer): the answer comes as JSON to download, never as a page.
         public static readonly string[] QueryKeys = { "sv", "st", "se", "sr", "si", "spr", "rscd", "rsct", "sig" };
         // The agents' upload link has no response headers to set.

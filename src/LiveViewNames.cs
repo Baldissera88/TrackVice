@@ -4,21 +4,22 @@ namespace TrackVice
     using System.Collections.Generic;
     using System.Text;
 
-    // names.json in trackvice-live: the names of platform scripts, remediations and apps that a device only knows by ID,
-    // for the live view page. TrackVice writes it with the account key when it publishes the page or makes or renews
-    // links, from the names it read from Intune for the customer. It holds item IDs (the same hashes the summaries use)
-    // and the label a device shows for a script or remediation, each with a name: no user, device or tenant data. A
-    // customer link reads it with its own SAS (read on the container); a device link carries a second signature for
-    // this one blob, under the same policy and times. The page treats it as untrusted text and falls back to the ID.
+    // live/names.json in trackvice-web: the names of platform scripts, remediations and apps that a device only knows by
+    // ID, for the live view page. TrackVice writes it with the account key when it publishes the page or makes or renews
+    // links, and in the background with its own write link for this one blob, from the names it read from Intune for the
+    // customer. The agents' upload link is for trackvice-live and cannot change it. It holds item IDs (the same hashes the
+    // summaries use) and the label a device shows for a script or remediation, each with a name: no user, device or
+    // tenant data. A device or customer link carries a second signature (n) for this one blob, read only, under the same
+    // policy and times, mirrored on trackvice-web. The page treats it as untrusted text and falls back to the ID.
     public static class LiveViewNames
     {
-        public const string Blob = "names.json";
+        public const string Blob = LiveViewContract.NamesBlob;
         public const string Schema = "trackvice.live.names/1";
         public const int MaxEntries = 2000;
         public const int MaxBytes = 128 * 1024;
         // Only names of items seen in the customer's agent uploads of this many days.
         public const int SeenDays = 7;
-        // The kept live upload link writes the file at most this often, and an unchanged file at most once a day.
+        // The kept write link writes the file at most this often, and an unchanged file at most once a day.
         public static readonly TimeSpan RefreshEvery = TimeSpan.FromHours(3);
         public static readonly TimeSpan SameEvery = TimeSpan.FromDays(1);
 
@@ -43,7 +44,7 @@ namespace TrackVice
         }
 
         // True when the upload link may write the file now: never written, or RefreshEvery since the last write and the
-        // names changed, or SameEvery since then (so the cleanup rule does not delete a file still in use).
+        // names changed, or SameEvery since then.
         public static bool RefreshDue(DateTime lastUtc, string lastHash, string hash, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(hash)) return false;
@@ -53,28 +54,37 @@ namespace TrackVice
             return hash != lastHash || since >= SameEvery;
         }
 
-        // The address of names.json through the agents' live upload link (create and write on trackvice-live), or null
-        // when the link is not one.
-        public static string UploadUrl(string uploadLink)
+        // The kept write link when it is TrackVice's own link for names.json (NamesWrite): https, that blob, write only,
+        // no policy. Null otherwise, so no other link is ever used for it.
+        public static string WriteUrl(string link)
         {
-            string u = (uploadLink ?? "").Trim();
+            string u = (link ?? "").Trim();
             int q = u.IndexOf('?');
             if (q < 0 || !u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
-            string path = u.Substring(0, q).TrimEnd('/'), query = u.Substring(q + 1);
-            if (!path.EndsWith("/" + LiveViewContract.LiveContainer, StringComparison.Ordinal)) return null;
-            Dictionary<string, string> p = LiveViewLink.ParseQuery(query);
-            if (p == null || !p.ContainsKey("si") || !LiveViewContract.UpPolicy.IsMatch(p["si"]) || !p.ContainsKey("sr") || p["sr"] != "c" || !p.ContainsKey("sig")) return null;
-            return path + "/" + Blob + "?" + query;
+            if (!u.Substring(0, q).EndsWith("/" + LiveViewContract.WebContainer + "/" + Blob, StringComparison.Ordinal)) return null;
+            Dictionary<string, string> p = LiveViewLink.ParseQuery(u.Substring(q + 1));
+            if (p == null || p.ContainsKey("si") || !p.ContainsKey("sp") || p["sp"] != "w" || !p.ContainsKey("sr") || p["sr"] != "b" || !p.ContainsKey("sig")) return null;
+            return u;
         }
 
-        // Writes the file with the kept live upload link: no Azure sign-in. Never throws. True when it was written.
-        public static bool WriteWithUpload(IWeb web, string uploadLink, Dictionary<string, string> byKey, DateTime nowUtc)
+        // When the kept write link ends, or MinValue.
+        public static DateTime WriteEnds(string link)
+        {
+            string u = WriteUrl(link);
+            if (u == null) return DateTime.MinValue;
+            Dictionary<string, string> p = LiveViewLink.ParseQuery(u.Substring(u.IndexOf('?') + 1));
+            DateTime t;
+            return p.ContainsKey("se") && LiveViewLink.TryTime(p["se"], out t) ? t : DateTime.MinValue;
+        }
+
+        // Writes the file with the kept write link: no Azure sign-in. Never throws. True when it was written.
+        public static bool WriteWithLink(IWeb web, string link, Dictionary<string, string> byKey, DateTime nowUtc)
         {
             try
             {
-                string url = UploadUrl(uploadLink);
+                string url = WriteUrl(link);
                 byte[] data = Build(byKey, nowUtc);
-                if (web == null || url == null || data == null) return false;
+                if (web == null || url == null || data == null || WriteEnds(link) <= nowUtc) return false;
                 WebCall c = new WebCall();
                 c.Method = "PUT";
                 c.Url = url;
@@ -146,8 +156,9 @@ namespace TrackVice
             return LiveJson.Str(k).Length + LiveJson.Str(v).Length * 3 + 2;
         }
 
-        // Writes the file with the account key when the window gave names for it. Never throws: the page shows IDs
-        // without it, and a link or a page must not fail for it. True when it was written.
+        // Writes the file with the account key when the window gave names for it, and hands the window a new write link
+        // for the background refresh. Never throws: the page shows IDs without it, and a link or a page must not fail
+        // for it. True when it was written.
         public static bool Write(IWeb web, LiveViewAccount acct, DateTime nowUtc)
         {
             if (web == null || acct == null || acct.Names == null || string.IsNullOrEmpty(acct.Key)) return false;
@@ -155,10 +166,26 @@ namespace TrackVice
             {
                 byte[] data = Build(acct.Names, nowUtc);
                 if (data == null) return false;
-                LiveViewPage.PutWithKey(web, acct.Own(), LiveViewContract.LiveContainer, Blob, data, LiveViewContract.ReadType, nowUtc);
+                LiveViewPage.PutWithKey(web, acct.Own(), LiveViewContract.WebContainer, Blob, data, LiveViewContract.ReadType, nowUtc);
+                Action<string> keep = acct.KeepNamesLink;
+                if (keep != null) { try { keep(LiveViewSas.NamesWrite(acct.BlobEndpoint, acct.Name, nowUtc, acct.Key)); } catch (Exception) { } }
                 return true;
             }
             catch (Exception) { return false; }
+        }
+
+        // Turn off and Stop all: the file goes. Not there is fine. Throws when Azure refuses.
+        public static bool Delete(IWeb web, OwnStorage own, DateTime nowUtc)
+        {
+            LiveViewAccess.RequireEndpoint(own);
+            WebCall c = new WebCall();
+            c.Method = "DELETE";
+            c.Url = own.BlobEndpoint.TrimEnd('/') + "/" + LiveViewContract.WebContainer + "/" + Blob;
+            SharedKey.Sign(c, own.Account, own.Key, nowUtc);
+            WebReply r = web.Send(c);
+            if (r.Status == 404) return false;
+            if (r.Status != 202 && r.Status != 200) throw new SetupException(Blob + " could not be deleted (HTTP " + r.Status + ").", r.Status, r.Header("x-ms-error-code"));
+            return true;
         }
     }
 }

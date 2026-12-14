@@ -112,11 +112,12 @@ The page has a **Hide names** button for screen sharing; it changes only what th
 
 A device knows platform scripts and remediations, and some apps, by ID only, so the page shows `Platform script bd9d626e`. From 2.9.1 the page shows their names when TrackVice on your PC has read them from Intune for the customer: with [Names from Intune](REFERENCE.md#names-from-intune), or by itself when you open a device in **Devices with the TrackVice agent** with an Intune sign-in for the customer at hand.
 
-- TrackVice writes the names to `trackvice-live/names.json` with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update) or make a new live upload link. It also writes it with the live upload link kept on this PC, without a sign-in, when it reads names or new items for a device with the agent, at most every 3 hours (an unchanged file once a day). Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
+- TrackVice writes the names to `trackvice-web/live/names.json`, next to the page, with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update) or make a new live upload link. Each such write also gives this PC a write link for that one file (write only, 30 days, kept encrypted like the other links), and TrackVice uses it without a sign-in when it reads names or new items for a device with the agent, at most every 3 hours (an unchanged file once a day). The agents' upload link is for `trackvice-live` and cannot change the file. Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
 - Only items that the customer's agent uploads of the last 7 days named by ID are in it, as TrackVice on this PC read those uploads (devices you opened, Statistics, Compare, reports), not every script and app of the tenant.
-- A link to all devices reads the file with its own access. A device link carries a second signature for this one file, under the same access policy and end, so Stop and the link's end stop it too. No link can read anything else because of it. Device links made before 2.9.1 keep working and show IDs.
+- A link carries a second signature for this one file, read only, under the same access policy, start and end as the link: TrackVice keeps a read-only copy of the device and customer access policies on `trackvice-web` for it, so Stop and the link's end stop it too. No link can read anything else because of it. The signature is the `n` parameter after the token (`#tvl1....&n=...`), which a page from before 2.9.1 ignores, so the link works there too and shows IDs. Links made before 2.9.1 keep working and show IDs.
 - The page reads the file only while something on it shows an ID, then at most every 10 minutes. It treats the names as untrusted text, and shows the ID when the file is missing, refused, too big or not valid. **Technical** shows the label with the start of the ID under the name.
-- Like the summaries, the file is deleted 7 days after it was last written. TrackVice writes it again when you make a link, publish the page, or open a device with the agent.
+- **Stop all live links** and **Turn off** delete the file. TrackVice writes it again when you make a link, publish the page, or open a device with the agent.
+- TrackVice never replaces the page in storage with an older one, and replaces an older one when it publishes or makes a link. Update TrackVice on every PC that publishes for a customer, so they all have the same page.
 
 Saving the settings publishes `agent/live.json` again, with the publish link of Publish agent update when this PC has it, else after a sign-in to the customer's Azure.
 
@@ -132,7 +133,7 @@ Check my setup says how many devices of the last 7 days run an older agent.
 
 ## Turn off live view
 
-**Customers > Live view > Turn off…** removes every live view access policy (every link stops within 30 seconds), publishes `agent/live.json` with live view off (agents stop writing within 10 minutes) and deletes the page. The containers and the lifecycle rule stay, so what is there is deleted within 7 days.
+**Customers > Live view > Turn off…** removes every live view access policy (every link stops within 30 seconds), publishes `agent/live.json` with live view off (agents stop writing within 10 minutes) and deletes the page and the names for it. The containers and the lifecycle rule stay, so what is there is deleted within 7 days.
 
 ## Live data is reported by the devices
 
@@ -148,16 +149,17 @@ In the customer's storage account:
 trackvice/          the sessions and logs, as before; nothing changes here
 trackvice-agent/    + agent/live.json      the live view settings, signed with your update key
 trackvice-live/     NEW, private           d/<device>.json, one summary per device, written by the agents
-                                           names.json, names of scripts, remediations and apps (2.9.1), written by TrackVice
                                            access policies live-up-N, live-dev-N, live-cust-a-N, live-cust-b-N
 trackvice-web/      NEW, private           live/index.html, the page; access policy page-N
+                                           live/names.json, names of scripts, remediations and apps (2.9.1), written by TrackVice
+                                           read-only copies of live-dev-N, live-cust-a-N, live-cust-b-N for it
 ```
 
 `<device>` is a code made from the device's hardware ID (the SMBIOS UUID, else the lowest wired network adapter) and a value per customer, so the name says nothing about the device and stays the same when the device is installed again. A device link then follows the device: after a reinstall it shows the new deployment. A device with neither ID (some virtual machines, devices with only Wi-Fi) gets a code per session, and its link follows that one deployment only; `/agent-check` shows `sid` as the source then.
 
-The whole container `trackvice-live` falls under the cleanup rule: anything in it is deleted 7 days after its last change, `names.json` too.
+The whole container `trackvice-live` falls under the cleanup rule: anything in it is deleted 7 days after its last change.
 
-On your PC: the links you made, with their notes (encrypted for your Windows account, as the customer codes are), the agents' upload link and the page link. The account key is never kept.
+On your PC: the links you made, with their notes (encrypted for your Windows account, as the customer codes are), the agents' upload link, the page link and the write link for the names. The account key is never kept.
 
 A link looks like `https://<account>.blob.core.windows.net/trackvice-web/live/index.html?...#tvl1....`. The part after `#` holds the read-only access to one device or to the container's summaries; browsers never send it to any server. Anyone who has the whole link can open it until it ends or is stopped, so share it like any link to internal data, and choose the shortest time that works.
 

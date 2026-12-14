@@ -81,22 +81,23 @@ namespace TrackVice
 
         public const string LiveNamesWritten = "LiveNames.Written|", LiveNamesHash = "LiveNames.Hash|";
 
-        // Writes the live view names file with the kept live upload link, when the customer has live view on, in the
-        // background, at most every few hours (LiveViewNames.RefreshDue). No Azure sign-in, never a question.
+        // Writes the live view names file with the write link TrackVice keeps for it (never the agents' upload link),
+        // when the customer has live view on, in the background, at most every few hours (LiveViewNames.RefreshDue). No
+        // Azure sign-in, never a question.
         static void RefreshLiveNames(string customer)
         {
             Customer c = null;
             try { c = CustomerUi.Book.Find(customer); } catch (Exception) { c = null; }
             if (c == null || !c.LiveOn) return;
-            string upload;
-            try { upload = YourStorageUi.Secrets.Load(LiveViewService.UploadSecret(c.Name)); } catch (Exception) { upload = null; }
-            if (LiveViewNames.UploadUrl(upload) == null) return;
+            string link;
+            try { link = YourStorageUi.Secrets.Load(LiveViewService.NamesSecret(c.Name)); } catch (Exception) { link = null; }
+            DateTime now = DateTime.UtcNow;
+            if (LiveViewNames.WriteUrl(link) == null || LiveViewNames.WriteEnds(link) <= now) return;
             Dictionary<string, string> names = LiveViewUi.NamesFor(c.Name);
             if (names == null) return;
             string hash = LiveViewNames.Hash(names);
             DateTime last;
             if (!DateTime.TryParse(Prefs.Get(LiveNamesWritten + c.Name, "") ?? "", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out last)) last = DateTime.MinValue;
-            DateTime now = DateTime.UtcNow;
             if (!LiveViewNames.RefreshDue(last, Prefs.Get(LiveNamesHash + c.Name, ""), hash, now)) return;
             if (Interlocked.CompareExchange(ref liveNamesBusy, 1, 0) != 0) return;
             // Noted before the write, so a write that fails is not tried again at every upload.
@@ -105,7 +106,7 @@ namespace TrackVice
             string name = c.Name;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { if (LiveViewNames.WriteWithUpload(web, upload, names, now)) Prefs.Set(LiveNamesHash + name, hash); }
+                try { if (LiveViewNames.WriteWithLink(web, link, names, now)) Prefs.Set(LiveNamesHash + name, hash); }
                 catch (Exception) { }
                 finally { Interlocked.Exchange(ref liveNamesBusy, 0); }
             });

@@ -29,11 +29,11 @@ export function link(srv, o = {}) {
   frag.q = q;
   if (o.w) frag.w = o.w;
   if (o.old) frag.o = 1;
-  if (o.names && scope === 'd') frag.n = typeof o.names === 'string' ? o.names : namesSig({ st, se, si });
   const token = fragment(frag);
+  const n = o.names ? '&n=' + encodeURIComponent(typeof o.names === 'string' ? o.names : namesSig({ st, se, si })) : '';
   const path = o.path || '/trackvice-web/live/index.html';
   const pageQ = '?sv=2022-11-02&si=page-1&sr=b&spr=https&sig=cGFnZXNpZ25hdHVyZXBhZ2VzaWduYXR1cmVwYWdlc2k%3D';
-  return { url: (o.origin || srv.origin) + path + pageQ + '#' + token + (o.params ? '&' + o.params : ''), token, sig: decodeURIComponent(q.split('sig=')[1]) };
+  return { url: (o.origin || srv.origin) + path + pageQ + '#' + token + n + (o.params ? '&' + o.params : ''), token, sig: decodeURIComponent(q.split('sig=')[1]) };
 }
 
 // Opens a page with a fixed clock, a fixed zone and full request auditing.

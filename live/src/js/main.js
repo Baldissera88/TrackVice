@@ -286,7 +286,7 @@ async function readList(gen) {
 // names.json: read only while something shows an ID, at most every refreshSec, on its own. Whatever goes wrong, the page keeps what it has and shows the IDs.
 async function readNames() {
   if (S.namesBusy || Date.now() - S.namesAt < NAMES.refreshSec * 1000) return;
-  const url = namesUrl(S.root, S.token);
+  const url = namesUrl(S.root, S.token, S.params.n);
   if (!url) return;
   S.namesBusy = true;
   S.namesAt = Date.now();

@@ -88,15 +88,49 @@ namespace TrackVice
             return c;
         }
 
-        // Publishes the page built into this TrackVice. The page policy is renewed by the caller.
-        public static void Publish(IWeb web, OwnStorage own, byte[] page, DateTime nowUtc)
+        // Publishes the page built into this TrackVice. The page policy is renewed by the caller. False when the page in
+        // storage is from a newer TrackVice (another PC): it is kept, as an older page could refuse that PC's links.
+        public static bool Publish(IWeb web, OwnStorage own, byte[] page, DateTime nowUtc)
         {
             if (page == null || page.Length == 0) throw new SetupException("This TrackVice has no live view page built in.");
+            LivePageState now = null;
+            try { now = Check(web, own, nowUtc); }
+            catch (SetupException) { now = null; }
+            if (StorageNewer(now, page)) return false;
             WebCall c = PublishCall(own, page);
             SharedKey.Sign(c, own.Account, own.Key, nowUtc);
             WebReply r = web.Send(c);
             if (r.Status != 201 && r.Status != 200)
                 throw new SetupException("The live view page could not be published (HTTP " + r.Status + (r.Header("x-ms-error-code") != null ? ", " + r.Header("x-ms-error-code") : "") + ").", r.Status, r.Header("x-ms-error-code"));
+            return true;
+        }
+
+        // True when the page in storage says a newer version than this page.
+        public static bool StorageNewer(LivePageState s, byte[] page)
+        {
+            return s != null && s.There && CompareVersions(s.Version, VersionOf(page) ?? LiveViewContract.PageVersion) > 0;
+        }
+
+        // Dotted numbers compared as numbers (2.10.0 after 2.9.1). A version that is not one sorts first.
+        public static int CompareVersions(string a, string b)
+        {
+            int[] x = Parts(a), y = Parts(b);
+            if (x == null || y == null) return x == null ? (y == null ? 0 : -1) : 1;
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                int p = i < x.Length ? x[i] : 0, q = i < y.Length ? y[i] : 0;
+                if (p != q) return p < q ? -1 : 1;
+            }
+            return 0;
+        }
+
+        static int[] Parts(string v)
+        {
+            if (string.IsNullOrEmpty(v) || !Regex.IsMatch(v, "^[0-9]{1,6}(\\.[0-9]{1,6}){0,3}$")) return null;
+            string[] p = v.Split('.');
+            int[] r = new int[p.Length];
+            for (int i = 0; i < p.Length; i++) r[i] = int.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
+            return r;
         }
 
         // Reads the page's metadata with the account key, or with the page link when no key is at hand.
@@ -132,6 +166,7 @@ namespace TrackVice
         // Publishes the page when the one there is not this TrackVice's. True when it published.
         public static bool NeedsUpdate(LivePageState s, byte[] page)
         {
+            if (StorageNewer(s, page)) return false;
             return s == null || !s.There || s.Sha256 != Sha256(page);
         }
 

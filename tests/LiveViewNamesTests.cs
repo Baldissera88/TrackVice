@@ -19,6 +19,9 @@ namespace TrackVice.Tests
             Signature();
             Fragment();
             Service();
+            Readers();
+            Deleted();
+            PageVersions();
         }
 
         static Dictionary<string, string> Names()
@@ -87,17 +90,20 @@ namespace TrackVice.Tests
         {
             DateTime st = new DateTime(2026, 12, 10, 8, 30, 0, DateTimeKind.Utc), se = new DateTime(2026, 12, 11, 8, 45, 0, DateTimeKind.Utc);
             string q = LiveViewSas.Device(DemoLiveWeb.Account, LiveViewFixtures.Did, "live-dev-3", st, se, Now, DemoLiveWeb.Key);
-            string sig = LiveViewSas.DeviceNames(DemoLiveWeb.Account, q, DemoLiveWeb.Key);
-            // Azure's 2022-11-02 string-to-sign for this one blob, read only through the same policy and times.
-            string sts = string.Join("\n", new string[] { "", "2026-12-10T08:30:00Z", "2026-12-11T08:45:00Z", "/blob/" + DemoLiveWeb.Account + "/trackvice-live/names.json", "live-dev-3", "", "https", "2022-11-02", "b", "", "", "", "attachment", "", "", "application/json" });
-            T.Eq(Hmac(sts), sig, "the names signature is Azure's for names.json under the device link's policy and times");
+            string sig = LiveViewSas.Names(DemoLiveWeb.Account, q, DemoLiveWeb.Key);
+            // Azure's 2022-11-02 string-to-sign for this one blob in trackvice-web, read through the same policy and times.
+            string sts = string.Join("\n", new string[] { "", "2026-12-10T08:30:00Z", "2026-12-11T08:45:00Z", "/blob/" + DemoLiveWeb.Account + "/trackvice-web/live/names.json", "live-dev-3", "", "https", "2022-11-02", "b", "", "", "", "attachment", "", "", "application/json" });
+            T.Eq(Hmac(sts), sig, "the names signature is Azure's for trackvice-web/live/names.json under the device link's policy and times");
             T.Check(!q.Contains(Uri.EscapeDataString(sig)), "it is not the summary's signature");
             T.Check(LiveViewLink.IsSig(sig), "a signature");
             string qc = LiveViewSas.Customer(DemoLiveWeb.Account, "live-cust-a-1", st, se, Now, DemoLiveWeb.Key);
-            T.Check(LiveViewSas.DeviceNames(DemoLiveWeb.Account, qc, DemoLiveWeb.Key) == null, "a customer link needs none: it reads the container");
-            T.Check(LiveViewSas.DeviceNames(DemoLiveWeb.Account, "sv=x", DemoLiveWeb.Key) == null, "not a link, no signature");
-            T.Check(LiveViewContract.In(LiveViewContract.FragmentKeys, "n"), "n is a fragment key");
-            T.Eq("names.json", LiveViewNames.Blob, "the blob, at the top of trackvice-live, outside d/ that the list reads");
+            string sc = LiveViewSas.Names(DemoLiveWeb.Account, qc, DemoLiveWeb.Key);
+            string stsC = string.Join("\n", new string[] { "", "2026-12-10T08:30:00Z", "2026-12-11T08:45:00Z", "/blob/" + DemoLiveWeb.Account + "/trackvice-web/live/names.json", "live-cust-a-1", "", "https", "2022-11-02", "b", "", "", "", "attachment", "", "", "application/json" });
+            T.Eq(Hmac(stsC), sc, "a customer link gets one too: that blob only (sr=b), not the container");
+            T.Check(LiveViewSas.Names(DemoLiveWeb.Account, "sv=x", DemoLiveWeb.Key) == null, "not a link, no signature");
+            T.Check(!LiveViewContract.In(LiveViewContract.FragmentKeys, "n"), "n is not a token key: pages before 2.9.1 refuse unknown keys");
+            T.Eq("live/names.json", LiveViewNames.Blob, "the blob, next to the page in trackvice-web");
+            T.Check(!LiveViewContract.UpPerms.Contains("r") && LiveViewContract.UpPerms.Length > 0, "the agents' upload link is for trackvice-live only");
         }
 
         static void Fragment()
@@ -109,22 +115,19 @@ namespace TrackVice.Tests
             f.Blob = LiveViewContract.BlobOf(LiveViewFixtures.Did);
             f.Query = LiveViewSas.Device(DemoLiveWeb.Account, LiveViewFixtures.Did, "live-dev-1", st, se, Now, DemoLiveWeb.Key);
             f.View = "s";
-            string without = LiveViewLink.Encode(f);
-            T.Check(!Encoding.UTF8.GetString(LiveViewLink.FromBase64Url(without.Substring(5))).Contains("\"n\""), "no n without a signature: the link as before");
-            f.NamesSig = LiveViewSas.DeviceNames(DemoLiveWeb.Account, f.Query, DemoLiveWeb.Key);
+            string token = LiveViewLink.Encode(f);
+            T.Eq(token, LiveViewLink.Fragment(f), "no n without a signature: the link as before");
+            f.NamesSig = LiveViewSas.Names(DemoLiveWeb.Account, f.Query, DemoLiveWeb.Key);
+            T.Eq(token, LiveViewLink.Encode(f), "the token is the same with a names signature, so a page before 2.9.1 takes it");
+            string frag = LiveViewLink.Fragment(f);
+            T.Eq(token + "&n=" + Uri.EscapeDataString(f.NamesSig), frag, "n is a viewer parameter after the token");
             string why;
-            LiveViewFragment back = LiveViewLink.Decode(LiveViewLink.Encode(f), out why);
-            T.Check(back != null && back.NamesSig == f.NamesSig, "n goes into the link and back " + why);
-            T.Check(LiveViewLink.Encode(f).Length < LiveViewContract.MaxFragment, "the link stays short");
-            LiveViewFragment c = new LiveViewFragment();
-            c.Scope = "c"; c.Id = "M4PQ2Z"; c.View = "t";
-            c.Query = LiveViewSas.Customer(DemoLiveWeb.Account, "live-cust-a-1", st, se.AddDays(6), Now, DemoLiveWeb.Key);
-            c.NamesSig = f.NamesSig;
-            T.Check(!Encoding.UTF8.GetString(LiveViewLink.FromBase64Url(LiveViewLink.Encode(c).Substring(5))).Contains("\"n\""), "a customer link never carries n");
-            string json = "{\"s\":\"c\",\"i\":\"M4PQ2Z\",\"q\":" + LiveJson.Str(c.Query) + ",\"n\":" + LiveJson.Str(f.NamesSig) + "}";
-            T.Check(LiveViewLink.Decode("tvl1." + LiveViewLink.ToBase64Url(Encoding.UTF8.GetBytes(json)), out why) == null && why == "n", "a customer link with n is refused");
-            string bad = "{\"s\":\"d\",\"i\":\"K3F7QW\",\"b\":\"" + f.Blob + "\",\"q\":" + LiveJson.Str(f.Query) + ",\"n\":\"abc\"}";
-            T.Check(LiveViewLink.Decode("tvl1." + LiveViewLink.ToBase64Url(Encoding.UTF8.GetBytes(bad)), out why) == null && why == "n", "an n that is not a signature is refused");
+            LiveViewFragment back = LiveViewLink.Decode("https://x.blob.core.windows.net/trackvice-web/live/index.html?sig=1#" + frag + "&theme=light", out why);
+            T.Check(back != null && back.NamesSig == f.NamesSig, "n comes back from a link " + why);
+            T.Check(LiveViewLink.Decode(token + "&n=abc", out why).NamesSig == null, "an n that is not a signature is left out, as the page does");
+            T.Check(LiveViewLink.Decode(token, out why).NamesSig == null, "a link without n has none");
+            string json = "{\"s\":\"d\",\"i\":\"K3F7QW\",\"b\":\"" + f.Blob + "\",\"q\":" + LiveJson.Str(f.Query) + ",\"n\":" + LiveJson.Str(f.NamesSig) + "}";
+            T.Check(LiveViewLink.Decode("tvl1." + LiveViewLink.ToBase64Url(Encoding.UTF8.GetBytes(json)), out why) == null, "n inside the token is refused");
         }
 
         static void Service()
@@ -135,21 +138,29 @@ namespace TrackVice.Tests
                 LiveViewPlace place = LiveViewPlace.Of(LiveViewDemo.Code(key), null);
                 LiveViewConfig cfg = LiveViewConfig.New("Contoso");
                 LiveViewLinks links = new LiveViewLinks();
-                byte[] page = Encoding.UTF8.GetBytes("<!DOCTYPE html><html><head><meta name=\"tv-page\" content=\"2.9.1\"></head></html>");
+                byte[] page = Page("2.9.1");
                 Arm arm = new Arm(w, delegate { return "t"; });
 
-                // Without names from Intune nothing is written, and links are as before.
+                // Without names from Intune nothing is written.
                 LiveViewTurnOn on = LiveViewService.TurnOn(arm, w, Acct(null), place, cfg, key, links, page, "Contoso", Now, null);
-                T.Check(!w.Has(LiveViewContract.LiveContainer, LiveViewNames.Blob), "no names: no names.json");
+                T.Check(!w.Has(LiveViewContract.WebContainer, LiveViewNames.Blob), "no names: no names.json");
                 T.Check(!on.Done.Exists(delegate (string s) { return s.Contains(LiveViewNames.Blob); }), "and turn on does not mention it");
+                List<string> web = w.Policies(LiveViewContract.WebContainer);
+                T.Check(web.Contains(on.Policies.Dev) && web.Contains(on.Policies.CustA) && web.Contains(on.Policies.CustB), "turn on mirrors the readers on trackvice-web");
+                T.Check(!web.Contains(on.Policies.Up), "never the upload policy");
 
-                // Turn on again with names: written next to the summaries.
+                // Turn on again with names: written in trackvice-web, not where agents write.
                 LiveViewConfig cfg2 = cfg.Copy();
-                LiveViewTurnOn on2 = LiveViewService.TurnOn(arm, w, Acct(Names()), place, cfg2, key, links, page, "Contoso", Now, null);
-                T.Check(w.Has(LiveViewContract.LiveContainer, LiveViewNames.Blob), "turn on writes names.json in trackvice-live");
+                string kept = null;
+                LiveViewAccount withNames = Acct(Names());
+                withNames.KeepNamesLink = delegate (string l) { kept = l; };
+                LiveViewTurnOn on2 = LiveViewService.TurnOn(arm, w, withNames, place, cfg2, key, links, page, "Contoso", Now, null);
+                T.Check(w.Has(LiveViewContract.WebContainer, LiveViewNames.Blob), "turn on writes live/names.json in trackvice-web");
+                T.Check(!w.Has(LiveViewContract.LiveContainer, "names.json"), "nothing in trackvice-live, which the agents' upload link can write");
                 T.Check(on2.Done.Exists(delegate (string s) { return s.Contains(LiveViewNames.Blob); }), "and says so");
-                WebCall put = w.Calls.Find(delegate (WebCall c) { return c.Method == "PUT" && c.Url.EndsWith("/" + LiveViewContract.LiveContainer + "/" + LiveViewNames.Blob); });
-                T.Check(put != null && put.ContentType == "application/json", "as JSON, with the account key");
+                WebCall put = w.Calls.Find(delegate (WebCall c) { return c.Method == "PUT" && c.Url.EndsWith("/" + LiveViewContract.WebContainer + "/" + LiveViewNames.Blob); });
+                T.Check(put != null && put.ContentType == "application/json" && put.Headers.ContainsKey("Authorization"), "as JSON, with the account key");
+                T.Check(LiveViewNames.WriteUrl(kept) != null, "the window gets its own write link for the refresh");
 
                 LiveShareTarget t = new LiveShareTarget();
                 t.Sid = LiveViewFixtures.Sid; t.Device = "CONTOSO-LT0417"; t.LiveId = LiveViewFixtures.Did; t.AgentVersion = "2.9.1";
@@ -158,27 +169,21 @@ namespace TrackVice.Tests
                 string why;
                 LiveViewFragment f = LiveViewLink.Decode(dl.Link, out why);
                 T.Check(f != null && f.NamesSig != null, "a new device link has the names signature " + why);
-                T.Eq(LiveViewSas.DeviceNames(DemoLiveWeb.Account, f.Query, DemoLiveWeb.Key), f.NamesSig, "for its own policy and times");
+                T.Eq(LiveViewSas.Names(DemoLiveWeb.Account, f.Query, DemoLiveWeb.Key), f.NamesSig, "for its own policy and times");
+                T.Check(dl.Link.Contains("#" + LiveViewLink.Encode(f) + "&n="), "as a parameter after the token");
                 T.Check(w.Calls.Exists(delegate (WebCall c) { return c.Method == "PUT" && c.Url.EndsWith("/" + LiveViewNames.Blob); }), "making a link writes the names again");
-                LiveLink noPage = LiveViewService.DeviceLink(w, Acct(null), cfg2, t, 24, "s", "", links, null, Now);
-                T.Check(LiveViewLink.Decode(noPage.Link, out why).NamesSig == null, "without the page of this TrackVice in place, no n: an older page would refuse the link");
 
                 w.Calls.Clear();
                 LiveLink cl = LiveViewService.CustomerLink(w, Acct(Names()), "b", 7, "", links, page, Now);
-                T.Check(LiveViewLink.Decode(cl.Link, out why).NamesSig == null, "a customer link reads names.json with its own access");
+                LiveViewFragment cf = LiveViewLink.Decode(cl.Link, out why);
+                T.Check(cf != null && cf.NamesSig == LiveViewSas.Names(DemoLiveWeb.Account, cf.Query, DemoLiveWeb.Key), "a customer link has its own names signature");
                 T.Check(w.Calls.Exists(delegate (WebCall c) { return c.Method == "PUT" && c.Url.EndsWith("/" + LiveViewNames.Blob); }), "a customer link writes the names too");
 
-                // Renewed links: stop device links signs again; n stays only on a link that had it.
-                List<LiveLink> re = LiveViewService.StopDeviceLinks(w, Acct(Names()), links, new string[] { dl.Id, noPage.Id }, Now);
-                LiveViewFragment r1 = null, r2 = null;
-                foreach (LiveLink l in re)
-                {
-                    if (l.Id == dl.Id) r1 = LiveViewLink.Decode(l.Link, out why);
-                    if (l.Id == noPage.Id) r2 = LiveViewLink.Decode(l.Link, out why);
-                }
+                // Renewed links: stop device links signs again, n with the new policy.
+                List<LiveLink> re = LiveViewService.StopDeviceLinks(w, Acct(Names()), links, new string[] { dl.Id }, Now);
+                LiveViewFragment r1 = LiveViewLink.Decode(re[0].Link, out why);
                 T.Check(r1 != null && r1.NamesSig != null && r1.NamesSig != f.NamesSig, "a renewed link gets a names signature for its new policy");
-                T.Eq(LiveViewSas.DeviceNames(DemoLiveWeb.Account, r1.Query, DemoLiveWeb.Key), r1.NamesSig, "that matches its new query");
-                T.Check(r2 != null && r2.NamesSig == null, "a link that had none gets none");
+                T.Eq(LiveViewSas.Names(DemoLiveWeb.Account, r1.Query, DemoLiveWeb.Key), r1.NamesSig, "that matches its new query");
 
                 // A failing write never stops a link.
                 LiveViewAccount broken = Acct(Names());
@@ -186,6 +191,104 @@ namespace TrackVice.Tests
                 T.Check(!LiveViewNames.Write(w, broken, Now), "a write that fails says so and does not throw");
                 T.Check(!LiveViewNames.Write(w, Acct(new Dictionary<string, string>()), Now), "no names, no write");
             }
+        }
+
+        // The readers on trackvice-web follow the live policies: a stopped link cannot read names.json either.
+        static void Readers()
+        {
+            using (RSACryptoServiceProvider key = UpdateKeys.Create())
+            {
+                DemoLiveWeb w = new DemoLiveWeb();
+                LiveViewLinks links = new LiveViewLinks();
+                Arm arm = new Arm(w, delegate { return "t"; });
+                LiveViewTurnOn on = LiveViewService.TurnOn(arm, w, Acct(Names()), LiveViewPlace.Of(LiveViewDemo.Code(key), null), LiveViewConfig.New("Contoso"), key, links, Page("2.9.1"), "Contoso", Now, null);
+                string dev = on.Policies.Dev, a = on.Policies.CustA;
+                LiveViewService.StopDeviceLinks(w, Acct(Names()), links, new string[0], Now);
+                List<string> web = w.Policies(LiveViewContract.WebContainer);
+                LiveViewPolicies now = LiveViewAccess.Policies(w, Acct(null).Own(), Now);
+                T.Check(!web.Contains(dev) && web.Contains(now.Dev), "Stop device links replaces the reader on trackvice-web too");
+                T.Check(web.Contains(a), "the customer readers stay");
+                LiveViewService.StopSlot(w, Acct(null), "a", links, Now);
+                T.Check(!w.Policies(LiveViewContract.WebContainer).Contains(a), "stopping a customer slot stops its reader");
+                LiveViewPolicies all = LiveViewService.StopAll(w, Acct(null), links, Now);
+                web = w.Policies(LiveViewContract.WebContainer);
+                T.Check(web.Contains(all.Dev) && web.Contains(all.CustA) && web.Contains(all.CustB) && !web.Contains(now.Dev), "Stop all: only the new readers");
+                T.Check(web.Exists(delegate (string n) { return LiveViewAccess.Page.Generation(n) > 0; }), "the page policy stays");
+                T.Eq(0, LiveViewAccess.Policies(w, Acct(null).Own(), Now).WebForeign.Count, "readers are TrackVice's, not foreign");
+                foreach (string n in web) if (LiveViewAccess.IsLive(n)) T.Check(LiveViewAccess.HasReader(w, Acct(null).Own(), n, Now), "read only: " + n);
+
+                // An account turned on before 2.9.1: the readers are made with the first link.
+                LiveViewAccess.SyncReaders(w, Acct(null).Own(), Now, new LiveViewPolicies());
+                T.Check(!w.Policies(LiveViewContract.WebContainer).Exists(LiveViewAccess.IsLive), "no readers left");
+                LiveShareTarget t = new LiveShareTarget();
+                t.Sid = LiveViewFixtures.Sid; t.Device = "CONTOSO-LT0417"; t.LiveId = LiveViewFixtures.Did; t.AgentVersion = "2.9.1";
+                LiveLink dl = LiveViewService.DeviceLink(w, Acct(Names()), LiveViewConfig.New("Contoso"), t, 24, "s", "", links, Page("2.9.1"), Now);
+                string why;
+                T.Check(LiveViewLink.Decode(dl.Link, out why).NamesSig != null && w.Policies(LiveViewContract.WebContainer).Contains(all.Dev), "the first link makes the reader and has n");
+
+                // No room on trackvice-web (Azure allows 5): the link is made without n, stale readers still go.
+                List<AccessPolicy> full = new List<AccessPolicy>();
+                foreach (AccessPolicy x in ContainerAcl.Get(w, Acct(null).Own(), LiveViewContract.WebContainer, Now)) if (LiveViewAccess.Page.Generation(x.Id) > 0) full.Add(x);
+                for (int i = 0; i < 3; i++) { AccessPolicy p = new AccessPolicy(); p.Id = "other-" + i; p.Permission = "r"; full.Add(p); }
+                AccessPolicy stale = new AccessPolicy(); stale.Id = "live-dev-1"; stale.Permission = "r"; full.Add(stale);
+                ContainerAcl.Set(w, Acct(null).Own(), LiveViewContract.WebContainer, full, Now);
+                T.Check(!LiveViewAccess.SyncReaders(w, Acct(null).Own(), Now, all), "no room: says so");
+                T.Check(!w.Policies(LiveViewContract.WebContainer).Contains("live-dev-1"), "a stale reader goes even then");
+                LiveLink no = LiveViewService.DeviceLink(w, Acct(Names()), LiveViewConfig.New("Contoso"), t, 24, "s", "", links, null, Now);
+                T.Check(no != null && LiveViewLink.Decode(no.Link, out why).NamesSig == null, "and the link works without n");
+            }
+        }
+
+        // Turn off and Stop all delete names.json.
+        static void Deleted()
+        {
+            using (RSACryptoServiceProvider key = UpdateKeys.Create())
+            {
+                DemoLiveWeb w = new DemoLiveWeb();
+                LiveViewLinks links = new LiveViewLinks();
+                Arm arm = new Arm(w, delegate { return "t"; });
+                LiveViewConfig cfg = LiveViewConfig.New("Contoso");
+                LiveViewService.TurnOn(arm, w, Acct(Names()), LiveViewPlace.Of(LiveViewDemo.Code(key), null), cfg, key, links, Page("2.9.1"), "Contoso", Now, null);
+                T.Check(w.Has(LiveViewContract.WebContainer, LiveViewNames.Blob), "there after turn on");
+                LiveViewService.StopAll(w, Acct(null), links, Now);
+                T.Check(!w.Has(LiveViewContract.WebContainer, LiveViewNames.Blob), "Stop all deletes names.json");
+                LiveViewNames.Write(w, Acct(Names()), Now);
+                List<string> lines = LiveViewService.TurnOff(w, Acct(null), cfg, key, Now);
+                T.Check(!w.Has(LiveViewContract.WebContainer, LiveViewNames.Blob), "Turn off deletes names.json");
+                T.Check(lines.Exists(delegate (string s) { return s.Contains(LiveViewNames.Blob); }), "and says so");
+                T.Check(!w.Policies(LiveViewContract.WebContainer).Exists(LiveViewAccess.IsLive), "and no reader is left on trackvice-web");
+                T.Check(!LiveViewNames.Delete(w, Acct(null).Own(), Now), "deleting a file that is not there is fine");
+                T.Check(LayoutTests.Src("src/OffboardStorage.cs").Contains("LiveOff("), "Offboard turns live view off, so the same happens there");
+            }
+        }
+
+        // A page is never replaced by an older one; an older one is replaced.
+        static void PageVersions()
+        {
+            T.Eq(1, LiveViewPage.CompareVersions("2.10.0", "2.9.1"), "numbers, not text");
+            T.Eq(0, LiveViewPage.CompareVersions("2.9.1", "2.9.1.0"), "the same");
+            T.Eq(-1, LiveViewPage.CompareVersions("2.9.0", "2.9.1"), "older");
+            T.Eq(-1, LiveViewPage.CompareVersions("x", "2.9.1"), "not a version sorts first");
+            DemoLiveWeb w = new DemoLiveWeb();
+            OwnStorage own = Acct(null).Own();
+            LiveViewPage.CreateContainer(w, own, LiveViewContract.WebContainer, Now);
+            T.Check(LiveViewService.EnsurePage(w, own, Page("2.9.0"), Now), "an empty place gets the page");
+            T.Check(LiveViewService.EnsurePage(w, own, Page("2.9.1"), Now), "an older page is replaced");
+            T.Eq("2.9.1", LiveViewPage.Check(w, own, Now).Version, "by this one");
+            T.Check(!LiveViewService.EnsurePage(w, own, Page("2.9.0"), Now), "a newer page is not replaced by an older TrackVice");
+            T.Check(!LiveViewPage.Publish(w, own, Page("2.9.0"), Now), "not even by Publish");
+            T.Eq("2.9.1", LiveViewPage.Check(w, own, Now).Version, "it stays");
+            T.Check(LiveViewService.EnsurePage(w, own, Page("2.9.1", "changed"), Now), "the same version with other bytes is published, as before");
+        }
+
+        static byte[] Page(string version)
+        {
+            return Page(version, "");
+        }
+
+        static byte[] Page(string version, string extra)
+        {
+            return Encoding.UTF8.GetBytes("<!DOCTYPE html><html><head><meta name=\"tv-page\" content=\"" + version + "\"></head>" + extra + "</html>");
         }
 
         static LiveViewAccount Acct(Dictionary<string, string> names)

@@ -107,6 +107,8 @@ namespace TrackVice
         public string Name = "", BlobEndpoint = "", Key = "", Id = "";
         // The names TrackVice read from Intune for this customer (item key to name), for names.json. Null writes none.
         public Dictionary<string, string> Names;
+        // Given the new write link for names.json each time it is written with the key, so the window can keep it.
+        public Action<string> KeepNamesLink;
 
         public OwnStorage Own()
         {
@@ -243,7 +245,7 @@ namespace TrackVice
             {
                 AccessPolicy x = Page.Find(page);
                 p.Page = x == null ? null : x.Id;
-                foreach (AccessPolicy a in page) if (Page.Generation(a.Id) == 0) p.WebForeign.Add(a.Id);
+                foreach (AccessPolicy a in page) if (Page.Generation(a.Id) == 0 && !IsLive(a.Id)) p.WebForeign.Add(a.Id);
             }
             return p;
         }
@@ -410,6 +412,9 @@ namespace TrackVice
             });
             res.Page = RenewPage(web, own, nowUtc, Known(known, Page));
             Remember(web, own, nowUtc, res.Up, res.Dev, res.CustA, res.CustB, res.Page);
+            // The page shows names without the readers only as IDs: turning on does not fail for them.
+            try { SyncReaders(web, own, nowUtc, res); }
+            catch (SetupException) { }
             return res;
         }
 
@@ -456,6 +461,8 @@ namespace TrackVice
                 return new KeyValuePair<List<AccessPolicy>, string>(Ordered(l), n);
             });
             Remember(web, own, nowUtc, name);
+            // A stopped reader must not read names.json either: its copy on trackvice-web goes now.
+            if (f != Up) SyncReaders(web, own, nowUtc, Policies(web, own, nowUtc));
             return name;
         }
 
@@ -487,7 +494,46 @@ namespace TrackVice
                 return new KeyValuePair<List<AccessPolicy>, int>(Ordered(l), 0);
             });
             Remember(web, own, nowUtc, res.Dev, res.CustA, res.CustB);
+            SyncReaders(web, own, nowUtc, res);
             return res;
+        }
+
+        // ---- the readers of names.json on trackvice-web ----
+
+        // A stored access policy belongs to one container, so the device and customer policies of trackvice-live are
+        // copied to trackvice-web under the same names, read only: a link's names signature (LiveViewSas.Names) then
+        // works for exactly as long as the link itself, and stops with it. Never the upload policy. True when the web
+        // container has exactly these readers; false when Azure's limit of 5 leaves no room (then stale ones still go).
+        public static bool SyncReaders(IWeb web, OwnStorage own, DateTime nowUtc, LiveViewPolicies live)
+        {
+            List<string> want = new List<string>();
+            if (live != null) foreach (string n in new string[] { live.Dev, live.CustA, live.CustB }) if (n != null && IsLive(n) && Up.Generation(n) == 0) want.Add(n);
+            return Change<bool>(web, own, LiveViewContract.WebContainer, nowUtc, delegate (List<AccessPolicy> have)
+            {
+                List<AccessPolicy> keep = new List<AccessPolicy>();
+                foreach (AccessPolicy p in have) if (!IsLive(p.Id) || (want.Contains(p.Id) && p.Permission == Reader)) keep.Add(p);
+                List<AccessPolicy> all = new List<AccessPolicy>(keep);
+                foreach (string n in want)
+                    if (!keep.Exists(delegate (AccessPolicy p) { return p.Id == n; }))
+                    {
+                        AccessPolicy r = new AccessPolicy();
+                        r.Id = n;
+                        r.Permission = Reader;
+                        all.Add(r);
+                    }
+                if (all.Count > ContainerAcl.Max) return new KeyValuePair<List<AccessPolicy>, bool>(Ordered(keep), false);
+                return new KeyValuePair<List<AccessPolicy>, bool>(Ordered(all), true);
+            });
+        }
+
+        // The readers' permission on trackvice-web: read, never list or write.
+        public const string Reader = "r";
+
+        // True when trackvice-web has a reader for this policy name.
+        public static bool HasReader(IWeb web, OwnStorage own, string policy, DateTime nowUtc)
+        {
+            foreach (AccessPolicy p in Read(web, own, LiveViewContract.WebContainer, nowUtc).Policies) if (p.Id == policy && p.Permission == Reader) return true;
+            return false;
         }
 
         // A new upload link name for the agents: the old link stops; agents get the new one with live.json.

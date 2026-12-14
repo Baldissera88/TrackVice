@@ -3,16 +3,12 @@
 const NAMES = CONTRACT.names;
 const RX_NAMES_SCHEMA = new RegExp(NAMES.schemaAccept);
 
-// The URL of names.json with the link's own access: a customer link reads the container; a device link has a
-// signature of its own for this one blob (n), else null.
-function namesUrl(root, token) {
-  if (!token || !root) return null;
-  let q = token.sas.query;
-  if (token.scope === 'd') {
-    if (!token.namesSig) return null;
-    q = q.split('&').map(p => p.startsWith('sig=') ? 'sig=' + encodeURIComponent(token.namesSig) : p).join('&');
-  }
-  return root + '/' + encodeURIComponent(CONTRACT.containers.live) + '/' + NAMES.blob + '?' + q;
+// The URL of names.json in trackvice-web with the link's own policy and times: n in place of sig, for this one blob
+// (sr=b). Null without n (a link made before 2.9.1).
+function namesUrl(root, token, sig) {
+  if (!token || !root || typeof sig !== 'string' || !RX.sig.test(sig)) return null;
+  const q = token.sas.query.split('&').map(p => p.startsWith('sig=') ? 'sig=' + encodeURIComponent(sig) : p === 'sr=c' ? 'sr=b' : p).join('&');
+  return root + NAMES.path + '?' + q;
 }
 
 // A name that carries an ID: a word of 8 lowercase hex digits (the label a device gives a script or remediation), a

@@ -588,6 +588,7 @@ namespace TrackVice
             Add(l, LiveViewLinks.SecretName(n));
             Add(l, LiveViewService.UploadSecret(n));
             Add(l, LiveViewService.PageSecret(n));
+            Add(l, LiveViewService.NamesSecret(n));
             Add(l, UpdateLocations.PublishSecret(n));
             Add(l, UpdateLocations.PublishSecret(customer ?? ""));
             Add(l, "CustomerLinksEnd." + n);

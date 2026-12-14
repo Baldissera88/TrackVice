@@ -19,7 +19,8 @@ before(async () => { B = await chromium.launch(); srv = await startServer(); });
 after(async () => { for (const c of pages) await c.close().catch(() => {}); await B.close(); await srv.stop(); });
 beforeEach(() => srv.reset());
 
-const namesReads = () => srv.log.filter(x => /\/trackvice-live\/names\.json\?/.test(x.url));
+const namesReads = () => srv.log.filter(x => /\/names\.json\?/.test(x.url));
+const webReads = () => srv.log.filter(x => /^\/trackvice-web\/live\/names\.json\?/.test(x.url));
 const body = page => page.evaluate(() => document.body.innerText);
 
 // The running fixture with its current app as a platform script the device knows by ID only.
@@ -54,6 +55,7 @@ describe('names.json on a device link', () => {
     assert.ok(row.includes(LABEL), 'Technical shows the label with the start of the ID');
     const reads = namesReads();
     assert.equal(reads.length, 1, 'read once');
+    assert.equal(webReads().length, 1, 'from trackvice-web, where agents cannot write');
     assert.match(reads[0].url, /sr=b&si=live-dev-1/);
     assert.deepEqual(r.audit.errors, []);
   });
@@ -84,6 +86,17 @@ describe('names.json on a device link', () => {
     assert.ok(await r.page.isVisible('.devview'), 'still the device, not "turned off"');
     assert.ok((await body(r.page)).includes(LABEL));
   });
+  test('a stopped reader on trackvice-web: refused, the label stays', async () => {
+    const r = await go({ names: NAMES, setup: () => srv.webPolicies.delete('live-dev-1') });
+    assert.equal(namesReads().length, 1);
+    assert.ok((await body(r.page)).includes(LABEL));
+    assert.ok(await r.page.isVisible('.devview'));
+  });
+  test('n stays in the address after the page rewrites it', async () => {
+    const r = await go({ names: NAMES });
+    await r.page.waitForTimeout(100);
+    assert.match(await r.page.evaluate(() => location.hash), /&n=/);
+  });
   test('a link without n (made before 2.9.1) never asks for names.json', async () => {
     const r = await go({ names: NAMES, sig: false });
     assert.equal(namesReads().length, 0);
@@ -108,7 +121,7 @@ describe('names.json on a customer link', () => {
     for (const k of Object.keys(m)) m[k] = encodeURIComponent(m[k]);
     srv.put(didOf('n1'), '{}', { metadata: m });
     srv.names = NAMES;
-    const l = link(srv, { scope: 'c' });
+    const l = link(srv, { scope: 'c', names: true });
     const r = await open(B, l.url, {});
     pages.push(r.context);
     await r.page.waitForSelector('.custview', { timeout: 5000 });
@@ -116,7 +129,8 @@ describe('names.json on a customer link', () => {
     assert.ok((await body(r.page)).includes('Contoso - Set time zone'));
     const reads = namesReads();
     assert.equal(reads.length, 1);
-    assert.match(reads[0].url, /sr=c&si=live-cust-a-1/);
+    assert.equal(webReads().length, 1, 'from trackvice-web');
+    assert.match(reads[0].url, /sr=b&si=live-cust-a-1/);
     assert.equal(srv.log.filter(x => /\/trackvice-live\/d\//.test(x.url)).length, 0, 'no summary read for the overview');
   });
 });

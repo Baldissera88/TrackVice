@@ -52,8 +52,7 @@
     "b",
     "q",
     "w",
-    "o",
-    "n"
+    "o"
   ],
   "viewerParams": {
     "view": [
@@ -314,13 +313,14 @@
     "note": "quiet = no write (Last-Modified or written) for max(quietSec, 2 x restart.typicalSec); noChange = writes continue but lastNews older than noChangeSec"
   },
   "names": {
-    "blob": "names.json",
+    "path": "/trackvice-web/live/names.json",
+    "param": "n",
     "schema": "trackvice.live.names/1",
     "schemaAccept": "^trackvice\\.live\\.names/1(\\.[0-9]{1,4})?$",
     "maxBytes": 131072,
     "maxEntries": 2000,
     "refreshSec": 600,
-    "note": "Written by TrackVice (2.9.1) with the account key: item ID or label to name. A customer link reads it with its SAS; a device link with n, a signature for this blob under the same policy and times."
+    "note": "Written by TrackVice (2.9.1) in trackvice-web, which the agents' upload link cannot write: item ID or label to name. A device or customer link reads it with n, a viewer parameter after the token (pages before 2.9.1 ignore it): a signature for this one blob under the link's own policy, start and end, with sr=b; the reader policies are mirrored on trackvice-web, read only."
   },
   "sasKeysOptional": [],
   "sasOrder": [

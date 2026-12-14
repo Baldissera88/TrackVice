@@ -82,15 +82,15 @@ With [TrackVice Live](LIVE.md) turned on for a customer, agents from 2.8 also wr
 
 ### The names file (2.9.1)
 
-A device knows platform scripts, remediations and some apps by ID only. When TrackVice on your PC has read their names from Intune for a customer ([Names from Intune](REFERENCE.md#names-from-intune)), it writes them for the page next to the summaries, so viewers see the names instead of `Platform script bd9d626e`. The agents do not read Intune for this.
+A device knows platform scripts, remediations and some apps by ID only. When TrackVice on your PC has read their names from Intune for a customer ([Names from Intune](REFERENCE.md#names-from-intune)), it writes them in a file next to the page, so viewers see the names instead of `Platform script bd9d626e`. The agents do not read Intune for this.
 
 | | |
 |---|---|
-| What | `trackvice-live/names.json`: names of platform scripts, remediations and apps of the customer's Intune that its agent uploads of the last 7 days named by ID (as TrackVice on your PC read those uploads), each with the item ID the summaries use (12 characters of a hash of the Intune ID, not the ID itself) or the label a device shows (`Platform script bd9d626e`). No user, device, tenant or storage data. Names are cleaned like the summaries (mail addresses, links and paths taken out), at most 2,000 names and 128 KB |
-| Written | By TrackVice with the account key, when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update), or make a new live upload link; and with the live upload link kept on your PC, without a sign-in, when it reads names or new items for a device with the agent, at most every 3 hours. Only when TrackVice has names for the customer |
-| Who can read | Whoever has a live view link of that customer: a link to all devices with its own access to the container; a device link with a second signature for this one file, under the same access policy and end, so Stop and the link's end stop it too. Device links made before 2.9.1 do not read it. The page reads it only while something shows an ID |
-| Who can write | TrackVice, and like the summaries, anyone who has the customer code (the agents' live upload link can write in `trackvice-live`). The page treats it as untrusted text and falls back to the ID when it is missing or not valid |
-| Kept | Under the same rule as the summaries: 7 days after it was last written. After that the page shows IDs until TrackVice writes it again |
+| What | `trackvice-web/live/names.json`: names of platform scripts, remediations and apps of the customer's Intune that its agent uploads of the last 7 days named by ID (as TrackVice on your PC read those uploads), each with the item ID the summaries use (12 characters of a hash of the Intune ID, not the ID itself) or the label a device shows (`Platform script bd9d626e`). No user, device, tenant or storage data. Names are cleaned like the summaries (mail addresses, links and paths taken out), at most 2,000 names and 128 KB |
+| Written | By TrackVice with the account key, when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update), or make a new live upload link; and with its own write link for this one file kept on your PC (write only, 30 days), without a sign-in, when it reads names or new items for a device with the agent, at most every 3 hours. Only when TrackVice has names for the customer |
+| Who can read | Whoever has a live view link of that customer made from 2.9.1: the link carries a second signature for this one file, read only, under the same access policy, start and end, so Stop and the link's end stop it too. Links made before 2.9.1 do not read it. The page reads it only while something shows an ID |
+| Who can write | Only TrackVice: with the account key, or its own write link on your PC. The agents' upload link and the customer code cannot write in `trackvice-web`. The page still treats it as untrusted text and falls back to the ID when it is missing or not valid |
+| Kept | Until Stop all live links or Turn off deletes it, or TrackVice writes it again |
 
 ## Where the uploads are, who can read them, and for how long
 

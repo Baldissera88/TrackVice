@@ -35,9 +35,9 @@ export function sasQuery({ st, se, si, sr, did, rs = true }, key = KEY) {
   return `sv=2022-11-02&st=${encodeURIComponent(st)}&se=${encodeURIComponent(se)}&sr=${sr}&si=${si}&spr=https` +
     (rs ? '&rscd=attachment&rsct=application%2Fjson' : '') + `&sig=${encodeURIComponent(sig)}`;
 }
-// The signature a device link carries (n) for names.json: the same fields, for that blob.
+// The signature a link carries (n) for names.json in trackvice-web: the same fields, for that blob, sr=b.
 export function namesSig({ st, se, si }, key = KEY) {
-  return sign({ st, se, si, sr: 'b', resource: `/blob/${ACCOUNT}/trackvice-live/names.json`, rscd: 'attachment', rsct: 'application/json' }, key);
+  return sign({ st, se, si, sr: 'b', resource: `/blob/${ACCOUNT}/trackvice-web/live/names.json`, rscd: 'attachment', rsct: 'application/json' }, key);
 }
 export function fragment(o) {
   return 'tvl1.' + Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -56,6 +56,8 @@ export class FakeBlob {
     this.now = Date.parse('2026-12-10T09:15:00Z');
     this.clockBase = null;
     this.policies = new Map([['live-dev-1', 'r'], ['live-cust-a-1', 'rl'], ['live-cust-b-1', 'rl']]);
+    // trackvice-web: its own stored policies, the readers TrackVice mirrors for names.json (read only).
+    this.webPolicies = new Map([['live-dev-1', 'r'], ['live-cust-a-1', 'r'], ['live-cust-b-1', 'r']]);
     this.blobs = new Map();
     this.lists = null;
     this.fails = [];
@@ -101,7 +103,7 @@ export class FakeBlob {
   }
 
   // Returns null when allowed, else [status, code].
-  checkSas(q, op, path) {
+  checkSas(q, op, path, web = false) {
     const need = ['sv', 'st', 'se', 'sr', 'si', 'spr', 'sig'];
     for (const k of need) if (!q.has(k)) return [403, 'AuthenticationFailed'];
     const st = Date.parse(q.get('st')), se = Date.parse(q.get('se'));
@@ -109,14 +111,16 @@ export class FakeBlob {
     if (isNaN(st) || isNaN(se)) return [403, 'AuthenticationFailed'];
     if (now < st || now >= se) return [403, 'AuthenticationFailed'];
     const si = q.get('si');
-    if (!this.policies.has(si)) return [403, 'AuthenticationFailed'];
+    const policies = web ? this.webPolicies : this.policies;
+    if (!policies.has(si)) return [403, 'AuthenticationFailed'];
     const sr = q.get('sr');
+    if (web && sr !== 'b') return [403, 'AuthenticationFailed'];
     const resource = sr === 'b' ? `/blob/${ACCOUNT}${path}` : `/blob/${ACCOUNT}/trackvice-live`;
-    if (sr === 'b' && !/^\/trackvice-live\/(d\/[0-9a-f]{32}\.json|names\.json)$/.test(path)) return [403, 'AuthenticationFailed'];
+    if (sr === 'b' && !(web ? /^\/trackvice-web\/live\/names\.json$/ : /^\/trackvice-live\/d\/[0-9a-f]{32}\.json$/).test(path)) return [403, 'AuthenticationFailed'];
     for (const k of q.keys()) if (!['sv', 'st', 'se', 'sr', 'si', 'spr', 'sig', 'rscd', 'rsct', 'restype', 'comp', 'prefix', 'include', 'maxresults', 'marker'].includes(k)) return [403, 'AuthenticationFailed'];
     const expect = sign({ st: q.get('st'), se: q.get('se'), si, sr, resource, spr: q.get('spr'), sv: q.get('sv'), rscd: q.get('rscd') || '', rsct: q.get('rsct') || '' });
     if (expect !== q.get('sig')) return [403, 'AuthenticationFailed'];
-    const perm = this.policies.get(si);
+    const perm = policies.get(si);
     // Azure answers every refusal of a stored-policy SAS with AuthenticationFailed (verified on a real account).
     if (op === 'list' && (sr !== 'c' || !perm.includes('l'))) return [403, 'AuthenticationFailed'];
     if (op === 'read' && !perm.includes('r')) return [403, 'AuthenticationFailed'];
@@ -144,11 +148,24 @@ export class FakeBlob {
       return this.send(res, 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'x-ms-meta-tvpage': '2.8.0', 'ETag': '"page"' }, this.page);
     }
     if (path.startsWith('/devstoreaccount1/')) path = path.slice('/devstoreaccount1'.length);
+    if (path === '/trackvice-web/live/names.json') {
+      const f = this.takeFail('names');
+      if (f) {
+        if (f.drop) { req.socket.destroy(); return; }
+        return this.error(res, f.status, f.code);
+      }
+      const denied = this.checkSas(url.searchParams, 'read', path, true);
+      if (denied) return this.error(res, denied[0], denied[1]);
+      if (this.names === null) return this.error(res, 404, 'BlobNotFound');
+      const body = typeof this.names === 'string' ? this.names : JSON.stringify(this.names);
+      const h = { 'ETag': '"names"', 'Cache-Control': 'no-cache', 'Content-Type': url.searchParams.get('rsct') || 'application/json' };
+      if (url.searchParams.get('rscd')) h['Content-Disposition'] = url.searchParams.get('rscd');
+      return this.send(res, 200, h, body);
+    }
     const isList = path === '/trackvice-live' && url.searchParams.get('comp') === 'list' && url.searchParams.get('restype') === 'container';
     const blobM = /^\/trackvice-live\/(.+)$/.exec(path);
     if (!isList && !blobM) return this.error(res, 400, 'InvalidUri');
-    const isNames = !isList && blobM[1] === 'names.json';
-    const f = this.takeFail(isList ? 'list' : isNames ? 'names' : 'blob');
+    const f = this.takeFail(isList ? 'list' : 'blob');
     if (f) {
       if (f.drop) { req.socket.destroy(); return; }
       if (f.delayMs) { setTimeout(() => this.error(res, f.status, f.code), f.delayMs); return; }
@@ -158,13 +175,6 @@ export class FakeBlob {
     if (denied) return this.error(res, denied[0], denied[1]);
     if (!this.container) return this.error(res, 404, 'ContainerNotFound');
     if (isList) return this.list(url, res);
-    if (isNames) {
-      if (this.names === null) return this.error(res, 404, 'BlobNotFound');
-      const body = typeof this.names === 'string' ? this.names : JSON.stringify(this.names);
-      const h = { 'ETag': '"names"', 'Cache-Control': 'no-cache', 'Content-Type': url.searchParams.get('rsct') || 'application/json' };
-      if (url.searchParams.get('rscd')) h['Content-Disposition'] = url.searchParams.get('rscd');
-      return this.send(res, 200, h, body);
-    }
     const did = /^d\/([0-9a-f]{32})\.json$/.exec(blobM[1]);
     const b = did && this.blobs.get(did[1]);
     if (!b) return this.error(res, 404, 'BlobNotFound');

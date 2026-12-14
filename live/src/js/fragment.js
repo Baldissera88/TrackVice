@@ -73,15 +73,12 @@ function parseFragment(hash) {
   } else if (scope === 'c') w = 't';
   let old = false;
   if (o.o !== undefined) { if (o.o !== 1 || scope !== 'd') return fail('old'); old = true; }
-  // n (2.9.1): the device link's signature for names.json.
-  let namesSig = null;
-  if (o.n !== undefined) { if (scope !== 'd' || typeof o.n !== 'string' || !RX.sig.test(o.n)) return fail('names'); namesSig = o.n; }
-  const token = Object.freeze({ scope, id: o.i, blob: scope === 'd' ? o.b : null, did: scope === 'd' ? o.b.slice(2, 34) : null, sas: Object.freeze(sas), view: w, old, namesSig });
+  const token = Object.freeze({ scope, id: o.i, blob: scope === 'd' ? o.b : null, did: scope === 'd' ? o.b.slice(2, 34) : null, sas: Object.freeze(sas), view: w, old });
   return { ok: true, token, params: parseParams(amp < 0 ? '' : hash.slice(amp + 1), scope), tokenText };
 }
 
 function parseParams(str, scope) {
-  const p = { view: null, theme: null, tv: false, d: null, f: 'all', find: '', reload: false };
+  const p = { view: null, theme: null, tv: false, d: null, f: 'all', find: '', reload: false, n: null };
   if (!str) return p;
   for (const part of str.split('&').slice(0, 20)) {
     const eq = part.indexOf('=');
@@ -96,12 +93,15 @@ function parseParams(str, scope) {
     else if (k === 'f' && (v === 'all' || v === 'autopilot' || v === 'ts')) p.f = v;
     else if (k === 'find') p.find = clean(v, CONTRACT.viewerParams.find) || '';
     else if (k === 'reload' && v === '1') p.reload = true;
+    // n (2.9.1): the link's signature for names.json. A parameter, so a page before 2.9.1 ignores it.
+    else if (k === CONTRACT.names.param && RX.sig.test(v)) p.n = v;
   }
   return p;
 }
 
 function buildHash(tokenText, p) {
   const out = [tokenText];
+  if (p.n) out.push(CONTRACT.names.param + '=' + encodeURIComponent(p.n));
   if (p.view) out.push('view=' + p.view);
   if (p.theme) out.push('theme=' + p.theme);
   if (p.tv) out.push('tv=1');

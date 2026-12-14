@@ -83,12 +83,13 @@ add('SAS bad percent escape', fragment(dev({ q: replaceQ(qd, 'sig', '%E0%A4%A') 
 add('SAS sv not a date', fragment(dev({ q: replaceQ(qd, 'sv', 'latest') })), false, 'sas');
 add('fragment over 4 KiB decoded', fragment(dev({ i: 'K3F7QW', q: qd, w: 's', b: `d/${DID}.json`, s: 'd', pad: 'x'.repeat(5000) })), false, 'base64');
 add('prototype key', b64(JSON.stringify(dev()).replace('{', '{"__proto__":{"s":"c"},')), false, 'key');
-// 2.9.1: n, a device link's signature for names.json.
+// 2.9.1: n, the link's signature for names.json, is a viewer parameter after the token: pages before 2.9.1 ignore it.
 const nSig = namesSig({ st, se, si: 'live-dev-1' });
-add('device link with a names signature (2.9.1)', fragment(dev({ n: nSig })), true);
-add('names signature on a customer link', fragment(cus({ n: nSig })), false, 'names');
-add('names signature not base64 of 32 bytes', fragment(dev({ n: 'abc' })), false, 'names');
-add('names signature a number', fragment(dev({ n: 1 })), false, 'names');
+const nC = namesSig({ st, se: seC, si: 'live-cust-a-1' });
+add('device link with the names signature as parameter n (2.9.1)', fragment(dev()) + '&n=' + encodeURIComponent(nSig), true);
+add('customer link with the names signature as parameter n (2.9.1)', fragment(cus()) + '&n=' + encodeURIComponent(nC), true);
+add('n inside the token is refused, as pages before 2.9.1 refuse it', fragment(dev({ n: nSig })), false, 'key');
+add('an n parameter that is not a signature is left out', fragment(dev()) + '&n=abc', true);
 
 const out = C;
 writeFileSync(join(here, '..', '..', 'contract', 'fragments.json'), JSON.stringify(out, null, 1) + '\n');

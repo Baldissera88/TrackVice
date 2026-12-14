@@ -17,7 +17,7 @@ namespace TrackVice
         public string Query = "";
         public string View;
         public bool Old;
-        // The signature of a device link for names.json (2.9.1), or null.
+        // The link's signature for names.json in trackvice-web (2.9.1), or null. Not in the token: a viewer parameter.
         public string NamesSig;
 
         public bool IsDevice
@@ -113,9 +113,37 @@ namespace TrackVice
             j.Prop("q", f.Query);
             if (f.View != null) j.Prop("w", f.View);
             if (f.IsDevice && f.Old) j.Prop("o", 1L);
-            if (f.IsDevice && !string.IsNullOrEmpty(f.NamesSig)) j.Prop("n", f.NamesSig);
             j.Close();
             return LiveViewContract.FragmentPrefix + ToBase64Url(new UTF8Encoding(false).GetBytes(j.ToString()));
+        }
+
+        // The token and, when the link has one, its names signature as the n parameter after it.
+        public static string Fragment(LiveViewFragment f)
+        {
+            string t = Encode(f);
+            return string.IsNullOrEmpty(f.NamesSig) ? t : t + "&" + LiveViewContract.NamesParam + "=" + Uri.EscapeDataString(f.NamesSig);
+        }
+
+        // The n parameter of a link or fragment, or null. As the page reads it: one that is not a signature is left
+        // out, like any viewer parameter it does not know, and the last one counts.
+        public static string NamesOf(string fragmentOrLink)
+        {
+            string sig = null;
+            string s = fragmentOrLink ?? "";
+            int h = s.IndexOf('#');
+            if (h >= 0) s = s.Substring(h + 1);
+            int a = s.IndexOf('&');
+            if (a < 0) return null;
+            string[] parts = s.Substring(a + 1).Split('&');
+            for (int i = 0; i < parts.Length && i < 20; i++)
+            {
+                if (!parts[i].StartsWith(LiveViewContract.NamesParam + "=", StringComparison.Ordinal)) continue;
+                string v;
+                try { v = Uri.UnescapeDataString(parts[i].Substring(LiveViewContract.NamesParam.Length + 1)); }
+                catch (Exception) { v = null; }
+                if (IsSig(v)) sig = v;
+            }
+            return sig;
         }
 
         // The fragment of a link, without # and without the viewer's parameters after the token.
@@ -171,12 +199,7 @@ namespace TrackVice
                 if (!f.IsDevice || !(o is long) || (long)o != 1) { reason = "o"; return null; }
                 f.Old = true;
             }
-            if (d.ContainsKey("n"))
-            {
-                string n = d["n"] as string;
-                if (!f.IsDevice || !IsSig(n)) { reason = "n"; return null; }
-                f.NamesSig = n;
-            }
+            f.NamesSig = NamesOf(fragment);
             return f;
         }
 

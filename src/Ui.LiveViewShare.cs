@@ -124,6 +124,13 @@ namespace TrackVice
             set { Secrets.Save(LiveViewService.UploadSecret(Name), value); }
         }
 
+        // TrackVice's own write link for names.json; Turn off forgets it.
+        public string NamesLink
+        {
+            get { try { return Secrets.Load(LiveViewService.NamesSecret(Name)); } catch (Exception) { return null; } }
+            set { Secrets.Save(LiveViewService.NamesSecret(Name), value); }
+        }
+
         public string PageUrl
         {
             get { try { return Secrets.Load(LiveViewService.PageSecret(Name)); } catch (Exception) { return null; } }
@@ -150,9 +157,18 @@ namespace TrackVice
                 LiveViewPlace place = LiveViewPlace.Of(CustomerCodes.Load(YourStorageUi.Secrets, c.Name), YourStorageUi.Load());
                 if (!place.Usable) return null;
                 LiveViewAccount a = LiveViewService.Open(new Arm(web, s.Token), place.Account);
-                a.Names = NamesFor(c.Name);
+                ForNames(a, c.Name);
                 return a;
             }, web, LiveViewPage.Embedded(), DateTime.UtcNow);
+        }
+
+        // The names for names.json, and where the write link it gets is kept, for the background refresh.
+        public static void ForNames(LiveViewAccount a, string customer)
+        {
+            if (a == null) return;
+            a.Names = NamesFor(customer);
+            string name = customer;
+            a.KeepNamesLink = delegate (string link) { YourStorageUi.Secrets.Save(LiveViewService.NamesSecret(name), link); };
         }
 
         // The names read from Intune for the customer's agent sessions, for names.json: only items seen in the agent
@@ -461,7 +477,7 @@ namespace TrackVice
             if (demo) return x.DemoAccount;
             Arm arm = new Arm(web, armIn.Token);
             LiveViewAccount a = LiveViewService.Open(arm, x.Place.Account);
-            a.Names = LiveViewUi.NamesFor(x.Name);
+            LiveViewUi.ForNames(a, x.Name);
             try { firewall = LiveViewAccess.Firewall(arm, a.Id); } catch (Exception) { }
             return a;
         }

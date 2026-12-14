@@ -260,7 +260,7 @@ namespace TrackVice
             {
                 Arm arm = demo ? new Arm(web, delegate { return "demo"; }) : new Arm(web, armIn.Token);
                 LiveViewAccount a = demo ? Copy(x.DemoAccount) : LiveViewService.Open(arm, x.Place.Account);
-                if (!demo) a.Names = LiveViewUi.NamesFor(x.Name);
+                if (!demo) LiveViewUi.ForNames(a, x.Name);
                 try
                 {
                     job(arm, a);
@@ -369,7 +369,7 @@ namespace TrackVice
 
         void TurnOff()
         {
-            if (!demo && MessageBox.Show(this, "Turn off live view for " + x.Name + "?\n\nRemoved: every live view access policy, so every link stops within 30 seconds; the page. Published: " + LiveViewSettings.Name + " with live view off, so agents stop writing within 10 minutes.\nKept: the containers and the cleanup rule, so the summaries there are deleted within 7 days.", "Turn off live view", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Turn off live view for " + x.Name + "?\n\nRemoved: every live view access policy, so every link stops within 30 seconds; the page. Published: " + LiveViewSettings.Name + " with live view off, so agents stop writing within 10 minutes.\nDeleted too: the names for the page. Kept: the containers and the cleanup rule, so the summaries there are deleted within 7 days.", "Turn off live view", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             LiveViewConfig cfg = x.Config.Copy();
             cfg.History = "";
             List<string> lines = null;
@@ -380,6 +380,7 @@ namespace TrackVice
             {
                 x.Customer.Live = cfg;
                 x.SaveConfig();
+                if (!demo) x.NamesLink = null;
                 done = lines;
                 statusText = "";
                 note.Say("Live view is off.", false);
