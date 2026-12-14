@@ -98,7 +98,7 @@ From 2.9.2 the agent writes one small record of each finished deployment next to
 
 | | |
 |---|---|
-| What | `history/<session>.json`, about 1 KB, the same values also as the blob's metadata: device name, customer (the tenant the device knows), kind (Autopilot or task sequence), profile or task sequence name, start, end, duration, result, number of items, the failed item's name, ID and error code, and the agent version |
+| What | `history/<session>.json` (a task sequence: `history/<session>~<start>.json`, one per run, since its session ID is the device's), about 1 KB, the same values also as the blob's metadata: device name, customer (the tenant the device knows), kind (Autopilot or task sequence), profile or task sequence name, start, end, duration, result, number of items, the failed item's name, ID and error code, and the agent version |
 | Not in it | Log lines, command lines, script output, user names and sign-in names (a name of a profile or item that holds the user's name has it taken out), serial numbers, findings |
 | Written | By the agent with the upload link it has, when the deployment is done and again if it changes; the task sequence agent when it ends. Agents before 2.9.2 write none |
 | Kept | 400 days (13 months) by the lifecycle rule `trackvice-history` in customer storage. In Hosted storage the rule `trackvice-customers` deletes them like the uploads. On a share, delete files in `history` older than 400 days. A receiver (your own web server) takes only `sessions/` and `logs/`, so no records are kept there |

@@ -561,8 +561,9 @@ namespace TrackVice
                 alerts.Mask = o.Mask;
             }
             Agent.PrepareNet(a, logs, o.Upload, Log);
-            // 2.9.2: one small record of the task sequence in history/ when the agent ends, with the same upload link.
-            HistoryWriter history = o.Once ? null : new HistoryWriter(store, sid, Log);
+            // 2.9.2: one small record of the task sequence in history/ when the agent ends, with the same upload link. One per
+            // run: the session ID is the device's, so a new run on the device keeps the record of the one before.
+            HistoryWriter history = o.Once ? null : new HistoryWriter(store, sid, Log, true);
             string shownError = null;
             int cycles = 0;
             AgentCostLog cost = new AgentCostLog(Log);

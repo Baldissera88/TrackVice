@@ -407,7 +407,9 @@ namespace TrackVice
             loadedKeys = ks;
             FleetStats st = FleetStats.Build(ss, ks, DateTime.UtcNow);
             // Each deployment once: from its session when it was read, else from its history record.
-            historyAdded = st.AddHistory(DeploymentRecords.Without(DeploymentRecords.OfSide(readHistory, Side), DeploymentRecords.Ids(readKeys)));
+            List<DateTime?> starts = new List<DateTime?>();
+            foreach (Session x in readSessions) starts.Add(x == null ? null : x.FirstUtc);
+            historyAdded = st.AddHistory(DeploymentRecords.NotRead(DeploymentRecords.OfSide(readHistory, Side), DeploymentRecords.Starts(readKeys, starts)));
             ShowStats(st, byKey, readTotal, readUnreadable);
         }
 

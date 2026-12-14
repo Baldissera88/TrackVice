@@ -14,8 +14,9 @@ namespace TrackVice
         public Session S;
         // The device in Overview, which can give the session when it was not read.
         public OverviewDevice Dev;
-        // From a history record: the session is no longer kept.
+        // From a history record: the session is no longer kept. RecordKey: its session ID and run.
         public bool FromHistory;
+        public string RecordKey;
 
         public bool Finished
         {
@@ -61,16 +62,21 @@ namespace TrackVice
         public static int AddHistory(List<BatchRow> rows, IEnumerable<DeploymentRecord> records, DateTime fromUtc, DateTime toUtc)
         {
             if (rows == null || records == null) return 0;
-            HashSet<string> have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> keys = new List<string>();
+            List<DateTime?> starts = new List<DateTime?>();
+            HashSet<string> added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (BatchRow r in rows)
             {
-                string id = r.Dev != null && r.Dev.D != null ? DeploymentRecord.IdOf(r.Dev.D.Key) : null;
-                if (id != null) have.Add(id);
+                if (r.RecordKey != null) added.Add(r.RecordKey);
+                if (r.Dev == null || r.Dev.D == null) continue;
+                keys.Add(r.Dev.D.Key);
+                starts.Add(r.StartUtc);
             }
+            Dictionary<string, DateTime?> have = DeploymentRecords.Starts(keys, starts);
             int n = 0;
             foreach (DeploymentRecord d in records)
             {
-                if (d == null || !d.StartUtc.HasValue || d.StartUtc.Value < fromUtc || d.StartUtc.Value >= toUtc || !have.Add(d.Id)) continue;
+                if (d == null || !d.StartUtc.HasValue || d.StartUtc.Value < fromUtc || d.StartUtc.Value >= toUtc || DeploymentRecords.Covered(d, have) || !added.Add(d.Id + "|" + d.Run)) continue;
                 rows.Add(DeploymentRecords.RowOf(d));
                 n++;
             }

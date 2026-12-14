@@ -22,6 +22,10 @@ namespace TrackVice
         static readonly Regex SidRx = new Regex("^[A-Za-z0-9._-]{1,80}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
         public string Id = "", Device = "", Customer = "", Kind = "", Profile = "", Result = "", FailedItem = "", FailedId = "", ErrorCode = "", AgentVersion = "";
+        // The start of the run in the blob's name (yyyyMMddHHmmss) for a record of one run of a session that is used again
+        // (a task sequence keeps the session ID of the device, so each new run would replace the record before). Empty for
+        // a record per session.
+        public string Run = "";
         public DateTime? StartUtc, EndUtc;
         public double Seconds;
         public int Items, Failed;
@@ -34,6 +38,31 @@ namespace TrackVice
             return Prefix + sessionId + ".json";
         }
 
+        // The blob of one run: history/<session>~<start>.json.
+        public static string BlobName(string sessionId, DateTime startUtc)
+        {
+            return Prefix + sessionId + RunMark + RunStamp(startUtc) + ".json";
+        }
+
+        public const char RunMark = '~';
+        static readonly Regex RunRx = new Regex("^[0-9]{14}$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+        public static string RunStamp(DateTime t)
+        {
+            return t.ToUniversalTime().ToString("yyyyMMddHHmmss", Inv);
+        }
+
+        // The run stamp of a history blob's name, or "" for a record per session.
+        public static string RunOf(string blob)
+        {
+            if (string.IsNullOrEmpty(blob) || !blob.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) || !blob.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) return "";
+            string n = blob.Substring(Prefix.Length, blob.Length - Prefix.Length - ".json".Length);
+            int k = n.LastIndexOf(RunMark);
+            if (k < 0) return "";
+            string stamp = n.Substring(k + 1);
+            return Match(RunRx, stamp) ? stamp : "";
+        }
+
         // The session ID of a session blob such as sessions/<id>.json.gz, or of a history blob; null for other names.
         public static string IdOf(string blob)
         {
@@ -42,7 +71,11 @@ namespace TrackVice
             if (n.StartsWith(AgentData.Prefix, StringComparison.OrdinalIgnoreCase) && n.EndsWith(".json.gz", StringComparison.OrdinalIgnoreCase))
                 n = n.Substring(AgentData.Prefix.Length, n.Length - AgentData.Prefix.Length - ".json.gz".Length);
             else if (n.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) && n.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                string run = RunOf(n);
                 n = n.Substring(Prefix.Length, n.Length - Prefix.Length - ".json".Length);
+                if (run.Length > 0) n = n.Substring(0, n.Length - run.Length - 1);
+            }
             else return null;
             return Match(SidRx, n) ? n.ToLowerInvariant() : null;
         }
@@ -184,6 +217,7 @@ namespace TrackVice
             if (id == null || !e.Name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) return null;
             DeploymentRecord r = new DeploymentRecord();
             r.Id = id;
+            r.Run = RunOf(e.Name);
             r.Device = Str(e, "computer");
             if (r.Device.Length == 0) return null;
             r.Customer = Str(e, "customer");
@@ -266,7 +300,7 @@ namespace TrackVice
             {
                 if (l.Count >= MaxRecords) break;
                 DeploymentRecord r = DeploymentRecord.FromEntry(e);
-                if (r == null || r.StartUtc.Value < sinceUtc || !seen.Add(r.Id)) continue;
+                if (r == null || r.StartUtc.Value < sinceUtc || !seen.Add(r.Id + "|" + r.Run)) continue;
                 if (!string.IsNullOrEmpty(customer)) r.Customer = customer;
                 l.Add(r);
             }
@@ -294,6 +328,46 @@ namespace TrackVice
             if (records == null) return l;
             foreach (DeploymentRecord r in records)
                 if (r != null && (sessionIds == null || !sessionIds.Contains(r.Id))) l.Add(r);
+            return l;
+        }
+
+        // How far before the start of a session that was read a record of one run may start and still be that run.
+        public static readonly TimeSpan SameRun = TimeSpan.FromMinutes(5);
+
+        // The session IDs of upload names with the start of each session read, to leave out only the records of the runs
+        // that were read. A session read without a start is given null.
+        public static Dictionary<string, DateTime?> Starts(IList<string> blobs, IList<DateTime?> starts)
+        {
+            Dictionary<string, DateTime?> d = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+            if (blobs == null) return d;
+            for (int i = 0; i < blobs.Count; i++)
+            {
+                string id = DeploymentRecord.IdOf(blobs[i]);
+                if (id == null) continue;
+                DateTime? t = starts != null && i < starts.Count ? starts[i] : null;
+                DateTime? have;
+                if (d.TryGetValue(id, out have)) d[id] = !have.HasValue || !t.HasValue ? null : (t.Value < have.Value ? t : have);
+                else d[id] = t;
+            }
+            return d;
+        }
+
+        // True when a record is of a session that was read: a record per session by its ID, a record of one run when
+        // it started with the session read or later. An earlier run of a task sequence on the same device is not.
+        public static bool Covered(DeploymentRecord r, Dictionary<string, DateTime?> sessions)
+        {
+            DateTime? t;
+            if (r == null || sessions == null || !sessions.TryGetValue(r.Id, out t)) return false;
+            if (string.IsNullOrEmpty(r.Run) || !t.HasValue || !r.StartUtc.HasValue) return true;
+            return r.StartUtc.Value >= t.Value - SameRun;
+        }
+
+        public static List<DeploymentRecord> NotRead(IEnumerable<DeploymentRecord> records, Dictionary<string, DateTime?> sessions)
+        {
+            List<DeploymentRecord> l = new List<DeploymentRecord>();
+            if (records == null) return l;
+            foreach (DeploymentRecord r in records)
+                if (r != null && !Covered(r, sessions)) l.Add(r);
             return l;
         }
 
@@ -358,6 +432,7 @@ namespace TrackVice
             b.EndUtc = r.EndUtc;
             b.Seconds = r.Seconds;
             b.FromHistory = true;
+            b.RecordKey = r.Id + "|" + r.Run;
             return b;
         }
 
@@ -415,17 +490,29 @@ namespace TrackVice
         readonly ISessionStore store;
         readonly string sid;
         readonly Action<string> log;
-        string written, seen;
+        // A record per run (the task sequence agent), named by its start once and kept so.
+        readonly bool perRun;
+        string written, seen, name;
         int fails;
         DateTime nextTry = DateTime.MinValue;
         public int Writes;
         public bool Off;
 
-        public HistoryWriter(ISessionStore store, string sessionId, Action<string> log)
+        public HistoryWriter(ISessionStore store, string sessionId, Action<string> log) : this(store, sessionId, log, false) { }
+
+        // perRun: the session ID is used again by the next run on the device (a task sequence), so each run has its own
+        // record, history/<session>~<start>.json, and a new run never replaces the record of an earlier one.
+        public HistoryWriter(ISessionStore store, string sessionId, Action<string> log, bool perRun)
         {
             this.store = store;
             sid = sessionId;
             this.log = log;
+            this.perRun = perRun;
+        }
+
+        public string Name
+        {
+            get { return name; }
         }
 
         // done: the deployment is done (the agent counts down to its end). last: the agent's last upload.
@@ -440,9 +527,10 @@ namespace TrackVice
             try { r = DeploymentRecord.Of(s, sid, nowUtc, last); }
             catch (Exception) { seen = sig; return false; }
             if (r == null || r.Signature == written) { seen = sig; return false; }
+            if (name == null) name = perRun && r.StartUtc.HasValue ? DeploymentRecord.BlobName(r.Id, r.StartUtc.Value) : DeploymentRecord.BlobName(r.Id);
             try
             {
-                store.Put(DeploymentRecord.BlobName(r.Id), r.Json(), r.Meta());
+                store.Put(name, r.Json(), r.Meta());
                 written = r.Signature;
                 seen = sig;
                 Writes++;
@@ -452,8 +540,11 @@ namespace TrackVice
             }
             catch (Exception ex)
             {
-                fails++;
-                nextTry = nowUtc.AddMinutes(Math.Min(60, 5 * fails));
+                // No network, a busy or failing storage: tried again later, never given up for it. Only a refusal
+                // (a receiver that only takes sessions/ and logs/, a link without Write) counts towards leaving it out.
+                bool passing = IsPassing(ex);
+                if (!passing) fails++;
+                nextTry = nowUtc.AddMinutes(passing ? 10 : Math.Min(60, 5 * fails));
                 if (fails >= MaxTries)
                 {
                     Off = true;
@@ -461,6 +552,12 @@ namespace TrackVice
                 }
                 return false;
             }
+        }
+
+        static bool IsPassing(Exception ex)
+        {
+            UploadException u = ex as UploadException;
+            return u != null && (u.Kind == UploadFault.Network || u.Kind == UploadFault.Throttled || u.Kind == UploadFault.Server);
         }
     }
 }

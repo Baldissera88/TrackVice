@@ -81,6 +81,86 @@ namespace TrackVice.Tests
             Report();
             Deleting();
             Link();
+            PerRun();
+            Passing();
+        }
+
+        // A task sequence keeps the device's session ID for every run: each run has its own record, an earlier run is not
+        // replaced by the next one, and only the run whose session was read is left out of the merge.
+        static void PerRun()
+        {
+            const string Ts = "ts-0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+            Session s = S("CONTOSO-TS0001");
+            s.SetInfo("Task sequence", "Windows 11 Enterprise");
+            Add(s, "Apply Operating System", State.Succeeded, 0, 20);
+            MemStore st = new MemStore();
+            HistoryWriter w = new HistoryWriter(st, Ts, null, true);
+            T.Check(w.Cycle(s, false, true, T0.AddHours(1)), "per run: the first run written");
+            string first = "history/" + Ts + "~" + DeploymentRecord.RunStamp(T0) + ".json";
+            T.Eq(first, w.Name, "per run: named by its start");
+            T.Eq(Ts, DeploymentRecord.IdOf(first), "per run: the session ID of a run's blob");
+            T.Eq(DeploymentRecord.RunStamp(T0), DeploymentRecord.RunOf(first), "per run: the run of a run's blob");
+            T.Eq("", DeploymentRecord.RunOf("history/" + Ts + ".json"), "per run: a record per session has no run");
+            T.Check(DeploymentRecord.IdOf("history/" + Ts + "~2026.json") == null, "per run: a mark without a stamp is not a name TrackVice writes");
+
+            Session s2 = S("CONTOSO-TS0001");
+            s2.SetInfo("Task sequence", "Windows 11 Enterprise");
+            Item i = Add(s2, "Apply Operating System", State.Failed, 0, 20);
+            i.FirstUtc = T0.AddDays(60);
+            i.StartUtc = T0.AddDays(60);
+            i.LastUtc = T0.AddDays(60).AddMinutes(20);
+            i.EndUtc = T0.AddDays(60).AddMinutes(20);
+            HistoryWriter w2 = new HistoryWriter(st, Ts, null, true);
+            T.Check(w2.Cycle(s2, false, true, T0.AddDays(60).AddHours(1)), "per run: the next run written");
+            T.Eq(2, st.Blobs.Count, "per run: the earlier run is kept");
+            List<DeploymentRecord> l = DeploymentRecords.List(st, T0.AddDays(-1), null);
+            T.Eq(2, l.Count, "per run: both runs are read");
+            T.Check(l[0].Run.Length == 14 && l[0].Id == Ts && l[0].Result == ReportResult.Failed, "per run: newest first, with its run");
+
+            // The session read is the newest run: its record is left out, the earlier run stays.
+            Dictionary<string, DateTime?> read = DeploymentRecords.Starts(new string[] { "sessions/" + Ts + ".json.gz" }, new DateTime?[] { T0.AddDays(60) });
+            List<DeploymentRecord> left = DeploymentRecords.NotRead(l, read);
+            T.Check(left.Count == 1 && left[0].StartUtc == T0, "per run: only the earlier run is added to the sessions read");
+            // A record per session (Autopilot) is left out by its ID, as before.
+            List<DeploymentRecord> ap = new List<DeploymentRecord>();
+            ap.Add(Rec("aaaa1111", "CONTOSO-LT0001", -3, ReportResult.Done, 600, "Autopilot"));
+            T.Eq(0, DeploymentRecords.NotRead(ap, DeploymentRecords.Starts(new string[] { "sessions/aaaa1111.json.gz" }, new DateTime?[] { T0 })).Count, "per run: a record per session is left out by its ID");
+
+            // The report: the device's newest run has its row, the earlier run comes from its record.
+            List<BatchRow> rows = new List<BatchRow>();
+            OverviewDevice o = new OverviewDevice();
+            o.D = new RemoteDeployment();
+            o.D.Key = "sessions/" + Ts + ".json.gz";
+            o.D.Device = "CONTOSO-TS0001";
+            o.D.StartUtc = T0.AddDays(60);
+            o.D.LastUtc = T0.AddDays(60).AddMinutes(20);
+            o.D.State = State.Failed;
+            o.Kind = OverviewKinds.Agents;
+            rows.Add(CustomerReportBatch.RowOf(o, T0.AddDays(61)));
+            T.Eq(1, CustomerReportBatch.AddHistory(rows, l, T0.AddDays(-300), T0.AddDays(65)), "per run: the report adds the earlier run only");
+            T.Eq(2, rows.Count, "per run: two runs in the report");
+            T.Eq(0, CustomerReportBatch.AddHistory(rows, l, T0.AddDays(-300), T0.AddDays(65)), "per run: and never twice");
+        }
+
+        // No network or a busy storage does not make the writer give up: only refusals count.
+        static void Passing()
+        {
+            Session s = S("CONTOSO-LT0430");
+            Add(s, "Contoso VPN", State.Succeeded, 0, 10);
+            MemStore st = new MemStore();
+            st.Fail = new UploadException(UploadFault.Network, "no network");
+            HistoryWriter w = new HistoryWriter(st, Sid, null);
+            DateTime t = T0.AddHours(1);
+            for (int n = 0; n < 20; n++) { w.Cycle(s, true, false, t); t = t.AddMinutes(11); }
+            T.Check(!w.Off, "passing: an outage never turns the record off");
+            st.Fail = null;
+            T.Check(w.Cycle(s, true, false, t) && st.Puts == 1, "passing: written once the network is back");
+            MemStore busy = new MemStore();
+            busy.Fail = new UploadException(UploadFault.Throttled, "HTTP 503");
+            HistoryWriter wb = new HistoryWriter(busy, Sid, null);
+            t = T0.AddHours(1);
+            for (int n = 0; n < 20; n++) { wb.Cycle(s, true, false, t); t = t.AddMinutes(11); }
+            T.Check(!wb.Off, "passing: a busy storage neither");
         }
 
         static void Record()
