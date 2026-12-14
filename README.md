@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.9.0" src="https://img.shields.io/badge/version-2.9.0-005fb8">
+  <img alt="Version 2.9.1" src="https://img.shields.io/badge/version-2.9.1-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -36,6 +36,7 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 - **Reading deployments**: summer and winter time, cut-off and rolled-over logs, superseded and Store apps, Continue on error steps, and Danish and German dates.
 - **Faster** with large deployments, **better in dark themes and narrow windows**, and **keyboard and screen reader** support across the app.
 - **Safer removal**: resource groups that Set up a customer makes are tagged, and Remove deletes a group with a chosen name only when it has that tag.
+- **2.9.1**: devices with the agent and TrackVice Live show the names of platform scripts, remediations and apps from Intune instead of their ID. Update every PC that publishes for a customer.
 
 ## What's new in 2.8
 
