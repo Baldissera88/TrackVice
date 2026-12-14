@@ -568,6 +568,7 @@ namespace TrackVice
                 {
                     try { CustomerWaysUi.Remove(name); } catch (Exception) { }
                     try { new NameCache(NameCache.DefaultFolder).Delete(name); } catch (Exception) { }
+                    try { new NameCache(NameCache.DefaultFolder).Delete(AgentNameCache.FileKey(name)); } catch (Exception) { }
                     try { new ReferenceStore(new FolderReferenceFiles()).Clear(name); } catch (Exception) { }
                     SignIns.ClearGraph();
                 };

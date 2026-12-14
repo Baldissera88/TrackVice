@@ -50,7 +50,7 @@ namespace TrackVice.Tests
             if (args.Length > 0 && args[0] == "security") { SecurityAuditTests.Run(); CustomerSetupTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "docs") { DocsTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "privacy") { PrivacyTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
-            if (args.Length > 0 && args[0] == "v291") { AgentListFitTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
+            if (args.Length > 0 && args[0] == "v291") { AgentListFitTests.Run(); AgentNamesTests.Run(); Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed"); return T.Failed == 0 ? 0 : 1; }
             if (args.Length > 0 && args[0] == "bench") { AgentBench.Run(); return 0; }
             if (args.Length > 0 && args[0] == "live")
             {
@@ -175,6 +175,7 @@ namespace TrackVice.Tests
             PreflightTests.Run();
             CustomerReportTests.Run();
             AgentListFitTests.Run();
+            AgentNamesTests.Run();
             DiagnosticsTests.Run();
             MdmPackTests.Run();
             LogSafetyTests.Run();

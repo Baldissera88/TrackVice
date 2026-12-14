@@ -741,6 +741,7 @@ namespace TrackVice
             busyBar.Running = false;
             if (intuneNames != null && err == null) e.AddNames(intuneNames);
             if (err == null) IntuneOnLoad(e);
+            if (err == null) AgentNamesOnLoad(e);
             if (err == null && start.Shot == null) ReadExpectedFromIntune();
             if (err != null) Status("Reading failed: " + LaunchGuard.Message(err));
             lastUpdate = DateTime.UtcNow;
@@ -896,6 +897,7 @@ namespace TrackVice
         void Bind()
         {
             if (start.Shot == null) FetchUnknownNames();
+            if (start.Shot == null) ReadAgentNames(engine);
             RefreshExpectedApps();
             Session s = engine.S;
             BindReference();
@@ -1958,6 +1960,7 @@ namespace TrackVice
                     graph = null;
                     intuneCatalog = null;
                     ForgetIntuneNames();
+                    agentNames.Forget(IntuneKey);
                     Status("Signed out of Intune. The kept names are deleted.");
                 }
                 if (d.RestartRequested)
