@@ -1,5 +1,18 @@
 # Changelog
 
+## TrackVice 2.9.2
+
+14 December 2026.
+
+- Keep data: choose per customer how long its own storage keeps sessions and logs (30, 90, 180 days or 1 year) and Live view summaries (7 or 30 days), in Set up a customer and with Keep data on the customer. Only TrackVice's own lifecycle rules are changed. Customers set up earlier keep 30 and 7 days.
+- Check my setup shows how long a customer's data is kept and flags a lifecycle rule that differs from the choice, with a fix.
+- The device list has All, to show every device the storage still keeps.
+- Editing a customer no longer drops its live view settings, download permission and chosen names.
+- History records: agents write one small record of each finished deployment (device, profile, times, result, failed item and error code; no logs or user names), kept 13 months by its own lifecycle rule (trackvice-history). Agents write them only after TrackVice has added that rule and published the history switch (agent/history.json, signed with the update key): Set up a customer, Keep data or Publish agent update does it, and Check my setup has Turn on history. Each task sequence run gets its own record. File shares and your own web server write none. Needs agent 2.9.2: publish the agent update.
+- Statistics has 12 months, and the report over many devices has Last 90 days and Last 12 months. Deployments whose sessions are no longer kept come from the history records, each counted once. A period longer than 62 days has a bar per month.
+- Remove a customer deletes its history records too.
+- Set up a customer no longer fails on a storage account that already has Azure's 100 lifecycle rules; history then stays off, with a warning.
+
 ## TrackVice 2.9.1
 
 14 December 2026.
