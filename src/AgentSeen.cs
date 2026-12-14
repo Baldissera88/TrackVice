@@ -114,6 +114,12 @@ namespace TrackVice
             }
         }
 
+        // Delete kept names: the files are gone, so what is in memory goes too and is not written back.
+        public void Clear()
+        {
+            lock (gate) mem.Clear();
+        }
+
         public void Forget(string customer)
         {
             lock (gate)

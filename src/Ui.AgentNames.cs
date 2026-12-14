@@ -9,7 +9,8 @@ namespace TrackVice
     // the customer, and never with a new one. Anything that goes wrong leaves the ID.
     public sealed partial class MainForm
     {
-        readonly AgentNameCache agentNames = new AgentNameCache(NameCache.DefaultFolder);
+        // Static, so Offboard and Delete kept names reach what is in memory too.
+        internal static readonly AgentNameCache agentNames = new AgentNameCache(NameCache.DefaultFolder);
         // The items the customer's agent uploads named by ID, for the live view names file.
         internal static readonly AgentSeenStore AgentSeen = new AgentSeenStore(NameCache.DefaultFolder);
         static int liveNamesBusy;
@@ -19,16 +20,24 @@ namespace TrackVice
             return e != null && e.Mode == Modes.Agent && !demoOpen;
         }
 
+        // The customer whose agent uploaded the open session. The overview and the recent list open devices of a
+        // customer that is not the one in use, and the sign-in at hand is the one of the customer in use.
+        string AgentCustomer
+        {
+            get { return AgentNames.SessionCustomer(watchedCustomer); }
+        }
+
         // When an agent session is opened: the names kept for the customer at once, then a read when one is due.
         void AgentNamesOnLoad(Engine e)
         {
             if (!AgentSession(e)) return;
-            AgentSeen.Add(IntuneKey, e.S, DateTime.UtcNow);
-            RefreshLiveNames(IntuneKey);
-            Dictionary<string, string> kept = AgentNames.ById(agentNames.Get(IntuneKey));
+            string customer = AgentCustomer;
+            AgentSeen.Add(customer, e.S, DateTime.UtcNow);
+            RefreshLiveNames(customer);
+            Dictionary<string, string> kept = AgentNames.ById(agentNames.Get(customer));
             if (kept.Count > 0)
             {
-                KnowAgentNames(kept);
+                if (AgentNames.SameCustomer(customer, IntuneKey)) KnowAgentNames(kept);
                 e.AddNames(kept);
             }
             ReadAgentNames(e);
@@ -38,11 +47,12 @@ namespace TrackVice
         void ReadAgentNames(Engine e)
         {
             if (!AgentSession(e)) return;
-            string customer = IntuneKey;
+            string customer = AgentCustomer;
             // A new upload with items not noted yet: the live view names file may need them.
             if (AgentSeen.Add(customer, e.S, DateTime.UtcNow)) RefreshLiveNames(customer);
             GraphClient g = graph;
-            if (g == null || !g.SignedIn) return;
+            // Only the sign-in of the session's own customer: another customer's tenant has other names.
+            if (g == null || !g.SignedIn || !AgentNames.SameCustomer(customer, IntuneKey)) return;
             LookupChoice c = agentNames.Start(customer, AgentNames.Possible(g.Scopes), e.S, DateTime.UtcNow);
             if (c == null) return;
             ThreadPool.QueueUserWorkItem(delegate
@@ -63,7 +73,7 @@ namespace TrackVice
         void AgentNamesFound(string customer, Engine e)
         {
             // Another customer, or another device, by now: the names are kept for later and not put on this one.
-            if (customer != IntuneKey || e != engine || !AgentSession(e)) return;
+            if (!AgentNames.SameCustomer(customer, IntuneKey) || e != engine || !AgentSession(e) || !AgentNames.SameCustomer(customer, AgentCustomer)) return;
             Dictionary<string, string> names = AgentNames.ById(agentNames.Get(customer));
             KnowAgentNames(names);
             if (e.AddNames(names) > 0) Bind();

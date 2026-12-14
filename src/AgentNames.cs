@@ -128,6 +128,18 @@ namespace TrackVice
             return d;
         }
 
+        // The customer key of an agent session: the customer it was opened for, or Default as IntuneKey has it.
+        public static string SessionCustomer(string watched)
+        {
+            return string.IsNullOrEmpty(watched) || watched.Trim().Length == 0 ? "Default" : watched.Trim();
+        }
+
+        // True when two customer keys are the same customer, as the caches key them.
+        public static bool SameCustomer(string a, string b)
+        {
+            return string.Equals(SessionCustomer(a), SessionCustomer(b), StringComparison.OrdinalIgnoreCase);
+        }
+
         // True when names are worth reading now: never read, read longer ago than Fresh, or the session shows an ID
         // without a name and the last try is longer ago than Retry.
         public static bool Due(DateTime nowUtc, DateTime readUtc, DateTime triedUtc, bool unknown)
@@ -238,6 +250,9 @@ namespace TrackVice
             lock (gate)
             {
                 Entry e = Of(customer);
+                // A read that was not started on this entry, or whose customer was forgotten meanwhile (Sign out,
+                // Offboard, Delete kept names): dropped, so it never writes the file again.
+                if (!e.Busy) return changed;
                 e.Busy = false;
                 if (r == null) return changed;
                 foreach (string kind in r.Refused) e.Refused[kind] = nowUtc;

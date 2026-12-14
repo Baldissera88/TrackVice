@@ -237,6 +237,24 @@ namespace TrackVice.Tests
                 later.Forget("Contoso");
                 T.Eq(0, new AgentNameCache(folder).Get("Contoso").Count, "Sign out deletes them");
 
+                // A read that ends after Sign out or Offboard forgot the customer does not write the file again.
+                AgentNameCache busy = new AgentNameCache(folder);
+                LookupChoice started = busy.Start("Northwind", all, s, Now);
+                T.Check(started != null, "a read starts");
+                busy.Forget("Northwind");
+                T.Eq(0, busy.Store("Northwind", AgentNames.Read(Tenant(), started), Now).Count, "a read of a forgotten customer is dropped");
+                T.Eq(0, new AgentNameCache(folder).Get("Northwind").Count, "and no file comes back");
+                busy.Start("Northwind", all, s, Now);
+                busy.Clear();
+                busy.Store("Northwind", AgentNames.Read(Tenant(), started), Now);
+                T.Eq(0, new AgentNameCache(folder).Get("Northwind").Count, "nor after Delete kept names");
+                T.Eq(0, busy.Store("Adatum", AgentNames.Read(Tenant(), started), Now).Count, "a read never started is not kept");
+
+                // The customer of an agent session, as the caches key it.
+                T.Eq("Default", AgentNames.SessionCustomer(null), "no customer is Default");
+                T.Check(AgentNames.SameCustomer(" contoso", "Contoso"), "the same customer in another case");
+                T.Check(!AgentNames.SameCustomer("Fabrikam", "Contoso"), "another customer");
+
                 // A changed file is read as text: odd lines and keys that are not item keys are left out.
                 File.WriteAllText(Path.Combine(folder, "x.txt"), "x");
                 new NameCache(folder).Save(AgentNameCache.FileKey("Adatum"), new Dictionary<string, string> { { "script:" + Script, "Ok" }, { "C:\\evil", "No" }, { "script:nope", "No" } }, Now);
@@ -256,7 +274,10 @@ namespace TrackVice.Tests
             T.Check(ui.Contains("ThreadPool.QueueUserWorkItem"), "names are read off the UI thread");
             T.Check(!ui.Contains("RemoteDialog") && !ui.Contains("SignIn("), "no sign-in is started for names");
             T.Check(ui.Contains("AgentNames.Possible(g.Scopes)"), "only what the sign-in already allows");
-            T.Check(ui.Contains("customer != IntuneKey || e != engine"), "names that come late are not put on another customer's device");
+            T.Check(ui.Contains("!AgentNames.SameCustomer(customer, IntuneKey) || e != engine"), "names that come late are not put on another customer's device");
+            T.Check(ui.Contains("string customer = AgentCustomer;") && ui.Contains("!g.SignedIn || !AgentNames.SameCustomer(customer, IntuneKey)"), "a device of another customer than the one in use is not read with its sign-in");
+            T.Check(LayoutTests.Src("src/Ui.Offboard.cs").Contains("MainForm.agentNames.Forget(name)"), "Offboard forgets the names in memory too");
+            T.Check(LayoutTests.Src("src/Ui.Settings.cs").Contains("MainForm.agentNames.Clear(); MainForm.AgentSeen.Clear();"), "Delete kept names clears memory too");
             string main = LayoutTests.Src("src/Ui.MainForm.cs");
             T.Check(main.Contains("if (err == null) AgentNamesOnLoad(e);"), "an opened session gets the names");
             T.Check(main.Contains("agentNames.Forget(IntuneKey);"), "Sign out forgets them");

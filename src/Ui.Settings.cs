@@ -1131,6 +1131,8 @@ namespace TrackVice
                     try { if (Directory.Exists(f)) Directory.Delete(f, true); }
                     catch (Exception) { all = false; }
                 }
+                // What is in memory goes too, so it is not written back to the folder.
+                try { MainForm.agentNames.Clear(); MainForm.AgentSeen.Clear(); } catch (Exception) { }
                 kept.Desc = all ? "Deleted. Names are read again from Intune the next time they are needed." : "Some files could not be deleted. A log may be open in another program.";
                 kept.Invalidate();
                 Relayout();
