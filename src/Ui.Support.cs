@@ -381,8 +381,8 @@ namespace TrackVice
     {
         void AddSupportColumns(string kind)
         {
-            if (kind == Agents) table.Col("User", 160, delegate (RemoteDeployment d) { return d.EnrollUser; });
-            table.Col("Note", 120, delegate (RemoteDeployment d) { return DeviceNotes.Of(d.Device); });
+            if (kind == Agents) Col(kind, "User", delegate (RemoteDeployment d) { return d.EnrollUser; });
+            Col(kind, "Note", delegate (RemoteDeployment d) { return DeviceNotes.Of(d.Device); });
             // Room for the new columns, as far as the screen allows.
             Width = Math.Min(Width + Dpi.S(kind == Agents ? 280 : 120), Math.Max(Width, Screen.PrimaryScreen.WorkingArea.Width - Dpi.S(40)));
             table.MenuExtras = delegate (ContextMenuStrip m, RemoteDeployment d)
@@ -391,6 +391,15 @@ namespace TrackVice
                 if (kind == Agents) Menus.Add(m, "Copy for ticket", delegate { CopyTicket(d); });
                 Menus.Add(m, DeviceNotes.Of(d.Device).Length > 0 ? "Change the note…" : "Add a note…", delegate { if (NoteDialog.Edit(this, theme, d.Device)) table.Grid.Invalidate(); });
             };
+        }
+
+        // A column with the width and fill of RemoteColumns, so the list fits its window without scrolling sideways.
+        Column<RemoteDeployment> Col(string kind, string header, Func<RemoteDeployment, string> text)
+        {
+            RemoteColumns.Def def = RemoteColumns.Find(kind, header);
+            Column<RemoteDeployment> c = table.Col(header, def != null ? def.Width : 120, text);
+            if (def != null && def.Fill) c.Fill = true;
+            return c;
         }
 
         static bool HasNote(RemoteDeployment d, string q)

@@ -59,13 +59,17 @@ namespace TrackVice
             catch (Exception) { }
         }
 
-        // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later).
+        // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later). A grid's own
+        // scroll bar controls (the sideways one of a wide table) are told too.
         public static void ScrollTheme(Control c, Theme t)
         {
             try
             {
                 if (c == null || !c.IsHandleCreated) return;
                 SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
+                if (!(c is DataGridView)) return;
+                foreach (Control k in c.Controls)
+                    if (k is ScrollBar && k.IsHandleCreated) SetWindowTheme(k.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
             }
             catch (Exception) { }
         }
@@ -77,6 +81,8 @@ namespace TrackVice
             TextBoxBase tb = c as TextBoxBase;
             if (tb != null) return tb.Multiline;
             if (c is ListBox || c is TreeView || c is ListView || c is DataGridView || c is ComboBox) return true;
+            // A grid scrolls with scroll bar controls of its own, which take the theme only when they are told themselves.
+            if (c is ScrollBar) return true;
             ScrollableControl sc = c as ScrollableControl;
             return sc != null && !(c is Form) && sc.AutoScroll;
         }

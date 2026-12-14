@@ -123,28 +123,28 @@ namespace TrackVice
             if (kind == Sccm) BuildEarlierRuns();
             if (kind == Agents) BuildSideFilter();
 
-            table.Col("Device", 150, delegate (RemoteDeployment d) { return d.Device; });
-            table.Col("State", 200, delegate (RemoteDeployment d) { return d.StateText; }).Fill = true;
+            Col(kind, "Device", delegate (RemoteDeployment d) { return d.Device; });
+            Col(kind, "State", delegate (RemoteDeployment d) { return d.StateText; });
             if (kind == Intune)
             {
-                table.Col("User", 210, delegate (RemoteDeployment d) { return d.User; });
-                table.Col("Profile", 190, delegate (RemoteDeployment d) { return d.Profile; }).Fill = true;
+                Col(kind, "User", delegate (RemoteDeployment d) { return d.User; });
+                Col(kind, "Profile", delegate (RemoteDeployment d) { return d.Profile; });
             }
             else if (kind == Agents)
             {
-                table.Col("Deployment", 150, delegate (RemoteDeployment d) { return d.User; });
-                table.Col("Profile or task sequence", 190, delegate (RemoteDeployment d) { return d.Profile; });
-                table.Col("Agent", 120, delegate (RemoteDeployment d) { return AgentVersions.Cell(d.Version, AgentVersions.PublishedNow()); }).SortKey = delegate (RemoteDeployment d) { return AgentVersions.SortKey(d.Version); };
+                Col(kind, "Deployment", delegate (RemoteDeployment d) { return d.User; });
+                Col(kind, "Profile or task sequence", delegate (RemoteDeployment d) { return d.Profile; });
+                Col(kind, "Agent", delegate (RemoteDeployment d) { return AgentVersions.Cell(d.Version, AgentVersions.PublishedNow()); }).SortKey = delegate (RemoteDeployment d) { return AgentVersions.SortKey(d.Version); };
             }
             else
             {
-                table.Col("Task sequence", 220, delegate (RemoteDeployment d) { return d.Profile; }).Fill = true;
-                table.Col("Deployment", 100, delegate (RemoteDeployment d) { return d.User; });
+                Col(kind, "Task sequence", delegate (RemoteDeployment d) { return d.Profile; });
+                Col(kind, "Deployment", delegate (RemoteDeployment d) { return d.User; });
             }
             AddSupportColumns(kind);
-            table.Col("Started", 128, delegate (RemoteDeployment d) { return d.StartUtc.HasValue ? Txt.Local(d.StartUtc.Value).Substring(0, 16) : ""; });
-            table.Col("Duration", 92, delegate (RemoteDeployment d) { return Txt.Duration(d.Duration(DateTime.UtcNow)); });
-            table.Col(kind == Intune ? "Last report" : kind == Agents ? "Last upload" : "Last status", 100, delegate (RemoteDeployment d) { return Txt.Ago(d.LastUtc, DateTime.UtcNow); });
+            Col(kind, "Started", delegate (RemoteDeployment d) { return d.StartUtc.HasValue ? Txt.Local(d.StartUtc.Value).Substring(0, 16) : ""; });
+            Col(kind, "Duration", delegate (RemoteDeployment d) { return Txt.Duration(d.Duration(DateTime.UtcNow)); });
+            Col(kind, RemoteColumns.LastHeader(kind), delegate (RemoteDeployment d) { return Txt.Ago(d.LastUtc, DateTime.UtcNow); });
             table.ForeColor = delegate (RemoteDeployment d) { return d.State == State.Failed ? theme.ErrFg : States.IsActive(d.State) ? theme.Accent : d.State == State.Unknown ? theme.Text3 : Color.Empty; };
             table.EmptyText = kind == Intune ? "Sign in to list the Autopilot deployments in Intune." : kind == Agents ? "Enter where the agents upload to, and connect.\n\nThat is the SAS link of the storage container, with Read and List, or a folder." : "Connect to the SMS Provider to list task sequences.";
             table.SelectionChanged += delegate { bWatch.Enabled = table.Current != null; };
