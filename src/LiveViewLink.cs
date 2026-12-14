@@ -17,6 +17,8 @@ namespace TrackVice
         public string Query = "";
         public string View;
         public bool Old;
+        // The signature of a device link for names.json (2.9.1), or null.
+        public string NamesSig;
 
         public bool IsDevice
         {
@@ -111,6 +113,7 @@ namespace TrackVice
             j.Prop("q", f.Query);
             if (f.View != null) j.Prop("w", f.View);
             if (f.IsDevice && f.Old) j.Prop("o", 1L);
+            if (f.IsDevice && !string.IsNullOrEmpty(f.NamesSig)) j.Prop("n", f.NamesSig);
             j.Close();
             return LiveViewContract.FragmentPrefix + ToBase64Url(new UTF8Encoding(false).GetBytes(j.ToString()));
         }
@@ -168,6 +171,12 @@ namespace TrackVice
                 if (!f.IsDevice || !(o is long) || (long)o != 1) { reason = "o"; return null; }
                 f.Old = true;
             }
+            if (d.ContainsKey("n"))
+            {
+                string n = d["n"] as string;
+                if (!f.IsDevice || !IsSig(n)) { reason = "n"; return null; }
+                f.NamesSig = n;
+            }
             return f;
         }
 
@@ -191,11 +200,18 @@ namespace TrackVice
             if (q["spr"] != "https") return "spr";
             if (q["rscd"] != LiveViewContract.ReadDisposition) return "rscd";
             if (q["rsct"] != LiveViewContract.ReadType) return "rsct";
-            byte[] sig;
-            try { sig = Convert.FromBase64String(q["sig"]); }
-            catch (FormatException) { sig = null; }
-            if (sig == null || sig.Length != 32) return "sig";
+            if (!IsSig(q["sig"])) return "sig";
             return null;
+        }
+
+        // A SAS signature: base64 of 32 bytes.
+        public static bool IsSig(string s)
+        {
+            if (s == null || s.Length != 44) return false;
+            byte[] sig;
+            try { sig = Convert.FromBase64String(s); }
+            catch (FormatException) { sig = null; }
+            return sig != null && sig.Length == 32;
         }
 
         // Six base32 characters from the random number generator: the link ID people say in a call. Not a secret.

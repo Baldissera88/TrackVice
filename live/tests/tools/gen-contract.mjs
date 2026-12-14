@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sasQuery, fragment } from '../fakeblob.mjs';
+import { sasQuery, fragment, namesSig } from '../fakeblob.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DID = '3f2a9c0d1e4b5a6978f0e1d2c3b4a596';
@@ -83,6 +83,12 @@ add('SAS bad percent escape', fragment(dev({ q: replaceQ(qd, 'sig', '%E0%A4%A') 
 add('SAS sv not a date', fragment(dev({ q: replaceQ(qd, 'sv', 'latest') })), false, 'sas');
 add('fragment over 4 KiB decoded', fragment(dev({ i: 'K3F7QW', q: qd, w: 's', b: `d/${DID}.json`, s: 'd', pad: 'x'.repeat(5000) })), false, 'base64');
 add('prototype key', b64(JSON.stringify(dev()).replace('{', '{"__proto__":{"s":"c"},')), false, 'key');
+// 2.9.1: n, a device link's signature for names.json.
+const nSig = namesSig({ st, se, si: 'live-dev-1' });
+add('device link with a names signature (2.9.1)', fragment(dev({ n: nSig })), true);
+add('names signature on a customer link', fragment(cus({ n: nSig })), false, 'names');
+add('names signature not base64 of 32 bytes', fragment(dev({ n: 'abc' })), false, 'names');
+add('names signature a number', fragment(dev({ n: 1 })), false, 'names');
 
 const out = C;
 writeFileSync(join(here, '..', '..', 'contract', 'fragments.json'), JSON.stringify(out, null, 1) + '\n');

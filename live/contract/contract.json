@@ -52,7 +52,8 @@
     "b",
     "q",
     "w",
-    "o"
+    "o",
+    "n"
   ],
   "viewerParams": {
     "view": [
@@ -311,6 +312,15 @@
     "quietSec": 600,
     "noChangeSec": 600,
     "note": "quiet = no write (Last-Modified or written) for max(quietSec, 2 x restart.typicalSec); noChange = writes continue but lastNews older than noChangeSec"
+  },
+  "names": {
+    "blob": "names.json",
+    "schema": "trackvice.live.names/1",
+    "schemaAccept": "^trackvice\\.live\\.names/1(\\.[0-9]{1,4})?$",
+    "maxBytes": 131072,
+    "maxEntries": 2000,
+    "refreshSec": 600,
+    "note": "Written by TrackVice (2.9.1) with the account key: item ID or label to name. A customer link reads it with its SAS; a device link with n, a signature for this blob under the same policy and times."
   },
   "sasKeysOptional": [],
   "sasOrder": [

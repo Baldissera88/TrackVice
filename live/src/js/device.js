@@ -498,14 +498,15 @@ function DeviceView(app) {
     }
     const isCur = doc.current && doc.current.id === it.id;
     const durTxt = it.started !== null ? dur(((it.ended !== null ? it.ended : ctx.now) - it.started) / 1000) : '';
-    const k = JSON.stringify([it, isCur, durTxt, avatars().get(it.id)]);
+    const k = JSON.stringify([it, isCur, durTxt, avatars().get(it.id), ctx.view]);
     if (e.k === k) return e.li;
     const pillOld = e.pill.className;
     e.k = k;
     setClass(e.li, 'row' + (isCur ? ' cur' : '') + (it.state === 'failed' ? ' bad' : '') + (e.li.classList.contains('new') ? ' new' : ''));
     txt(e.av, avatars().get(it.id) || initials(it.name));
     txt(e.nm, it.name); attr(e.nm, 'title', it.name.length > 40 ? it.name : null);
-    txt(e.ds, [it.kind, it.meta, it.tries > 1 ? t('tryN', { n: it.tries }) : null].filter(Boolean).join(' · '));
+    // Technical: an item named from names.json keeps the label the device gave it, with the start of its ID.
+    txt(e.ds, [it.kind, it.meta, ctx.view === 't' && it.was ? it.was : null, it.tries > 1 ? t('tryN', { n: it.tries }) : null].filter(Boolean).join(' · '));
     let pl = t('st_' + it.state);
     if (RUNNING_ITEM.has(it.state) && it.pct !== null && it.state !== 'restart') pl += ' · ' + pctFmt(it.pct) + ' %';
     if (it.state === 'failed' && it.code) pl += ' · ' + it.code;

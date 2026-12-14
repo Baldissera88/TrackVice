@@ -181,6 +181,13 @@ namespace TrackVice
         // the new policy. sign: makes the q of a device link for (did, expiry). pageUrl: the page address.
         public List<LiveLink> Reissue(IEnumerable<string> ids, string newPolicy, string pageUrl, Func<string, DateTime, string> sign, DateTime nowUtc)
         {
+            return Reissue(ids, newPolicy, pageUrl, sign, null, nowUtc);
+        }
+
+        // namesSign: the names.json signature for a new query. A link gets one only when it had one, so a link never
+        // carries it to a page from before 2.9.1.
+        public List<LiveLink> Reissue(IEnumerable<string> ids, string newPolicy, string pageUrl, Func<string, DateTime, string> sign, Func<string, string> namesSign, DateTime nowUtc)
+        {
             List<LiveLink> done = new List<LiveLink>();
             foreach (LiveLink l in Links)
             {
@@ -198,6 +205,7 @@ namespace TrackVice
                 old = LiveViewLink.Decode(l.Link, out why);
                 f.View = old != null ? old.View : "s";
                 f.Old = l.Old;
+                if (old != null && old.NamesSig != null && namesSign != null) f.NamesSig = namesSign(f.Query);
                 l.Policy = newPolicy;
                 l.Link = LiveViewLink.Compose(pageUrl, LiveViewLink.Encode(f));
                 l.EndedUtc = null;

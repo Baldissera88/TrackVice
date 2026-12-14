@@ -89,7 +89,9 @@ namespace TrackVice
         public static readonly string[] DeviceModes = { "show", "hash" };
         public static readonly string[] DetailModes = { "off", "on" };
         public static readonly string[] MetaKeys = { "v", "sid", "al", "n", "o", "k", "s", "p", "c", "t0", "t1", "tn", "tw", "l", "ph", "cu", "cd", "sg", "pr", "td", "u", "a", "q" };
-        public static readonly string[] FragmentKeys = { "s", "i", "b", "q", "w", "o" };
+        // n (2.9.1): a device link's signature for names.json. Pages before 2.9.1 refuse it, so a link has it only when
+        // TrackVice published this page first.
+        public static readonly string[] FragmentKeys = { "s", "i", "b", "q", "w", "o", "n" };
         // The fields of a read link (device and customer): the answer comes as JSON to download, never as a page.
         public static readonly string[] QueryKeys = { "sv", "st", "se", "sr", "si", "spr", "rscd", "rsct", "sig" };
         // The agents' upload link has no response headers to set.

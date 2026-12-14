@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FakeBlob, sasQuery, fragment } from '../fakeblob.mjs';
+import { FakeBlob, sasQuery, fragment, namesSig } from '../fakeblob.mjs';
 import { build } from '../../build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +29,7 @@ export function link(srv, o = {}) {
   frag.q = q;
   if (o.w) frag.w = o.w;
   if (o.old) frag.o = 1;
+  if (o.names && scope === 'd') frag.n = typeof o.names === 'string' ? o.names : namesSig({ st, se, si });
   const token = fragment(frag);
   const path = o.path || '/trackvice-web/live/index.html';
   const pageQ = '?sv=2022-11-02&si=page-1&sr=b&spr=https&sig=cGFnZXNpZ25hdHVyZXBhZ2VzaWduYXR1cmVwYWdlc2k%3D';

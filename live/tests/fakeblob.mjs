@@ -35,6 +35,10 @@ export function sasQuery({ st, se, si, sr, did, rs = true }, key = KEY) {
   return `sv=2022-11-02&st=${encodeURIComponent(st)}&se=${encodeURIComponent(se)}&sr=${sr}&si=${si}&spr=https` +
     (rs ? '&rscd=attachment&rsct=application%2Fjson' : '') + `&sig=${encodeURIComponent(sig)}`;
 }
+// The signature a device link carries (n) for names.json: the same fields, for that blob.
+export function namesSig({ st, se, si }, key = KEY) {
+  return sign({ st, se, si, sr: 'b', resource: `/blob/${ACCOUNT}/trackvice-live/names.json`, rscd: 'attachment', rsct: 'application/json' }, key);
+}
 export function fragment(o) {
   return 'tvl1.' + Buffer.from(JSON.stringify(o)).toString('base64url');
 }
@@ -58,6 +62,7 @@ export class FakeBlob {
     this.log = [];
     this.container = true;
     this.listGzip = false;
+    this.names = null;
   }
   clock() { return this.now + (this.clockBase === null ? 0 : Date.now() - this.clockBase); }
   setClock(iso, running = false) { this.now = Date.parse(iso); this.clockBase = running ? Date.now() : null; }
@@ -107,7 +112,7 @@ export class FakeBlob {
     if (!this.policies.has(si)) return [403, 'AuthenticationFailed'];
     const sr = q.get('sr');
     const resource = sr === 'b' ? `/blob/${ACCOUNT}${path}` : `/blob/${ACCOUNT}/trackvice-live`;
-    if (sr === 'b' && !/^\/trackvice-live\/d\/[0-9a-f]{32}\.json$/.test(path)) return [403, 'AuthenticationFailed'];
+    if (sr === 'b' && !/^\/trackvice-live\/(d\/[0-9a-f]{32}\.json|names\.json)$/.test(path)) return [403, 'AuthenticationFailed'];
     for (const k of q.keys()) if (!['sv', 'st', 'se', 'sr', 'si', 'spr', 'sig', 'rscd', 'rsct', 'restype', 'comp', 'prefix', 'include', 'maxresults', 'marker'].includes(k)) return [403, 'AuthenticationFailed'];
     const expect = sign({ st: q.get('st'), se: q.get('se'), si, sr, resource, spr: q.get('spr'), sv: q.get('sv'), rscd: q.get('rscd') || '', rsct: q.get('rsct') || '' });
     if (expect !== q.get('sig')) return [403, 'AuthenticationFailed'];
@@ -142,7 +147,8 @@ export class FakeBlob {
     const isList = path === '/trackvice-live' && url.searchParams.get('comp') === 'list' && url.searchParams.get('restype') === 'container';
     const blobM = /^\/trackvice-live\/(.+)$/.exec(path);
     if (!isList && !blobM) return this.error(res, 400, 'InvalidUri');
-    const f = this.takeFail(isList ? 'list' : 'blob');
+    const isNames = !isList && blobM[1] === 'names.json';
+    const f = this.takeFail(isList ? 'list' : isNames ? 'names' : 'blob');
     if (f) {
       if (f.drop) { req.socket.destroy(); return; }
       if (f.delayMs) { setTimeout(() => this.error(res, f.status, f.code), f.delayMs); return; }
@@ -152,6 +158,13 @@ export class FakeBlob {
     if (denied) return this.error(res, denied[0], denied[1]);
     if (!this.container) return this.error(res, 404, 'ContainerNotFound');
     if (isList) return this.list(url, res);
+    if (isNames) {
+      if (this.names === null) return this.error(res, 404, 'BlobNotFound');
+      const body = typeof this.names === 'string' ? this.names : JSON.stringify(this.names);
+      const h = { 'ETag': '"names"', 'Cache-Control': 'no-cache', 'Content-Type': url.searchParams.get('rsct') || 'application/json' };
+      if (url.searchParams.get('rscd')) h['Content-Disposition'] = url.searchParams.get('rscd');
+      return this.send(res, 200, h, body);
+    }
     const did = /^d\/([0-9a-f]{32})\.json$/.exec(blobM[1]);
     const b = did && this.blobs.get(did[1]);
     if (!b) return this.error(res, 404, 'BlobNotFound');

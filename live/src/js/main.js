@@ -5,8 +5,9 @@ const S = {
   skew: 0, hideNames: false, lastInteraction: Date.now(), lastManual: 0,
   status: 'loading', paused: false, offline: false, busy: false, err: null, network: false, fails: 0,
   timer: 0, nextAt: 0, period: 0, inflight: false, gen: 0,
-  dev: { did: null, etag: null, doc: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null },
-  list: { rows: null, lastRead: null, capped: false },
+  dev: { did: null, etag: null, doc: null, raw: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null },
+  list: { rows: null, raw: null, lastRead: null, capped: false },
+  names: null, namesAt: 0, namesBusy: false,
   mounted: '', view: null, lastAnn: { phase: null, stale: null, mode: null, att: null },
 };
 const UI = {};
@@ -147,7 +148,7 @@ function route() {
   const did = S.token.scope === 'd' ? S.token.did : S.params.d;
   if (did !== S.dev.did) {
     S.gen++;
-    S.dev = { did, etag: null, doc: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null };
+    S.dev = { did, etag: null, doc: null, raw: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null };
     S.lastAnn = { phase: null, stale: null, mode: null, att: null };
     S.mounted = '';
     S.err = null; S.busy = false; S.network = false; S.fails = 0;
@@ -205,7 +206,8 @@ function acceptDoc(doc, r) {
     S.lastAnn = { phase: null, stale: null, mode: null, att: null };
     ann.say(t('bNewDeploy', { time: fmtTime(S.dev.newDeployAt) }), { force: true });
   }
-  S.dev.doc = doc;
+  S.dev.raw = doc;
+  S.dev.doc = applyNames(doc, S.names);
   S.dev.etag = r.etag;
   S.dev.lastModified = r.lastModified;
   S.dev.fix = r.lastModified !== null && Math.abs(doc.written - r.lastModified) > POLL.staleClockDiffSec * 1000 ? r.lastModified - doc.written : 0;
@@ -213,6 +215,7 @@ function acceptDoc(doc, r) {
   if ((doc.state === 'done' || doc.state === 'failed')) { if (S.dev.finishedAt === null) S.dev.finishedAt = doc.ended !== null ? doc.ended + S.dev.fix : serverNow(); } else S.dev.finishedAt = null;
   if (S.params.reload) { S.params.reload = false; saveParams(); }
   S.status = 'device';
+  if (docNeedsNames(doc)) readNames();
 }
 function onDocError(e) {
   S.dev.etag = null;
@@ -272,10 +275,31 @@ async function readList(gen) {
     return;
   }
   okRead();
-  S.list.rows = rows;
+  S.list.raw = rows;
+  S.list.rows = S.names ? rows.map(r => nameRow(r, S.names)) : rows;
+  if (rows.some(r => idLike(r.cur))) readNames();
   S.list.capped = rows.length >= CAP.rowsShown;
   S.list.lastRead = serverNow();
   S.status = rows.length ? 'customer' : 'empty';
+}
+
+// names.json: read only while something shows an ID, at most every refreshSec, on its own. Whatever goes wrong, the page keeps what it has and shows the IDs.
+async function readNames() {
+  if (S.namesBusy || Date.now() - S.namesAt < NAMES.refreshSec * 1000) return;
+  const url = namesUrl(S.root, S.token);
+  if (!url) return;
+  S.namesBusy = true;
+  S.namesAt = Date.now();
+  try {
+    const r = await storageGet(url, { types: ['application/json'], maxWire: NAMES.maxBytes, maxBytes: NAMES.maxBytes });
+    const n = r.status === 200 ? validateNames(r.text) : null;
+    if (n) { S.names = n; namesArrived(); }
+  } catch (e) { /* no names: the IDs stay */ } finally { S.namesBusy = false; }
+}
+function namesArrived() {
+  if (S.dev.doc && S.dev.raw && S.dev.raw.sid === S.dev.doc.sid && S.dev.raw.seq === S.dev.doc.seq) S.dev.doc = applyNames(S.dev.raw, S.names);
+  if (S.list.rows && S.list.raw) S.list.rows = S.list.raw.map(r => nameRow(r, S.names));
+  if (!TERMINAL.has(S.status)) render();
 }
 
 function wipe() {

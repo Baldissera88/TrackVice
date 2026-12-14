@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lQ5FvlCysw28eOThmU1WbB4u/sf/29wGtJ6yVFqBSiE='; style-src 'sha256-RHM7e3Kbm8pVBb1GNCy3flfM9VppvxY2z6hQuFFUwP0='; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-buxiWt9cPqblfVH8R8IgMjotiht9/vzOEYb7HcGTfpE='; style-src 'sha256-RHM7e3Kbm8pVBb1GNCy3flfM9VppvxY2z6hQuFFUwP0='; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -570,7 +570,7 @@ m.appendChild(sec);
 document.body.appendChild(m);
 return;
 }
-const CONTRACT = deepFreeze({"contract":1,"pageVersion":"2.9.0","schema":"trackvice.live/1","schemaAccept":"^trackvice\\.live/1(\\.[0-9]{1,4})?$","schemaMajor":"^trackvice\\.live/([0-9]{1,4})(\\.[0-9]{1,4})?$","fragmentPrefix":"tvl1.","fragmentMaxDecoded":4096,"containers":{"live":"trackvice-live","web":"trackvice-web","agent":"trackvice-agent"},"pagePath":"/trackvice-web/live/index.html","policies":{"upload":"live-up","device":"live-dev","customerA":"live-cust-a","customerB":"live-cust-b","page":"page"},"sasVersion":"2022-11-02","sasKeys":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"regex":{"iso":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$","did":"^[0-9a-f]{32}$","sid":"^([0-9a-f]{32}|ts-[0-9a-f]{20})$","blob":"^d/[0-9a-f]{32}\\.json$","linkId":"^[A-Z2-7]{6}$","si":"^live-(dev|cust-a|cust-b)-[0-9]{1,7}$","siDevice":"^live-dev-[0-9]{1,7}$","siCustomer":"^live-cust-(a|b)-[0-9]{1,7}$","siUpload":"^live-up-[0-9]{1,7}$","sv":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","sig":"^[A-Za-z0-9+/]{43}=$","phaseKey":"^[a-z0-9:._-]{1,40}$","itemId":"^[0-9a-f]{12}$"},"fragmentKeys":["s","i","b","q","w","o"],"viewerParams":{"view":["s","t"],"theme":["vice","dark","light"],"tv":["1"],"d":"did","f":["all","autopilot","ts"],"find":40,"reload":["1"]},"isoYears":[2000,2100],"caps":{"agentVersion":16,"org":60,"sharedBy":60,"device":63,"user":64,"profile":120,"os":80,"phaseName":60,"phaseSimple":40,"itemName":120,"itemMeta":80,"itemCode":16,"currentName":120,"foldedLabel":80,"recentName":120,"findingKind":40,"findingTitle":160,"findingHappened":300,"findingTodo":300,"findingSimpleTodo":200,"resultSummary":120,"resultSimpleTodo":200,"reference":24,"phases":50,"items":300,"folded":50,"recentDone":5,"findings":50,"uploads":60,"offline":20,"activity":90,"jsonDepth":8,"contentLength":1048576,"decodedBytes":2097152,"listBytes":4194304,"listPages":20,"listMaxResults":250,"rowsShown":5000,"count":100000,"seq":2147483647,"sec":604800,"restarts":100,"tries":999,"activityValue":10000},"enums":{"state":["waiting","running","restarting","idle","done","failed"],"kind":["autopilot","ts","sccm","intune","none"],"phaseState":["waiting","running","done","failed","skipped"],"itemState":["waiting","downloading","installing","detecting","restart","done","failed","skipped","na","unknown"],"itemKind":["Step","Application","Package","Update","Content","Win32 app","MSI app","Store app","Policy","Certificate","Profile","Enrollment","Agent","Script","Office","ESP","Restart","Other"],"severity":["error","warning","info"],"verdict":["onTrack","slower","muchSlower"],"outcome":["done","failed"],"privacyUser":["hide","first","full"],"privacyDevice":["show","hash"]},"metadata":{"keys":["v","sid","al","n","o","k","s","p","c","t0","t1","tn","tw","l","ph","cu","cd","sg","pr","td","u","a","q"],"caps":{"n":63,"o":60,"ph":60,"cu":80,"cd":16,"pr":80,"td":160,"u":64,"a":16,"sid":40},"maxBytes":2048,"segmentLetters":{"d":"done","r":"running","w":"waiting","f":"failed","s":"skipped"},"maxSegments":20},"expiry":{"deviceHours":[8,24,72,168],"deviceDefault":24,"customerDays":[1,7,30],"customerDefault":7},"polling":{"deviceDefaultSec":30,"deviceJitter":0.1,"hintMin":10,"hintMax":300,"finishedSec":60,"finishedForSec":600,"finishedLaterSec":300,"waitingSec":60,"waitingForSec":7200,"waitingLaterSec":300,"hiddenSec":300,"customerSec":[[500,60],[2000,120],[null,300]],"customerJitterSec":5,"backoffSec":[30,60,120,300],"backoffJitter":0.2,"manualMinSec":5,"pauseAfterSec":43200,"staleSec":600,"staleClockDiffSec":300,"quietSec":600,"noChangeSec":600,"note":"quiet = no write (Last-Modified or written) for max(quietSec, 2 x restart.typicalSec); noChange = writes continue but lastNews older than noChangeSec"},"sasKeysOptional":[],"sasOrder":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"sasResponseHeaders":{"rsct":"application/json","rscd":"attachment","note":"Required in device and customer read links (verified on Azure: blob GET and List Blobs)."},"refusal":{"code":"AuthenticationFailed","note":"Azure answers 403 AuthenticationFailed for an expired link, a replaced policy and a removed policy alike. The page tells expired from stopped by comparing se with server time (Date header), with expiredSlackSec tolerance.","expiredSlackSec":120}});
+const CONTRACT = deepFreeze({"contract":1,"pageVersion":"2.9.0","schema":"trackvice.live/1","schemaAccept":"^trackvice\\.live/1(\\.[0-9]{1,4})?$","schemaMajor":"^trackvice\\.live/([0-9]{1,4})(\\.[0-9]{1,4})?$","fragmentPrefix":"tvl1.","fragmentMaxDecoded":4096,"containers":{"live":"trackvice-live","web":"trackvice-web","agent":"trackvice-agent"},"pagePath":"/trackvice-web/live/index.html","policies":{"upload":"live-up","device":"live-dev","customerA":"live-cust-a","customerB":"live-cust-b","page":"page"},"sasVersion":"2022-11-02","sasKeys":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"regex":{"iso":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$","did":"^[0-9a-f]{32}$","sid":"^([0-9a-f]{32}|ts-[0-9a-f]{20})$","blob":"^d/[0-9a-f]{32}\\.json$","linkId":"^[A-Z2-7]{6}$","si":"^live-(dev|cust-a|cust-b)-[0-9]{1,7}$","siDevice":"^live-dev-[0-9]{1,7}$","siCustomer":"^live-cust-(a|b)-[0-9]{1,7}$","siUpload":"^live-up-[0-9]{1,7}$","sv":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","sig":"^[A-Za-z0-9+/]{43}=$","phaseKey":"^[a-z0-9:._-]{1,40}$","itemId":"^[0-9a-f]{12}$"},"fragmentKeys":["s","i","b","q","w","o","n"],"viewerParams":{"view":["s","t"],"theme":["vice","dark","light"],"tv":["1"],"d":"did","f":["all","autopilot","ts"],"find":40,"reload":["1"]},"isoYears":[2000,2100],"caps":{"agentVersion":16,"org":60,"sharedBy":60,"device":63,"user":64,"profile":120,"os":80,"phaseName":60,"phaseSimple":40,"itemName":120,"itemMeta":80,"itemCode":16,"currentName":120,"foldedLabel":80,"recentName":120,"findingKind":40,"findingTitle":160,"findingHappened":300,"findingTodo":300,"findingSimpleTodo":200,"resultSummary":120,"resultSimpleTodo":200,"reference":24,"phases":50,"items":300,"folded":50,"recentDone":5,"findings":50,"uploads":60,"offline":20,"activity":90,"jsonDepth":8,"contentLength":1048576,"decodedBytes":2097152,"listBytes":4194304,"listPages":20,"listMaxResults":250,"rowsShown":5000,"count":100000,"seq":2147483647,"sec":604800,"restarts":100,"tries":999,"activityValue":10000},"enums":{"state":["waiting","running","restarting","idle","done","failed"],"kind":["autopilot","ts","sccm","intune","none"],"phaseState":["waiting","running","done","failed","skipped"],"itemState":["waiting","downloading","installing","detecting","restart","done","failed","skipped","na","unknown"],"itemKind":["Step","Application","Package","Update","Content","Win32 app","MSI app","Store app","Policy","Certificate","Profile","Enrollment","Agent","Script","Office","ESP","Restart","Other"],"severity":["error","warning","info"],"verdict":["onTrack","slower","muchSlower"],"outcome":["done","failed"],"privacyUser":["hide","first","full"],"privacyDevice":["show","hash"]},"metadata":{"keys":["v","sid","al","n","o","k","s","p","c","t0","t1","tn","tw","l","ph","cu","cd","sg","pr","td","u","a","q"],"caps":{"n":63,"o":60,"ph":60,"cu":80,"cd":16,"pr":80,"td":160,"u":64,"a":16,"sid":40},"maxBytes":2048,"segmentLetters":{"d":"done","r":"running","w":"waiting","f":"failed","s":"skipped"},"maxSegments":20},"expiry":{"deviceHours":[8,24,72,168],"deviceDefault":24,"customerDays":[1,7,30],"customerDefault":7},"polling":{"deviceDefaultSec":30,"deviceJitter":0.1,"hintMin":10,"hintMax":300,"finishedSec":60,"finishedForSec":600,"finishedLaterSec":300,"waitingSec":60,"waitingForSec":7200,"waitingLaterSec":300,"hiddenSec":300,"customerSec":[[500,60],[2000,120],[null,300]],"customerJitterSec":5,"backoffSec":[30,60,120,300],"backoffJitter":0.2,"manualMinSec":5,"pauseAfterSec":43200,"staleSec":600,"staleClockDiffSec":300,"quietSec":600,"noChangeSec":600,"note":"quiet = no write (Last-Modified or written) for max(quietSec, 2 x restart.typicalSec); noChange = writes continue but lastNews older than noChangeSec"},"names":{"blob":"names.json","schema":"trackvice.live.names/1","schemaAccept":"^trackvice\\.live\\.names/1(\\.[0-9]{1,4})?$","maxBytes":131072,"maxEntries":2000,"refreshSec":600,"note":"Written by TrackVice (2.9.1) with the account key: item ID or label to name. A customer link reads it with its SAS; a device link with n, a signature for this blob under the same policy and times."},"sasKeysOptional":[],"sasOrder":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"sasResponseHeaders":{"rsct":"application/json","rscd":"attachment","note":"Required in device and customer read links (verified on Azure: blob GET and List Blobs)."},"refusal":{"code":"AuthenticationFailed","note":"Azure answers 403 AuthenticationFailed for an expired link, a replaced policy and a removed policy alike. The page tells expired from stopped by comparing se with server time (Date header), with expiredSlackSec tolerance.","expiredSlackSec":120}});
 const PAGE_VERSION = CONTRACT.pageVersion;
 const RX = (() => {
 const o = {};
@@ -1184,7 +1184,9 @@ w = o.w;
 } else if (scope === 'c') w = 't';
 let old = false;
 if (o.o !== undefined) { if (o.o !== 1 || scope !== 'd') return fail('old'); old = true; }
-const token = Object.freeze({ scope, id: o.i, blob: scope === 'd' ? o.b : null, did: scope === 'd' ? o.b.slice(2, 34) : null, sas: Object.freeze(sas), view: w, old });
+let namesSig = null;
+if (o.n !== undefined) { if (scope !== 'd' || typeof o.n !== 'string' || !RX.sig.test(o.n)) return fail('names'); namesSig = o.n; }
+const token = Object.freeze({ scope, id: o.i, blob: scope === 'd' ? o.b : null, did: scope === 'd' ? o.b.slice(2, 34) : null, sas: Object.freeze(sas), view: w, old, namesSig });
 return { ok: true, token, params: parseParams(amp < 0 ? '' : hash.slice(amp + 1), scope), tokenText };
 }
 function parseParams(str, scope) {
@@ -1563,6 +1565,94 @@ rate: n7 ? Math.round(ok7 / n7 * 100) : null, ok7, n7,
 ratePerDay: week.filter(w => w.n).map(w => ({ start: w.start, v: Math.round(w.ok / w.n * 100) })),
 medianToday: median(dursToday), median7: median(durs), medAutopilot: median(byKind.autopilot), medTs: median(byKind.ts),
 };
+}
+/* names: names.json from TrackVice (2.9.1), the names of scripts, remediations and apps a device only knows by ID.
+Untrusted like a summary: checked, capped, text only. Missing or bad, the page shows what the summary says. */
+const NAMES = CONTRACT.names;
+const RX_NAMES_SCHEMA = new RegExp(NAMES.schemaAccept);
+function namesUrl(root, token) {
+if (!token || !root) return null;
+let q = token.sas.query;
+if (token.scope === 'd') {
+if (!token.namesSig) return null;
+q = q.split('&').map(p => p.startsWith('sig=') ? 'sig=' + encodeURIComponent(token.namesSig) : p).join('&');
+}
+return root + '/' + encodeURIComponent(CONTRACT.containers.live) + '/' + NAMES.blob + '?' + q;
+}
+const RX_ID_LIKE = /(^|[\s:])[0-9a-f]{8}($|[\s-])/;
+function idLike(name) { return typeof name === 'string' && RX_ID_LIKE.test(name); }
+function docNeedsNames(doc) {
+return !!doc && (doc.items.some(i => idLike(i.name)) || (!!doc.current && idLike(doc.current.name)) || doc.recentDone.some(r => idLike(r.name)));
+}
+function validateNames(text) {
+if (typeof text !== 'string' || text.length > NAMES.maxBytes || !jsonDepthOk(text, 3)) return null;
+let o;
+try { o = JSON.parse(text); } catch (e) { return null; }
+if (!isObj(o)) return null;
+const schema = own(o, 'schema');
+if (typeof schema !== 'string' || !RX_NAMES_SCHEMA.test(schema)) return null;
+const items = new Map(), labels = new Map();
+let n = 0;
+const it = own(o, 'items');
+if (isObj(it)) {
+for (const k of Object.keys(it)) {
+if (n >= NAMES.maxEntries) break;
+if (!RX.itemId.test(k)) continue;
+const v = clean(it[k], CAP.itemName);
+if (v) { items.set(k, v); n++; }
+}
+}
+const lb = own(o, 'labels');
+if (isObj(lb)) {
+for (const k of Object.keys(lb)) {
+if (n >= NAMES.maxEntries) break;
+if (k.length > CAP.itemName || clean(k, CAP.itemName) !== k) continue;
+const v = clean(lb[k], CAP.itemName);
+if (v) { labels.set(k, v); n++; }
+}
+}
+if (!items.size && !labels.size) return null;
+return Object.freeze({ items, labels });
+}
+function applyNames(doc, names) {
+if (!doc || !names) return doc;
+const renamed = new Map();
+let changed = false;
+const items = doc.items.map(it => {
+const n = names.items.get(it.id) || names.labels.get(it.name);
+if (!n || n === it.name) return it;
+renamed.set(it.name, n);
+changed = true;
+return Object.freeze(Object.assign({}, it, { name: n, was: it.name }));
+});
+const pick = (id, label) => (id && names.items.get(id)) || names.labels.get(label) || renamed.get(label) || null;
+let current = doc.current;
+if (current) {
+const n = pick(current.id, current.name);
+if (n && n !== current.name) { current = Object.freeze(Object.assign({}, current, { name: clean(n, CAP.currentName) || current.name })); changed = true; }
+}
+const recentDone = doc.recentDone.map(r => {
+const n = pick(null, r.name);
+if (!n || n === r.name) return r;
+changed = true;
+return Object.freeze(Object.assign({}, r, { name: clean(n, CAP.recentName) || r.name }));
+});
+const byId = new Map(doc.items.map(i => [i.id, i.name]));
+const findings = doc.findings.map(f => {
+const old = f.item ? byId.get(f.item) : null;
+const n = old ? renamed.get(old) : null;
+if (!n || !f.title.includes(old)) return f;
+changed = true;
+return Object.freeze(Object.assign({}, f, { title: clean(f.title.split(old).join(n), CAP.findingTitle) || f.title }));
+});
+if (!changed) return doc;
+return Object.freeze(Object.assign({}, doc, { items: Object.freeze(items), current, recentDone: Object.freeze(recentDone), findings: Object.freeze(findings) }));
+}
+function nameRow(row, names) {
+if (!row || !names || !row.cur) return row;
+const n = names.labels.get(row.cur);
+if (!n || n === row.cur) return row;
+return Object.freeze(Object.assign({}, row, { cur: clean(n, CONTRACT.metadata.caps.cu) || row.cur }));
 }
 let TT_POLICY = null;
 function xmlPolicy() {
@@ -2199,14 +2289,14 @@ if (!firstItems) setTimeout(() => e.li.classList.remove('new'), 400);
 }
 const isCur = doc.current && doc.current.id === it.id;
 const durTxt = it.started !== null ? dur(((it.ended !== null ? it.ended : ctx.now) - it.started) / 1000) : '';
-const k = JSON.stringify([it, isCur, durTxt, avatars().get(it.id)]);
+const k = JSON.stringify([it, isCur, durTxt, avatars().get(it.id), ctx.view]);
 if (e.k === k) return e.li;
 const pillOld = e.pill.className;
 e.k = k;
 setClass(e.li, 'row' + (isCur ? ' cur' : '') + (it.state === 'failed' ? ' bad' : '') + (e.li.classList.contains('new') ? ' new' : ''));
 txt(e.av, avatars().get(it.id) || initials(it.name));
 txt(e.nm, it.name); attr(e.nm, 'title', it.name.length > 40 ? it.name : null);
-txt(e.ds, [it.kind, it.meta, it.tries > 1 ? t('tryN', { n: it.tries }) : null].filter(Boolean).join(' · '));
+txt(e.ds, [it.kind, it.meta, ctx.view === 't' && it.was ? it.was : null, it.tries > 1 ? t('tryN', { n: it.tries }) : null].filter(Boolean).join(' · '));
 let pl = t('st_' + it.state);
 if (RUNNING_ITEM.has(it.state) && it.pct !== null && it.state !== 'restart') pl += ' · ' + pctFmt(it.pct) + ' %';
 if (it.state === 'failed' && it.code) pl += ' · ' + it.code;
@@ -2550,8 +2640,9 @@ token: null, tokenText: '', params: null, root: '',
 skew: 0, hideNames: false, lastInteraction: Date.now(), lastManual: 0,
 status: 'loading', paused: false, offline: false, busy: false, err: null, network: false, fails: 0,
 timer: 0, nextAt: 0, period: 0, inflight: false, gen: 0,
-dev: { did: null, etag: null, doc: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null },
-list: { rows: null, lastRead: null, capped: false },
+dev: { did: null, etag: null, doc: null, raw: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null },
+list: { rows: null, raw: null, lastRead: null, capped: false },
+names: null, namesAt: 0, namesBusy: false,
 mounted: '', view: null, lastAnn: { phase: null, stale: null, mode: null, att: null },
 };
 const UI = {};
@@ -2686,7 +2777,7 @@ function route() {
 const did = S.token.scope === 'd' ? S.token.did : S.params.d;
 if (did !== S.dev.did) {
 S.gen++;
-S.dev = { did, etag: null, doc: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null };
+S.dev = { did, etag: null, doc: null, raw: null, fix: 0, lastModified: null, firstMissing: null, finishedAt: null, newDeployAt: null, lastRead: null };
 S.lastAnn = { phase: null, stale: null, mode: null, att: null };
 S.mounted = '';
 S.err = null; S.busy = false; S.network = false; S.fails = 0;
@@ -2741,7 +2832,8 @@ S.dev.newDeployAt = doc.started !== null ? doc.started : doc.written;
 S.lastAnn = { phase: null, stale: null, mode: null, att: null };
 ann.say(t('bNewDeploy', { time: fmtTime(S.dev.newDeployAt) }), { force: true });
 }
-S.dev.doc = doc;
+S.dev.raw = doc;
+S.dev.doc = applyNames(doc, S.names);
 S.dev.etag = r.etag;
 S.dev.lastModified = r.lastModified;
 S.dev.fix = r.lastModified !== null && Math.abs(doc.written - r.lastModified) > POLL.staleClockDiffSec * 1000 ? r.lastModified - doc.written : 0;
@@ -2749,6 +2841,7 @@ S.dev.firstMissing = null;
 if ((doc.state === 'done' || doc.state === 'failed')) { if (S.dev.finishedAt === null) S.dev.finishedAt = doc.ended !== null ? doc.ended + S.dev.fix : serverNow(); } else S.dev.finishedAt = null;
 if (S.params.reload) { S.params.reload = false; saveParams(); }
 S.status = 'device';
+if (docNeedsNames(doc)) readNames();
 }
 function onDocError(e) {
 S.dev.etag = null;
@@ -2805,10 +2898,29 @@ if (e instanceof ReadError) onReadError(e); else onDocError(new DocError('xml'))
 return;
 }
 okRead();
-S.list.rows = rows;
+S.list.raw = rows;
+S.list.rows = S.names ? rows.map(r => nameRow(r, S.names)) : rows;
+if (rows.some(r => idLike(r.cur))) readNames();
 S.list.capped = rows.length >= CAP.rowsShown;
 S.list.lastRead = serverNow();
 S.status = rows.length ? 'customer' : 'empty';
+}
+async function readNames() {
+if (S.namesBusy || Date.now() - S.namesAt < NAMES.refreshSec * 1000) return;
+const url = namesUrl(S.root, S.token);
+if (!url) return;
+S.namesBusy = true;
+S.namesAt = Date.now();
+try {
+const r = await storageGet(url, { types: ['application/json'], maxWire: NAMES.maxBytes, maxBytes: NAMES.maxBytes });
+const n = r.status === 200 ? validateNames(r.text) : null;
+if (n) { S.names = n; namesArrived(); }
+} catch (e) { /* no names: the IDs stay */ } finally { S.namesBusy = false; }
+}
+function namesArrived() {
+if (S.dev.doc && S.dev.raw && S.dev.raw.sid === S.dev.doc.sid && S.dev.raw.seq === S.dev.doc.seq) S.dev.doc = applyNames(S.dev.raw, S.names);
+if (S.list.rows && S.list.raw) S.list.rows = S.list.raw.map(r => nameRow(r, S.names));
+if (!TERMINAL.has(S.status)) render();
 }
 function wipe() {
 S.dev.doc = null; S.dev.etag = null; S.list.rows = null;

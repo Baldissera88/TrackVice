@@ -149,8 +149,21 @@ namespace TrackVice
                 if (!s.SignedIn && !s.Quiet()) return null;
                 LiveViewPlace place = LiveViewPlace.Of(CustomerCodes.Load(YourStorageUi.Secrets, c.Name), YourStorageUi.Load());
                 if (!place.Usable) return null;
-                return LiveViewService.Open(new Arm(web, s.Token), place.Account);
+                LiveViewAccount a = LiveViewService.Open(new Arm(web, s.Token), place.Account);
+                a.Names = NamesFor(c.Name);
+                return a;
             }, web, LiveViewPage.Embedded(), DateTime.UtcNow);
+        }
+
+        // The names read from Intune for the customer's agent sessions, for names.json; null when there are none.
+        public static Dictionary<string, string> NamesFor(string customer)
+        {
+            try
+            {
+                Dictionary<string, string> n = new AgentNameCache(NameCache.DefaultFolder).Get(customer);
+                return n.Count > 0 ? n : null;
+            }
+            catch (Exception) { return null; }
         }
     }
 
@@ -446,6 +459,7 @@ namespace TrackVice
             if (demo) return x.DemoAccount;
             Arm arm = new Arm(web, armIn.Token);
             LiveViewAccount a = LiveViewService.Open(arm, x.Place.Account);
+            a.Names = LiveViewUi.NamesFor(x.Name);
             try { firewall = LiveViewAccess.Firewall(arm, a.Id); } catch (Exception) { }
             return a;
         }

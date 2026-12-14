@@ -105,6 +105,8 @@ namespace TrackVice
     public sealed class LiveViewAccount
     {
         public string Name = "", BlobEndpoint = "", Key = "", Id = "";
+        // The names TrackVice read from Intune for this customer (item key to name), for names.json. Null writes none.
+        public Dictionary<string, string> Names;
 
         public OwnStorage Own()
         {

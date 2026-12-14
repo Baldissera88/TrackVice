@@ -235,6 +235,7 @@ namespace TrackVice
             LiveViewPage.Publish(web, own, page, nowUtc);
             r.PageUrl = LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, r.Policies.Page, acct.Key);
             r.Done.Add("Published the live view page " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion));
+            if (LiveViewNames.Write(web, acct, nowUtc)) r.Done.Add("Wrote " + LiveViewNames.Blob + ": the names of scripts, remediations and apps read from Intune, for the page");
             Step(step, "Publishing agent/live.json...");
             DateTime st = LiveViewSas.Start(nowUtc);
             r.Upload = LiveViewSas.Upload(acct.BlobEndpoint, acct.Name, r.Policies.Up, st, LiveViewSettings.Whole(nowUtc).AddYears(LiveViewContract.UploadYears), nowUtc, acct.Key);
@@ -288,6 +289,7 @@ namespace TrackVice
             if (p.Dev == null || p.Page == null) throw new SetupException("Live view is not fully set up in " + acct.Name + ". Turn on live view again: the links made before keep working.");
             links.Seen(p);
             if (page != null) EnsurePage(web, own, page, nowUtc);
+            LiveViewNames.Write(web, acct, nowUtc);
             bool old = !t.AgentReady;
             byte[] salt = LiveViewId.Salt(cfg.Salt);
             string did = old ? LiveViewId.ForSession(salt, LiveViewWriter.LiveSid(t.Sid)) : t.LiveId;
@@ -299,6 +301,8 @@ namespace TrackVice
             f.Query = LiveViewSas.Device(acct.Name, did, p.Dev, LiveViewSas.Start(nowUtc), exp, nowUtc, acct.Key);
             f.View = view == "t" ? "t" : "s";
             f.Old = old;
+            // Only with the page of this TrackVice in place: an older page refuses a link that has it.
+            if (page != null) f.NamesSig = LiveViewSas.DeviceNames(acct.Name, f.Query, acct.Key);
             LiveLink l = new LiveLink();
             l.Id = f.Id;
             l.Scope = "device";
@@ -331,6 +335,7 @@ namespace TrackVice
                 links.Seen(policy);
             }
             if (page != null) EnsurePage(web, own, page, nowUtc);
+            LiveViewNames.Write(web, acct, nowUtc);
             DateTime exp = LiveViewSettings.Whole(nowUtc).AddDays(days);
             LiveViewFragment f = new LiveViewFragment();
             f.Scope = "c";
@@ -363,10 +368,11 @@ namespace TrackVice
             string policy = LiveViewAccess.StopDeviceLinks(web, own, nowUtc, Gen(links, LiveViewAccess.Dev));
             LiveViewPolicies p = LiveViewAccess.Policies(web, own, nowUtc);
             string pageUrl = LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, p.Page ?? LiveViewAccess.Page.Name(1), acct.Key);
+            LiveViewNames.Write(web, acct, nowUtc);
             return links.Reissue(reissue ?? new string[0], policy, pageUrl, delegate (string did, DateTime exp)
             {
                 return LiveViewSas.Device(acct.Name, did, policy, LiveViewSas.Start(nowUtc), exp, nowUtc, acct.Key);
-            }, nowUtc);
+            }, delegate (string query) { return LiveViewSas.DeviceNames(acct.Name, query, acct.Key); }, nowUtc);
         }
 
         public static string StopSlot(IWeb web, LiveViewAccount acct, string slot, LiveViewLinks links, DateTime nowUtc)
@@ -392,6 +398,7 @@ namespace TrackVice
             links.Seen(up);
             string link = LiveViewSas.Upload(acct.BlobEndpoint, acct.Name, up, LiveViewSas.Start(nowUtc), LiveViewSettings.Whole(nowUtc).AddYears(LiveViewContract.UploadYears), nowUtc, acct.Key);
             PublishSettings(web, own, cfg, link, key, nowUtc);
+            LiveViewNames.Write(web, acct, nowUtc);
             return link;
         }
 
@@ -460,6 +467,7 @@ namespace TrackVice
                 try
                 {
                     bool done = LiveViewService.EnsurePage(web, a.Own(), page, nowUtc);
+                    LiveViewNames.Write(web, a, nowUtc);
                     lines.Add("Live view page of " + c.Name + ": " + (done ? "published " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion) + " before the agent." : "already the page of this TrackVice."));
                 }
                 catch (Exception ex) { lines.Add("Live view page of " + c.Name + ": not updated: " + ex.Message); }

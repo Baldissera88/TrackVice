@@ -59,6 +59,15 @@ namespace TrackVice
             return ReadQuery(st, se, "b", policy, sig);
         }
 
+        // The signature that lets a device link read names.json too: the same policy, start and end as its query, for
+        // that one blob (sr=b). The page puts it in place of the query's sig. Null when the query is not a device link's.
+        public static string DeviceNames(string account, string deviceQuery, string key)
+        {
+            if (LiveViewLink.QueryProblem(deviceQuery, true) != null) return null;
+            System.Collections.Generic.Dictionary<string, string> q = LiveViewLink.ParseQuery(deviceQuery);
+            return SasLinks.Sign(StringToSign("", q["st"], q["se"], "/blob/" + account + "/" + LiveViewContract.LiveContainer + "/" + LiveViewNames.Blob, q["si"], "https", q["sv"], "b", LiveViewContract.ReadDisposition, LiveViewContract.ReadType), key);
+        }
+
         // Every device of the customer: read and list on the container (sr=c).
         public static string Customer(string account, string policy, DateTime startUtc, DateTime expiryUtc, DateTime nowUtc, string key)
         {

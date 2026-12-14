@@ -73,7 +73,10 @@ function parseFragment(hash) {
   } else if (scope === 'c') w = 't';
   let old = false;
   if (o.o !== undefined) { if (o.o !== 1 || scope !== 'd') return fail('old'); old = true; }
-  const token = Object.freeze({ scope, id: o.i, blob: scope === 'd' ? o.b : null, did: scope === 'd' ? o.b.slice(2, 34) : null, sas: Object.freeze(sas), view: w, old });
+  // n (2.9.1): the device link's signature for names.json.
+  let namesSig = null;
+  if (o.n !== undefined) { if (scope !== 'd' || typeof o.n !== 'string' || !RX.sig.test(o.n)) return fail('names'); namesSig = o.n; }
+  const token = Object.freeze({ scope, id: o.i, blob: scope === 'd' ? o.b : null, did: scope === 'd' ? o.b.slice(2, 34) : null, sas: Object.freeze(sas), view: w, old, namesSig });
   return { ok: true, token, params: parseParams(amp < 0 ? '' : hash.slice(amp + 1), scope), tokenText };
 }
 

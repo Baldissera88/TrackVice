@@ -260,6 +260,7 @@ namespace TrackVice
             {
                 Arm arm = demo ? new Arm(web, delegate { return "demo"; }) : new Arm(web, armIn.Token);
                 LiveViewAccount a = demo ? Copy(x.DemoAccount) : LiveViewService.Open(arm, x.Place.Account);
+                if (!demo) a.Names = LiveViewUi.NamesFor(x.Name);
                 try
                 {
                     job(arm, a);
@@ -362,6 +363,7 @@ namespace TrackVice
             {
                 LiveViewPage.Publish(web, a.Own(), x.Page, DateTime.UtcNow);
                 LiveViewAccess.RenewPage(web, a.Own(), DateTime.UtcNow, 0);
+                LiveViewNames.Write(web, a, DateTime.UtcNow);
             }, delegate { checkLines = null; note.Say("Published the page of this TrackVice.", false); });
         }
 

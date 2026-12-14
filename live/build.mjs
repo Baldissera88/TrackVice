@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const rd = p => readFileSync(join(here, p), 'utf8').replace(/\r\n/g, '\n');
 export const CSS_FILES = ['tokens', 'components', 'layout', 'states'];
-export const JS_FILES = ['guard', 'contract', 'strings', 'util', 'sanitize', 'fragment', 'net', 'model', 'xml', 'ring', 'device', 'customer', 'states', 'a11y', 'main'];
+export const JS_FILES = ['guard', 'contract', 'strings', 'util', 'sanitize', 'fragment', 'net', 'model', 'names', 'xml', 'ring', 'device', 'customer', 'states', 'a11y', 'main'];
 
 export function contract() { return JSON.parse(rd('contract/contract.json')); }
 

@@ -376,5 +376,29 @@
   "fragment": "tvl1.eyJfX3Byb3RvX18iOnsicyI6ImMifSwicyI6ImQiLCJpIjoiSzNGN1FXIiwiYiI6ImQvM2YyYTljMGQxZTRiNWE2OTc4ZjBlMWQyYzNiNGE1OTYuanNvbiIsInEiOiJzdj0yMDIyLTExLTAyJnN0PTIwMjYtMTItMTBUMDglM0EzMCUzQTAwWiZzZT0yMDI2LTEyLTExVDA4JTNBNDUlM0EwMFomc3I9YiZzaT1saXZlLWRldi0xJnNwcj1odHRwcyZyc2NkPWF0dGFjaG1lbnQmcnNjdD1hcHBsaWNhdGlvbiUyRmpzb24mc2lnPURQc3FTR1FaZ3JxVXB2R1VRWVVHbklad1laTFIwU1QwZVNnZHMyMlBxSTQlM0QiLCJ3IjoicyJ9",
   "valid": false,
   "reason": "key"
+ },
+ {
+  "name": "device link with a names signature (2.9.1)",
+  "fragment": "tvl1.eyJzIjoiZCIsImkiOiJLM0Y3UVciLCJiIjoiZC8zZjJhOWMwZDFlNGI1YTY5NzhmMGUxZDJjM2I0YTU5Ni5qc29uIiwicSI6InN2PTIwMjItMTEtMDImc3Q9MjAyNi0xMi0xMFQwOCUzQTMwJTNBMDBaJnNlPTIwMjYtMTItMTFUMDglM0E0NSUzQTAwWiZzcj1iJnNpPWxpdmUtZGV2LTEmc3ByPWh0dHBzJnJzY2Q9YXR0YWNobWVudCZyc2N0PWFwcGxpY2F0aW9uJTJGanNvbiZzaWc9RFBzcVNHUVpncnFVcHZHVVFZVUduSVp3WVpMUjBTVDBlU2dkczIyUHFJNCUzRCIsInciOiJzIiwibiI6IkpjMlBUeDduWmtBUndZSUQzU1lzSXNzTTRqTU9Tckx2VWdlRWNFV1FMVTg9In0",
+  "valid": true,
+  "reason": "ok"
+ },
+ {
+  "name": "names signature on a customer link",
+  "fragment": "tvl1.eyJzIjoiYyIsImkiOiJNNFBRMloiLCJxIjoic3Y9MjAyMi0xMS0wMiZzdD0yMDI2LTEyLTEwVDA4JTNBMzAlM0EwMFomc2U9MjAyNi0xMi0xN1QwOCUzQTQ1JTNBMDBaJnNyPWMmc2k9bGl2ZS1jdXN0LWEtMSZzcHI9aHR0cHMmcnNjZD1hdHRhY2htZW50JnJzY3Q9YXBwbGljYXRpb24lMkZqc29uJnNpZz1ub0ZSbnpaSUxkVzlZOG1xVnlleHdoOVc0SVZJUHklMkZzc0Vzd2RWSFRxWk0lM0QiLCJuIjoiSmMyUFR4N25aa0FSd1lJRDNTWXNJc3NNNGpNT1NyTHZVZ2VFY0VXUUxVOD0ifQ",
+  "valid": false,
+  "reason": "names"
+ },
+ {
+  "name": "names signature not base64 of 32 bytes",
+  "fragment": "tvl1.eyJzIjoiZCIsImkiOiJLM0Y3UVciLCJiIjoiZC8zZjJhOWMwZDFlNGI1YTY5NzhmMGUxZDJjM2I0YTU5Ni5qc29uIiwicSI6InN2PTIwMjItMTEtMDImc3Q9MjAyNi0xMi0xMFQwOCUzQTMwJTNBMDBaJnNlPTIwMjYtMTItMTFUMDglM0E0NSUzQTAwWiZzcj1iJnNpPWxpdmUtZGV2LTEmc3ByPWh0dHBzJnJzY2Q9YXR0YWNobWVudCZyc2N0PWFwcGxpY2F0aW9uJTJGanNvbiZzaWc9RFBzcVNHUVpncnFVcHZHVVFZVUduSVp3WVpMUjBTVDBlU2dkczIyUHFJNCUzRCIsInciOiJzIiwibiI6ImFiYyJ9",
+  "valid": false,
+  "reason": "names"
+ },
+ {
+  "name": "names signature a number",
+  "fragment": "tvl1.eyJzIjoiZCIsImkiOiJLM0Y3UVciLCJiIjoiZC8zZjJhOWMwZDFlNGI1YTY5NzhmMGUxZDJjM2I0YTU5Ni5qc29uIiwicSI6InN2PTIwMjItMTEtMDImc3Q9MjAyNi0xMi0xMFQwOCUzQTMwJTNBMDBaJnNlPTIwMjYtMTItMTFUMDglM0E0NSUzQTAwWiZzcj1iJnNpPWxpdmUtZGV2LTEmc3ByPWh0dHBzJnJzY2Q9YXR0YWNobWVudCZyc2N0PWFwcGxpY2F0aW9uJTJGanNvbiZzaWc9RFBzcVNHUVpncnFVcHZHVVFZVUduSVp3WVpMUjBTVDBlU2dkczIyUHFJNCUzRCIsInciOiJzIiwibiI6MX0",
+  "valid": false,
+  "reason": "names"
  }
 ]

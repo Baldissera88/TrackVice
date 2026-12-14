@@ -12,6 +12,7 @@ New in TrackVice 2.8.0. It works with **customer storage**, the storage account 
 - [Share all devices of a customer](#share-all-devices-of-a-customer)
 - [Links: how long they work, and stopping them](#links-how-long-they-work-and-stopping-them)
 - [What viewers see, and what they never see](#what-viewers-see-and-what-they-never-see)
+- [Names of scripts, remediations and apps](#names-of-scripts-remediations-and-apps)
 - [Agents older than 2.8](#agents-older-than-28)
 - [Turn off live view](#turn-off-live-view)
 - [Live data is reported by the devices](#live-data-is-reported-by-the-devices)
@@ -107,6 +108,15 @@ Set per customer in **Customers > Live view > What viewers see**, and published 
 
 The page has a **Hide names** button for screen sharing; it changes only what that screen shows.
 
+## Names of scripts, remediations and apps
+
+A device knows platform scripts and remediations, and some apps, by ID only, so the page shows `Platform script bd9d626e`. From 2.9.1 the page shows their names when TrackVice on your PC has read them from Intune for the customer: with [Names from Intune](REFERENCE.md#names-from-intune), or by itself when you open a device in **Devices with the TrackVice agent** with an Intune sign-in for the customer at hand.
+
+- TrackVice writes the names to `trackvice-live/names.json` with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update) or make a new live upload link. Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
+- A link to all devices reads the file with its own access. A device link carries a second signature for this one file, under the same access policy and end, so Stop and the link's end stop it too. No link can read anything else because of it. Device links made before 2.9.1 keep working and show IDs.
+- The page reads the file only while something on it shows an ID, then at most every 10 minutes. It treats the names as untrusted text, and shows the ID when the file is missing, refused, too big or not valid. **Technical** shows the label with the start of the ID under the name.
+- Like the summaries, the file is deleted 7 days after it was last written. Make a link, or publish the page, to write it again.
+
 Saving the settings publishes `agent/live.json` again, with the publish link of Publish agent update when this PC has it, else after a sign-in to the customer's Azure.
 
 ## Agents older than 2.8
@@ -137,13 +147,14 @@ In the customer's storage account:
 trackvice/          the sessions and logs, as before; nothing changes here
 trackvice-agent/    + agent/live.json      the live view settings, signed with your update key
 trackvice-live/     NEW, private           d/<device>.json, one summary per device, written by the agents
+                                           names.json, names of scripts, remediations and apps (2.9.1), written by TrackVice
                                            access policies live-up-N, live-dev-N, live-cust-a-N, live-cust-b-N
 trackvice-web/      NEW, private           live/index.html, the page; access policy page-N
 ```
 
 `<device>` is a code made from the device's hardware ID (the SMBIOS UUID, else the lowest wired network adapter) and a value per customer, so the name says nothing about the device and stays the same when the device is installed again. A device link then follows the device: after a reinstall it shows the new deployment. A device with neither ID (some virtual machines, devices with only Wi-Fi) gets a code per session, and its link follows that one deployment only; `/agent-check` shows `sid` as the source then.
 
-The whole container `trackvice-live` falls under the cleanup rule: anything in it is deleted 7 days after its last change.
+The whole container `trackvice-live` falls under the cleanup rule: anything in it is deleted 7 days after its last change, `names.json` too.
 
 On your PC: the links you made, with their notes (encrypted for your Windows account, as the customer codes are), the agents' upload link and the page link. The account key is never kept.
 
