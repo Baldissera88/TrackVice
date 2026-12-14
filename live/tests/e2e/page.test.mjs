@@ -451,6 +451,23 @@ describe('P6 customer view', () => {
     await page.waitForSelector('.custview');
     await r.done();
   });
+  test('finished today: the device name opens what the device did', async () => {
+    const did = didOf('row0');
+    const doc = summary('running'); doc.did = did; doc.device = 'FABRIKAM-PC0000';
+    srv.put(did, doc, { metadata: metaFor(0, { s: 'done' }) });
+    const r = await go({ scope: 'c', settle: 400 });
+    const { page } = r;
+    const btn = page.locator('.tbl button.linkbtn', { hasText: 'FABRIKAM-PC0000' });
+    assert.equal(await btn.count(), 1, 'finished row has a button');
+    assert.equal(await page.locator('.custview [href]').count(), 0, 'still no href with the key');
+    await btn.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.devview');
+    assert.ok(page.url().includes('&d=' + did));
+    await page.goBack();
+    await page.waitForSelector('.custview');
+    await r.done();
+  });
   test('tiles: no href, Enter opens, middle and Ctrl click do nothing', async () => {
     const did = didOf('CONTOSO-LT0441');
     const doc = summary('running'); doc.did = did; doc.device = 'CONTOSO-LT0441';

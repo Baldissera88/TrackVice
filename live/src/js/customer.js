@@ -153,7 +153,9 @@ function CustomerView(app) {
     for (const f of list) {
       const r = f.r;
       const pill = r.state === 'failed' ? h('span', { class: 'pill err', text: r.failed ? t('failedItemsN', { n: t('itemsN', { n: r.failed }) }) : t('failedPill') }) : h('span', { class: 'pill ok', text: t('doneWord') });
-      tb.appendChild(h('tr', null, h('td', { class: 'dv', text: hiddenName(r) }), h('td', { class: 'hide-s t2', text: t('kind_' + r.kind) }), h('td', null, pill),
+      const open = h('button', { class: 'linkbtn', attrs: { type: 'button', title: t('openFinished') }, text: hiddenName(r) });
+      open.addEventListener('click', () => app.openDevice(r.did));
+      tb.appendChild(h('tr', null, h('td', { class: 'dv' }, open), h('td', { class: 'hide-s t2', text: t('kind_' + r.kind) }), h('td', null, pill),
         h('td', { class: 'r hide-s', text: r.t0 !== null && r.t1 !== null ? durMin((r.t1 - r.t0) / 1000) : t('none') }), h('td', { class: 'r hide-s t3', text: r.total ? t('itemsN', { n: r.total }) : t('none') }), h('td', { class: 'r t2', text: fmtTime(f.end) })));
     }
     if (dc.fin.length > FIN_SHOWN) {

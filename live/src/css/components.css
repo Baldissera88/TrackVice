@@ -312,3 +312,6 @@ div.tile[role="link"]:hover { transform: translateY(-2px); border-color: color-m
 .banner.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); } .banner.info svg { color: var(--accent); }
 .banner.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 40%, transparent); } .banner.ok svg { color: var(--ok); }
 .banner b { font-weight: 600; } .banner .t2 { font-size: 13px; }
+.tbl .linkbtn { background: none; border: 0; padding: 4px 0; margin: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--accent, currentColor); text-underline-offset: 3px; }
+.tbl .linkbtn:hover { color: var(--accent, currentColor); }
+.tbl .linkbtn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; border-radius: 3px; }

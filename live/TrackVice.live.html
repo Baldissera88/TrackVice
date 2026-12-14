@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zA4a0JnyZGlGBPPcFWmPRgATPb/aEKAHpquHcc672GU='; style-src 'sha256-RHM7e3Kbm8pVBb1GNCy3flfM9VppvxY2z6hQuFFUwP0='; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IbGjM2N0vjKa+OPomg9MID7ntxz8OWfulCMSauhpgh8='; style-src 'sha256-TYk4ng5FYfCZpNISZFw1z6Y8sCwHB/RkDO2fZZUmckY='; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -387,6 +387,9 @@ div.tile[role="link"]:hover { transform: translateY(-2px); border-color: color-m
 .banner.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); } .banner.info svg { color: var(--accent); }
 .banner.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 40%, transparent); } .banner.ok svg { color: var(--ok); }
 .banner b { font-weight: 600; } .banner .t2 { font-size: 13px; }
+.tbl .linkbtn { background: none; border: 0; padding: 4px 0; margin: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--accent, currentColor); text-underline-offset: 3px; }
+.tbl .linkbtn:hover { color: var(--accent, currentColor); }
+.tbl .linkbtn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; border-radius: 3px; }
 .topbar {
 position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px;
 padding: 12px max(28px, env(safe-area-inset-right)) 12px max(28px, env(safe-area-inset-left));
@@ -802,6 +805,7 @@ sDeploying: 'Deploying now',
 sDeployingMeta: 'Closest to done first',
 sIdle: '{n} idle',
 sFinished: 'Finished today',
+openFinished: 'Open what this device did',
 sFinishedMeta: 'By device, latest deployment · {d} done, {f} failed',
 stDeploying: 'Deploying now',
 stDeployingD: 'Peak today {n} at {time}',
@@ -2491,7 +2495,9 @@ const list = showAllFin ? dc.fin.slice(0, 500) : dc.fin.slice(0, FIN_SHOWN);
 for (const f of list) {
 const r = f.r;
 const pill = r.state === 'failed' ? h('span', { class: 'pill err', text: r.failed ? t('failedItemsN', { n: t('itemsN', { n: r.failed }) }) : t('failedPill') }) : h('span', { class: 'pill ok', text: t('doneWord') });
-tb.appendChild(h('tr', null, h('td', { class: 'dv', text: hiddenName(r) }), h('td', { class: 'hide-s t2', text: t('kind_' + r.kind) }), h('td', null, pill),
+const open = h('button', { class: 'linkbtn', attrs: { type: 'button', title: t('openFinished') }, text: hiddenName(r) });
+open.addEventListener('click', () => app.openDevice(r.did));
+tb.appendChild(h('tr', null, h('td', { class: 'dv' }, open), h('td', { class: 'hide-s t2', text: t('kind_' + r.kind) }), h('td', null, pill),
 h('td', { class: 'r hide-s', text: r.t0 !== null && r.t1 !== null ? durMin((r.t1 - r.t0) / 1000) : t('none') }), h('td', { class: 'r hide-s t3', text: r.total ? t('itemsN', { n: r.total }) : t('none') }), h('td', { class: 'r t2', text: fmtTime(f.end) })));
 }
 if (dc.fin.length > FIN_SHOWN) {

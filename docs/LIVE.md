@@ -33,7 +33,7 @@ A **device link** shows one device: how far it is, the phase it is in, the app i
 
 <img src="images/trackvice-live-phone.png" width="390" alt="A device link on a phone">
 
-A **link to all devices** shows every device of the customer that writes the live view: running, stopped, finished today, with today's numbers. A device opens in the same page, and Back returns.
+A **link to all devices** shows every device of the customer that writes the live view: running, stopped, finished today, with today's numbers. A device opens in the same page, also from the Finished today list, and Back returns.
 
 <img src="images/trackvice-live-customer.png" width="620" alt="A link to all devices of a customer: devices that need attention, then the devices deploying now">
 

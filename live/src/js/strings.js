@@ -224,6 +224,7 @@ const STRINGS = {
   sDeployingMeta: 'Closest to done first',
   sIdle: '{n} idle',
   sFinished: 'Finished today',
+  openFinished: 'Open what this device did',
   sFinishedMeta: 'By device, latest deployment · {d} done, {f} failed',
   stDeploying: 'Deploying now',
   stDeployingD: 'Peak today {n} at {time}',
