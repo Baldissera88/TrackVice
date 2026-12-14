@@ -134,6 +134,15 @@ namespace TrackVice
             Controls.Add(c);
         }
 
+        // Set when the customer's uploads are in Hosted storage: its rule deletes history records with the uploads.
+        string hostedShort = "";
+
+        public string HostedShort
+        {
+            get { return hostedShort; }
+            set { hostedShort = value ?? ""; Custom(); }
+        }
+
         void Custom()
         {
             bool on = period.Selected == CustomerReportBatch.CustomPeriod;
@@ -143,7 +152,8 @@ namespace TrackVice
             DateTime today = DateTime.Today;
             DateTime first = on ? today : CustomerReportBatch.PeriodStart(period.Selected, today);
             lRange.Text = period.Selected == 0 ? today.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture)
-                : first.ToString("d MMM", CultureInfo.InvariantCulture) + " to " + today.ToString("d MMM yyyy", CultureInfo.InvariantCulture) + ", by the day the deployment started";
+                : first.ToString("d MMM", CultureInfo.InvariantCulture) + " to " + today.ToString("d MMM yyyy", CultureInfo.InvariantCulture) + ", by the day the deployment started"
+                    + (period.Selected >= 3 && HostedShort.Length > 0 ? " (" + HostedShort + ")" : "");
         }
 
         void Accept()
@@ -286,6 +296,10 @@ namespace TrackVice
             bool edge = PdfPrint.FindEdge() != null;
             using (CustomerReportDialog dlg = new CustomerReportDialog(theme, true, customer, CustomerReportUi.PreparedBy(), edge))
             {
+                Customer bookCustomer = string.IsNullOrEmpty(filter.Customer) ? null : CustomerUi.Book.Find(filter.Customer);
+                OwnStorage hostedOwn = null;
+                try { hostedOwn = YourStorageUi.Load(); } catch (Exception) { hostedOwn = null; }
+                if (bookCustomer != null && Retention.InHosted(bookCustomer.AgentLocation, hostedOwn)) dlg.HostedShort = Retention.HostedShort(hostedOwn);
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 string path = AskReportPath("TrackVice-report-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".html");
                 if (path == null) return;

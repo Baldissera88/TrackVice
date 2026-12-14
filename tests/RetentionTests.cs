@@ -245,7 +245,7 @@ namespace TrackVice.Tests
             T.Eq(CheckLevel.Good, SetupCheck.RetentionLine(SetupCheck.PlaceAzure, l, 90, now).Level, "check: 60 days old with 90 kept");
             CheckLine kept = SetupCheck.RetentionLine(SetupCheck.PlaceAzure, l, 30, now);
             T.Check(kept.Level == CheckLevel.Warn && kept.ActionId == SetupCheck.DoKeepData, "check: old uploads in the customer's Azure point to Keep data");
-            T.Check(SetupCheck.RetentionLine(SetupCheck.PlaceShare, l, 30, now).Detail.Contains("history older than 400 days"), "check: a share is told about the history folder");
+            T.Check(!SetupCheck.RetentionLine(SetupCheck.PlaceShare, l, 30, now).Detail.Contains("history"), "check: a share writes no history records, so nothing to delete there");
         }
 
         static void Wizard()

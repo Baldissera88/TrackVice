@@ -2026,8 +2026,15 @@ namespace TrackVice
             if (st.StorageReady && st.RetentionDays != plan.RetentionDays)
             {
                 Progress("Setting the lifecycle rules...");
-                arm.SetCleanup(st.Account, plan.RetentionDays);
+                st.HistoryRule = arm.SetCleanup(st.Account, plan.RetentionDays);
                 st.RetentionDays = plan.RetentionDays;
+            }
+            // A storage set up before 2.9.2 (or in an earlier run of this guide) gets trackvice-history, nothing else changed.
+            else if (st.StorageReady && !st.HistoryRule && st.Account != null && !string.IsNullOrEmpty(st.Account.Id))
+            {
+                Progress("Checking the lifecycle rule " + Retention.HistoryRule + "...");
+                st.HistoryRule = Retention.EnsureHistory(arm, st.Account.Id);
+                if (!st.HistoryRule && !st.Warnings.Contains(Retention.FullText)) st.Warnings.Add(Retention.FullText);
             }
             if (!st.StorageReady)
             {
@@ -2079,6 +2086,12 @@ namespace TrackVice
                         set.Sign(k);
                         box.Put(AgentSettings.Name, set.ToJson(), null);
                     }
+                    // The agents write history records only once this says the rule that deletes them is there.
+                    if (st.HistoryRule)
+                    {
+                        Progress("Publishing " + HistorySettings.Name + "...");
+                        HistoryFlag.Publish(box, acct.Name, true, Retention.HistoryDays, k, now);
+                    }
                 }
             }
             catch (StoreException ex) { throw new SetupException(ex.Message); }
@@ -2086,6 +2099,7 @@ namespace TrackVice
             State.Forget(SetupWizard.Storage);
             bool there = plan.Existing != null;
             State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Sessions and logs are deleted after " + Retention.Days(st.RetentionDays) + ", history records after 13 months. Nothing of this customer goes to Hosted storage.", PortalLink(acct.Id), there);
+            foreach (string w in st.Warnings) State.Note(SetupWizard.Storage, "History records off", w, "", false);
             if (keyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
             if (publishedNow && place.Found != PlaceFound.Nothing) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", place.Line + " Publish agent update lists it.", "", false);
             else if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "In " + acct.Name + ": the devices download it from the customer's storage. Publish agent update lists it.", "", false);

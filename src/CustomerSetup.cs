@@ -833,7 +833,8 @@ namespace TrackVice
 
         // Adds the rules that delete old sessions and logs, and the history records after 13 months (Retention). Rules
         // the account has already are kept; one with the same name is replaced.
-        public void SetCleanup(AzureAccount a, int days)
+        // Returns true when trackvice-history is there afterwards, false when the account had no room for it.
+        public bool SetCleanup(AzureAccount a, int days)
         {
             string url = a.Id + "/managementPolicies/default?api-version=" + StorageApi;
             List<object> have = null;
@@ -845,9 +846,11 @@ namespace TrackVice
                 have = ImeJson.Get(pol, "rules") as List<object>;
             }
             else if (r.Status != 404) throw Fail(r, "read the lifecycle rules");
-            List<object> rules = Retention.Merge(have, days, 0, false);
+            bool skipped;
+            List<object> rules = Retention.Merge(have, days, 0, false, out skipped);
             r = Call("PUT", url, SetupJson.Obj("properties", SetupJson.Obj("policy", SetupJson.Obj("rules", rules))));
             if (r.Status != 200 && r.Status != 201) throw Fail(r, "add the lifecycle rule");
+            return !skipped;
         }
 
         // The account key, only to sign the links. It is never shown or saved.

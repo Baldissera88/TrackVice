@@ -56,8 +56,18 @@ namespace TrackVice
 
         public static void Open(IWin32Window owner, Theme t, Customer c)
         {
+            Open(owner, t, c, false);
+        }
+
+        // fix: Turn on history in Check my setup: Save is started at once (it still asks first).
+        public static void Open(IWin32Window owner, Theme t, Customer c, bool fix)
+        {
             if (c == null) return;
-            using (KeepDataDialog d = new KeepDataDialog(t, c, CustomerUi.Book, YourStorageUi.Web, AccountFor(c, YourStorageUi.Secrets), false)) d.ShowDialog(owner);
+            using (KeepDataDialog d = new KeepDataDialog(t, c, CustomerUi.Book, YourStorageUi.Web, AccountFor(c, YourStorageUi.Secrets), false))
+            {
+                if (fix && !string.IsNullOrEmpty(d.account)) d.Shown += delegate { d.BeginInvoke((MethodInvoker)delegate { d.Save(); }); };
+                d.ShowDialog(owner);
+            }
         }
 
         public static KeepDataDialog ForShot(Theme t)
@@ -144,6 +154,23 @@ namespace TrackVice
             }, finished, null);
         }
 
+        // agent/history.json, signed with this PC's update key, written with the account key: on only when the rule is
+        // there. Null when it was published, else why not (the rules are set either way).
+        string PublishFlag(Arm arm, AzureAccount a, bool on)
+        {
+            try
+            {
+                using (System.Security.Cryptography.RSACryptoServiceProvider key = UpdateKeys.Load(YourStorageUi.Keys))
+                {
+                    if (key == null) return "There is no update key on this PC, so " + HistorySettings.Name + " was not published and the agents write no history records yet.";
+                    OwnStorage own = OwnStorage.Make(a, arm.Key(a), "", DateTime.UtcNow);
+                    HistoryFlag.Publish(web, own, on, Retention.HistoryDays, key, DateTime.UtcNow);
+                }
+                return null;
+            }
+            catch (Exception ex) { return HistorySettings.Name + " could not be published: " + ex.Message; }
+        }
+
         void CheckRules()
         {
             if (demo) { note.Say("Reads the lifecycle rules of " + account + " and compares them with the choice.", false); return; }
@@ -166,7 +193,13 @@ namespace TrackVice
             if (demo) { note.Say("Asks first, then sets the rules in " + account + " and keeps the choice with " + customer.Name + ".", false); return; }
             if (MessageBox.Show(this, q, "Keep data", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             bool liveOn = customer.LiveOn;
-            WithAccount("Setting the lifecycle rules in " + account + "...", delegate (Arm arm, AzureAccount a) { Retention.Apply(arm, a.Id, days, live, liveOn); }, delegate
+            bool historyOn = false;
+            string flagError = null;
+            WithAccount("Setting the lifecycle rules in " + account + "...", delegate (Arm arm, AzureAccount a)
+            {
+                historyOn = Retention.Apply(arm, a.Id, days, live, liveOn);
+                flagError = PublishFlag(arm, a, historyOn);
+            }, delegate
             {
                 Customer have = book.Find(customer.Name);
                 if (have != null)
@@ -179,7 +212,9 @@ namespace TrackVice
                     customer = book.Find(c.Name);
                 }
                 checkLines = null;
-                resultText = "Set in " + account + ". Other lifecycle rules were kept.";
+                resultText = "Set in " + account + ". Other lifecycle rules were kept."
+                    + (historyOn ? (flagError == null ? " Agents of 2.9.2 and newer write history records from their next deployment." : " " + flagError)
+                        : " " + Retention.FullText);
                 note.Say("Saved. " + Retention.Text(days, live), false);
                 Rebuild();
             });
@@ -191,8 +226,13 @@ namespace TrackVice
         // Customers > Keep data... for a customer.
         void OpenKeepData(Customer c)
         {
+            OpenKeepData(c, false);
+        }
+
+        void OpenKeepData(Customer c, bool fix)
+        {
             if (c == null) { Status("Choose a customer first: how long data is kept is set per customer."); return; }
-            KeepDataDialog.Open(this, theme, c);
+            KeepDataDialog.Open(this, theme, c, fix);
         }
     }
 }

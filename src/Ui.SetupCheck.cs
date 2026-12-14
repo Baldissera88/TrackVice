@@ -206,6 +206,8 @@ namespace TrackVice
                 List<CheckLine> live = new List<CheckLine>();
                 RetentionRules keptRules = null;
                 Exception keptError = null;
+                byte[] historyFile = null;
+                Exception historyError = null;
                 string keptAccount = place == SetupCheck.PlaceAzure ? StorageFinder.AccountOf(upload) : null;
                 CheckWork.Run(!demo,
                     delegate
@@ -237,6 +239,9 @@ namespace TrackVice
                         // What the devices get, against this TrackVice: an older version, a missing exe or another key.
                         try { look = AgentPlace.Look(new WebContainer(w, readLink), publicKey, running, where); look.Hosted = hosted; }
                         catch (Exception ex) { pubError = ex; }
+                        if (demo) return;
+                        try { historyFile = new WebContainer(w, readLink).Find(HistorySettings.Name, HistorySettings.MaxJson); }
+                        catch (Exception ex) { historyError = ex; }
                     },
                     delegate
                     {
@@ -299,6 +304,11 @@ namespace TrackVice
                 if (kept != null) got.Add(kept);
                 CheckLine rulesLine = SetupCheck.KeptRulesLine(customer, place, keptRules, keptError);
                 if (rulesLine != null) got.Add(rulesLine);
+                if (!demo && readLink != null)
+                {
+                    CheckLine histLine = SetupCheck.HistoryLine(place, hosted, historyFile, historyError, publicKey, upload, keptRules);
+                    if (histLine != null) got.Add(histLine);
+                }
                 if (place == SetupCheck.PlaceOwn && own != null) got.Add(SetupCheck.StorageSettingsLine(sec, own.RetentionDays, secError, ownArm != null));
                 if (tenantLine != null) got.Add(tenantLine);
                 got.Add(scriptLine);
@@ -630,6 +640,7 @@ namespace TrackVice
                     After = line.ActionId;
                     Close();
                     break;
+                case SetupCheck.DoHistoryFix:
                 case SetupCheck.DoKeepData:
                     if (demo) { note.Say("Opens Keep data for " + customer.Name + ", which signs in to the customer's Azure to read and set the lifecycle rules.", false); break; }
                     After = line.ActionId;
@@ -817,6 +828,7 @@ namespace TrackVice
             {
                 case SetupCheck.DoWizard: OpenSetupWizard(); break;
                 case SetupCheck.DoKeepData: OpenKeepData(c); break;
+                case SetupCheck.DoHistoryFix: OpenKeepData(c, true); break;
                 case SetupCheck.DoAddIntune: OpenSetupWizard(c, SetupWays.Intune); break;
                 case SetupCheck.DoAddTs: OpenSetupWizard(c, SetupWays.TaskSequence); break;
                 case SetupCheck.DoList:

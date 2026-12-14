@@ -180,21 +180,49 @@ namespace TrackVice
             return t.HasValue ? t.Value.ToUniversalTime().ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", Inv) : "";
         }
 
+        // Azure keeps at most 8 KB of metadata per blob, names and values together, and the store sends each value
+        // URI-escaped (a character outside ASCII up to 9 bytes). Each text is cut to MaxMetaBytes escaped, so the whole
+        // record stays far below the limit (MaxMetaTotal) whatever the names hold.
+        public const int MaxMetaBytes = 600, MaxMetaTotal = 4096;
+
+        public static string Fit(string s, int maxEscaped)
+        {
+            if (string.IsNullOrEmpty(s) || Uri.EscapeDataString(s).Length <= maxEscaped) return s ?? "";
+            string cut = LiveViewText.Cut;
+            int n = s.Length;
+            while (n > 0)
+            {
+                n--;
+                if (n > 0 && char.IsLowSurrogate(s[n]) && char.IsHighSurrogate(s[n - 1])) n--;
+                string t = s.Substring(0, n).TrimEnd() + cut;
+                if (Uri.EscapeDataString(t).Length <= maxEscaped) return t;
+            }
+            return "";
+        }
+
+        // The escaped size of the metadata as the store sends it: names and values.
+        public static int MetaBytes(Dictionary<string, string> m)
+        {
+            int n = 0;
+            foreach (KeyValuePair<string, string> kv in m) n += kv.Key.Length + Uri.EscapeDataString(kv.Value ?? "").Length;
+            return n;
+        }
+
         public Dictionary<string, string> Meta()
         {
             Dictionary<string, string> m = new Dictionary<string, string>();
             m["v"] = Format;
-            m["computer"] = Device;
-            m["customer"] = Customer;
-            m["kind"] = Kind;
-            m["profile"] = Profile;
+            m["computer"] = Fit(Device, MaxMetaBytes);
+            m["customer"] = Fit(Customer, MaxMetaBytes);
+            m["kind"] = Fit(Kind, MaxMetaBytes);
+            m["profile"] = Fit(Profile, MaxMetaBytes);
             m["started"] = Time(StartUtc);
             m["ended"] = Time(EndUtc);
             m["seconds"] = Seconds.ToString("0", Inv);
             m["result"] = Result;
             m["items"] = Items.ToString(Inv);
             m["failed"] = Failed.ToString(Inv);
-            m["faileditem"] = FailedItem;
+            m["faileditem"] = Fit(FailedItem, MaxMetaBytes);
             m["failedid"] = FailedId;
             m["error"] = ErrorCode;
             m["version"] = AgentVersion;
@@ -274,9 +302,63 @@ namespace TrackVice
             return DateTime.SpecifyKind(t, DateTimeKind.Utc);
         }
 
+        public DeploymentRecord Copy()
+        {
+            return (DeploymentRecord)MemberwiseClone();
+        }
+
         public bool Finished
         {
             get { return Result == ReportResult.Done || Result == ReportResult.DoneWithFailures || Result == ReportResult.Failed; }
+        }
+    }
+
+    // The history records of each store, listed at most every Keep. The whole list is kept (every record of 13 months)
+    // and filtered by the time asked, so 30 days and 12 months read the same listing.
+    public static class HistoryCache
+    {
+        public static TimeSpan Keep = TimeSpan.FromMinutes(10);
+        public const int MaxStores = 64;
+        sealed class Listed { public List<DeploymentRecord> All; public DateTime ReadUtc; }
+        static readonly Dictionary<string, Listed> lists = new Dictionary<string, Listed>(StringComparer.OrdinalIgnoreCase);
+        static readonly object gate = new object();
+        public static int Reads;
+
+        public static List<DeploymentRecord> Get(ISessionStore store, DateTime sinceUtc, string customer, DateTime nowUtc)
+        {
+            if (store == null) return new List<DeploymentRecord>();
+            string key = store.GetType().Name + "|" + (store.Title ?? "");
+            Listed l;
+            lock (gate)
+            {
+                if (!lists.TryGetValue(key, out l) || nowUtc - l.ReadUtc >= Keep || nowUtc < l.ReadUtc) l = null;
+            }
+            if (l == null)
+            {
+                l = new Listed();
+                l.All = DeploymentRecords.List(store, DateTime.MinValue, null);
+                l.ReadUtc = nowUtc;
+                lock (gate)
+                {
+                    Reads++;
+                    if (lists.Count >= MaxStores) lists.Clear();
+                    lists[key] = l;
+                }
+            }
+            List<DeploymentRecord> r = new List<DeploymentRecord>();
+            foreach (DeploymentRecord d in l.All)
+            {
+                if (!d.StartUtc.HasValue || d.StartUtc.Value < sinceUtc) continue;
+                DeploymentRecord c = d.Copy();
+                if (!string.IsNullOrEmpty(customer)) c.Customer = customer;
+                r.Add(c);
+            }
+            return r;
+        }
+
+        public static void Clear()
+        {
+            lock (gate) lists.Clear();
         }
     }
 
@@ -497,6 +579,10 @@ namespace TrackVice
         DateTime nextTry = DateTime.MinValue;
         public int Writes;
         public bool Off;
+        // Whether the storage has a rule that deletes the records (HistoryGate). Null: always, as in tests.
+        public Func<DateTime, bool> Allowed;
+        // A record that is still to be written: the last try failed or is waiting.
+        public bool Pending;
 
         public HistoryWriter(ISessionStore store, string sessionId, Action<string> log) : this(store, sessionId, log, false) { }
 
@@ -520,13 +606,14 @@ namespace TrackVice
         {
             if (Off || store == null || (!done && !last)) return false;
             if (!last && nowUtc < nextTry) return false;
+            if (Allowed != null && !Allowed(nowUtc)) { Pending = false; return false; }
             // Built again only when the session changed: the agent calls this every few seconds for two days.
             string sig = s == null ? "" : AgentData.Signature(s) + "|" + last;
             if (sig == seen) return false;
             DeploymentRecord r;
             try { r = DeploymentRecord.Of(s, sid, nowUtc, last); }
             catch (Exception) { seen = sig; return false; }
-            if (r == null || r.Signature == written) { seen = sig; return false; }
+            if (r == null || r.Signature == written) { seen = sig; Pending = false; return false; }
             if (name == null) name = perRun && r.StartUtc.HasValue ? DeploymentRecord.BlobName(r.Id, r.StartUtc.Value) : DeploymentRecord.BlobName(r.Id);
             try
             {
@@ -535,6 +622,7 @@ namespace TrackVice
                 seen = sig;
                 Writes++;
                 fails = 0;
+                Pending = false;
                 if (Writes == 1 && log != null) log("History record written: " + r.Result + ", " + r.Items + " items.");
                 return true;
             }
@@ -543,15 +631,30 @@ namespace TrackVice
                 // No network, a busy or failing storage: tried again later, never given up for it. Only a refusal
                 // (a receiver that only takes sessions/ and logs/, a link without Write) counts towards leaving it out.
                 bool passing = IsPassing(ex);
+                Pending = true;
                 if (!passing) fails++;
                 nextTry = nowUtc.AddMinutes(passing ? 10 : Math.Min(60, 5 * fails));
                 if (fails >= MaxTries)
                 {
                     Off = true;
+                    Pending = false;
                     if (log != null) log("The history record could not be written, so it is left out: " + ex.Message);
                 }
                 return false;
             }
+        }
+
+        // The task sequence agent writes on its last upload only: a write that failed is tried again a few times,
+        // spaced out, before the agent ends. Returns true when the record was written (or there was nothing to write).
+        public bool Flush(Session s, Func<DateTime> now, int tries, Action<TimeSpan> sleep)
+        {
+            for (int i = 0; i < tries && Pending && !Off; i++)
+            {
+                if (sleep != null) sleep(TimeSpan.FromSeconds(Math.Min(60, 15 * (i + 1))));
+                seen = null;
+                Cycle(s, true, true, now());
+            }
+            return !Pending;
         }
 
         static bool IsPassing(Exception ex)

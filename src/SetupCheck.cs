@@ -218,7 +218,7 @@ namespace TrackVice
             if (place == PlaceAzure)
                 return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "Check the lifecycle rule trackvice-cleanup in the customer's storage account (Lifecycle management in the Azure portal), or let Keep data set it.", "Keep data", DoKeepData);
             if (place == PlaceShare)
-                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the file server, delete files older than " + days + " days in sessions and logs once a day, for example with a scheduled task, and files in history older than " + TrackVice.Retention.HistoryDays + " days.", "", "");
+                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the file server, delete files older than " + days + " days in sessions and logs once a day, for example with a scheduled task.", "", "");
             return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the web server, run find <root>/<folder> -type f -mtime +" + days + " -delete once a day from cron (docs/WITHOUT-AZURE.md).", "", "");
         }
 

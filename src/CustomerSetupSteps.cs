@@ -248,6 +248,9 @@ namespace TrackVice
         public bool AgentContainer = true;
         public AzureAccount Account;
         public bool StorageDone;
+        // trackvice-history is in the account (false: no room for it, see Warnings), so agent/history.json may say on.
+        public bool HistoryRule;
+        public readonly List<string> Warnings = new List<string>();
         public AgentLinks Links;
         public int LinkDays = 365;
         public string ExePath = "", ExeSha256 = "";
@@ -343,10 +346,11 @@ namespace TrackVice
                 Done.Add("Container " + c + (made ? "" : ", there already"));
             }
             progress("Adding the lifecycle rule...");
-            arm.SetCleanup(Account, RetentionDays);
+            HistoryRule = arm.SetCleanup(Account, RetentionDays);
             StorageDone = true;
             Done.Add("Lifecycle rule " + Arm.RuleName + ": deletes " + Arm.Sessions + "/sessions/ and " + Arm.Sessions + "/logs/ after " + RetentionDays + " days");
-            Done.Add("Lifecycle rule " + Retention.HistoryRule + ": deletes " + Arm.Sessions + "/" + Retention.HistoryPrefix + " after " + Retention.HistoryDays + " days");
+            if (HistoryRule) Done.Add("Lifecycle rule " + Retention.HistoryRule + ": deletes " + Arm.Sessions + "/" + Retention.HistoryPrefix + " after " + Retention.HistoryDays + " days");
+            else { Warnings.Add(Retention.FullText); Done.Add(Retention.FullText); }
         }
 
         public void MakeLinks(Arm arm, DateTime nowUtc)

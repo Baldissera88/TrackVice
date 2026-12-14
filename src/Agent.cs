@@ -857,9 +857,11 @@ namespace TrackVice
 
         // The history records of finished deployments since a time (2.9.2 agents write them), newest first. Empty when
         // there are none or the store cannot list them.
+        // The records are listed once and kept HistoryCache.Keep (Statistics, reports and their refreshes read them
+        // again and again; a large customer has tens of thousands). Kept per store, in memory only.
         public List<DeploymentRecord> History(DateTime sinceUtc, string customer)
         {
-            try { return DeploymentRecords.List(store, sinceUtc, customer); }
+            try { return HistoryCache.Get(store, sinceUtc, customer, DateTime.UtcNow); }
             catch (Exception) { return new List<DeploymentRecord>(); }
         }
 
@@ -1535,7 +1537,9 @@ namespace TrackVice
                 }
                 PrepareNet(a, logs, upload, Log);
                 // 2.9.2: one small record of the finished deployment in history/, kept 13 months, with the same upload link.
+                // Only once agent/history.json, signed with the update key, says the storage has a rule that deletes them.
                 HistoryWriter history = installed && !o.Once ? new HistoryWriter(store, sid, Log) : null;
+                if (history != null) history.Allowed = HistoryGate.For(Reg("UpdateKey"), Reg("UpdateLink"), upload, Log).Allowed;
                 AgentCostLog cost = new AgentCostLog(Log);
                 // The live view: agent/live.json, signed with the update key, in the place updates come from.
                 LiveViewWriter live = installed && !o.Once ? LiveFor(new RegistryLiveViewStore(), new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, oldSession, Reg("UpdateKey"), Reg("UpdateLink"), upload, Log) : null;

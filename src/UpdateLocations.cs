@@ -67,6 +67,10 @@ namespace TrackVice
         public string Version = "", Problem = "";
         // agent/latest.json there is signed with another update key than the one on this PC.
         public bool OtherKey;
+        // Whether a lifecycle rule there deletes history records, as this PC knows it: true, false (no room for the rule),
+        // or null (not known). Publishing writes agent/history.json on or off by it, and leaves it alone when null.
+        public bool? HistoryRule;
+        public int HistoryDays = Retention.HistoryDays;
 
         public bool IsFolder
         {
@@ -221,6 +225,8 @@ namespace TrackVice
                 y.Key = ContainerKey(endpoint.TrimEnd('/') + "/" + Arm.AgentFiles);
                 y.ReadLink = own.AgentRead ?? "";
                 y.WriteLink = own.AgentWrite ?? "";
+                // Hosted storage: trackvice-customers deletes every blob of the tv- containers, history records too.
+                if (own.RuleDays > 0) { y.HistoryRule = true; y.HistoryDays = own.RuleDays; }
                 list.Add(y);
             }
             if (customers != null)
@@ -617,6 +623,7 @@ namespace TrackVice
                         if (c > 0) { Skip(line, "it has " + l.Version + ", which is newer than " + version + ". Agents never install an older version."); continue; }
                     }
                     UpdatePublisher.Publish(open(l.WriteLink), exe, version, key, nowUtc);
+                    PublishHistory(l, key, nowUtc, open);
                     l.State = UpdateState.Published;
                     l.Version = version;
                     l.OtherKey = false;
@@ -657,6 +664,7 @@ namespace TrackVice
                     if (l.State == UpdateState.Failed) { Skip(line, "could not read " + UpdateManifest.Name + " to check its update key: " + l.Problem); continue; }
                     if (l.OtherKey) { Skip(line, OtherKeyText(l)); continue; }
                     open(l.WriteLink).Put(AgentSettings.Name, json, null);
+                    PublishHistory(l, key, nowUtc, open);
                     line.Outcome = PublishOutcome.Published;
                     line.Text = "the MDM pack is " + (mdmPack ? "on" : "off") + " for its agents from their next check, within 10 minutes.";
                 }
@@ -667,6 +675,14 @@ namespace TrackVice
                 }
             }
             return lines;
+        }
+
+        // agent/history.json beside the settings, when this PC knows whether the place has the rule. Never stops a publish.
+        public static bool PublishHistory(UpdateLocation l, RSACryptoServiceProvider key, DateTime nowUtc, Func<string, ISessionStore> open)
+        {
+            if (!l.HistoryRule.HasValue || l.IsFolder || string.IsNullOrEmpty(l.Account)) return false;
+            try { HistoryFlag.Publish(open(l.WriteLink), l.Account, l.HistoryRule.Value, l.HistoryDays, key, nowUtc); return true; }
+            catch (Exception) { return false; }
         }
 
         static void Skip(PublishLine line, string why)

@@ -136,6 +136,17 @@ namespace TrackVice
                 if (save != null) save(place, res.Link);
                 res.Outcome = AccessOutcome.Saved;
                 res.Message = "Got access to " + acct.Name + "/" + place.Container + ": a link with Read, Create and Write, valid until " + end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ", saved encrypted for your Windows account.";
+                // A customer's own storage set up before 2.9.2: the rule that deletes history records is added here, so
+                // the next publish can turn them on for its agents. Nothing else in the rules changes.
+                if (!place.IsYourStorage && string.Equals(place.Container, Arm.AgentFiles, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(acct.Id))
+                {
+                    try
+                    {
+                        place.HistoryRule = Retention.EnsureHistory(arm, acct.Id);
+                        res.Message += place.HistoryRule.Value ? " The lifecycle rule " + Retention.HistoryRule + " is there, so publishing turns on history records." : " " + Retention.FullText;
+                    }
+                    catch (SetupException ex) { res.Message += " The lifecycle rule " + Retention.HistoryRule + " could not be checked (" + ex.Message + "), so history records stay as they are."; }
+                }
                 return res;
             }
             catch (SetupException ex)

@@ -434,6 +434,9 @@ namespace TrackVice
             if (total > MaxSessions) s += ", the newest " + MaxSessions + " of " + total + " uploads";
             if (unreadable > 0) s += ", " + unreadable + " could not be read";
             if (historyAdded > 0) s += ", " + historyAdded + " from history records (times and results only)";
+            OwnStorage hostedOwn = null;
+            try { hostedOwn = YourStorageUi.Load(); } catch (Exception) { hostedOwn = null; }
+            if (since.Selected >= 3 && Retention.InHosted(catalog.Source, hostedOwn)) s += ". " + Retention.HostedNote(hostedOwn).TrimEnd('.');
             s += ". Times count finished enrollments only · updated " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
             Status(s);
         }

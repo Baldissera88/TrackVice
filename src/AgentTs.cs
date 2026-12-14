@@ -564,6 +564,7 @@ namespace TrackVice
             // 2.9.2: one small record of the task sequence in history/ when the agent ends, with the same upload link. One per
             // run: the session ID is the device's, so a new run on the device keeps the record of the one before.
             HistoryWriter history = o.Once ? null : new HistoryWriter(store, sid, Log, true);
+            if (history != null) history.Allowed = HistoryGate.For(o.UpdateKey, o.UpdateLink, o.Upload, Log).Allowed;
             string shownError = null;
             int cycles = 0;
             AgentCostLog cost = new AgentCostLog(Log);
@@ -616,6 +617,13 @@ namespace TrackVice
                     if (history != null) history.Cycle(e.S, false, last, now);
                     if (last)
                     {
+                        // The record is written on the last upload only: a failed write is tried again three times, at
+                        // most 90 seconds in all, before the agent ends.
+                        if (history != null && history.Pending)
+                        {
+                            EventWaitHandle wait = stop;
+                            history.Flush(e.S, delegate { return DateTime.UtcNow; }, 3, delegate (TimeSpan t) { if (wait != null) wait.WaitOne(t); else Thread.Sleep(t); });
+                        }
                         cost.Cycle(e, a, now, true);
                         if (why != null) Log(why + " Last upload " + (a.LastError == null ? "done." : "failed: " + a.LastError));
                         // A finished task sequence: the next one on this device starts with fresh names.
