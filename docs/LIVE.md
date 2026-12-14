@@ -45,12 +45,12 @@ Once per customer, in **Customers > Live view…** (or Ctrl+K, "Live view settin
 
 1. Choose **Turn on live view…**. TrackVice signs in to the customer's Azure (the same sign-in as New links in Customer code: Storage Account Contributor on the customer's storage account).
 2. It reads the account key for this step only; the key is not kept.
-3. In the customer's storage account it makes the private containers `trackvice-live` and `trackvice-web`, sets their access policies, adds the lifecycle rule `trackvice-live-cleanup` (summaries are deleted 7 days after their last change, next to `trackvice-cleanup`), publishes the page `trackvice-web/live/index.html`, and publishes `agent/live.json` signed with your update key.
+3. In the customer's storage account it makes the private containers `trackvice-live` and `trackvice-web`, sets their access policies, adds the lifecycle rule `trackvice-live-cleanup` (summaries are deleted 7 days after their last change, or 30 days when chosen in Keep data, next to `trackvice-cleanup`), publishes the page `trackvice-web/live/index.html`, and publishes `agent/live.json` signed with your update key.
 4. Agents 2.8 and newer read `agent/live.json` within 10 minutes and start writing.
 
 It needs the customer code on this PC (Set up a customer made it) and the update key the customer's agents follow. TrackVice refuses when either is missing or when the agents follow another PC's update key: turn it on from the PC that set the customer up. "Allow storage account key access" must stay on, as it is for every customer storage account.
 
-If the lifecycle rule cannot be added, nothing is published: no summary is ever kept longer than 7 days.
+If the lifecycle rule cannot be added, nothing is published: no summary is ever kept longer than chosen (7 days unless you chose 30 in **Customers > Keep data…**, which sets the rule again).
 
 Turning it on again changes nothing that is there: links made before keep working.
 

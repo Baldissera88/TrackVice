@@ -593,7 +593,7 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 |---|---|
 | Storage account | For a new one: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access, as Hosted storage. An existing account keeps its settings. Allow storage account key access must be on |
 | Containers | `trackvice` for the uploads (sessions, logs, MDM packs and diagnostics), and `trackvice-agent` for the TrackVice versions, `agent/settings.json` and Collect diagnostics requests. Both private |
-| Lifecycle rule | `trackvice-cleanup` deletes the blobs under `trackvice/sessions/` and `trackvice/logs/` after 30 days |
+| Lifecycle rule | `trackvice-cleanup` deletes the blobs under `trackvice/sessions/` and `trackvice/logs/` after 30 days, or 90, 180 or 365 days as chosen on the Storage step or in **Keep data** |
 | TrackVice | The running TrackVice.exe and a signed `agent/latest.json`, when nothing is published there, an older version is (an account made by an older TrackVice), or this version without its exe; and `agent/settings.json` with the MDM pack setting of Publish agent update. Signed with the update key of this PC, made when there is none. A newer version is kept. When `agent/latest.json` is signed with another update key the guide explains it and asks before it replaces it: agents installed with that key then stop updating from there, while new devices with a customer code made on this PC need this PC's key |
 | Links | Upload (Create, Write) and viewer (Read, List) on `trackvice`, and read and publish on `trackvice-agent`, valid 2 years and signed with the stored access policies `upload`, `viewer`, `agent-read` and `agent-publish`, so they can be stopped. The account key is read to sign them, and not kept |
 

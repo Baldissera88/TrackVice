@@ -198,7 +198,8 @@ namespace TrackVice
         }
 
         // Whether old uploads are deleted, from the listing: an upload older than the days (and a day or so for the rule
-        // to run) says nothing deletes them. days is the setting of Hosted storage, or 30 elsewhere.
+        // to run) says nothing deletes them. days is the setting of Hosted storage, the choice of a customer with storage
+        // in its own Azure (Retention.SessionDays), or 30 elsewhere.
         public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc)
         {
             if (place == null || sessions == null) return null;
@@ -215,9 +216,9 @@ namespace TrackVice
             if (place == PlaceOwn)
                 return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "Add the lifecycle rule " + StorageSecurity.RuleName + " in Check security.", "Check security", DoSecurity);
             if (place == PlaceAzure)
-                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "Check the lifecycle rule trackvice-cleanup in the customer's storage account (Lifecycle management in the Azure portal).", "", "");
+                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "Check the lifecycle rule trackvice-cleanup in the customer's storage account (Lifecycle management in the Azure portal), or let Keep data set it.", "Keep data", DoKeepData);
             if (place == PlaceShare)
-                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the file server, delete files older than " + days + " days in sessions and logs once a day, for example with a scheduled task.", "", "");
+                return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the file server, delete files older than " + days + " days in sessions and logs once a day, for example with a scheduled task, and files in history older than " + TrackVice.Retention.HistoryDays + " days.", "", "");
             return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", what + "On the web server, run find <root>/<folder> -type f -mtime +" + days + " -delete once a day from cron (docs/WITHOUT-AZURE.md).", "", "");
         }
 

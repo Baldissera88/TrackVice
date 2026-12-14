@@ -126,7 +126,7 @@ namespace TrackVice
             if (On)
             {
                 l.Add(new StatusCard(StatusCard.Kinds.Good, "Live view is on for " + x.Name,
-                    (statusText.Length > 0 ? statusText + " " : "") + "Agents 2.8 and newer write a short summary of their deployment to " + LiveViewContract.LiveContainer + " in " + x.Place.Account + ". Summaries are deleted 7 days after their last change. Older agents start once they update.", bCheck, bOff));
+                    (statusText.Length > 0 ? statusText + " " : "") + "Agents 2.8 and newer write a short summary of their deployment to " + LiveViewContract.LiveContainer + " in " + x.Place.Account + ". Summaries are deleted " + Retention.LiveDays(x.Customer) + " days after their last change (Keep data). Older agents start once they update.", bCheck, bOff));
                 if (checkLines != null)
                     foreach (CheckLine c in checkLines)
                     {
@@ -139,7 +139,7 @@ namespace TrackVice
             }
             else
             {
-                string desc = statusText.Length > 0 ? statusText : "Share a web page that follows a device, or every device of " + x.Name + ", live. Turning it on makes two private containers in " + x.Place.Account + ", adds a rule that deletes summaries after 7 days, publishes the page and tells the agents in a signed " + LiveViewSettings.Name + ". Your data stays in the customer's storage.";
+                string desc = statusText.Length > 0 ? statusText : "Share a web page that follows a device, or every device of " + x.Name + ", live. Turning it on makes two private containers in " + x.Place.Account + ", adds a rule that deletes summaries after " + Retention.LiveDays(x.Customer) + " days, publishes the page and tells the agents in a signed " + LiveViewSettings.Name + ". Your data stays in the customer's storage.";
                 l.Add(new StatusCard(StatusCard.Kinds.Note, "Live view is off for " + x.Name, desc, bOn));
             }
             if (done != null) foreach (string d in done) l.Add(Row(Glyphs.Shield, "Done", d + ".", null));
@@ -299,13 +299,13 @@ namespace TrackVice
 
         void TurnOn()
         {
-            if (!demo && MessageBox.Show(this, "Turn on live view for " + x.Name + "?\n\nIn " + x.Place.Account + " TrackVice makes the private containers " + LiveViewContract.LiveContainer + " and " + LiveViewContract.WebContainer + ", adds access policies and the lifecycle rule " + LiveViewContract.RuleName + " (summaries deleted after 7 days), publishes the page and a signed " + LiveViewSettings.Name + ". Agents 2.8 and newer then write a short summary of their deployment.", "Turn on live view", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Turn on live view for " + x.Name + "?\n\nIn " + x.Place.Account + " TrackVice makes the private containers " + LiveViewContract.LiveContainer + " and " + LiveViewContract.WebContainer + ", adds access policies and the lifecycle rule " + LiveViewContract.RuleName + " (summaries deleted after " + Retention.LiveDays(x.Customer) + " days), publishes the page and a signed " + LiveViewSettings.Name + ". Agents 2.8 and newer then write a short summary of their deployment.", "Turn on live view", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             LiveViewConfig cfg = Chosen();
             LiveViewTurnOn r = null;
             WithKey("Turning on live view...", delegate (Arm arm, LiveViewAccount a)
             {
                 using (RSACryptoServiceProvider key = x.Key())
-                    r = LiveViewService.TurnOn(arm, web, a, x.Place, cfg, key, x.Links, x.Page, x.Name, DateTime.UtcNow, delegate (string s) { Ui(delegate { note.Say(s, false); }); });
+                    r = LiveViewService.TurnOn(arm, web, a, x.Place, cfg, key, x.Links, x.Page, x.Name, DateTime.UtcNow, delegate (string s) { Ui(delegate { note.Say(s, false); }); }, Retention.LiveDays(x.Customer));
             }, delegate
             {
                 x.Customer.Live = cfg;
@@ -369,7 +369,7 @@ namespace TrackVice
 
         void TurnOff()
         {
-            if (!demo && MessageBox.Show(this, "Turn off live view for " + x.Name + "?\n\nRemoved: every live view access policy, so every link stops within 30 seconds; the page. Published: " + LiveViewSettings.Name + " with live view off, so agents stop writing within 10 minutes.\nDeleted too: the names for the page. Kept: the containers and the cleanup rule, so the summaries there are deleted within 7 days.", "Turn off live view", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Turn off live view for " + x.Name + "?\n\nRemoved: every live view access policy, so every link stops within 30 seconds; the page. Published: " + LiveViewSettings.Name + " with live view off, so agents stop writing within 10 minutes.\nDeleted too: the names for the page. Kept: the containers and the cleanup rule, so the summaries there are deleted within " + Retention.LiveDays(x.Customer) + " days.", "Turn off live view", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             LiveViewConfig cfg = x.Config.Copy();
             cfg.History = "";
             List<string> lines = null;

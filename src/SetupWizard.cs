@@ -191,6 +191,20 @@ namespace TrackVice
         [DataMember(Order = 34, EmitDefaultValue = false)] public string StorageTenant = "";
         // The names chosen on the Names cards, so that the guide opened again makes and finds the same things.
         [DataMember(Order = 35, EmitDefaultValue = false)] public List<SetupName> Names = new List<SetupName>();
+        // How long the customer's storage keeps sessions and logs, and Live view summaries (Retention). 0: the defaults.
+        [DataMember(Order = 36, EmitDefaultValue = false)] public int KeepDays;
+        [DataMember(Order = 37, EmitDefaultValue = false)] public int LiveKeepDays;
+
+        // The days chosen, or the defaults.
+        public int SessionDays
+        {
+            get { int d = Retention.CleanSession(KeepDays); return d > 0 ? d : Retention.DefaultSessionDays; }
+        }
+
+        public int LiveDays
+        {
+            get { int d = Retention.CleanLive(LiveKeepDays); return d > 0 ? d : Retention.DefaultLiveDays; }
+        }
 
         public DateTime StartedUtc
         {
@@ -272,6 +286,8 @@ namespace TrackVice
                 // A link is opened in the browser, so only one TrackVice itself would open is kept.
                 m.Link = LaunchGuard.IsWebLink(m.Link) ? m.Link : "";
             }
+            s.KeepDays = Retention.CleanSession(s.KeepDays);
+            s.LiveKeepDays = Retention.CleanLive(s.LiveKeepDays);
             if (SetupDestinations.Find(s.Destination) == null) return new SetupWizardState();
             return s;
         }
@@ -1437,7 +1453,7 @@ namespace TrackVice
                 l.Add("In the subscription " + sub + ", resource group " + ResourceGroup + ". Its settings are kept.");
             else
                 l.Add("In the subscription " + sub + ", region " + Region + ", resource group " + ResourceGroup + (NewGroup ? " (new)." : "."));
-            l.Add("Uploads are deleted after " + RetentionDays + " days.");
+            l.Add(ForCustomer ? "Sessions and logs are deleted after " + Retention.Days(RetentionDays) + ", the small history records after 13 months." : "Uploads are deleted after " + RetentionDays + " days.");
             l.Add(Existing != null
                 ? "TrackVice is published there for the devices, signed with the update key of this PC, in place of an older version. A newer one is kept."
                 : "TrackVice is published there for the devices, signed with the update key of this PC.");
@@ -1977,6 +1993,8 @@ namespace TrackVice
                 throw new SetupException(name + " is Hosted storage, which holds the data of all your customers. Choose Change and pick or name another storage account in the customer's Azure.");
             State.Place = SetupWizard.PlaceCustomer;
             customerStorageOk = false;
+            TakeKeptDays();
+            plan.RetentionDays = State.SessionDays;
             // An account that is there (such as one made by an older setup, or by hand) with account key access turned
             // off: the links of the customer code are signed with the key, so its devices could not send. Stopped before
             // anything is changed; read again on Retry, so it goes on once the setting is turned on.
@@ -2003,6 +2021,13 @@ namespace TrackVice
                     st.Region = plan.Region;
                 }
                 customerStorage = st;
+            }
+            // The days were changed after the storage was set up: only the rules are set again.
+            if (st.StorageReady && st.RetentionDays != plan.RetentionDays)
+            {
+                Progress("Setting the lifecycle rules...");
+                arm.SetCleanup(st.Account, plan.RetentionDays);
+                st.RetentionDays = plan.RetentionDays;
             }
             if (!st.StorageReady)
             {
@@ -2060,7 +2085,7 @@ namespace TrackVice
             State.StorageAccount = acct.Name;
             State.Forget(SetupWizard.Storage);
             bool there = plan.Existing != null;
-            State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Uploads are deleted after " + st.RetentionDays + " days. Nothing of this customer goes to Hosted storage.", PortalLink(acct.Id), there);
+            State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Sessions and logs are deleted after " + Retention.Days(st.RetentionDays) + ", history records after 13 months. Nothing of this customer goes to Hosted storage.", PortalLink(acct.Id), there);
             if (keyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
             if (publishedNow && place.Found != PlaceFound.Nothing) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", place.Line + " Publish agent update lists it.", "", false);
             else if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "In " + acct.Name + ": the devices download it from the customer's storage. Publish agent update lists it.", "", false);
@@ -2439,6 +2464,23 @@ namespace TrackVice
         // The customer step of the customer's own storage: the customer code holds the links of its storage account, for
         // the uploads (trackvice) and for TrackVice versions, Collect diagnostics requests and agent/settings.json
         // (trackvice-agent). The publish link is kept for Publish agent update. A customer whose code is kept is used as it is.
+        // A customer that is there keeps its days until they are changed on the Storage step.
+        public void TakeKeptDays()
+        {
+            if (State.KeepDays != 0 || State.LiveKeepDays != 0) return;
+            Customer have = book.Find(State.Customer);
+            if (have == null) return;
+            State.KeepDays = Retention.CleanSession(have.KeepDays);
+            State.LiveKeepDays = Retention.CleanLive(have.LiveKeepDays);
+        }
+
+        // The days chosen on the Storage step, kept with the customer. The defaults are kept as 0, as for customers of 2.9.1.
+        void KeepChosen(Customer c)
+        {
+            c.KeepDays = State.SessionDays == Retention.DefaultSessionDays ? 0 : State.SessionDays;
+            c.LiveKeepDays = State.LiveDays == Retention.DefaultLiveDays ? 0 : State.LiveDays;
+        }
+
         void CustomerInOwnAzure(string n, string t, Customer have, CustomerSituation sit)
         {
             string account = State.StorageAccount;
@@ -2447,10 +2489,12 @@ namespace TrackVice
             if (kept != null)
             {
                 Script = CustomerScript.For(kept.ToString());
-                if (t.Length > 0 && Customer.Blank(have.Tenant))
+                bool days = Retention.SessionDays(have) != State.SessionDays || Retention.LiveDays(have) != State.LiveDays;
+                if ((t.Length > 0 && Customer.Blank(have.Tenant)) || days)
                 {
                     Customer d = have.Copy();
-                    d.Tenant = t;
+                    if (t.Length > 0 && Customer.Blank(have.Tenant)) d.Tenant = t;
+                    KeepChosen(d);
                     book.Update(have.Name, d);
                     SaveBook();
                 }
@@ -2480,6 +2524,7 @@ namespace TrackVice
             x.Name = n;
             if (t.Length > 0) x.Tenant = t;
             x.AgentLocation = links.Viewer;
+            KeepChosen(x);
             if (have != null) book.Update(have.Name, x); else book.Add(x);
             SaveBook();
             CustomerCodes.Save(secrets, n, code);

@@ -26,6 +26,9 @@ namespace TrackVice
         public LiveViewConfig Live;
         // The names Set up a customer chose (CustomerNames), or null for the names of 2.8.1.
         public CustomerNames Names;
+        // How long sessions and logs (30, 90, 180 or 365) and Live view summaries (7 or 30) are kept in the customer's
+        // storage. 0: never chosen, so 30 and 7 days as before 2.9.2 (Retention).
+        public int KeepDays, LiveKeepDays;
 
         public Customer Copy()
         {
@@ -74,6 +77,8 @@ namespace TrackVice
             SccmServer = (SccmServer ?? "").Trim();
             SccmSite = (SccmSite ?? "").Trim().ToUpperInvariant();
             Notes = Notes ?? "";
+            KeepDays = Retention.CleanSession(KeepDays);
+            LiveKeepDays = Retention.CleanLive(LiveKeepDays);
         }
     }
 
@@ -268,6 +273,8 @@ namespace TrackVice
         [DataMember(Order = 10, EmitDefaultValue = false)] public bool DownloadsWithoutAsking;
         [DataMember(Order = 11, EmitDefaultValue = false)] public LiveViewConfig Live;
         [DataMember(Order = 12, EmitDefaultValue = false)] public CustomerNames Names;
+        [DataMember(Order = 13, EmitDefaultValue = false)] public int KeepDays;
+        [DataMember(Order = 14, EmitDefaultValue = false)] public int LiveKeepDays;
     }
 
     [DataContract(Name = "Customers", Namespace = "")]
@@ -396,6 +403,8 @@ namespace TrackVice
             c.DownloadsWithoutAsking = d.DownloadsWithoutAsking;
             c.Live = d.Live == null ? null : d.Live.Copy();
             c.Names = CustomerNames.Checked(d.Names);
+            c.KeepDays = d.KeepDays;
+            c.LiveKeepDays = d.LiveKeepDays;
             if (wasCurrent) current = c.Name;
             return c;
         }
@@ -526,6 +535,9 @@ namespace TrackVice
                 if (c.Notes.Length > 0) have.Notes = c.Notes;
                 // The live view settings follow the file only where this PC has none: they say what is in the storage.
                 if (c.Live != null && have.Live == null) have.Live = c.Live;
+                // So do the days kept: they say what the rules in the customer's storage do.
+                if (c.KeepDays > 0 && have.KeepDays == 0) have.KeepDays = c.KeepDays;
+                if (c.LiveKeepDays > 0 && have.LiveKeepDays == 0) have.LiveKeepDays = c.LiveKeepDays;
                 // The names fill in what this PC does not know: the ones here win.
                 have.Names = CustomerNames.Fill(have.Names, c.Names);
                 res.Updated++;
@@ -608,6 +620,8 @@ namespace TrackVice
             r.DownloadsWithoutAsking = c.DownloadsWithoutAsking;
             r.Live = c.Live == null ? null : c.Live.Copy();
             r.Names = CustomerNames.Checked(c.Names);
+            r.KeepDays = Retention.CleanSession(c.KeepDays);
+            r.LiveKeepDays = Retention.CleanLive(c.LiveKeepDays);
             return r;
         }
 
@@ -627,6 +641,8 @@ namespace TrackVice
                 c.DownloadsWithoutAsking = r.DownloadsWithoutAsking;
                 c.Live = LiveViewConfig.Checked(r.Live);
                 c.Names = CustomerNames.Checked(r.Names);
+                c.KeepDays = r.KeepDays;
+                c.LiveKeepDays = r.LiveKeepDays;
             }
             c.Fix();
             return c;

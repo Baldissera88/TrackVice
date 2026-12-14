@@ -437,6 +437,7 @@ namespace TrackVice
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
+                if (live && KeepDataDialog.AccountFor(one, YourStorageUi.Secrets) != null) buttons.Add(SmallButton("Keep data\u2026", delegate { KeepDataDialog.Open(this, theme, one); Fill(); }));
                 buttons.Add(SmallButton("Remove\u2026", delegate { Remove(one); }));
                 string summary = CustomerUi.Summary(c);
                 // How its devices get the agent, in words, with the way that is missing as a button.
@@ -693,6 +694,11 @@ namespace TrackVice
                     Add(new SettingRow(Glyphs2.Folder, "Upload link for devices", "This is what goes in the customer code. It is not saved here: the customer code is made in Add customer.", s));
                 }
             }
+            if (editing != null && KeepDataDialog.AccountFor(editing, YourStorageUi.Secrets) != null)
+            {
+                FlatButton bKeep = SmallButton("Keep data\u2026", delegate { KeepDataDialog.Open(this, theme, book.Find(editing.Name) ?? editing); });
+                Add(new SettingRow(Glyphs2.Clock, "How long data is kept", Retention.Text(Retention.SessionDays(editing), Retention.LiveDays(editing)) + " Keep data changes it and sets the lifecycle rules in the customer's storage.", bKeep));
+            }
             Add(new SectionTitle("SCCM"));
             Add(new SettingRow(Glyphs2.Apps, "SMS Provider", "The server that runs the SMS Provider, usually the site server.", server));
             Add(new SettingRow(Glyphs2.Settings, "Site code", "Optional. Read from the server when it is empty.", site));
@@ -745,7 +751,9 @@ namespace TrackVice
                 note.Say(problem, true);
                 return;
             }
-            Customer c = new Customer();
+            // What this window does not show (live view, downloads, the names chosen, the days kept) stays as it is.
+            Customer kept = editing != null ? book.Find(editing.Name) ?? editing : null;
+            Customer c = kept != null ? kept.Copy() : new Customer();
             c.Name = name.Text.Trim();
             c.Notes = notes.Text;
             c.Tenant = tenant.Text.Trim();

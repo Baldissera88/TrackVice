@@ -243,7 +243,7 @@ namespace TrackVice
         public AzureSubscription Subscription;
         public string ResourceGroup = "", Region = Arm.DefaultRegion, AccountName = "";
         public bool NewGroup, NewAccount = true;
-        public int RetentionDays = 30;
+        public int RetentionDays = Retention.DefaultSessionDays;
         // The container trackvice-agent, for TrackVice versions. Add customer has no use for it in the customer's Azure.
         public bool AgentContainer = true;
         public AzureAccount Account;
@@ -346,6 +346,7 @@ namespace TrackVice
             arm.SetCleanup(Account, RetentionDays);
             StorageDone = true;
             Done.Add("Lifecycle rule " + Arm.RuleName + ": deletes " + Arm.Sessions + "/sessions/ and " + Arm.Sessions + "/logs/ after " + RetentionDays + " days");
+            Done.Add("Lifecycle rule " + Retention.HistoryRule + ": deletes " + Arm.Sessions + "/" + Retention.HistoryPrefix + " after " + Retention.HistoryDays + " days");
         }
 
         public void MakeLinks(Arm arm, DateTime nowUtc)

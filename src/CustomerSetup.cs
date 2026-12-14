@@ -831,23 +831,21 @@ namespace TrackVice
                         "prefixMatch", SetupJson.List(Sessions + "/sessions/", Sessions + "/logs/"))));
         }
 
-        // Adds the rule that deletes old sessions and logs. Rules the account has already are kept; one with the same name is replaced.
+        // Adds the rules that delete old sessions and logs, and the history records after 13 months (Retention). Rules
+        // the account has already are kept; one with the same name is replaced.
         public void SetCleanup(AzureAccount a, int days)
         {
             string url = a.Id + "/managementPolicies/default?api-version=" + StorageApi;
-            List<object> rules = new List<object>();
+            List<object> have = null;
             WebReply r = Call("GET", url, null);
             if (r.Status == 200)
             {
                 Dictionary<string, object> p = ImeJson.Get(r.Json, "properties") as Dictionary<string, object>;
                 Dictionary<string, object> pol = ImeJson.Get(p, "policy") as Dictionary<string, object>;
-                List<object> have = ImeJson.Get(pol, "rules") as List<object>;
-                if (have != null)
-                    foreach (object o in have)
-                        if (!string.Equals(Http.Str(o as Dictionary<string, object>, "name"), RuleName, StringComparison.OrdinalIgnoreCase)) rules.Add(o);
+                have = ImeJson.Get(pol, "rules") as List<object>;
             }
             else if (r.Status != 404) throw Fail(r, "read the lifecycle rules");
-            rules.Add(CleanupRule(days));
+            List<object> rules = Retention.Merge(have, days, 0, false);
             r = Call("PUT", url, SetupJson.Obj("properties", SetupJson.Obj("policy", SetupJson.Obj("rules", rules))));
             if (r.Status != 200 && r.Status != 201) throw Fail(r, "add the lifecycle rule");
         }

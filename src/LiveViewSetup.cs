@@ -213,9 +213,16 @@ namespace TrackVice
         }
 
         // Turn on live view: containers, policies, the cleanup rule, the page and agent/live.json, in this order. Without
-        // the cleanup rule nothing is published, so no summary is ever kept longer than 7 days.
+        // the cleanup rule nothing is published, so no summary is ever kept longer than chosen (7 or 30 days).
         public static LiveViewTurnOn TurnOn(Arm arm, IWeb web, LiveViewAccount acct, LiveViewPlace place, LiveViewConfig cfg, RSACryptoServiceProvider key, LiveViewLinks links, byte[] page, string customer, DateTime nowUtc, Action<string> step)
         {
+            return TurnOn(arm, web, acct, place, cfg, key, links, page, customer, nowUtc, step, LiveViewContract.KeepDays);
+        }
+
+        // keepDays: how long summaries are kept, 7 or 30, as chosen for the customer (Retention.LiveDays).
+        public static LiveViewTurnOn TurnOn(Arm arm, IWeb web, LiveViewAccount acct, LiveViewPlace place, LiveViewConfig cfg, RSACryptoServiceProvider key, LiveViewLinks links, byte[] page, string customer, DateTime nowUtc, Action<string> step, int keepDays)
+        {
+            if (Retention.CleanLive(keepDays) == 0) keepDays = LiveViewContract.KeepDays;
             Same(place.UpdateKey, key, customer);
             if (page == null) throw new SetupException("This TrackVice has no live view page built in.");
             LiveViewTurnOn r = new LiveViewTurnOn();
@@ -232,8 +239,8 @@ namespace TrackVice
             links.Seen(r.Policies);
             r.Done.Add("Access policies " + r.Policies.Up + ", " + r.Policies.Dev + ", " + r.Policies.CustA + ", " + r.Policies.CustB + " and " + r.Policies.Page);
             Step(step, "Adding the cleanup rule...");
-            if (arm != null) LiveViewAccess.SetCleanup(arm, acct.Id);
-            r.Done.Add("The lifecycle rule " + LiveViewContract.RuleName + " deletes summaries 7 days after their last change");
+            if (arm != null) LiveViewAccess.SetCleanup(arm, acct.Id, keepDays);
+            r.Done.Add("The lifecycle rule " + LiveViewContract.RuleName + " deletes summaries " + keepDays + " days after their last change");
             Step(step, "Publishing the page...");
             bool published = LiveViewPage.Publish(web, own, page, nowUtc);
             r.PageUrl = LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, r.Policies.Page, acct.Key);

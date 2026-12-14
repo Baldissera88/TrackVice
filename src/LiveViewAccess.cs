@@ -577,12 +577,18 @@ namespace TrackVice
 
         public static Dictionary<string, object> CleanupRule()
         {
+            return CleanupRule(LiveViewContract.KeepDays);
+        }
+
+        // days: 7 or 30, as chosen for the customer (Retention.LiveDays).
+        public static Dictionary<string, object> CleanupRule(int days)
+        {
             return SetupJson.Obj(
                 "enabled", true,
                 "name", LiveViewContract.RuleName,
                 "type", "Lifecycle",
                 "definition", SetupJson.Obj(
-                    "actions", SetupJson.Obj("baseBlob", SetupJson.Obj("delete", SetupJson.Obj("daysAfterModificationGreaterThan", LiveViewContract.KeepDays))),
+                    "actions", SetupJson.Obj("baseBlob", SetupJson.Obj("delete", SetupJson.Obj("daysAfterModificationGreaterThan", days))),
                     "filters", SetupJson.Obj(
                         "blobTypes", SetupJson.List("blockBlob"),
                         "prefixMatch", SetupJson.List(LiveViewContract.LiveContainer + "/"))));
@@ -590,6 +596,11 @@ namespace TrackVice
 
         // Adds trackvice-live-cleanup next to the rules the account has. One with the same name is replaced, others stay.
         public static void SetCleanup(Arm arm, string accountId)
+        {
+            SetCleanup(arm, accountId, LiveViewContract.KeepDays);
+        }
+
+        public static void SetCleanup(Arm arm, string accountId, int days)
         {
             string url = accountId + "/managementPolicies/default?api-version=" + Arm.StorageApi;
             List<object> rules = new List<object>();
@@ -604,9 +615,9 @@ namespace TrackVice
                         if (!string.Equals(Http.Str(o as Dictionary<string, object>, "name"), LiveViewContract.RuleName, StringComparison.OrdinalIgnoreCase)) rules.Add(o);
             }
             else if (r.Status != 404) throw new SetupException("Azure could not read the lifecycle rules (HTTP " + r.Status + ").", r.Status, null);
-            rules.Add(CleanupRule());
+            rules.Add(CleanupRule(Retention.CleanLive(days) > 0 ? days : LiveViewContract.KeepDays));
             r = arm.Send("PUT", url, SetupJson.Obj("properties", SetupJson.Obj("policy", SetupJson.Obj("rules", rules))));
-            if (r.Status != 200 && r.Status != 201) throw new SetupException("Azure could not add the lifecycle rule " + LiveViewContract.RuleName + " (HTTP " + r.Status + "). Live view is not turned on without it, so no summary is kept longer than 7 days.", r.Status, null);
+            if (r.Status != 200 && r.Status != 201) throw new SetupException("Azure could not add the lifecycle rule " + LiveViewContract.RuleName + " (HTTP " + r.Status + "). Live view is not turned on without it, so no summary is kept longer than chosen.", r.Status, null);
         }
 
         // True when the account's lifecycle rules have trackvice-live-cleanup. Null when they could not be read.

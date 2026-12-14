@@ -208,6 +208,8 @@ namespace TrackVice
         };
         readonly TextBox tName, tTenant, tShare, tAccount, tSearch;
         readonly ComboBox cSub, cRegion, cGroup;
+        // How long the customer's storage keeps sessions and logs, and Live view summaries (Retention).
+        readonly Segmented sKeep, sKeepLive;
         readonly FlatButton bArm, bGraph, bSkipIntune, bChange, bSearch, bAdvanced, bTenant;
         WebSignIn armIn, graphIn;
         string armText = "", graphText = "";
@@ -278,6 +280,15 @@ namespace TrackVice
             cRegion = Combo(200, false);
             foreach (string r in Arm.Regions) cRegion.Items.Add(r);
             cGroup = Combo(220, false);
+            run.TakeKeptDays();
+            sKeep = Kept(new Segmented("30 days", "90 days", "180 days", "1 year"));
+            sKeep.Selected = Math.Max(0, Array.IndexOf(Retention.SessionChoices, state.SessionDays));
+            sKeep.AccessibleName = "Keep sessions and logs";
+            sKeep.Changed += Safe.Wrap(delegate { state.KeepDays = Retention.SessionChoices[sKeep.Selected]; if (cplan != null) { cplan.RetentionDays = state.SessionDays; RefreshPlanRow(cplan); } });
+            sKeepLive = Kept(new Segmented("7 days", "30 days"));
+            sKeepLive.Selected = Math.Max(0, Array.IndexOf(Retention.LiveChoices, state.LiveDays));
+            sKeepLive.AccessibleName = "Keep Live view summaries";
+            sKeepLive.Changed += Safe.Wrap(delegate { state.LiveKeepDays = Retention.LiveChoices[sKeepLive.Selected]; });
             bArm = Button("Sign in", delegate { SignInAzure(); });
             bGraph = Button("Sign in", delegate { SignInIntune(); });
             bSkipIntune = Button("Skip: I use a task sequence", delegate { SkipIntune(); });
@@ -1500,7 +1511,10 @@ namespace TrackVice
                 return;
             }
             cplan.OwnOrganization = OwnOrg;
+            cplan.RetentionDays = state.SessionDays;
             PlanRows(l, cplan);
+            l.Add(Row(Glyphs2.Clock, "Keep sessions and logs", "How long the customer's storage keeps each device's session and logs. The device list, Statistics and reports reach back as far; a small history record of each deployment is kept 13 months. " + Retention.UserNote, sKeep));
+            l.Add(Row(Glyphs2.Clock, "Keep Live view summaries", "Used once live view is turned on for the customer.", sKeepLive));
             StorageNames(l);
             if (storageLines != null)
                 foreach (PreflightLine p in storageLines)

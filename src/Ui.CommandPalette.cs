@@ -616,6 +616,9 @@ namespace TrackVice
             p = Entry(CommandGroups.Pages, "Check my setup", "Storage, customer code, published version, script and the last device of " + (CustomerUi.CurrentName ?? "the customer in use"), "check health status setup verify expire links script assigned version", delegate { OpenSetupCheck(CustomerUi.Book.Current); });
             p.Glyph = Glyphs.Shield;
             l.Add(p);
+            p = Entry(CommandGroups.Pages, "Keep data", "How long the storage of " + (CustomerUi.CurrentName ?? "the customer in use") + " keeps sessions, logs and Live view summaries", "retention keep days delete lifecycle rule gdpr history", delegate { OpenKeepData(CustomerUi.Book.Current); });
+            p.Glyph = Glyphs2.Clock;
+            l.Add(p);
             if (Features.LiveView)
             {
                 p = Entry(CommandGroups.Pages, "Live view links", "The live links of " + (CustomerUi.CurrentName ?? "the customer in use") + ", with Copy again and Stop", "live link share stop revoke web page", delegate { OpenLiveView(CustomerUi.Book.Current); });

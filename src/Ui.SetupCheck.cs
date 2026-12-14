@@ -204,6 +204,9 @@ namespace TrackVice
                 CheckLine tenantLine = null, scriptLine = null, namedLine = null;
                 List<ScriptOverlap> overlaps = new List<ScriptOverlap>();
                 List<CheckLine> live = new List<CheckLine>();
+                RetentionRules keptRules = null;
+                Exception keptError = null;
+                string keptAccount = place == SetupCheck.PlaceAzure ? StorageFinder.AccountOf(upload) : null;
                 CheckWork.Run(!demo,
                     delegate
                     {
@@ -258,6 +261,23 @@ namespace TrackVice
                     },
                     delegate
                     {
+                        // The lifecycle rules of the customer's storage, only with a sign-in to its Azure kept on this PC: the
+                        // check never asks for one.
+                        if (demo) { if (place == SetupCheck.PlaceAzure) keptRules = Retention.Read(DemoRules()); return; }
+                        if (keptAccount == null) return;
+                        try
+                        {
+                            WebSignIn s = SignIns.Get(w, Arm.ClientId, customer.Tenant, Arm.Scope);
+                            if (!s.SignedIn && !s.Quiet()) return;
+                            Arm arm = new Arm(w, s.Token);
+                            AzureAccount a = OffboardStorage.Find(arm, keptAccount);
+                            if (a == null) throw new SetupException("The storage account " + keptAccount + " is not in the subscriptions the kept sign-in sees.");
+                            keptRules = Retention.Read(Retention.ReadRules(arm, a.Id));
+                        }
+                        catch (Exception ex) { keptError = ex; }
+                    },
+                    delegate
+                    {
                         if (liveDemo) live = DemoLiveLines(now);
                         else if (customer.LiveOn) live = LiveLines(own, code, pageUrl, now, w);
                     });
@@ -275,8 +295,10 @@ namespace TrackVice
                 if (stopped != null) got.Add(stopped);
                 CheckLine clocks = SetupCheck.DeviceClockLine(sessions, now);
                 if (clocks != null) got.Add(clocks);
-                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : StorageSecurity.DefaultDays, now);
+                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : place == SetupCheck.PlaceAzure ? Retention.SessionDays(customer) : StorageSecurity.DefaultDays, now);
                 if (kept != null) got.Add(kept);
+                CheckLine rulesLine = SetupCheck.KeptRulesLine(customer, place, keptRules, keptError);
+                if (rulesLine != null) got.Add(rulesLine);
                 if (place == SetupCheck.PlaceOwn && own != null) got.Add(SetupCheck.StorageSettingsLine(sec, own.RetentionDays, secError, ownArm != null));
                 if (tenantLine != null) got.Add(tenantLine);
                 got.Add(scriptLine);
@@ -368,6 +390,12 @@ namespace TrackVice
             }
             l.Add(LiveViewCheck.CoverageLine(sessions, now));
             return l;
+        }
+
+        // The rules the made-up customer storage has: what Set up a customer makes.
+        static List<object> DemoRules()
+        {
+            return Retention.Merge(null, Retention.DefaultSessionDays, Retention.DefaultLiveDays, true);
         }
 
         static Dictionary<string, object> Json(string s)
@@ -602,6 +630,11 @@ namespace TrackVice
                     After = line.ActionId;
                     Close();
                     break;
+                case SetupCheck.DoKeepData:
+                    if (demo) { note.Say("Opens Keep data for " + customer.Name + ", which signs in to the customer's Azure to read and set the lifecycle rules.", false); break; }
+                    After = line.ActionId;
+                    Close();
+                    break;
                 case LiveViewCheck.DoLiveView:
                 case LiveViewCheck.DoPage:
                     if (demo) { note.Say("Opens Customers > Live view for " + customer.Name + ", which signs in to the customer's Azure to check and fix it.", false); break; }
@@ -783,6 +816,7 @@ namespace TrackVice
             switch (after)
             {
                 case SetupCheck.DoWizard: OpenSetupWizard(); break;
+                case SetupCheck.DoKeepData: OpenKeepData(c); break;
                 case SetupCheck.DoAddIntune: OpenSetupWizard(c, SetupWays.Intune); break;
                 case SetupCheck.DoAddTs: OpenSetupWizard(c, SetupWays.TaskSequence); break;
                 case SetupCheck.DoList:

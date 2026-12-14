@@ -35,9 +35,10 @@ namespace TrackVice
         readonly FlatButton bClose = new FlatButton("Close", null);
         readonly FlatButton bRefresh = new FlatButton("Refresh", Glyphs2.Sync);
         readonly TextBox search = new TextBox();
-        readonly Segmented since = new Segmented("24 h", "3 d", "7 d", "30 d");
+        readonly Segmented since = new Segmented("24 h", "3 d", "7 d", "30 d", "All");
         readonly System.Windows.Forms.Timer typing = new System.Windows.Forms.Timer();
-        static readonly int[] SinceHours = { 24, 72, 168, 720 };
+        // 0: everything the storage still keeps (30 days to a year, as chosen for the customer), at most a year back.
+        static readonly int[] SinceHours = { 24, 72, 168, 720, 0 };
         List<RemoteDeployment> all = new List<RemoteDeployment>();
         bool loading;
         // When the list is read again: RefreshCadence by source, faster while a device deploys, paused while hidden.
@@ -626,7 +627,8 @@ namespace TrackVice
             refresher.Reading();
             bRefresh.Enabled = false;
             IRemoteCatalog c = Catalog;
-            DateTime from = DateTime.UtcNow.AddHours(-SinceHours[Math.Max(0, Math.Min(SinceHours.Length - 1, since.Selected))]);
+            int hours = SinceHours[Math.Max(0, Math.Min(SinceHours.Length - 1, since.Selected))];
+            DateTime from = hours <= 0 ? DateTime.UtcNow - OverviewCounts.SccmHistory : DateTime.UtcNow.AddHours(-hours);
             Status("Reading " + c.Title + "…");
             EarlierRunsTo(c);
             Thread th = new Thread(delegate ()
