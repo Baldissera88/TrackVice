@@ -145,7 +145,7 @@ namespace TrackVice
         readonly ReadStatus status = new ReadStatus("Devices");
         readonly Dictionary<FoundDevice, string> labels = new Dictionary<FoundDevice, string>();
         readonly List<ColumnFit.Spec> specs = new List<ColumnFit.Spec>();
-        bool fittingColumns, active, reading, readOnce;
+        bool fittingColumns, active, reading, readOnce, noteOn;
         int lastReq, listFailures;
         string chip = DeviceChips.All;
         List<FoundDevice> rows = new List<FoundDevice>();
@@ -203,7 +203,7 @@ namespace TrackVice
             note.AutoSize = false;
             note.Height = 0;
             note.Visible = false;
-            note.Padding = new Padding(0, Dpi.S(4), 0, Dpi.S(6));
+            note.TextAlign = ContentAlignment.MiddleLeft;
 
             // Device and state first, then the rest. In a narrow window Agent goes before Customer.
             Col("Device", 120, 170, 1, 0, 1, delegate (FoundDevice f) { return f.Device; });
@@ -223,6 +223,8 @@ namespace TrackVice
                 FitColumns();
             };
             table.Grid.Resize += delegate { FitColumns(); };
+            // A scroll bar that comes or goes changes the room: fit again.
+            table.Grid.ClientSizeChanged += delegate { FitColumns(); };
             table.Grid.CellPainting += PaintCell;
             table.Grid.CellFormatting += delegate (object s, DataGridViewCellFormattingEventArgs e)
             {
@@ -282,7 +284,10 @@ namespace TrackVice
         {
             if (fittingColumns || table.Grid.ClientSize.Width <= 0) return;
             int room = table.Grid.ClientSize.Width - 1;
-            foreach (Control c in table.Grid.Controls) if (c is VScrollBar && c.Visible) room -= c.Width;
+            bool bar = false;
+            foreach (Control c in table.Grid.Controls) if (c is VScrollBar && c.Visible) { room -= c.Width; bar = true; }
+            // The scroll bar may not be there yet when the rows were just set: leave room for it when the rows need it.
+            if (!bar && table.Grid.RowCount * table.Grid.RowTemplate.Height + table.Grid.ColumnHeadersHeight > table.Grid.ClientSize.Height) room -= SystemInformation.VerticalScrollBarWidth;
             ColumnFit.Plan p = ColumnFit.Fit(specs.ToArray(), room);
             fittingColumns = true;
             try
@@ -338,9 +343,10 @@ namespace TrackVice
 
         void FitNote()
         {
-            if (!note.Visible) return;
+            if (note.Text.Length == 0 || !noteOn) return;
             int w = Math.Max(Dpi.S(200), ClientSize.Width - Padding.Horizontal);
-            int h = Draw.WrapHeight(note.Text, note.Font, w) + note.Padding.Vertical;
+            int text = TextRenderer.MeasureText(note.Text, note.Font, new Size(w, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Height;
+            int h = Math.Max(note.Font.Height, text) + Dpi.S(10);
             if (note.Height != h) note.Height = h;
         }
 
@@ -569,8 +575,9 @@ namespace TrackVice
             }
             else if (!range.InSnapshot && demo != null)
                 t = "Older than 7 days: these rows come from the device list of each source, not from the whole session.";
-            if (t == null) { note.Visible = false; note.Height = 0; return; }
+            if (t == null) { noteOn = false; note.Visible = false; note.Height = 0; return; }
             note.Text = t;
+            noteOn = true;
             note.Visible = true;
             FitNote();
         }
@@ -615,7 +622,7 @@ namespace TrackVice
             string kind = DeviceRows.StateOf(f, Now);
             Color bg, fg;
             Colors(kind, out bg, out fg);
-            if (selected) bg = Theme.Mix(bg, Color.Black, 0.3f);
+            if (selected) bg = Theme.Mix(bg, Theme.Card, 0.5f);
             Size ts = Draw.Measure(text, Fonts.Small);
             int h = Dpi.S(22), dot = Dpi.S(7), padX = Dpi.S(10), gap = Dpi.S(6);
             int w = Math.Min(e.CellBounds.Width - Dpi.S(12), padX * 2 + dot + gap + ts.Width);
