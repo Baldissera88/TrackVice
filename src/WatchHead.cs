@@ -1,0 +1,395 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+
+    // The words of Watch in the new layout: the line over the page, the head card, the phase cards and the rows of the
+    // items list. No controls: the new Watch controls only draw what is made here from the same session.
+    // What the new Watch controls read from the window each second: the session and how it is watched. Made by the window
+    // (MainForm) from the engine and the hero card; nothing here reads a device.
+    public sealed class V3WatchState
+    {
+        public Session S;
+        public string Mode, ModeText, Customer, Computer;
+        public bool Watching, CanWatch, NewsStopped;
+        public bool IntuneKnown, DiagShown, LiveShown;
+        public DateTime? LastUpdateUtc;
+        public DateTime NowUtc;
+        public State Overall;
+        // The share done, 0 to 1, as the hero card has it.
+        public double Progress;
+        public string Elapsed;
+        public HeroText Words;
+        public string[] Facts;
+    }
+
+    public static class WatchHead
+    {
+        // 0 quiet, 1 good, 2 running, 3 bad, 4 warning. The colours of the chips and the dots.
+        public const int Quiet = 0, Good = 1, Running = 2, Bad = 3, Warn = 4;
+
+        // "Watching \u00b7 updated 4 s ago", "Paused \u00b7 updated 2 min ago", "Not watching", "Saved session", "Demo data".
+        // A PC that is watched says "Watching this PC".
+        public static string Status(string mode, bool watching, DateTime? lastUpdateUtc, DateTime nowUtc)
+        {
+            if (mode == Modes.File) return "Saved session";
+            if (mode == Modes.Folder) return "Log folder";
+            if (mode == Modes.Demo && !watching) return "Demo data";
+            string updated = lastUpdateUtc.HasValue && lastUpdateUtc.Value > DateTime.MinValue ? "updated " + Ago(lastUpdateUtc.Value, nowUtc) : null;
+            if (watching)
+            {
+                string lead = mode == Modes.Live ? "Watching this PC" : "Watching";
+                return updated != null ? lead + " \u00b7 " + updated : lead + " \u00b7 reading\u2026";
+            }
+            if (updated != null) return "Paused \u00b7 " + updated;
+            return "Not watching";
+        }
+
+        // "4 s ago": seconds count here, the line shows that the reading is alive.
+        public static string Ago(DateTime utc, DateTime nowUtc)
+        {
+            TimeSpan d = nowUtc - utc;
+            if (d.TotalSeconds < 2) return "just now";
+            return Txt.Ago(utc, nowUtc.AddSeconds(0)) == "just now" ? ((int)d.TotalSeconds).ToString(CultureInfo.InvariantCulture) + " s ago" : Txt.Ago(utc, nowUtc);
+        }
+
+        // The state the dot of the line shows: good while watching, quiet otherwise.
+        public static int StatusLevel(string mode, bool watching)
+        {
+            return watching && mode != Modes.File && mode != Modes.Folder ? Good : Quiet;
+        }
+
+        // The button beside the line: "Pause" while watching, else "Watch". Nothing to watch in a saved session.
+        public static string ButtonText(string mode, bool watching)
+        {
+            return watching ? "Pause" : "Watch";
+        }
+
+        public static bool CanWatch(string mode)
+        {
+            return mode != Modes.File && mode != Modes.Folder && mode != Modes.Demo;
+        }
+
+        // "Contoso / CONTOSO-LT0433": the customer, or where the device comes from, then the device.
+        public static string Crumb(string customer, string mode, string computer)
+        {
+            string where = !string.IsNullOrEmpty(customer) ? customer : !string.IsNullOrEmpty(mode) ? mode : "This PC";
+            return where + " / " + (computer ?? "");
+        }
+
+        // The facts of the device as chips: "Autopilot \u00b7 Contoso laptops" is two facts in the header and one chip here.
+        public static string[] Facts(string mode, bool withMode, string kind, string profile, string user, string os, DateTime? firstUtc)
+        {
+            List<string> l = new List<string>();
+            if (withMode && !string.IsNullOrEmpty(mode)) l.Add(mode);
+            if (!string.IsNullOrEmpty(kind)) l.Add(!string.IsNullOrEmpty(profile) ? kind + " \u00b7 " + profile : kind);
+            else if (!string.IsNullOrEmpty(profile)) l.Add(profile);
+            if (!string.IsNullOrEmpty(user)) l.Add(user);
+            if (!string.IsNullOrEmpty(os)) l.Add(os);
+            if (firstUtc.HasValue) l.Add("started " + Txt.Local(firstUtc.Value));
+            return l.ToArray();
+        }
+
+        // What changes the lists and the cards: the items with their states and progress, the findings, how it is
+        // watched. Equal signatures mean nothing needs to be built again.
+        public static string Signature(V3WatchState w)
+        {
+            if (w == null || w.S == null) return "none";
+            Session s = w.S;
+            System.Text.StringBuilder b = new System.Text.StringBuilder();
+            b.Append(w.Mode).Append('|').Append(w.Watching).Append('|').Append(w.Overall).Append('|').Append((int)Math.Round(w.Progress * 100)).Append('|').Append(w.Elapsed);
+            b.Append('|').Append(s.Computer).Append('|').Append(s.Items.Count).Append('|').Append(s.Findings.Count).Append('|').Append(s.Events.Count);
+            if (w.Words != null) b.Append('|').Append(w.Words.Lead).Append('|').Append(w.Words.StateWords);
+            foreach (Item i in s.Items) b.Append(';').Append(i.Key).Append(':').Append((int)i.State).Append(':').Append(i.Percent).Append(':').Append(i.ExitCode);
+            return b.ToString();
+        }
+
+        // ---------- the head card ----------
+
+        public static string Kicker(State overall, string elapsed)
+        {
+            string word = overall == State.Failed ? "FAILED" : overall == State.Succeeded ? "DONE" : overall == State.Installing ? "IN PROGRESS" : overall == State.Pending ? "WAITING" : "NO NEWS";
+            return string.IsNullOrEmpty(elapsed) ? word : word + " \u00b7 " + elapsed.ToUpperInvariant();
+        }
+
+        // The state of the whole deployment, as Bind works it out.
+        public static State Overall(Session s, bool newsStopped)
+        {
+            if (newsStopped) return State.Unknown;
+            int total = 0;
+            foreach (Phase p in s.OrderedPhases) total += p.Items.Count;
+            if (s.CountActive > 0) return State.Installing;
+            if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) return State.Failed;
+            if (total > 0 && s.CountComplete == total) return State.Succeeded;
+            if (total > 0) return State.Pending;
+            return State.Unknown;
+        }
+
+        // The title of the card: the first failed item, the item running now, or what the whole is.
+        public static string Title(Session s, State overall)
+        {
+            if (overall == State.Failed)
+            {
+                Item f = FirstFailed(s);
+                if (f != null) return f.DisplayName + " failed";
+                return "The deployment failed";
+            }
+            if (overall == State.Installing)
+            {
+                Item a = null;
+                foreach (Item i in s.Items) if (States.IsActive(i.State) && !i.Expected) { a = i; break; }
+                if (a != null) return a.DisplayName;
+                return "Deploying";
+            }
+            if (overall == State.Succeeded) return "Deployment finished";
+            if (overall == State.Pending) return "Waiting for the next item";
+            return "No news yet";
+        }
+
+        public static Item FirstFailed(Session s)
+        {
+            Item best = null;
+            foreach (Item i in s.Items)
+            {
+                if (i.State != State.Failed) continue;
+                if (best == null || i.LastUtc < best.LastUtc) best = i;
+            }
+            return best;
+        }
+
+        // "Platform script, exit code 8. 56 of 68 items done; 11 were still waiting when it stopped."
+        public static string Line(Session s, State overall)
+        {
+            int total = 0, done = s.CountComplete;
+            int waiting = 0;
+            foreach (Item i in s.Items)
+            {
+                if (i.Expected) continue;
+                total++;
+                if (i.State == State.Pending || i.State == State.Unknown) waiting++;
+            }
+            if (total == 0) return "Nothing has been seen on this device yet.";
+            List<string> parts = new List<string>();
+            if (overall == State.Failed)
+            {
+                Item f = FirstFailed(s);
+                if (f != null)
+                {
+                    string what = f.Kind ?? "Item";
+                    parts.Add(f.ExitCode.HasValue && f.ExitCode.Value != 0 ? what + ", " + Errors.Describe(f.ExitCode.Value) + "." : what + " failed.");
+                }
+            }
+            int failedItems = s.Count(State.Failed);
+            string count = done + " of " + total + " items done";
+            if (failedItems > 0 && overall != State.Failed) count += "; " + failedItems + " failed";
+            if (waiting > 0 && overall == State.Failed) count += "; " + waiting + " " + (waiting == 1 ? "was" : "were") + " still waiting when it stopped";
+            else if (waiting > 0) count += "; " + waiting + " waiting";
+            parts.Add(count + ".");
+            return string.Join(" ", parts.ToArray());
+        }
+
+        public static int OverallLevel(State overall, bool noNumber)
+        {
+            if (noNumber) return Quiet;
+            return overall == State.Failed ? Bad : overall == State.Succeeded ? Good : overall == State.Installing ? Running : Quiet;
+        }
+
+        // ---------- phase cards ----------
+
+        public sealed class PhaseCard
+        {
+            public string Key, Name, Sub;
+            public int Level;
+            public double Percent;
+            public State State;
+        }
+
+        // "14 of 15 \u00b7 21 min", "2 of 3 \u00b7 1 failed", "1 of 1".
+        public static List<PhaseCard> Phases(Session s, DateTime nowUtc)
+        {
+            List<PhaseCard> l = new List<PhaseCard>();
+            foreach (Phase p in s.OrderedPhases)
+            {
+                PhaseCard c = new PhaseCard();
+                c.Key = p.Key;
+                c.Name = p.Name;
+                c.State = p.State;
+                int total = p.Items.Count;
+                int failed = p.FailedCount;
+                string sub = p.Done + " of " + total;
+                if (failed > 0) sub += " \u00b7 " + failed + " failed";
+                else
+                {
+                    TimeSpan? d = p.Duration(nowUtc);
+                    if (d.HasValue && d.Value.TotalSeconds >= 1 && p.State != State.Pending && p.State != State.Unknown) sub += " \u00b7 " + Txt.DurationShort(d);
+                }
+                c.Sub = sub;
+                c.Percent = Math.Round(p.Progress * 100);
+                c.Level = failed > 0 ? Bad : p.State == State.Succeeded || p.State == State.WaitingReboot ? Good : p.State == State.Installing ? Running : Quiet;
+                l.Add(c);
+            }
+            return l;
+        }
+
+        // ---------- items ----------
+
+        public sealed class ItemRow
+        {
+            public string Key, Icon, Name, Sub, Chip, Time;
+            public int Level;
+            public bool Failed;
+        }
+
+        public static string Icon(string kind)
+        {
+            switch (kind)
+            {
+                case Kinds.Script: return "PS";
+                case Kinds.Win32App: case Kinds.MsiApp: case Kinds.StoreApp: case Kinds.Application: return "APP";
+                case Kinds.Policy: return "POL";
+                case Kinds.Certificate: return "CRT";
+                case Kinds.Profile: return "PRF";
+                case Kinds.Step: return "STEP";
+                case Kinds.Package: return "PKG";
+                case Kinds.Update: return "UPD";
+                case Kinds.Content: return "DL";
+                case Kinds.Enrollment: return "ENR";
+                case Kinds.Agent: return "AGT";
+                case Kinds.Office: return "O365";
+                case Kinds.Esp: return "ESP";
+                case Kinds.Restart: return "RST";
+            }
+            if (string.IsNullOrEmpty(kind)) return "?";
+            string k = kind.Replace(" ", "").ToUpperInvariant();
+            return k.Length > 3 ? k.Substring(0, 3) : k;
+        }
+
+        public static int ChipLevel(State st)
+        {
+            switch (st)
+            {
+                case State.Succeeded: return Good;
+                case State.Failed: return Bad;
+                case State.WaitingReboot: return Warn;
+                case State.Downloading: case State.Installing: case State.Detecting: return Running;
+                default: return Quiet;
+            }
+        }
+
+        // "Done", "Failed \u00b7 8", "Waiting", "Installing 42 %".
+        public static string Chip(Item i)
+        {
+            if (i.State == State.Failed && i.ExitCode.HasValue && i.ExitCode.Value != 0) return "Failed \u00b7 " + Errors.Short(i.ExitCode);
+            if (States.IsActive(i.State) && i.Percent.HasValue) return States.Label(i.State) + " " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
+            return States.Label(i.State);
+        }
+
+        // "Script \u00b7 finished: success", "Win32 app \u00b7 required \u00b7 usually 4 min".
+        public static string Sub(Item i, DateTime nowUtc)
+        {
+            List<string> l = new List<string>();
+            if (!string.IsNullOrEmpty(i.Kind)) l.Add(i.Kind);
+            if (i.Expected) l.Add("not on the device yet");
+            switch (i.State)
+            {
+                case State.Succeeded: l.Add("finished: success"); break;
+                case State.Failed: l.Add("finished: failed"); break;
+                case State.WaitingReboot: l.Add("needs a restart"); break;
+                case State.Downloading: l.Add("downloading"); break;
+                case State.Installing: l.Add("installing"); break;
+                case State.Detecting: l.Add("detecting"); break;
+                case State.Skipped: l.Add("skipped"); break;
+                case State.NotApplicable: l.Add("not applicable"); break;
+            }
+            return string.Join(" \u00b7 ", l.ToArray());
+        }
+
+        public static string Time(Item i, DateTime nowUtc)
+        {
+            if (i.Expected) return "\u2013";
+            TimeSpan? d = i.Duration(nowUtc);
+            if (!d.HasValue || (i.State == State.Pending || i.State == State.Unknown)) return "\u2013";
+            return Txt.DurationShort(d);
+        }
+
+        public static ItemRow Row(Item i, DateTime nowUtc)
+        {
+            ItemRow r = new ItemRow();
+            r.Key = i.Key;
+            r.Icon = Icon(i.Kind);
+            r.Name = i.DisplayName;
+            r.Sub = Sub(i, nowUtc);
+            r.Chip = Chip(i);
+            r.Level = ChipLevel(i.State);
+            r.Time = Time(i, nowUtc);
+            r.Failed = i.State == State.Failed;
+            return r;
+        }
+
+        // "2 of 3 done \u00b7 1 failed", the right side of a phase's heading line.
+        public static string PhaseLine(Phase p)
+        {
+            string t = p.Done + " of " + p.Items.Count + " done";
+            int f = p.FailedCount;
+            return f > 0 ? t + " \u00b7 " + f + " failed" : t;
+        }
+
+        // ---------- what happened, what to do ----------
+
+        public sealed class Explain
+        {
+            public string Where, Title, What, Todo;
+            public bool Bad;
+        }
+
+        // The side card of an item: the top line ("Platform script \u00b7 id"), the name, what happened and what to do. The
+        // words come from the findings of the item; without one a failed item gets its exit code, and a running one how long.
+        public static Explain Of(Session s, Item i, DateTime nowUtc)
+        {
+            Explain e = new Explain();
+            List<string> where = new List<string>();
+            if (!string.IsNullOrEmpty(i.Kind)) where.Add(i.Kind);
+            if (!string.IsNullOrEmpty(i.Key) && i.Key.Length > 8 && IsGuid(i.Key)) where.Add(i.Key);
+            e.Where = string.Join(" \u00b7 ", where.ToArray());
+            e.Title = i.DisplayName;
+            e.Bad = i.State == State.Failed;
+            Finding f = null;
+            foreach (Finding x in s.Findings)
+            {
+                if (x.ItemKey != i.Key) continue;
+                if (f == null || x.Severity > f.Severity) f = x;
+            }
+            if (f != null)
+            {
+                e.What = f.Message;
+                e.Todo = f.Hint;
+            }
+            if (string.IsNullOrEmpty(e.What))
+            {
+                if (i.State == State.Failed)
+                    e.What = i.ExitCode.HasValue && i.ExitCode.Value != 0 ? "It failed with " + Errors.Describe(i.ExitCode.Value) + "." : "It failed.";
+                else if (States.IsActive(i.State))
+                {
+                    TimeSpan? d = i.Duration(nowUtc);
+                    e.What = States.Label(i.State) + (i.Percent.HasValue ? ", " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %" : "") + (d.HasValue ? ", for " + Txt.DurationShort(d) : "") + ".";
+                }
+                else if (i.State == State.Succeeded) e.What = "It finished" + (i.Duration(nowUtc).HasValue ? " in " + Txt.DurationShort(i.Duration(nowUtc)) : "") + ".";
+                else if (i.Expected) e.What = "The deployment is expected to bring it. It has not shown on the device yet.";
+                else e.What = States.Label(i.State) + ".";
+            }
+            if (string.IsNullOrEmpty(e.Todo) && i.State == State.Failed)
+            {
+                string hint = i.ExitCode.HasValue ? Errors.Hint(i.ExitCode.Value) : null;
+                e.Todo = hint ?? (i.LogFile != null ? "Open the log of this item and read the lines around the error." : null);
+            }
+            return e;
+        }
+
+        static bool IsGuid(string s)
+        {
+            Guid g;
+            return Guid.TryParse(s, out g);
+        }
+    }
+}
