@@ -124,6 +124,10 @@ namespace TrackVice
                     return m.HasValue ? RefreshModes.Names[(int)m.Value] : t;
                 case SignInMethod.SettingName:
                     return SignInMethod.Normalize(t) == SignInMethod.DeviceCode ? "A code" : "Browser";
+                case LayoutChoice.PrefKey:
+                    return string.Equals(t, LayoutChoice.New, StringComparison.OrdinalIgnoreCase) ? "New" : "Classic";
+                case "TimeRange":
+                    return TimeRange.Parse(t).Label;
                 case "LogVicePath":
                     return t.Length == 0 ? "Found by TrackVice" : t;
                 case NamingPattern.StyleKey:
@@ -189,7 +193,7 @@ namespace TrackVice
             return Array.IndexOf(HostedOnly, id) >= 0;
         }
 
-        public const string General = "general", ThisDevice = "device", Customers = "customers", Intune = "intune",
+        public const string General = "general", Appearance = "appearance", ThisDevice = "device", Customers = "customers", Intune = "intune",
             Sccm = "sccm", Storage = "storage", LogVice = "logvice", Updates = "updates", Data = "data";
 
         // The subject Settings opened on last.
@@ -198,6 +202,7 @@ namespace TrackVice
         public static readonly SettingPage[] Pages =
         {
             P(General, "General", "The theme, what TrackVice does when it opens, and how often it reads other devices."),
+            P(Appearance, "Appearance", "The layout of the window, the time range pages start with, and the sidebar."),
             P(ThisDevice, "This device", "What TrackVice reads on this PC, how far back and how often."),
             P(Customers, "Customers", "The customers you work for and their customer codes."),
             P(Intune, "Intune / cloud", "The sign-in to Intune, and what TrackVice reads from it."),
@@ -219,6 +224,16 @@ namespace TrackVice
             D("refresh", General, "Refresh", "How often device lists, Overview, the wall and a device you watch on another PC are read again.",
                 "Automatic reads a watched device every 5 seconds while it changes and less often when it is quiet (Intune every 30 seconds), and lists every 15 to 60 seconds, faster while a device deploys. Nothing is read while the window is minimised; coming back or F5 reads at once. Fast keeps the shortest times; Battery saver reads less often. Administrators can set it for everyone with the value Refresh (Automatic, Fast or BatterySaver) under HKLM\\SOFTWARE\\Policies\\TrackVice.",
                 "refresh poll interval often battery saver fast automatic cadence", "Refresh", "Automatic"),
+
+            // Appearance
+            D("layout", Appearance, "Use the new layout", "The new layout has a sidebar and one time range for every page. The classic layout is the one TrackVice has always had.",
+                "You can switch back at any time. Nothing is lost or read again. Administrators can fix the choice for everyone with the value Layout (Classic or New) under HKLM\\SOFTWARE\\Policies\\TrackVice.",
+                "new layout classic sidebar redesign try new ui back to classic policy layout", LayoutChoice.PrefKey, LayoutChoice.Classic),
+            D("timerange", Appearance, "Start with time range", "The range every page starts with in the new layout. You can change it at the top of any page.",
+                "A change at the top of a page is for this session only. This is the range TrackVice starts with.",
+                "time range period days today 24 hours 7 days 30 days 90 days 12 months", "TimeRange", "7d"),
+            D("sidebar", Appearance, "Fold the sidebar", "Show only the icons of the sidebar. It also folds by itself when the window is narrow.",
+                "Ctrl+B folds or unfolds it in the new layout.", "sidebar fold icons narrow collapse", "SidebarFolded", "0"),
 
             // This device
             D("history", ThisDevice, "History to read", "How far back to read logs and event logs.",
@@ -442,7 +457,7 @@ namespace TrackVice
         {
             switch (id)
             {
-                case "history": case "wmi": case "events": return SettingApply.WhenClosed;
+                case "history": case "wmi": case "events": case "layout": return SettingApply.WhenClosed;
                 case "watchonstart": return SettingApply.NextStart;
                 default: return SettingApply.Now;
             }

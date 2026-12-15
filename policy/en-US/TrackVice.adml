@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.1" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <displayName>TrackVice</displayName>
   <description>Policy settings for TrackVice, which follows installations in Intune Autopilot and SCCM.</description>
   <resources>
@@ -48,6 +48,17 @@ If you enable this policy, TrackVice does not count or send usage data, does not
 If you disable or do not configure this policy, usage data stays off until the user turns it on. There is no policy that turns it on for users.
 
 The policy is the registry value DisableUsageData (DWORD, 1) under HKLM\SOFTWARE\Policies\TrackVice.</string>
+      <string id="SUPPORTED_TrackVice_3_0">TrackVice 3.0.0 or later</string>
+      <string id="Layout">Layout of the TrackVice window</string>
+      <string id="Layout_Help">From version 3.0.0, TrackVice has a new layout with a sidebar and one time range for every page, beside the classic layout.
+
+If you enable this policy, choose Classic or New. TrackVice uses that layout, the choice in Settings &gt; Appearance is fixed, and the buttons that switch layouts are not shown.
+
+If you disable or do not configure this policy, users choose in Settings &gt; Appearance. The default is Classic.
+
+The policy is the registry value Layout (string, Classic or New) under HKLM\SOFTWARE\Policies\TrackVice.</string>
+      <string id="Layout_Classic">Classic</string>
+      <string id="Layout_New">New</string>
     </stringTable>
     <presentationTable>
       <presentation id="Refresh">
@@ -55,6 +66,9 @@ The policy is the registry value DisableUsageData (DWORD, 1) under HKLM\SOFTWARE
       </presentation>
       <presentation id="SignInMethod">
         <dropdownList refId="SignInMethod" defaultItem="0">Sign in with:</dropdownList>
+      </presentation>
+      <presentation id="Layout">
+        <dropdownList refId="Layout" defaultItem="0">Layout:</dropdownList>
       </presentation>
     </presentationTable>
   </resources>

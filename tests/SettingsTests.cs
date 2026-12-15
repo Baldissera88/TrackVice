@@ -20,7 +20,7 @@ namespace TrackVice.Tests
         {
             List<string> titles = new List<string>();
             foreach (SettingPage p in SettingsCatalog.Pages) titles.Add(p.Title);
-            T.Eq("General|This device|Customers|Intune / cloud|SCCM / on-premises|Hosted storage and agents|LogVice|Updates|Data and privacy", string.Join("|", titles.ToArray()), "the subjects in order");
+            T.Eq("General|Appearance|This device|Customers|Intune / cloud|SCCM / on-premises|Hosted storage and agents|LogVice|Updates|Data and privacy", string.Join("|", titles.ToArray()), "the subjects in order");
             foreach (SettingPage p in SettingsCatalog.Pages) T.Check(SettingsCatalog.On(p.Id).Count > 0, "settings on " + p.Title);
         }
 
@@ -46,7 +46,8 @@ namespace TrackVice.Tests
             string[] saved = { "Theme", "WatchOnStart", "Refresh", "UpdateCheck", "Hours", "UseWmi", "UseEvents", "PollMs", "StuckMinutes",
                 "IntuneNames.Scripts", "IntuneNames.Apps", "IntuneNames.Remediations", "IntuneNames.Profiles", "Expected.Intune", "Expected.History",
                 "SccmServer", "SccmSite", "SccmEarlierRuns", "LogVicePath", "SignInMethod",
-                NamingPattern.StyleKey, NamingPattern.PrefixKey, NamingPattern.SuffixKey, NamingPattern.TemplatesKey };
+                NamingPattern.StyleKey, NamingPattern.PrefixKey, NamingPattern.SuffixKey, NamingPattern.TemplatesKey,
+                "Layout", "TimeRange", "SidebarFolded" };
             foreach (string k in saved)
             {
                 int n;

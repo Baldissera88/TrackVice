@@ -376,7 +376,7 @@ ESP and Win32 app states come from the registry, and always carry the time their
 
 **Data and privacy > Settings file**: **Export** saves every setting that has a default to a JSON file; **Import** reads one, such as from another PC, shows each change first and checks every value. The file never has customers, sign-ins, keys, Hosted storage or the usage data choice. A LogVice path in the file must be the full path of an .exe on a drive, and the question says that TrackVice starts it.
 
-The policies are in [policy/](../policy/) as `TrackVice.admx` and `en-US/TrackVice.adml`: **DisableUpdateCheck**, **Refresh**, **SignInMethod** and **DisableUsageData**, all under `HKLM\SOFTWARE\Policies\TrackVice`.
+The policies are in [policy/](../policy/) as `TrackVice.admx` and `en-US/TrackVice.adml`: **DisableUpdateCheck**, **Refresh**, **SignInMethod**, **DisableUsageData** and **Layout**, all under `HKLM\SOFTWARE\Policies\TrackVice`.
 
 **Refresh** (General) says how often other devices are read: **Automatic** (the times above, faster while something deploys and slower when it is quiet), **Fast** (always the shortest times) or **Battery saver** (about half as often, and at most every 2 to 5 minutes when nothing changes). In every mode nothing is read while the window is minimised, coming back to it or F5 reads at once, and when Microsoft Graph asks TrackVice to wait (HTTP 429) it waits that long. The status bar and the line under each list say how often it reads now. Administrators can set it for everyone with the value `Refresh` under `HKLM\SOFTWARE\Policies\TrackVice`: REG_SZ `Automatic`, `Fast` or `BatterySaver`, or DWORD `0`, `1` or `2`. Any other value is ignored, as if there were no policy. Settings then shows it and cannot change it. A new choice, and **Reset** on the General page, is used at once, without a restart. **Hosted storage** sets up the storage for all customers and publishes new versions to it, see [AGENT.md](AGENT.md#set-up-once-hosted-storage). **Hosted storage and agents > Publish agent update** (also in the Customers menu) publishes a new agent version to every place your customers' agents read updates from, see [AGENT.md](AGENT.md#update-locations). **Updates** is described below.
 
@@ -417,6 +417,7 @@ TrackVice.exe <folder>                 Read a folder of logs, such as a CCM Logs
 TrackVice.exe --demo [osd]             Play the Autopilot demo, or with osd the task sequence demo
 TrackVice.exe --wall [/upload <location>]
                                        Start in the wall view. Without /upload it uses the location of the customer in use
+TrackVice.exe --layout new|classic     Start in the new layout or the classic one, for this run only. A policy still wins
 
 TrackVice.exe /report <file.html>      Save an HTML report of this device and exit
 TrackVice.exe /csv <file.csv>          Save every event as CSV and exit

@@ -126,6 +126,8 @@ namespace TrackVice
             themed.Add(busyBar);
             Controls.Add(header);
             Controls.Add(statusBar);
+            BuildShell();
+            WireOffline();
             theme = Theme.Named(start.Theme ?? Theme.SavedName());
             ApplyTheme();
             StartTrace.Mark("theme");

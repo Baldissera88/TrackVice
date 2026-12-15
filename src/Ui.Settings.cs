@@ -278,13 +278,13 @@ namespace TrackVice
     // Settings: a list of subjects on the left, one page on the right, and a search box over all of them.
     public sealed partial class SettingsDialog : PageForm
     {
-        public event EventHandler ThemeChanged, IntervalChanged, StuckChanged;
+        public event EventHandler ThemeChanged, IntervalChanged, StuckChanged, LayoutChanged, SidebarChanged;
         // A setting that changes what is read was changed, so a live session should read the device again.
         public bool ReadAgain, RestartRequested;
         // Off for screenshots, so the subject shown is not saved.
         public static bool RememberPage = true;
 
-        static readonly string[] PageGlyphs = { Glyphs2.Settings, Glyphs2.Device, Glyphs2.Apps, Glyphs2.Sync, Glyphs2.Code, Glyphs2.Folder, Glyphs.Log, Glyphs2.Reset, Glyphs.Shield };
+        static readonly string[] PageGlyphs = { Glyphs2.Settings, Glyphs.Theme, Glyphs2.Device, Glyphs2.Apps, Glyphs2.Sync, Glyphs2.Code, Glyphs2.Folder, Glyphs.Log, Glyphs2.Reset, Glyphs.Shield };
 
         readonly ISettingStore store = new PrefsSettingStore();
         readonly SubjectList subjects;
@@ -477,6 +477,7 @@ namespace TrackVice
             switch (id)
             {
                 case SettingsCatalog.General: BuildGeneral(l); break;
+                case SettingsCatalog.Appearance: BuildAppearance(l); break;
                 case SettingsCatalog.ThisDevice: BuildDevice(l); break;
                 case SettingsCatalog.Customers: BuildCustomers(l); break;
                 case SettingsCatalog.Intune: BuildIntune(l); break;

@@ -38,6 +38,7 @@ namespace TrackVice
             Def(RefreshModes.PolicyValue, "refresh", "REG_SZ", "2.2", "Automatic", "Fast", "BatterySaver"),
             Def(SignInMethod.PolicyValue, "signinmethod", "REG_SZ", "2.3", SignInMethod.Browser, SignInMethod.DeviceCode),
             Def(UsageData.PolicyValue, "usagedata", "REG_DWORD", "2.5", "1", "0"),
+            Def(LayoutChoice.PolicyValue, "layout", "REG_SZ", "3.0", "Classic", "New"),
         };
 
         static PolicyDef Def(string name, string setting, string kind, string since, params string[] values)
@@ -87,6 +88,10 @@ namespace TrackVice
                         break;
                     case "usagedata":
                         if (new UsageData(new MemorySettingStore(), reg, null, null).PolicyOff) value = "Off";
+                        break;
+                    case "layout":
+                        string lay = LayoutChoice.FromPolicy(reg);
+                        if (lay != null) value = lay == LayoutChoice.New ? "New" : "Classic";
                         break;
                 }
             }

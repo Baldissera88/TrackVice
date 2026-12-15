@@ -1045,11 +1045,61 @@ namespace TrackVice
             return b;
         }
 
+        bool embedded, ending;
+
+        // True while the form sits inside a page of the new layout (EmbedIn).
+        public bool Embedded { get { return embedded; } }
+
+        // Esc, Close or code that calls Close() while embedded. The page decides what that means.
+        public event EventHandler LeaveRequested;
+
+        protected void RaiseLeaveRequested()
+        {
+            EventHandler h = LeaveRequested;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
+        // Shows the form inside host, without a title bar or the Close button.
+        public void EmbedIn(Control host)
+        {
+            if (host == null) return;
+            embedded = true;
+            TopLevel = false;
+            FormBorderStyle = FormBorderStyle.None;
+            Dock = DockStyle.Fill;
+            ShowInTaskbar = false;
+            bClose.Visible = false;
+            host.Controls.Add(this);
+            Show();
+        }
+
+        // Runs the closing handlers once, as a close would, then hides the form. Dispose is the caller's.
+        public void EndEmbedded()
+        {
+            if (!embedded || ending) return;
+            ending = true;
+            try { OnFormClosing(new FormClosingEventArgs(CloseReason.UserClosing, false)); }
+            finally { ending = false; }
+            Hide();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (embedded && !ending)
+            {
+                e.Cancel = true;
+                RaiseLeaveRequested();
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == Keys.Escape)
             {
-                Close();
+                if (embedded) RaiseLeaveRequested();
+                else Close();
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -1159,6 +1209,7 @@ namespace TrackVice
             new string[] { "/raw-logs", "With /agent, /agent-install or /agent-start: upload the log files in the log zip as they are on the device. The session and the alerts stay masked" },
             new string[] { "/no-mdm-pack", "With /agent-install: send no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear, and leave them out of Collect diagnostics" },
             new string[] { "--wall [/upload <location>]", "Start in the wall view: every device with the agent on one screen. Without /upload it uses the upload location of the current customer" },
+            new string[] { "--layout new|classic", "Start in the new layout or the classic one, for this run only. A policy still wins" },
             new string[] { "--demo", "Play a sample Autopilot deployment" },
             new string[] { "--demo osd", "Play a sample SCCM task sequence" },
         };

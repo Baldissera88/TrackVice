@@ -199,6 +199,11 @@ namespace TrackVice
                 }
                 else if (low == "--scale" && i + 1 < args.Length) ShotScale.Apply(args[++i]);
                 else if (low == "--wall") o.Wall = true;
+                else if (low == "--layout" && i + 1 < args.Length) o.Layout = args[++i].ToLowerInvariant();
+                else if (low == "--range" && i + 1 < args.Length) o.Range = args[++i].ToLowerInvariant();
+                else if (low == "--customer" && i + 1 < args.Length) o.Customer = args[++i];
+                else if (low == "--fold") o.Fold = true;
+                else if (low == "--offline") o.Offline = true;
                 else if (AppUpdate.IsResumeWatch(a)) o.ResumeWatch = true;
                 else if ((low == "/upload" || low == "--upload") && i + 1 < args.Length) o.Upload = args[++i];
                 else if (Directory.Exists(a)) o.Folder = a;
@@ -224,6 +229,9 @@ namespace TrackVice
         public int Tab = -1;
         public bool Compact;
         public bool Wall;
+        // The new layout (3.0): --layout new|classic, and for pictures --range, --customer, --fold and --offline.
+        public string Layout, Range, Customer;
+        public bool Fold, Offline;
         // Set by an update that restarted TrackVice while it watched this device.
         public bool ResumeWatch;
         public string Upload;

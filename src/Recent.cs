@@ -518,7 +518,7 @@ namespace TrackVice
     // What was shown in the main window, for Back and Forward: Overview, a device, or a list.
     public sealed class NavEntry
     {
-        public const string Overview = "overview", Device = "device", List = "list";
+        public const string Overview = "overview", Device = "device", List = "list", Page = "page";
         public string Kind;
         public string Title;
         // For a device: how to open it again.
@@ -526,6 +526,8 @@ namespace TrackVice
         // For a list: what it holds, such as "recent" or the key of a tile.
         public string ListId;
         public object Tag;
+        // For a page of the new layout: its id, and the small state it is shown again with.
+        public string PageId, State;
 
         public string Key
         {
@@ -533,6 +535,7 @@ namespace TrackVice
             {
                 if (Kind == Device) return Kind + "|" + (Target != null ? Target.Key : Title ?? "");
                 if (Kind == List) return Kind + "|" + (ListId ?? "");
+                if (Kind == Page) return Kind + "|" + (PageId ?? "");
                 return Kind ?? "";
             }
         }
@@ -551,6 +554,16 @@ namespace TrackVice
             e.Kind = Device;
             e.Target = target;
             e.Title = title ?? (target != null ? target.Device : "");
+            return e;
+        }
+
+        public static NavEntry ForPage(string id, string title, string state)
+        {
+            NavEntry e = new NavEntry();
+            e.Kind = Page;
+            e.PageId = id;
+            e.Title = title;
+            e.State = state;
             return e;
         }
 
@@ -621,6 +634,22 @@ namespace TrackVice
         {
             items.Clear();
             pos = -1;
+        }
+
+        // Drops every entry of a kind. The position stays on the same entry, or on the nearest one left before it.
+        public void RemoveKind(string kind)
+        {
+            int newPos = -1;
+            List<NavEntry> keep = new List<NavEntry>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i].Kind == kind) { if (i <= pos && keep.Count > 0) newPos = keep.Count - 1; continue; }
+                keep.Add(items[i]);
+                if (i <= pos) newPos = keep.Count - 1;
+            }
+            items.Clear();
+            items.AddRange(keep);
+            pos = items.Count == 0 ? -1 : Math.Max(0, newPos);
         }
     }
 }

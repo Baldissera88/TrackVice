@@ -220,6 +220,9 @@ namespace TrackVice.Tests
             v["SccmEarlierRuns"] = "1";
             v["LogVicePath"] = @"D:\Værktøjer\Log Vice\LogVice.exe";
             v["UpdateCheck"] = "0";
+            v["Layout"] = "new";
+            v["TimeRange"] = "30d";
+            v["SidebarFolded"] = "1";
             return v;
         }
 

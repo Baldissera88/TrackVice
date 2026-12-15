@@ -522,6 +522,8 @@ namespace TrackVice
         public event Action<string> SearchFor;
         public event Action<string> SetupClicked;
         public event EventHandler RefreshClicked, FilterChanged, ThisPc, AllRecent, ReportClicked;
+        // "Try the new UI" was pressed. The window decides what that does.
+        public event EventHandler TryNewLayout;
 
         Theme theme = Theme.Light();
         public readonly OverviewFilter Filter = new OverviewFilter();
@@ -538,6 +540,7 @@ namespace TrackVice
         readonly FlatButton bThisPc = new FlatButton("Follow this PC", Glyphs2.Device);
         string subText = "", statusText = "";
         readonly FlatButton bReport = new FlatButton("Report\u2026", Glyphs.Export);
+        readonly FlatButton bTryNew = new FlatButton("Try the new UI", null);
         readonly OverviewTile now = new OverviewTile("Now");
         readonly OverviewTile attention = new OverviewTile("Needs attention");
         readonly OverviewTile deploy = new OverviewTile("Deployments");
@@ -561,12 +564,14 @@ namespace TrackVice
             attention.Mode = TileMode.Cards;
             period.SplitGroups = true;
             kpi.Visible = false;
-            foreach (FlatButton b in new FlatButton[] { bSearch, bRefresh, bThisPc, bReport }) { b.Compact = true; b.AutoWidth(); }
+            foreach (FlatButton b in new FlatButton[] { bSearch, bRefresh, bThisPc, bReport, bTryNew }) { b.Compact = true; b.AutoWidth(); }
+            bTryNew.Outline = true;
+            bTryNew.AutoWidth();
             bCustomer.MinWidth = Dpi.S(160);
             bCustomer.Fit();
             searchField = new OverviewSearch(Search);
             searchField.Width = Dpi.S(300);
-            Control[] items = { bCustomer, side, searchField, bSearch, bRefresh, bThisPc, bReport };
+            Control[] items = { bCustomer, side, searchField, bSearch, bRefresh, bThisPc, bReport, bTryNew };
             foreach (Control c in items)
             {
                 c.Margin = new Padding(0, 0, Dpi.S(8), Dpi.S(8));
@@ -587,6 +592,7 @@ namespace TrackVice
             bRefresh.Click += Safe.Wrap(delegate { if (RefreshClicked != null) RefreshClicked(this, EventArgs.Empty); });
             bThisPc.Click += Safe.Wrap(delegate { if (ThisPc != null) ThisPc(this, EventArgs.Empty); });
             bReport.Click += Safe.Wrap(delegate { if (ReportClicked != null) ReportClicked(this, EventArgs.Empty); });
+            bTryNew.Click += Safe.Wrap(delegate { if (TryNewLayout != null) TryNewLayout(this, EventArgs.Empty); });
             now.RowClicked += delegate (TileRow r) { Safe.Run(delegate { Device(r.Tag as OverviewDevice); }); };
             now.FooterClicked += Safe.Wrap(delegate { if (data != null) List("now", "Deploying now", Devices(NowDevices())); });
             attention.RowClicked += delegate (TileRow r) { Safe.Run(delegate { if (AttentionClicked != null && r.Tag is AttentionTile) AttentionClicked((AttentionTile)r.Tag); }); };
@@ -624,6 +630,18 @@ namespace TrackVice
         OverviewTile[] Tiles
         {
             get { return new OverviewTile[] { now, attention, deploy, period, recent, setup }; }
+        }
+
+        // False when a policy fixes the layout: the button is not shown then.
+        public bool TryShown
+        {
+            get { return bTryNew.Visible; }
+            set
+            {
+                if (bTryNew.Visible == value) return;
+                bTryNew.Visible = value;
+                Relayout();
+            }
         }
 
         public string StatusText
@@ -1165,7 +1183,7 @@ namespace TrackVice
             kpi.ApplyTheme(t);
             bar.Th = t;
             bCustomer.ApplyTheme(t);
-            foreach (FlatButton b in new FlatButton[] { bSearch, bRefresh, bThisPc, bReport }) b.ApplyTheme(t);
+            foreach (FlatButton b in new FlatButton[] { bSearch, bRefresh, bThisPc, bReport, bTryNew }) b.ApplyTheme(t);
             side.ApplyTheme(t);
             searchField.ApplyTheme(t);
             foreach (OverviewTile x in Tiles) x.ApplyTheme(t);

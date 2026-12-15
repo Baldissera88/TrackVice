@@ -154,6 +154,15 @@ namespace TrackVice
                     if (sm != null) return sm;
                     why = "not Browser or DeviceCode";
                     return null;
+                case LayoutChoice.PrefKey:
+                    if (string.Equals(t, LayoutChoice.Classic, StringComparison.OrdinalIgnoreCase)) return LayoutChoice.Classic;
+                    if (string.Equals(t, LayoutChoice.New, StringComparison.OrdinalIgnoreCase)) return LayoutChoice.New;
+                    why = "not classic or new";
+                    return null;
+                case "TimeRange":
+                    foreach (TimeRange r in TimeRange.All) if (string.Equals(r.Id, t, StringComparison.OrdinalIgnoreCase)) return r.Id;
+                    why = "not a time range";
+                    return null;
                 case "LogVicePath":
                     if (t.Length == 0) return "";
                     bool rooted = t.Length > 3 && char.IsLetter(t[0]) && t[1] == ':' && t[2] == '\\';

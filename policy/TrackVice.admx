@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.1" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <policyNamespaces>
     <target prefix="trackvice" namespace="Baldissera88.Policies.TrackVice" />
     <using prefix="windows" namespace="Microsoft.Policies.Windows" />
@@ -11,6 +11,7 @@
       <definition name="SUPPORTED_TrackVice_2_2" displayName="$(string.SUPPORTED_TrackVice_2_2)" />
       <definition name="SUPPORTED_TrackVice_2_3" displayName="$(string.SUPPORTED_TrackVice_2_3)" />
       <definition name="SUPPORTED_TrackVice_2_5" displayName="$(string.SUPPORTED_TrackVice_2_5)" />
+      <definition name="SUPPORTED_TrackVice_3_0" displayName="$(string.SUPPORTED_TrackVice_3_0)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -77,6 +78,24 @@
       <disabledValue>
         <decimal value="0" />
       </disabledValue>
+    </policy>
+    <policy name="Layout" class="Machine" displayName="$(string.Layout)" explainText="$(string.Layout_Help)" presentation="$(presentation.Layout)" key="Software\Policies\TrackVice">
+      <parentCategory ref="TrackVice" />
+      <supportedOn ref="SUPPORTED_TrackVice_3_0" />
+      <elements>
+        <enum id="Layout" valueName="Layout" required="true">
+          <item displayName="$(string.Layout_Classic)">
+            <value>
+              <string>Classic</string>
+            </value>
+          </item>
+          <item displayName="$(string.Layout_New)">
+            <value>
+              <string>New</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
     </policy>
   </policies>
 </policyDefinitions>

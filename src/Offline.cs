@@ -1,0 +1,205 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.IO;
+    using System.Net;
+    using System.Net.Sockets;
+    using System.Threading;
+
+    // Whether a failed read failed because there is no connection. Phase 0: web and socket errors only.
+    public static class ConnectionLoss
+    {
+        public static bool Is(Exception ex)
+        {
+            for (int depth = 0; ex != null && depth < 8; depth++, ex = ex.InnerException)
+            {
+                if (ex is SocketException) return true;
+                WebException w = ex as WebException;
+                if (w != null)
+                {
+                    switch (w.Status)
+                    {
+                        case WebExceptionStatus.NameResolutionFailure:
+                        case WebExceptionStatus.ConnectFailure:
+                        case WebExceptionStatus.Timeout:
+                        case WebExceptionStatus.ProxyNameResolutionFailure:
+                        case WebExceptionStatus.ConnectionClosed:
+                        case WebExceptionStatus.ReceiveFailure:
+                        case WebExceptionStatus.SendFailure:
+                        case WebExceptionStatus.KeepAliveFailure:
+                        case WebExceptionStatus.Pending:
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    // The state of reading one place (or several, combined): when it last worked, whether the last try lost the connection.
+    public sealed class ReadStatus
+    {
+        public readonly string Name;
+        public DateTime LastGoodUtc = DateTime.MinValue, LastFailUtc = DateTime.MinValue;
+        public bool Reading;
+        bool offline;
+        readonly List<ReadStatus> parts;
+        public event EventHandler Changed;
+
+        public ReadStatus(string name) { Name = name ?? ""; }
+
+        ReadStatus(string name, List<ReadStatus> parts) { Name = name ?? ""; this.parts = parts; }
+
+        public bool Offline
+        {
+            get
+            {
+                if (parts != null) { foreach (ReadStatus p in parts) if (p.Offline) return true; return false; }
+                return offline;
+            }
+        }
+
+        void Raise()
+        {
+            EventHandler h = Changed;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
+        public void Begin()
+        {
+            if (Reading) return;
+            Reading = true;
+            Raise();
+        }
+
+        public void Good(DateTime nowUtc)
+        {
+            bool change = offline || Reading;
+            LastGoodUtc = nowUtc;
+            offline = false;
+            Reading = false;
+            if (change) Raise();
+        }
+
+        public void Failed(Exception ex, DateTime nowUtc)
+        {
+            bool now = ConnectionLoss.Is(ex);
+            bool change = now != offline || Reading;
+            LastFailUtc = nowUtc;
+            offline = now;
+            Reading = false;
+            if (change) Raise();
+        }
+
+        // A live view over several sources. Offline when any part is.
+        public static ReadStatus Combine(string name, IEnumerable<ReadStatus> parts)
+        {
+            List<ReadStatus> l = new List<ReadStatus>();
+            if (parts != null) foreach (ReadStatus p in parts) if (p != null) l.Add(p);
+            ReadStatus c = new ReadStatus(name, l);
+            foreach (ReadStatus p in l) p.Changed += delegate { c.Raise(); };
+            return c;
+        }
+
+        // The oldest last good read among the parts that are offline (or this one), MinValue when none.
+        public DateTime OldestGoodUtc
+        {
+            get
+            {
+                if (parts == null) return LastGoodUtc;
+                DateTime oldest = DateTime.MaxValue;
+                foreach (ReadStatus p in parts) if (p.Offline && p.LastGoodUtc < oldest) oldest = p.LastGoodUtc;
+                return oldest == DateTime.MaxValue ? DateTime.MinValue : oldest;
+            }
+        }
+
+        public List<string> OfflineNames()
+        {
+            List<string> l = new List<string>();
+            if (parts == null) { if (offline) l.Add(Name); return l; }
+            foreach (ReadStatus p in parts) if (p.Offline) l.Add(p.Name);
+            return l;
+        }
+    }
+
+    public static class OfflineText
+    {
+        public const string Retry = "Retry", Trying = "Trying again…";
+
+        // "No connection – showing what was read at 10:42", or null when online.
+        public static string Line(ReadStatus s, DateTime nowUtc, TimeZoneInfo tz)
+        {
+            if (s == null || !s.Offline) return null;
+            if (tz == null) tz = TimeZoneInfo.Local;
+            List<string> names = s.OfflineNames();
+            string who = "No connection";
+            if (names.Count == 1 && names[0].Length > 0 && s.Name != names[0]) who += " to " + names[0];
+            else if (names.Count > 1) who += " to " + names.Count + " customers";
+            DateTime good = s.OldestGoodUtc;
+            if (good <= DateTime.MinValue) return who + " – nothing has been read yet.";
+            DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(good, DateTimeKind.Utc), tz);
+            DateTime today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), tz);
+            string hm = local.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (local.Date == today.Date) return who + " – showing what was read at " + hm;
+            return who + " – showing what was read on " + local.ToString("d MMM", CultureInfo.InvariantCulture) + " at " + hm;
+        }
+    }
+
+    public interface INetworkEvents { event EventHandler Up; }
+
+    // Raises Back once, a little after the network comes back.
+    public sealed class NetworkWatch : IDisposable
+    {
+        public static NetworkWatch Shared;
+        public event EventHandler Back;
+        readonly INetworkEvents events;
+        readonly TimeSpan debounce;
+        Timer timer;
+        readonly object gate = new object();
+        bool disposed;
+
+        public NetworkWatch(INetworkEvents events, TimeSpan debounce)
+        {
+            this.events = events;
+            this.debounce = debounce;
+            if (events != null) events.Up += OnUp;
+        }
+
+        void OnUp(object sender, EventArgs e)
+        {
+            lock (gate)
+            {
+                if (disposed) return;
+                if (timer != null) timer.Dispose();
+                timer = new Timer(Fire, null, debounce, TimeSpan.FromMilliseconds(-1));
+            }
+        }
+
+        void Fire(object state)
+        {
+            EventHandler h;
+            lock (gate) { if (disposed) return; h = Back; }
+            if (h != null) { try { h(this, EventArgs.Empty); } catch (Exception) { } }
+        }
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                disposed = true;
+                if (timer != null) timer.Dispose();
+                timer = null;
+            }
+            if (events != null) events.Up -= OnUp;
+        }
+
+        sealed class Never : INetworkEvents { public event EventHandler Up { add { } remove { } } }
+
+        public static INetworkEvents System()
+        {
+            return new Never();
+        }
+    }
+}
