@@ -160,6 +160,7 @@ namespace TrackVice
         void AfterWatchRead(Engine e, Batch b, Exception err)
         {
             watchReadUtc = DateTime.UtcNow;
+            if (e == engine) NoteWatchRead(e, err);
             if (watchCadence == null || e != engine) return;
             GraphException g = err as GraphException;
             DateTime now = DateTime.UtcNow;
@@ -237,7 +238,8 @@ namespace TrackVice
             if (snap != null) foreach (OverviewDevice o in snap.Devices) if (o.D != null && States.IsActive(o.D.State)) { any = true; break; }
             overviewDeploying = any;
             overviewCadence.Read(any, DateTime.UtcNow);
-            if (snap != null && snap.Problems.Count > 0 && snap.Devices.Count == 0) overviewCadence.Failed(DateTime.UtcNow);
+            if (snap != null && ((snap.Problems.Count > 0 && snap.Devices.Count == 0) || snap.Offline.Count > 0)) overviewCadence.Failed(DateTime.UtcNow);
+            UpdateOfflineBar();
             if (overviewTimer != null) overviewTimer.Interval = (int)Math.Max(5000, OverviewWait.TotalMilliseconds);
         }
 

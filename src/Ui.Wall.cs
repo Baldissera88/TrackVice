@@ -43,6 +43,9 @@ namespace TrackVice
         Point lastMouse = new Point(-1, -1);
         string error;
         DateTime readAt;
+        readonly OfflineBar offline = new OfflineBar();
+        readonly ReadStatus connection = new ReadStatus("");
+        OfflineBinding offlineBinding;
 
         public WallView(Theme t, AgentCatalog c, bool isDemo)
         {
@@ -99,7 +102,10 @@ namespace TrackVice
 
             Controls.Add(tiles);
             Controls.Add(filterRow);
+            Controls.Add(offline);
             Controls.Add(header);
+            offlineBinding = new OfflineBinding(this, offline, "wall", delegate { LoadList(); });
+            offlineBinding.Follow(connection);
             Watch(this);
             ApplyTheme(t);
 
@@ -128,7 +134,7 @@ namespace TrackVice
                 refresher.Start();
                 clock.Start();
             });
-            FormClosed += delegate { refresher.Dispose(); clock.Stop(); hide.Stop(); };
+            FormClosed += delegate { refresher.Dispose(); clock.Stop(); hide.Stop(); offlineBinding.Dispose(); };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -182,6 +188,7 @@ namespace TrackVice
             BackColor = t.Bg;
             ForeColor = t.Text;
             header.ApplyTheme(t);
+            offline.ApplyTheme(t);
             tiles.ApplyTheme(t);
             show.ApplyTheme(t);
             keep.ApplyTheme(t);
@@ -228,6 +235,7 @@ namespace TrackVice
             if (loading) return;
             loading = true;
             refresher.Reading();
+            if (connection.Offline) connection.Begin();
             ISessionStore st = Catalog.Store;
             Thread th = new Thread(delegate ()
             {
@@ -247,7 +255,10 @@ namespace TrackVice
                             if (l != null) foreach (StoreEntry e in l) if (e != null && e.Name != null && States.IsActive(AgentData.ToDeployment(e, DateTime.UtcNow).State)) { deploying = true; break; }
                             refresher.Deploying = deploying;
                             refresher.Done(false, err);
-                            if (err != null) error = "Reading failed: " + err.Message + " Trying again " + (refresher.Wait.HasValue ? "in " + (int)refresher.Wait.Value.TotalSeconds + " s." : "when the window is shown.");
+                            if (err == null) connection.Good(DateTime.UtcNow); else connection.Failed(err, DateTime.UtcNow);
+                            // A lost connection is said by the line; the tiles stay as they were.
+                            if (err != null && ConnectionLoss.Is(err)) error = null;
+                            else if (err != null) error = "Reading failed: " + err.Message + " Trying again " + (refresher.Wait.HasValue ? "in " + (int)refresher.Wait.Value.TotalSeconds + " s." : "when the window is shown.");
                             else
                             {
                                 error = null;

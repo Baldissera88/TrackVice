@@ -36,10 +36,35 @@ namespace TrackVice
             KeyPreview = true;
         }
 
+        readonly OfflineBar offline = new OfflineBar();
+        OfflineBinding offlineBinding;
+        bool offlineShown;
+
+        // The line for a lost connection, above the rest. The window grows by its height while it shows, so the ring and
+        // the texts keep their room. Only the line is new here: the window still shows the last data read.
+        public void ShowConnection(ReadStatus s, Action retry)
+        {
+            if (IsDisposed) return;
+            if (offlineBinding == null)
+            {
+                Controls.Add(offline);
+                offlineBinding = new OfflineBinding(this, offline, "compact", retry);
+                FormClosed += delegate { offlineBinding.Dispose(); };
+                offline.ApplyTheme(theme);
+            }
+            offlineBinding.Follow(s);
+            if (offline.Visible != offlineShown)
+            {
+                ClientSize = new Size(ClientSize.Width, ClientSize.Height + (offline.Visible ? offline.Height : -offline.Height));
+                offlineShown = offline.Visible;
+            }
+        }
+
         public void Retheme(Theme t)
         {
             theme = t;
             BackColor = t.Bg;
+            offline.ApplyTheme(t);
             panel.ApplyTheme(t);
             Draw.Restyle(this, t);
         }

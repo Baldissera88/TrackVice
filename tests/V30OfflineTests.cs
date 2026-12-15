@@ -28,6 +28,7 @@ namespace TrackVice.Tests
             Watch();
             Loader();
             Gate();
+            Source();
         }
 
         sealed class Src : IOverviewSource
@@ -151,6 +152,41 @@ namespace TrackVice.Tests
             st.Changed += delegate { if (st.Reading) sawReading = true; };
             l4.Read(now.AddSeconds(10), true);
             T.Check(sawReading && !st.Reading && st.Offline, "reading: Begin then the result");
+        }
+
+        static string Text(string name)
+        {
+            return File.ReadAllText(Path.Combine("src", name));
+        }
+
+        static int Count(string text, string part)
+        {
+            int n = 0, i = 0;
+            while ((i = text.IndexOf(part, i, StringComparison.Ordinal)) >= 0) { n++; i += part.Length; }
+            return n;
+        }
+
+        // The window code is not run here (no WinForms): these read the source for the rules of the plan.
+        static void Source()
+        {
+            string ui = Text("Ui.Offline.cs"), refresh = Text("Ui.Refresh.cs"), wall = Text("Ui.Wall.cs"), compact = Text("Ui.Compact.cs"), ov = Text("Overview.cs"), off = Text("Offline.cs");
+            T.Check(ui.Contains("NetworkWatch.Shared.Back += Back") && ui.Contains("NetworkWatch.Shared.Back -= Back"), "source: Back is subscribed and unsubscribed");
+            T.Check(ui.Contains("status.Changed += Changed") && ui.Contains("status.Changed -= Changed"), "source: status Changed is unsubscribed");
+            T.Check(ui.Contains("bar.RetryClicked -= Clicked"), "source: Retry handler removed");
+            T.Check(ui.Contains("offlineBinding.Dispose()"), "source: the window disposes its binding");
+            T.Check(wall.Contains("offlineBinding.Dispose()") && Count(wall, "new OfflineBinding(") == 1, "source: wall binds once and disposes");
+            T.Check(compact.Contains("offlineBinding.Dispose()") && Count(compact, "new OfflineBinding(") == 1, "source: compact binds once and disposes");
+            T.Check(wall.Contains("ConnectionLoss.Is(err)"), "source: wall keeps its tiles and says a lost connection by the line");
+            T.Check(Count(ui, "RunPoll(engine, false)") == 1 && ui.Contains("watchStatus.Offline && !busy"), "source: retry of the watched device only when offline and not busy");
+            T.Check(refresh.Contains("NoteWatchRead(e, err)"), "source: a watch read sets the status");
+            T.Check(refresh.Contains("snap.Offline.Count > 0)) overviewCadence.Failed"), "source: offline Overview keeps the failed backoff");
+            T.Check(!refresh.Contains("Interval = 1000") && !ui.Contains("offlineTick.Interval = 100)"), "source: nothing polls faster while offline");
+            T.Check(ov.Contains("ConnectionLoss.Is(w.Err)") && ov.Contains("w.O.S = old.S"), "source: a session lost to the connection keeps the old one");
+            T.Check(ov.Contains("if (!ConnectionLoss.Is(ex)) snap.Problems.Add"), "source: other errors keep their message");
+            T.Check(off.Contains("\" – showing what was read at \""), "source: the line uses an en dash");
+            T.Check(ui.Contains("AccessibleEvents.NameChange") && ui.Contains("\"Connection\""), "source: the bar is announced");
+            T.Check(ui.Contains("Controls.GetChildIndex(chips) + 1"), "source: the bar sits above chips");
+            T.Check(!ui.Contains("CustomerUi.Book.Current ="), "source: offline code never changes the customer in use");
         }
 
         static void Gate()
