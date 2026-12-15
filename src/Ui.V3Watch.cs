@@ -1,11 +1,466 @@
 namespace TrackVice
 {
+    using System;
+    using System.Collections.Generic;
+    using System.Drawing;
+    using System.Windows.Forms;
+
+    // The body of Watch in the new layout: the head card, the phase cards, and under them the items on the left and what
+    // happened and what to do on the right. The other views (Timeline, Gantt, Findings, Session) are the classic ones,
+    // shown in the same place.
+    public sealed class V3WatchView : Panel, IThemed
+    {
+        public readonly V3WatchCard Card = new V3WatchCard();
+        public readonly V3PhaseCards Phases = new V3PhaseCards();
+        public readonly V3Frame Frame = new V3Frame();
+        public readonly V3WatchTabs Tabs = new V3WatchTabs();
+        public readonly V3ItemList List = new V3ItemList();
+        public readonly V3ItemDetails Details = new V3ItemDetails();
+        public readonly Panel ClassicHost = new Panel();
+        readonly Panel area = new Panel();
+        Theme theme = Theme.Light();
+
+        public V3WatchView()
+        {
+            AutoScroll = true;
+            DoubleBuffered = true;
+            AccessibleName = "Watch";
+            ThemedScroll.Attach(this, delegate { return theme; });
+            area.Dock = DockStyle.Fill;
+            ClassicHost.Dock = DockStyle.Fill;
+            ClassicHost.Visible = false;
+            List.Dock = DockStyle.Fill;
+            area.Controls.Add(List);
+            area.Controls.Add(ClassicHost);
+            Tabs.Dock = DockStyle.Top;
+            Frame.Controls.Add(area);
+            Frame.Controls.Add(Tabs);
+            Frame.Padding = new Padding(1);
+            Controls.Add(Card);
+            Controls.Add(Phases);
+            Controls.Add(Frame);
+            Controls.Add(Details);
+            Resize += delegate { Lay(); };
+            Tabs.SelectedChanged += delegate { Lay(); };
+        }
+
+        public bool ItemsShown { get { return Tabs.Selected == 0; } }
+
+        public void Lay()
+        {
+            int pad = Dpi.S(24);
+            int avail = ClientSize.Width;
+            int w = Math.Max(Dpi.S(320), Math.Min(Dpi.S(1600), avail - pad * 2));
+            int gap = Dpi.S(16);
+            int x = Math.Max(pad, (avail - w) / 2);
+            int y = pad;
+            SuspendLayout();
+            int ch = Card.Measure(w);
+            Card.SetBounds(x, y, w, ch);
+            y += ch + gap;
+            int ph = Phases.Measure(w);
+            Phases.Visible = ph > 0;
+            if (ph > 0)
+            {
+                Phases.SetBounds(x, y, w, ph);
+                y += ph + gap;
+            }
+            bool items = ItemsShown;
+            Details.Visible = items;
+            int view = Math.Max(Dpi.S(320), ClientSize.Height - y - pad);
+            bool two = w >= Dpi.S(900);
+            int total;
+            if (!items)
+            {
+                Frame.SetBounds(x, y, w, view);
+                total = y + view + pad;
+            }
+            else if (two)
+            {
+                int left = (w - gap) * 58 / 100;
+                Frame.SetBounds(x, y, left, view);
+                Details.SetBounds(x + left + gap, y, w - left - gap, Math.Min(view, Math.Max(Dpi.S(200), Details.Measure(w - left - gap))));
+                total = y + view + pad;
+            }
+            else
+            {
+                int lh = Dpi.S(380);
+                Frame.SetBounds(x, y, w, lh);
+                y += lh + gap;
+                int dh = Details.Measure(w);
+                Details.SetBounds(x, y, w, dh);
+                total = y + dh + pad;
+            }
+            AutoScrollMinSize = new Size(0, total);
+            ResumeLayout(true);
+        }
+
+        public void ApplyTheme(Theme t)
+        {
+            theme = t;
+            BackColor = t.Bg;
+            Card.ApplyTheme(t);
+            Phases.ApplyTheme(t);
+            Frame.Th = t;
+            Frame.BackColor = t.Card;
+            Tabs.ApplyTheme(t);
+            List.ApplyTheme(t);
+            Details.ApplyTheme(t);
+            area.BackColor = t.Card;
+            ClassicHost.BackColor = t.Bg;
+            Invalidate(true);
+        }
+    }
+
+    // Watch in the new layout: the head with the crumb, the facts and Watch or Pause, then the card, the phases, the
+    // items and their details. It reads the same engine and session as the classic device view, which stays as it is.
+    public sealed class V3WatchPage : ShellPage
+    {
+        // What the window gives the page. The page reads nothing from a device itself.
+        public Func<V3WatchState> Source;
+        public Action ToggleWatch, CopyTicket, ShareLive, CollectDiagnostics, OpenIntune;
+        public Action<Control> ShowToolsMenu;
+        public Action<string> SelectItem, OpenItemLog, CopyText;
+        public Func<string> SelectedItem;
+        public Func<int> GetTab;
+        public Action<int> SetTab;
+        // Subscribes (true) or unsubscribes (false) the handler to the classic view tabs.
+        public Action<bool, EventHandler> TabEvents;
+        // The classic views (Timeline, Gantt, Findings, Session), and the call that gives them back to the window.
+        public Func<Control> Classic;
+        public Action RestoreClassic;
+
+        readonly V3WatchHead head = new V3WatchHead();
+        readonly V3WatchView view = new V3WatchView();
+        readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        readonly EventHandler tabHandler;
+        string lastSig, selectedKey, wantItem;
+        bool active, hosted;
+        int wantTab = -1;
+        V3WatchState last;
+
+        public V3WatchPage()
+        {
+            AccessibleName = "Watch";
+            tabHandler = Safe.Wrap(delegate { ExternalTabChanged(); });
+            view.Dock = DockStyle.Fill;
+            Controls.Add(view);
+            timer.Interval = 1000;
+            timer.Tick += Safe.Wrap(delegate { Refresh(false); });
+            head.WatchClicked += Safe.Wrap(delegate { if (ToggleWatch != null) ToggleWatch(); Refresh(true); });
+            view.Card.bTicket.Click += Safe.Wrap(delegate { if (CopyTicket != null) CopyTicket(); });
+            view.Card.bShare.Click += Safe.Wrap(delegate { if (ShareLive != null) ShareLive(); });
+            view.Card.bDiag.Click += Safe.Wrap(delegate { if (CollectDiagnostics != null) CollectDiagnostics(); });
+            view.Card.bLogs.Click += Safe.Wrap(delegate { if (ShowToolsMenu != null) ShowToolsMenu(view.Card.bLogs); });
+            view.Tabs.SelectedChanged += Safe.Wrap(delegate { if (SetTab != null) SetTab(view.Tabs.Selected); ShowTab(); });
+            view.Phases.Clicked += delegate (string key) { Safe.Run(delegate { view.Tabs.Selected = 0; view.List.SelectPhase(key); view.List.FocusList(); }); };
+            view.List.SelectionChanged += delegate (string key) { Safe.Run(delegate { Picked(key); }); };
+            view.Details.bCopy.Click += Safe.Wrap(delegate
+            {
+                WatchHead.Explain e = view.Details.Info;
+                if (e == null || CopyText == null) return;
+                CopyText(e.Title + "\r\n" + (string.IsNullOrEmpty(e.Where) ? "" : e.Where + "\r\n") + (string.IsNullOrEmpty(e.What) ? "" : "What happened: " + e.What + "\r\n") + (string.IsNullOrEmpty(e.Todo) ? "" : "What to do: " + e.Todo));
+            });
+            view.Details.bIntune.Click += Safe.Wrap(delegate { if (OpenIntune != null) OpenIntune(); });
+            view.Details.bLog.Click += Safe.Wrap(delegate { if (OpenItemLog != null && selectedKey != null) OpenItemLog(selectedKey); });
+        }
+
+        public override string Id { get { return ShellPages.Watch; } }
+        public override string Title { get { return "Watch"; } }
+        public override Control Head { get { return head; } }
+        public override bool UsesTimeRange { get { return false; } }
+        public override bool UsesCustomerFilter { get { return false; } }
+
+        // ---------- lifecycle ----------
+
+        public override void Activate(ShellContext ctx, string state)
+        {
+            base.Activate(ctx, state);
+            active = true;
+            Parse(state);
+            if (TabEvents != null) TabEvents(true, tabHandler);
+            timer.Start();
+            lastSig = null;
+            Refresh(true);
+            if (wantTab >= 0 && SetTab != null) { SetTab(wantTab); view.Tabs.Follow(wantTab); }
+            ExternalTabChanged();
+        }
+
+        public override void Deactivate()
+        {
+            active = false;
+            timer.Stop();
+            if (TabEvents != null) TabEvents(false, tabHandler);
+            GiveBack();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                timer.Stop();
+                timer.Dispose();
+                GiveBack();
+            }
+            base.Dispose(disposing);
+        }
+
+        // The classic views go back to the window, so the classic layout has them.
+        void GiveBack()
+        {
+            if (!hosted) return;
+            hosted = false;
+            Control c = Classic != null ? Classic() : null;
+            if (c != null && c.Parent == view.ClassicHost) view.ClassicHost.Controls.Remove(c);
+            if (RestoreClassic != null) RestoreClassic();
+        }
+
+        public override void RefreshNow(bool force) { if (active) Refresh(true); }
+
+        public override string SaveState()
+        {
+            return "tab=" + view.Tabs.Selected + (selectedKey != null ? ";item=" + selectedKey : "");
+        }
+
+        void Parse(string state)
+        {
+            wantTab = -1;
+            wantItem = null;
+            if (string.IsNullOrEmpty(state)) return;
+            foreach (string part in state.Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq < 0) continue;
+                string k = part.Substring(0, eq), v = part.Substring(eq + 1);
+                int n;
+                if (k == "tab" && int.TryParse(v, out n) && n >= 0 && n <= 4) wantTab = n;
+                else if (k == "item" && v.Length > 0) wantItem = v;
+            }
+        }
+
+        // ---------- reading ----------
+
+        void Refresh(bool force)
+        {
+            V3WatchState w = Source != null ? Source() : null;
+            last = w;
+            DateTime now = DateTime.UtcNow;
+            head.Set(w, now);
+            string sig = WatchHead.Signature(w);
+            bool running = w != null && w.S != null && w.S.CountActive > 0;
+            if (!force && sig == lastSig && !running) return;
+            lastSig = sig;
+            Build(w);
+        }
+
+        void Build(V3WatchState w)
+        {
+            view.Card.Set(w);
+            if (w == null || w.S == null)
+            {
+                view.Phases.SetItems(null);
+                view.List.EmptyText = "Nothing to show yet.";
+                view.List.SetEntries(null, null);
+                view.Tabs.SetTexts("Items", "Timeline", "Gantt", "Findings", "Session");
+                view.Details.Set(null, false, false);
+                view.Lay();
+                return;
+            }
+            Session s = w.S;
+            DateTime clock = w.NowUtc;
+            List<WatchHead.PhaseCard> cards = WatchHead.Phases(s, clock);
+            view.Phases.SetItems(cards);
+            List<V3ItemList.Entry> entries = new List<V3ItemList.Entry>();
+            Item firstFailed = null, firstActive = null, first = null;
+            foreach (Phase p in s.OrderedPhases)
+            {
+                V3ItemList.Entry h = new V3ItemList.Entry();
+                h.Phase = p.Name;
+                h.PhaseKey = p.Key;
+                h.PhaseLine = WatchHead.PhaseLine(p);
+                entries.Add(h);
+                foreach (Item i in p.Items)
+                {
+                    V3ItemList.Entry en = new V3ItemList.Entry();
+                    en.Phase = p.Name;
+                    en.PhaseKey = p.Key;
+                    en.Row = WatchHead.Row(i, clock);
+                    entries.Add(en);
+                    if (first == null) first = i;
+                    if (firstFailed == null && i.State == State.Failed) firstFailed = i;
+                    if (firstActive == null && States.IsActive(i.State)) firstActive = i;
+                }
+            }
+            string want = wantItem;
+            wantItem = null;
+            if (want == null) want = selectedKey;
+            if (want == null && SelectedItem != null) want = SelectedItem();
+            if (want == null || s.Find(want) == null) want = firstFailed != null ? firstFailed.Key : firstActive != null ? firstActive.Key : first != null ? first.Key : null;
+            view.List.EmptyText = s.Items.Count == 0 ? "Items show up here as soon as a deployment starts." : "No items.";
+            bool changed = want != selectedKey;
+            view.List.SetEntries(entries, want);
+            selectedKey = want;
+            if (want != null) view.List.Select(want, false);
+            view.Phases.Selected = want != null ? view.List.PhaseOf(want) : null;
+            view.Tabs.SetTexts("Items " + s.Items.Count, "Timeline " + s.Events.Count, "Gantt", "Findings " + s.Findings.Count, "Session");
+            ShowDetails(w);
+            view.Phases.Invalidate();
+            view.Lay();
+            if (changed) view.List.ScrollToSelected();
+        }
+
+        void ShowDetails(V3WatchState w)
+        {
+            if (w == null || w.S == null || selectedKey == null) { view.Details.Set(null, false, false); return; }
+            Item i = w.S.Find(selectedKey);
+            if (i == null) { view.Details.Set(null, false, false); return; }
+            view.Details.Set(WatchHead.Of(w.S, i, w.NowUtc), w.IntuneKnown, i.LogFile != null);
+        }
+
+        void Picked(string key)
+        {
+            selectedKey = key;
+            if (SelectItem != null) SelectItem(key);
+            view.Phases.Selected = view.List.PhaseOf(key);
+            view.Phases.Invalidate();
+            ShowDetails(last);
+            view.Lay();
+            RaiseStateChanged();
+        }
+
+        // ---------- the views ----------
+
+        // A classic view changed the tab (a finding or an event went to its item, for example): this page follows.
+        void ExternalTabChanged()
+        {
+            int t = GetTab != null ? GetTab() : 0;
+            view.Tabs.Follow(t);
+            if (t == 0 && SelectedItem != null)
+            {
+                string k = SelectedItem();
+                if (k != null && k != selectedKey) { selectedKey = k; view.List.Select(k, true); view.Phases.Selected = view.List.PhaseOf(k); ShowDetails(last); }
+            }
+            ShowTab();
+            RaiseStateChanged();
+        }
+
+        // The items are shown by this page; any other view is the classic one, in the same place.
+        void ShowTab()
+        {
+            bool items = view.Tabs.Selected == 0;
+            Control c = Classic != null ? Classic() : null;
+            if (!items && c != null)
+            {
+                if (c.Parent != view.ClassicHost) view.ClassicHost.Controls.Add(c);
+                hosted = true;
+                c.Dock = DockStyle.Fill;
+                c.Visible = true;
+                view.ClassicHost.Visible = true;
+                view.List.Visible = false;
+            }
+            else
+            {
+                view.ClassicHost.Visible = false;
+                if (c != null && c.Parent == view.ClassicHost) c.Visible = false;
+                view.List.Visible = true;
+            }
+            view.Lay();
+        }
+
+        // ---------- look and pictures ----------
+
+        public override void ApplyTheme(Theme t)
+        {
+            base.ApplyTheme(t);
+            head.ApplyTheme(t);
+            view.ApplyTheme(t);
+        }
+
+        public override bool HandleKey(Keys keyData) { return false; }
+
+        // Made-up data comes from the window: Source reads the demo device the picture was asked for.
+        public override void Shot(ShotRequest r)
+        {
+            active = true;
+            if (r != null && r.Tab > 0 && SetTab != null) { SetTab(r.Tab); view.Tabs.Follow(r.Tab); }
+            if (r != null && !string.IsNullOrEmpty(r.Select)) wantItem = FindItem(r.Select);
+            lastSig = null;
+            Refresh(true);
+            ExternalTabChanged();
+            view.Lay();
+        }
+
+        string FindItem(string text)
+        {
+            V3WatchState w = Source != null ? Source() : null;
+            if (w == null || w.S == null) return null;
+            foreach (Item i in w.S.Items) if (i.DisplayName.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0) return i.Key;
+            return null;
+        }
+    }
+
     public sealed partial class MainForm
     {
-        // Phase 0 stub. The package that owns this file replaces the body.
+        // The window's side of the new Watch: what it reads from the engine and the hero card, and the calls it makes.
+        V3WatchState V3WatchSnapshot()
+        {
+            if (engine == null) return null;
+            Session s = engine.S;
+            V3WatchState w = new V3WatchState();
+            w.S = s;
+            w.Mode = engine.Mode;
+            string mode = null;
+            if (engine.Mode == Modes.Demo) mode = "Demo data";
+            else if (engine.Mode == Modes.Intune) mode = "Intune";
+            else if (engine.Mode == Modes.Sccm) mode = "SCCM";
+            else if (engine.Mode == Modes.Agent) mode = AgentVersions.Header(s.AppVersion);
+            else if (engine.Mode == Modes.File) mode = "Saved session";
+            else if (engine.Mode == Modes.Folder) mode = "Log folder";
+            w.ModeText = mode;
+            w.Customer = watchedCustomer;
+            w.Computer = s.Computer;
+            w.Watching = watching;
+            w.CanWatch = engine.CanWatch;
+            w.NewsStopped = engine.NewsStopped;
+            w.LastUpdateUtc = lastUpdate > DateTime.MinValue ? (DateTime?)lastUpdate : null;
+            w.NowUtc = engine.Now;
+            w.Overall = WatchHead.Overall(s, engine.NewsStopped);
+            w.Progress = overall.Progress;
+            w.Elapsed = overall.Elapsed;
+            w.Words = overall.HeroWords;
+            w.IntuneKnown = supportIntune;
+            w.DiagShown = supportDiag;
+            w.LiveShown = supportLive;
+            string profile = s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile");
+            w.Facts = WatchHead.Facts(mode, watchedCustomer != null && mode != null, s.Items.Count > 0 ? s.Kind : null, profile, HeaderUser(s), s.OsVersion, s.FirstUtc);
+            return w;
+        }
+
         IShellPage MakeWatchPage()
         {
-            return new PlaceholderPage(ShellPages.Watch, "Watch");
+            V3WatchPage p = new V3WatchPage();
+            p.Source = delegate { return V3WatchSnapshot(); };
+            p.ToggleWatch = delegate { ToggleWatch(); };
+            p.CopyTicket = delegate { CopyTicket(); };
+            p.ShareLive = delegate { ShareLiveView(); };
+            p.CollectDiagnostics = delegate { CollectDiagnostics(); };
+            p.OpenIntune = delegate { OpenInIntune(); };
+            p.ShowToolsMenu = delegate (Control anchor) { LogViceMenu().Show(anchor, new Point(0, anchor.Height)); };
+            p.SelectItem = delegate (string key) { list.SelectKey(key); };
+            p.SelectedItem = delegate { return list.SelectedItem != null ? list.SelectedItem.Key : null; };
+            p.OpenItemLog = delegate (string key) { if (engine != null) OpenItemLog(engine.S.Find(key)); };
+            p.CopyText = delegate (string text) { if (Menus.Copy(LaunchGuard.Hide(text))) Status("The details are on the clipboard."); };
+            p.GetTab = delegate { return tabs.Selected; };
+            p.SetTab = delegate (int i) { if (tabs.Selected != i) tabs.Selected = i; };
+            p.TabEvents = delegate (bool on, EventHandler h) { if (on) tabs.SelectedChanged += h; else tabs.SelectedChanged -= h; };
+            p.Classic = delegate { return content; };
+            p.RestoreClassic = delegate
+            {
+                if (content.Parent != this) Controls.Add(content);
+                content.Dock = DockStyle.Fill;
+                Controls.SetChildIndex(content, 0);
+            };
+            return p;
         }
     }
 }

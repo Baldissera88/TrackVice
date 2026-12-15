@@ -6,6 +6,24 @@ namespace TrackVice
 
     // The words of Watch in the new layout: the line over the page, the head card, the phase cards and the rows of the
     // items list. No controls: the new Watch controls only draw what is made here from the same session.
+    // What the new Watch controls read from the window each second: the session and how it is watched. Made by the window
+    // (MainForm) from the engine and the hero card; nothing here reads a device.
+    public sealed class V3WatchState
+    {
+        public Session S;
+        public string Mode, ModeText, Customer, Computer;
+        public bool Watching, CanWatch, NewsStopped;
+        public bool IntuneKnown, DiagShown, LiveShown;
+        public DateTime? LastUpdateUtc;
+        public DateTime NowUtc;
+        public State Overall;
+        // The share done, 0 to 1, as the hero card has it.
+        public double Progress;
+        public string Elapsed;
+        public HeroText Words;
+        public string[] Facts;
+    }
+
     public static class WatchHead
     {
         // 0 quiet, 1 good, 2 running, 3 bad, 4 warning. The colours of the chips and the dots.
@@ -71,6 +89,20 @@ namespace TrackVice
             if (!string.IsNullOrEmpty(os)) l.Add(os);
             if (firstUtc.HasValue) l.Add("started " + Txt.Local(firstUtc.Value));
             return l.ToArray();
+        }
+
+        // What changes the lists and the cards: the items with their states and progress, the findings, how it is
+        // watched. Equal signatures mean nothing needs to be built again.
+        public static string Signature(V3WatchState w)
+        {
+            if (w == null || w.S == null) return "none";
+            Session s = w.S;
+            System.Text.StringBuilder b = new System.Text.StringBuilder();
+            b.Append(w.Mode).Append('|').Append(w.Watching).Append('|').Append(w.Overall).Append('|').Append((int)Math.Round(w.Progress * 100)).Append('|').Append(w.Elapsed);
+            b.Append('|').Append(s.Computer).Append('|').Append(s.Items.Count).Append('|').Append(s.Findings.Count).Append('|').Append(s.Events.Count);
+            if (w.Words != null) b.Append('|').Append(w.Words.Lead).Append('|').Append(w.Words.StateWords);
+            foreach (Item i in s.Items) b.Append(';').Append(i.Key).Append(':').Append((int)i.State).Append(':').Append(i.Percent).Append(':').Append(i.ExitCode);
+            return b.ToString();
         }
 
         // ---------- the head card ----------
@@ -148,7 +180,9 @@ namespace TrackVice
                     parts.Add(f.ExitCode.HasValue && f.ExitCode.Value != 0 ? what + ", " + Errors.Describe(f.ExitCode.Value) + "." : what + " failed.");
                 }
             }
+            int failedItems = s.Count(State.Failed);
             string count = done + " of " + total + " items done";
+            if (failedItems > 0 && overall != State.Failed) count += "; " + failedItems + " failed";
             if (waiting > 0 && overall == State.Failed) count += "; " + waiting + " " + (waiting == 1 ? "was" : "were") + " still waiting when it stopped";
             else if (waiting > 0) count += "; " + waiting + " waiting";
             parts.Add(count + ".");

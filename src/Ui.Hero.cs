@@ -216,6 +216,12 @@ namespace TrackVice
             set { ring.To(Math.Max(0, Math.Min(1, value))); }
         }
 
+        // The words now shown, for the new Watch card.
+        public HeroText HeroWords
+        {
+            get { return words; }
+        }
+
         // The time left in words. True when it changed, so the chips are laid out again.
         public bool SetWords(HeroText h)
         {

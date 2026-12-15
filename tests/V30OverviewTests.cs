@@ -25,6 +25,7 @@ namespace TrackVice.Tests
             PhaseCards();
             ItemRows();
             Explains();
+            Signatures();
             Sources();
         }
 
@@ -453,8 +454,61 @@ namespace TrackVice.Tests
 
         // ---------- source checks ----------
 
+        static void Signatures()
+        {
+            Session s = Failed();
+            V3WatchState w = new V3WatchState();
+            w.S = s;
+            w.Mode = Modes.Agent;
+            w.Overall = WatchHead.Overall(s, false);
+            w.Progress = 0.5;
+            w.Elapsed = "10 min";
+            string a = WatchHead.Signature(w);
+            T.Eq(a, WatchHead.Signature(w), "the same state has the same signature");
+            T.Eq("none", WatchHead.Signature(null), "no state");
+            w.Progress = 0.6;
+            T.Check(a != WatchHead.Signature(w), "progress changes the signature");
+            w.Progress = 0.5;
+            Tracker t = new Tracker(s);
+            List<Obs> l = new List<Obs>();
+            l.Add(Ob("a2", -1, State.Installing, "Contoso Expenses 3.1", Kinds.Win32App, Phases.IntuneApps, null));
+            t.ApplyAll(l);
+            T.Check(a != WatchHead.Signature(w), "an item that changed state changes the signature");
+            w.Watching = true;
+            string b = WatchHead.Signature(w);
+            w.Watching = false;
+            T.Check(b != WatchHead.Signature(w), "watching changes the signature");
+            // The line of an overall that still runs says what failed.
+            T.Check(WatchHead.Line(s, State.Installing).Contains("1 failed"), "a running deployment with a failed item says so: " + WatchHead.Line(s, State.Installing));
+        }
+
         static void WatchSources()
         {
+            string page = Read("src/Ui.V3Watch.cs");
+            string parts = Read("src/Ui.V3WatchParts.cs");
+            string all = page + parts;
+            T.Check(page.Contains("class V3WatchPage") && page.Contains("class V3WatchView"), "the new Watch page exists");
+            T.Check(page.Contains("override string Id { get { return ShellPages.Watch; } }"), "Watch has its page id");
+            T.Check(page.Contains("override bool UsesTimeRange { get { return false; } }") && page.Contains("override bool UsesCustomerFilter { get { return false; } }"), "Watch uses no range and no customer filter");
+            T.Check(page.Contains("override Control Head { get { return head; } }"), "WatchHead is the head of the page");
+            T.Check(page.Contains("override void Shot("), "Watch makes a picture");
+            T.Check(!all.Contains("Stores.Open") && !all.Contains(".List(") && !all.Contains("ConnectSccm") && !all.Contains(".History("), "the Watch controls read no storage");
+            T.Check(!all.Contains("CustomerUi.Book.Current =") && !all.Contains("SetLayout("), "Watch never changes the customer in use or the layout");
+            T.Check(page.Contains("timer.Stop();") && page.Contains("TabEvents(false, tabHandler)"), "Deactivate stops the timer and leaves the tabs");
+            T.Check(page.Contains("TabEvents(true, tabHandler)"), "Activate joins the tabs");
+            T.Check(page.Contains("RestoreClassic"), "the classic views go back to the window");
+            T.Check(page.Contains("void GiveBack()") && page.Contains("GiveBack();") && page.Contains("protected override void Dispose(bool disposing)"), "the classic views go back on Deactivate and Dispose");
+            T.Check(page.Contains("Controls.SetChildIndex(content, 0)"), "the classic views are put back in front");
+            T.Check(page.Contains("Safe.Wrap(") && page.Contains("Safe.Run("), "Watch handlers are wrapped");
+            T.Check(!page.Contains("overall.Progress ="), "the page does not change the hero card");
+            int lines = 0;
+            foreach (string cls in new string[] { "class V3WatchHead", "class V3WatchCard", "class V3PhaseCards", "class V3WatchTabs", "class V3ItemDetails" }) if (parts.Contains(cls)) lines++;
+            T.Eq(5, lines, "the five Watch controls exist");
+            T.Check(parts.Contains("AccessibleRole.PageTabList") && parts.Contains("AccessibleRole.List"), "painted controls tell a screen reader what they are");
+            T.Check(Read("src/Ui.Hero.cs").Contains("public HeroText HeroWords"), "the hero card gives its words");
+            // Classic stays as it is: the classic device view code does not name the new Watch.
+            T.Check(!Read("src/Ui.MainForm.cs").Contains("V3Watch"), "the classic window code does not know the new Watch");
+            T.Check(!Read("src/Ui.Track.cs").Contains("V3Watch") && !Read("src/Ui.Support.cs").Contains("V3Watch"), "the classic lists and support buttons do not know the new Watch");
         }
 
         static string Read(string file)
