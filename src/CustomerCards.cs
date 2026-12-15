@@ -256,12 +256,12 @@ namespace TrackVice
             if (mixed) oldVersion = null;
         }
 
-        // The fallback for the Devices number until the device rows of the range are used: distinct devices of the
-        // snapshot that were seen in the range. Only right when the range is inside the snapshot (7 days).
-        public static Dictionary<string, int> CountFromSnapshot(OverviewSnapshot snap, TimeRange range, DateTime nowUtc)
+        // The device rows behind the Devices number: the devices of the snapshot seen in the range, each device once. Only
+        // complete when the range is inside the snapshot (7 days).
+        public static List<FoundDevice> RowsFromSnapshot(OverviewSnapshot snap, TimeRange range, DateTime nowUtc)
         {
-            Dictionary<string, int> r = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            if (snap == null) return r;
+            List<FoundDevice> rows = new List<FoundDevice>();
+            if (snap == null) return rows;
             DateTime from = (range ?? TimeRange.Default).FromUtc(nowUtc);
             Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             foreach (OverviewDevice o in snap.Devices)
@@ -270,11 +270,15 @@ namespace TrackVice
                 string key = o.Customer + "|" + (o.Kind ?? "") + "|" + (o.D.Device ?? "");
                 if (seen.ContainsKey(key)) continue;
                 seen[key] = true;
-                int n;
-                r.TryGetValue(o.Customer, out n);
-                r[o.Customer] = n + 1;
+                rows.Add(FoundDevice.Of(o));
             }
-            return r;
+            return rows;
+        }
+
+        // Devices per customer in the range, counted by DeviceRows.PerCustomer like the Devices page.
+        public static Dictionary<string, int> CountFromSnapshot(OverviewSnapshot snap, TimeRange range, DateTime nowUtc)
+        {
+            return DeviceRows.PerCustomer(RowsFromSnapshot(snap, range, nowUtc));
         }
     }
 }
