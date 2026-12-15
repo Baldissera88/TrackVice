@@ -158,6 +158,7 @@ namespace TrackVice
             }
             ApplyShellTheme();
             UpdateOfflineBar();
+            if (shownSummary != null && statusLeft.Text == shownSummary) ShowSummary();
             Invalidate(true);
         }
 
@@ -392,11 +393,22 @@ namespace TrackVice
                 try
                 {
                     OverviewData d = OverviewModel.Build(snap, view.Filter(null), DateTime.UtcNow, DateTime.Today.ToUniversalTime(), extraTiles);
-                    ShellSummary.Texts(d.Now.Count, d.Attention.Count, out a, out b);
+                    int level;
+                    ShellSummary.Texts(d.Now.Count, OverviewRange.AttentionCount(d, out level), out a, out b);
                 }
                 catch (Exception) { }
             }
             topBar.SetSummary(a, b);
+            shellStatus = ShellSummary.StatusLine(a, b);
+            if (statusLeft.Text == shownSummary || (shownSummary == null && ShellStatusShown)) ShowSummary();
+        }
+
+        // The status line text of a new layout page that is not Watch: the same numbers as the top bar.
+        string shellStatus = "";
+
+        bool ShellStatusShown
+        {
+            get { return NewLayout && activePage != null && activePage.Id != ShellPages.Watch; }
         }
 
         // A new read of the snapshot: the page that uses it, and the summary.

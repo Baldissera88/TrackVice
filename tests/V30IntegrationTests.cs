@@ -16,6 +16,52 @@ namespace TrackVice.Tests
             StatsOffline();
             LayoutSetting();
             Columns();
+            Review();
+        }
+
+        // Found in the review: the top bar and the Overview headline count the same things, the status line follows
+        // the page in the new layout, Reports leaves Alt+Left and Alt+Right to Back and Forward, and the Customers
+        // cards keep their label and buttons in a 1320 px window.
+        static void Review()
+        {
+            OverviewData d = new OverviewData();
+            foreach (int lv in new int[] { 0, 1, 2, 1 })
+            {
+                AttentionTile t = new AttentionTile();
+                t.Level = lv;
+                d.Attention.Add(t);
+            }
+            int level;
+            T.Eq(3, OverviewRange.AttentionCount(d, out level), "a note is not counted as needing attention");
+            T.Eq(2, level, "the highest level");
+            T.Eq(0, OverviewRange.AttentionCount(null, out level), "no data: nothing");
+            string host = Src("Ui.ShellHost.cs"), ov = Src("Ui.V3Overview.cs");
+            T.Check(host.Contains("ShellSummary.Texts(d.Now.Count, OverviewRange.AttentionCount(d, out level), out a, out b);"), "the top bar counts with AttentionCount");
+            T.Check(ov.Contains("int attn = OverviewRange.AttentionCount(data, out level);"), "the Overview headline counts with AttentionCount");
+
+            T.Eq("6 deploying, 3 need attention.", ShellSummary.StatusLine("6 deploying", "3 need attention"), "status line with attention");
+            T.Eq("None deploying.", ShellSummary.StatusLine("None deploying", ""), "status line without attention");
+            T.Eq("", ShellSummary.StatusLine("", ""), "status line before the first read");
+            string mf = Src("Ui.MainForm.cs");
+            T.Check(mf.Contains("shownSummary = ShellStatusShown ? shellStatus : Summary();"), "a new layout page other than Watch shows its own summary in the status line");
+            T.Check(host.Contains("get { return NewLayout && activePage != null && activePage.Id != ShellPages.Watch; }"), "Watch and classic keep the device summary");
+
+            const int Ctrl = 0x20000, Shift = 0x10000, Alt = 0x40000;
+            T.Eq(0, ReportTabKeys.Step(Alt | 0x25), "Alt+Left is Back, not a tab");
+            T.Eq(0, ReportTabKeys.Step(Alt | 0x27), "Alt+Right is Forward, not a tab");
+            T.Eq(1, ReportTabKeys.Step(Ctrl | 0x09), "Ctrl+Tab: next tab");
+            T.Eq(-1, ReportTabKeys.Step(Ctrl | Shift | 0x09), "Ctrl+Shift+Tab: tab before");
+            T.Eq(1, ReportTabKeys.Step(Ctrl | 0x22), "Ctrl+PageDown: next tab");
+            T.Eq(-1, ReportTabKeys.Step(Ctrl | 0x21), "Ctrl+PageUp: tab before");
+            T.Eq(0, ReportTabKeys.Step(0x09), "Tab alone moves the focus");
+            T.Check(!Src("Ui.V3Reports.cs").Contains("!= Keys.Alt) return false;"), "Reports does not take the Alt keys");
+
+            T.Eq("Devices, 7 d", CustomerCards.DevicesLabelShort(TimeRange.Week), "short devices label");
+            T.Eq("Devices, 12 mo", CustomerCards.DevicesLabelShort(TimeRange.Year), "short devices label for 12 months");
+            T.Eq("Devices, today", CustomerCards.DevicesLabelShort(TimeRange.Today), "short devices label for today");
+            string cu = Src("Ui.V3Customers.cs");
+            T.Check(cu.Contains("label = Card.DevicesLabelShort;"), "a narrow tile uses the short label");
+            T.Check(cu.Contains("FitButtons(bs, inner, gap);"), "the card buttons take the compact padding before they wrap");
         }
 
         // Statistics keeps what it showed when the connection is lost, says when it was read, and reads again when the

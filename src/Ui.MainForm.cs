@@ -791,7 +791,8 @@ namespace TrackVice
 
         void ShowSummary()
         {
-            shownSummary = Summary();
+            if (!ShellStatusShown && engine == null) return;
+            shownSummary = ShellStatusShown ? shellStatus : Summary();
             Status(shownSummary);
         }
 

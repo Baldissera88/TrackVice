@@ -118,6 +118,7 @@ namespace TrackVice
             p.Note = new Rectangle(pad, y, inner, nh);
             y += nh + Dpi.S(14);
             FlatButton[] bs = { bAction, bCheck, bKeep, bMore };
+            FitButtons(bs, inner, gap);
             List<Rectangle> rs = new List<Rectangle>();
             int x = pad, bh = Dpi.S(34), rowTop = y;
             foreach (FlatButton b in bs)
@@ -130,6 +131,32 @@ namespace TrackVice
             p.Buttons = rs.ToArray();
             p.Height = rowTop + bh + pad;
             return p;
+        }
+
+        // The buttons stay on one row: when they do not fit with their usual padding, they take the compact padding
+        // first, and only wrap when even that is too wide.
+        void FitButtons(FlatButton[] bs, int inner, int gap)
+        {
+            bool compact = RowWidth(bs, false, gap) > inner;
+            foreach (FlatButton b in bs)
+            {
+                if (b.Compact == compact) continue;
+                b.Compact = compact;
+                b.AutoWidth();
+            }
+        }
+
+        int RowWidth(FlatButton[] bs, bool compact, int gap)
+        {
+            int w = 0, n = 0;
+            foreach (FlatButton b in bs)
+            {
+                if (b == bKeep && !showKeep) continue;
+                int pad = Dpi.S(b.Compact ? 10 : 14) * 2, want = Dpi.S(compact ? 10 : 14) * 2;
+                w += b.Width - pad + want;
+                n++;
+            }
+            return w + gap * Math.Max(0, n - 1);
         }
 
         string Note()
@@ -180,7 +207,10 @@ namespace TrackVice
             {
                 Rectangle t = p.Tiles[i];
                 Shapes.Fill(g, t, Dpi.S(10), T.CardAlt);
-                Draw.Text(g, labels[i], Fonts.Small, new Rectangle(t.X + Dpi.S(10), t.Y + Dpi.S(8), t.Width - Dpi.S(14), Fonts.Small.Height + 2), T.Text2, Draw.Line);
+                string label = labels[i];
+                // "Devices, last 7 days" when it fits, else "Devices, 7 d".
+                if (i == 0 && Draw.Measure(label, Fonts.Small).Width > t.Width - Dpi.S(14)) label = Card.DevicesLabelShort;
+                Draw.Text(g, label, Fonts.Small, new Rectangle(t.X + Dpi.S(10), t.Y + Dpi.S(8), t.Width - Dpi.S(14), Fonts.Small.Height + 2), T.Text2, Draw.Line);
                 Draw.Text(g, values[i], Fonts.Heading, new Rectangle(t.X + Dpi.S(10), t.Y + Dpi.S(10) + Fonts.Small.Height, t.Width - Dpi.S(14), Fonts.Heading.Height + 2), T.Text, Draw.Line);
             }
 

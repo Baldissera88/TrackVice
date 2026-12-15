@@ -355,10 +355,11 @@ namespace TrackVice
             Reload();
         }
 
+        // Ctrl+Tab and Ctrl+PageDown go to the next tab, as in the device view. Alt+Left and Alt+Right stay Back and
+        // Forward of the window.
         public override bool HandleKey(Keys keyData)
         {
-            if ((keyData & Keys.Modifiers) != Keys.Alt) return false;
-            int d = (keyData & Keys.KeyCode) == Keys.Right ? 1 : (keyData & Keys.KeyCode) == Keys.Left ? -1 : 0;
+            int d = ReportTabKeys.Step((int)keyData);
             if (d == 0) return false;
             int i = Math.Max(0, Math.Min(TabIds.Length - 1, tabs.Selected + d));
             if (i == tabs.Selected) return true;

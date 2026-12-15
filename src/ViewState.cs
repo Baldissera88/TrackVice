@@ -299,6 +299,13 @@ namespace TrackVice
             a = deploying > 0 ? deploying + " deploying" : "None deploying";
             b = attention > 0 ? attention + (attention == 1 ? " needs attention" : " need attention") : "";
         }
+
+        // The status line of a page in the new layout: "6 deploying, 3 need attention." Empty before the first read.
+        public static string StatusLine(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a)) return "";
+            return string.IsNullOrEmpty(b) ? a + "." : a + ", " + b + ".";
+        }
     }
 
     // When the sidebar folds to icons: below a window width of 1000 px (at 100 % scale), or when the saved choice says so.
@@ -310,6 +317,26 @@ namespace TrackVice
         {
             if (scale <= 0) scale = 1;
             return clientWidth < AutoBelow * scale || saved;
+        }
+    }
+
+    // The keys that move between the tabs of the Reports page: 1 next, -1 before, 0 not a tab key. Back and Forward
+    // (Alt+Left, Alt+Right) are never tab keys.
+    public static class ReportTabKeys
+    {
+        // System.Windows.Forms.Keys values, so this file needs no reference to Windows Forms.
+        const int Control = 0x20000, Shift = 0x10000, Alt = 0x40000, Tab = 0x09, PageUp = 0x21, PageDown = 0x22;
+
+        public static int Step(int k)
+        {
+            if ((k & Alt) != 0 || (k & Control) == 0) return 0;
+            int code = k & 0xFFFF;
+            bool shift = (k & Shift) != 0;
+            if (code == Tab) return shift ? -1 : 1;
+            if (shift) return 0;
+            if (code == PageDown) return 1;
+            if (code == PageUp) return -1;
+            return 0;
         }
     }
 }

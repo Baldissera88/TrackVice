@@ -16,6 +16,8 @@ namespace TrackVice
         public int ToFix;
         // "Devices, last 7 days" and its number ("-" when it is not known).
         public string DevicesLabel = "Devices", Devices = "–";
+        // The same label for a narrow tile: "Devices, 7 d".
+        public string DevicesLabelShort = "Devices";
         public string Agents = "–", Keep = "", Live = "Off";
         public string Note = "";
         // The note is the first thing to fix, not just a remark.
@@ -77,6 +79,7 @@ namespace TrackVice
             k.IsShare = IsShare(c);
             k.HasStorage = !Customer.Blank(c.AgentLocation);
             k.DevicesLabel = DevicesLabel(range);
+            k.DevicesLabelShort = DevicesLabelShort(range);
             int n = 0;
             bool known = counts != null;
             if (known) counts.TryGetValue(c.Name, out n);
@@ -191,6 +194,13 @@ namespace TrackVice
         public static string DevicesLabel(TimeRange r)
         {
             return "Devices, " + RangeWords(r);
+        }
+
+        // "Devices, 7 d", "Devices, today": for a tile too narrow for the long label.
+        public static string DevicesLabelShort(TimeRange r)
+        {
+            TimeRange x = r ?? TimeRange.Default;
+            return "Devices, " + (x.Id == TimeRange.Today.Id ? "today" : x.Short);
         }
 
         // "last 7 days", "today".

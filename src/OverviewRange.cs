@@ -60,6 +60,17 @@ namespace TrackVice
             level = attentionLevel >= 2 ? 2 : 1;
         }
 
+        // How many things need attention, and their highest level: the tiles of level 1 (warning) and up. The Overview
+        // headline and the top bar summary both count with this, so they always say the same number.
+        public static int AttentionCount(OverviewData d, out int level)
+        {
+            level = 0;
+            int n = 0;
+            if (d == null || d.Attention == null) return 0;
+            foreach (AttentionTile t in d.Attention) if (t.Level >= 1) { n++; level = Math.Max(level, t.Level); }
+            return n;
+        }
+
         // What the earlier span is called in a comparison: "the 7 days before".
         public static string Before(TimeRange r)
         {

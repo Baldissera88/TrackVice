@@ -817,8 +817,8 @@ namespace TrackVice
             if (data == null) return;
             TimeRange r = Range;
             bool has = data.HasSources;
-            int attn = 0, level = 0;
-            foreach (AttentionTile t in data.Attention) if (t.Level >= 1) { attn++; level = Math.Max(level, t.Level); }
+            int level;
+            int attn = OverviewRange.AttentionCount(data, out level);
             headline.HasSources = has;
             headline.Deploying = data.Now.Count;
             headline.Attention = attn;
