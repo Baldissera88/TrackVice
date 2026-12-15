@@ -189,7 +189,12 @@ namespace TrackVice.Tests
             // RangeReport stub: snapshot rows, grouped.
             RangeReport rr = RangeReport.Build(null, null, null, TimeRange.Week, DateTime.UtcNow, false);
             T.Check(rr.Rows.Count == 0 && rr.Now != null && !rr.Partial, "RangeReport of nothing");
-            T.Check(rr.ByCustomer().Count == 0 && rr.ByProfile().Count == 0 && rr.PerDay(null).Count == 0, "RangeReport groups of nothing");
+            T.Check(rr.ByCustomer().Count == 0 && rr.ByProfile().Count == 0, "RangeReport groups of nothing");
+            // PerDay lists every local day of the range (7 d: 7 or 8 days, the first a part day), each empty.
+            List<DayCount> days = rr.PerDay(TimeZoneInfo.Utc);
+            int sum = 0;
+            foreach (DayCount dc in days) sum += dc.Done + dc.Failed;
+            T.Check((days.Count == 7 || days.Count == 8) && sum == 0, "RangeReport days of nothing are listed and empty");
             // Offline stubs.
             T.Check(ConnectionLoss.Is(new System.Net.WebException("x", System.Net.WebExceptionStatus.ConnectFailure)), "connect failure is a loss");
             T.Check(!ConnectionLoss.Is(new Exception("x")) && !ConnectionLoss.Is(null), "other errors are not");
