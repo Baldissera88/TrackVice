@@ -16,6 +16,7 @@ namespace TrackVice.Tests
             if (all || group == "v30reports") { V30ReportsTests.Run(); known = true; }
             if (all || group == "v30settings") { V30SettingsTests.Run(); known = true; }
             if (all || group == "v30offline") { V30OfflineTests.Run(); known = true; }
+            if (all || group == "v30int") { V30IntegrationTests.Run(); known = true; }
             if (!known) { Console.WriteLine("Unknown group " + group); return 2; }
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");
             return T.Failed == 0 ? 0 : 1;
@@ -31,6 +32,7 @@ namespace TrackVice.Tests
             V30ReportsTests.Run();
             V30SettingsTests.Run();
             V30OfflineTests.Run();
+            V30IntegrationTests.Run();
         }
     }
 }

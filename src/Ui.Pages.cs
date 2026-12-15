@@ -1216,6 +1216,9 @@ namespace TrackVice
 
         public const string CommandLinePart = "commandline", ShortcutsPart = "shortcuts";
 
+        // The window shows the new layout: the shortcuts list its keys too. Set by MainForm when the layout changes.
+        public static bool LayoutKeys;
+
         public AboutDialog(Theme t) : this(t, null)
         {
         }
@@ -1234,7 +1237,8 @@ namespace TrackVice
             else if (part == ShortcutsPart)
             {
                 Add(new SectionTitle("Keyboard shortcuts"));
-                Add(new KeyTable(false,
+                List<string[]> keys = new List<string[]>();
+                keys.AddRange(new string[][] {
                     new string[] { "F5", "Read everything again" },
                     new string[] { "Ctrl+W", "Start or pause watching" },
                     new string[] { "Ctrl+F", "Search" },
@@ -1245,12 +1249,17 @@ namespace TrackVice
                     new string[] { "Ctrl+L", "Open the selected item's log in LogVice" },
                     new string[] { "Ctrl+M", "Compact view" },
                     new string[] { "Ctrl+D", "Other devices: Autopilot in Intune, devices with the agent, task sequences in SCCM" },
-                    new string[] { "Ctrl+,", "Settings. Ctrl+F there searches the settings" },
-                    new string[] { "Ctrl+1 to Ctrl+6", "The new layout: Overview, Watch, Devices, Customers, Reports, Settings" },
-                    new string[] { "Ctrl+B", "The new layout: fold or unfold the sidebar" },
-                    new string[] { "Ctrl+C", "Copy the selected row" },
-                    new string[] { "F1", "About TrackVice" },
-                    new string[] { "Esc", "Clear the search, or close a page" }));
+                    new string[] { "Ctrl+,", "Settings. Ctrl+F there searches the settings" } });
+                // The keys of the new layout are listed only there; the classic list stays as it was.
+                if (LayoutKeys)
+                {
+                    keys.Add(new string[] { "Ctrl+1 to Ctrl+6", "Overview, Watch, Devices, Customers, Reports, Settings" });
+                    keys.Add(new string[] { "Ctrl+B", "Fold or unfold the sidebar" });
+                }
+                keys.Add(new string[] { "Ctrl+C", "Copy the selected row" });
+                keys.Add(new string[] { "F1", "About TrackVice" });
+                keys.Add(new string[] { "Esc", "Clear the search, or close a page" });
+                Add(new KeyTable(false, keys.ToArray()));
             }
             else
             {

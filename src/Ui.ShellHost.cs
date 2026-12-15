@@ -80,6 +80,7 @@ namespace TrackVice
         void ShowNewChrome(bool toNew)
         {
             view.NewLayout = toNew;
+            AboutDialog.LayoutKeys = toNew;
             header.Visible = !toNew;
             sidebar.Visible = toNew;
             topBar.Visible = toNew;

@@ -571,7 +571,7 @@ namespace TrackVice
             bCustomer.Fit();
             searchField = new OverviewSearch(Search);
             searchField.Width = Dpi.S(300);
-            Control[] items = { bCustomer, side, searchField, bSearch, bRefresh, bThisPc, bReport, bTryNew };
+            Control[] items = { bCustomer, side, searchField, bSearch, bRefresh, bThisPc, bReport };
             foreach (Control c in items)
             {
                 c.Margin = new Padding(0, 0, Dpi.S(8), Dpi.S(8));
@@ -611,6 +611,8 @@ namespace TrackVice
             }
             kpi.Clicked += delegate (int k) { Safe.Run(delegate { KpiClicked(k); }); };
             col.Controls.Add(headline);
+            // Top right of the page, beside the headline, so the toolbar keeps its row.
+            col.Controls.Add(bTryNew);
             col.Controls.Add(bar);
             col.Controls.Add(kpi);
             foreach (OverviewTile t in Tiles) col.Controls.Add(t);
@@ -1101,8 +1103,10 @@ namespace TrackVice
             int right = two ? w - left - gap : w;
             int y = 0;
             col.SuspendLayout();
-            int hh = headline.Measure(w);
-            headline.SetBounds(0, y, w, hh);
+            int tw = bTryNew.Visible ? bTryNew.Width + Dpi.S(16) : 0;
+            int hh = headline.Measure(w - tw);
+            headline.SetBounds(0, y, w - tw, hh);
+            if (bTryNew.Visible) bTryNew.SetBounds(w - bTryNew.Width, y + Math.Max(0, (OvFonts.Headline.Height + Dpi.S(2) - bTryNew.Height) / 2), bTryNew.Width, bTryNew.Height);
             y += hh + Dpi.S(16);
             FitSearch(w);
             int bh = Math.Max(Dpi.S(48), bar.GetPreferredSize(new Size(w, 0)).Height);
