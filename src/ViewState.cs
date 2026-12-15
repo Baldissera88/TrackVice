@@ -300,4 +300,16 @@ namespace TrackVice
             b = attention > 0 ? attention + (attention == 1 ? " needs attention" : " need attention") : "";
         }
     }
+
+    // When the sidebar folds to icons: below a window width of 1000 px (at 100 % scale), or when the saved choice says so.
+    public static class ShellFold
+    {
+        public const int AutoBelow = 1000;
+
+        public static bool ShouldFold(int clientWidth, bool saved, double scale)
+        {
+            if (scale <= 0) scale = 1;
+            return clientWidth < AutoBelow * scale || saved;
+        }
+    }
 }

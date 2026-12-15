@@ -41,8 +41,6 @@ namespace TrackVice
 
         public static int OpenWidth { get { return Dpi.S(208); } }
         public static int FoldedWidth { get { return Dpi.S(56); } }
-        // A window narrower than this folds the sidebar by itself.
-        public static int AutoFoldBelow { get { return Dpi.S(1000); } }
 
         readonly ToolTip tip = new ToolTip();
         readonly BrandMark brand = new BrandMark();
@@ -61,11 +59,6 @@ namespace TrackVice
             Controls.Add(brand);
             brand.Cursor = Cursors.Default;
             LayoutBrand();
-        }
-
-        public static bool ShouldFold(int windowWidth, bool saved)
-        {
-            return windowWidth < AutoFoldBelow || saved;
         }
 
         public bool Folded

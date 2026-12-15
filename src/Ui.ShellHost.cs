@@ -90,7 +90,7 @@ namespace TrackVice
         void FitSidebar()
         {
             if (sidebar == null || !NewLayout) return;
-            sidebar.Folded = ShellSidebar.ShouldFold(ClientSize.Width, view.Folded);
+            sidebar.Folded = ShellFold.ShouldFold(ClientSize.Width, view.Folded, Dpi.Scale);
         }
 
         void ToggleSidebar()

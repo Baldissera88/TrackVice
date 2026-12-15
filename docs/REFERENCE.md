@@ -16,6 +16,7 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 - [Other devices](#other-devices): [Autopilot in Intune](#autopilot-in-intune), [Task sequences in SCCM](#task-sequences-in-sccm), [Devices with the TrackVice agent](#devices-with-the-trackvice-agent), [Wall view](#wall-view), [Check devices before enrollment](#check-devices-before-enrollment), [Pre-flight check](#pre-flight-check), [Customers](#customers), [Statistics](#statistics), [Compare](#compare), [Reference enrollment](#reference-enrollment), [Names from Intune](#names-from-intune), [Logs from the device](#logs-from-the-device)
 - [Watch, save and share](#watch-save-and-share)
 - [Settings](#settings) and [Updates](#updates)
+- [The new layout](#the-new-layout)
 - [Command line](#command-line)
 - [Keyboard](#keyboard)
 - [Privacy and safety](#privacy-and-safety)
@@ -408,6 +409,25 @@ It shows the customer and the device with the result as a badge (**Done**, **Don
 
 ![The timeline with the raw line behind an event](images/trackvice-timeline.png)
 
+## The new layout
+
+TrackVice 3.0 has a second layout beside the classic one. It has a sidebar and one time range for every page. The classic layout is the default, and it looks and works as it did in 2.9.
+
+**Try the new UI** at the top right of the classic Overview switches to it, with nothing read again: the device you watch, the sign-in and the history stay as they are. **Settings > Appearance > Use the new layout** and the command palette (**Use the new layout**, **Use the classic layout**) switch both ways, and the choice is kept. In the new layout, Back and Forward and the palette work as before.
+
+**The sidebar** has Overview, Watch, Devices, Customers and Reports, then Vice tools. At the bottom it has Settings, Help and **Fold to icons**. Vice tools and Help open their menus beside the item. Watch shows the name of the device when it is not this PC. The sidebar folds to icons by itself when the window is narrower than 1000 pixels. **Settings > Appearance > Fold the sidebar** keeps it folded in a wider window.
+
+**The top bar** has Back and Forward, the search (Ctrl+K), the customer, the time range and, at the right, how many devices deploy and how many need attention. The customer filters what the pages show. It does not change the customer in use. The time range is **Today**, **Last 24 hours**, **Last 3 days**, **Last 7 days**, **Last 30 days**, **Last 90 days** or **Last 12 months**. Every page that shows a period follows it, and a change at the top is for this session only. **Settings > Appearance > Start with time range** sets the one TrackVice starts with (Last 7 days when it is not set). Watch and Settings do not use the time range or the customer filter, and their buttons are greyed out.
+
+| Key | Action in the new layout |
+|---|---|
+| Ctrl+1 to Ctrl+6 | Overview, Watch, Devices, Customers, Reports, Settings |
+| Ctrl+B | Fold or unfold the sidebar |
+| Ctrl+F | Search on the page, or the search at the top |
+| F5 | Read the page again |
+
+The administrator policy **Layout** (`Classic` or `New`, under `HKLM\SOFTWARE\Policies\TrackVice`) fixes the layout for everyone. Settings then says **Locked**, and the buttons that switch layouts are not shown. `TrackVice.exe --layout new` and `--layout classic` choose the layout for one run, and a policy still wins.
+
 ## Command line
 
 ```text
@@ -510,6 +530,7 @@ The exit code is 0 when done, 1 on an error and 2 when failed items were found (
 | Ctrl+C | Copy the selected row |
 | Ctrl+, | Settings |
 | F1 | About and the command line |
+| Ctrl+1 to Ctrl+6, Ctrl+B | The new layout only: go to a page, fold the sidebar. See [The new layout](#the-new-layout) |
 | Esc | Clear the search, or close a page |
 
 ## Privacy and safety
