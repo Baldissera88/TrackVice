@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 2.9.2" src="https://img.shields.io/badge/version-2.9.2-005fb8">
+  <img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -25,7 +25,21 @@ It can also follow **other devices** from your own PC: Autopilot deployments as 
 
 **[Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest)**: `TrackVice.msi` or the portable `TrackVice.exe`. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have. The files are not code signed, so SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file. TrackVice updates itself after that, see [Updates](docs/REFERENCE.md#updates). **Settings > Updates** has Check now, the release page and What's new.
 
-**On this page:** [What's new in 2.9](#whats-new-in-29) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+**On this page:** [What's new in 3.0](#whats-new-in-30) · [What's new in 2.9](#whats-new-in-29) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+
+## What's new in 3.0
+
+TrackVice 3.0 has a second layout to try, beside the classic one. The classic layout stays the default and works as before. **Try the new UI** on Overview, **Settings > Appearance** or the policy **Layout** switch it, with nothing read again. No agent update is needed.
+
+<img src="docs/images/trackvice-new-overview.png" width="760" alt="The new Overview: cards for the time range, a ring for each device that deploys, what needs attention and the customers">
+
+- **A sidebar and one time range.** Overview, Watch, Devices, Customers and Reports, with Back and Forward, search, a customer filter and one range (Today to Last 12 months) for every page. Ctrl+1 to Ctrl+6 go to the pages and Ctrl+B folds the sidebar.
+- **Overview** shows what deploys now, what finished, the success rate and the median time against the period before, and what needs attention.
+- **Devices** lists every device seen in the range in one table, with chips for Deploying, Failed and Older agent.
+- **Customers** has a card for each customer with its storage, agents, live view, how long data is kept and the first thing to fix.
+- **Reports** and **Settings** are pages in the window, with the exports of Reports and the same search, Changed list and Reset as the Settings window.
+- **Lost connection.** TrackVice keeps what it last read and says "No connection - showing what was read at 10:42", with Retry. It reads again when the network is back.
+- **Policy and command line.** The policy Layout (Classic or New) fixes the layout for everyone. `--layout new|classic` is for one run. See [The new layout](docs/REFERENCE.md#the-new-layout).
 
 ## What's new in 2.9
 

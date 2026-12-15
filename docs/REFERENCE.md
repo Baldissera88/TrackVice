@@ -419,6 +419,31 @@ TrackVice 3.0 has a second layout beside the classic one. It has a sidebar and o
 
 **The top bar** has Back and Forward, the search (Ctrl+K), the customer, the time range and, at the right, how many devices deploy and how many need attention. The customer filters what the pages show. It does not change the customer in use. The time range is **Today**, **Last 24 hours**, **Last 3 days**, **Last 7 days**, **Last 30 days**, **Last 90 days** or **Last 12 months**. Every page that shows a period follows it, and a change at the top is for this session only. **Settings > Appearance > Start with time range** sets the one TrackVice starts with (Last 7 days when it is not set). Watch and Settings do not use the time range or the customer filter, and their buttons are greyed out.
 
+![The new layout: Overview](images/trackvice-new-overview.png)
+
+**The pages.** Every page follows the customer and the time range at the top.
+
+- **Overview** has four cards (Deploying now, Finished, Success rate, Median time) with the change against the period before, a ring for each device that deploys, what needs attention and a bar per customer.
+- **Watch** is the device you follow, with its phases, items and what to do about a failed one. Timeline, Gantt, Findings and Session are tabs of it.
+
+![The new layout: Watch](images/trackvice-new-watch.png)
+
+- **Devices** lists every device seen in the range in one table. The chips (All, Deploying, Failed, Older agent) and the search narrow it.
+
+![The new layout: Devices](images/trackvice-new-devices.png)
+
+- **Customers** has a card for each customer with where its data goes, the devices, the agent, how long data is kept and the first thing to fix.
+
+![The new layout: Customers](images/trackvice-new-customers.png)
+
+- **Reports** has charts and tables for the range (per day, customer, profile, apps that fail, 12 months) and the exports.
+
+![The new layout: Reports](images/trackvice-new-reports.png)
+
+- **Settings** is the Settings window as a page, with the same subjects, search, Changed list and Reset. Appearance has the layout, the start time range and the sidebar.
+
+![The new layout: Settings > Appearance](images/trackvice-new-settings.png)
+
 | Key | Action in the new layout |
 |---|---|
 | Ctrl+1 to Ctrl+6 | Overview, Watch, Devices, Customers, Reports, Settings |

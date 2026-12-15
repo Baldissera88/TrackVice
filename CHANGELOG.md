@@ -1,5 +1,49 @@
 # Changelog
 
+## TrackVice 3.0.0
+
+15 December 2026.
+
+TrackVice 3.0 has a second layout to try, beside the classic one. The classic layout stays the default and works as it did in 2.9. Nothing changes until you switch. No agent update needs to be published.
+
+**New layout (try it)**
+
+- Try the new UI is at the top right of Overview. Settings > Appearance (layout, start time range, fold the sidebar) and the command palette switch the layout without a restart. Nothing is read again, and the device you watch keeps going.
+- The policy **Layout** (Classic or New) fixes the layout for everyone and hides the buttons that switch it. The policy files are ADMX revision 1.1. `--layout new|classic` starts in one layout for one run, and a policy still wins.
+- A sidebar with Overview, Watch, Devices, Customers, Reports and Vice tools, and a top bar with Back and Forward, search, a customer filter and one time range (Today, Last 24 hours, 3 days, 7 days, 30 days, 90 days, 12 months). Back and Forward bring back what a page showed.
+- The sidebar folds to icons by itself in a window narrower than 1000 pixels. Ctrl+B folds it at every width, and Ctrl+1 to Ctrl+6 go to the pages. These keys work in the new layout only, and the shortcut list shows Ctrl+D for the Devices page there.
+- The classic Settings window is unchanged.
+
+**Pages**
+
+- Overview: cards for Deploying now, Finished, Success rate and Median time that follow the time range, with the change against the period before (shown only when that period has complete data). A Now section with a progress ring per deploying device, Needs attention and By customer. The heading says the date, customer, sources and range, when the data was read and what could not be read.
+- Watch: a head card with the progress ring, status and Copy for ticket, Share live view, Open in LogVice and Collect diagnostics, then phase cards, an items list grouped by phase and a details panel that says what happened and what to do. Timeline, Gantt, Findings and Session still work in it, and it keeps watching when you open it.
+- Devices: every device seen in the time range in one table (Device, State, Customer, Profile or task sequence, Agent, Last seen), with chips for All, Deploying, Failed and Older agent. The search finds a device by name, serial number, user, profile, task sequence, customer or note. For 30 days, 90 days and 12 months the page also reads each customer's device list and says that those rows come from the lists. A device started over after a reset shows once, with its newest deployment. In a narrow window, Last seen and the state label stay and Agent gives way first. If a list cannot be read, the page says why and keeps the last rows.
+- Customers: one card per customer with where its data goes, the devices in the range, the agent version, how long data is kept, whether live view is on and the first thing to fix. Customers that need something come first. Each card has one main button (Publish agent update, New links, Open live view or Open share), Check my setup, Keep data and a More menu with Edit, Customer code and Remove. Check all runs Check my setup for every customer, and the results show on the cards. An older agent counts as something to fix only after it missed its update.
+- Reports: deployments per day, per customer, per profile, apps that fail and 12 months by month. Numbers older than 7 days come from history records, and the page names a customer that has none. The Export card makes the customer report (PDF), every deployment (CSV), the fleet report (HTML) and Statistics for the range and customer at the top. Statistics and the customer report open on the period of the range when started from Reports.
+- Settings: a page in the window with the same subjects, search, Changed list, per-setting Reset and policy locks. It shows "Changed 4" and a "Locked by policy" tag. Esc clears the search, and leaving the page applies what the Settings window applies when it closes. The layout row says when the window changes.
+- Overview, Devices, Customers and Reports keep reading while they are shown. Devices and Customers count devices the same way, also for ranges longer than 7 days.
+
+**Lost connection**
+
+- When TrackVice cannot reach customer storage, Microsoft Graph or the SMS Provider, it keeps what it last read and shows "No connection - showing what was read at 10:42" with Retry. Lists, sessions and numbers are no longer emptied.
+- It reads again on its own when the network is back, at most once every 10 seconds per place.
+- The line shows on Overview, on a watched remote device, on the wall view and on the compact window, in both layouts. In the new layout it follows the page shown, and Retry reads that page again.
+- Statistics keeps what it showed, says when it was read and reads again when the network is back.
+- A lost connection to a watched device shows the line instead of "Reading failed" in the status bar.
+- Sign-in errors, permission errors, a missing container and a deleted storage account keep their own messages. Sign-in problems reach the status line in the new layout too.
+
+**Fixes**
+
+- The top bar and Overview show the same count of devices that need attention.
+- The status line follows the page shown.
+- Reports keeps Alt+Left and Alt+Right for Back and Forward.
+- Customer card labels and buttons fit a 1320 px window, and Reports keeps the chart numbers apart and the short customer table whole in a small window.
+- A read problem line on Overview clears after a good read.
+- A long line under Success rate on Overview is no longer cut by the ring.
+- A screen reader hears the sidebar item under the arrow keys.
+- An imported layout setting is used at once, and Reset of the layout row no longer reads the device again.
+
 ## TrackVice 2.9.2
 
 14 December 2026.
