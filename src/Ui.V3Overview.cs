@@ -1015,7 +1015,6 @@ namespace TrackVice
             shownRange = range;
             statusText = "Demo data, made-up devices.";
             Render();
-            if (r != null && r.Offline) { }
         }
     }
 
