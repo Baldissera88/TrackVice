@@ -282,20 +282,20 @@ namespace TrackVice
         sealed class Real : INetworkEvents
         {
             public event EventHandler Up;
-            readonly System.Net.NetworkInformation.NetworkAvailabilityChangedEventHandler avail;
-            readonly System.Net.NetworkInformation.NetworkAddressChangedEventHandler addr;
+            readonly global::System.Net.NetworkInformation.NetworkAvailabilityChangedEventHandler avail;
+            readonly global::System.Net.NetworkInformation.NetworkAddressChangedEventHandler addr;
 
             public Real()
             {
-                avail = delegate (object s, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) { if (e.IsAvailable) Raise(); };
+                avail = delegate (object s, global::System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) { if (e.IsAvailable) Raise(); };
                 addr = delegate (object s, EventArgs e)
                 {
                     bool on = false;
-                    try { on = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); } catch (Exception) { }
+                    try { on = global::System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); } catch (Exception) { }
                     if (on) Raise();
                 };
-                System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += avail;
-                System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += addr;
+                global::System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += avail;
+                global::System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += addr;
             }
 
             void Raise()
