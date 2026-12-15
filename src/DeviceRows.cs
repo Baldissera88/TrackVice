@@ -3,6 +3,51 @@ namespace TrackVice
     using System;
     using System.Collections.Generic;
 
+    // The four chips over the Devices page.
+    public static class DeviceChips
+    {
+        public const string All = "all", Deploying = "deploying", Failed = "failed", Older = "older";
+        public static readonly string[] Ids = { All, Deploying, Failed, Older };
+
+        // Unknown or empty -> All.
+        public static string Parse(string id)
+        {
+            if (id != null)
+            {
+                string s = id.Trim();
+                foreach (string c in Ids) if (string.Equals(c, s, StringComparison.OrdinalIgnoreCase)) return c;
+            }
+            return All;
+        }
+
+        public static string Label(string id)
+        {
+            switch (id)
+            {
+                case Deploying: return "Deploying";
+                case Failed: return "Failed";
+                case Older: return "Older agent";
+                default: return "All";
+            }
+        }
+    }
+
+    public sealed class DeviceCounts
+    {
+        public int All, Deploying, Failed, Older;
+
+        public int Of(string chip)
+        {
+            switch (chip)
+            {
+                case DeviceChips.Deploying: return Deploying;
+                case DeviceChips.Failed: return Failed;
+                case DeviceChips.Older: return Older;
+                default: return All;
+            }
+        }
+    }
+
     // The rows of the Devices page and the numbers over them (new layout). No UI types.
     public static class DeviceRows
     {
@@ -20,6 +65,301 @@ namespace TrackVice
                 d[c] = n + 1;
             }
             return d;
+        }
+
+        // The devices in a range. Inside the snapshot window (7 days) these are the snapshot devices that were seen in the
+        // range. Beyond it, the rows of the range lists (no sessions) are added where the snapshot does not have the same
+        // deployment. A device that a newer deployment replaced is history and is left out. Newest first.
+        public static List<FoundDevice> Build(OverviewSnapshot snap, List<OverviewDevice> rangeList, OverviewFilter filter, TimeRange range, DateTime nowUtc)
+        {
+            if (range == null) range = TimeRange.Default;
+            if (filter == null) filter = new OverviewFilter();
+            DateTime from = range.FromUtc(nowUtc);
+            List<OverviewDevice> all = new List<OverviewDevice>();
+            HashSet<string> have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (snap != null)
+                foreach (OverviewDevice o in snap.Devices)
+                {
+                    if (o == null || o.D == null) continue;
+                    all.Add(o);
+                    have.Add(KeyOf(o));
+                }
+            if (!range.InSnapshot && rangeList != null)
+                foreach (OverviewDevice o in rangeList)
+                {
+                    if (o == null || o.D == null) continue;
+                    if (!have.Add(KeyOf(o))) continue;
+                    all.Add(o);
+                }
+            OverviewModel.MarkReplaced(all);
+            List<FoundDevice> rows = new List<FoundDevice>();
+            foreach (OverviewDevice o in all)
+            {
+                if (o.Superseded || o.Replaced) continue;
+                if (o.D.LastUtc < from) continue;
+                if (!filter.Shows(o)) continue;
+                rows.Add(FoundDevice.Of(o));
+            }
+            rows.Sort(delegate (FoundDevice a, FoundDevice b)
+            {
+                int c = b.LastUtc.CompareTo(a.LastUtc);
+                return c != 0 ? c : string.Compare(a.Device, b.Device, StringComparison.OrdinalIgnoreCase);
+            });
+            return rows;
+        }
+
+        static string KeyOf(OverviewDevice o)
+        {
+            string k = !string.IsNullOrEmpty(o.D.Key) ? o.D.Key : o.D.Device ?? "";
+            return (o.Kind ?? "") + "|" + (o.Customer ?? "") + "|" + k;
+        }
+
+        // What the row is doing now: "deploying", "failed", "done", "quiet" (the agent stopped sending) or "other".
+        public const string Deploying = "deploying", Failed = "failed", Done = "done", Quiet = "quiet", Other = "other";
+
+        public static string StateOf(FoundDevice f, DateTime nowUtc)
+        {
+            if (f == null) return Other;
+            OverviewDevice o = f.Loaded;
+            if (o == null)
+            {
+                if (f.State == State.Failed) return Failed;
+                if (States.IsActive(f.State)) return Deploying;
+                return f.State == State.Succeeded ? Done : Other;
+            }
+            if (o.Running(nowUtc)) return Deploying;
+            if (o.Silent) return Quiet;
+            if (o.HasFailed) return Failed;
+            if (o.Finished(nowUtc)) return Done;
+            return Other;
+        }
+
+        // Failed counts a device that still runs with a failed step too, so the chip finds every device with a failure.
+        public static bool HasFailed(FoundDevice f)
+        {
+            if (f == null) return false;
+            return f.Loaded != null ? f.Loaded.HasFailed && !f.Loaded.Replaced : f.State == State.Failed;
+        }
+
+        // The words in the State column: "Deploying 88 %", "Failed", "Done", "Stopped sending", or the source's own text.
+        public static string StateLabel(FoundDevice f, DateTime nowUtc)
+        {
+            switch (StateOf(f, nowUtc))
+            {
+                case Deploying:
+                    OverviewDevice o = f.Loaded;
+                    if (o != null && o.S != null && o.S.Items.Count > 0)
+                    {
+                        try
+                        {
+                            double p = OverallProgress.Percent(o.S, nowUtc, null);
+                            return "Deploying " + Math.Round(p, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %";
+                        }
+                        catch (Exception) { }
+                    }
+                    return "Deploying";
+                case Failed: return "Failed";
+                case Done: return "Done";
+                case Quiet: return "Stopped sending";
+                default:
+                    return string.IsNullOrEmpty(f.StateText) ? "Waiting" : f.StateText;
+            }
+        }
+
+        public static bool IsOlder(FoundDevice f, string published)
+        {
+            return f != null && AgentVersions.Older(f.AgentVersion, published);
+        }
+
+        public static DeviceCounts Counts(List<FoundDevice> rows, string published, DateTime nowUtc)
+        {
+            DeviceCounts c = new DeviceCounts();
+            if (rows == null) return c;
+            foreach (FoundDevice f in rows)
+            {
+                if (f == null) continue;
+                c.All++;
+                if (StateOf(f, nowUtc) == Deploying) c.Deploying++;
+                if (HasFailed(f)) c.Failed++;
+                if (IsOlder(f, published)) c.Older++;
+            }
+            return c;
+        }
+
+        // The rows a chip shows, in the same order.
+        public static List<FoundDevice> ForChip(List<FoundDevice> rows, string chip, string published, DateTime nowUtc)
+        {
+            chip = DeviceChips.Parse(chip);
+            List<FoundDevice> l = new List<FoundDevice>();
+            if (rows == null) return l;
+            foreach (FoundDevice f in rows)
+            {
+                if (f == null) continue;
+                bool ok = chip == DeviceChips.All
+                    || (chip == DeviceChips.Deploying && StateOf(f, nowUtc) == Deploying)
+                    || (chip == DeviceChips.Failed && HasFailed(f))
+                    || (chip == DeviceChips.Older && IsOlder(f, published));
+                if (ok) l.Add(f);
+            }
+            return l;
+        }
+
+        // Every word of the query must be found (device, serial number, user, profile, customer, note).
+        public static List<FoundDevice> Search(List<FoundDevice> rows, string query)
+        {
+            List<FoundDevice> l = new List<FoundDevice>();
+            if (rows == null) return l;
+            foreach (FoundDevice f in rows) if (f != null && DeviceSearch.Matches(f, query)) l.Add(f);
+            return l;
+        }
+
+        // "in the last 3 days", "today", "in the last 12 months".
+        public static string RangeText(TimeRange r)
+        {
+            if (r == null) r = TimeRange.Default;
+            if (r == TimeRange.Today) return "today";
+            string l = r.Label;
+            return "in the " + char.ToLowerInvariant(l[0]) + l.Substring(1);
+        }
+
+        // "48 in the last 3 days", "1 today".
+        public static string Subtitle(int count, TimeRange r)
+        {
+            return count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + RangeText(r);
+        }
+
+        // The page state kept in the Back list: "chip=failed" and, when typed, ";q=text". Semicolons in the text are dropped.
+        public static string SaveState(string chip, string query)
+        {
+            chip = DeviceChips.Parse(chip);
+            string q = (query ?? "").Trim().Replace(";", " ");
+            if (chip == DeviceChips.All && q.Length == 0) return null;
+            return "chip=" + chip + (q.Length > 0 ? ";q=" + q : "");
+        }
+
+        public static void ParseState(string state, out string chip, out string query)
+        {
+            chip = DeviceChips.All;
+            query = "";
+            if (string.IsNullOrEmpty(state)) return;
+            foreach (string part in state.Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                string k = part.Substring(0, eq).Trim(), v = part.Substring(eq + 1);
+                if (k == "chip") chip = DeviceChips.Parse(v);
+                else if (k == "q") query = v.Trim();
+            }
+        }
+    }
+
+    // The device lists of the sources for a range beyond the snapshot window (lists only, no sessions). Read again only
+    // after the source's list cadence, one entry per source and range id, all dropped when the set of sources changes.
+    // A source that cannot be read keeps the rows of its last good read.
+    public sealed class RangeListCache
+    {
+        sealed class Entry
+        {
+            public List<OverviewDevice> Rows;
+            public DateTime ReadUtc;
+        }
+
+        public sealed class Result
+        {
+            public readonly List<OverviewDevice> Rows = new List<OverviewDevice>();
+            // The sources that could not be read, and why.
+            public readonly List<KeyValuePair<IOverviewSource, Exception>> Failed = new List<KeyValuePair<IOverviewSource, Exception>>();
+            // How many lists were read from the source now, and how many came from the cache.
+            public int Read, Reused;
+            public bool AnyGood { get { return Read + Reused > 0; } }
+        }
+
+        readonly object gate = new object();
+        readonly Dictionary<string, Entry> entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        string signature;
+
+        public static string Signature(IList<IOverviewSource> sources)
+        {
+            System.Text.StringBuilder b = new System.Text.StringBuilder();
+            if (sources != null)
+                foreach (IOverviewSource s in sources) if (s != null) b.Append(s.Customer ?? "").Append('|').Append(s.Kind ?? "").Append(';');
+            return b.ToString();
+        }
+
+        public int Count
+        {
+            get { lock (gate) return entries.Count; }
+        }
+
+        public void Clear()
+        {
+            lock (gate) { entries.Clear(); signature = null; }
+        }
+
+        // Reads what is due. Call it off the UI thread: a list read can take long.
+        public Result Read(IList<IOverviewSource> sources, TimeRange range, DateTime nowUtc, bool force)
+        {
+            Result r = new Result();
+            if (sources == null) return r;
+            if (range == null) range = TimeRange.Default;
+            string sig = Signature(sources);
+            lock (gate)
+            {
+                if (sig != signature) { entries.Clear(); signature = sig; }
+            }
+            DateTime from = range.FromUtc(nowUtc);
+            foreach (IOverviewSource src in sources)
+            {
+                if (src == null) continue;
+                string key = range.Id + "|" + (src.Customer ?? "") + "|" + (src.Kind ?? "");
+                Entry e;
+                lock (gate) entries.TryGetValue(key, out e);
+                int every = Math.Max(1, src.RefreshSeconds - 2);
+                if (!force && e != null && nowUtc - e.ReadUtc < TimeSpan.FromSeconds(every))
+                {
+                    r.Reused++;
+                    r.Rows.AddRange(e.Rows);
+                    continue;
+                }
+                try
+                {
+                    List<RemoteDeployment> l = src.List(from) ?? new List<RemoteDeployment>();
+                    Entry n = new Entry();
+                    n.ReadUtc = nowUtc;
+                    n.Rows = new List<OverviewDevice>(l.Count);
+                    foreach (RemoteDeployment d in l)
+                    {
+                        if (d == null) continue;
+                        OverviewDevice o = new OverviewDevice();
+                        o.Customer = src.Customer;
+                        o.Kind = src.Kind;
+                        o.D = d;
+                        o.Source = src;
+                        n.Rows.Add(o);
+                    }
+                    lock (gate) entries[key] = n;
+                    r.Read++;
+                    r.Rows.AddRange(n.Rows);
+                }
+                catch (Exception ex)
+                {
+                    r.Failed.Add(new KeyValuePair<IOverviewSource, Exception>(src, ex));
+                    if (e != null) r.Rows.AddRange(e.Rows);
+                }
+            }
+            return r;
+        }
+
+        // The rows kept now for a range, without reading.
+        public List<OverviewDevice> Rows(TimeRange range)
+        {
+            List<OverviewDevice> l = new List<OverviewDevice>();
+            if (range == null) range = TimeRange.Default;
+            string prefix = range.Id + "|";
+            lock (gate)
+                foreach (KeyValuePair<string, Entry> kv in entries)
+                    if (kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) l.AddRange(kv.Value.Rows);
+            return l;
         }
     }
 }
