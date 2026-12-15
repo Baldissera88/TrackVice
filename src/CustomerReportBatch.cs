@@ -17,6 +17,9 @@ namespace TrackVice
         // From a history record: the session is no longer kept. RecordKey: its session ID and run.
         public bool FromHistory;
         public string RecordKey;
+        // From a history record: its customer and the item that failed (RangeReport, per customer and apps that fail).
+        public string Customer, FailedItem, Kind, ErrorCode;
+        public int Items, FailedItems;
 
         public bool Finished
         {
@@ -77,7 +80,14 @@ namespace TrackVice
             foreach (DeploymentRecord d in records)
             {
                 if (d == null || !d.StartUtc.HasValue || d.StartUtc.Value < fromUtc || d.StartUtc.Value >= toUtc || DeploymentRecords.Covered(d, have) || !added.Add(d.Id + "|" + d.Run)) continue;
-                rows.Add(DeploymentRecords.RowOf(d));
+                BatchRow br = DeploymentRecords.RowOf(d);
+                br.Customer = d.Customer;
+                br.FailedItem = d.FailedItem;
+                br.Kind = d.Kind;
+                br.ErrorCode = d.ErrorCode;
+                br.Items = d.Items;
+                br.FailedItems = d.Failed;
+                rows.Add(br);
                 n++;
             }
             if (n > 0)

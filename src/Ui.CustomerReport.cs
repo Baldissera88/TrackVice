@@ -23,6 +23,19 @@ namespace TrackVice
         public bool MakePdf, PerDevice;
         public int Period;
         public DateTime From, To;
+        static readonly int[] PeriodHours = { 24, 168, 720, 2160, 8760 };
+        int presetDays = -1;
+
+        // The new layout opens the report with its time range: the smallest fixed period that covers it. -1: the default.
+        public int PresetDays
+        {
+            get { return presetDays; }
+            set
+            {
+                presetDays = value;
+                if (batch && value > 0) period.Selected = TimeRange.Cover(value * 24, PeriodHours);
+            }
+        }
 
         public CustomerReportDialog(Theme t, bool batch, string customerName, string preparedBy, bool edge)
         {
@@ -287,15 +300,22 @@ namespace TrackVice
         // Overview > Report…: the devices of the filter over a period.
         void OverviewReport()
         {
+            if (overviewSnap == null || overviewPage == null) { Status("Overview has not read any devices yet."); return; }
+            OverviewReport(overviewPage.Filter, -1);
+        }
+
+        // The same report for a filter: the new layout's Reports page gives its customer and the days of its time range.
+        void OverviewReport(OverviewFilter filter, int presetDays)
+        {
             OverviewSnapshot snap = overviewSnap;
-            if (snap == null || overviewPage == null) { Status("Overview has not read any devices yet."); return; }
-            OverviewFilter filter = overviewPage.Filter;
+            if (snap == null || filter == null) { Status("Overview has not read any devices yet."); return; }
             string customer = filter.Customer;
             if (string.IsNullOrEmpty(customer) && snap.Customers.Count == 1) customer = snap.Customers[0];
             if (string.IsNullOrEmpty(customer)) customer = snap.Customers.Count > 1 ? "All customers" : "";
             bool edge = PdfPrint.FindEdge() != null;
             using (CustomerReportDialog dlg = new CustomerReportDialog(theme, true, customer, CustomerReportUi.PreparedBy(), edge))
             {
+                if (presetDays > 0) dlg.PresetDays = presetDays;
                 Customer bookCustomer = string.IsNullOrEmpty(filter.Customer) ? null : CustomerUi.Book.Find(filter.Customer);
                 OwnStorage hostedOwn = null;
                 try { hostedOwn = YourStorageUi.Load(); } catch (Exception) { hostedOwn = null; }

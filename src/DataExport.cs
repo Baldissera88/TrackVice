@@ -57,6 +57,32 @@ namespace TrackVice
             return b.ToString();
         }
 
+        // The rows of a time range in the columns of EnrollmentsCsv: a full line for a device whose session was read, and
+        // for the others (listed only, or from a history record) what the row knows: no user, items or findings.
+        public static string RangeCsv(IList<BatchRow> rows, DateTime nowUtc)
+        {
+            List<Session> sessions = new List<Session>();
+            List<string> keys = new List<string>();
+            List<BatchRow> rest = new List<BatchRow>();
+            if (rows != null)
+                foreach (BatchRow r in rows)
+                {
+                    if (r == null) continue;
+                    if (r.S != null && r.S.Items.Count > 0) { sessions.Add(r.S); keys.Add(r.Dev != null && r.Dev.D != null ? r.Dev.D.Key : null); }
+                    else rest.Add(r);
+                }
+            StringBuilder b = new StringBuilder(EnrollmentsCsv(sessions, keys, nowUtc));
+            foreach (BatchRow r in rest)
+            {
+                bool done = r.Result == ReportResult.Done;
+                string id = r.RecordKey != null ? r.RecordKey.Split('|')[0] : (r.Dev != null && r.Dev.D != null && !string.IsNullOrEmpty(r.Dev.D.Key) ? SessionId(r.Dev.D.Key, null) : "");
+                Row(b, Text(id), Text(r.Device), Text(r.User), Text(r.Kind), Text(r.Profile), "", "", "", "",
+                    Time(r.StartUtc), Time(r.EndUtc), Num(r.Seconds), Bool(r.Finished), Bool(done),
+                    r.FromHistory ? Int(r.Items) : "", "", r.FromHistory ? Int(r.FailedItems) : "", "", "", "", "", Text(r.FailedItem), "", "");
+            }
+            return b.ToString();
+        }
+
         public static string ItemsCsv(IList<Session> sessions, IList<string> keys, DateTime nowUtc)
         {
             StringBuilder b = new StringBuilder();
