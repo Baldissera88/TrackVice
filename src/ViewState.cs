@@ -201,12 +201,103 @@ namespace TrackVice
             return NavEntry.Overview;
         }
 
+        // The state of the Settings page: "page=<id>;setting=<id>". A part that is not given is left out.
+        public static string SettingsState(string page, string setting)
+        {
+            List<string> l = new List<string>();
+            if (!string.IsNullOrEmpty(page)) l.Add("page=" + page);
+            if (!string.IsNullOrEmpty(setting)) l.Add("setting=" + setting);
+            return l.Count == 0 ? null : string.Join(";", l.ToArray());
+        }
+
+        // The parts of a state string such as "tab=customers;chip=failed", by name. Bad input gives no parts.
+        public static Dictionary<string, string> ParseState(string state)
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(state)) return d;
+            foreach (string part in state.Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                d[part.Substring(0, eq).Trim()] = part.Substring(eq + 1).Trim();
+            }
+            return d;
+        }
+
         // The page the new layout marks for a classic nav kind: "overview" -> Overview, "device" -> Watch, "list" -> Devices.
         public static string NewPageOf(string navKind)
         {
             if (navKind == NavEntry.Device) return Watch;
             if (navKind == NavEntry.List) return Devices;
             return Overview;
+        }
+    }
+
+    // One RangeReport per range, customer, side and snapshot, shared by every page, so switching pages reads nothing again.
+    public sealed class ReportCache
+    {
+        public const int Max = 8;
+        readonly Dictionary<string, RangeReport> done = new Dictionary<string, RangeReport>();
+        readonly List<string> order = new List<string>();
+        readonly Dictionary<string, List<Action<RangeReport>>> waiting = new Dictionary<string, List<Action<RangeReport>>>();
+
+        // todayLocal matters for Today only: the same key on the next day is another report.
+        public static string Key(TimeRange r, OverviewFilter f, DateTime snapshotReadUtc, DateTime todayLocal)
+        {
+            TimeRange t = r ?? TimeRange.Default;
+            string customer = f != null && f.Customer != null ? f.Customer.ToLowerInvariant() : "";
+            string side = f != null && f.Side != null ? f.Side : "";
+            return t.Id + "|" + customer + "|" + side + "|" + snapshotReadUtc.Ticks + (t.FromMidnight ? "|" + todayLocal.Date.Ticks : "");
+        }
+
+        public bool TryGet(string key, out RangeReport report)
+        {
+            return done.TryGetValue(key, out report);
+        }
+
+        // Asks for the report of key. True: nothing builds it yet, so the caller builds it and then calls Finish.
+        // False: a build is under way and the callback runs when it ends.
+        public bool Wait(string key, Action<RangeReport> callback)
+        {
+            List<Action<RangeReport>> l;
+            if (waiting.TryGetValue(key, out l)) { if (callback != null) l.Add(callback); return false; }
+            l = new List<Action<RangeReport>>();
+            if (callback != null) l.Add(callback);
+            waiting[key] = l;
+            return true;
+        }
+
+        // Keeps the report (the newest Max) and gives back the callbacks that wait for it.
+        public List<Action<RangeReport>> Finish(string key, RangeReport report)
+        {
+            List<Action<RangeReport>> l;
+            if (!waiting.TryGetValue(key, out l)) l = new List<Action<RangeReport>>();
+            waiting.Remove(key);
+            if (report != null)
+            {
+                if (!done.ContainsKey(key)) order.Add(key);
+                done[key] = report;
+                while (order.Count > Max) { done.Remove(order[0]); order.RemoveAt(0); }
+            }
+            return l;
+        }
+
+        public int Count { get { return done.Count; } }
+
+        public void Clear()
+        {
+            done.Clear();
+            order.Clear();
+        }
+    }
+
+    // The words of the top bar: "6 deploying" and "3 need attention".
+    public static class ShellSummary
+    {
+        public static void Texts(int deploying, int attention, out string a, out string b)
+        {
+            a = deploying > 0 ? deploying + " deploying" : "None deploying";
+            b = attention > 0 ? attention + (attention == 1 ? " needs attention" : " need attention") : "";
         }
     }
 }

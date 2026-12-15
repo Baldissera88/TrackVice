@@ -84,7 +84,7 @@ namespace TrackVice
             bHome.Margin = new Padding(Dpi.S(2), 0, Dpi.S(10), 0);
             overviewTimer = new System.Windows.Forms.Timer();
             overviewTimer.Interval = 60000;
-            overviewTimer.Tick += Safe.Wrap(delegate { if (OverviewVisible && WindowShown) RefreshOverview(false); });
+            overviewTimer.Tick += Safe.Wrap(delegate { if ((OverviewVisible || SnapshotPageVisible) && WindowShown) RefreshOverview(false); });
             overviewTimer.Start();
             HookRefresh();
             xbuttons = new XButtonFilter(this, delegate (bool forward) { Safe.Run(delegate { NavGo(forward); }); });
@@ -105,11 +105,21 @@ namespace TrackVice
 
         bool PageVisible
         {
-            get { return OverviewVisible || ListVisible; }
+            get { return OverviewVisible || ListVisible || ShellPageVisible; }
+        }
+
+        bool ShellPageVisible
+        {
+            get
+            {
+                foreach (Control c in inWindowPages) if (c != overviewPage && c != listPage && c.Visible) return true;
+                return false;
+            }
         }
 
         void UpdateNav()
         {
+            SyncShell();
             if (bBack == null) return;
             bBack.Enabled = nav.CanBack;
             bForward.Enabled = nav.CanForward;
@@ -135,7 +145,8 @@ namespace TrackVice
                 object[] t = e.Tag as object[];
                 if (t != null) ShowList(e.ListId, e.Title, (string)t[0], (Func<string, List<FoundDevice>>)t[1], t[2] as RecentStore, (string)t[3]);
             }
-            else if (engine != null && e.Tag == engine) ShowDeviceView();
+            else if (e.Kind == NavEntry.Page) ShowShellPage(e.PageId, e.State, false);
+            else if (engine != null && e.Tag == engine) { ShowDeviceView(); if (NewLayout) ShowShellPage(ShellPages.Watch, null, false); }
             else if (e.Target != null) OpenTarget(e.Target, true);
             else
             {
@@ -152,6 +163,7 @@ namespace TrackVice
             page = new T();
             page.Visible = false;
             themed.Add(page);
+            inWindowPages.Add(page);
             Controls.Add(page);
             Controls.SetChildIndex(page, 0);
             page.ApplyTheme(theme);
@@ -163,8 +175,7 @@ namespace TrackVice
             if (welcome != null) welcome.Visible = false;
             foreach (Control c in new Control[] { chips, rail, tabs, content, banner }) c.Visible = false;
             if (setupBar != null) setupBar.Visible = false;
-            if (overviewPage != null && overviewPage != p) overviewPage.Visible = false;
-            if (listPage != null && listPage != p) listPage.Visible = false;
+            foreach (Control c in inWindowPages) if (c != p) c.Visible = false;
             p.Visible = true;
             p.BringToFront();
             if (watching && engine != null) { pausedForPage = true; SetWatching(false); }
@@ -183,14 +194,14 @@ namespace TrackVice
         // Called at the end of each Bind, so a page keeps its own title while the device behind it is read.
         void KeepPageTitle()
         {
-            if (OverviewVisible) PageTitle("Overview");
+            if (NewLayout && activePage != null && activePage.View != null) PageTitle(activePage.Title);
+            else if (OverviewVisible) PageTitle("Overview");
             else if (ListVisible && nav.Current != null) PageTitle(nav.Current.Title);
         }
 
         void HidePages()
         {
-            if (overviewPage != null) overviewPage.Visible = false;
-            if (listPage != null) listPage.Visible = false;
+            foreach (Control c in inWindowPages) c.Visible = false;
         }
 
         // Back to the device: the window as it was before a page was shown, and watching again if it was.
@@ -211,6 +222,7 @@ namespace TrackVice
 
         void GoHome(bool record)
         {
+            if (NewLayout) { ShowShellPage(ShellPages.Overview, null, record); return; }
             Page(ref overviewPage);
             if (!hooked) HookOverview();
             ShowPage(overviewPage, "Overview");
@@ -237,6 +249,8 @@ namespace TrackVice
             p.ThisPc += Safe.Wrap(delegate { Begin(Settings.NewLive(), true); });
             p.AllRecent += Safe.Wrap(delegate { OpenRecentList(""); });
             p.ReportClicked += Safe.Wrap(delegate { OverviewReport(); });
+            p.TryNewLayout += Safe.Wrap(delegate { SetLayoutLater(true, true); });
+            p.TryShown = LayoutChoice.CanSwitch(layoutPolicy);
         }
 
         void OpenAttention(AttentionTile t)
@@ -348,7 +362,7 @@ namespace TrackVice
 
         void RefreshOverview(bool force)
         {
-            if (overviewPage == null) return;
+            if (overviewPage == null && !NewLayout) return;
             if (overviewDemo) { RenderOverview(); return; }
             if (overviewLoading) return;
             string sig;
@@ -360,7 +374,7 @@ namespace TrackVice
             }
             OverviewLoader l = overviewLoader;
             l.ListSeconds = OverviewListSeconds;
-            if (sources.Count > 0) overviewPage.StatusText = "Reading…";
+            if (sources.Count > 0 && overviewPage != null) overviewPage.StatusText = "Reading…";
             overviewLoading = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -382,6 +396,7 @@ namespace TrackVice
                             overviewReadUtc = DateTime.UtcNow;
                             AfterOverviewRead(snap);
                             RenderOverview();
+                            NotifySnapshot();
                         });
                     });
                 }
@@ -596,6 +611,7 @@ namespace TrackVice
         {
             bool demo = demoOpen;
             demoOpen = false;
+            bool toWatch = NewLayout && !(activePage != null && activePage.Id == ShellPages.Watch);
             if (PageVisible)
             {
                 HidePages();
@@ -620,8 +636,10 @@ namespace TrackVice
             {
                 NavEntry n = NavEntry.ForDevice(r, e.S.Computer);
                 n.Tag = e;
+                SaveActiveState();
                 nav.Visit(n);
             }
+            if (toWatch) ShowShellPage(ShellPages.Watch, null, false);
             UpdateNav();
         }
 
