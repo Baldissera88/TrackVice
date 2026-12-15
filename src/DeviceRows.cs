@@ -213,6 +213,40 @@ namespace TrackVice
             return l;
         }
 
+        // Made-up devices for pictures and tests of the page: the Overview demo, and a few more that only a list knows.
+        public static OverviewSnapshot Demo(DateTime nowUtc)
+        {
+            OverviewSnapshot snap = new OverviewLoader(OverviewDemo.Sources(nowUtc)).Read(nowUtc, true);
+            string[][] more =
+            {
+                new string[] { "Northwind", "NW-PC0021", "Succeeded", "-2", "2.9.0", "Task sequence · Windows 11 24H2" },
+                new string[] { "Northwind", "NW-PC0019", "Succeeded", "-3", "2.9.0", "Task sequence · Windows 11 24H2" },
+                new string[] { "Adatum", "ADATUM-LT009", "Failed", "-5", "2.8.1", "Autopilot · Adatum standard" },
+                new string[] { "Woodgrove", "WG-KIOSK03", "Succeeded", "-26", "2.9.0", "Self-deploying · Woodgrove kiosk" },
+                new string[] { "Woodgrove", "WG-KIOSK07", "Installing", "-0.1", "2.8.2", "Self-deploying · Woodgrove kiosk" },
+            };
+            foreach (string[] m in more)
+            {
+                RemoteDeployment d = new RemoteDeployment();
+                d.Key = "demo/" + m[1];
+                d.Device = m[1];
+                d.State = (State)Enum.Parse(typeof(State), m[2]);
+                d.StateText = States.Label(d.State);
+                d.LastUtc = nowUtc.AddHours(double.Parse(m[3], System.Globalization.CultureInfo.InvariantCulture));
+                d.StartUtc = d.LastUtc.AddMinutes(-40);
+                d.Version = m[4];
+                d.Profile = m[5];
+                d.User = "Autopilot";
+                OverviewDevice o = new OverviewDevice();
+                o.Customer = m[0];
+                o.Kind = OverviewKinds.Agents;
+                o.D = d;
+                snap.Devices.Add(o);
+                if (!snap.Customers.Contains(m[0])) snap.Customers.Add(m[0]);
+            }
+            return snap;
+        }
+
         // "in the last 3 days", "today", "in the last 12 months".
         public static string RangeText(TimeRange r)
         {

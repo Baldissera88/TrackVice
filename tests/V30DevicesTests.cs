@@ -350,6 +350,21 @@ namespace TrackVice.Tests
             int closed = remote.IndexOf("FormClosed += delegate", StringComparison.Ordinal);
             T.Check(closed > 0 && remote.IndexOf("Back -= networkBack", closed, StringComparison.Ordinal) > closed, "source: Back is unsubscribed in FormClosed");
             T.Check(Src("Ui.Overview.cs").Contains("class DeviceListPage"), "source: DeviceListPage stays in Ui.Overview.cs");
+            string page = Src("Ui.V3Devices.cs");
+            T.Check(page.Contains("class V3DevicesPage : ShellPage"), "source: the page is a ShellPage");
+            T.Check(!page.Contains(".List(") && !page.Contains("Stores.Open") && !page.Contains("ConnectSccm(") && !page.Contains(".History("), "source: the page reads no storage or list itself");
+            T.Check(!page.Contains("CustomerUi.Book.Current ="), "source: the page never changes the customer in use");
+            T.Check(!page.Contains("SetLayout("), "source: the page never switches the layout");
+            T.Check(page.Contains("ThreadPool.QueueUserWorkItem") && page.Contains("req != lastReq"), "source: range lists are read off the UI thread and stale results dropped");
+            int deact = page.IndexOf("public override void Deactivate()", StringComparison.Ordinal);
+            string dbody = deact >= 0 ? page.Substring(deact, Math.Min(300, page.Length - deact)) : "";
+            T.Check(dbody.Contains("tick.Stop()") && dbody.Contains("typing.Stop()"), "source: Deactivate stops the page timers");
+            T.Check(page.Contains("public override void Shot(ShotRequest r)"), "source: the page has a Shot");
+            T.Check(!page.Contains("ViewState") || !page.Contains("RangeChanged +="), "source: the page does not subscribe to ViewState events");
+            T.Check(page.Contains("public override bool UsesTimeRange { get { return true; } }") && page.Contains("public override bool UsesCustomerFilter { get { return true; } }") && page.Contains("public override bool UsesSnapshot { get { return true; } }"), "source: range, customer and snapshot are used");
+            T.Check(page.Contains("RemoteDialog.Intune") && page.Contains("RemoteDialog.Sccm") && page.Contains("RemoteDialog.Agents") && page.Contains("d.PresetHours = hours;"), "source: the three list buttons open the classic dialog with the range as preset");
+            T.Check(page.Contains("OpenRecentList(\"\")"), "source: Recent devices opens the classic recent list");
+            T.Check(Src("Ui.Overview.cs").Contains("DeviceListPage") && !Src("Ui.Overview.cs").Contains("V3Devices"), "source: the classic list page does not know the new page");
         }
     }
 }
