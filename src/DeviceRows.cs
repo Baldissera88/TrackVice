@@ -292,6 +292,31 @@ namespace TrackVice
     // A source that cannot be read keeps the rows of its last good read.
     public sealed class RangeListCache
     {
+        // Why lists could not be read, as the Overview says it: "Contoso, devices with the agent: Sign in again." A lost
+        // connection is left out (the offline line says it). Empty when every failure was a lost connection.
+        public static string FailedReasons(IEnumerable<KeyValuePair<IOverviewSource, Exception>> failed)
+        {
+            List<string> l = new List<string>();
+            if (failed == null) return "";
+            foreach (KeyValuePair<IOverviewSource, Exception> f in failed)
+            {
+                if (f.Value == null || ConnectionLoss.Is(f.Value)) continue;
+                string who = f.Key == null ? "" : (string.IsNullOrEmpty(f.Key.Customer) ? "" : f.Key.Customer + ", ") + OverviewLoader.KindName(f.Key.Kind) + ": ";
+                string t = who + StorageReach.Message(f.Value.Message);
+                if (!l.Contains(t)) l.Add(t);
+            }
+            return string.Join("; ", l.ToArray());
+        }
+
+        // The end of the Devices note: " 1 list could not be read: <reason>. The rows of the last read stay."
+        public static string FailedNote(int failures, string reasons)
+        {
+            if (failures <= 0) return "";
+            string n = " " + failures + (failures == 1 ? " list" : " lists") + " could not be read";
+            if (string.IsNullOrEmpty(reasons)) return n + ", so the rows of the last read stay.";
+            return n + ": " + reasons.Trim().TrimEnd('.') + ". The rows of the last read stay.";
+        }
+
         sealed class Entry
         {
             public List<OverviewDevice> Rows;

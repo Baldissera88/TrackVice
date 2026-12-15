@@ -441,7 +441,7 @@ namespace TrackVice
             overviewPage.SetCustomers(overviewSnap != null ? overviewSnap.Customers : null);
             overviewPage.SetData(d, Recent.All, needs, now);
             string st = SnapshotStatusText();
-            if (overviewSnap != null && overviewSnap.Problems.Count > 0 && OverviewVisible) Status(SnapshotProblemsText(overviewSnap));
+            if (overviewSnap != null && !overviewDemo && OverviewVisible) ProblemStatus("overview", overviewSnap.Problems.Count > 0 ? SnapshotProblemsText(overviewSnap) : null);
             overviewPage.StatusText = st;
         }
 

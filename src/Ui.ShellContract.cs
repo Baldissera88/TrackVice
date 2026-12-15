@@ -131,6 +131,9 @@ namespace TrackVice
         // Page id, state: ShowShellPage(id, state, true).
         public Action<string, string> Go;
         public Action<string> Status;
+        // A read problem of one place (key) in the status line, or null when its last read worked: the line it put
+        // there goes back to the summary.
+        public Action<string, string> Problem;
         // RefreshOverview(force).
         public Action<bool> ReadSnapshot;
         // A cached RangeReport; the callback runs on the UI thread.

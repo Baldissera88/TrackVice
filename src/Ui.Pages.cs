@@ -1248,7 +1248,7 @@ namespace TrackVice
                     new string[] { "Ctrl+E", "Export an HTML report" },
                     new string[] { "Ctrl+L", "Open the selected item's log in LogVice" },
                     new string[] { "Ctrl+M", "Compact view" },
-                    new string[] { "Ctrl+D", "Other devices: Autopilot in Intune, devices with the agent, task sequences in SCCM" },
+                    new string[] { "Ctrl+D", LayoutKeys ? "The Devices page: the devices of every source for the time range" : "Other devices: Autopilot in Intune, devices with the agent, task sequences in SCCM" },
                     new string[] { "Ctrl+,", "Settings. Ctrl+F there searches the settings" } });
                 // The keys of the new layout are listed only there; the classic list stays as it was.
                 if (LayoutKeys)

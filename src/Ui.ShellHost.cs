@@ -69,6 +69,7 @@ namespace TrackVice
             shellCtx.Sources = delegate { string sig; return SharedSources(out sig); };
             shellCtx.Go = delegate (string id, string state) { ShowShellPage(id, state, true); };
             shellCtx.Status = delegate (string text) { Status(text); };
+            shellCtx.Problem = delegate (string key, string text) { ProblemStatus(key, text); };
             shellCtx.ReadSnapshot = delegate (bool force) { RefreshOverview(force); };
             shellCtx.Report = delegate (OverviewFilter f, Action<RangeReport> done) { ReportFor(f, done); };
             shellCtx.RangeLists = new RangeListCache();
@@ -96,13 +97,22 @@ namespace TrackVice
         void FitSidebar()
         {
             if (sidebar == null || !NewLayout) return;
-            sidebar.Folded = ShellFold.ShouldFold(ClientSize.Width, view.Folded, Dpi.Scale);
+            sidebar.Folded = ShellFold.ShouldFold(ClientSize.Width, view.Folded, Dpi.Scale, openedNarrow);
         }
 
+        // Ctrl+B opened the sidebar in a narrow window (this session only; the saved choice is for wide windows).
+        bool openedNarrow;
+
+        // Ctrl+B and Fold to icons work at every width: in a narrow window they open or close the folded sidebar for
+        // this session, in a wide one they change the saved choice.
         void ToggleSidebar()
         {
-            view.Folded = !sidebar.Folded;
-            Prefs.SetBool("SidebarFolded", view.Folded);
+            if (ShellFold.IsNarrow(ClientSize.Width, Dpi.Scale)) openedNarrow = !openedNarrow;
+            else
+            {
+                view.Folded = !sidebar.Folded;
+                Prefs.SetBool("SidebarFolded", view.Folded);
+            }
             FitSidebar();
         }
 
@@ -403,6 +413,25 @@ namespace TrackVice
             if (statusLeft.Text == shownSummary || (shownSummary == null && ShellStatusShown)) ShowSummary();
         }
 
+        // The read problems in the status line, per place, so a later good read can take its own line away.
+        readonly Dictionary<string, string> shownProblems = new Dictionary<string, string>();
+
+        // text: what could not be read, said in the status line. null: the place was read; if its problem is still
+        // the line, the summary comes back.
+        void ProblemStatus(string key, string text)
+        {
+            string old;
+            shownProblems.TryGetValue(key, out old);
+            if (text != null)
+            {
+                shownProblems[key] = ShownPath.InText(text);
+                Status(text);
+                return;
+            }
+            shownProblems.Remove(key);
+            if (old != null && statusLeft.Text == old) ShowSummary();
+        }
+
         // The status line text of a new layout page that is not Watch: the same numbers as the top bar.
         string shellStatus = "";
 
@@ -423,7 +452,7 @@ namespace TrackVice
             V3OverviewPage v3 = shellPages.TryGetValue(ShellPages.Overview, out ov) ? ov as V3OverviewPage : null;
             if (v3 != null && !overviewDemo) v3.StatusText = SnapshotStatusText();
             OverviewSnapshot snap = overviewSnap;
-            if (snap != null && snap.Problems.Count > 0 && SnapshotPageVisible) Status(SnapshotProblemsText(snap));
+            if (snap != null && !overviewDemo) ProblemStatus("overview", snap.Problems.Count > 0 && SnapshotPageVisible ? SnapshotProblemsText(snap) : null);
             if (p != null && p.UsesSnapshot) Safe.Run(delegate { p.SnapshotChanged(); });
         }
 

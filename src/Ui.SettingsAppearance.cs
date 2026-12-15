@@ -19,7 +19,9 @@ namespace TrackVice
             string policy = locks.TryGetValue("layout", out fixedLayout) ? fixedLayout.Value : null;
             string shown = LayoutChoice.Resolve(policy, LayoutNow ?? Prefs.Get(LayoutChoice.PrefKey, null), null, false);
             Segmented segLayout = new Segmented("Classic", "New");
-            segLayout.Selected = shown == LayoutChoice.New ? 1 : 0;
+            // A layout picked or imported in this dialog and not yet used shows as the choice.
+            string choice = policy == null && LayoutPicked != null ? LayoutPicked : shown;
+            segLayout.Selected = choice == LayoutChoice.New ? 1 : 0;
             segLayout.Changed += Safe.Wrap(delegate
             {
                 string pick = segLayout.Selected == 1 ? LayoutChoice.New : LayoutChoice.Classic;

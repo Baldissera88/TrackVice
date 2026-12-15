@@ -522,7 +522,7 @@ The exit code is 0 when done, 1 on an error and 2 when failed items were found (
 | Ctrl+E | Export an HTML report |
 | Ctrl+L | Open the selected item's log in LogVice |
 | Ctrl+M | Compact view |
-| Ctrl+D | The Devices menu |
+| Ctrl+D | The Devices menu; in the new layout, the Devices page |
 | Ctrl+K or Ctrl+P | Search, jump or act: devices, actions, pages and settings |
 | Alt+Home | Overview |
 | Alt+Left, Alt+Right | Back and forward between pages |

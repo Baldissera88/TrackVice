@@ -756,7 +756,7 @@ namespace TrackVice
         // so their controls show the new values. What is read from the device is read again when Settings closes.
         void Changed(List<SettingDef> defs, MethodInvoker show)
         {
-            bool themeChanged = false, interval = false, stuck = false;
+            bool themeChanged = false, interval = false, stuck = false, layout = false, sidebar = false;
             List<string> pages = new List<string>();
             foreach (SettingDef d in defs)
             {
@@ -764,6 +764,8 @@ namespace TrackVice
                 if (d.Id == "theme") themeChanged = true;
                 else if (d.Id == "interval") interval = true;
                 else if (d.Id == "stuck") stuck = true;
+                else if (d.Id == "layout") layout = true;
+                else if (d.Id == "sidebar") sidebar = true;
                 if (SettingsCatalog.ReadsAgain(d.Id)) ReadAgain = true;
             }
             // Refresh is used at once, as when it is changed by hand; the timers in use read again on the new cadence.
@@ -780,6 +782,14 @@ namespace TrackVice
             }
             if (interval && IntervalChanged != null) IntervalChanged(this, EventArgs.Empty);
             if (stuck && StuckChanged != null) StuckChanged(this, EventArgs.Empty);
+            if (sidebar && SidebarChanged != null) SidebarChanged(this, EventArgs.Empty);
+            // An imported or reset layout is used as a picked one: at once on the Settings page, when the dialog closes
+            // in classic. A policy keeps its layout.
+            if (layout && !locks.ContainsKey("layout"))
+            {
+                LayoutPicked = LayoutChoice.Picked(LayoutNow, store.Get(LayoutChoice.PrefKey));
+                if (LayoutChanged != null) LayoutChanged(this, EventArgs.Empty);
+            }
             show();
             if (themeChanged) ApplyNewTheme(Theme.Named(Theme.SavedName()));
             foreach (Control c in old) c.Dispose();

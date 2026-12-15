@@ -139,6 +139,7 @@ namespace TrackVice
         readonly List<ColumnFit.Spec> specs = new List<ColumnFit.Spec>();
         bool fittingColumns, active, reading, readOnce, noteOn;
         int lastReq, listFailures;
+        string listReasons = "";
         string chip = DeviceChips.All;
         List<FoundDevice> rows = new List<FoundDevice>();
         // Made-up data for pictures: no snapshot, no lists, no network.
@@ -504,14 +505,18 @@ namespace TrackVice
             DateTime now = DateTime.UtcNow;
             Exception loss = boom != null && ConnectionLoss.Is(boom) ? boom : null;
             listFailures = boom != null ? 1 : 0;
+            listReasons = boom != null ? RangeListCache.FailedReasons(new KeyValuePair<IOverviewSource, Exception>[] { new KeyValuePair<IOverviewSource, Exception>(null, boom) }) : "";
             if (res != null)
             {
                 listFailures = res.Failed.Count;
+                listReasons = RangeListCache.FailedReasons(res.Failed);
                 foreach (KeyValuePair<IOverviewSource, Exception> f in res.Failed)
                     if (loss == null && ConnectionLoss.Is(f.Value)) loss = f.Value;
             }
             if (loss != null) status.Failed(loss, now);
             else status.Good(now);
+            // A sign-in or permission problem goes to the status line too, as on Overview.
+            if (Ctx != null && Ctx.Problem != null) Ctx.Problem("devices", listReasons.Length > 0 ? "Devices could not read " + listReasons : null);
             Rebind();
         }
 
@@ -564,7 +569,7 @@ namespace TrackVice
             {
                 t = "Older than 7 days: these rows come from the device list of each source, not from the whole session.";
                 if (reading && !readOnce) t += " Reading the lists…";
-                else if (listFailures > 0) t += " " + listFailures + (listFailures == 1 ? " list" : " lists") + " could not be read, so the rows of the last read stay.";
+                else if (listFailures > 0) t += RangeListCache.FailedNote(listFailures, listReasons);
             }
             else if (!range.InSnapshot && demo != null)
                 t = "Older than 7 days: these rows come from the device list of each source, not from the whole session.";

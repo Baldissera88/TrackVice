@@ -65,10 +65,49 @@ namespace TrackVice.Tests
             string sh = Src("Ui.Shell.cs");
             T.Check(sh.Contains("AccessibilityNotifyClients(AccessibleEvents.Focus, cursor);") && sh.Contains("a.FocusedItem = delegate { return cursor; };"), "a screen reader hears the sidebar item the arrow keys are on");
             T.Check(host.Contains("if (v3 != null && !overviewDemo) v3.StatusText = SnapshotStatusText();"), "the new Overview says when it was read and how many could not be");
-            T.Check(host.Contains("if (snap != null && snap.Problems.Count > 0 && SnapshotPageVisible) Status(SnapshotProblemsText(snap));"), "a sign-in or permission problem is said in the new layout too");
             OverviewSnapshot snap = new OverviewLoader(new IOverviewSource[] { new FailingSource(new GraphException("Sign in to Intune again.", 401)) }).Read(DateTime.UtcNow, true);
             T.Eq(1, snap.Problems.Count, "an expired sign-in is a problem with its reason");
             T.Eq(0, snap.Offline.Count, "an expired sign-in is not offline");
+
+            // Devices past 7 days says why a list failed; a lost connection is the offline line, not a reason.
+            var failed = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<IOverviewSource, Exception>>();
+            failed.Add(new System.Collections.Generic.KeyValuePair<IOverviewSource, Exception>(new FailingSource(null), new GraphException("Sign in to Intune again.", 401)));
+            failed.Add(new System.Collections.Generic.KeyValuePair<IOverviewSource, Exception>(new FailingSource(null), new System.Net.WebException("down", System.Net.WebExceptionStatus.ConnectFailure)));
+            string why = RangeListCache.FailedReasons(failed);
+            T.Check(why.StartsWith("Contoso, devices with the agent: ", StringComparison.Ordinal) && why.Contains("Sign in to Intune again"), "the reason names the customer and the sign-in: " + why);
+            T.Check(!why.Contains("down"), "a lost connection is not a reason");
+            T.Eq(" 2 lists could not be read: " + why.TrimEnd('.') + ". The rows of the last read stay.", RangeListCache.FailedNote(2, why), "the note says the reason");
+            T.Eq(" 1 list could not be read, so the rows of the last read stay.", RangeListCache.FailedNote(1, ""), "offline only: no reason");
+            T.Eq("", RangeListCache.FailedNote(0, "x"), "nothing failed");
+            string dv = Src("Ui.V3Devices.cs");
+            T.Check(dv.Contains("Ctx.Problem(\"devices\", listReasons.Length > 0 ? \"Devices could not read \" + listReasons : null);"), "Devices puts the reason in the status line and takes it away after a good read");
+
+            // The status line of a read problem goes back to the summary once a later read works.
+            T.Check(host.Contains("shownProblems.Remove(key);") && host.Contains("if (old != null && statusLeft.Text == old) ShowSummary();"), "a good read clears its own problem line");
+            T.Check(host.Contains("ProblemStatus(\"overview\", snap.Problems.Count > 0 && SnapshotPageVisible ? SnapshotProblemsText(snap) : null);"), "the new layout clears the Overview problem line");
+            T.Check(Src("Ui.OverviewHost.cs").Contains("ProblemStatus(\"overview\", overviewSnap.Problems.Count > 0 ? SnapshotProblemsText(overviewSnap) : null);"), "classic clears the Overview problem line");
+
+            // Ctrl+B at every width: in a narrow window it opens the folded sidebar for the session.
+            T.Eq(true, ShellFold.ShouldFold(900, false, 1.0, false), "narrow: folded");
+            T.Eq(false, ShellFold.ShouldFold(900, false, 1.0, true), "narrow, opened with Ctrl+B: open");
+            T.Eq(false, ShellFold.ShouldFold(900, true, 1.0, true), "narrow, opened with Ctrl+B, saved fold: open");
+            T.Eq(true, ShellFold.ShouldFold(1400, true, 1.0, true), "wide: the saved choice");
+            T.Eq(false, ShellFold.ShouldFold(1400, false, 1.0, true), "wide, not saved: open");
+            T.Check(host.Contains("if (ShellFold.IsNarrow(ClientSize.Width, Dpi.Scale)) openedNarrow = !openedNarrow;"), "Ctrl+B in a narrow window toggles the session choice");
+
+            // Ctrl+D: the Devices menu in classic, the Devices page in the new layout, and the shortcut list says so.
+            string pg = Src("Ui.Pages.cs");
+            T.Check(pg.Contains("\"Ctrl+D\", LayoutKeys ? \"The Devices page"), "the shortcut list says what Ctrl+D does in each layout");
+            T.Check(mf.Contains("case Keys.Control | Keys.D: ShowDevicesMenu(); return true;"), "classic Ctrl+D is the Devices menu");
+            T.Check(mf.Contains("case Keys.Control | Keys.D: ShowShellPage(ShellPages.Devices, null, true); return true;"), "new layout Ctrl+D is the Devices page");
+
+            // An imported or reset layout is used at once, unless a policy fixes it.
+            T.Eq(LayoutChoice.New, LayoutChoice.Picked(LayoutChoice.Classic, "new"), "import new while classic shows: switch");
+            T.Eq(null, LayoutChoice.Picked(LayoutChoice.New, "New"), "import new while new shows: nothing");
+            T.Eq(LayoutChoice.Classic, LayoutChoice.Picked(LayoutChoice.New, null), "reset while new shows: back to classic");
+            T.Eq(null, LayoutChoice.Picked(null, "nonsense"), "an unknown value is classic");
+            string st = Src("Ui.Settings.cs");
+            T.Check(st.Contains("if (layout && !locks.ContainsKey(\"layout\"))") && st.Contains("LayoutPicked = LayoutChoice.Picked(LayoutNow, store.Get(LayoutChoice.PrefKey));"), "import and reset pick the layout unless a policy locks it");
         }
 
         // Statistics keeps what it showed when the connection is lost, says when it was read, and reads again when the
@@ -163,7 +202,7 @@ namespace TrackVice.Tests
         sealed class FailingSource : IOverviewSource
         {
             readonly Exception ex;
-            public FailingSource(Exception ex) { this.ex = ex; }
+            public FailingSource(Exception ex) { this.ex = ex ?? new Exception("not read"); }
             public string Customer { get { return "Contoso"; } }
             public string Kind { get { return OverviewKinds.Agents; } }
             public int RefreshSeconds { get { return 60; } }

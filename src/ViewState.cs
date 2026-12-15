@@ -176,6 +176,14 @@ namespace TrackVice
             return s ?? Classic;
         }
 
+        // The layout to switch to after the saved choice changed (an import or a reset), or null when the window
+        // already shows it. now: the layout shown; saved: the new saved value (null or not known is classic).
+        public static string Picked(string now, string saved)
+        {
+            string want = Norm(saved) ?? Classic;
+            return want == (Norm(now) ?? Classic) ? null : want;
+        }
+
         public static bool CanSwitch(string policy)
         {
             return Norm(policy) == null;
@@ -315,8 +323,20 @@ namespace TrackVice
 
         public static bool ShouldFold(int clientWidth, bool saved, double scale)
         {
+            return ShouldFold(clientWidth, saved, scale, false);
+        }
+
+        // openedNarrow: Ctrl+B opened the sidebar in a narrow window, for this session.
+        public static bool ShouldFold(int clientWidth, bool saved, double scale, bool openedNarrow)
+        {
+            if (IsNarrow(clientWidth, scale)) return !openedNarrow;
+            return saved;
+        }
+
+        public static bool IsNarrow(int clientWidth, double scale)
+        {
             if (scale <= 0) scale = 1;
-            return clientWidth < AutoBelow * scale || saved;
+            return clientWidth < AutoBelow * scale;
         }
     }
 
