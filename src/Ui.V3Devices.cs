@@ -197,14 +197,15 @@ namespace TrackVice
             note.Visible = false;
             note.TextAlign = ContentAlignment.MiddleLeft;
 
-            // Device and state first, then the rest. In a narrow window Agent goes before Customer.
-            Col("Device", 120, 170, 1, 0, 1, delegate (FoundDevice f) { return f.Device; });
-            Col("State", 120, 170, 1, 0, 0, delegate (FoundDevice f) { return Label(f); });
+            // Device and state first, then the rest. State takes its preferred width after Device and is never narrower
+            // than its widest label. In a narrow window Agent goes first, then Last seen, then Customer.
+            Col("Device", 120, 160, 1, 0, 1, delegate (FoundDevice f) { return f.Device; });
+            Col("State", 135, 170, 2, 0, 0, delegate (FoundDevice f) { return Label(f); });
             Col("Customer", 80, 120, 2, 3, 0, delegate (FoundDevice f) { return f.Customer; });
             Col("Profile or task sequence", 150, 260, 2, 0, 3, delegate (FoundDevice f) { return f.Profile; });
-            Col("Agent", 70, 110, 3, 2, 0, delegate (FoundDevice f) { return AgentVersions.Cell(f.AgentVersion, AgentVersions.PublishedNow()); })
+            Col("Agent", 70, 110, 3, 1, 0, delegate (FoundDevice f) { return AgentVersions.Cell(f.AgentVersion, AgentVersions.PublishedNow()); })
                 .SortKey = delegate (FoundDevice f) { return AgentVersions.SortKey(f.AgentVersion); };
-            Column<FoundDevice> seen = Col("Last seen", 120, 130, 2, 1, 0, delegate (FoundDevice f) { return f.LastUtc.Year > 2000 ? Txt.Ago(f.LastUtc, Now) : ""; });
+            Column<FoundDevice> seen = Col("Last seen", 120, 130, 2, 2, 0, delegate (FoundDevice f) { return f.LastUtc.Year > 2000 ? Txt.Ago(f.LastUtc, Now) : ""; });
             seen.SortKey = delegate (FoundDevice f) { return (Now - f.LastUtc).TotalSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture); };
             seen.Right = true;
             table.Grid.Columns[0].DefaultCellStyle.Font = Fonts.UiSemibold;

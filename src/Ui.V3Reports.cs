@@ -90,7 +90,9 @@ namespace TrackVice
                 return;
             }
             int top = Ceiling(Bars);
+            // As many lines as there is height for, so the numbers on the axis never overlap in a low chart.
             int ticks = Math.Min(4, top);
+            ticks = Math.Max(Math.Min(1, top), Math.Min(ticks, p.Height / (Fonts.Small.Height + Dpi.S(6))));
             using (Pen grid = new Pen(T.Divider))
                 for (int t = 0; t <= ticks; t++)
                 {
@@ -603,6 +605,13 @@ namespace TrackVice
             if (bars.Visible)
             {
                 int bh = Math.Max(Dpi.S(150), Math.Min(Dpi.S(300), (int)((cb - cy) * 0.42)));
+                // On the Overview tab the short table keeps its rows without a scroll bar: the chart gives way first.
+                if (tab == "overview" && customers.Rows.Count > 0)
+                {
+                    int table = customers.Grid.ColumnHeadersHeight + customers.Rows.Count * customers.Grid.RowTemplate.Height + 2;
+                    int rest = cb - cy - Dpi.S(14) - (Fonts.Heading.Height + Dpi.S(10)) - Math.Min(table, Dpi.S(200));
+                    bh = Math.Max(Dpi.S(130), Math.Min(bh, rest));
+                }
                 bars.SetBounds(x, cy, cw, bh);
                 cy += bh + Dpi.S(14);
             }

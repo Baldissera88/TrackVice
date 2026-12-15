@@ -463,6 +463,20 @@ namespace TrackVice
             }
         }
 
+        // The words under one setting. The layout is used when Settings closes (the Settings page of the new layout
+        // switches at once), and nothing is read from the device again for it.
+        public static string ApplyTextOf(string id)
+        {
+            if (id == "layout") return "The window changes when you close Settings, or at once on the Settings page.";
+            return ApplyText(Applies(id));
+        }
+
+        // Whether a change of this setting reads the device again when Settings closes.
+        public static bool ReadsAgain(string id)
+        {
+            return Applies(id) == SettingApply.WhenClosed && id != "layout";
+        }
+
         public static string ApplyText(SettingApply a)
         {
             if (a == SettingApply.WhenClosed) return "Used when you close Settings: the device is read again.";

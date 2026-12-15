@@ -14,6 +14,8 @@ namespace TrackVice.Tests
             CustomerCounts();
             Checks();
             StatsOffline();
+            LayoutSetting();
+            Columns();
         }
 
         // Statistics keeps what it showed when the connection is lost, says when it was read, and reads again when the
@@ -189,6 +191,35 @@ namespace TrackVice.Tests
             int keys = pages.IndexOf("if (LayoutKeys)", StringComparison.Ordinal);
             T.Check(keys > 0 && pages.IndexOf("Ctrl+1 to Ctrl+6", StringComparison.Ordinal) > keys, "the new layout keys are listed only in the new layout");
             T.Check(Src("Ui.ShellHost.cs").Contains("AboutDialog.LayoutKeys = toNew;"), "the layout sets which keys the shortcuts list");
+        }
+
+        static void LayoutSetting()
+        {
+            T.Eq("The window changes when you close Settings, or at once on the Settings page.", SettingsCatalog.ApplyTextOf("layout"), "the layout row says when it is used");
+            T.Check(!SettingsCatalog.ApplyTextOf("layout").Contains("read again"), "the layout does not read the device again");
+            T.Check(!SettingsCatalog.ReadsAgain("layout") && SettingsCatalog.ReadsAgain("history") && SettingsCatalog.ReadsAgain("wmi") && !SettingsCatalog.ReadsAgain("theme"), "only device settings read again");
+            foreach (SettingDef d in SettingsCatalog.All)
+                if (d.Id != "layout") T.Eq(SettingsCatalog.ApplyText(SettingsCatalog.Applies(d.Id)), SettingsCatalog.ApplyTextOf(d.Id), "classic words unchanged: " + d.Id);
+            string dlg = Src("Ui.Settings.cs");
+            T.Check(dlg.Contains("if (SettingsCatalog.ReadsAgain(d.Id)) ReadAgain = true;"), "Reset of the layout does not read the device again");
+        }
+
+        // The Devices page columns: wide enough for every column at 1320 px and 125 %, and in a 900 px window (about
+        // 768 px for the table) Agent goes first, so Last seen and a whole State label stay.
+        static void Columns()
+        {
+            ColumnFit.Spec[] specs = {
+                new ColumnFit.Spec(120, 160, 1, 0, 1), new ColumnFit.Spec(135, 170, 2, 0, 0), new ColumnFit.Spec(100, 120, 2, 3, 0),
+                new ColumnFit.Spec(190, 260, 2, 0, 3), new ColumnFit.Spec(72, 110, 3, 1, 0), new ColumnFit.Spec(120, 130, 2, 2, 0) };
+            ColumnFit.Plan wide = ColumnFit.Fit(specs, 1000);
+            bool all = true;
+            foreach (bool h in wide.Hidden) if (h) all = false;
+            T.Check(all, "1320 px: every column of the Devices page shows");
+            ColumnFit.Plan p = ColumnFit.Fit(specs, 766);
+            T.Check(p.Hidden[4] && !p.Hidden[5] && !p.Hidden[2], "900 px: Agent hides first, Last seen and Customer stay");
+            T.Check(p.Widths[1] >= 135, "900 px: the State label is whole");
+            string dev = Src("Ui.V3Devices.cs");
+            T.Check(dev.Contains("Col(\"State\", 135, 170, 2, 0, 0,") && dev.Contains("Col(\"Device\", 120, 160, 1, 0, 1,") && dev.Contains("Col(\"Agent\", 70, 110, 3, 1, 0,") && dev.Contains("Col(\"Last seen\", 120, 130, 2, 2, 0,"), "the page uses these columns");
         }
     }
 }

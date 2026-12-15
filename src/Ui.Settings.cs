@@ -665,7 +665,7 @@ namespace TrackVice
             SettingDef d = SettingsCatalog.Find(id);
             if (row.Desc == null) row.Desc = d.Summary;
             if (row.More == null) row.More = d.More;
-            string at = d.Resettable ? SettingsCatalog.ApplyText(SettingsCatalog.Applies(id)) : null;
+            string at = d.Resettable ? SettingsCatalog.ApplyTextOf(id) : null;
             if (at != null && (row.Desc ?? "").IndexOf(at, StringComparison.Ordinal) < 0) row.Desc = (row.Desc ?? "") + " " + at;
             row.WrapAccessory = true;
             rows[id] = row;
@@ -764,7 +764,7 @@ namespace TrackVice
                 if (d.Id == "theme") themeChanged = true;
                 else if (d.Id == "interval") interval = true;
                 else if (d.Id == "stuck") stuck = true;
-                if (SettingsCatalog.Applies(d.Id) == SettingApply.WhenClosed) ReadAgain = true;
+                if (SettingsCatalog.ReadsAgain(d.Id)) ReadAgain = true;
             }
             // Refresh is used at once, as when it is changed by hand; the timers in use read again on the new cadence.
             RefreshModes.Current = MainForm.ReadRefreshMode();

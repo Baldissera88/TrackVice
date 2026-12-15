@@ -551,13 +551,17 @@ namespace TrackVice
                 RectangleF rf = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1.5f, r.Height - 1.5f);
                 Shapes.Fill(g, rf, Dpi.S(12), fill);
                 Shapes.Stroke(g, rf, Dpi.S(12), Theme.Mix(T.Divider, Theme.Mix(T.Divider, T.Accent, 0.6f), a), 1f);
-                int x = r.X + Dpi.S(18), w = r.Width - Dpi.S(36);
+                int x = r.X + Dpi.S(18), w = r.Width - Dpi.S(36), deltaW = w;
                 if (c.Ring.HasValue)
                 {
                     int d = Dpi.S(44);
-                    RectangleF box = new RectangleF(r.Right - Dpi.S(18) - d, r.Y + (r.Height - d) / 2f, d, d);
+                    // A small line too long to sit beside the ring gets the whole width, and the ring goes up out of its way.
+                    bool longDelta = !string.IsNullOrEmpty(c.Delta) && Draw.Measure(c.Delta, Fonts.Small).Width > w - d - Dpi.S(12);
+                    float top = longDelta ? r.Y + Dpi.S(14) : r.Y + (r.Height - d) / 2f;
+                    RectangleF box = new RectangleF(r.Right - Dpi.S(18) - d, top, d, d);
                     OverviewTile.Ring(g, box, c.Ring.Value, T.OkFg, Theme.Mix(fill, T.ErrFg, T.IsDark ? 0.45f : 0.35f), Dpi.S(5));
                     w -= d + Dpi.S(12);
+                    if (!longDelta) deltaW = w;
                 }
                 int y = r.Y + Dpi.S(16);
                 Draw.Text(g, c.Label, Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), T.Text3, Draw.Line);
@@ -565,7 +569,7 @@ namespace TrackVice
                 Font vf = OvFonts.Kpi(T);
                 Draw.Text(g, c.Value, vf, new Rectangle(x, y, w, vf.Height + 2), T.Text, Draw.Line);
                 y += vf.Height + Dpi.S(4);
-                Draw.Text(g, c.Delta, Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), DeltaColor(c.Level), Draw.Line);
+                Draw.Text(g, c.Delta, Fonts.Small, new Rectangle(x, y, deltaW, Fonts.Small.Height + 2), DeltaColor(c.Level), Draw.Line);
             }
         }
 
