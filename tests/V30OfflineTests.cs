@@ -26,6 +26,141 @@ namespace TrackVice.Tests
             Status();
             Text();
             Watch();
+            Loader();
+            Gate();
+        }
+
+        sealed class Src : IOverviewSource
+        {
+            readonly string customer;
+            public Src(string customer) { this.customer = customer; }
+            public string Customer { get { return customer; } }
+            public string Kind { get { return OverviewKinds.Agents; } }
+            public int RefreshSeconds { get { return 60; } }
+            public IRemoteCatalog Catalog { get { return null; } }
+            public List<RemoteDeployment> Rows = new List<RemoteDeployment>();
+            public Exception ListFault, LoadFault;
+            public List<RemoteDeployment> List(DateTime sinceUtc)
+            {
+                if (ListFault != null) throw ListFault;
+                return new List<RemoteDeployment>(Rows);
+            }
+            public Session Load(RemoteDeployment d)
+            {
+                if (LoadFault != null) throw LoadFault;
+                Session s = new Session();
+                s.Computer = d.Device;
+                return s;
+            }
+        }
+
+        static RemoteDeployment Row(string device, DateTime last)
+        {
+            RemoteDeployment d = new RemoteDeployment();
+            d.Key = "sessions/" + device.ToLowerInvariant() + ".json.gz";
+            d.Device = device;
+            d.LastUtc = last;
+            d.State = State.Installing;
+            return d;
+        }
+
+        static void Loader()
+        {
+            DateTime now = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+            Src a = new Src("Fabrikam"), b = new Src("Contoso");
+            a.Rows.Add(Row("FAB-PC01", now.AddMinutes(-5)));
+            b.Rows.Add(Row("CON-PC01", now.AddMinutes(-4)));
+            OverviewLoader l = new OverviewLoader(new IOverviewSource[] { a, b });
+            T.Check(l.StatusOf(a) != null && l.StatusOf(null) == null, "loader: status per source");
+            OverviewSnapshot s1 = l.Read(now, true);
+            T.Eq(2, s1.Devices.Count, "loader: two devices");
+            T.Check(s1.Devices[0].S != null && s1.Devices[1].S != null, "loader: sessions read");
+            T.Check(!l.All.Offline && s1.Offline.Count == 0, "loader: online after a good read");
+            T.Eq(now, l.StatusOf(a).LastGoodUtc, "loader: good time");
+
+            // One source loses the connection: its rows and session stay, the other updates.
+            DateTime t2 = now.AddMinutes(2);
+            a.ListFault = new StoreException("Could not reach fabrikam.blob.core.windows.net: Unable to connect");
+            b.Rows[0] = Row("CON-PC01", t2);
+            OverviewSnapshot s2 = l.Read(t2, true);
+            T.Eq(2, s2.Devices.Count, "loader offline: rows kept");
+            T.Check(l.StatusOf(a).Offline && !l.StatusOf(b).Offline, "loader offline: only Fabrikam");
+            T.Eq(1, s2.Offline.Count, "loader offline: snapshot names it");
+            T.Eq("Fabrikam", s2.Offline[0], "loader offline: name");
+            T.Eq(now, s2.OldestGoodUtc, "loader offline: oldest good read");
+            T.Eq(0, s2.Problems.Count, "loader offline: no extra problem text for a lost connection");
+            T.Check(l.All.Offline, "loader offline: All is offline");
+            T.Eq("No connection to Fabrikam – showing what was read at 10:00", OfflineText.Line(l.All, t2, TimeZoneInfo.Utc), "loader offline: line");
+
+            // Other errors keep today's message and are not offline.
+            a.ListFault = new StoreException("The link has expired.");
+            OverviewSnapshot s3 = l.Read(now.AddMinutes(3), true);
+            T.Check(!l.StatusOf(a).Offline, "loader: expired link is not offline");
+            T.Eq(1, s3.Problems.Count, "loader: expired link keeps its message");
+            T.Check(s3.Problems[0].Contains("The link has expired."), "loader: message text");
+            T.Eq(2, s3.Devices.Count, "loader: rows kept on any list error");
+
+            // Recovery.
+            a.ListFault = null;
+            OverviewSnapshot s4 = l.Read(now.AddMinutes(4), true);
+            T.Check(!l.All.Offline && s4.Offline.Count == 0, "loader: good again");
+            T.Eq(now.AddMinutes(4), l.StatusOf(a).LastGoodUtc, "loader: good time after recovery");
+
+            // A session that cannot be loaded because of the connection keeps the old one; for another error it goes.
+            Src c = new Src("Woodgrove");
+            c.Rows.Add(Row("WG-PC01", now.AddMinutes(-5)));
+            OverviewLoader l2 = new OverviewLoader(new IOverviewSource[] { c });
+            OverviewSnapshot r1 = l2.Read(now, true);
+            Session first = r1.Devices[0].S;
+            T.Check(first != null, "session: read first");
+            c.Rows[0] = Row("WG-PC01", now.AddMinutes(1));
+            c.LoadFault = new WebException("x", WebExceptionStatus.Timeout);
+            OverviewSnapshot r2 = l2.Read(now.AddMinutes(1), true);
+            T.Check(ReferenceEquals(first, r2.Devices[0].S), "session: kept when the connection is lost");
+            T.Check(l2.StatusOf(c).Offline, "session: source offline");
+            c.Rows[0] = Row("WG-PC01", now.AddMinutes(2));
+            c.LoadFault = new StoreException("The container does not exist.");
+            OverviewSnapshot r3 = l2.Read(now.AddMinutes(2), true);
+            T.Check(r3.Devices[0].S == null, "session: dropped for another error");
+            T.Check(!l2.StatusOf(c).Offline, "session: not offline for another error");
+            c.LoadFault = null;
+            c.Rows[0] = Row("WG-PC01", now.AddMinutes(3));
+            OverviewSnapshot r4 = l2.Read(now.AddMinutes(3), true);
+            T.Check(r4.Devices[0].S != null && !l2.All.Offline, "session: back after recovery");
+
+            // Never read, offline from the start.
+            Src d = new Src("Adatum");
+            d.ListFault = new SocketException();
+            OverviewLoader l3 = new OverviewLoader(new IOverviewSource[] { d });
+            OverviewSnapshot n1 = l3.Read(now, true);
+            T.Eq(0, n1.Devices.Count, "never read: no rows");
+            T.Eq("No connection – nothing has been read yet.", OfflineText.Line(l3.All, now, TimeZoneInfo.Utc), "never read: line");
+
+            // Not due: no read, no change of status.
+            Src e = new Src("Northwind");
+            e.Rows.Add(Row("NW-PC01", now));
+            OverviewLoader l4 = new OverviewLoader(new IOverviewSource[] { e });
+            l4.Read(now, true);
+            e.ListFault = new SocketException();
+            l4.Read(now.AddSeconds(5), false);
+            T.Check(!l4.All.Offline, "not due: the list is not read, so nothing fails");
+
+            // Reading shows while a read runs.
+            ReadStatus st = l4.StatusOf(e);
+            bool sawReading = false;
+            st.Changed += delegate { if (st.Reading) sawReading = true; };
+            l4.Read(now.AddSeconds(10), true);
+            T.Check(sawReading && !st.Reading && st.Offline, "reading: Begin then the result");
+        }
+
+        static void Gate()
+        {
+            RetryGate g = new RetryGate(TimeSpan.FromSeconds(10));
+            DateTime t = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+            T.Check(g.Allow("a", t), "gate: first");
+            T.Check(!g.Allow("a", t.AddSeconds(9)), "gate: too soon");
+            T.Check(g.Allow("b", t.AddSeconds(9)), "gate: other key");
+            T.Check(g.Allow("a", t.AddSeconds(10)), "gate: after the time");
         }
 
         static void Loss()
@@ -148,11 +283,15 @@ namespace TrackVice.Tests
 
             ReadStatus a = new ReadStatus("Fabrikam"), b = new ReadStatus("Contoso");
             a.Good(good); b.Good(good.AddMinutes(5));
-            ReadStatus all = ReadStatus.Combine("Overview", new ReadStatus[] { a, b });
+            ReadStatus c = new ReadStatus("Adatum");
+            c.Good(good.AddMinutes(9));
+            ReadStatus all = ReadStatus.Combine("Overview", new ReadStatus[] { a, b, c });
             a.Failed(new SocketException(), now);
             T.Eq("No connection to Fabrikam – showing what was read at 10:42", OfflineText.Line(all, now, tz), "text: one source");
             b.Failed(new SocketException(), now);
             T.Eq("No connection to 2 customers – showing what was read at 10:42", OfflineText.Line(all, now, tz), "text: two sources");
+            c.Failed(new SocketException(), now);
+            T.Eq("No connection – showing what was read at 10:42", OfflineText.Line(all, now, tz), "text: every source");
             T.Eq("Retry", OfflineText.Retry, "text: retry");
         }
 

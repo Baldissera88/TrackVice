@@ -161,6 +161,10 @@ namespace TrackVice
         public readonly List<OverviewDevice> Runs = new List<OverviewDevice>();
         public bool Agents, Sccm;
         public DateTime ReadUtc;
+        // Sources (customer names) whose last read lost the connection, and the oldest last good read among them
+        // (DateTime.MinValue when none read yet). Their rows are the last ones read.
+        public readonly List<string> Offline = new List<string>();
+        public DateTime OldestGoodUtc = DateTime.MinValue;
     }
 
     // Reads every source that is set up, off the UI thread. A list is read again only after its source's refresh time,
@@ -210,6 +214,7 @@ namespace TrackVice
             public IOverviewSource Src;
             public RemoteDeployment D;
             public OverviewDevice O;
+            public Exception Err;
         }
 
         // How many sessions are read at the same time: enough to hide the time each request takes, few enough for the
@@ -225,9 +230,39 @@ namespace TrackVice
         // SCCM keeps its own: its query is heavy. 0 keeps every source's own.
         public int ListSeconds;
 
+        readonly Dictionary<IOverviewSource, ReadStatus> status = new Dictionary<IOverviewSource, ReadStatus>();
+        readonly ReadStatus all;
+
         public OverviewLoader(IEnumerable<IOverviewSource> sources)
         {
             this.sources = new List<IOverviewSource>(sources ?? new IOverviewSource[0]);
+            List<ReadStatus> parts = new List<ReadStatus>();
+            foreach (IOverviewSource s in this.sources)
+            {
+                ReadStatus st = new ReadStatus(NameOf(s));
+                status[s] = st;
+                parts.Add(st);
+            }
+            all = ReadStatus.Combine("", parts);
+        }
+
+        static string NameOf(IOverviewSource s)
+        {
+            if (!string.IsNullOrEmpty(s.Customer)) return s.Customer;
+            return s.Kind == OverviewKinds.Sccm ? "SMS Provider" : "Storage";
+        }
+
+        // How the last read of one source went: when it last worked, and whether it lost the connection.
+        public ReadStatus StatusOf(IOverviewSource src)
+        {
+            ReadStatus st;
+            return src != null && status.TryGetValue(src, out st) ? st : null;
+        }
+
+        // The same for every source together.
+        public ReadStatus All
+        {
+            get { return all; }
         }
 
         public List<IOverviewSource> Sources
@@ -246,6 +281,9 @@ namespace TrackVice
             snap.ReadUtc = nowUtc;
             HashSet<string> used = new HashSet<string>();
             List<Want> wants = new List<Want>();
+            // Per source: a read was tried, and the first error of it. Settled in ReadStatus after the sessions are read.
+            HashSet<IOverviewSource> tried = new HashSet<IOverviewSource>();
+            Dictionary<IOverviewSource, Exception> errors = new Dictionary<IOverviewSource, Exception>();
             foreach (IOverviewSource src in sources)
             {
                 if (src.Kind == OverviewKinds.Sccm) snap.Sccm = true; else snap.Agents = true;
@@ -257,6 +295,8 @@ namespace TrackVice
                 // A little early, so a timer that fires on the second does not miss the read by a moment.
                 if (force || l == null || nowUtc - l.ReadUtc >= TimeSpan.FromSeconds(Math.Max(1, every - 2)))
                 {
+                    tried.Add(src);
+                    BeginRead(src);
                     try
                     {
                         List<RemoteDeployment> rows = src.List(nowUtc - Window);
@@ -267,7 +307,9 @@ namespace TrackVice
                     }
                     catch (Exception ex)
                     {
-                        snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ": " + StorageReach.Message(ex.Message));
+                        errors[src] = ex;
+                        // A lost connection is said once, by the line above the page. Other errors keep their message.
+                        if (!ConnectionLoss.Is(ex)) snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ": " + StorageReach.Message(ex.Message));
                     }
                 }
                 if (l == null) continue;
@@ -303,9 +345,10 @@ namespace TrackVice
                     }
                     snap.Devices.Add(o);
                 }
-                AddRuns(snap, src, snap.Devices.GetRange(first, snap.Devices.Count - first), nowUtc, force);
+                AddRuns(snap, src, snap.Devices.GetRange(first, snap.Devices.Count - first), nowUtc, force, tried, errors);
             }
-            LoadAll(wants, nowUtc);
+            LoadAll(wants, nowUtc, errors);
+            Settle(snap, tried, errors, nowUtc);
             List<string> drop = new List<string>();
             foreach (string k in sessions.Keys) if (!used.Contains(k)) drop.Add(k);
             foreach (string k in drop) sessions.Remove(k);
@@ -313,18 +356,26 @@ namespace TrackVice
             return snap;
         }
 
-        // Reads the sessions with a few at a time. A session that cannot be read is left out, as before.
-        void LoadAll(List<Want> wants, DateTime nowUtc)
+        // Reads the sessions with a few at a time. A session that cannot be read is left out, as before, except when the
+        // connection is lost: then the session read last time stays, and the source is marked offline.
+        void LoadAll(List<Want> wants, DateTime nowUtc, Dictionary<IOverviewSource, Exception> errors)
         {
             SessionReads += wants.Count;
             Bounded.Run(wants.Count, Parallel, delegate (int i)
             {
                 Want w = wants[i];
                 try { w.O.S = w.Src.Load(w.D); }
-                catch (Exception) { w.O.S = null; }
+                catch (Exception ex) { w.O.S = null; w.Err = ex; }
             });
             foreach (Want w in wants)
             {
+                if (w.Err != null && ConnectionLoss.Is(w.Err))
+                {
+                    if (!errors.ContainsKey(w.Src)) errors[w.Src] = w.Err;
+                    Loaded old;
+                    if (sessions.TryGetValue(w.Key, out old) && ReferenceEquals(old.Src, w.Src)) w.O.S = old.S;
+                    continue;
+                }
                 if (w.O.S == null) continue;
                 Loaded have = new Loaded();
                 have.LastUtc = w.D.LastUtc;
@@ -337,6 +388,28 @@ namespace TrackVice
             }
         }
 
+        void BeginRead(IOverviewSource src)
+        {
+            ReadStatus st = StatusOf(src);
+            if (st != null) st.Begin();
+        }
+
+        // Every source that was read: good when nothing failed, else failed with the first error. The snapshot says which
+        // sources are offline now. A source that was not due keeps its status.
+        void Settle(OverviewSnapshot snap, HashSet<IOverviewSource> tried, Dictionary<IOverviewSource, Exception> errors, DateTime nowUtc)
+        {
+            foreach (IOverviewSource src in sources)
+            {
+                ReadStatus st = StatusOf(src);
+                if (st == null) continue;
+                Exception ex;
+                if (errors.TryGetValue(src, out ex)) st.Failed(ex, nowUtc);
+                else if (tried.Contains(src)) st.Good(nowUtc);
+                if (st.Offline && !snap.Offline.Contains(st.Name)) snap.Offline.Add(st.Name);
+            }
+            snap.OldestGoodUtc = all.OldestGoodUtc;
+        }
+
         // Older runs are read less often than the week: the list is long and the numbers change slowly.
         static int RunsRefresh(IOverviewSource src)
         {
@@ -345,7 +418,7 @@ namespace TrackVice
 
         // Puts every run of the source in the snapshot. A run that is also in the week is the same object, so it keeps its
         // session. A source that cannot give older runs gives the devices it listed.
-        void AddRuns(OverviewSnapshot snap, IOverviewSource src, List<OverviewDevice> own, DateTime nowUtc, bool force)
+        void AddRuns(OverviewSnapshot snap, IOverviewSource src, List<OverviewDevice> own, DateTime nowUtc, bool force, HashSet<IOverviewSource> tried, Dictionary<IOverviewSource, Exception> errors)
         {
             IOverviewRuns rs = src as IOverviewRuns;
             List<RemoteDeployment> rows = null;
@@ -355,6 +428,8 @@ namespace TrackVice
                 runLists.TryGetValue(src, out l);
                 if (force || l == null || nowUtc - l.ReadUtc >= TimeSpan.FromSeconds(RunsRefresh(src)))
                 {
+                    tried.Add(src);
+                    BeginRead(src);
                     try
                     {
                         List<RemoteDeployment> r = rs.Runs(src.Kind == OverviewKinds.Sccm ? nowUtc - OverviewCounts.SccmHistory : DateTime.MinValue);
@@ -365,7 +440,8 @@ namespace TrackVice
                     }
                     catch (Exception ex)
                     {
-                        snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ", older deployments: " + StorageReach.Message(ex.Message));
+                        if (!errors.ContainsKey(src)) errors[src] = ex;
+                        if (!ConnectionLoss.Is(ex)) snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ", older deployments: " + StorageReach.Message(ex.Message));
                     }
                 }
                 if (l != null) rows = l.Rows;

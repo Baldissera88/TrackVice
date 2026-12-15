@@ -165,12 +165,19 @@ namespace TrackVice
             }
         }
 
+        // The names of the offline sources, each once.
         public List<string> OfflineNames()
         {
             List<string> l = new List<string>();
             if (parts == null) { if (offline) l.Add(Name); return l; }
-            foreach (ReadStatus p in parts) if (p.Offline) l.Add(p.Name);
+            foreach (ReadStatus p in parts) if (p.Offline && !l.Contains(p.Name)) l.Add(p.Name);
             return l;
+        }
+
+        // How many sources this stands for (1 for a single one).
+        public int PartCount
+        {
+            get { return parts == null ? 1 : parts.Count; }
         }
     }
 
@@ -185,8 +192,12 @@ namespace TrackVice
             if (tz == null) tz = TimeZoneInfo.Local;
             List<string> names = s.OfflineNames();
             string who = "No connection";
-            if (names.Count == 1 && names[0].Length > 0 && s.Name != names[0]) who += " to " + names[0];
-            else if (names.Count > 1) who += " to " + names.Count + " customers";
+            // Named only when some sources are still reachable: with everything down, the line says it for all.
+            if (s.PartCount > 1 && names.Count < s.PartCount)
+            {
+                if (names.Count == 1 && names[0].Length > 0) who += " to " + names[0];
+                else if (names.Count > 1) who += " to " + names.Count + " customers";
+            }
             DateTime good = s.OldestGoodUtc;
             if (good <= DateTime.MinValue) return who + " – nothing has been read yet.";
             DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(good, DateTimeKind.Utc), tz);
@@ -194,6 +205,26 @@ namespace TrackVice
             string hm = local.ToString("HH:mm", CultureInfo.InvariantCulture);
             if (local.Date == today.Date) return who + " – showing what was read at " + hm;
             return who + " – showing what was read on " + local.ToString("d MMM", CultureInfo.InvariantCulture) + " at " + hm;
+        }
+    }
+
+    // At most one automatic retry per key in a time (the network watch asks before it reads again).
+    public sealed class RetryGate
+    {
+        readonly TimeSpan every;
+        readonly Dictionary<string, DateTime> last = new Dictionary<string, DateTime>();
+
+        public RetryGate(TimeSpan every) { this.every = every; }
+
+        public bool Allow(string key, DateTime nowUtc)
+        {
+            lock (last)
+            {
+                DateTime t;
+                if (last.TryGetValue(key ?? "", out t) && nowUtc >= t && nowUtc - t < every) return false;
+                last[key ?? ""] = nowUtc;
+                return true;
+            }
         }
     }
 
@@ -247,9 +278,37 @@ namespace TrackVice
 
         sealed class Never : INetworkEvents { public event EventHandler Up { add { } remove { } } }
 
+        // The system's own events: the network became available, or an address changed while a network is there.
+        sealed class Real : INetworkEvents
+        {
+            public event EventHandler Up;
+            readonly System.Net.NetworkInformation.NetworkAvailabilityChangedEventHandler avail;
+            readonly System.Net.NetworkInformation.NetworkAddressChangedEventHandler addr;
+
+            public Real()
+            {
+                avail = delegate (object s, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) { if (e.IsAvailable) Raise(); };
+                addr = delegate (object s, EventArgs e)
+                {
+                    bool on = false;
+                    try { on = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); } catch (Exception) { }
+                    if (on) Raise();
+                };
+                System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += avail;
+                System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += addr;
+            }
+
+            void Raise()
+            {
+                EventHandler h = Up;
+                if (h != null) { try { h(this, EventArgs.Empty); } catch (Exception) { } }
+            }
+        }
+
         public static INetworkEvents System()
         {
-            return new Never();
+            try { return new Real(); }
+            catch (Exception) { return new Never(); }
         }
     }
 }
