@@ -62,6 +62,13 @@ namespace TrackVice.Tests
             string cu = Src("Ui.V3Customers.cs");
             T.Check(cu.Contains("label = Card.DevicesLabelShort;"), "a narrow tile uses the short label");
             T.Check(cu.Contains("FitButtons(bs, inner, gap);"), "the card buttons take the compact padding before they wrap");
+            string sh = Src("Ui.Shell.cs");
+            T.Check(sh.Contains("AccessibilityNotifyClients(AccessibleEvents.Focus, cursor);") && sh.Contains("a.FocusedItem = delegate { return cursor; };"), "a screen reader hears the sidebar item the arrow keys are on");
+            T.Check(host.Contains("if (v3 != null && !overviewDemo) v3.StatusText = SnapshotStatusText();"), "the new Overview says when it was read and how many could not be");
+            T.Check(host.Contains("if (snap != null && snap.Problems.Count > 0 && SnapshotPageVisible) Status(SnapshotProblemsText(snap));"), "a sign-in or permission problem is said in the new layout too");
+            OverviewSnapshot snap = new OverviewLoader(new IOverviewSource[] { new FailingSource(new GraphException("Sign in to Intune again.", 401)) }).Read(DateTime.UtcNow, true);
+            T.Eq(1, snap.Problems.Count, "an expired sign-in is a problem with its reason");
+            T.Eq(0, snap.Offline.Count, "an expired sign-in is not offline");
         }
 
         // Statistics keeps what it showed when the connection is lost, says when it was read, and reads again when the
@@ -151,6 +158,18 @@ namespace TrackVice.Tests
             string cust = Src("Ui.V3Customers.cs"), dev = Src("Ui.V3Devices.cs");
             T.Check(cust.Contains("RangeListCache lists = Ctx != null ? Ctx.RangeLists : null;") && dev.Contains("return Ctx != null && Ctx.RangeLists != null ? Ctx.RangeLists : cache;"), "Devices and Customers share the window's range lists");
             T.Check(Src("Ui.ShellHost.cs").Contains("shellCtx.RangeLists = new RangeListCache();"), "the window makes one range list cache");
+        }
+
+        sealed class FailingSource : IOverviewSource
+        {
+            readonly Exception ex;
+            public FailingSource(Exception ex) { this.ex = ex; }
+            public string Customer { get { return "Contoso"; } }
+            public string Kind { get { return OverviewKinds.Agents; } }
+            public int RefreshSeconds { get { return 60; } }
+            public IRemoteCatalog Catalog { get { return null; } }
+            public System.Collections.Generic.List<RemoteDeployment> List(DateTime sinceUtc) { throw ex; }
+            public Session Load(RemoteDeployment d) { return null; }
         }
 
         sealed class FakeSource : IOverviewSource

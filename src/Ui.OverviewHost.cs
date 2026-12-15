@@ -440,13 +440,24 @@ namespace TrackVice
             List<SetupNeed> needs = OverviewModel.SetupNeeds(f.Storage, f.Customers, f.SccmServer, overviewPage.Filter.Side);
             overviewPage.SetCustomers(overviewSnap != null ? overviewSnap.Customers : null);
             overviewPage.SetData(d, Recent.All, needs, now);
-            string st = overviewSnap == null ? (overviewLoading ? "Reading\u2026" : "") : overviewDemo ? (overviewSnap.Devices.Count > 0 ? "Demo data, made-up devices." : "") : "Updated " + Txt.LocalTime(overviewSnap.ReadUtc) + ", " + OverviewEvery + ".";
-            if (overviewSnap != null && overviewSnap.Problems.Count > 0)
-            {
-                st += " " + overviewSnap.Problems.Count + " could not be read.";
-                if (OverviewVisible) Status("Overview could not read " + string.Join("; ", overviewSnap.Problems.ToArray()));
-            }
+            string st = SnapshotStatusText();
+            if (overviewSnap != null && overviewSnap.Problems.Count > 0 && OverviewVisible) Status(SnapshotProblemsText(overviewSnap));
             overviewPage.StatusText = st;
+        }
+
+        // "Updated 10:42, every minute." and "2 could not be read." The same words on both Overview pages.
+        string SnapshotStatusText()
+        {
+            string st = overviewSnap == null ? (overviewLoading ? "Reading\u2026" : "") : overviewDemo ? (overviewSnap.Devices.Count > 0 ? "Demo data, made-up devices." : "") : "Updated " + Txt.LocalTime(overviewSnap.ReadUtc) + ", " + OverviewEvery + ".";
+            if (overviewSnap != null && overviewSnap.Problems.Count > 0) st += " " + overviewSnap.Problems.Count + " could not be read.";
+            return st;
+        }
+
+        // What could not be read, with its reason (an expired sign-in, a missing permission). A lost connection is not
+        // in it: the offline line says that.
+        static string SnapshotProblemsText(OverviewSnapshot snap)
+        {
+            return "Overview could not read " + string.Join("; ", snap.Problems.ToArray());
         }
 
         // ---------- opening devices again ----------

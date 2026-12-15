@@ -417,6 +417,13 @@ namespace TrackVice
             if (!NewLayout) return;
             UpdateShellSummary();
             IShellPage p = activePage;
+            // The new Overview says when it was read and how many could not be; a sign-in or permission problem goes
+            // to the status line, as on the classic Overview (a lost connection is the offline line instead).
+            IShellPage ov;
+            V3OverviewPage v3 = shellPages.TryGetValue(ShellPages.Overview, out ov) ? ov as V3OverviewPage : null;
+            if (v3 != null && !overviewDemo) v3.StatusText = SnapshotStatusText();
+            OverviewSnapshot snap = overviewSnap;
+            if (snap != null && snap.Problems.Count > 0 && SnapshotPageVisible) Status(SnapshotProblemsText(snap));
             if (p != null && p.UsesSnapshot) Safe.Run(delegate { p.SnapshotChanged(); });
         }
 

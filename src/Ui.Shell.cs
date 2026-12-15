@@ -150,6 +150,7 @@ namespace TrackVice
             a.ItemBounds = RowRect;
             a.ItemSelected = delegate (int i) { return items[i].Id == selected; };
             a.Pick = Pick;
+            a.FocusedItem = delegate { return cursor; };
             a.ValueText = delegate { int i = SelectedIndex; return i >= 0 ? items[i].Label : ""; };
             return a;
         }
@@ -244,10 +245,18 @@ namespace TrackVice
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Up) { cursor = Math.Max(0, cursor - 1); Invalidate(); e.Handled = true; }
-            else if (e.KeyCode == Keys.Down) { cursor = Math.Min(items.Length - 1, cursor + 1); Invalidate(); e.Handled = true; }
+            if (e.KeyCode == Keys.Up) { MoveCursor(-1); e.Handled = true; }
+            else if (e.KeyCode == Keys.Down) { MoveCursor(1); e.Handled = true; }
             else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { Pick(cursor); e.Handled = true; }
             base.OnKeyDown(e);
+        }
+
+        // The arrow keys move the cursor; a screen reader hears the item it is on.
+        void MoveCursor(int d)
+        {
+            cursor = Math.Max(0, Math.Min(items.Length - 1, cursor + d));
+            Invalidate();
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, cursor);
         }
 
         protected override void OnGotFocus(EventArgs e)

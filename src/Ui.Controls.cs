@@ -233,6 +233,8 @@ namespace TrackVice
         public Func<int, bool> ItemSelected;
         public Action<int> Pick;
         public AccessibleRole ItemRole = AccessibleRole.ListItem;
+        // The item the arrow keys are on, when that is not the selected one (null: the selected item has the focus).
+        public Func<int> FocusedItem;
 
         public PaintedAccessible(Control owner, AccessibleRole role) : base(owner)
         {
@@ -287,6 +289,22 @@ namespace TrackVice
             }
         }
 
+        bool HasFocus(int i, bool on)
+        {
+            if (FocusedItem == null) return on;
+            try { return FocusedItem() == i; }
+            catch (Exception) { return on; }
+        }
+
+        public override AccessibleObject GetFocused()
+        {
+            if (FocusedItem == null || !owner.Focused) return base.GetFocused();
+            int i;
+            try { i = FocusedItem(); }
+            catch (Exception) { return base.GetFocused(); }
+            return i >= 0 && i < Items ? new Item(this, i) : base.GetFocused();
+        }
+
         public override int GetChildCount()
         {
             return Count != null ? Items : base.GetChildCount();
@@ -337,7 +355,7 @@ namespace TrackVice
                 {
                     AccessibleStates s = AccessibleStates.Selectable | AccessibleStates.Focusable;
                     if (On) s |= list.ItemRole == AccessibleRole.RadioButton || list.ItemRole == AccessibleRole.CheckButton ? AccessibleStates.Checked : AccessibleStates.Selected;
-                    if (On && list.owner.Focused) s |= AccessibleStates.Focused;
+                    if (list.owner.Focused && list.HasFocus(i, On)) s |= AccessibleStates.Focused;
                     return s;
                 }
             }
