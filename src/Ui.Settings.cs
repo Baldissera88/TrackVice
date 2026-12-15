@@ -200,6 +200,65 @@ namespace TrackVice
         }
     }
 
+    // "Locked by policy" beside the title of a row, in the new layout only. It is a small control on the row; the row's
+    // own text and marks are not changed.
+    sealed class LockChip : Control, IThemed
+    {
+        public const string Words = "Locked by policy";
+        readonly SettingRow row;
+        Theme theme = Theme.Light();
+
+        public LockChip(SettingRow row)
+        {
+            this.row = row;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false;
+            AccessibleName = Words;
+            AccessibleRole = AccessibleRole.StaticText;
+            Size = new Size(Draw.Measure(Words, Fonts.Small).Width + Dpi.S(18), Fonts.Small.Height + Dpi.S(6));
+            row.Layout += delegate { Place(); };
+        }
+
+        public void ApplyTheme(Theme t)
+        {
+            theme = t;
+            Invalidate();
+        }
+
+        // After the title (and the changed mark), on the title line of the row.
+        public void Place()
+        {
+            if (row.IsDisposed || row.Width <= 0) return;
+            int tx = Fonts.Icons != null && !string.IsNullOrEmpty(row.Glyph) ? Dpi.S(56) : Dpi.S(20);
+            bool under = row.Accessory != null && NarrowFit.AccessoryUnder(row.Width - tx, row.Accessory.Width + Dpi.S(32), row.WrapAccessory, Dpi.S(SettingRow.MinTextWidth));
+            int right = under ? Dpi.S(16) : row.Accessory != null ? row.Accessory.Width + Dpi.S(32) : Dpi.S(16);
+            int tw = Math.Max(Dpi.S(80), row.Width - tx - right);
+            Font df = row.MonoDesc ? Fonts.MonoSmall : Fonts.Small;
+            int dh = string.IsNullOrEmpty(row.Desc) ? 0 : Draw.WrapHeight(row.Desc, df, tw);
+            int mh = 0;
+            if (!string.IsNullOrEmpty(row.More))
+            {
+                mh = Dpi.S(2) + Fonts.Small.Height;
+                if (row.Expanded) mh += Dpi.S(4) + Draw.WrapHeight(row.More, Fonts.Small, tw);
+            }
+            int th = Fonts.Ui.Height;
+            int block = th + (dh > 0 ? Dpi.S(2) + dh : 0) + mh;
+            int y = under ? Dpi.S(14) : (row.Height - block) / 2;
+            int x = tx + Math.Min(tw - Width, Draw.Measure(row.Title, Fonts.Ui).Width + Dpi.S(8));
+            if (row.Marked) x += Dpi.S(7) + Dpi.S(8);
+            Location = new Point(Math.Max(tx, x), y + (th - Height) / 2);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(theme.Card);
+            Shapes.Fill(g, new RectangleF(0, 0, Width - 1, Height - 1), Height / 2f, theme.Divider);
+            Draw.Text(g, Words, Fonts.Small, new Rectangle(0, 0, Width, Height), theme.Text2, Draw.Line | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
     // The top of a Settings page: its subject, what it holds, and Reset.
     sealed class SettingsHeader : Panel, IThemed, IMeasured
     {
@@ -279,6 +338,8 @@ namespace TrackVice
     public sealed partial class SettingsDialog : PageForm
     {
         public event EventHandler ThemeChanged, IntervalChanged, StuckChanged, LayoutChanged, SidebarChanged;
+        // A subject was shown. The Settings page of the new layout keeps it in its navigation state.
+        public event EventHandler PageShown;
         // A setting that changes what is read was changed, so a live session should read the device again.
         public bool ReadAgain, RestartRequested;
         // Off for screenshots, so the subject shown is not saved.
@@ -300,6 +361,8 @@ namespace TrackVice
         readonly Dictionary<string, PolicyLock> locks = new Dictionary<string, PolicyLock>();
         readonly FlatButton changedButton = new FlatButton("Changed", null);
         bool showingChanged;
+        // Embedded only: the "Locked by policy" chips, by row.
+        readonly Dictionary<SettingRow, LockChip> chips = new Dictionary<SettingRow, LockChip>();
         string current;
         SettingRow lit;
         Control pendingScroll;
@@ -332,7 +395,8 @@ namespace TrackVice
             search.Font = Fonts.Ui;
             head.Paint += delegate (object s, PaintEventArgs e)
             {
-                Draw.Text(e.Graphics, SearchLabel, Fonts.Ui, new Rectangle(Dpi.S(16), 0, search.Left - Dpi.S(16), head.Height), theme.Text2, Draw.Line);
+                if (Embedded) Draw.Text(e.Graphics, "Settings", Fonts.Title, new Rectangle(Dpi.S(20), 0, Math.Max(Dpi.S(40), search.Left - Dpi.S(28)), head.Height), theme.Text, Draw.Line);
+                else Draw.Text(e.Graphics, SearchLabel, Fonts.Ui, new Rectangle(Dpi.S(16), 0, search.Left - Dpi.S(16), head.Height), theme.Text2, Draw.Line);
             };
             search.Location = new Point(Dpi.S(16) + Draw.Measure(SearchLabel, Fonts.Ui).Width + Dpi.S(12), Dpi.S(14));
             search.TextChanged += Safe.Wrap(delegate { if (!quiet) Searched(); });
@@ -408,8 +472,70 @@ namespace TrackVice
             bool narrow = ClientSize.Width < Dpi.S(700);
             subjects.Compact = narrow;
             subjects.Width = narrow ? Dpi.S(60) : Dpi.S(224);
+            if (Embedded)
+            {
+                // The search and Changed sit at the right edge, under the title of the page.
+                changedButton.Location = new Point(Math.Max(Dpi.S(8), ClientSize.Width - changedButton.Width - Dpi.S(8)), search.Top + (search.Height - changedButton.Height) / 2);
+                search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(320), changedButton.Left - Dpi.S(12) - Dpi.S(150)));
+                search.Left = Math.Max(Dpi.S(150), changedButton.Left - Dpi.S(12) - search.Width);
+                head.Invalidate();
+                return;
+            }
             search.Width = Math.Max(Dpi.S(120), Math.Min(Dpi.S(380), ClientSize.Width - search.Left - changedButton.Width - Dpi.S(28)));
             changedButton.Location = new Point(search.Right + Dpi.S(12), search.Top + (search.Height - changedButton.Height) / 2);
+        }
+
+        // ---------- the Settings page of the new layout (embedded only) ----------
+
+        // After EmbedIn: the page title, the search and Changed at the right, no footer, "Locked by policy" chips.
+        public void ApplyEmbeddedLook()
+        {
+            if (!Embedded) return;
+            footer.Visible = false;
+            head.Height = Dpi.S(60);
+            search.Top = Dpi.S(16);
+            Fit();
+            foreach (KeyValuePair<string, SettingRow> kv in rows) ChipLocked(kv.Value);
+            RefreshMarks();
+        }
+
+        // Clears the search box. False when it was already empty.
+        public bool ClearSearch()
+        {
+            if (search.Text.Length == 0) return false;
+            search.Text = "";
+            return true;
+        }
+
+        public void FocusSearch()
+        {
+            search.Focus();
+            search.SelectAll();
+        }
+
+        public bool SearchHasText
+        {
+            get { return search.Text.Length > 0; }
+        }
+
+        // The theme changed outside the dialog (the shell, or the page was made again). ThemeChanged is not raised.
+        public void Follow(Theme t)
+        {
+            Retheme(t);
+            PaintChrome(t);
+            foreach (KeyValuePair<string, List<Control>> p in built)
+                foreach (Control c in p.Value) { IThemed th = c as IThemed; if (th != null) th.ApplyTheme(t); }
+            foreach (LockChip c in chips.Values) c.ApplyTheme(t);
+        }
+
+        void ChipLocked(SettingRow r)
+        {
+            if (!Embedded || !r.Locked || chips.ContainsKey(r)) return;
+            LockChip c = new LockChip(r);
+            c.ApplyTheme(theme);
+            r.Controls.Add(c);
+            chips[r] = c;
+            c.Place();
         }
 
         protected override void OnShown(EventArgs e)
@@ -451,6 +577,7 @@ namespace TrackVice
             RefreshMarks();
             Relayout();
             if (RememberPage) Prefs.Set(SettingsCatalog.LastPagePref, id);
+            if (PageShown != null) PageShown(this, EventArgs.Empty);
             SettingRow row;
             Control card;
             if (highlight != null && rows.TryGetValue(highlight, out row) && cards.TryGetValue(highlight, out card))
@@ -507,7 +634,7 @@ namespace TrackVice
             {
                 SettingRow r;
                 PolicyLock k;
-                if (rows.TryGetValue(d.Id, out r) && locks.TryGetValue(d.Id, out k)) ShowLock(d, r, k);
+                if (rows.TryGetValue(d.Id, out r) && locks.TryGetValue(d.Id, out k)) { ShowLock(d, r, k); ChipLocked(r); }
             }
             built[id] = l;
             return l;
@@ -575,8 +702,9 @@ namespace TrackVice
             foreach (SettingPage p in SettingsCatalog.Pages) if (SettingsCatalog.ChangedOn(p.Id, store).Count > 0) pages.Add(p.Id);
             subjects.SetChanged(pages);
             foreach (KeyValuePair<string, SettingsHeader> kv in headers) UpdateHeader(kv.Key, kv.Value);
+            foreach (LockChip c in chips.Values) c.Place();
             int n = SettingsCatalog.ChangedAll(store).Count;
-            string text = n == 0 ? "Changed" : "Changed (" + n + ")";
+            string text = n == 0 ? "Changed" : (Embedded ? "Changed " + n : "Changed (" + n + ")");
             if (changedButton.Text != text)
             {
                 changedButton.Text = text;
@@ -655,6 +783,9 @@ namespace TrackVice
             show();
             if (themeChanged) ApplyNewTheme(Theme.Named(Theme.SavedName()));
             foreach (Control c in old) c.Dispose();
+            List<SettingRow> gone = new List<SettingRow>();
+            foreach (KeyValuePair<SettingRow, LockChip> kv in chips) if (kv.Key.IsDisposed) gone.Add(kv.Key);
+            foreach (SettingRow r in gone) chips.Remove(r);
         }
 
         // ---------- changed from the defaults ----------
