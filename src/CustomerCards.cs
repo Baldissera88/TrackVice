@@ -1,0 +1,284 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+
+    // What the main button of a customer card does. Every one opens a dialog that exists already.
+    public enum CardAction { None, Publish, NewLinks, OpenLive, OpenShare, Edit, SetUpLive }
+
+    // One customer on the Customers page of the new layout: only text and numbers, no controls.
+    public sealed class CustomerCard
+    {
+        public string Name = "", Initial = "", Store = "";
+        // "All good", "1 to fix", "2 to fix".
+        public string State = "All good";
+        public int ToFix;
+        // "Devices, last 7 days" and its number ("-" when it is not known).
+        public string DevicesLabel = "Devices", Devices = "–";
+        public string Agents = "–", Keep = "", Live = "Off";
+        public string Note = "";
+        // The note is the first thing to fix, not just a remark.
+        public bool NoteIsProblem;
+        public CardAction Action = CardAction.None;
+        public string ActionText = "";
+        // The agents upload to a folder or share: no live view and no history records.
+        public bool IsShare;
+        public bool HasStorage;
+    }
+
+    // Builds the cards from the customers and what was read. No network and no storage reads here.
+    public static class CustomerCards
+    {
+        // A live view link that ends within this time is a thing to fix.
+        public static readonly TimeSpan LinksSoon = TimeSpan.FromDays(7);
+
+        // customers: the book, in any order. snap: may be null. deviceCounts: devices per customer in the range (see
+        // DeviceRows.PerCustomer), or null when not known. places: where the agents read their updates, or null.
+        // linkEnds: for each customer the soonest end of an active live view link, or no entry.
+        public static List<CustomerCard> Build(IList<Customer> customers, OverviewSnapshot snap, IDictionary<string, int> deviceCounts,
+            TimeRange range, string published, IList<UpdateLocation> places, IDictionary<string, DateTime> linkEnds, DateTime nowUtc)
+        {
+            List<CustomerCard> l = new List<CustomerCard>();
+            if (customers == null) return l;
+            Dictionary<string, int> counts = Fold(deviceCounts);
+            Dictionary<string, DateTime> ends = FoldTimes(linkEnds);
+            foreach (Customer c in customers)
+            {
+                if (c == null || string.IsNullOrEmpty(c.Name)) continue;
+                l.Add(One(c, snap, counts, range, published, places, ends, nowUtc));
+            }
+            Sort(l);
+            return l;
+        }
+
+        static Dictionary<string, int> Fold(IDictionary<string, int> d)
+        {
+            if (d == null) return null;
+            Dictionary<string, int> r = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, int> kv in d) if (kv.Key != null) r[kv.Key] = kv.Value;
+            return r;
+        }
+
+        static Dictionary<string, DateTime> FoldTimes(IDictionary<string, DateTime> d)
+        {
+            Dictionary<string, DateTime> r = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+            if (d != null) foreach (KeyValuePair<string, DateTime> kv in d) if (kv.Key != null) r[kv.Key] = kv.Value;
+            return r;
+        }
+
+        static CustomerCard One(Customer c, OverviewSnapshot snap, Dictionary<string, int> counts, TimeRange range, string published,
+            IList<UpdateLocation> places, Dictionary<string, DateTime> ends, DateTime nowUtc)
+        {
+            CustomerCard k = new CustomerCard();
+            k.Name = c.Name;
+            k.Initial = InitialOf(c.Name);
+            k.Store = StoreText(c);
+            k.IsShare = IsShare(c);
+            k.HasStorage = !Customer.Blank(c.AgentLocation);
+            k.DevicesLabel = DevicesLabel(range);
+            int n = 0;
+            bool known = counts != null;
+            if (known) counts.TryGetValue(c.Name, out n);
+            k.Devices = known ? n.ToString(CultureInfo.InvariantCulture) : "–";
+            k.Keep = KeepText(Retention.SessionDays(c));
+            k.Live = c.LiveOn && !k.IsShare ? "On" : "Off";
+
+            int agents, older;
+            string newest, oldVersion, pub;
+            AgentsOf(c.Name, snap, published, places, nowUtc, out agents, out older, out newest, out oldVersion, out pub);
+            k.Agents = older > 0 ? older.ToString(CultureInfo.InvariantCulture) + " older" : newest ?? "–";
+
+            // The things to fix, in the order of their priority. The first one is the note and decides the button.
+            List<string> fix = new List<string>();
+            CardAction action = CardAction.None;
+            string actionText = "";
+            if (older > 0)
+            {
+                fix.Add(oldVersion == null
+                    ? Plural(older, "device runs", "devices run") + " an agent older than " + pub + ". Publish the agent update."
+                    : Plural(older, "device runs", "devices run") + " agent " + oldVersion + ", older than " + pub + ". Publish the agent update.");
+                action = CardAction.Publish;
+                actionText = "Publish agent update";
+            }
+            DateTime end;
+            if (ends.TryGetValue(c.Name, out end) && end > nowUtc && end - nowUtc <= LinksSoon)
+            {
+                fix.Add(LinksText(end, nowUtc));
+                if (action == CardAction.None) { action = CardAction.NewLinks; actionText = "New links"; }
+            }
+            if (!k.HasStorage && Customer.Blank(c.SccmServer))
+            {
+                fix.Add("No storage is set for this customer. Add it to see devices.");
+                if (action == CardAction.None) { action = CardAction.Edit; actionText = "Edit customer"; }
+            }
+            k.ToFix = fix.Count;
+            k.State = fix.Count == 0 ? "All good" : fix.Count.ToString(CultureInfo.InvariantCulture) + " to fix";
+            if (fix.Count > 0)
+            {
+                k.Note = fix[0];
+                k.NoteIsProblem = true;
+            }
+            else if (k.IsShare) k.Note = "File share: no live view or history records.";
+            else if (known && n == 0) k.Note = "No devices seen " + SeenIn(range) + ".";
+            else if (agents > 0) k.Note = Plural(agents, "device is", "devices are") + " on the newest agent.";
+            else k.Note = "Nothing to fix.";
+
+            if (action == CardAction.None)
+            {
+                if (k.IsShare) { action = CardAction.OpenShare; actionText = "Open share"; }
+                else if (c.LiveOn) { action = CardAction.OpenLive; actionText = "Open live view"; }
+                else { action = CardAction.SetUpLive; actionText = "Live view…"; }
+            }
+            k.Action = action;
+            k.ActionText = actionText;
+            return k;
+        }
+
+        // To fix first, then by name.
+        public static void Sort(List<CustomerCard> l)
+        {
+            l.Sort(delegate (CustomerCard a, CustomerCard b)
+            {
+                bool fa = a.ToFix > 0, fb = b.ToFix > 0;
+                if (fa != fb) return fa ? -1 : 1;
+                return string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+            });
+        }
+
+        static string Plural(int n, string one, string many)
+        {
+            return n.ToString(CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+        }
+
+        public static string InitialOf(string name)
+        {
+            string s = (name ?? "").Trim();
+            return s.Length == 0 ? "?" : s.Substring(0, 1).ToUpperInvariant();
+        }
+
+        // The agents upload to a folder: a task sequence share.
+        public static bool IsShare(Customer c)
+        {
+            string s = c == null ? "" : (c.AgentLocation ?? "").Trim();
+            return s.Length > 0 && !s.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // "Customer storage . stcontosotv01", "Task sequence . file share", "SCCM . server", "No storage set".
+        public static string StoreText(Customer c)
+        {
+            if (c == null) return "";
+            if (IsShare(c)) return "Task sequence · file share";
+            if (!Customer.Blank(c.AgentLocation))
+            {
+                string account = HistorySettings.AccountOf(c.AgentLocation);
+                return account.Length > 0 ? "Customer storage · " + account : "Customer storage";
+            }
+            if (!Customer.Blank(c.SccmServer)) return "SCCM · " + c.SccmServer.Trim();
+            return "No storage set";
+        }
+
+        // "30 d", "90 d", "180 d", "1 year".
+        public static string KeepText(int days)
+        {
+            return days == 365 ? "1 year" : days.ToString(CultureInfo.InvariantCulture) + " d";
+        }
+
+        // "Devices, last 7 days".
+        public static string DevicesLabel(TimeRange r)
+        {
+            return "Devices, " + RangeWords(r);
+        }
+
+        // "last 7 days", "today".
+        public static string RangeWords(TimeRange r)
+        {
+            string s = (r ?? TimeRange.Default).Label ?? "";
+            return s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s.Substring(1);
+        }
+
+        // "in the last 7 days", "today".
+        public static string SeenIn(TimeRange r)
+        {
+            string w = RangeWords(r);
+            return w.StartsWith("last ", StringComparison.Ordinal) ? "in the " + w : w;
+        }
+
+        // "Live view links end in 2 days." Whole days are rounded up.
+        public static string LinksText(DateTime endUtc, DateTime nowUtc)
+        {
+            TimeSpan left = endUtc - nowUtc;
+            if (left < TimeSpan.FromDays(1)) return "Live view links end in less than a day.";
+            int days = (int)Math.Ceiling(left.TotalDays);
+            return "Live view links end in " + days.ToString(CultureInfo.InvariantCulture) + (days == 1 ? " day." : " days.");
+        }
+
+        // The soonest end of a link that is active now, or null when there is none.
+        public static DateTime? SoonestEnd(LiveViewLinks links, DateTime nowUtc)
+        {
+            if (links == null) return null;
+            DateTime? best = null;
+            foreach (LiveLink l in links.Links)
+            {
+                if (l.StateAt(nowUtc, null) != LiveLinkState.Active) continue;
+                if (!best.HasValue || l.ExpiresUtc < best.Value) best = l.ExpiresUtc;
+            }
+            return best;
+        }
+
+        // The agents of one customer that uploaded in the last 2 days (as the Agents tile counts them).
+        static void AgentsOf(string customer, OverviewSnapshot snap, string published, IList<UpdateLocation> places, DateTime nowUtc,
+            out int agents, out int older, out string newest, out string oldVersion, out string pub)
+        {
+            agents = 0;
+            older = 0;
+            newest = null;
+            oldVersion = null;
+            pub = null;
+            if (snap == null) return;
+            UpdateLocation place = places == null || places.Count == 0 ? null : UpdateLocations.For(places, customer);
+            pub = place != null ? place.PublishedVersion : (places == null || places.Count == 0 ? published : null);
+            bool mixed = false;
+            foreach (OverviewDevice o in snap.Devices)
+            {
+                if (!string.Equals(o.Customer, customer, StringComparison.OrdinalIgnoreCase)) continue;
+                string v = AgentVersions.VersionOf(o);
+                if (v == null || o.Superseded || o.D == null || nowUtc - o.D.LastUtc > AgentVersions.Recent) continue;
+                agents++;
+                if (newest == null || (SemVer.IsValid(v) && (!SemVer.IsValid(newest) || SemVer.Compare(v, newest) > 0))) newest = v;
+                if (AgentVersions.Older(v, pub))
+                {
+                    older++;
+                    if (oldVersion == null) oldVersion = v;
+                    else if (oldVersion != v) mixed = true;
+                }
+            }
+            if (mixed) oldVersion = null;
+        }
+
+        // The device rows behind the Devices number: the devices of the snapshot seen in the range, each device once. Only
+        // complete when the range is inside the snapshot (7 days).
+        public static List<FoundDevice> RowsFromSnapshot(OverviewSnapshot snap, TimeRange range, DateTime nowUtc)
+        {
+            List<FoundDevice> rows = new List<FoundDevice>();
+            if (snap == null) return rows;
+            DateTime from = (range ?? TimeRange.Default).FromUtc(nowUtc);
+            Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (OverviewDevice o in snap.Devices)
+            {
+                if (o == null || o.D == null || string.IsNullOrEmpty(o.Customer) || o.D.LastUtc < from) continue;
+                string key = o.Customer + "|" + (o.Kind ?? "") + "|" + (o.D.Device ?? "");
+                if (seen.ContainsKey(key)) continue;
+                seen[key] = true;
+                rows.Add(FoundDevice.Of(o));
+            }
+            return rows;
+        }
+
+        // Devices per customer in the range, counted by DeviceRows.PerCustomer like the Devices page.
+        public static Dictionary<string, int> CountFromSnapshot(OverviewSnapshot snap, TimeRange range, DateTime nowUtc)
+        {
+            return DeviceRows.PerCustomer(RowsFromSnapshot(snap, range, nowUtc));
+        }
+    }
+}
