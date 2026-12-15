@@ -213,6 +213,21 @@ xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --demo --at 
 xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --size 900x700 --theme vice --page yourstorage --tab 0 --shot docs/images/trackvice-your-storage.png
 ```
 
+The new layout (3.0) has its own pictures. `--layout new` shows the window itself, not a dialog, with made-up data, and `--page` is one of `overview`, `watch`, `devices`, `customers`, `reports`, `settings`. `--range today|24h|3d|7d|30d|90d|12mo`, `--customer <name>`, `--fold` (sidebar folded) and `--offline` (the offline line) change what it shows, and `--select` and `--tab` go to the page. Without `--layout`, or with `--layout classic`, every command above gives the classic picture:
+
+```sh
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page overview --size 1320x860 --theme vice --shot docs/images/trackvice-new-overview.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page overview --fold --range 30d --size 900x700 --theme vice --shot docs/images/trackvice-new-overview-folded.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page watch --demo autopilot --size 1320x860 --theme vice --shot docs/images/trackvice-new-watch.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page devices --select failed --range 3d --size 1320x860 --theme vice --shot docs/images/trackvice-new-devices.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page customers --select Fabrikam --size 1320x860 --theme vice --shot docs/images/trackvice-new-customers.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page reports --select customers --range 30d --size 1320x860 --theme vice --shot docs/images/trackvice-new-reports.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page settings --select appearance --size 1320x860 --theme vice --shot docs/images/trackvice-new-settings.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page overview --offline --size 1320x860 --theme vice --shot docs/images/trackvice-new-offline.png
+```
+
+Take the classic pictures too, once without `--layout` and once with `--layout classic`, and compare them with the pictures from the version before: only the Try the new UI button on Overview and the Appearance subject in Settings may differ. Take the new ones in light, dark and vice, at 1320x860 and 900x700, and once with `--scale 125`.
+
 Look at every picture before you keep it. Leave out `--demo` for dialogs, so that no tooltip of the main window shows in the picture.
 
 With `--demo` or `--shot`, TrackVice shows every local path as a made-up Windows path: its own exe as `C:\Program Files\TrackVice\TrackVice.exe`, `%LOCALAPPDATA%` as `C:\Users\ada\AppData\Local`, the temp folder, Documents and the others alike (`src/ShownPath.cs`). Pages like Publish agent update, Settings > Downloads and Remove everything show them. Still, copy the exe to a short path first, so a path that is missed is easy to see, and check the pictures with `release-check.sh`:

@@ -1246,6 +1246,8 @@ namespace TrackVice
                     new string[] { "Ctrl+M", "Compact view" },
                     new string[] { "Ctrl+D", "Other devices: Autopilot in Intune, devices with the agent, task sequences in SCCM" },
                     new string[] { "Ctrl+,", "Settings. Ctrl+F there searches the settings" },
+                    new string[] { "Ctrl+1 to Ctrl+6", "The new layout: Overview, Watch, Devices, Customers, Reports, Settings" },
+                    new string[] { "Ctrl+B", "The new layout: fold or unfold the sidebar" },
                     new string[] { "Ctrl+C", "Copy the selected row" },
                     new string[] { "F1", "About TrackVice" },
                     new string[] { "Esc", "Clear the search, or close a page" }));

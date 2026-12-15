@@ -1935,49 +1935,74 @@ namespace TrackVice
         void OpenSettings(string page, string setting)
         {
             Telemetry.Count("settings");
+            if (NewLayout)
+            {
+                SettingDef found = setting != null ? SettingsCatalog.Find(setting) : null;
+                ShowShellPage(ShellPages.Settings, ShellPages.SettingsState(page ?? (found != null ? found.Page : null), setting), true);
+                return;
+            }
             using (SettingsDialog d = new SettingsDialog(theme, page))
             {
                 SettingDef def = setting != null ? SettingsCatalog.Find(setting) : null;
                 if (def != null) d.ShowPage(def.Page, def.Id);
-                d.ThemeChanged += delegate
-                {
-                    theme = Theme.Named(Theme.SavedName());
-                    ApplyTheme();
-                };
-                d.IntervalChanged += delegate
-                {
-                    if (engine != null && engine.Mode == Modes.Live)
-                    {
-                        engine.PollIntervalMs = Settings.PollMs;
-                        pollTimer.Interval = engine.PollIntervalMs;
-                    }
-                };
-                d.StuckChanged += delegate
-                {
-                    Finder.StuckAfter = TimeSpan.FromMinutes(Settings.StuckMinutes);
-                    if (engine != null) { Finder.Run(engine.S, engine.Now, engine.Mode == Modes.Live || engine.Mode == Modes.Demo); Bind(); }
-                };
+                d.LayoutNow = NewLayout ? LayoutChoice.New : LayoutChoice.Classic;
+                WireSettings(d);
                 d.ShowDialog(this);
-                if (SignedOut)
-                {
-                    SignedOut = false;
-                    graph = null;
-                    intuneCatalog = null;
-                    ForgetIntuneNames();
-                    agentNames.Forget(IntuneKey);
-                    Status("Signed out of Intune. The kept names are deleted.");
-                }
-                if (d.RestartRequested)
-                {
-                    if (Program.RestartElevated()) { Close(); return; }
-                    Status("TrackVice was not restarted as administrator.");
-                }
-                if (d.ReadAgain && engine != null && engine.Mode == Modes.Live)
-                {
-                    Begin(Settings.NewLive(), watching || Settings.WatchOnStart);
-                    Status("Reading " + Settings.HoursText(Hours) + "\u2026");
-                }
+                AfterSettings(d);
             }
+        }
+
+        // What a change in Settings does to the window, for the dialog and for the Settings page of the new layout.
+        void WireSettings(SettingsDialog d)
+        {
+            d.ThemeChanged += delegate
+            {
+                theme = Theme.Named(Theme.SavedName());
+                ApplyTheme();
+            };
+            d.IntervalChanged += delegate
+            {
+                if (engine != null && engine.Mode == Modes.Live)
+                {
+                    engine.PollIntervalMs = Settings.PollMs;
+                    pollTimer.Interval = engine.PollIntervalMs;
+                }
+            };
+            d.StuckChanged += delegate
+            {
+                Finder.StuckAfter = TimeSpan.FromMinutes(Settings.StuckMinutes);
+                if (engine != null) { Finder.Run(engine.S, engine.Now, engine.Mode == Modes.Live || engine.Mode == Modes.Demo); Bind(); }
+            };
+            d.SidebarChanged += delegate
+            {
+                view.Folded = Prefs.GetBool("SidebarFolded", false);
+                FitSidebar();
+            };
+        }
+
+        // After Settings closes: the sign-out, a restart as administrator, reading the device again, and a new layout.
+        void AfterSettings(SettingsDialog d)
+        {
+            if (SignedOut)
+            {
+                SignedOut = false;
+                graph = null;
+                intuneCatalog = null;
+                ForgetIntuneNames();
+                agentNames.Forget(IntuneKey);
+                Status("Signed out of Intune. The kept names are deleted.");
+            }
+            if (d.RestartRequested)
+            {
+                if (Program.RestartElevated()) { Close(); return; }
+                Status("TrackVice was not restarted as administrator.");
+            }
+            if (d.ReadAgain && engine != null && engine.Mode == Modes.Live)
+            {
+                Begin(Settings.NewLive(), watching || Settings.WatchOnStart);
+                Status("Reading " + Settings.HoursText(Hours) + "\u2026");
+            }
+            if (d.LayoutPicked != null) SetLayoutLater(d.LayoutPicked == LayoutChoice.New, true);
         }
 
         void About()
@@ -2036,7 +2061,8 @@ namespace TrackVice
             }
             if (start.Compact) ToggleCompact();
             Form page = null;
-            if (SettingsDialog.IsShotPage(start.Page)) page = SettingsDialog.ForShot(theme, start.Page, start.Select);
+            if (NewLayout && ShellPages.Is(start.Page)) ShotShell();
+            else if (SettingsDialog.IsShotPage(start.Page)) page = SettingsDialog.ForShot(theme, start.Page, start.Select);
             else if (start.Page == "about") page = new AboutDialog(theme);
             else if (start.Page == "palette") ShotPalette();
             else if (start.Page == NotePage) page = ShotNote();
@@ -2127,12 +2153,39 @@ namespace TrackVice
 
         // ---------- window ----------
 
+        // The keys of the new layout: the page first, then Ctrl+1 to Ctrl+6 and Ctrl+B. Classic has none of them.
+        bool NewLayoutKey(Keys keyData)
+        {
+            if (activePage != null && activePage.HandleKey(keyData)) return true;
+            switch (keyData)
+            {
+                case Keys.Control | Keys.D1: ShowShellPage(ShellPages.Overview, null, true); return true;
+                case Keys.Control | Keys.D2: ShowShellPage(ShellPages.Watch, null, true); return true;
+                case Keys.Control | Keys.D3: ShowShellPage(ShellPages.Devices, null, true); return true;
+                case Keys.Control | Keys.D4: ShowShellPage(ShellPages.Customers, null, true); return true;
+                case Keys.Control | Keys.D5: ShowShellPage(ShellPages.Reports, null, true); return true;
+                case Keys.Control | Keys.D6: ShowShellPage(ShellPages.Settings, null, true); return true;
+                case Keys.Control | Keys.B: ToggleSidebar(); return true;
+                case Keys.Control | Keys.D: ShowShellPage(ShellPages.Devices, null, true); return true;
+                case Keys.Control | Keys.F:
+                    if (activePage == null || activePage.Id == ShellPages.Watch) return false;
+                    if (!activePage.FocusSearch()) topBar.Search.Focus();
+                    return true;
+                case Keys.F5:
+                    if (activePage == null || activePage.Id == ShellPages.Watch) return false;
+                    activePage.RefreshNow(true);
+                    return true;
+            }
+            return false;
+        }
+
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             try
             {
                 // The palette takes the keys while it is open, so no shortcut works on the window behind it.
                 if (palette != null && palette.IsOpen) return PaletteKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+                if (NewLayout && NewLayoutKey(keyData)) return true;
                 switch (keyData)
                 {
                     case Keys.F5: if (engine != null) { if (engine.Mode == Modes.Live) Begin(Settings.NewLive(), watching); else if (engine.Mode == Modes.Folder) Begin(Engine.ForFolder(engine.S.SourcePath), false); } return true;

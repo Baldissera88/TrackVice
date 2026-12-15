@@ -2,6 +2,7 @@ namespace TrackVice.Tests
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
 
     public static class V30ShellTests
     {
@@ -13,6 +14,8 @@ namespace TrackVice.Tests
             Pages();
             Contract();
             Settings();
+            Host();
+            Cache();
         }
 
         static void Ranges()
@@ -256,6 +259,160 @@ namespace TrackVice.Tests
             string cli = System.IO.File.ReadAllText("src/Program.cs");
             T.Check(cli.Contains("\"--layout\"") && cli.Contains("\"--range\"") && cli.Contains("\"--customer\"") && cli.Contains("\"--fold\"") && cli.Contains("\"--offline\""), "Program parses the layout options");
             T.Check(pages.Contains("--layout new|classic") && System.IO.File.ReadAllText("docs/REFERENCE.md").Contains("--layout new|classic"), "--layout is documented");
+        }
+    
+        static string Src(string f) { return System.IO.File.ReadAllText("src/" + f).Replace("\r\n", "\n"); }
+
+        static int Count(string text, string find)
+        {
+            int n = 0, i = 0;
+            while ((i = text.IndexOf(find, i, StringComparison.Ordinal)) >= 0) { n++; i += find.Length; }
+            return n;
+        }
+
+        // Source checks of the shell: the window code is not in the test build, so its rules are read from the text.
+        static void Host()
+        {
+            string host = Src("Ui.ShellHost.cs"), oh = Src("Ui.OverviewHost.cs"), mf = Src("Ui.MainForm.cs"), pal = Src("Ui.CommandPalette.cs");
+            // Pages: ShowPage hides every registered page.
+            T.Check(oh.Contains("foreach (Control c in inWindowPages) if (c != p) c.Visible = false;"), "ShowPage hides every registered page");
+            T.Check(oh.Contains("foreach (Control c in inWindowPages) c.Visible = false;"), "HidePages hides every registered page");
+            T.Check(oh.Contains("inWindowPages.Add(page);"), "a classic page is registered when it is made");
+            T.Check(host.Contains("inWindowPages.Add(v);"), "the view of a new page is registered when it is made");
+            T.Check(oh.Contains("if (NewLayout) { ShowShellPage(ShellPages.Overview, null, record); return; }"), "Home goes to the Overview page in the new layout");
+            T.Check(oh.Contains("else if (e.Kind == NavEntry.Page) ShowShellPage(e.PageId, e.State, false);"), "Back and Forward show a page again with its state");
+            T.Check(oh.Contains("SaveActiveState();\n                nav.Visit(n);"), "the state of the page is kept before a device is opened");
+            // Switching: SetLayout is called only through BeginInvoke from page and settings handlers.
+            int direct = 0;
+            foreach (string f in System.IO.Directory.GetFiles("src", "Ui.*.cs"))
+            {
+                string t = System.IO.File.ReadAllText(f);
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(t, @"(?<![\w])SetLayout\("))
+                {
+                    string name = System.IO.Path.GetFileName(f);
+                    if (name == "Ui.ShellHost.cs") continue;
+                    direct++;
+                    T.Check(false, name + " calls SetLayout directly");
+                }
+            }
+            T.Eq(0, direct, "no file but the shell calls SetLayout");
+            T.Check(host.Contains("BeginInvoke((MethodInvoker)delegate { Safe.Run(delegate { SetLayout(toNew, save); }); });"), "SetLayoutLater goes through BeginInvoke");
+            T.Check(Count(host, "SetLayout(") == 3 && host.Contains("void SetLayout(bool toNew, bool save)") && host.Contains("if (!NewLayout) SetLayout(true, false);"), "SetLayout is only called by the shell itself (a screenshot) and SetLayoutLater");
+            T.Check(oh.Contains("SetLayoutLater(true, true)") && mf.Contains("SetLayoutLater(d.LayoutPicked == LayoutChoice.New, true)") && pal.Contains("SetLayoutLater(!NewLayout, true)"), "Try, Settings and the palette switch later");
+            T.Check(host.Contains("if (!LayoutChoice.CanSwitch(layoutPolicy)) return;"), "a policy stops the switch");
+            T.Check(host.Contains("nav.RemoveKind(NavEntry.Page);"), "leaving the new layout drops its page entries from Back and Forward");
+            T.Check(host.Contains("LayoutChoice.Resolve(layoutPolicy, Prefs.Get(LayoutChoice.PrefKey, null), start.Layout, start.Shot != null)"), "the layout is chosen by policy, saved choice and --layout");
+            T.Check(oh.Contains("p.TryShown = LayoutChoice.CanSwitch(layoutPolicy);"), "a policy hides Try the new UI");
+            T.Check(pal.Contains("if (LayoutChoice.CanSwitch(layoutPolicy))"), "a policy leaves the switch entries out of the palette");
+            // Keys.
+            T.Check(mf.Contains("if (NewLayout && NewLayoutKey(keyData)) return true;"), "the new layout keys run only in the new layout");
+            T.Eq(1, Count(mf, "activePage.HandleKey(keyData)"), "HandleKey is called in one place");
+            int at = mf.IndexOf("bool NewLayoutKey(Keys keyData)", StringComparison.Ordinal), end = mf.IndexOf("protected override bool ProcessCmdKey", StringComparison.Ordinal);
+            string keys = mf.Substring(at, end - at);
+            T.Check(keys.Contains("activePage.HandleKey(keyData)"), "the page gets the key first");
+            foreach (string k in new string[] { "Keys.D1", "Keys.D2", "Keys.D3", "Keys.D4", "Keys.D5", "Keys.D6", "Keys.Control | Keys.B" })
+            {
+                T.Check(keys.Contains(k), "the new layout has " + k);
+                T.Eq(1, Count(mf, k), k + " is only in the new layout keys");
+            }
+            T.Check(Count(mf, "if (activePage == null || activePage.Id == ShellPages.Watch) return false;") == 2, "Ctrl+F and F5 on Watch are the classic ones");
+            // Constructor: the classic children are added in the same order, and the shell is added after them.
+            int c0 = mf.IndexOf("Controls.Add(content);", StringComparison.Ordinal), c1 = mf.IndexOf("Controls.Add(statusBar);", StringComparison.Ordinal);
+            T.Check(c0 > 0 && c1 > c0, "the constructor adds the classic children");
+            string seq = string.Join(",", System.Text.RegularExpressions.Regex.Matches(mf.Substring(c0, c1 - c0 + 30), @"Controls\.Add\((\w+)\)").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToArray());
+            T.Eq("content,tabs,rail,chips,banner,busyBar,header,statusBar", seq, "the classic children are added in the same order");
+            T.Check(mf.IndexOf("BuildShell();", StringComparison.Ordinal) > c1 && mf.IndexOf("WireOffline();", StringComparison.Ordinal) > mf.IndexOf("BuildShell();", StringComparison.Ordinal), "BuildShell and WireOffline come after the classic children");
+            T.Check(host.Contains("Controls.Add(topBar);\n            Controls.Add(sidebar);"), "the top bar and the sidebar are added last, so they are docked first");
+            T.Check(host.Contains("header.Visible = !toNew;") && host.Contains("sidebar.Visible = toNew;") && host.Contains("topBar.Visible = toNew;"), "the chrome toggles the header, the sidebar and the top bar only");
+            // The page host.
+            T.Check(host.Contains("p.Activate(shellCtx, state)") && host.Contains("p.Deactivate()"), "pages are activated and deactivated");
+            T.Check(host.Contains("IShellPage MakeOverviewPage") == false && host.Contains("MakeOverviewPage()") && host.Contains("MakeSettingsPage()"), "the host calls every Make*Page");
+            T.Check(oh.Contains("(OverviewVisible || SnapshotPageVisible) && WindowShown") && oh.Contains("if (overviewPage == null && !NewLayout) return;"), "the Overview read goes on while a page that uses it is shown");
+            T.Check(oh.Contains("NotifySnapshot();"), "a new read reaches the page");
+            // Every page class implements Shot.
+            foreach (string f in System.IO.Directory.GetFiles("src", "Ui.*.cs"))
+            {
+                string t = System.IO.File.ReadAllText(f);
+                System.Text.RegularExpressions.MatchCollection ms = System.Text.RegularExpressions.Regex.Matches(t, @"class (\w+)\s*:\s*(?:ShellPage|IShellPage)");
+                for (int i = 0; i < ms.Count; i++)
+                {
+                    string name = ms[i].Groups[1].Value;
+                    if (name == "PlaceholderPage") continue;
+                    int to = i + 1 < ms.Count ? ms[i + 1].Index : t.Length;
+                    T.Check(t.Substring(ms[i].Index, to - ms[i].Index).Contains("void Shot("), name + " implements Shot");
+                }
+            }
+            // Sidebar, top bar, settings.
+            string sh = Src("Ui.Shell.cs");
+            T.Check(sh.Contains("PaintedAccessible") && sh.Contains("AccessibleName = \"Main\"") && sh.Contains("Keys.Up") && sh.Contains("Keys.Down") && sh.Contains("Keys.Enter"), "the sidebar has an accessible name and the arrow keys");
+            T.Check(sh.Contains("new HeaderSearch()") && sh.Contains("class RangeButton") && sh.Contains("class CustomerButton"), "the top bar has the search, the customer and the range");
+            T.Check(sh.Contains("foreach (TimeRange r in TimeRange.All)") && sh.Contains("view.SetRange(pick)"), "the range button lists every range");
+            T.Check(!sh.Contains("CustomerUi.Book.Current ="), "the customer filter never changes the customer in use");
+            T.Check(!sh.Contains("Prefs.Set(\"TimeRange\""), "a range change at the top is for this session only");
+            T.Check(Src("Ui.SettingsAppearance.cs").Contains("Prefs.Set(\"TimeRange\", pick.Id)"), "the setting saves the start range");
+            T.Check(Src("Ui.SettingsAppearance.cs").Contains("segLayout") && Src("Ui.SettingsAppearance.cs").Contains("locks.TryGetValue(\"layout\""), "the layout row follows a policy");
+            T.Check(Src("Ui.Settings.cs").Contains("case SettingsCatalog.Appearance: BuildAppearance(l); break;") && Src("Ui.Settings.cs").Contains("public event EventHandler ThemeChanged, IntervalChanged, StuckChanged, LayoutChanged, SidebarChanged;"), "Settings has the Appearance subject and LayoutChanged");
+            T.Check(mf.Contains("void AfterSettings(SettingsDialog d)") && mf.Contains("void WireSettings(SettingsDialog d)") && mf.Contains("d.ShowDialog(this);\n                AfterSettings(d);"), "the classic Settings dialog uses WireSettings and AfterSettings");
+            T.Check(mf.Contains("ShowShellPage(ShellPages.Settings, ShellPages.SettingsState("), "OpenSettings goes to the Settings page in the new layout");
+            T.Check(host.Contains("ShotShell()") && mf.Contains("if (NewLayout && ShellPages.Is(start.Page)) ShotShell();"), "--layout new --page shows the page");
+            T.Check(host.Contains("r.Offline = start.Offline;") && host.Contains("r.Select = start.Select;"), "the shot request carries --select, --tab and --offline");
+        }
+
+        static void Cache()
+        {
+            T.Eq(false, ShellFold.ShouldFold(1000, false, 1.0), "1000 px is wide enough");
+            T.Eq(true, ShellFold.ShouldFold(999, false, 1.0), "999 px folds");
+            T.Eq(true, ShellFold.ShouldFold(1400, true, 1.0), "the saved fold in a wide window");
+            T.Eq(true, ShellFold.ShouldFold(1100, false, 1.25), "125 % scale folds at 1250 px");
+            T.Eq(false, ShellFold.ShouldFold(1250, false, 1.25), "125 % scale at 1250 px");
+            string a, b;
+            ShellSummary.Texts(6, 3, out a, out b);
+            T.Eq("6 deploying", a, "summary deploying");
+            T.Eq("3 need attention", b, "summary attention");
+            ShellSummary.Texts(0, 1, out a, out b);
+            T.Eq("None deploying", a, "summary none deploying");
+            T.Eq("1 needs attention", b, "summary one");
+            ShellSummary.Texts(2, 0, out a, out b);
+            T.Eq("", b, "no attention, no second part");
+            Dictionary<string, string> st = ShellPages.ParseState("tab=customers;chip=failed;bad;=x");
+            T.Eq("customers", st["tab"], "state tab");
+            T.Eq("failed", st["CHIP"], "state keys ignore case");
+            T.Eq(2, st.Count, "bad parts are skipped");
+            T.Eq(0, ShellPages.ParseState(null).Count, "no state");
+            T.Eq("page=appearance;setting=layout", ShellPages.SettingsState("appearance", "layout"), "settings state");
+            T.Eq("setting=layout", ShellPages.SettingsState(null, "layout"), "settings state without a page");
+            T.Eq(null, ShellPages.SettingsState(null, ""), "settings state of nothing");
+            // The report cache: one build per range, customer, side and snapshot.
+            OverviewFilter f = new OverviewFilter();
+            f.Customer = "Contoso";
+            DateTime read = new DateTime(2026, 12, 14, 9, 0, 0, DateTimeKind.Utc);
+            string k1 = ReportCache.Key(TimeRange.Week, f, read, DateTime.Today);
+            string k2 = ReportCache.Key(TimeRange.Month, f, read, DateTime.Today);
+            f.Customer = "contoso";
+            T.Eq(k1, ReportCache.Key(TimeRange.Week, f, read, DateTime.Today), "the key ignores the case of the customer");
+            T.Check(k1 != k2, "another range, another key");
+            T.Check(k1 != ReportCache.Key(TimeRange.Week, f, read.AddSeconds(1), DateTime.Today), "another snapshot, another key");
+            f.Side = "sccm";
+            T.Check(k1 != ReportCache.Key(TimeRange.Week, f, read, DateTime.Today), "another side, another key");
+            T.Check(ReportCache.Key(TimeRange.Today, null, read, new DateTime(2026, 12, 14)) != ReportCache.Key(TimeRange.Today, null, read, new DateTime(2026, 12, 15)), "Today is another report the next day");
+            T.Eq(ReportCache.Key(TimeRange.Week, null, read, new DateTime(2026, 12, 14)), ReportCache.Key(TimeRange.Week, null, read, new DateTime(2026, 12, 15)), "other ranges do not care about the day");
+            ReportCache c = new ReportCache();
+            int calls = 0;
+            RangeReport rep = new RangeReport();
+            T.Check(c.Wait("k", delegate { calls++; }), "the first asker builds");
+            T.Check(!c.Wait("k", delegate { calls++; }), "the second asker waits");
+            List<Action<RangeReport>> waiters = c.Finish("k", rep);
+            T.Eq(2, waiters.Count, "both are called");
+            foreach (Action<RangeReport> w in waiters) w(rep);
+            T.Eq(2, calls, "both callbacks ran");
+            RangeReport got;
+            T.Check(c.TryGet("k", out got) && got == rep, "the report is kept");
+            T.Check(c.Wait("k2", null), "another key builds");
+            for (int i = 0; i < 12; i++) { c.Wait("x" + i, null); c.Finish("x" + i, new RangeReport()); }
+            T.Eq(ReportCache.Max, c.Count, "the newest eight are kept");
+            T.Check(!c.TryGet("k", out got), "the oldest is dropped");
+            c.Clear();
+            T.Eq(0, c.Count, "cleared");
         }
     }
 }

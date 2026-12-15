@@ -610,9 +610,27 @@ namespace TrackVice
             p.Hint = "Alt+Home";
             p.Glyph = bHome.Glyph;
             l.Add(p);
-            p = Entry(CommandGroups.Pages, "Devices", "Recent devices, and a search over them", "recent find search", delegate { OpenRecentList(""); });
+            p = Entry(CommandGroups.Pages, "Devices", NewLayout ? "Every device in the time range, and a search over them" : "Recent devices, and a search over them", "recent find search", delegate { if (NewLayout) ShowShellPage(ShellPages.Devices, null, true); else OpenRecentList(""); });
             p.Glyph = Glyphs2.Apps;
+            if (NewLayout) p.Hint = "Ctrl+3";
             l.Add(p);
+            if (NewLayout)
+            {
+                p = Entry(CommandGroups.Pages, "Customers", "Each customer: where its data goes, its agents and what to fix", "customer cards storage agents", delegate { ShowShellPage(ShellPages.Customers, null, true); });
+                p.Glyph = Glyphs2.People;
+                p.Hint = "Ctrl+4";
+                l.Add(p);
+                p = Entry(CommandGroups.Pages, "Reports", "Numbers, charts and exports for the time range", "statistics report export csv pdf history", delegate { ShowShellPage(ShellPages.Reports, null, true); });
+                p.Glyph = Glyphs.Log;
+                p.Hint = "Ctrl+5";
+                l.Add(p);
+            }
+            if (LayoutChoice.CanSwitch(layoutPolicy))
+            {
+                p = Entry(CommandGroups.Pages, NewLayout ? "Use the classic layout" : "Use the new layout", NewLayout ? "Back to the header and the Overview TrackVice had before 3.0" : "A sidebar and one time range for every page", "layout classic new sidebar switch try back", delegate { SetLayoutLater(!NewLayout, true); });
+                p.Glyph = Glyphs.Theme;
+                l.Add(p);
+            }
             p = Entry(CommandGroups.Pages, "Check my setup", "Storage, customer code, published version, script and the last device of " + (CustomerUi.CurrentName ?? "the customer in use"), "check health status setup verify expire links script assigned version", delegate { OpenSetupCheck(CustomerUi.Book.Current); });
             p.Glyph = Glyphs.Shield;
             l.Add(p);
