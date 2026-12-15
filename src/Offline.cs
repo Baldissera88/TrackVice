@@ -6,35 +6,85 @@ namespace TrackVice
     using System.IO;
     using System.Net;
     using System.Net.Sockets;
+    using System.Runtime.InteropServices;
     using System.Threading;
 
-    // Whether a failed read failed because there is no connection. Phase 0: web and socket errors only.
+    // Whether a failed read failed because there is no connection (and not because of a sign-in, a permission, a missing
+    // container or a storage account that is gone).
     public static class ConnectionLoss
     {
+        const int MaxDepth = 8;
+        static readonly string[] NotNetwork = { "trust relationship", "certificate", "ssl", "secure channel" };
+
         public static bool Is(Exception ex)
         {
-            for (int depth = 0; ex != null && depth < 8; depth++, ex = ex.InnerException)
+            for (int depth = 0; ex != null && depth < MaxDepth; depth++, ex = ex.InnerException)
             {
-                if (ex is SocketException) return true;
+                if (ex is System.Security.Authentication.AuthenticationException || ex is UnauthorizedAccessException) return false;
+                if (ex is SocketException || ex is TimeoutException) return true;
                 WebException w = ex as WebException;
                 if (w != null)
                 {
-                    switch (w.Status)
-                    {
-                        case WebExceptionStatus.NameResolutionFailure:
-                        case WebExceptionStatus.ConnectFailure:
-                        case WebExceptionStatus.Timeout:
-                        case WebExceptionStatus.ProxyNameResolutionFailure:
-                        case WebExceptionStatus.ConnectionClosed:
-                        case WebExceptionStatus.ReceiveFailure:
-                        case WebExceptionStatus.SendFailure:
-                        case WebExceptionStatus.KeepAliveFailure:
-                        case WebExceptionStatus.Pending:
-                            return true;
-                    }
+                    if (w.Status == WebExceptionStatus.ProtocolError) return false;
+                    if (LostStatus(w.Status)) return !Gone(w.Message);
+                    continue;
+                }
+                GraphException g = ex as GraphException;
+                if (g != null && g.Status != 0) return false;
+                UploadException u = ex as UploadException;
+                if (u != null)
+                {
+                    if (u.Status != 0) return false;
+                    if (u.Kind == UploadFault.Network) return !Gone(u.Message);
+                }
+                SetupException s = ex as SetupException;
+                if (s != null && s.Status != 0) return false;
+                COMException c = ex as COMException;
+                if (c != null && (c.ErrorCode == unchecked((int)0x800706BA) || c.ErrorCode == unchecked((int)0x800706BF))) return true;
+                if (ex is System.Management.ManagementException && Has(ex.Message, "RPC server is unavailable")) return true;
+                // The stores and Graph keep only the text of a failed request: "Could not reach host: ...", made when no answer came.
+                if (ex.Message != null && ex.Message.StartsWith("Could not reach ", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (string n in NotNetwork) if (Has(ex.Message, n)) return false;
+                    return !Gone(ex.Message);
                 }
             }
             return false;
+        }
+
+        // True for a storage check that could not get an answer (StorageHealth.Unreachable). Gone is not a lost connection.
+        public static bool IsUnreachable(StorageCheck c)
+        {
+            return c != null && c.Health == StorageHealth.Unreachable;
+        }
+
+        static bool LostStatus(WebExceptionStatus s)
+        {
+            switch (s)
+            {
+                case WebExceptionStatus.NameResolutionFailure:
+                case WebExceptionStatus.ConnectFailure:
+                case WebExceptionStatus.Timeout:
+                case WebExceptionStatus.ProxyNameResolutionFailure:
+                case WebExceptionStatus.ConnectionClosed:
+                case WebExceptionStatus.ReceiveFailure:
+                case WebExceptionStatus.SendFailure:
+                case WebExceptionStatus.KeepAliveFailure:
+                case WebExceptionStatus.Pending:
+                    return true;
+            }
+            return false;
+        }
+
+        // A storage host DNS cannot find while the network works: the account is gone, which keeps its own message.
+        static bool Gone(string message)
+        {
+            return StorageReach.Explain(message) != null;
+        }
+
+        static bool Has(string text, string part)
+        {
+            return text != null && text.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 
