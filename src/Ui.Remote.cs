@@ -41,6 +41,13 @@ namespace TrackVice
         static readonly int[] SinceHours = { 24, 72, 168, 720, 0 };
         List<RemoteDeployment> all = new List<RemoteDeployment>();
         bool loading;
+        // Set by the new layout only: the period the list starts with, in hours (the smallest choice that covers it, and
+        // All when none does). -1 keeps the classic start, 3 days.
+        public int PresetHours = -1;
+        bool presetting;
+        // Whether the last read lost the connection. The rows of the last good read stay on screen.
+        readonly ReadStatus readState = new ReadStatus("");
+        EventHandler networkBack;
         // When the list is read again: RefreshCadence by source, faster while a device deploys, paused while hidden.
         readonly RefreshTimer refresher;
 
@@ -111,7 +118,7 @@ namespace TrackVice
             search.TextChanged += delegate { typing.Stop(); typing.Start(); };
             since.Selected = 1;
             since.Margin = new Padding(0, 0, Dpi.S(12), 0);
-            since.Changed += Safe.Wrap(delegate { LoadList(); });
+            since.Changed += Safe.Wrap(delegate { if (!presetting) LoadList(); });
             themed.Add(since);
             bRefresh.Compact = true;
             bRefresh.AutoWidth();
@@ -227,10 +234,29 @@ namespace TrackVice
             }
             Shown += Safe.Wrap(delegate
             {
+                if (PresetHours > 0)
+                {
+                    presetting = true;
+                    try { since.Selected = TimeRange.Cover(PresetHours, SinceHours); }
+                    finally { presetting = false; }
+                }
                 if (Catalog != null) Connected();
                 else if (demo) { Catalog = DemoCatalog(kind); Connected(); }
             });
-            FormClosed += delegate { cancel.Set(); if (attempt != null) attempt.Set(); typing.Stop(); refresher.Dispose(); };
+            // The network is back: read the list again, now and not at the next tick.
+            networkBack = delegate { Ui(delegate { if (Catalog != null && !loading) LoadList(); }); };
+            NetworkWatch watch = NetworkWatch.Shared;
+            if (watch != null) watch.Back += networkBack;
+            FormClosed += delegate
+            {
+                cancel.Set();
+                if (attempt != null) attempt.Set();
+                typing.Stop();
+                refresher.Dispose();
+                NetworkWatch w = NetworkWatch.Shared;
+                if (w != null) w.Back -= networkBack;
+                if (watch != null && watch != w) watch.Back -= networkBack;
+            };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -630,6 +656,7 @@ namespace TrackVice
             int hours = SinceHours[Math.Max(0, Math.Min(SinceHours.Length - 1, since.Selected))];
             DateTime from = hours <= 0 ? DateTime.UtcNow - OverviewCounts.SccmHistory : DateTime.UtcNow.AddHours(-hours);
             Status("Reading " + c.Title + "…");
+            readState.Begin();
             EarlierRunsTo(c);
             Thread th = new Thread(delegate ()
             {
@@ -656,9 +683,13 @@ namespace TrackVice
                     if (c != Catalog) { if (Catalog != null) LoadList(); return; }
                     if (err != null)
                     {
-                        Status(problem);
+                        // No connection: the rows of the last good read stay, and the line says when that was.
+                        readState.Failed(err, DateTime.UtcNow);
+                        string line = OfflineText.Line(readState, DateTime.UtcNow, null);
+                        Status(line ?? problem);
                         return;
                     }
+                    readState.Good(DateTime.UtcNow);
                     all = l;
                     Bind();
                     int running = 0, failed = 0;
