@@ -23,6 +23,19 @@ namespace TrackVice
         public bool MakePdf, PerDevice;
         public int Period;
         public DateTime From, To;
+        static readonly int[] PeriodHours = { 24, 168, 720, 2160, 8760 };
+        int presetDays = -1;
+
+        // The new layout opens the report with its time range: the smallest fixed period that covers it. -1: the default.
+        public int PresetDays
+        {
+            get { return presetDays; }
+            set
+            {
+                presetDays = value;
+                if (batch && value > 0) period.Selected = TimeRange.Cover(value * 24, PeriodHours);
+            }
+        }
 
         public CustomerReportDialog(Theme t, bool batch, string customerName, string preparedBy, bool edge)
         {

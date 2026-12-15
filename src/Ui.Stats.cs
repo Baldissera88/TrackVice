@@ -58,6 +58,9 @@ namespace TrackVice
         ManualResetEvent cancel;
         // Intune, SCCM or both: which enrollments count. The side the Devices menu is on chooses it at first.
         public string Side = DeviceSides.Both;
+        // The new layout opens this dialog with its time range: the smallest period here that covers it. -1: the default.
+        public int PresetHours = -1;
+        bool presetting;
         Segmented sideFilter;
         List<Session> readSessions = new List<Session>();
         List<string> readKeys = new List<string>();
@@ -106,7 +109,7 @@ namespace TrackVice
             bar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             since.Selected = 1;
             since.Margin = new Padding(0, 0, Dpi.S(12), 0);
-            since.Changed += Safe.Wrap(delegate { LoadStats(); });
+            since.Changed += Safe.Wrap(delegate { if (!presetting) LoadStats(); });
             themed.Add(since);
             bRefresh.Compact = true;
             bRefresh.AutoWidth();
@@ -260,6 +263,12 @@ namespace TrackVice
             };
             Shown += Safe.Wrap(delegate
             {
+                if (PresetHours > 0)
+                {
+                    presetting = true;
+                    try { since.Selected = TimeRange.Cover(PresetHours, SinceHours); }
+                    finally { presetting = false; }
+                }
                 int si = Array.IndexOf(SideFilterUi.Values, Side);
                 if (si > 0) sideFilter.Selected = si;
                 LoadStats();
