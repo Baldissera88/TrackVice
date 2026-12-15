@@ -10,6 +10,8 @@ namespace TrackVice
     // The windows a customer card opens. The page itself opens nothing: every action is a window that exists already.
     public sealed class V3CustomersHost
     {
+        // How the last Check my setup ended.
+        public Func<CheckLevel> LastCheck;
         public Action<Customer> Check, KeepData, LiveView, Edit, CustomerCode, Remove, OpenShare;
         public Action PublishUpdate, AddCustomer, ManageCustomers;
         public Func<Theme> Theme;
@@ -470,10 +472,14 @@ namespace TrackVice
             DateTime now = DateTime.UtcNow;
             OverviewSnapshot snap = Snapshot();
             IList<Customer> customers = Customers();
-            // The Devices number: the devices of the snapshot seen in the range. Beyond 7 days it is only what the
-            // snapshot holds, and the page says so. The device rows of the range (DeviceRows.PerCustomer) come in its place.
-            Dictionary<string, int> counts = demoCounts ?? (snap == null ? null : CustomerCards.CountFromSnapshot(snap, range, now));
-            bool partial = snap != null && demoCounts == null && !range.InSnapshot;
+            // The Devices number: the devices seen in the range, counted as the Devices page counts them. Beyond 7 days
+            // the device lists of the range come from the window's cache (read off the UI thread); until they are read
+            // the number is the snapshot's, and the page says so.
+            RangeListCache lists = Ctx != null ? Ctx.RangeLists : null;
+            bool listed = !range.InSnapshot && lists != null && !Demoing && lists.Has(range);
+            Dictionary<string, int> counts = demoCounts ?? (snap == null ? null : CustomerCards.CountForRange(snap, listed ? lists.Rows(range) : null, range, now));
+            bool partial = snap != null && demoCounts == null && !range.InSnapshot && !listed;
+            if (snap != null && demoCounts == null && !range.InSnapshot && lists != null && !Demoing && active) ReadLists(lists, range);
             List<CustomerCard> cards = CustomerCards.Build(customers, snap, counts, range, demoCustomers != null ? demoPublished : AgentVersions.PublishedNow(), demoCustomers != null ? null : AgentVersions.PlacesNow(), linkEnds, now);
             head.Extra = partial ? "Older than 7 days: the Devices number counts the devices seen in the last 7 days." : "";
             SetHead();
@@ -481,6 +487,43 @@ namespace TrackVice
             if (readLinks && !Demoing && active) ReadLinks(customers);
             if (!Demoing && active) UpdatePlacesUi.RefreshIfStale(delegate { try { BeginInvoke((MethodInvoker)delegate { if (active) Rebuild(false); }); } catch (Exception) { } });
         }
+
+        bool listsReading;
+        int listsReq;
+
+        // Reads the device lists of the range, as the Devices page does (the cache reads a list again only after its
+        // cadence), then builds the cards again.
+        void ReadLists(RangeListCache lists, TimeRange range)
+        {
+            if (listsReading || Ctx == null || Ctx.Sources == null) return;
+            // At most once a minute, also when a list could not be read, so a failing source is not asked in a loop.
+            if (range.Id == listsRange && DateTime.UtcNow - listsAt < TimeSpan.FromSeconds(60)) return;
+            List<IOverviewSource> sources = Ctx.Sources();
+            int req = ++listsReq;
+            listsReading = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { lists.Read(sources, range, DateTime.UtcNow, false); }
+                catch (Exception) { }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            listsReading = false;
+                            listsAt = DateTime.UtcNow;
+                            listsRange = range.Id;
+                            if (req == listsReq && active && !IsDisposed) Rebuild(false);
+                        });
+                    });
+                }
+                catch (Exception) { listsReading = false; }
+            });
+        }
+
+        DateTime listsAt = DateTime.MinValue;
+        string listsRange;
 
         void SetHead()
         {
@@ -606,9 +649,11 @@ namespace TrackVice
             }
         }
 
-        void NoteChecked(string name)
+        CheckLevel NoteChecked(string name)
         {
-            checkedAt[name] = "Checked " + DateTime.Now.ToString("HH:mm") + ".";
+            CheckLevel l = host.LastCheck != null ? host.LastCheck() : CheckLevel.Unknown;
+            checkedAt[name] = CustomerCards.CheckedText(l, DateTime.Now);
+            return l;
         }
 
         // Check my setup for every customer, one after another. Each window is the one Check my setup opens.
@@ -621,12 +666,14 @@ namespace TrackVice
                 Customer c = BookCustomer(v.Card.Name);
                 if (c != null) list.Add(c);
             }
+            List<CheckLevel> levels = new List<CheckLevel>();
             foreach (Customer c in list)
             {
                 if (!active) break;
                 host.Check(c);
-                NoteChecked(c.Name);
+                levels.Add(NoteChecked(c.Name));
             }
+            if (levels.Count > 0 && host.Status != null) host.Status(CustomerCards.CheckSummary(levels));
             if (active) Rebuild(true);
         }
 
@@ -703,6 +750,7 @@ namespace TrackVice
             h.Theme = delegate { return theme; };
             h.Status = delegate (string s) { Status(s); };
             h.Check = delegate (Customer c) { OpenSetupCheck(c); };
+            h.LastCheck = delegate { return lastSetupCheck; };
             h.KeepData = delegate (Customer c) { OpenKeepData(c); };
             h.LiveView = delegate (Customer c) { OpenLiveView(c); };
             h.PublishUpdate = delegate { using (PublishDialog p = PublishDialog.ForCustomer(theme)) p.ShowDialog(this); };

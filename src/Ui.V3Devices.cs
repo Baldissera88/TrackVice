@@ -17,24 +17,10 @@ namespace TrackVice
             return p;
         }
 
-        // The classic list of one source, opened over the new layout with the period of the page. Same as OpenRemote.
+        // The classic list of one source, opened over the new layout with the period of the page.
         void OpenRemoteList(string kind, int hours)
         {
-            IRemoteCatalog existing = kind == RemoteDialog.Intune ? intuneCatalog : kind == RemoteDialog.Agents ? agentCatalog : sccmCatalog;
-            using (RemoteDialog d = new RemoteDialog(kind, theme, existing, graph, false))
-            {
-                d.PresetHours = hours;
-                d.Side = DeviceSides.Both;
-                d.ShowDialog(this);
-                if (kind == RemoteDialog.Agents && d.Catalog != null) SetupSawList(d.Listed);
-                if (kind == RemoteDialog.Intune) { intuneCatalog = d.Catalog; graph = d.Graph; KeepSignIn(graph); if (intuneNames == null) LoadIntuneNames(false); }
-                else if (kind == RemoteDialog.Agents) agentCatalog = d.Catalog;
-                else sccmCatalog = d.Catalog;
-                if (d.Picked == null || d.Catalog == null) return;
-                watchedCustomer = CustomerUi.CurrentName;
-                demoOpen = false;
-                Begin(Engine.ForRemote(d.Catalog.Open(d.Picked), d.Picked), true);
-            }
+            OpenRemote(kind, false, DeviceSides.Both, hours);
         }
     }
 
@@ -142,6 +128,12 @@ namespace TrackVice
         readonly System.Windows.Forms.Timer typing = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
         readonly RangeListCache cache = new RangeListCache();
+
+        // The window's cache, shared with the Customers page; the page's own when it has none.
+        RangeListCache Lists
+        {
+            get { return Ctx != null && Ctx.RangeLists != null ? Ctx.RangeLists : cache; }
+        }
         readonly ReadStatus status = new ReadStatus("Devices");
         readonly Dictionary<FoundDevice, string> labels = new Dictionary<FoundDevice, string>();
         readonly List<ColumnFit.Spec> specs = new List<ColumnFit.Spec>();
@@ -493,7 +485,7 @@ namespace TrackVice
             {
                 RangeListCache.Result res = null;
                 Exception boom = null;
-                try { res = cache.Read(sources, range, DateTime.UtcNow, force); }
+                try { res = Lists.Read(sources, range, DateTime.UtcNow, force); }
                 catch (Exception ex) { boom = ex; }
                 try
                 {
@@ -544,7 +536,7 @@ namespace TrackVice
             OverviewFilter filter = new OverviewFilter();
             filter.Customer = customer;
             DateTime now = Now;
-            rows = DeviceRows.Build(snap, demo != null ? null : cache.Rows(range), filter, range, now);
+            rows = DeviceRows.Build(snap, demo != null ? null : Lists.Rows(range), filter, range, now);
             labels.Clear();
             foreach (FoundDevice f in rows) labels[f] = DeviceRows.StateLabel(f, now);
             DeviceCounts counts = DeviceRows.Counts(rows, Published, now);

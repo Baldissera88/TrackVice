@@ -6,58 +6,10 @@ namespace TrackVice
 
     public sealed partial class MainForm
     {
+        // The page uses the same WireSettings and AfterSettings as the classic Settings dialog.
         IShellPage MakeSettingsPage()
         {
-            return new V3SettingsPage(SettingsPageWire, SettingsPageAfter);
-        }
-
-        // What OpenSettings does around the classic dialog, for the dialog inside the Settings page.
-        void SettingsPageWire(SettingsDialog d)
-        {
-            d.ThemeChanged += delegate
-            {
-                theme = Theme.Named(Theme.SavedName());
-                ApplyTheme();
-            };
-            d.IntervalChanged += delegate
-            {
-                if (engine != null && engine.Mode == Modes.Live)
-                {
-                    engine.PollIntervalMs = Settings.PollMs;
-                    pollTimer.Interval = engine.PollIntervalMs;
-                }
-            };
-            d.StuckChanged += delegate
-            {
-                Finder.StuckAfter = TimeSpan.FromMinutes(Settings.StuckMinutes);
-                if (engine != null) { Finder.Run(engine.S, engine.Now, engine.Mode == Modes.Live || engine.Mode == Modes.Demo); Bind(); }
-            };
-        }
-
-        // The same as after ShowDialog in OpenSettings.
-        void SettingsPageAfter(SettingsDialog d)
-        {
-            if (SignedOut)
-            {
-                SignedOut = false;
-                graph = null;
-                intuneCatalog = null;
-                ForgetIntuneNames();
-                agentNames.Forget(IntuneKey);
-                Status("Signed out of Intune. The kept names are deleted.");
-            }
-            if (d.RestartRequested)
-            {
-                d.RestartRequested = false;
-                if (Program.RestartElevated()) { Close(); return; }
-                Status("TrackVice was not restarted as administrator.");
-            }
-            if (d.ReadAgain && engine != null && engine.Mode == Modes.Live)
-            {
-                d.ReadAgain = false;
-                Begin(Settings.NewLive(), watching || Settings.WatchOnStart);
-                Status("Reading " + Settings.HoursText(Hours) + "…");
-            }
+            return new V3SettingsPage(WireSettings, AfterSettings);
         }
     }
 
@@ -139,7 +91,7 @@ namespace TrackVice
             }
         }
 
-        // Esc, or code in the dialog that calls Close(): "Restart as administrator" is the one that needs the window to act.
+        // Esc, or code in the dialog that closes it: "Restart as administrator" is the one that needs the window to act.
         void OnLeaveRequested(object sender, EventArgs e)
         {
             SettingsDialog d = dialog;

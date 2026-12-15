@@ -137,5 +137,7 @@ namespace TrackVice
         public Action<OverviewFilter, Action<RangeReport>> Report;
         // An overview demo or a shot: no network.
         public Func<bool> IsDemo;
+        // The device lists beyond the snapshot window, one cache for the Devices and Customers pages.
+        public RangeListCache RangeLists;
     }
 }

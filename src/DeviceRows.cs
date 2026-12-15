@@ -385,6 +385,17 @@ namespace TrackVice
         }
 
         // The rows kept now for a range, without reading.
+        // Whether the lists of a range were read (some may have failed), so Rows means the range and not nothing yet.
+        public bool Has(TimeRange range)
+        {
+            if (range == null) range = TimeRange.Default;
+            string prefix = range.Id + "|";
+            lock (gate)
+                foreach (string k in entries.Keys)
+                    if (k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         public List<OverviewDevice> Rows(TimeRange range)
         {
             List<OverviewDevice> l = new List<OverviewDevice>();

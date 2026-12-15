@@ -27,6 +27,12 @@ namespace TrackVice
         FoundScript foundScript;
         IUpdateKeyStore keys = YourStorageUi.Keys;
         bool checkedOnce;
+
+        // The worst level of the lines once the check ran, else Unknown. Read by the Customers page for its cards.
+        public CheckLevel Level
+        {
+            get { return checkedOnce ? SetupCheck.Overall(lines) : CheckLevel.Unknown; }
+        }
         // --select live: the demo adds the live view lines of a customer with customer storage.
         bool liveDemo;
         // --select clean: the demo has nothing wrong, so no overlap either.
@@ -809,10 +815,14 @@ namespace TrackVice
 
     public sealed partial class MainForm
     {
+        // How the last Check my setup ended (the Customers page shows it on the card).
+        CheckLevel lastSetupCheck = CheckLevel.Unknown;
+
         // Check my setup for a customer, then the window its last action asked for.
         void OpenSetupCheck(Customer c)
         {
             Telemetry.Count("check_setup");
+            lastSetupCheck = CheckLevel.Unknown;
             if (c == null)
             {
                 Status("Choose a customer first: Check my setup looks at one customer.");
@@ -823,6 +833,7 @@ namespace TrackVice
             {
                 d.ShowDialog(this);
                 after = d.After;
+                lastSetupCheck = d.Level;
             }
             switch (after)
             {

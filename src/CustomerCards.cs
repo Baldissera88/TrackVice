@@ -84,20 +84,22 @@ namespace TrackVice
             k.Keep = KeepText(Retention.SessionDays(c));
             k.Live = c.LiveOn && !k.IsShare ? "On" : "Off";
 
-            int agents, older;
+            int agents, older, behind;
             string newest, oldVersion, pub;
-            AgentsOf(c.Name, snap, published, places, nowUtc, out agents, out older, out newest, out oldVersion, out pub);
+            AgentsOf(c.Name, snap, published, places, nowUtc, out agents, out older, out behind, out newest, out oldVersion, out pub);
             k.Agents = older > 0 ? older.ToString(CultureInfo.InvariantCulture) + " older" : newest ?? "–";
 
             // The things to fix, in the order of their priority. The first one is the note and decides the button.
             List<string> fix = new List<string>();
             CardAction action = CardAction.None;
             string actionText = "";
-            if (older > 0)
+            // To fix: only agents that are older and did not update in their 6 hours (AgentVersions.Behind), so a card does
+            // not flag agents that are about to update. The Agents number still counts every older one.
+            if (behind > 0)
             {
                 fix.Add(oldVersion == null
-                    ? Plural(older, "device runs", "devices run") + " an agent older than " + pub + ". Publish the agent update."
-                    : Plural(older, "device runs", "devices run") + " agent " + oldVersion + ", older than " + pub + ". Publish the agent update.");
+                    ? Plural(behind, "device runs", "devices run") + " an agent older than " + pub + ". Publish the agent update."
+                    : Plural(behind, "device runs", "devices run") + " agent " + oldVersion + ", older than " + pub + ". Publish the agent update.");
                 action = CardAction.Publish;
                 actionText = "Publish agent update";
             }
@@ -121,6 +123,7 @@ namespace TrackVice
             }
             else if (k.IsShare) k.Note = "File share: no live view or history records.";
             else if (known && n == 0) k.Note = "No devices seen " + SeenIn(range) + ".";
+            else if (older > 0) k.Note = Plural(older, "device runs", "devices run") + " an older agent. None has missed its update yet.";
             else if (agents > 0) k.Note = Plural(agents, "device is", "devices are") + " on the newest agent.";
             else k.Note = "Nothing to fix.";
 
@@ -228,10 +231,11 @@ namespace TrackVice
 
         // The agents of one customer that uploaded in the last 2 days (as the Agents tile counts them).
         static void AgentsOf(string customer, OverviewSnapshot snap, string published, IList<UpdateLocation> places, DateTime nowUtc,
-            out int agents, out int older, out string newest, out string oldVersion, out string pub)
+            out int agents, out int older, out int behind, out string newest, out string oldVersion, out string pub)
         {
             agents = 0;
             older = 0;
+            behind = 0;
             newest = null;
             oldVersion = null;
             pub = null;
@@ -249,6 +253,7 @@ namespace TrackVice
                 if (AgentVersions.Older(v, pub))
                 {
                     older++;
+                    if (AgentVersions.Behind(o, pub, nowUtc)) behind++;
                     if (oldVersion == null) oldVersion = v;
                     else if (oldVersion != v) mixed = true;
                 }
@@ -273,6 +278,46 @@ namespace TrackVice
                 rows.Add(FoundDevice.Of(o));
             }
             return rows;
+        }
+
+        // The line on a card after Check my setup: "Checked 10:42: all good."
+        public static string CheckedText(CheckLevel l, DateTime localTime)
+        {
+            string at = "Checked " + localTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            switch (l)
+            {
+                case CheckLevel.Good: return at + ": all good.";
+                case CheckLevel.Warn: return at + ": something ends soon.";
+                case CheckLevel.Bad: return at + ": something to fix.";
+                default: return at + ".";
+            }
+        }
+
+        // After Check all: "Checked 3 customers: 2 all good, 1 to fix."
+        public static string CheckSummary(IList<CheckLevel> levels)
+        {
+            int good = 0, warn = 0, bad = 0, unknown = 0;
+            foreach (CheckLevel l in levels)
+            {
+                if (l == CheckLevel.Good) good++;
+                else if (l == CheckLevel.Warn) warn++;
+                else if (l == CheckLevel.Bad) bad++;
+                else unknown++;
+            }
+            List<string> parts = new List<string>();
+            if (good > 0) parts.Add(good.ToString(CultureInfo.InvariantCulture) + " all good");
+            if (warn > 0) parts.Add(warn.ToString(CultureInfo.InvariantCulture) + " with something that ends soon");
+            if (bad > 0) parts.Add(bad.ToString(CultureInfo.InvariantCulture) + " to fix");
+            if (unknown > 0) parts.Add(unknown.ToString(CultureInfo.InvariantCulture) + " not checked");
+            string head = "Checked " + Plural(levels.Count, "customer", "customers");
+            return parts.Count == 0 ? head + "." : head + ": " + string.Join(", ", parts.ToArray()) + ".";
+        }
+
+        // Devices per customer in the range, as the Devices page counts them: beyond the snapshot window with the range
+        // lists the Devices page reads too (one shared cache), so the numbers add up to the Devices page.
+        public static Dictionary<string, int> CountForRange(OverviewSnapshot snap, List<OverviewDevice> rangeRows, TimeRange range, DateTime nowUtc)
+        {
+            return DeviceRows.PerCustomer(DeviceRows.Build(snap, rangeRows, null, range, nowUtc));
         }
 
         // Devices per customer in the range, counted by DeviceRows.PerCustomer like the Devices page.

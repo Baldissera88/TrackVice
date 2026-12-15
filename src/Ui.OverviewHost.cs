@@ -146,7 +146,7 @@ namespace TrackVice
                 if (t != null) ShowList(e.ListId, e.Title, (string)t[0], (Func<string, List<FoundDevice>>)t[1], t[2] as RecentStore, (string)t[3]);
             }
             else if (e.Kind == NavEntry.Page) ShowShellPage(e.PageId, e.State, false);
-            else if (engine != null && e.Tag == engine) { ShowDeviceView(); if (NewLayout) ShowShellPage(ShellPages.Watch, null, false); }
+            else if (engine != null && e.Tag == engine) ShowDeviceView();
             else if (e.Target != null) OpenTarget(e.Target, true);
             else
             {
@@ -176,6 +176,7 @@ namespace TrackVice
             foreach (Control c in new Control[] { chips, rail, tabs, content, banner }) c.Visible = false;
             if (setupBar != null) setupBar.Visible = false;
             foreach (Control c in inWindowPages) if (c != p) c.Visible = false;
+            deviceViewHidden = false;
             p.Visible = true;
             p.BringToFront();
             if (watching && engine != null) { pausedForPage = true; SetWatching(false); }
@@ -194,7 +195,7 @@ namespace TrackVice
         // Called at the end of each Bind, so a page keeps its own title while the device behind it is read.
         void KeepPageTitle()
         {
-            if (NewLayout && activePage != null && activePage.View != null) PageTitle(activePage.Title);
+            if (NewLayout && activePage != null && activePage.View != null && activePage.Id != ShellPages.Watch) PageTitle(activePage.Title);
             else if (OverviewVisible) PageTitle("Overview");
             else if (ListVisible && nav.Current != null) PageTitle(nav.Current.Title);
         }
@@ -207,7 +208,22 @@ namespace TrackVice
         // Back to the device: the window as it was before a page was shown, and watching again if it was.
         void ShowDeviceView()
         {
-            bool was = PageVisible;
+            // The new layout shows the device on Watch.
+            if (NewLayout)
+            {
+                if (!WatchPageShown) ShowShellPage(ShellPages.Watch, null, false);
+                return;
+            }
+            RestoreDeviceView();
+        }
+
+        // Set while the new Watch hides the classic controls of the device view.
+        bool deviceViewHidden;
+
+        void RestoreDeviceView()
+        {
+            bool was = PageVisible || deviceViewHidden;
+            deviceViewHidden = false;
             HidePages();
             if (!was) return;
             foreach (Control c in new Control[] { chips, rail, tabs, content }) c.Visible = true;
@@ -265,7 +281,7 @@ namespace TrackVice
             else if (id == OverviewModel.Customer) OpenAddCustomer(false);
             else if (id == OverviewModel.Sccm) OpenSccmSetup(false);
             overviewSig = null;
-            if (OverviewVisible) RefreshOverview(true);
+            if (OverviewVisible || SnapshotPageVisible) RefreshOverview(true);
         }
 
         void ShowFixedList(string id, string title, string desc, List<FoundDevice> rows)
@@ -366,7 +382,7 @@ namespace TrackVice
             if (overviewDemo) { RenderOverview(); return; }
             if (overviewLoading) return;
             string sig;
-            List<IOverviewSource> sources = OverviewSources(out sig);
+            List<IOverviewSource> sources = SharedSources(out sig);
             if (overviewLoader == null || sig != overviewSig)
             {
                 overviewLoader = new OverviewLoader(sources);
@@ -612,7 +628,7 @@ namespace TrackVice
             bool demo = demoOpen;
             demoOpen = false;
             bool toWatch = NewLayout && !(activePage != null && activePage.Id == ShellPages.Watch);
-            if (PageVisible)
+            if (PageVisible && !NewLayout)
             {
                 HidePages();
                 foreach (Control c in new Control[] { chips, rail, tabs, content }) c.Visible = true;

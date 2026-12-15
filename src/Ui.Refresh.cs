@@ -266,7 +266,8 @@ namespace TrackVice
             Resize += wake;
             EventHandler home = Safe.Wrap(delegate
             {
-                if (overviewPage == null || !OverviewVisible || !WindowShown || overviewDemo || overviewLoading) return;
+                // Classic Overview, or a page of the new layout that shows the Overview read.
+                if (!(OverviewVisible || SnapshotPageVisible) || !WindowShown || overviewDemo || overviewLoading) return;
                 if (DateTime.UtcNow - overviewReadUtc > OverviewStale) RefreshOverview(false);
             });
             Activated += home;

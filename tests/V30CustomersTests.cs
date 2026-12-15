@@ -54,6 +54,14 @@ namespace TrackVice.Tests
             return o;
         }
 
+        // An older agent that runs now (uploaded 5 minutes ago) and has run for 8 hours without updating: AgentVersions.Behind.
+        static OverviewDevice Behind(OverviewDevice o)
+        {
+            o.D.LastUtc = Now.AddMinutes(-5);
+            o.D.StartUtc = Now.AddHours(-8);
+            return o;
+        }
+
         static UpdateLocation Place(string version, params string[] customers)
         {
             UpdateLocation p = new UpdateLocation();
@@ -122,7 +130,7 @@ namespace TrackVice.Tests
             T.Check(c.NoteIsProblem, "the note is the problem");
 
             // Two problems
-            snap.Devices.Add(Dev("Contoso", "PC2", "2.9.0", Now.AddHours(-2)));
+            snap.Devices.Add(Behind(Dev("Contoso", "PC2", "2.9.0", Now.AddHours(-2))));
             c = Build(cs, snap, counts, TimeRange.Week, "2.9.2", null, ends)[0];
             T.Eq("2 to fix", c.State, "two problems: 2 to fix");
             T.Eq(2, c.ToFix, "ToFix is 2");
@@ -133,7 +141,7 @@ namespace TrackVice.Tests
             List<Customer> cs = new List<Customer>();
             cs.Add(Cust("Fabrikam", Blob("stfabrikamtv01"), true, 30));
             OverviewSnapshot snap = new OverviewSnapshot();
-            snap.Devices.Add(Dev("Fabrikam", "PC1", "2.9.0", Now.AddHours(-1)));
+            snap.Devices.Add(Behind(Dev("Fabrikam", "PC1", "2.9.0", Now.AddHours(-1))));
             Dictionary<string, DateTime> ends = new Dictionary<string, DateTime>();
             ends["Fabrikam"] = Now.AddDays(2);
             CustomerCard c = Build(cs, snap, null, TimeRange.Week, "2.9.2", null, ends)[0];
@@ -167,7 +175,7 @@ namespace TrackVice.Tests
             List<Customer> cs = new List<Customer>();
             cs.Add(Cust("Fabrikam", Blob("stfabrikamtv01"), true, 30));
             OverviewSnapshot snap = new OverviewSnapshot();
-            for (int i = 0; i < 9; i++) snap.Devices.Add(Dev("Fabrikam", "OLD" + i, "2.9.0", Now.AddHours(-3)));
+            for (int i = 0; i < 9; i++) snap.Devices.Add(Behind(Dev("Fabrikam", "OLD" + i, "2.9.0", Now.AddHours(-3))));
             for (int i = 0; i < 29; i++) snap.Devices.Add(Dev("Fabrikam", "NEW" + i, "2.9.2", Now.AddHours(-3)));
             snap.Devices.Add(Dev("Contoso", "OTHER", "1.0.0", Now.AddHours(-3)));
             CustomerCard c = Build(cs, snap, null, TimeRange.Week, "2.9.2", null, null)[0];
@@ -182,10 +190,26 @@ namespace TrackVice.Tests
             T.Eq(0, c.ToFix, "nothing to fix");
 
             // Mixed older versions
-            snap.Devices.Add(Dev("Fabrikam", "OLDER", "2.8.0", Now.AddHours(-3)));
+            snap.Devices.Add(Behind(Dev("Fabrikam", "OLDER", "2.8.0", Now.AddHours(-3))));
             c = Build(cs, snap, null, TimeRange.Week, "2.9.2", null, null)[0];
             T.Eq("10 older", c.Agents, "two older versions are counted together");
             T.Eq("10 devices run an agent older than 2.9.2. Publish the agent update.", c.Note, "mixed versions");
+
+            // An older agent that started 2 hours ago is still in its 6 hours to update itself: counted, not to fix.
+            List<Customer> cn = new List<Customer> { Cust("Northwind", Blob("stnorthwindtv01"), true, 30) };
+            OverviewSnapshot s3 = new OverviewSnapshot();
+            OverviewDevice fresh = Dev("Northwind", "NW1", "2.9.0", Now.AddMinutes(-5));
+            fresh.D.StartUtc = Now.AddHours(-2);
+            s3.Devices.Add(fresh);
+            c = Build(cn, s3, null, TimeRange.Week, "2.9.2", null, null)[0];
+            T.Eq("1 older", c.Agents, "an agent in its update window is older");
+            T.Eq(0, c.ToFix, "an agent in its update window is not to fix");
+            T.Eq("All good", c.State, "an agent in its update window: all good");
+            T.Eq("1 device runs an older agent. None has missed its update yet.", c.Note, "the note says it has not missed its update");
+            s3.Devices.Add(Behind(Dev("Northwind", "NW2", "2.9.0", Now.AddHours(-1))));
+            c = Build(cn, s3, null, TimeRange.Week, "2.9.2", null, null)[0];
+            T.Eq("2 older", c.Agents, "both older agents are counted");
+            T.Eq("1 device runs agent 2.9.0, older than 2.9.2. Publish the agent update.", c.Note, "only the agent that missed its update is to fix");
             T.Eq("No devices seen today.", Build(new List<Customer> { Cust("Z", Blob("stz"), false, 0) }, new OverviewSnapshot(), new Dictionary<string, int>(), TimeRange.Today, null, null, null)[0].Note, "no devices today");
 
             // Agents that did not upload for more than 2 days, and replaced devices, are not counted.

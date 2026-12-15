@@ -652,6 +652,8 @@ namespace TrackVice
         {
             if (!WelcomeVisible) return;
             welcome.Visible = false;
+            // The new Watch keeps the classic controls hidden; it shows its own view.
+            if (WatchPageShown) { HideClassicDeviceControls(); return; }
             foreach (Control c in new Control[] { chips, rail, tabs, content }) c.Visible = true;
             banner.Visible = engine != null && engine.Mode == Modes.Live && !Program.IsAdmin;
             UpdateSetupBar();
@@ -764,7 +766,7 @@ namespace TrackVice
             List<SetupStep> steps = may ? GettingStarted.Steps(a, SetupFacts) : null;
             bool show = may && GettingStarted.ShowBar(a, hidden, steps);
             UpdateWhatNext(show);
-            if (!show) { if (setupBar != null) setupBar.Visible = false; return; }
+            if (!show || WatchPageShown) { if (setupBar != null) setupBar.Visible = false; return; }
             if (setupBar == null)
             {
                 setupBar = new SetupBar();

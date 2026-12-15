@@ -9,6 +9,171 @@ namespace TrackVice.Tests
         public static void Run()
         {
             Classic();
+            Sources();
+            Wiring();
+            CustomerCounts();
+            Checks();
+            StatsOffline();
+        }
+
+        // Statistics keeps what it showed when the connection is lost, says when it was read, and reads again when the
+        // network is back. The static event is left when the window closes.
+        static void StatsOffline()
+        {
+            string st = Src("Ui.Stats.cs");
+            T.Check(st.Contains("readState.Begin();") && st.Contains("readState.Good(DateTime.UtcNow);") && st.Contains("readState.Failed(ex, DateTime.UtcNow);"), "Statistics keeps a read status");
+            T.Check(st.Contains("Status(line ?? \"Reading failed: \" + ex.Message);"), "Statistics says the offline line for a lost connection");
+            T.Check(st.Contains("if (watch != null) watch.Back += networkBack;") && st.Contains("if (w != null) w.Back -= networkBack;"), "Statistics joins and leaves NetworkWatch.Back");
+            int fail = st.IndexOf("readState.Failed(ex", StringComparison.Ordinal);
+            int keep = st.IndexOf("readSessions = sessions;", StringComparison.Ordinal);
+            T.Check(fail > keep, "a failed read does not replace what was read");
+        }
+
+        // Check my setup and Check all put their result on the cards.
+        static void Checks()
+        {
+            DateTime t = new DateTime(2026, 12, 15, 10, 42, 0);
+            T.Eq("Checked 10:42: all good.", CustomerCards.CheckedText(CheckLevel.Good, t), "checked good");
+            T.Eq("Checked 10:42: something ends soon.", CustomerCards.CheckedText(CheckLevel.Warn, t), "checked warn");
+            T.Eq("Checked 10:42: something to fix.", CustomerCards.CheckedText(CheckLevel.Bad, t), "checked bad");
+            T.Eq("Checked 10:42.", CustomerCards.CheckedText(CheckLevel.Unknown, t), "closed before the check ended");
+            T.Eq("Checked 3 customers: 2 all good, 1 to fix.", CustomerCards.CheckSummary(new CheckLevel[] { CheckLevel.Good, CheckLevel.Bad, CheckLevel.Good }), "summary");
+            T.Eq("Checked 1 customer: 1 not checked.", CustomerCards.CheckSummary(new CheckLevel[] { CheckLevel.Unknown }), "summary of one not checked");
+            T.Eq("Checked 0 customers.", CustomerCards.CheckSummary(new CheckLevel[0]), "summary of none");
+            string sc = Src("Ui.SetupCheck.cs"), cust = Src("Ui.V3Customers.cs");
+            T.Check(sc.Contains("public CheckLevel Level") && sc.Contains("lastSetupCheck = d.Level;"), "the setup check gives its level");
+            T.Check(cust.Contains("host.Status(CustomerCards.CheckSummary(levels));"), "Check all says the summary");
+        }
+
+        sealed class ListSource : IOverviewSource
+        {
+            readonly string customer;
+            public readonly System.Collections.Generic.List<RemoteDeployment> Rows = new System.Collections.Generic.List<RemoteDeployment>();
+            public ListSource(string customer) { this.customer = customer; }
+            public string Customer { get { return customer; } }
+            public string Kind { get { return OverviewKinds.Agents; } }
+            public int RefreshSeconds { get { return 60; } }
+            public IRemoteCatalog Catalog { get { return null; } }
+            public System.Collections.Generic.List<RemoteDeployment> List(DateTime sinceUtc) { return new System.Collections.Generic.List<RemoteDeployment>(Rows); }
+            public Session Load(RemoteDeployment d) { return null; }
+        }
+
+        static RemoteDeployment Dep(string key, string device, DateTime last)
+        {
+            RemoteDeployment d = new RemoteDeployment();
+            d.Key = key;
+            d.Device = device;
+            d.State = State.Succeeded;
+            d.LastUtc = last;
+            d.StartUtc = last.AddMinutes(-30);
+            return d;
+        }
+
+        // The Customers card counts devices as the Devices page does, also beyond 7 days, from the same range lists.
+        static void CustomerCounts()
+        {
+            DateTime now = new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc);
+            OverviewSnapshot snap = new OverviewSnapshot();
+            snap.ReadUtc = now;
+            OverviewDevice o = new OverviewDevice();
+            o.Customer = "Contoso";
+            o.Kind = OverviewKinds.Agents;
+            o.D = Dep("c1", "CONTOSO-LT0433", now.AddDays(-1));
+            snap.Devices.Add(o);
+            ListSource contoso = new ListSource("Contoso"), fabrikam = new ListSource("Fabrikam");
+            contoso.Rows.Add(Dep("c1", "CONTOSO-LT0433", now.AddDays(-1)));
+            contoso.Rows.Add(Dep("c2", "CONTOSO-PC117", now.AddDays(-12)));
+            fabrikam.Rows.Add(Dep("f1", "FAB-LT0015", now.AddDays(-20)));
+            fabrikam.Rows.Add(Dep("f2", "FAB-LT0016", now.AddDays(-40)));
+            var sources = new System.Collections.Generic.List<IOverviewSource> { contoso, fabrikam };
+            RangeListCache lists = new RangeListCache();
+            T.Check(!lists.Has(TimeRange.Month), "nothing read: the cache has no range");
+            lists.Read(sources, TimeRange.Month, now, false);
+            T.Check(lists.Has(TimeRange.Month) && !lists.Has(TimeRange.Quarter), "the cache knows which ranges it read");
+            var counts = CustomerCards.CountForRange(snap, lists.Rows(TimeRange.Month), TimeRange.Month, now);
+            int c, f;
+            counts.TryGetValue("Contoso", out c);
+            counts.TryGetValue("Fabrikam", out f);
+            T.Eq(2, c, "30 d: Contoso has the snapshot device and the listed one, each once");
+            T.Eq(1, f, "30 d: Fabrikam has the device listed in the range only");
+            int rows = DeviceRows.Build(snap, lists.Rows(TimeRange.Month), null, TimeRange.Month, now).Count;
+            T.Eq(rows, c + f, "the cards add up to the Devices page");
+            var week = CustomerCards.CountForRange(snap, null, TimeRange.Week, now);
+            T.Check(week.ContainsKey("Contoso") && week["Contoso"] == 1 && !week.ContainsKey("Fabrikam"), "7 d: the snapshot only");
+            string cust = Src("Ui.V3Customers.cs"), dev = Src("Ui.V3Devices.cs");
+            T.Check(cust.Contains("RangeListCache lists = Ctx != null ? Ctx.RangeLists : null;") && dev.Contains("return Ctx != null && Ctx.RangeLists != null ? Ctx.RangeLists : cache;"), "Devices and Customers share the window's range lists");
+            T.Check(Src("Ui.ShellHost.cs").Contains("shellCtx.RangeLists = new RangeListCache();"), "the window makes one range list cache");
+        }
+
+        sealed class FakeSource : IOverviewSource
+        {
+            public string Customer { get { return "Contoso"; } }
+            public string Kind { get { return OverviewKinds.Agents; } }
+            public int RefreshSeconds { get { return 60; } }
+            public IRemoteCatalog Catalog { get { return null; } }
+            public System.Collections.Generic.List<RemoteDeployment> List(DateTime sinceUtc) { return new System.Collections.Generic.List<RemoteDeployment>(); }
+            public Session Load(RemoteDeployment d) { return null; }
+        }
+
+        // ctx.Sources gives the same objects until the customers or their places change.
+        static void Sources()
+        {
+            SourceCache c = new SourceCache();
+            var a = new System.Collections.Generic.List<IOverviewSource> { new FakeSource() };
+            var b = new System.Collections.Generic.List<IOverviewSource> { new FakeSource() };
+            var d = new System.Collections.Generic.List<IOverviewSource> { new FakeSource() };
+            T.Check(ReferenceEquals(a, c.Get(a, "Contoso|a|1;")), "the first list is kept");
+            T.Check(ReferenceEquals(a, c.Get(b, "Contoso|a|1;")), "the same signature gives the same sources");
+            T.Check(ReferenceEquals(d, c.Get(d, "Contoso|a|2;")), "a new signature gives the new sources");
+            T.Check(c.Get(null, "") != null, "no sources is an empty list");
+            string host = Src("Ui.ShellHost.cs"), oh = Src("Ui.OverviewHost.cs");
+            T.Check(host.Contains("shellCtx.Sources = delegate { string sig; return SharedSources(out sig); };"), "pages get the shared sources");
+            T.Check(oh.Contains("List<IOverviewSource> sources = SharedSources(out sig);"), "the Overview read uses the shared sources");
+        }
+
+        static void Wiring()
+        {
+            string host = Src("Ui.ShellHost.cs"), oh = Src("Ui.OverviewHost.cs"), mf = Src("Ui.MainForm.cs");
+            // Offline bar of the new layout (P7 hooks).
+            T.Check(host.Contains("shellLayoutOn = delegate { return NewLayout; };"), "the offline bar knows the layout");
+            T.Check(host.Contains("shellConnection = delegate { return activePage != null ? PageConnection(activePage) : null; };"), "the offline bar follows the page");
+            T.Check(host.Contains("shellRetry = delegate { return activePage != null && RetryPage(activePage); };"), "Retry reads the page again");
+            T.Check(Regex.IsMatch(host, @"p\.Activate\(shellCtx, state\); \}\);[\s\S]{0,200}UpdateOfflineBar\(\);"), "showing a page updates the offline bar");
+            T.Check(host.Contains("ReadStatus.Combine(\"\", new ReadStatus[] { own, snap })"), "a page's status is joined with the Overview read's");
+            T.Check(host.Contains("if (p.Id == ShellPages.Watch) return engine != null && engine.IsRemote && !demoOpen ? watchStatus : null;"), "Watch shows the watched device's status");
+            // Watch hides the classic controls in the new layout and gives them back in classic.
+            T.Check(host.Contains("if (id == ShellPages.Watch) ShowWatchPage(p);"), "Watch shows its own view");
+            int w = host.IndexOf("void ShowWatchPage(", StringComparison.Ordinal);
+            string body = host.Substring(w, host.IndexOf("void HideClassicDeviceControls()", StringComparison.Ordinal) - w);
+            T.Check(body.Contains("HideClassicDeviceControls();") && !body.Contains("SetWatching(false)"), "Watch hides the classic controls and does not pause watching");
+            T.Check(host.Contains("foreach (Control c in new Control[] { chips, rail, tabs, banner }) c.Visible = false;"), "chips, rail, tabs and banner are hidden");
+            T.Check(host.Contains("if (wasPage == ShellPages.Watch) { RestoreDeviceView(); UpdateNav(); }"), "back to classic from Watch brings the device view back");
+            T.Check(oh.Contains("bool was = PageVisible || deviceViewHidden;"), "the device view comes back after Watch hid it");
+            T.Check(Regex.IsMatch(oh, @"void ShowDeviceView\(\)\s*\{\s*// The new layout shows the device on Watch.\s*if \(NewLayout\)"), "the device view of the new layout is Watch");
+            T.Check(oh.Contains("if (PageVisible && !NewLayout)"), "opening a device in the new layout does not show the classic controls");
+            T.Check(mf.Contains("&& !Program.IsAdmin && !WatchPageShown;"), "the banner stays hidden under the new Watch");
+            T.Check(Src("Ui.Welcome.cs").Contains("if (WatchPageShown) { HideClassicDeviceControls(); return; }"), "leaving the welcome keeps Watch as it is");
+            T.Check(oh.Contains("activePage.View != null && activePage.Id != ShellPages.Watch) PageTitle("), "Watch keeps the device in the window title");
+            // The range report is built with history, cached per range, filter and snapshot.
+            T.Check(host.Contains("bool history = !overviewDemo && start.Shot == null;") && host.Contains("RangeReport.Build(snap, sources, copy, r, now, history)"), "ctx.Report reads history records");
+            T.Check(host.Contains("ReportCache.Key(r, f, snap != null ? snap.ReadUtc : DateTime.MinValue, DateTime.Today)"), "one report per range, filter and snapshot");
+            // Pictures.
+            T.Check(Regex.IsMatch(host, @"void ShotShell\(\)[\s\S]*?p\.Shot\(r\);"), "the shell pictures call page.Shot");
+            // Settings: one copy of what the window does around Settings.
+            string set = Src("Ui.V3Settings.cs");
+            T.Check(set.Contains("return new V3SettingsPage(WireSettings, AfterSettings);") && !set.Contains("void SettingsPageWire") && !set.Contains("void SettingsPageAfter"), "the Settings page uses WireSettings and AfterSettings");
+            T.Check(Regex.IsMatch(mf, @"d\.LayoutChanged \+= delegate\s*\{\s*if \(!d\.Embedded \|\| d\.LayoutPicked == null\) return;[\s\S]{0,200}SetLayoutLater\(toNew, true\);"), "the Settings page switches the layout after the click, classic when it closes");
+            T.Check(mf.Contains("d.RestartRequested = false;") && mf.Contains("d.ReadAgain = false;"), "AfterSettings acts on each request once");
+            // One OpenRemote.
+            string dev = Src("Ui.V3Devices.cs");
+            T.Check(dev.Contains("OpenRemote(kind, false, DeviceSides.Both, hours);") && !dev.Contains("new RemoteDialog("), "the Devices page opens lists through OpenRemote");
+            T.Check(mf.Contains("OpenRemote(kind, demo, side, -1);") && mf.Contains("if (presetHours >= 0) d.PresetHours = presetHours;"), "classic lists keep their own period");
+            // The Overview read runs while a page that shows it is visible.
+            T.Check(Src("Ui.Refresh.cs").Contains("if (!(OverviewVisible || SnapshotPageVisible) || !WindowShown"), "the read goes on when the window comes back on a snapshot page");
+            T.Check(oh.Contains("if ((OverviewVisible || SnapshotPageVisible) && WindowShown) RefreshOverview(false);"), "the timer reads on snapshot pages");
+            T.Check(oh.Contains("if (overviewPage == null && !NewLayout) return;"), "RefreshOverview runs in the new layout");
+            // A lost connection is said by the offline bar.
+            T.Check(mf.Contains("bool lostRemote = err != null && e.IsRemote && ConnectionLoss.Is(err);"), "no Reading failed text for a lost connection");
         }
 
         static string Src(string f) { return System.IO.File.ReadAllText("src/" + f).Replace("\r\n", "\n"); }

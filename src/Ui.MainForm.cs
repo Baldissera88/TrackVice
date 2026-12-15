@@ -693,7 +693,7 @@ namespace TrackVice
             shownSig = null;
             chipFilter = null;
             rail.Selected = null;
-            banner.Visible = e.Mode == Modes.Live && !Program.IsAdmin;
+            banner.Visible = e.Mode == Modes.Live && !Program.IsAdmin && !WatchPageShown;
             list.EmptyText = e.Mode == Modes.Live
                 ? "TrackVice found no deployment on this device in " + Settings.HoursText(Hours) + ".\n\nIt reads smsts.log, the ConfigMgr client logs, the Intune Management Extension logs, the ESP tracking keys and ConfigMgr client WMI. Start a deployment and it shows up here, or change History to read in Settings to look further back."
                 : e.IsRemote ? "Reading this deployment\u2026" : "Nothing found.";
@@ -747,7 +747,9 @@ namespace TrackVice
             if (err == null) IntuneOnLoad(e);
             if (err == null) AgentNamesOnLoad(e);
             if (err == null && start.Shot == null) ReadExpectedFromIntune();
-            if (err != null) Status("Reading failed: " + LaunchGuard.Message(err));
+            // A lost connection to a remote device is said by the offline bar, not the status bar.
+            bool lostRemote = err != null && e.IsRemote && ConnectionLoss.Is(err);
+            if (err != null && !lostRemote) Status("Reading failed: " + LaunchGuard.Message(err));
             lastUpdate = DateTime.UtcNow;
             bool first = !loadedOnce;
             loadedOnce = true;
@@ -760,8 +762,8 @@ namespace TrackVice
                 bool auto = e.Mode != Modes.Live || Settings.WatchOnStart || (start.ResumeWatch && e.Mode == Modes.Live);
                 if (thenWatch && auto && e.CanWatch && (start.Shot == null || (e.IsRemote && start.Pick != null)) && start.At < 0) SetWatching(true);
                 else SetWatching(false);
-                if (err != null) Status("Reading failed: " + LaunchGuard.Message(err));
-                else ShowSummary();
+                if (err != null && !lostRemote) Status("Reading failed: " + LaunchGuard.Message(err));
+                else if (err == null) ShowSummary();
                 if (err != null && e.IsRemote) list.EmptyText = "This deployment could not be read.\n\n" + LaunchGuard.Message(err);
                 if (err != null) list.Rebuild();
                 if (e.StartedBeforeHistory.HasValue)
@@ -1859,9 +1861,16 @@ namespace TrackVice
 
         void OpenRemote(string kind, bool demo, string side)
         {
+            OpenRemote(kind, demo, side, -1);
+        }
+
+        // presetHours: the period the list starts with (the Devices page passes its range), -1 for the list's own default.
+        void OpenRemote(string kind, bool demo, string side, int presetHours)
+        {
             IRemoteCatalog existing = demo ? null : kind == RemoteDialog.Intune ? intuneCatalog : kind == RemoteDialog.Agents ? agentCatalog : sccmCatalog;
             using (RemoteDialog d = new RemoteDialog(kind, theme, existing, graph, demo))
             {
+                if (presetHours >= 0) d.PresetHours = presetHours;
                 d.Side = side;
                 d.ShowDialog(this);
                 if (!demo && kind == RemoteDialog.Agents && d.Catalog != null) SetupSawList(d.Listed);
@@ -1978,6 +1987,14 @@ namespace TrackVice
                 view.Folded = Prefs.GetBool("SidebarFolded", false);
                 FitSidebar();
             };
+            // In the Settings page the layout changes at once, after the click; the classic dialog changes it when it closes.
+            d.LayoutChanged += delegate
+            {
+                if (!d.Embedded || d.LayoutPicked == null) return;
+                bool toNew = d.LayoutPicked == LayoutChoice.New;
+                d.LayoutPicked = null;
+                SetLayoutLater(toNew, true);
+            };
         }
 
         // After Settings closes: the sign-out, a restart as administrator, reading the device again, and a new layout.
@@ -1994,15 +2011,22 @@ namespace TrackVice
             }
             if (d.RestartRequested)
             {
+                // The Settings page may end the dialog after it asked: each request is acted on once.
+                d.RestartRequested = false;
                 if (Program.RestartElevated()) { Close(); return; }
                 Status("TrackVice was not restarted as administrator.");
             }
             if (d.ReadAgain && engine != null && engine.Mode == Modes.Live)
             {
+                d.ReadAgain = false;
                 Begin(Settings.NewLive(), watching || Settings.WatchOnStart);
                 Status("Reading " + Settings.HoursText(Hours) + "\u2026");
             }
-            if (d.LayoutPicked != null) SetLayoutLater(d.LayoutPicked == LayoutChoice.New, true);
+            if (d.LayoutPicked != null)
+            {
+                SetLayoutLater(d.LayoutPicked == LayoutChoice.New, true);
+                d.LayoutPicked = null;
+            }
         }
 
         void About()

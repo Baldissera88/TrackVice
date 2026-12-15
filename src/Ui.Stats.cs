@@ -273,8 +273,22 @@ namespace TrackVice
                 if (si > 0) sideFilter.Selected = si;
                 LoadStats();
             });
-            FormClosed += delegate { if (cancel != null) cancel.Set(); };
+            // The network is back: read again when the last read lost the connection.
+            networkBack = delegate { Ui(delegate { if (readState.Offline && !readState.Reading) LoadStats(); }); };
+            NetworkWatch watch = NetworkWatch.Shared;
+            if (watch != null) watch.Back += networkBack;
+            FormClosed += delegate
+            {
+                if (cancel != null) cancel.Set();
+                NetworkWatch w = NetworkWatch.Shared;
+                if (w != null) w.Back -= networkBack;
+                if (watch != null && watch != w) watch.Back -= networkBack;
+            };
         }
+
+        // How the last read went: a lost connection keeps what was shown, and the status line says when it was read.
+        readonly ReadStatus readState = new ReadStatus("");
+        readonly EventHandler networkBack;
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
@@ -352,6 +366,7 @@ namespace TrackVice
             DateTime now = DateTime.UtcNow;
             DateTime from = now.AddHours(-SinceHours[Math.Max(0, Math.Min(SinceHours.Length - 1, since.Selected))]);
             Status("Listing the uploads in " + c.Source + "…");
+            readState.Begin();
             Thread th = new Thread(delegate ()
             {
                 try
@@ -387,6 +402,7 @@ namespace TrackVice
                     Ui(delegate
                     {
                         if (cancel != stop) return;
+                        readState.Good(DateTime.UtcNow);
                         readSessions = sessions;
                         readKeys = keys;
                         readHistory = history;
@@ -398,7 +414,13 @@ namespace TrackVice
                 }
                 catch (Exception ex)
                 {
-                    Ui(delegate { if (cancel == stop) Status("Reading failed: " + ex.Message); });
+                    Ui(delegate
+                    {
+                        if (cancel != stop) return;
+                        readState.Failed(ex, DateTime.UtcNow);
+                        string line = OfflineText.Line(readState, DateTime.UtcNow, null);
+                        Status(line ?? "Reading failed: " + ex.Message);
+                    });
                 }
             });
             th.IsBackground = true;

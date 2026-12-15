@@ -362,7 +362,8 @@ namespace TrackVice.Tests
             T.Check(page.Contains("public override void Shot(ShotRequest r)"), "source: the page has a Shot");
             T.Check(!page.Contains("ViewState") || !page.Contains("RangeChanged +="), "source: the page does not subscribe to ViewState events");
             T.Check(page.Contains("public override bool UsesTimeRange { get { return true; } }") && page.Contains("public override bool UsesCustomerFilter { get { return true; } }") && page.Contains("public override bool UsesSnapshot { get { return true; } }"), "source: range, customer and snapshot are used");
-            T.Check(page.Contains("RemoteDialog.Intune") && page.Contains("RemoteDialog.Sccm") && page.Contains("RemoteDialog.Agents") && page.Contains("d.PresetHours = hours;"), "source: the three list buttons open the classic dialog with the range as preset");
+            T.Check(page.Contains("RemoteDialog.Intune") && page.Contains("RemoteDialog.Sccm") && page.Contains("RemoteDialog.Agents") && page.Contains("OpenRemote(kind, false, DeviceSides.Both, hours);")
+                && System.IO.File.ReadAllText("src/Ui.MainForm.cs").Contains("if (presetHours >= 0) d.PresetHours = presetHours;"), "source: the three list buttons open the classic dialog with the range as preset");
             T.Check(page.Contains("OpenRecentList(\"\")"), "source: Recent devices opens the classic recent list");
             T.Check(Src("Ui.Overview.cs").Contains("DeviceListPage") && !Src("Ui.Overview.cs").Contains("V3Devices"), "source: the classic list page does not know the new page");
         }

@@ -66,12 +66,17 @@ namespace TrackVice
             shellCtx.View = view;
             shellCtx.Theme = delegate { return theme; };
             shellCtx.Snapshot = delegate { return overviewSnap; };
-            shellCtx.Sources = delegate { string sig; return OverviewSources(out sig); };
+            shellCtx.Sources = delegate { string sig; return SharedSources(out sig); };
             shellCtx.Go = delegate (string id, string state) { ShowShellPage(id, state, true); };
             shellCtx.Status = delegate (string text) { Status(text); };
             shellCtx.ReadSnapshot = delegate (bool force) { RefreshOverview(force); };
             shellCtx.Report = delegate (OverviewFilter f, Action<RangeReport> done) { ReportFor(f, done); };
+            shellCtx.RangeLists = new RangeListCache();
             shellCtx.IsDemo = delegate { return overviewDemo || start.Shot != null; };
+            // The offline bar of the window follows the page shown in the new layout.
+            shellLayoutOn = delegate { return NewLayout; };
+            shellConnection = delegate { return activePage != null ? PageConnection(activePage) : null; };
+            shellRetry = delegate { return activePage != null && RetryPage(activePage); };
             string choice = LayoutChoice.Resolve(layoutPolicy, Prefs.Get(LayoutChoice.PrefKey, null), start.Layout, start.Shot != null);
             if (choice == LayoutChoice.New) ShowNewChrome(true);
         }
@@ -147,11 +152,12 @@ namespace TrackVice
             else
             {
                 nav.RemoveKind(NavEntry.Page);
-                if (wasPage == ShellPages.Watch) { ShowDeviceView(); UpdateNav(); }
+                if (wasPage == ShellPages.Watch) { RestoreDeviceView(); UpdateNav(); }
                 else if (wasList) UpdateNav();
                 else GoHome(wasPage != ShellPages.Overview);
             }
             ApplyShellTheme();
+            UpdateOfflineBar();
             Invalidate(true);
         }
 
@@ -235,7 +241,7 @@ namespace TrackVice
             if (!ShellPages.Is(id)) return;
             if (!NewLayout)
             {
-                if (id == ShellPages.Watch) ShowDeviceView();
+                if (id == ShellPages.Watch) RestoreDeviceView();
                 else GoHome(record);
                 return;
             }
@@ -245,16 +251,101 @@ namespace TrackVice
             DeactivateActive();
             activePage = p;
             if (p.Head != null) p.Head.Visible = true;
-            if (id == ShellPages.Watch) ShowDeviceView();
+            if (id == ShellPages.Watch) ShowWatchPage(p);
             else ShowPage(p.View, p.Title);
             Safe.Run(delegate { p.Activate(shellCtx, state); });
             if (record && !navigating) RecordPage(p);
             UpdateNav();
+            UpdateOfflineBar();
             if (p.UsesSnapshot)
             {
                 if (!overviewDemo && DateTime.UtcNow - overviewReadUtc > OverviewStale) RefreshOverview(false);
                 else if (overviewSnap != null) Safe.Run(delegate { p.SnapshotChanged(); });
             }
+        }
+
+        bool WatchPageShown
+        {
+            get { return NewLayout && activePage != null && activePage.Id == ShellPages.Watch; }
+        }
+
+        // Watch in the new layout: its own view in place of the classic chips, rail, tabs and banner. Watching goes on
+        // (or starts again when a page paused it), and the classic views come back when the classic layout does.
+        void ShowWatchPage(IShellPage p)
+        {
+            if (welcome != null) welcome.Visible = false;
+            HideClassicDeviceControls();
+            Control v = p.View;
+            foreach (Control c in inWindowPages) if (c != v) c.Visible = false;
+            if (v != null)
+            {
+                v.Visible = true;
+                v.BringToFront();
+            }
+            deviceViewHidden = true;
+            if (pausedForPage && engine != null) SetWatching(true);
+            pausedForPage = false;
+            if (engine != null) Bind();
+            Invalidate(true);
+        }
+
+        // The classic controls of the device view, hidden under the new Watch.
+        void HideClassicDeviceControls()
+        {
+            foreach (Control c in new Control[] { chips, rail, tabs, banner }) c.Visible = false;
+            // The content panel is shown by Watch itself when it hosts a classic view.
+            if (content.Parent == this) content.Visible = false;
+            if (setupBar != null) setupBar.Visible = false;
+        }
+
+        // ---------- offline ----------
+
+        ReadStatus combined, combinedOwn, combinedSnap;
+
+        // The page's own status, with the Overview read's when the page shows the snapshot. Watch: the watched device.
+        ReadStatus PageConnection(IShellPage p)
+        {
+            if (p.Id == ShellPages.Watch) return engine != null && engine.IsRemote && !demoOpen ? watchStatus : null;
+            ReadStatus own = null;
+            try { own = p.Connection; }
+            catch (Exception) { }
+            ReadStatus snap = p.UsesSnapshot && overviewLoader != null && !overviewDemo ? overviewLoader.All : null;
+            if (snap == null || own == null) return own ?? snap;
+            if (combined == null || combinedOwn != own || combinedSnap != snap)
+            {
+                combined = ReadStatus.Combine("", new ReadStatus[] { own, snap });
+                combinedOwn = own;
+                combinedSnap = snap;
+            }
+            return combined;
+        }
+
+        // Retry on the offline bar, or the network is back: the page reads again, and so does the Overview read it uses.
+        bool RetryPage(IShellPage p)
+        {
+            if (p.Id == ShellPages.Watch)
+            {
+                if (engine == null || !engine.IsRemote || demoOpen || !watchStatus.Offline || busy) return false;
+                watchStatus.Begin();
+                RunPoll(engine, false);
+                p.RefreshNow(true);
+                return true;
+            }
+            p.RefreshNow(true);
+            if (p.UsesSnapshot && overviewLoader != null && !overviewDemo && overviewLoader.All.Offline && !overviewLoading) RefreshOverview(true);
+            return true;
+        }
+
+        // ---------- sources ----------
+
+        readonly SourceCache sourceCache = new SourceCache();
+
+        // The customers' sources, the same objects for as long as the customers and their places do not change, so a
+        // page that reads past the snapshot does not connect again on each read.
+        List<IOverviewSource> SharedSources(out string sig)
+        {
+            List<IOverviewSource> fresh = OverviewSources(out sig);
+            return sourceCache.Get(fresh, sig);
         }
 
         void RecordPage(IShellPage p)
@@ -330,8 +421,9 @@ namespace TrackVice
             if (reportCache.TryGet(key, out hit)) { if (done != null) done(hit); return; }
             if (!reportCache.Wait(key, done)) return;
             string sig;
-            List<IOverviewSource> sources = OverviewSources(out sig);
-            bool history = !r.InSnapshot && !overviewDemo && start.Shot == null;
+            List<IOverviewSource> sources = SharedSources(out sig);
+            // History records also give the span before (the deltas), so they are read for every range but in a demo.
+            bool history = !overviewDemo && start.Shot == null;
             OverviewFilter copy = new OverviewFilter();
             copy.Customer = f != null ? f.Customer : null;
             copy.Side = f != null ? f.Side : DeviceSides.Both;
