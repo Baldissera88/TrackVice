@@ -1104,11 +1104,10 @@ namespace TrackVice
     public static class Explain
     {
         // What a failed platform script said, for its finding.
+        // Of the newest attempt only: an error an earlier run wrote is not blamed on the later one.
         public static string ScriptError(Item i)
         {
-            for (int k = i.Events.Count - 1; k >= 0; k--)
-                if (i.Events[k].Text != null && i.Events[k].Text.StartsWith("Script error:", StringComparison.Ordinal)) return i.Events[k].Text.Substring(13).Trim();
-            return null;
+            return ScriptVerdict.AttemptError(i, i.Current);
         }
 
         // A hint for a failure that the exit code alone does not explain.

@@ -48,28 +48,10 @@ namespace TrackVice
             return s != null && s.Mode == Modes.Agent && Failed(i, out e) != null && IsAgentScript(i);
         }
 
-        // In a session that comes from the agent, the agent's own script is done, whatever its later run said.
-        public static void Settle(Session s)
-        {
-            if (s == null || s.Mode != Modes.Agent) return;
-            foreach (Item i in s.Items)
-            {
-                Attempt e;
-                Attempt last = Failed(i, out e);
-                if (last == null || !IsAgentScript(i)) continue;
-                if (i.State == State.Failed)
-                {
-                    i.State = State.Succeeded;
-                    i.ExitCode = e.ExitCode ?? 0;
-                    i.Percent = 100;
-                }
-            }
-        }
-
         // The text the failed attempt left behind: its error, else the output after it started.
         public static string Reason(Item i, Attempt last)
         {
-            string err = Explain.ScriptError(i);
+            string err = ScriptVerdict.AttemptError(i, last);
             if (!string.IsNullOrEmpty(err)) return err;
             for (int k = i.Events.Count - 1; k >= 0; k--)
             {
@@ -129,9 +111,14 @@ namespace TrackVice
                     list.Add(f);
                 }
                 if (last.Context == "User")
-                    list.Add(Make(FindingKinds.ScriptUsers, 1, i, i.DisplayName + " runs for users too",
-                        Sentence(i) + " The script was assigned in a way that also runs it in the signed-in user's context.",
+                {
+                    // A rerun that only got a failed report and nothing else is harmless: the finding stays as information.
+                    bool harmless = i.Verdict != null && i.Verdict.Code == VerdictCodes.DoneWithNote;
+                    string said = harmless ? "It succeeded at " + Txt.LocalTime(e.EndUtc ?? e.StartUtc) + " and ran again at " + Txt.LocalTime(last.StartUtc) + " for the user." : Sentence(i);
+                    list.Add(Make(FindingKinds.ScriptUsers, harmless ? 0 : 1, i, i.DisplayName + " runs for users too",
+                        said + " The script was assigned in a way that also runs it in the signed-in user's context.",
                         "Assign it only to the device group, or check 'Run this script using the logged on credentials'.", last));
+                }
             }
         }
 

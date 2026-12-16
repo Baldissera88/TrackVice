@@ -58,6 +58,23 @@ namespace TrackVice
     // SideCarPolicies\Scripts\Reports and \Execution, read with PolicyVice's IME reader.
     public sealed class RemediationWatch : RegistryWatch
     {
+        // The detail text lists "Remediation error:" for every report; it has text after it, or lines below it, only when the script wrote an error.
+        public static bool HasScriptError(string detail)
+        {
+            if (string.IsNullOrEmpty(detail)) return false;
+            string[] lines = detail.Replace("\r\n", "\n").Split('\n');
+            for (int k = 0; k < lines.Length; k++)
+            {
+                string l = lines[k];
+                string trimmed = l.TrimStart();
+                if (!trimmed.StartsWith("Remediation error:", StringComparison.Ordinal)) continue;
+                if (trimmed.Substring(18).Trim().Length > 0) return true;
+                int indent = l.Length - trimmed.Length;
+                if (k + 1 < lines.Length && lines[k + 1].Trim().Length > 0 && lines[k + 1].Length - lines[k + 1].TrimStart().Length >= indent + 4) return true;
+            }
+            return false;
+        }
+
         protected override List<Obs> Snapshot(IRegSource reg, DateTime nowUtc)
         {
             List<Obs> list = new List<Obs>();
@@ -70,6 +87,11 @@ namespace TrackVice
                 o.State = RemediationKeys.Map(it.Status, it.Failed);
                 o.AddInfo("Runs for", it.User);
                 o.AddInfo("Result", it.Status);
+                // What this context said, so the reconciler can compare the device's run with the user's.
+                long? shown = string.IsNullOrEmpty(it.ErrorCode) ? null : Errors.Parse(it.ErrorCode.Split(' ', ':')[0]);
+                bool scriptError = HasScriptError(it.Detail);
+                o.AddInfo(it.User == "System" ? InfoKeys.RemediationResultAsDevice : InfoKeys.RemediationResultAsUser,
+                    RemediationResult.Format(it.Status, shown ?? 0, when, it.Failed, scriptError));
                 long? code = string.IsNullOrEmpty(it.ErrorCode) ? null : Errors.Parse(it.ErrorCode.Split(' ', ':')[0]);
                 if (code.HasValue && code.Value != 0) o.ExitCode = code;
                 o.Text = "IME registry: " + it.Status + (code.HasValue && code.Value != 0 ? ", " + Errors.Short(code) : "");

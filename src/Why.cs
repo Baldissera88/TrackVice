@@ -59,9 +59,21 @@ namespace TrackVice
             string err = Explain.ScriptError(i);
             string exit = i.Get("PowerShell exit code");
             if (exit == null && i.ExitCode.HasValue && i.ExitCode.Value != 0) exit = Errors.Short(i.ExitCode);
+            // "Exit code 0" is no reason for a failure: it is left out of the words.
+            if (exit != null && Errors.Parse(exit) == 0) exit = null;
             string host = i.Get("PowerShell host");
+            Verdict v = i.Verdict;
+            bool noError = err == null && i.Current != null && i.Current.ExitCode.HasValue && i.Current.ExitCode.Value == 0 && exit == null;
+            if (v != null && v.State == State.Failed && !string.IsNullOrEmpty(v.What) && (v.Code == VerdictCodes.ReportedFailedNoError || IsSigning(v)))
+            {
+                f.Message = v.What + (string.IsNullOrEmpty(v.Why) ? "" : " " + v.Why) + (host != null ? " It ran in " + host + " PowerShell." : "") + ScriptRerun.Extra(i);
+                f.Hint = v.Todo;
+                return;
+            }
             string msg = "The script failed" + (exit != null ? " with exit code " + exit : "") + (host != null ? " in " + host + " PowerShell" : "") + ".";
-            msg += err != null ? " It said: \"" + Txt.Short(err, 300) + "\"" : " No error text from the script was seen.";
+            if (err != null) msg += " It said: \"" + Txt.Short(err, 300) + "\"";
+            else if (noError) msg += " PowerShell exited with 0 and no error text from the script was seen.";
+            else msg += " No error text from the script was seen.";
             if (LikelyBitnessMismatch(host, err))
             {
                 msg += " This error often means the script was written for 64-bit PowerShell but ran in the 32-bit host.";
@@ -69,6 +81,11 @@ namespace TrackVice
             }
             else f.Hint = Explain.Hint(i);
             f.Message = msg + ScriptRerun.Extra(i);
+        }
+
+        static bool IsSigning(Verdict v)
+        {
+            return v.What != null && v.What.StartsWith("The IME did not run it", StringComparison.Ordinal);
         }
 
         static void Office(Finding f, Item i)
