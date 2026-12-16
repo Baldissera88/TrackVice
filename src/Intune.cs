@@ -85,9 +85,13 @@ namespace TrackVice
             o.AddInfo("ID", id);
             AppGroups.Policy p;
             if (policies.TryGetValue(id, out p)) o.AddInfo(AppGroups.AssignmentKey, p.Assignment).AddInfo(AppGroups.TargetKey, p.Target);
+            string code;
+            if (productCodes.TryGetValue(id, out code)) o.AddInfo(AppVerdict.ProductCodeKey, code);
             return o;
         }
 
+        // The MSI product code the detection rule of an app names, by app ID.
+        readonly Dictionary<string, string> productCodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, AppGroups.Policy> policies = new Dictionary<string, AppGroups.Policy>(StringComparer.OrdinalIgnoreCase);
         static readonly Regex RxUserApp = new Regex(@"user with id:?\s*\{?(?<u>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\}?\s*and app:?\s*\{?(?<a>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})", Ci);
 
@@ -96,6 +100,11 @@ namespace TrackVice
         bool ReadPolicies(LogLine l, string t, List<Obs> output)
         {
             if (t.IndexOf("Get policies =", StringComparison.OrdinalIgnoreCase) < 0) return false;
+            foreach (KeyValuePair<string, string> pc in AppProductCodes.Find(t.Length > MaxText ? t.Substring(0, MaxText) : t))
+            {
+                productCodes[pc.Key] = pc.Value;
+                AppProductCodes.Remember(pc.Key, pc.Value);
+            }
             foreach (AppGroups.Policy p in AppGroups.Policies(t))
             {
                 bool known = policies.ContainsKey(p.Id);

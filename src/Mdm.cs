@@ -128,6 +128,8 @@ namespace TrackVice
         public const string Office = @"HKLM\SOFTWARE\Microsoft\OfficeCSP";
         public const string Msi = @"HKLM\SOFTWARE\Microsoft\EnterpriseDesktopAppManagement";
         public const string Scripts = @"HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Policies";
+        public const string ClickToRun = @"HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration";
+        public const string OfficeUpdatePolicy = @"HKLM\SOFTWARE\Policies\Microsoft\office\16.0\common\officeupdate";
         public const string Uninstall = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         public const string Uninstall32 = @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
 
@@ -135,6 +137,9 @@ namespace TrackVice
         static readonly Regex RxMsi = new Regex(@"/EnterpriseDesktopAppManagement/MSI/(?<id>[^/]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxProduct = new Regex("Product ID=\"(?<p>[^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxAttr = new Regex("(?<n>Channel|OfficeClientEdition)=\"(?<v>[^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxMigrate = new Regex("MigrateArch=\"(?<v>[^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxExecCount = new Regex(@"<ExecCount[^>]*>\s*(?<n>\d+)\s*</ExecCount>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxLastExec = new Regex(@"<LastExecuteTime[^>]*>(?<t>[^<]+)</LastExecuteTime>", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxLanguage = new Regex("Language ID=\"(?<l>[^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         readonly HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -148,6 +153,7 @@ namespace TrackVice
             try { ReadOffice(reg, nowUtc, list); } catch (Exception) { }
             try { ReadMsi(reg, nowUtc, list); } catch (Exception) { }
             try { ReadScripts(reg, nowUtc, list); } catch (Exception) { }
+            try { ReadWin32Uninstall(reg, nowUtc, list); } catch (Exception) { }
             return list;
         }
 
@@ -369,18 +375,89 @@ namespace TrackVice
             return names.Count == 0 ? "Microsoft 365 Apps" : string.Join(" + ", names.ToArray());
         }
 
+        // The values of Click-to-Run that tell what Office is on the device. A fixed list of names: the key also holds
+        // values with e-mail addresses and tenant data, which are never read.
+        public static List<Pair> ReadClickToRun(IRegSource reg)
+        {
+            List<Pair> l = new List<Pair>();
+            AddIf(l, InfoKeys.C2RVersion, Str(reg, ClickToRun, "VersionToReport"));
+            AddIf(l, InfoKeys.C2RProducts, Str(reg, ClickToRun, "ProductReleaseIds"));
+            AddIf(l, InfoKeys.C2RAudience, Str(reg, ClickToRun, "AudienceData"));
+            AddIf(l, InfoKeys.C2RChannelId, OfficeChannels.Guid(Str(reg, ClickToRun, "AudienceId")));
+            // Only the channel ID of the address is kept.
+            AddIf(l, InfoKeys.C2RUpdateChannel, OfficeChannels.Guid(Str(reg, ClickToRun, "UpdateChannel")) ?? OfficeChannels.Guid(Str(reg, ClickToRun, "CDNBaseUrl")));
+            AddIf(l, InfoKeys.C2RPlatform, Str(reg, ClickToRun, "Platform"));
+            AddIf(l, InfoKeys.C2RChannelChanged, Str(reg, ClickToRun, "UpdateChannelChanged"));
+            AddIf(l, InfoKeys.OfficeUpdatePolicyChannel, Str(reg, OfficeUpdatePolicy, "updatebranch"));
+            return l;
+        }
+
+        static void AddIf(List<Pair> l, string key, string value)
+        {
+            if (!string.IsNullOrEmpty(value)) l.Add(new Pair(key, value));
+        }
+
+        static string Sig(List<Pair> l)
+        {
+            StringBuilder b = new StringBuilder();
+            foreach (Pair p in l) b.Append(p.Key).Append('=').Append(p.Value).Append('|');
+            return b.ToString();
+        }
+
         void ReadOffice(IRegSource reg, DateTime nowUtc, List<Obs> list)
         {
-            foreach (string id in reg.SubKeys(Office))
+            string[] ids = reg.SubKeys(Office);
+            if (ids.Length == 0) return;
+            List<Pair> c2r = ReadClickToRun(reg);
+            long retry = Num(reg, Office, "RetryInterval", -1);
+            foreach (string id in ids)
             {
                 string path = Office + "\\" + id;
                 long final = Num(reg, path, "FinalStatus", -1), status = Num(reg, path, "Status", -1);
-                if (!seen.Add("o|" + id + "|" + final + "|" + status)) continue;
                 string config = Str(reg, path, "") ?? "";
-                // FinalStatus: 70 installed, 60 failed. Until it is set, the install is running.
-                State st = final == 70 ? State.Succeeded : final == 60 ? State.Failed : State.Installing;
-                string text = final == 70 ? "Office CSP: installed" : final == 60 ? "Office CSP: failed" + (status > 0 ? ", status " + status : "") : "Office CSP: installing" + (status > 0 && status != 997 ? ", status " + status : "");
+                int tries = -1;
+                Match tm = RxExecCount.Match(config);
+                if (tm.Success) int.TryParse(tm.Groups["n"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out tries);
+                Match lm = RxLastExec.Match(config);
+                DateTime? lastTry = lm.Success ? LocalStamp(lm.Groups["t"].Value.Trim(), nowUtc) : null;
                 string key = "office:" + id.ToLowerInvariant();
+
+                // What the CSP and Click-to-Run say, as Info on the item.
+                List<Pair> info = new List<Pair>();
+                if (status >= 0) info.Add(new Pair(InfoKeys.OfficeCspStatus, status.ToString(CultureInfo.InvariantCulture)));
+                if (tries >= 0) info.Add(new Pair(InfoKeys.OfficeCspTries, tries.ToString(CultureInfo.InvariantCulture)));
+                if (lastTry.HasValue) info.Add(new Pair(InfoKeys.OfficeCspLastTry, lastTry.Value.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)));
+                if (retry >= 0) info.Add(new Pair(InfoKeys.OfficeCspRetryMinutes, retry.ToString(CultureInfo.InvariantCulture)));
+                List<string> products = new List<string>();
+                foreach (Match m in RxProduct.Matches(config)) if (!products.Contains(m.Groups["p"].Value)) products.Add(m.Groups["p"].Value);
+                if (products.Count > 0) info.Add(new Pair(InfoKeys.WantedProducts, string.Join(",", products.ToArray())));
+                Match mg = RxMigrate.Match(config);
+                if (mg.Success) info.Add(new Pair(InfoKeys.MigrateArchitecture, mg.Groups["v"].Value));
+                info.AddRange(c2r);
+                string infoSig = id + "|" + Sig(info);
+
+                bool main = seen.Add("o|" + id + "|" + final + "|" + status);
+                if (!main)
+                {
+                    // Only the retries or Click-to-Run changed: the item learns it, the timeline gets no row.
+                    if (!seen.Add("o-try|" + id + "|" + infoSig)) continue;
+                    Obs q = new Obs();
+                    q.TimeUtc = When(reg, path, nowUtc);
+                    q.Source = "Office CSP";
+                    q.ItemKey = key;
+                    q.ItemKind = Kinds.Office;
+                    q.Quiet = true;
+                    q.OnlyIfExists = true;
+                    foreach (Pair p in info) q.AddInfo(p.Key, p.Value);
+                    list.Add(q);
+                    continue;
+                }
+                seen.Add("o-try|" + id + "|" + infoSig);
+                // Status 0 and FinalStatus 70 mean installed, FinalStatus 60 and a status that is a known setup error mean failed.
+                // Status 997 (an operation that has not ended) is not an error: the CSP is still working or waits to try again.
+                bool knownError = final < 0 && status > 0 && status != 997 && ErrorBase.OfficeMeaning(status) != null;
+                State st = final == 70 || (final < 0 && status == 0) ? State.Succeeded : final == 60 || knownError ? State.Failed : State.Installing;
+                string text = st == State.Succeeded ? "Office CSP: installed" : st == State.Failed ? "Office CSP: failed" + (status > 0 ? ", status " + status : "") : "Office CSP: installing" + (status > 0 && status != 997 ? ", status " + status : "");
                 Obs o = Make(When(reg, path, nowUtc), "Office CSP", key, OfficeName(config), Kinds.Office, PhaseFor(key, Phases.IntuneApps), st, text, path,
                     "Status = " + (status < 0 ? "(not set)" : status.ToString(CultureInfo.InvariantCulture)) + ", FinalStatus = " + (final < 0 ? "(not set)" : final.ToString(CultureInfo.InvariantCulture)));
                 if (st == State.Failed && status > 0) o.ExitCode = status;
@@ -390,6 +467,7 @@ namespace TrackVice
                 List<string> langs = new List<string>();
                 foreach (Match m in RxLanguage.Matches(config)) if (!langs.Contains(m.Groups["l"].Value)) langs.Add(m.Groups["l"].Value);
                 if (langs.Count > 0) o.AddInfo("Languages", string.Join(", ", langs.ToArray()));
+                foreach (Pair p in info) o.AddInfo(p.Key, p.Value);
                 list.Add(o);
             }
         }
@@ -430,6 +508,21 @@ namespace TrackVice
             return file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) ? file : null;
         }
 
+        // The product code is in Programs and Features (the Uninstall key, 64-bit or 32-bit view). The version is its DisplayVersion.
+        public static bool UninstallEntry(IRegSource reg, string code, out string version)
+        {
+            version = null;
+            string c = (code ?? "").Trim('{', '}');
+            foreach (string root in new string[] { Uninstall, Uninstall32 })
+            {
+                string path = root + "\\{" + c + "}";
+                if (reg.ValueNames(path).Length == 0) continue;
+                version = Str(reg, path, "DisplayVersion");
+                return true;
+            }
+            return false;
+        }
+
         void ReadMsi(IRegSource reg, DateTime nowUtc, List<Obs> list)
         {
             foreach (string sid in reg.SubKeys(Msi))
@@ -442,8 +535,10 @@ namespace TrackVice
                     string code = sub.Trim('{', '}').ToLowerInvariant();
                     long status = Num(reg, path, "Status", -1), err = Num(reg, path, "LastError", 0);
                     if (status < 0) continue;
+                    string version;
+                    bool installed = UninstallEntry(reg, code, out version);
                     // The same product can be saved under {id} and {{id}}.
-                    if (!seen.Add("m|" + code + "|" + status + "|" + err)) continue;
+                    if (!seen.Add("m|" + code + "|" + status + "|" + err + "|" + installed + "|" + version)) continue;
                     string label;
                     State st = MsiState(status, out label);
                     string key = "msi:" + code;
@@ -454,6 +549,8 @@ namespace TrackVice
                     if (!espPhase.ContainsKey(key) && user) o.PhaseKey = Phases.IntuneApps;
                     o.WeakName = name == null;
                     if (err != 0) o.ExitCode = unchecked((int)(uint)err);
+                    o.AddInfo(InfoKeys.InstalledProduct, installed ? "yes" : user ? null : "no").AddInfo(InfoKeys.InstalledVersion, version)
+                        .AddInfo(AppVerdict.MsiStatusKey, status.ToString(CultureInfo.InvariantCulture)).AddInfo(AppVerdict.MsiLastErrorKey, err.ToString(CultureInfo.InvariantCulture));
                     o.AddInfo("Product code", "{" + code + "}").AddInfo("Version", Str(reg, path, "ProductVersion")).AddInfo("Context", user ? "User" : "Device").AddInfo(AppGroups.TargetKey, user ? AppGroups.User : AppGroups.Device);
                     string cmd = Str(reg, path, "CommandLine");
                     if (cmd != null) o.Command = cmd;
@@ -464,6 +561,29 @@ namespace TrackVice
                     }
                     list.Add(o);
                 }
+            }
+        }
+
+        // Win32 apps whose detection rule names an MSI product code: is it in Programs and Features? The apps and their codes
+        // come from the IME log (AppProductCodes). An app that is not in the session yet is not made by this.
+        // Only the machine's Uninstall keys are read; a per-user install is not seen, so a missing key is only "no" for the machine.
+        void ReadWin32Uninstall(IRegSource reg, DateTime nowUtc, List<Obs> list)
+        {
+            foreach (KeyValuePair<string, string> kv in AppProductCodes.Snapshot())
+            {
+                string version;
+                bool found = UninstallEntry(reg, kv.Value, out version);
+                if (!seen.Add("u|" + kv.Key + "|" + found + "|" + version)) continue;
+                Obs o = new Obs();
+                string path = Uninstall + "\\" + kv.Value;
+                o.TimeUtc = found ? When(reg, path, nowUtc) : nowUtc;
+                o.Source = "Uninstall key";
+                o.ItemKey = IntuneKeys.App(kv.Key);
+                o.ItemKind = Kinds.Win32App;
+                o.Quiet = true;
+                o.OnlyIfExists = true;
+                o.AddInfo(InfoKeys.InstalledProduct, found ? "yes" : "no").AddInfo(InfoKeys.InstalledVersion, version);
+                list.Add(o);
             }
         }
 
@@ -510,9 +630,41 @@ namespace TrackVice
             return null;
         }
 
+        sealed class ScriptEntry
+        {
+            public string User, Id, Path, Result, Stamp;
+            public long Error;
+            public DateTime Time;
+            public bool Device;
+        }
+
+        // "Failed, ErrorCode 0, 2026-12-15T22:05:19Z": the result of one context, as it is saved in Info.
+        static string ResultText(ScriptEntry e)
+        {
+            return e.Result + ", ErrorCode " + e.Error.ToString(CultureInfo.InvariantCulture) + ", " + e.Time.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        }
+
+        // Reads what ResultText wrote. False when the text is not in that form.
+        public static bool ParseScriptResult(string text, out string result, out long errorCode, out DateTime? timeUtc)
+        {
+            result = null;
+            errorCode = 0;
+            timeUtc = null;
+            if (string.IsNullOrEmpty(text)) return false;
+            string[] p = text.Split(new string[] { ", " }, StringSplitOptions.None);
+            if (p.Length < 2 || p[0].Length == 0 || !p[1].StartsWith("ErrorCode ", StringComparison.Ordinal)) return false;
+            if (!long.TryParse(p[1].Substring(10), NumberStyles.Integer, CultureInfo.InvariantCulture, out errorCode)) return false;
+            result = p[0];
+            if (p.Length > 2) timeUtc = C2RFacts.Stamp(p[2]);
+            return true;
+        }
+
         // The result the Intune Management Extension saved for each platform script. The names are not on the device.
+        // A script assigned to a device group and to a user group has one result for the device and one for each user:
+        // the device's and the newest user's go into Info (no user ID in it).
         void ReadScripts(IRegSource reg, DateTime nowUtc, List<Obs> list)
         {
+            List<ScriptEntry> all = new List<ScriptEntry>();
             foreach (string user in reg.SubKeys(Scripts))
             {
                 foreach (string id in reg.SubKeys(Scripts + "\\" + user))
@@ -520,16 +672,38 @@ namespace TrackVice
                     string path = Scripts + "\\" + user + "\\" + id;
                     string result = Str(reg, path, "Result");
                     if (result == null || id.Length != 36) continue;
-                    if (!seen.Add("s|" + user + "|" + id + "|" + result)) continue;
-                    State? st = result.Equals("Success", StringComparison.OrdinalIgnoreCase) ? State.Succeeded : result.Equals("Failed", StringComparison.OrdinalIgnoreCase) ? State.Failed : (State?)null;
-                    long err = Num(reg, path, "ErrorCode", 0);
-                    Obs o = Make(LocalStamp(Str(reg, path, "LastUpdatedTimeUtc"), nowUtc) ?? When(reg, path, nowUtc), "IME registry", ScriptKey(id), ScriptName(id), Kinds.Script, Phases.Scripts, st,
-                        "IME registry: script result " + result, path, "Result = " + result + ", ErrorCode = " + err);
-                    o.WeakName = true;
-                    o.AddInfo("ID", id.ToLowerInvariant()).AddInfo("Runs as", Str(reg, path, "RunAsAccount")).AddInfo("Target", Str(reg, path, "TargetType"));
-                    o.AddInfo("Times downloaded", Str(reg, path, "DownloadCount"));
-                    list.Add(o);
+                    ScriptEntry e = new ScriptEntry();
+                    e.User = user;
+                    e.Id = id;
+                    e.Path = path;
+                    e.Result = result;
+                    e.Error = Num(reg, path, "ErrorCode", 0);
+                    e.Time = LocalStamp(Str(reg, path, "LastUpdatedTimeUtc"), nowUtc) ?? When(reg, path, nowUtc);
+                    e.Stamp = Str(reg, path, "LastUpdatedTimeUtc");
+                    e.Device = user.StartsWith("00000000", StringComparison.Ordinal);
+                    all.Add(e);
                 }
+            }
+            Dictionary<string, ScriptEntry> newestUser = new Dictionary<string, ScriptEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (ScriptEntry e in all)
+            {
+                ScriptEntry cur;
+                if (!e.Device && (!newestUser.TryGetValue(e.Id, out cur) || e.Time > cur.Time)) newestUser[e.Id] = e;
+            }
+            foreach (ScriptEntry e in all)
+            {
+                string result = e.Result, id = e.Id;
+                if (!seen.Add("s|" + e.User + "|" + id + "|" + result + "|" + e.Error + "|" + e.Stamp)) continue;
+                State? st = result.Equals("Success", StringComparison.OrdinalIgnoreCase) ? State.Succeeded : result.Equals("Failed", StringComparison.OrdinalIgnoreCase) ? State.Failed : (State?)null;
+                Obs o = Make(e.Time, "IME registry", ScriptKey(id), ScriptName(id), Kinds.Script, Phases.Scripts, st,
+                    "IME registry: script result " + result, e.Path, "Result = " + result + ", ErrorCode = " + e.Error);
+                o.WeakName = true;
+                o.AddInfo("ID", id.ToLowerInvariant()).AddInfo("Runs as", Str(reg, e.Path, "RunAsAccount")).AddInfo("Target", Str(reg, e.Path, "TargetType"));
+                o.AddInfo("Times downloaded", Str(reg, e.Path, "DownloadCount"));
+                ScriptEntry nu;
+                if (e.Device) o.AddInfo(InfoKeys.ScriptResultAsDevice, ResultText(e));
+                else if (newestUser.TryGetValue(id, out nu) && ReferenceEquals(nu, e)) o.AddInfo(InfoKeys.ScriptResultAsUser, ResultText(e));
+                list.Add(o);
             }
         }
     }
@@ -544,8 +718,16 @@ namespace TrackVice
         static readonly Regex RxFile = new Regex(@"\\Policies\\Scripts\\(?<u>[0-9A-Fa-f-]{36})_(?<id>[0-9A-Fa-f-]{36})\.ps1", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxExit = new Regex(@"^Powershell exit code is (?<c>-?\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxSpace = new Regex(@"\s+", RegexOptions.Compiled);
+        static readonly Regex RxFail = new Regex(@"\[PowerShell\] Fail, the details are (?<json>\{.*)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxSystem = new Regex(@"\[PowerShell\] The policy needs be run as System", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxJsonNumber = new Regex("\"ErrorCode\"\\s*:\\s*(?<n>-?\\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxUserPath = new Regex(@"(?<=\\Users\\)[^\\\s]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex RxMailText = new Regex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+", RegexOptions.Compiled);
 
         string current, currentUser;
+        // The policy the IME is processing, and the one that had a result last: a "Fail, the details are" line follows the result of its policy,
+        // and "The policy needs be run as System" comes while the IME processes the policy named last.
+        string lastProcessing, lastResult;
         string host;
         long? exit;
         string error;
@@ -592,6 +774,7 @@ namespace TrackVice
             Match m = RxStart.Match(t);
             if (m.Success)
             {
+                lastProcessing = m.Groups["id"].Value;
                 Obs o = For(l, source, m.Groups["id"].Value);
                 o.State = State.Installing;
                 o.NewAttempt = true;
@@ -604,6 +787,7 @@ namespace TrackVice
             m = RxResult.Match(t);
             if (m.Success)
             {
+                lastResult = m.Groups["id"].Value;
                 Obs o = For(l, source, m.Groups["id"].Value);
                 bool ok = m.Groups["r"].Value.Equals("Success", StringComparison.OrdinalIgnoreCase);
                 o.State = ok ? State.Succeeded : State.Failed;
@@ -616,7 +800,65 @@ namespace TrackVice
                 output.Add(o);
                 return true;
             }
+            m = RxFail.Match(t);
+            if (m.Success)
+            {
+                string details = FailDetails(m.Groups["json"].Value);
+                if (lastResult != null && details != null)
+                {
+                    Obs o = For(l, source, lastResult);
+                    o.Text = "IME: run reported failed (" + details.Split(',')[0] + ")";
+                    o.AddInfo(InfoKeys.ImeFailDetails, details);
+                    output.Add(o);
+                }
+                return true;
+            }
+            if (RxSystem.IsMatch(t))
+            {
+                if (lastProcessing != null)
+                {
+                    Obs o = For(l, source, lastProcessing);
+                    o.Text = "IME: the policy needs be run as System";
+                    o.AddInfo(InfoKeys.ImeRunAsSystem, "yes");
+                    output.Add(o);
+                }
+                return true;
+            }
             return true;
+        }
+
+        static string Plain(string v, int max)
+        {
+            string t = Flat(v, max);
+            t = RxUserPath.Replace(t, "<user>");
+            return RxMailText.Replace(t, "<mail>");
+        }
+
+        static string JsonText(string json, string name)
+        {
+            Match m = Regex.Match(json, "\"" + name + "\"\\s*:\\s*\"(?<v>(?:[^\"\\\\]|\\\\.)*)\"?", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups["v"].Value.Replace("\\\\", "\\").Replace("\\\"", "\"") : null;
+        }
+
+        // The short form of the IME's "Fail, the details are {...}" JSON: "ErrorCode 0, signing ok". The JSON may be cut off.
+        // Nothing personal goes in: a user name in a path and an e-mail address are replaced.
+        public static string FailDetails(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            if (json.Length > 4000) json = json.Substring(0, 4000);
+            List<string> parts = new List<string>();
+            Match n = RxJsonNumber.Match(json);
+            if (n.Success) parts.Add("ErrorCode " + n.Groups["n"].Value);
+            string msg = JsonText(json, "ExecutionMsg") ?? JsonText(json, "ErrorMsg");
+            if (!string.IsNullOrWhiteSpace(msg)) parts.Add("message: " + Plain(msg, 120));
+            string sign = JsonText(json, "SigningMsg"), enc = JsonText(json, "EncryptionMsg");
+            bool signOk = sign == null || sign.IndexOf("(Success)", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool encOk = enc == null || enc.IndexOf("(Success)", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!signOk) parts.Add("signing failed " + Plain(sign, 80));
+            if (!encOk) parts.Add("encryption failed " + Plain(enc, 80));
+            if (signOk && encOk && (sign != null || enc != null)) parts.Add("signing ok");
+            if (parts.Count == 0) return null;
+            return Txt.Short(string.Join(", ", parts.ToArray()), 300);
         }
 
         bool Executor(LogLine l, string t, string source, List<Obs> output)
