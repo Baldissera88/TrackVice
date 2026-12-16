@@ -117,10 +117,10 @@ namespace TrackVice
             string who = string.IsNullOrEmpty(customer) ? "the customer" : customer;
             switch (way)
             {
-                case Intune: return "TrackVice adds the platform script " + AddCustomerRun.ScriptName + " in Intune and assigns it, so new devices install the agent during setup.";
+                case Intune: return "TrackVice adds the platform script " + (string.IsNullOrEmpty(customer) ? "" : ScriptNames.Name(customer) + " ") + "in Intune and assigns it, so new devices install the agent during setup.";
                 case TaskSequence: return "TrackVice makes the package " + TsAgentPackage.Name + " on the site and adds two steps to the task sequence you pick, after you confirm. Undo puts it back.";
                 case Both: return "Intune first, then the task sequence, each with its own done mark.";
-                case Later: return who + " is saved and usable. Customers and Check my setup show what is missing, with Add Intune and Add a task sequence.";
+                case Later: return who + " is saved and usable. Customers and Check my setup show what is missing, with their own buttons.";
                 default: return "";
             }
         }

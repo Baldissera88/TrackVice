@@ -423,8 +423,8 @@ namespace TrackVice
             string content = Script();
             if (IntuneScriptId.Length == 0)
             {
-                IntuneScriptId = intune.Create("TrackVice agent", "Install-TrackViceAgent.ps1", content);
-                Done.Add("Intune platform script TrackVice agent");
+                IntuneScriptId = intune.Create(ScriptNames.Name(Customer), "Install-TrackViceAgent.ps1", content);
+                Done.Add("Intune platform script " + ScriptNames.Name(Customer));
             }
             intune.Assign(IntuneScriptId, Group.Id);
             Done.Add("Assigned to the device group " + Group.Name);
