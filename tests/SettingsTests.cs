@@ -20,7 +20,7 @@ namespace TrackVice.Tests
         {
             List<string> titles = new List<string>();
             foreach (SettingPage p in SettingsCatalog.Pages) titles.Add(p.Title);
-            T.Eq("General|Appearance|This device|Customers|Intune / cloud|SCCM / on-premises|Hosted storage and agents|LogVice|Updates|Data and privacy", string.Join("|", titles.ToArray()), "the subjects in order");
+            T.Eq("General|Appearance|This device|Customers|Intune / cloud|SCCM / on-premises|Agents and updates|LogVice|Updates|Data and privacy", string.Join("|", titles.ToArray()), "the subjects in order");
             foreach (SettingPage p in SettingsCatalog.Pages) T.Check(SettingsCatalog.On(p.Id).Count > 0, "settings on " + p.Title);
         }
 

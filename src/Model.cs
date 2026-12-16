@@ -1081,7 +1081,7 @@ namespace TrackVice
         }
     }
 
-    public static class Txt
+    public static partial class Txt
     {
         // Characters that change how the text around them reads or that are not seen at all: the marks and overrides for
         // text direction, the spaces and joiners without width, the soft hyphen, the unseen operators and format marks,

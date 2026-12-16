@@ -93,7 +93,7 @@ namespace TrackVice
                 bSetUp.Primary = true;
                 noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Hosted storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Publish needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
             }
-            else noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "A customer made with Set up a customer has its own storage, and it is listed here, as is a share. " + Features.HostedLater, null);
+            else noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Run Set up a customer: the storage of each customer is listed here, as is a share.", null);
             FlatButton bHave = SmallButton("I have a link or folder already", delegate { SetAnother(true); });
             haveRow = new SettingRow(Glyphs2.Folder, "Already have a place to publish to?", "", bHave);
             boxRow = new SettingRow(Glyphs2.Folder, "Link or folder", "The link of the container the agents read updates from, with Create and Write, or a folder. Use a container only you write to, such as trackvice-agent. It is saved encrypted for the customer in use.", link);
@@ -211,12 +211,13 @@ namespace TrackVice
             if (p.Customers.Count > 0) s.Add("Used by " + string.Join(", ", p.Customers.ToArray()) + ".");
             else if (p.IsYourStorage) s.Add("Customers made with Hosted storage use it.");
             s.Add("Published there: " + (reading && p.State == UpdateState.NotRead ? "reading..." : p.VersionText) + ".");
+            if (p.State == UpdateState.Failed && p.Problem.Length > 0) s.Add(p.Problem);
             if (p.CanWrite) s.Add(p.IsFolder ? "This PC writes to the folder." : "This PC can publish here.");
             else s.Add("Cannot publish from this PC yet. " + p.Missing);
             if (!p.Confirmed) s.Add("Taken from the viewer link of the customer: its agents are expected to check here.");
             string said;
-            if (says.TryGetValue(p.Key, out said) && said.Length > 0) return string.Join(" ", s.ToArray()) + "\n" + said;
-            return string.Join(" ", s.ToArray());
+            if (says.TryGetValue(p.Key, out said) && said.Length > 0) return Txt.Sentences(s.ToArray()) + "\n" + said;
+            return Txt.Sentences(s.ToArray());
         }
 
         // Puts every row of the page in again, from the places and what was turned on.
@@ -422,7 +423,7 @@ namespace TrackVice
             List<UpdateLocation> chosen = Chosen(out problem);
             bool ok = File.Exists(exePath) && SemVer.OfFile(exePath) != null;
             bPublish.Enabled = ok && chosen.Count > 0 && !busy && problem == null;
-            string idle = places.Count == 0 && !AnotherOn ? "Set up Hosted storage, or use a link or folder you have, to publish." : "Turn on at least one place.";
+            string idle = places.Count == 0 && !AnotherOn ? (Features.HostedOffered(false) ? "Set up Hosted storage, or use a link or folder you have, to publish." : "Run Set up a customer, or use a link or folder you have, to publish.") : "Turn on at least one place.";
             publishRow.Desc = note ?? (problem != null ? problem : !ok ? "The version of TrackVice.exe could not be read. Choose another file." : chosen.Count == 0 ? idle
                 : "Uploads TrackVice-<version>.exe and agent/latest.json, signed with the update key, to " + chosen.Count + (chosen.Count == 1 ? " place" : " places") + ". Agents check every 6 hours and never install an older version.");
             publishRow.Invalidate();

@@ -56,7 +56,7 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle(customer));
-            if (own == null) { l.Add(Row(Glyphs.Info, "Hosted storage is not set up", "Set it up in Settings > Hosted storage and agents first.", null)); return; }
+            if (own == null) { l.Add(Row(Glyphs.Info, "Hosted storage is not set up", "Set it up in Settings > Agents and updates first.", null)); return; }
             if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this step; it is not kept."));
             string container = BlobContainers.NameFor(customer);
             string what = "Makes the private container " + container + " in " + own.Account + ", or uses the one that is there. When it holds links of TrackVice already, they are signed again and nothing in Azure is changed, so devices and other PCs keep working. Otherwise the access policies " + CustomerAccess.Upload + " and " + CustomerAccess.Viewer + " are added and a viewer link and an upload link are signed, valid for 2 years. Other policies are kept.";
@@ -75,7 +75,7 @@ namespace TrackVice
         void MakeNew()
         {
             if (busy || own == null || finished) return;
-            if (!demo && MessageBox.Show(this, RotationWords.Ask(customer, own.Account) + " The links before stop within 30 seconds.", "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, RotationWords.Ask(customer, own.Account) + " The links before stop within 30 seconds.", "Make new links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             Run(true);
         }
 

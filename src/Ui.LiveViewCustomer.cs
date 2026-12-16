@@ -126,7 +126,7 @@ namespace TrackVice
             if (On)
             {
                 l.Add(new StatusCard(StatusCard.Kinds.Good, "Live view is on for " + x.Name,
-                    (statusText.Length > 0 ? statusText + " " : "") + "Agents 2.8 and newer write a short summary of their deployment to " + LiveViewContract.LiveContainer + " in " + x.Place.Account + ". Summaries are deleted " + Retention.LiveDays(x.Customer) + " days after their last change (Keep data). Older agents start once they update.", bCheck, bOff));
+                    (statusText.Length > 0 ? statusText + " " : "") + "Each agent writes a short summary of its deployment to " + LiveViewContract.LiveContainer + " in " + x.Place.Account + ". Summaries are deleted " + Retention.LiveDays(x.Customer) + " days after their last change (Keep data). An agent that is not updated yet starts once it is.", bCheck, bOff));
                 if (checkLines != null)
                     foreach (CheckLine c in checkLines)
                     {
@@ -164,7 +164,7 @@ namespace TrackVice
 
             shareTitle = new SectionTitle("Share all devices");
             l.Add(shareTitle);
-            l.Add(Row(Glyphs2.Clock, "Link ends after", "Two links to all devices can be active at once, in slot A and slot B. Each can be stopped by itself.", sDays));
+            l.Add(Row(Glyphs2.Clock, "Link ends after", "Two links to all devices can work at once. Each can be stopped by itself.", sDays));
             l.Add(Row(Glyphs.Save, "Note", "For you, such as where the link is shown. It stays on this PC.", fNote));
             if (made != null && !made.IsDevice) Card(l, made);
             SlotRow(l, "a", bSlotA, now);

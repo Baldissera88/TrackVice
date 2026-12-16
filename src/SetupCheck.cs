@@ -155,7 +155,7 @@ namespace TrackVice
                     if (moved != null) return moved;
                 }
                 if (!found)
-                    return CheckLine.Make(Links, CheckLevel.Bad, "The customer code's access policy is gone", "The container has no access policy " + Txt.Clean(id, 64, false) + ", so Azure refuses the upload link. Devices with this code cannot send their progress. Make new links, then update the script in Intune.", "New links", DoNewLinks);
+                    return CheckLine.Make(Links, CheckLevel.Bad, "The customer code's access policy is gone", "The container has no access policy " + Txt.Clean(id, 64, false) + ", so Azure refuses the upload link. Devices with this code cannot send their progress. Make new links, then update the script in Intune.", "Make new links", DoNewLinks);
             }
             if (end == null) end = Time(Query(uploadLink, "se"));
             // A link with a policy has no end of its own. The end saved when the links were made is not proof that Azure
@@ -176,9 +176,9 @@ namespace TrackVice
             string day = end.Value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
             double days = (end.Value - nowUtc).TotalDays;
             if (days <= 0)
-                return CheckLine.Make(Links, CheckLevel.Bad, "The customer code has stopped working", "It stopped on " + day + ". Devices with it cannot send their progress. Make new links, then update the script in Intune.", "New links", DoNewLinks);
+                return CheckLine.Make(Links, CheckLevel.Bad, "The customer code has stopped working", "It stopped on " + day + ". Devices with it cannot send their progress. Make new links, then update the script in Intune.", "Make new links", DoNewLinks);
             if (days < LinkWarnDays)
-                return CheckLine.Make(Links, CheckLevel.Warn, "The customer code stops soon", "It works until " + day + ", in " + Math.Max(1, (int)days) + " days. Make new links before then, and update the script in Intune.", "New links", DoNewLinks);
+                return CheckLine.Make(Links, CheckLevel.Warn, "The customer code stops soon", "It works until " + day + ", in " + Math.Max(1, (int)days) + " days. Make new links before then, and update the script in Intune.", "Make new links", DoNewLinks);
             return CheckLine.Make(Links, CheckLevel.Good, "The customer code works", "Until " + day + ", " + (int)days + " more days. The upload and viewer links end then.", "", "");
         }
 
@@ -197,15 +197,15 @@ namespace TrackVice
             if (at != null && !string.Equals(at, own.Account, StringComparison.OrdinalIgnoreCase)) return null;
             if (staleScript)
                 return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The script in Intune has the old agent link",
-                    "New agent links changed the customer code on this PC. Until the script in Intune has the new one, devices that get it find no updates and no Collect diagnostics requests.", "Open the customer code", DoCustomerCode);
+                    "Make new agent links changed the customer code on this PC. Until the script in Intune has the new one, devices that get it find no updates and no Collect diagnostics requests.", "Open the customer code", DoCustomerCode);
             double days = (own.ExpiresUtc - nowUtc).TotalDays;
             string day = own.ExpiresUtc.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
             if (own.ExpiresUtc > DateTime.MinValue && days <= 0)
-                return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The agent links have stopped working", "They stopped on " + day + ": devices find no updates. Make new agent links, then update the script in Intune.", "New agent links", DoAgentLinks);
+                return CheckLine.Make(AgentLinks, CheckLevel.Bad, "The agent links have stopped working", "They stopped on " + day + ": devices find no updates. Make new agent links, then update the script in Intune.", "Make new agent links", DoAgentLinks);
             if (own.ExpiresUtc > DateTime.MinValue && days < LinkWarnDays)
-                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links stop soon", "They work until " + day + ". Make new agent links before then, and update each customer's script in Intune.", "New agent links", DoAgentLinks);
+                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links stop soon", "They work until " + day + ". Make new agent links before then, and update each customer's script in Intune.", "Make new agent links", DoAgentLinks);
             if (!own.AgentLinksRevocable)
-                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "Devices find updates and diagnostics requests through them. They were made without an access policy, so a copied one works until it expires. New agent links makes links you can stop; then update each customer's script in Intune.", "New agent links", DoAgentLinks);
+                return CheckLine.Make(AgentLinks, CheckLevel.Warn, "The agent links cannot be stopped", "Devices find updates and diagnostics requests through them. They were made without an access policy, so a copied one works until it expires. Make new agent links makes links you can stop; then update each customer's script in Intune.", "Make new agent links", DoAgentLinks);
             return CheckLine.Make(AgentLinks, CheckLevel.Good, "The agent links can be stopped", own.ExpiresUtc > DateTime.MinValue ? "Until " + day + "." : "", "", "");
         }
 

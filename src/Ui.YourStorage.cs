@@ -523,14 +523,14 @@ namespace TrackVice
                     days.Desc = "The lifecycle rule " + StorageSecurity.RuleName + " deletes blobs in the containers tv-... this many days after they last changed. "
                         + (o.RuleDays == o.RetentionDays ? "The rule in Azure does this." : o.RuleDays > 0 ? "The rule in Azure deletes after " + o.RuleDays + " days; Check security updates it." : "TrackVice has not seen the rule in Azure; Check security adds it.");
                     keyRow.Desc = o.KeyKept
-                        ? "Off: the account key is kept on this PC, encrypted for your Windows account, so Add customer needs no Azure sign-in. On: the key and the publish link are deleted from this PC, and Add customer, Publish, New links and Remove customer sign in to Azure to read the key, and forget it after."
-                        : "On: the account key is not kept on this PC. Add customer, Publish, New links and Remove customer sign in to Azure to read it, and forget it after." + (o.AskKey ? "" : " It is kept again the next time it is read.");
+                        ? "Off: the account key is kept on this PC, encrypted for your Windows account, so Set up a customer needs no Azure sign-in. On: the key and the publish link are deleted from this PC, and Set up a customer, Publish, Make new links and Remove customer sign in to Azure to read the key, and forget it after."
+                        : "On: the account key is not kept on this PC. Set up a customer, Publish, Make new links and Remove customer sign in to Azure to read it, and forget it after." + (o.AskKey ? "" : " It is kept again the next time it is read.");
                     bool need = OwnPublish.Needed(o, o.PublishedVersion, running);
                     version.Desc = (o.PublishedVersion.Length > 0 ? "Published: " + o.PublishedVersion + "." : "Nothing is published yet.") + " This is TrackVice " + running + "."
                         + (need ? " Publish uploads it with a signed agent/latest.json, and the agents install it within 6 hours." : "");
                     bPublish.Enabled = need && !gone;
                     agentLinks.Desc = (o.AgentLinksRevocable ? "The read and publish links of " + Arm.AgentFiles + " are signed with access policies, so they can be stopped." : "The read and publish links of " + Arm.AgentFiles + " were made without an access policy: they work until they expire and cannot be stopped.")
-                        + " New agent links makes links that can be stopped and stops the ones signed with a policy before. Devices then need the new customer code to find updates." + (o.KeyKept ? "" : " Needs the account key on this PC: turn off the sign-in setting above first.");
+                        + " Make new agent links makes links that can be stopped and stops the ones signed with a policy before. Devices then need the new customer code to find updates." + (o.KeyKept ? "" : " Needs the account key on this PC: turn off the sign-in setting above first.");
                     bAgentLinks.Enabled = o.KeyKept;
                 }
                 main.Invalidate();
@@ -578,7 +578,7 @@ namespace TrackVice
                 ForgetCheck();
                 show();
             });
-            bAgentLinks = Small(theme, "New agent links", delegate
+            bAgentLinks = Small(theme, "Make new agent links", delegate
             {
                 OwnStorage o = Load();
                 if (o == null || !o.KeyKept) return;
@@ -589,7 +589,7 @@ namespace TrackVice
                     relayout();
                     return;
                 }
-                if (MessageBox.Show(bAgentLinks.FindForm(), AgentLinksRenewal.Explain + "\n\nMake new agent links?", "New agent links", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                if (MessageBox.Show(bAgentLinks.FindForm(), AgentLinksRenewal.Explain + "\n\nMake new agent links?", "Make new agent links", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 List<string> names = new List<string>();
                 foreach (Customer c in CustomerUi.Book.All) names.Add(c.Name);
                 string msg;
@@ -598,7 +598,7 @@ namespace TrackVice
                     AgentLinksRenewal r = AgentLinksRenewal.Make(Web, o, Secrets, names, DateTime.UtcNow);
                     // Check my setup names these customers until their script is in Intune again.
                     StaleScriptsUi.Add(r.Changed);
-                    msg = "New agent links signed with " + r.Links.ReadPolicy + " and " + r.Links.WritePolicy + ". They work within 30 seconds."
+                    msg = "The new agent links are signed with " + r.Links.ReadPolicy + " and " + r.Links.WritePolicy + ". They work within 30 seconds."
                         + (r.OldWithoutPolicy ? " The old links had no policy, so they keep working until they expire." : " The old ones stop.")
                         + (r.Changed.Count > 0 ? " Update the script in Intune for: " + string.Join(", ", r.Changed.ToArray()) + "." : "") + " " + r.VaultText();
                 }
@@ -633,7 +633,7 @@ namespace TrackVice
                 if (filling) return;
                 OwnStorage o = Load();
                 if (o == null) return;
-                if (gAsk.On && o.KeyKept && !Demo && MessageBox.Show(gAsk.FindForm(), "Delete the account key of " + o.Account + " and the publish link from this PC? Add customer, Publish, New links and Remove customer then sign in to Azure to read the key. Nothing in Azure is changed.", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                if (gAsk.On && o.KeyKept && !Demo && MessageBox.Show(gAsk.FindForm(), "Delete the account key of " + o.Account + " and the publish link from this PC? Set up a customer, Publish, Make new links and Remove customer then sign in to Azure to read the key. Nothing in Azure is changed.", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 {
                     filling = true;
                     gAsk.On = false;
@@ -872,7 +872,7 @@ namespace TrackVice
                 l.Add(Row(Glyphs.Info, Features.ComingLater, Features.HostedLater + " Customers > Set up a customer keeps each customer's data in a storage account in the customer's own Azure.", null));
                 return;
             }
-            l.Add(Row(Glyphs.Info, "What this does", "Sets up one storage account in your Azure for all customers. TrackVice versions go in the container " + Arm.AgentFiles + ", where devices download them, and Add customer makes a private container for each customer's uploads. The account key is kept on this PC, encrypted for your Windows account, to make those containers and their links, unless you choose below to sign in each time. Signing in and listing change nothing.", null));
+            l.Add(Row(Glyphs.Info, "What this does", "Sets up one storage account in your Azure for all customers. TrackVice versions go in the container " + Arm.AgentFiles + ", where devices download them, and Set up a customer makes a private container for each customer's uploads. The account key is kept on this PC, encrypted for your Windows account, to make those containers and their links, unless you choose below to sign in each time. Signing in and listing change nothing.", null));
             if (run.Result == null)
             {
                 NeedsBox needs = new NeedsBox("What you need", SetupNeeds.BoxIntro, SetupNeeds.StorageChecklist(), ticks, "Roles and consent as a table");
@@ -904,7 +904,7 @@ namespace TrackVice
             }
             else l.Add(Row(Glyphs2.Folder, "Existing account", accounts.Count == 0 ? "This subscription has no storage accounts." + (diag.Length > 0 ? " " + diag : "") : (UsedText() + " Its settings are kept. Account key access must be on.").Trim(), cAccount));
             l.Add(Row(Glyphs2.Calendar, "Delete uploads after", "The lifecycle rule " + StorageSecurity.RuleName + " deletes blobs in the containers tv-... this many days after they last changed. Other rules on the account are kept.", sDays));
-            l.Add(Row(Glyphs.Shield, "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC", "Off: the account key is kept on this PC, encrypted for your Windows account. On: it is not kept, and Add customer and Publish sign in to Azure to read it.", gAsk));
+            l.Add(Row(Glyphs.Shield, "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC", "Off: the account key is kept on this PC, encrypted for your Windows account. On: it is not kept, and Set up a customer and Publish sign in to Azure to read it.", gAsk));
             l.Add(Row(Glyphs.Save, "Set up", PlanText(), bSetUp));
         }
 

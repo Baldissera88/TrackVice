@@ -207,7 +207,7 @@ namespace TrackVice
             P(Customers, "Customers", "The customers you work for and their customer codes."),
             P(Intune, "Intune / cloud", "The sign-in to Intune, and what TrackVice reads from it."),
             P(Sccm, "SCCM / on-premises", "The SMS Provider TrackVice connects to."),
-            P(Storage, "Hosted storage and agents", "Hosted storage, publishing TrackVice to it, and agent updates."),
+            P(Storage, "Agents and updates", "Publishing TrackVice to the devices, the agent links, and Hosted storage on a PC that has it."),
             P(LogVice, "LogVice", "Where LogVice is."),
             P(Updates, "Updates", "The version you have and the newest one on GitHub."),
             P(Data, "Data and privacy", "What TrackVice keeps on this PC and what it sends."),
@@ -289,7 +289,7 @@ namespace TrackVice
             D("appreg.needs", Intune, "What your own app needs", "A public client with no secret. For the browser sign-in it needs the redirect URI http://localhost under Mobile and desktop applications. For the sign-in with a code it needs Allow public client flows turned on, and no redirect URI. It needs the delegated Microsoft Graph permissions below, with admin consent.",
                 "Who can make it: an Application Developer, Application Administrator or Cloud Application Administrator, or any user when the tenant lets users register applications. Who can give admin consent for delegated permissions: a Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator. In the Microsoft Entra admin center: Identity > Applications > App registrations > New registration. Name it TrackVice, choose this organizational directory only and register. Under Authentication, add the platform Mobile and desktop applications with the redirect URI http://localhost. Copy the Application (client) ID into Client ID above. Under Authentication > Advanced settings set Allow public client flows to Yes and save. Under API permissions add each permission below as a delegated Microsoft Graph permission, then choose Grant admin consent.",
                 "public client flows redirect uri device code consent administrator permissions"),
-            D("appreg.permissions", Intune, "Permissions of the app", "Only read: " + AppPermissions.Names(AppPermissions.Reading()) + ". Used only by Add customer and Customer code, which write: " + AppPermissions.Names(AppPermissions.Writing()) + ".",
+            D("appreg.permissions", Intune, "Permissions of the app", "Only read: " + AppPermissions.Names(AppPermissions.Reading()) + ". Used only by Set up a customer and Customer code, which write: " + AppPermissions.Names(AppPermissions.Writing()) + ".",
                 "The read permissions are used when you read Intune: Autopilot in Intune, names from Intune and the check before enrollment. Each is asked for only when the feature that needs it is on. The two that write are asked for only when you add a customer or update its script. An app that has only the read permissions cannot add or change anything.",
                 "delegated graph read only scopes devicemanagement group"),
             D("appreg.make", Intune, "Make the app registration", "TrackVice can make it in the customer's tenant, after you sign in with an account that may make apps. It asks first, shows what it makes, and fills in the Client ID above.",
@@ -318,17 +318,17 @@ namespace TrackVice
             D("earlierruns", Sccm, "Show earlier runs", "Task sequences in SCCM lists every run of a device and deployment, not only the newest.",
                 null, "task sequence runs history", "SccmEarlierRuns", "0"),
 
-            // Hosted storage and agents
+            // Agents and updates
             Row(D("yourstorage", Storage, "Hosted storage", "The storage account in your Azure that the agents of all customers upload to.", null, "azure storage account container set up your storage"), "Hosted storage"),
             Row(D("publish", Storage, "Publish TrackVice to the devices", "Publish this TrackVice.exe to Hosted storage. New devices get it, and installed agents update to it.", null, "publish version agent"), "TrackVice for the devices"),
             Row(D("security", Storage, "Check security", "Check the settings of the Hosted storage account against what TrackVice needs.", null, "security check"), "Security"),
             Row(D("retention", Storage, "Delete uploads after", "How long uploads stay in Hosted storage.", null, "days retention lifecycle"), "Delete uploads after"),
             Row(D("accountkey", Storage, "Keep the account key", "Keep the account key of Hosted storage on this PC, or sign in to Azure each time you add a customer.", null, "account key sign in azure"), "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC"),
-            Row(D("agentlinks", Storage, "Agent links", "Whether the links the agents read updates and Collect diagnostics requests with can be stopped. New agent links makes links signed with access policies and stops the ones before.",
+            Row(D("agentlinks", Storage, "Agent links", "Whether the links the agents read updates and Collect diagnostics requests with can be stopped. Make new agent links makes links signed with access policies and stops the ones before.",
                 "Then update the script in Intune of each customer, and the task sequence package: devices with the old customer code keep uploading but find no updates. Check my setup names the customers whose script still has the old link.",
                 "new agent links revoke stop access policy renew sas read link"), "Agent links"),
             Row(D("removestorage", Storage, "Remove Hosted storage", "Forget the account key and the links on this PC. Nothing in Azure is deleted.", null, "forget remove your storage"), "Remove"),
-            D("agentupdate", Storage, "Publish agent update", "Publish this TrackVice to every place your customers' agents check for updates: Hosted storage, customer storage or a share.",
+            D("agentupdate", Storage, "Publish agent update", "Publish this TrackVice to every place your customers' agents check for updates.",
                 "Each place gets agent/TrackVice-<version>.exe and agent/latest.json, signed with the update key. Installed agents update within 30 minutes during a deployment and within 6 hours after it, so the platform script stays the same. The signing key is kept in %LOCALAPPDATA%\\TrackVice\\agent-update-key.bin, encrypted for your Windows account.",
                 "update key signing key links"),
 

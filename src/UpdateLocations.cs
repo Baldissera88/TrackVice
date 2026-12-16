@@ -142,7 +142,7 @@ namespace TrackVice
                 if (State == UpdateState.Published) return "has " + Version;
                 if (State == UpdateState.Nothing) return "has nothing published";
                 if (State == UpdateState.NoRead) return "cannot be read from this PC (no link that can read there: Sign in to Azure and get access in Publish agent update)";
-                if (State == UpdateState.Failed) return "could not be read: " + Problem;
+                if (State == UpdateState.Failed) return "could not be read: " + Problem.TrimEnd('.');
                 return "is not read yet";
             }
         }
@@ -157,7 +157,7 @@ namespace TrackVice
                     case UpdateState.Published: return Version + (OtherKey ? ", signed with another update key" : "");
                     case UpdateState.Nothing: return "nothing published";
                     case UpdateState.NoRead: return "not known: this PC has no link that can read there";
-                    case UpdateState.Failed: return "not read: " + Problem;
+                    case UpdateState.Failed: return "not read";
                     default: return "not read yet";
                 }
             }
@@ -174,10 +174,12 @@ namespace TrackVice
         public string Text = "";
         // Skipped because the place has this version already: nothing is missing there.
         public bool Already;
+        // Skipped because the read failed: the problem is on the place row, not repeated here.
+        public bool SeeAbove;
 
         public string Full
         {
-            get { return Place.Short + ": " + Text; }
+            get { return SeeAbove ? "Skipped " + Place.Short + ": see above." : Place.Short + ": " + Text; }
         }
     }
 
@@ -574,18 +576,30 @@ namespace TrackVice
             catch (Exception ex)
             {
                 l.State = UpdateState.Failed;
-                l.Problem = ex.Message + Advice(ex.Message);
+                l.Problem = Txt.Sentences(ex.Message, Advice(ex.Message, l));
             }
         }
 
         // What to do about a refused read, after the sentence that says it was refused. Empty for other problems.
-        public static string Advice(string problem)
+        // Names the place: customer storage points to Get the new links, Hosted storage to its own setup.
+        public static string Advice(string problem, UpdateLocation l)
         {
-            if (problem == null) return "";
+            if (problem == null || l == null) return "";
+            bool hosted = l.IsYourStorage;
+            string account = l.Account.Length > 0 ? l.Account : "the storage account";
+            string customer = l.Customers.Count > 0 ? l.Customers[0] : "the customer";
             if (problem.IndexOf("(HTTP 403)", StringComparison.Ordinal) >= 0)
-                return " The storage refused the link this PC has. Either the link has stopped or expired: choose New agent links under Check my setup, or run Set up Hosted storage again. Or the storage account only lets some networks in: look under Networking of the storage account in the Azure portal.";
+            {
+                if (hosted)
+                    return "Azure refused the link this PC has for " + account + " (Hosted storage). Choose Make new agent links under Settings > Agents and updates. If the storage account only lets some networks in, look under Networking of " + account + " in the Azure portal.";
+                return "Azure refused the link this PC has for " + account + ". If the links were renewed on another PC, open the customer code of " + customer + " and choose Get the new links. If the storage account only lets some networks in, look under Networking of " + account + " in the Azure portal.";
+            }
             if (problem.IndexOf("(HTTP 404)", StringComparison.Ordinal) >= 0)
-                return " The container is not there any more. Run Set up Hosted storage again.";
+            {
+                string container = l.Container.Length > 0 ? l.Container : "The container";
+                if (hosted) return "The container " + container + " is not in " + account + " any more. Run Set up Hosted storage again.";
+                return "The container " + container + " is not in " + account + " any more. Run Set up a customer again for " + customer + ".";
+            }
             return "";
         }
 
@@ -614,7 +628,7 @@ namespace TrackVice
                     keys.Add(l.Key);
                     if (!l.CanWrite) { Skip(line, l.Missing.Length > 0 ? l.Missing : "this PC cannot write there."); continue; }
                     Refresh(l, open, publicKey);
-                    if (l.State == UpdateState.Failed) { Skip(line, "could not read " + UpdateManifest.Name + " to check its update key: " + l.Problem); continue; }
+                    if (l.State == UpdateState.Failed) { Skip(line, "see above."); line.SeeAbove = true; continue; }
                     if (l.OtherKey) { Skip(line, OtherKeyText(l)); continue; }
                     if (l.State == UpdateState.Published && SemVer.IsValid(l.Version))
                     {
@@ -661,7 +675,7 @@ namespace TrackVice
                     keys.Add(l.Key);
                     if (!l.CanWrite) { Skip(line, l.Missing.Length > 0 ? l.Missing : "this PC cannot write there."); continue; }
                     Refresh(l, open, publicKey);
-                    if (l.State == UpdateState.Failed) { Skip(line, "could not read " + UpdateManifest.Name + " to check its update key: " + l.Problem); continue; }
+                    if (l.State == UpdateState.Failed) { Skip(line, "see above."); line.SeeAbove = true; continue; }
                     if (l.OtherKey) { Skip(line, OtherKeyText(l)); continue; }
                     open(l.WriteLink).Put(AgentSettings.Name, json, null);
                     PublishHistory(l, key, nowUtc, open);

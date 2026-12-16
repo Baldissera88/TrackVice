@@ -68,11 +68,20 @@ namespace TrackVice
             bClose.Width = Math.Max(bClose.Width + Dpi.S(8), Dpi.S(96));
             bClose.Primary = false;
             bClose.ApplyTheme(t);
-            // Docked from the right: Close, then Save zip, Open in PolicyVice, Open in LogVice, and Collect diagnostics.
-            bSave = Footer("Save zip", false, delegate { SaveZip(); });
-            bPolicy = Footer("Open in PolicyVice", false, delegate { OpenCopy(true); });
-            bOpen = Footer("Open in LogVice", true, delegate { OpenCopy(false); });
+            // Docked from the right: the main button first, then Open in LogVice, Open in PolicyVice and Save zip, and Close
+            // at the left of them. The main button is right-most.
+            footer.Controls.Remove(bClose);
             bGo = Footer("Collect diagnostics", true, delegate { Ask(); });
+            bOpen = Footer("Open in LogVice", true, delegate { OpenCopy(false); });
+            bPolicy = Footer("Open in PolicyVice", false, delegate { OpenCopy(true); });
+            bSave = Footer("Save zip", false, delegate { SaveZip(); });
+            Panel closeGap = new Panel();
+            closeGap.Width = Dpi.S(8);
+            closeGap.Dock = DockStyle.Right;
+            footer.Controls.Add(closeGap);
+            footer.Controls.Add(bClose);
+            closeGap.BringToFront();
+            bClose.BringToFront();
             tick.Interval = 1000;
             tick.Tick += delegate { Safe.Run(Refresh2); };
             FormClosed += delegate { tick.Stop(); tick.Dispose(); };
@@ -362,7 +371,7 @@ namespace TrackVice
             h.Computer = "CONTOSO-LT0417";
             h.AgentVersion = Program.Version;
             h.Demo = true;
-            h.Place = "Hosted storage (contosoagents/trackvice-agent)";
+            h.Place = "stcontosotv01/trackvice-agent";
             h.Say = delegate (string s) { };
             h.Send = delegate { return DiagnosticsRequest.Create("demo", DateTime.UtcNow); };
             h.Session = delegate { return null; };
@@ -446,7 +455,7 @@ namespace TrackVice
             h.Remember = delegate (DiagnosticsAsked a) { diagnosticsAsked[sessionId] = a; };
             UpdateLocation place = null;
             string problem = null;
-            if (demo) h.Place = "Hosted storage (contosoagents/trackvice-agent)";
+            if (demo) h.Place = "stcontosotv01/trackvice-agent";
             else
             {
                 place = DiagnosticsSupport.Place(UpdatePlacesUi.Build(), customer, out problem);

@@ -154,7 +154,7 @@ namespace TrackVice.Tests
             c = Build(cs, snap, null, TimeRange.Week, "2.9.2", null, ends)[0];
             T.Eq("Live view links end in 2 days.", c.Note, "links note");
             T.Eq(CardAction.NewLinks, c.Action, "the button makes new links");
-            T.Eq("New links", c.ActionText, "links button text");
+            T.Eq("Live view link\u2026", c.ActionText, "links button text");
 
             // Links ending in more than 7 days are not a problem, and a live view that is off is not one either.
             ends["Fabrikam"] = Now.AddDays(9);

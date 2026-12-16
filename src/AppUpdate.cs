@@ -39,6 +39,14 @@ namespace TrackVice
         }
     }
 
+    // What Install does for a release: install it, or open its page. Note is shown beside the answer.
+    public sealed class InstallChoice
+    {
+        public AppUpdateInfo Info;
+        public bool Install;
+        public string Note = "";
+    }
+
     // Where the update settings are kept: the user's TrackVice settings in the app, a dictionary in the tests.
     public interface IUpdatePrefs
     {
@@ -239,6 +247,29 @@ namespace TrackVice
             }
             if (mode == Modes.Live && watching) return new string[] { ResumeWatchArg };
             return null;
+        }
+
+        // What Install does with a release that was found. A release whose files were not attached yet when it was checked is
+        // looked at again, once, with check (no cache). The new answer replaces the old one only when it is a newer release
+        // without an error. Still without its files: the release page, with a note. A failed look keeps the old answer.
+        public static InstallChoice ResolveForInstall(AppUpdateInfo found, bool msi, Func<AppUpdateInfo> check)
+        {
+            InstallChoice c = new InstallChoice();
+            c.Info = found;
+            if (found == null) return c;
+            if (found.CanInstallWith(msi)) { c.Install = true; return c; }
+            AppUpdateInfo again = null;
+            try { again = check == null ? null : check(); }
+            catch (Exception) { again = null; }
+            if (again == null || again.Error != null)
+            {
+                c.Note = Txt.Sentences("The release could not be looked at again" + (again != null && again.Error != null ? ": " + again.Error.TrimEnd('.') : ""), "Download from the release page");
+                return c;
+            }
+            if (again.Newer) c.Info = again;
+            if (c.Info.CanInstallWith(msi)) { c.Install = true; return c; }
+            c.Note = "The files of " + c.Info.Latest + " are not attached yet. Try again in a few minutes, or download from the release page.";
+            return c;
         }
 
         public static void CheckAsync(Action<AppUpdateInfo> done)
