@@ -20,6 +20,8 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 - [Command line](#command-line)
 - [Keyboard](#keyboard)
 - [Privacy and safety](#privacy-and-safety)
+- [Hosted storage and the separate windows](#hosted-storage-and-the-separate-windows)
+- [Names of storage accounts](#names-of-storage-accounts)
 - [Limitations](#limitations)
 - [Build from source](#build-from-source)
 
@@ -34,7 +36,7 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 | Autopilot in Intune | A sign-in to the customer's tenant with `DeviceManagementManagedDevices.Read.All`, delegated. [Names from Intune](#names-from-intune) and [Check devices before enrollment](#check-devices-before-enrollment) need more read permissions, listed there |
 | Task sequences in SCCM | Network access and remote WMI to the SMS Provider, and a role that can read deployment status, such as Read-only Analyst |
 | The agent | A storage account: customer storage in each customer's own Azure (the default), or Hosted storage, one storage account in your Azure for all customers. And outbound HTTPS (port 443) from the devices to `<account>.blob.core.windows.net`. See [AGENT.md](AGENT.md#what-you-need) |
-| Hosted storage | Coming later for new setups; a PC that has it keeps it. Contributor on the subscription for a new storage account, or Storage Account Contributor on an existing one |
+| Hosted storage | Only on a PC that set it up already. Contributor on the subscription for a new storage account, or Storage Account Contributor on an existing one |
 | Add customer | No Azure role. For the Intune part: in the customer's tenant, a role that can add and assign platform scripts and one that can make groups, and consent to `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All`, which also lists the groups to choose from. See [AGENT.md](AGENT.md#who-signs-in-and-what-they-need) |
 | Setup with links | For existing setups: the roles above in the customer's subscription, and `GroupMember.Read.All` instead of `Group.ReadWrite.All`. `New-TrackViceCustomer.ps1` needs PowerShell 5.1 with Az.Accounts and Az.Storage |
 | Updates | Outbound HTTPS to `api.github.com` at every start and every 6 hours while TrackVice is open, and to `github.com` to download an update. Turned off in Settings > Updates, or for everyone with the policy value `DisableUpdateCheck`, see [Updates](#updates) |
@@ -577,6 +579,36 @@ What the agent sends:
 | Masking | Before a session, a log zip or an alert leaves the device, passwords, keys and tokens in command lines, script output and log lines are replaced by `***`. It finds them by name (such as password, secret, token, key and `sig`), by switches such as `-Password`, by the tool they are given to (such as `net use`, `curl -u` and `sqlcmd -P`), and by their own shape (such as a JWT, a product key, a BitLocker recovery password and a private key). It is on by default; `/no-mask` turns it off, and `/raw-logs` turns it off for the log files only. It cannot catch every secret, so treat the uploads like the logs themselves |
 | Alerts | With `/alert`, the device name, the deployment, the progress, the title, text and advice of each failure, and how long the deployment took when it finished go to the webhook address you gave, and from there into Teams. Nothing else is sent there |
 | Log zips | The zip of logs holds the session and the log files of the device: every log the session read, the Intune Management Extension logs and the task sequence logs. The log files are masked line by line like the session; a line without a secret is byte for byte as on the device, and a log viewer reads the copy as it reads the log. With `/raw-logs` they go in as they are. A log over 20 MB goes in as its last 20 MB, and a zip over 60 MB is not uploaded |
+
+## Hosted storage and the separate windows
+
+This is the setup with the separate windows and Hosted storage, one storage account in your Azure for all customers. It is for a PC that has Hosted storage set up already; on a new PC use **Set up a customer**, which keeps each customer's data in customer storage (see [QUICKSTART.md](QUICKSTART.md#3-the-steps)). Hosted storage is not offered on a PC that never set it up, and the windows below do not show there.
+
+**Help > Get started** lists the same steps and ticks each one when TrackVice sees it is done.
+
+<img src="images/trackvice-get-started.png" width="620" alt="The Get started page">
+
+1. **Hosted storage.** On a PC that has it, **Settings > Hosted storage and agents** shows it, with **Set up again**. It is one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](../README.md#permissions).
+
+   <img src="images/trackvice-your-storage.png" width="620" alt="Hosted storage: what you need, then sign in to Azure">
+
+2. **Add the customer.** Choose **Customers > Add customer**. Step 1 asks for the customer name. Step 2 signs in to the customer's tenant. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
+
+   <img src="images/trackvice-add-customer.png" width="620" alt="Add customer, step 1">
+
+3. **Choose who gets the script (step 3).** The default creates the group **TrackVice - Autopilot devices**, which holds every Autopilot device. In a production tenant, start with **a group I choose** that holds a few test devices, then change the assignment later.
+
+   <img src="images/trackvice-add-customer-create.png" width="620" alt="Add customer, step 3: what Create makes and who gets the script">
+
+4. **Press Create.** TrackVice makes a private container `tv-<customer>`, two links, the **customer code**, and the script `Install-TrackViceAgent-<customer>.ps1` to copy, or to save with **Save the script** (the file holds the code: delete it after use). If you signed in to Intune, it also adds the platform script **TrackVice agent · <customer>**. If you skipped that, add the script to Intune yourself: system context, no signature check, 64-bit PowerShell, assigned to a device group.
+5. **Test on one device.** On a test PC, in PowerShell as administrator, run `.\TrackVice.exe /agent-install /customer "<customer code>"`. Check that it appears in the list (next step), then run `TrackVice.exe /agent-remove` to take it off again.
+6. **Follow the devices.** Choose **Devices > Intune / cloud > Devices with the TrackVice agent**, with the customer chosen at the top. A device shows up during device setup. Select it and choose **Watch this device** to see it as if you sat at it.
+
+## Names of storage accounts
+
+Set up a customer suggests the names of what it makes with the naming style of **Settings > Customers > Naming**. A new PC uses the Cloud Adoption Framework names, such as `stnorthwindtv01` in `rg-trackvice-northwind-weu`. A PC that had customers before 2.8.2 keeps the classic names, such as `northwindtrackvice` in `rg-trackvice`, so the names stay the same. Before anything is made, the **Names** card shows them, and they can be edited. A storage account that was made before is found by its group (`rg-trackvice` or an `rg-trackvice-...` group) or by a name that ends in `trackvice`, when no other customer uses it.
+
+**Hosted storage in Set up a customer** (a PC that has it set up). The Storage step offers Hosted storage beside customer storage. TrackVice looks for Hosted storage first: the one this PC uses, or one it made before. Otherwise it suggests a new storage account named after your organization, in the resource group `rg-trackvice`, with uploads deleted after 30 days. **Set up storage** makes it and publishes this TrackVice for the devices. Storage saved on this PC is checked first: if the account was deleted in Azure, the page says so and offers **Set up storage again** (it forgets the saved storage on this PC, then finds or makes one; the customers that used it need a new customer code) and **Look again** (after a restore in the Azure portal). A setup started with Hosted storage on a PC that does not have it goes on with customer storage, and says so in one line. With Hosted storage the customer step first makes a private container `tv-<customer>` for the customer there.
 
 ## Limitations
 

@@ -772,6 +772,8 @@ namespace TrackVice
     public sealed class SetupNeed
     {
         public string Id, Title, Text, ActionText;
+        // Not needed to see devices (SCCM on a PC that uses Intune): shown, but not counted as missing.
+        public bool Optional;
     }
 
     public sealed class OverviewData
@@ -1203,12 +1205,18 @@ namespace TrackVice
             if (showIntune)
             {
                 if (!storage && hostedOffered) l.Add(Need(Storage, "Hosted storage", "One storage account in your Azure. Devices download TrackVice from it and upload what they see to it.", "Set up Hosted storage"));
-                if (!customer) l.Add(Need(Customer, "A first customer", "A customer or your own tenant, with the platform script that installs the agent on new devices.", "Add customer"));
+                if (!customer) l.Add(Need(Customer, "A first customer", "A customer or your own tenant. TrackVice adds the platform script that installs the agent on new devices.", "Set up a customer"));
                 if (unreadable != null && unreadable.Length > 0)
                     l.Add(Need(ViewerLink, unreadable.Length == 1 ? unreadable[0] + " has no viewer link on this PC" : unreadable.Length + " customers have no viewer link on this PC",
                         "Overview reads devices with the viewer link" + (unreadable.Length > 1 ? " (" + string.Join(", ", unreadable) + ")" : "") + ". Edit the customer and choose Get it from storage, or run Set up a customer again for it.", "Edit customer"));
             }
-            if (showSccm && !sccm) l.Add(Need(Sccm, "An SCCM site", "The SMS Provider of your site, to see task sequences from the status messages they send.", "Enter the SMS Provider"));
+            if (showSccm && !sccm)
+            {
+                SetupNeed s = Need(Sccm, "Using SCCM? Connect your site", "Enter the SMS Provider of your site to see task sequences from their status messages.", "Connect SCCM");
+                // Asked for on the SCCM side. Anywhere else it is a way in, not something that is missing.
+                s.Optional = side != DeviceSides.Sccm;
+                l.Add(s);
+            }
             return l;
         }
 
@@ -1302,6 +1310,14 @@ namespace TrackVice
             if (!any) return side == DeviceSides.Sccm ? "No SCCM site yet" : side == DeviceSides.Intune ? "No devices with the agent yet" : "Nothing set up yet";
             if (!hasSources) return unreadable > 0 && side != DeviceSides.Sccm ? "No viewer link on this PC" : "Not read yet";
             return read ? "Nothing deploys right now" : "Not read yet";
+        }
+
+        // How many of the needs are missing: the optional ones are not counted.
+        public static int Missing(List<SetupNeed> needs)
+        {
+            int n = 0;
+            foreach (SetupNeed x in needs) if (!x.Optional) n++;
+            return n;
         }
 
         static SetupNeed Need(string id, string title, string text, string action)

@@ -30,6 +30,13 @@ namespace TrackVice
             return c;
         }
 
+        // The name of the customer's platform script as it is in Intune: the chosen title, else TrackVice agent · <customer>.
+        // Texts name the script with this, never with the fixed old name.
+        public static string Shown(CustomerBook book, string customer)
+        {
+            return CustomerNames.ScriptTitleOf(book, customer);
+        }
+
         public static string Name(string customer)
         {
             string c = Clean(customer);

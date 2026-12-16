@@ -545,7 +545,7 @@ namespace TrackVice
             l.Add(planRow);
             if (IntuneReady)
             {
-                l.Add(Row(Glyphs2.Apps, "Add the platform script " + AddCustomerRun.ScriptName, "System context, no signature check, 64-bit PowerShell. When a script with that name is there, TrackVice asks before it replaces its content.", gScript));
+                l.Add(Row(Glyphs2.Apps, "Add the platform script " + ScriptNames.Shown(book, run.Customer), "System context, no signature check, 64-bit PowerShell. When a script with that name is there, TrackVice asks before it replaces its content.", gScript));
                 if (run.AddScript) BuildAssign(l);
             }
             l.Add(Row(Glyphs.Save, "Saved on this PC", "The customer " + run.Customer + (run.Tenant.Length > 0 ? " with the tenant " + run.Tenant : "") + " and the viewer link, encrypted for your Windows account. The customer code, encrypted. The script in " + folder + ".", null));
@@ -598,7 +598,7 @@ namespace TrackVice
         {
             if (demo) return true;
             bool yes = false;
-            string q = "Intune in " + (run.Tenant.Length > 0 ? run.Tenant : "this tenant") + " has a platform script called " + AddCustomerRun.ScriptName + " already.\n\nReplace its content with the script for " + run.Customer + "? No keeps its content. Either way it is assigned to the group.";
+            string q = "Intune in " + (run.Tenant.Length > 0 ? run.Tenant : "this tenant") + " has a platform script called " + ScriptNames.Shown(book, run.Customer) + " already.\n\nReplace its content with the script for " + run.Customer + "? No keeps its content. Either way it is assigned to the group.";
             Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Add customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; });
             return yes;
         }
@@ -639,7 +639,7 @@ namespace TrackVice
             else if (!run.IntuneDone)
                 l.Add(Row(Glyphs.Info, "Intune", "Nothing was changed in Intune. Add the saved script as a platform script: system context, no signature check, 64-bit PowerShell, assigned to a group of Autopilot devices.", null));
             else if (run.Group == null)
-                l.Add(Row(Glyphs.Info, "Not assigned", "The platform script " + AddCustomerRun.ScriptName + " is in Intune without an assignment. Assign it to a group of devices in Intune. " + AssignHint, null));
+                l.Add(Row(Glyphs.Info, "Not assigned", "The platform script " + ScriptNames.Shown(book, run.Customer) + " is in Intune without an assignment. Assign it to a group of devices in Intune. " + AssignHint, null));
             l.Add(new SectionTitle("Keep these like a password"));
             l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(run.Code != null ? run.Code.ToString() : "") + "\nIt holds the link that uploads to the customer's container.", CopyButton("customer code", delegate { return run.Code.ToString(); })));
             FlatButton bSave = SmallButton("Save the script (holds the code)\u2026", delegate
@@ -782,9 +782,9 @@ namespace TrackVice
             bGraph.Text = graphIn != null && graphIn.SignedIn ? "Sign in again" : pending != null ? PendingLabel : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To " + (customer.Tenant.Length > 0 ? customer.Tenant : "the tenant of the account you use") + ", with DeviceManagementScripts.ReadWrite.All. Signing in changes nothing.", bGraph));
             bUpdate.Enabled = graphIn != null && graphIn.SignedIn;
-            l.Add(Row(Glyphs2.Apps, "Update the script in Intune", updateText.Length > 0 ? updateText : "Puts the script for this customer code in the platform script " + AddCustomerRun.ScriptName + ". Its assignments are kept.", bUpdate));
+            l.Add(Row(Glyphs2.Apps, "Update the script in Intune", updateText.Length > 0 ? updateText : "Puts the script for this customer code in the platform script " + ScriptNames.Shown(book ?? CustomerUi.Book, customer.Name) + ". Its assignments are kept.", bUpdate));
             bCheck.Enabled = graphIn != null && graphIn.SignedIn;
-            l.Add(Row(Glyphs2.Apps, "Check the script in Intune", checkText.Length > 0 ? checkText : "Reads the platform script " + AddCustomerRun.ScriptName + " and its assignments, and tells if it runs as System and only for devices. Changes nothing.", bCheck));
+            l.Add(Row(Glyphs2.Apps, "Check the script in Intune", checkText.Length > 0 ? checkText : "Reads the platform script " + ScriptNames.Shown(book ?? CustomerUi.Book, customer.Name) + " and its assignments, and tells if it runs as System and only for devices. Changes nothing.", bCheck));
             if (checkResult != null && checkResult.CanFix)
             {
                 bFix.Text = checkResult.FixButton;
@@ -970,7 +970,20 @@ namespace TrackVice
             if (busy || graphIn == null || !graphIn.SignedIn) return;
             WebSignIn root = graphIn;
             ScriptCheck r = null;
-            Work("Reading the script in Intune...", delegate { r = new ScriptCheckApi(web, root.Token, GroupToken()).Check(AddCustomerRun.ScriptName); }, delegate
+            CustomerBook b = book ?? CustomerUi.Book;
+            string name = customer.Name;
+            CustomerWay w = demo ? null : CustomerWaysUi.Find(name);
+            Work("Reading the script in Intune...", delegate
+            {
+                ScriptCheckApi api = new ScriptCheckApi(web, root.Token, GroupToken());
+                // The same lookup as Check my setup: the saved ID, the chosen title, the customer's name, the old name.
+                string tid = "";
+                try { tid = new IntuneSetup(web, root.Token).Tenant(); }
+                catch (Exception) { tid = ""; }
+                string saved = w != null && string.Equals(w.ScriptTenant, tid ?? "", StringComparison.OrdinalIgnoreCase) ? w.ScriptId : "";
+                FoundScript found;
+                r = api.CheckCustomerScript(b, name, saved, out found);
+            }, delegate
             {
                 checkResult = r;
                 checkText = r.Text;
@@ -986,14 +999,14 @@ namespace TrackVice
             Work("Changing the assignments in Intune...", delegate { new ScriptCheckApi(web, root.Token, null).Fix(c); }, delegate
             {
                 checkResult = null;
-                checkText = "The platform script " + AddCustomerRun.ScriptName + " is now assigned only to " + string.Join(", ", c.KeepNames.ToArray()) + ". Check again to see it.";
+                checkText = "The platform script " + ScriptNames.Shown(book ?? CustomerUi.Book, customer.Name) + " is now assigned only to " + string.Join(", ", c.KeepNames.ToArray()) + ". Check again to see it.";
             }, null);
         }
 
         void UpdateIntune()
         {
             if (busy || graphIn == null || !graphIn.SignedIn) return;
-            if (!demo && MessageBox.Show(this, "Replace the content of the platform script " + AddCustomerRun.ScriptName + " in Intune" + (customer.Tenant.Length > 0 ? " in " + customer.Tenant : "") + (graphIn.Account != null ? ", signed in as " + graphIn.Account : "") + ", with the script for this customer code?", "Customer code", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Replace the content of the platform script " + ScriptNames.Shown(book ?? CustomerUi.Book, customer.Name) + " in Intune" + (customer.Tenant.Length > 0 ? " in " + customer.Tenant : "") + (graphIn.Account != null ? ", signed in as " + graphIn.Account : "") + ", with the script for this customer code?", "Customer code", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             IntuneSetup api = new IntuneSetup(web, graphIn.Token);
             string c = code;
             CustomerBook b = book ?? CustomerUi.Book;
@@ -1037,8 +1050,7 @@ namespace TrackVice
             }
             if (YourStorageUi.Load() == null && !Features.HostedOffered(false))
             {
-                // Add customer needs Hosted storage, which is coming later: Set up a customer makes the customer with its own storage.
-                Status("Add customer needs Hosted storage. " + Features.HostedLater + " Set up a customer keeps the data in the customer's own Azure.");
+                // Without Hosted storage the customer is set up with its own storage: the wizard opens, with nothing said first.
                 OpenSetupWizard();
                 return;
             }

@@ -752,7 +752,7 @@ namespace TrackVice
                 case Storage:
                     if (s.StorageDone || (storageSaved && !InCustomerAzure(s))) return "Next";
                     return s.Destination == SetupDestinations.Share ? "Use this share" : "Set up storage";
-                case Customer: return s.CustomerDone ? "Next" : "Add the customer";
+                case Customer: return s.CustomerDone ? "Next" : "Save the customer";
                 case Devices:
                     if (s.DevicesDone) return "Next";
                     if (SetupWays.Known(s.Way) && !(SetupDestinations.Find(s.Destination) is ISetupDevicesWork))
@@ -2691,7 +2691,7 @@ namespace TrackVice
         // token is the one api signs in with; a destination that does its own work needs it for its own requests.
         public void RunDevices(string target, TenantGroup chosen, IntuneSetup api, Func<string> token, Func<bool> replace, Func<Customer, bool> otherTenant)
         {
-            if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Add the customer first.");
+            if (!State.CustomerDone || State.Customer.Length == 0) throw new SetupException("Save the customer first.");
             FillNamesFromCustomer();
             string t = string.IsNullOrEmpty(target) ? SetupWizard.TargetAutopilot : target;
             if (t != SetupWizard.TargetTaskSequence) State.Forget(SetupWizard.Devices);

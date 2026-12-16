@@ -699,7 +699,7 @@ namespace TrackVice.Tests
             SetupWizardState s = State("azure", false, false, false);
             T.Eq("Set up storage", SetupWizard.NextButton(s, "storage", false), "the button says what it does");
             T.Eq("Next", SetupWizard.NextButton(s, "storage", true), "nothing to do: Next");
-            T.Eq("Add the customer", SetupWizard.NextButton(s, "customer", false), "customer");
+            T.Eq("Save the customer", SetupWizard.NextButton(s, "customer", false), "customer");
             T.Eq("Add to Intune", SetupWizard.NextButton(s, "devices", false), "devices");
             s.Target = "ts";
             T.Eq("Next", SetupWizard.NextButton(s, "devices", false), "a task sequence changes nothing");

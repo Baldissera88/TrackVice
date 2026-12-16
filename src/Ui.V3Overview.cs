@@ -871,7 +871,8 @@ namespace TrackVice
                 row.Tag = n;
                 setup.Rows.Add(row);
             }
-            setup.Note = needs.Count > 0 ? needs.Count + " missing" : null;
+            int missing = OverviewModel.Missing(needs);
+            setup.Note = missing > 0 ? missing + " missing" : null;
             setup.Visible = needs.Count > 0;
             Relayout();
             setup.Invalidate();

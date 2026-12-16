@@ -33,6 +33,8 @@ namespace TrackVice
     public sealed class GetStartedStep
     {
         public string Id, Title, Text, Button, Reason;
+        // Not needed to see the first device: not counted in the progress, never the next step.
+        public bool Optional;
         public StepStatus Status;
         // The roles and consents the step needs, shown behind "What do I need?".
         public List<string> Needs = new List<string>();
@@ -45,12 +47,13 @@ namespace TrackVice
     // The steps of the Get started page in order, with a status each and the next one to do.
     public static class GetStarted
     {
-        public const string Storage = "storage", Publish = "publish", Customer = "customer", Script = "script", Test = "test";
+        public const string Storage = "storage", Publish = "publish", Customer = "customer", Script = "script", Test = "test", Sccm = "sccm";
         public const string HiddenPref = "GetStartedHidden", ShownPref = "GetStartedShown";
-        public const string GuideLink = "the guide, in the part \"Test on one device first\"";
+        public const string GuideLink = "The guide, in the part \"Test on one device first\",";
 
         public static List<GetStartedStep> Steps(GetStartedState s)
         {
+            if (!s.HostedOffered) return Simple(s);
             List<GetStartedStep> l = new List<GetStartedStep>();
 
             bool theirs = s.CustomerStorages > 0, hosted = s.HostedOffered;
@@ -65,7 +68,7 @@ namespace TrackVice
             if (hosted) foreach (NeedItem n in SetupNeeds.StorageChecklist()) st.Needs.Add("For Hosted storage: " + char.ToLowerInvariant(n.Text[0]) + n.Text.Substring(1));
             l.Add(st);
 
-            st = Make(Publish, "Publish TrackVice for the devices", "Puts this version of TrackVice where the agents read updates: " + (hosted ? "customer storage and Hosted storage" : "each customer's storage") + ". Setting up the storage does it the first time; the devices update themselves from there later.",
+            st = Make(Publish, "Publish agent update", "Puts this version of TrackVice where the agents read updates: " + (hosted ? "customer storage and Hosted storage" : "each customer's storage") + ". Setting up the storage does it the first time; the devices update themselves from there later.",
                 "Publish");
             if (s.PublishedKnown && s.PublishedOlder) { st.Status = StepStatus.Attention; st.Reason = "This TrackVice is newer than the one published in Hosted storage."; }
             else if (s.PublishedKnown || (theirs && !s.StorageSet)) st.Status = StepStatus.Done;
@@ -76,10 +79,10 @@ namespace TrackVice
             if (key != null && hosted) st.Needs.Add("For Hosted storage, if you chose not to keep the account key on this PC: " + key.Role + ". " + key.Who + ".");
             l.Add(st);
 
-            st = Make(Customer, "Add a customer", "Set up a customer adds it with its storage and a customer code with the links the devices use. Use your own organization as the customer if you follow your own devices.",
+            st = Make(Customer, "Set up a customer", "Set up a customer adds it with its storage and a customer code with the links the devices use. Use your own organization as the customer if you follow your own devices.",
                 "Set up a customer");
             if (s.CustomersWithLocation > 0) st.Status = StepStatus.Done;
-            else if (s.Customers > 0) { st.Status = StepStatus.Attention; st.Reason = "A customer is saved, but it has no agent location. Add customer makes one."; }
+            else if (s.Customers > 0) { st.Status = StepStatus.Attention; st.Reason = "A customer is saved, but it has no agent location. Set up a customer makes one."; }
             else st.Status = StepStatus.ToDo;
             foreach (NeedItem n in SetupNeeds.Checklist(true, false)) st.Needs.Add(n.Text);
             l.Add(st);
@@ -105,6 +108,32 @@ namespace TrackVice
             return l;
         }
 
+        // A PC without Hosted storage: three rows. Set up a customer does the storage, the publish and the script, so
+        // those are not rows of their own.
+        static List<GetStartedStep> Simple(GetStartedState s)
+        {
+            List<GetStartedStep> l = new List<GetStartedStep>();
+            GetStartedStep st = Make(Customer, "Set up a customer", "One window: storage, the customer code, the platform script in Intune and the first device. Use your own organization as the customer if you follow your own devices. About 10 minutes.", "Set up a customer");
+            if (s.CustomersWithLocation > 0) st.Status = StepStatus.Done;
+            else if (s.Customers > 0) { st.Status = StepStatus.Attention; st.Reason = "A customer is saved, but it has no agent location. Choose Set up a customer to make one."; }
+            else st.Status = StepStatus.ToDo;
+            SignInNeed own = SetupNeeds.Find("own-azure");
+            if (own != null) st.Needs.Add("For the storage: " + own.Account + ", with " + own.Role + ". " + own.Who + ".");
+            foreach (NeedItem n in SetupNeeds.Checklist(true, false)) st.Needs.Add(n.Text);
+            l.Add(st);
+
+            st = Make(Test, "Test with one device", "Install the agent on one test PC or virtual machine and check that it uploads. " + GuideLink + " says what to look for.", "Open the guide");
+            st.Status = s.UploadSeen ? StepStatus.Done : StepStatus.ToDo;
+            l.Add(st);
+
+            st = Make(Sccm, "SCCM task sequence (optional)", "Using SCCM? Add the agent to a task sequence, so its devices show up too.", "Add to a task sequence");
+            st.Optional = true;
+            st.Status = s.TaskSequenceAdded ? StepStatus.Done : StepStatus.ToDo;
+            st.Needs.Add("A package with TrackVice.exe and the right to change the task sequence in the console.");
+            l.Add(st);
+            return l;
+        }
+
         static GetStartedStep Make(string id, string title, string text, string button)
         {
             GetStartedStep s = new GetStartedStep();
@@ -118,20 +147,22 @@ namespace TrackVice
         public static int DoneCount(List<GetStartedStep> steps)
         {
             int n = 0;
-            foreach (GetStartedStep s in steps) if (s.IsDone) n++;
+            foreach (GetStartedStep s in steps) if (s.IsDone && !s.Optional) n++;
             return n;
         }
 
         // The first step that is not done, or null.
         public static GetStartedStep Next(List<GetStartedStep> steps)
         {
-            foreach (GetStartedStep s in steps) if (!s.IsDone) return s;
+            foreach (GetStartedStep s in steps) if (!s.IsDone && !s.Optional) return s;
             return null;
         }
 
         public static string Progress(List<GetStartedStep> steps)
         {
-            return DoneCount(steps) + " of " + steps.Count + " done";
+            int total = 0;
+            foreach (GetStartedStep s in steps) if (!s.Optional) total++;
+            return DoneCount(steps) + " of " + total + " done";
         }
 
         public static string StatusText(StepStatus s)

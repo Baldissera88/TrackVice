@@ -232,24 +232,26 @@ namespace TrackVice.Tests
             foreach (DeviceMenuEntry e in menu)
             {
                 if (e.Separator) continue;
-                bool later = e.Id == DeviceMenu.YourStorage || e.Id == DeviceMenu.AddCustomer;
-                T.Eq(later, e.Later, "entry points: Customers menu " + e.Id + (later ? " is greyed out" : " is not"));
+                // 3.0.2: a PC that never set up Hosted storage does not see it, not even greyed out.
+                T.Check(e.Id != DeviceMenu.YourStorage && e.Id != DeviceMenu.AddCustomer, "entry points: Customers menu has no Hosted storage entry: " + e.Id);
+                T.Check(!e.Later, "entry points: nothing is greyed out as coming later: " + e.Id);
             }
-            bool defLater = false;
-            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(null)) if (e.Id == DeviceMenu.YourStorage) defLater = e.Later;
-            T.Check(defLater, "entry points: the menu follows the switch by default");
+            bool defHosted = false;
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers(null)) if (e.Id == DeviceMenu.YourStorage) defHosted = true;
+            T.Check(!defHosted, "entry points: the menu follows the switch by default");
 
             List<GetStartedStep> l = GetStarted.Steps(new GetStartedState());
-            T.Check(l[0].Text.EndsWith(Features.HostedLater), "entry points: Get started says Hosted storage is coming later");
-            foreach (string n in l[0].Needs) T.Check(!n.StartsWith("For Hosted storage"), "entry points: Get started asks nothing for Hosted storage");
-            foreach (string n in l[1].Needs) T.Check(!n.StartsWith("For Hosted storage"), "entry points: Publish asks nothing for Hosted storage");
-            T.Check(!l[1].Text.Contains("Hosted storage"), "entry points: Publish does not name Hosted storage");
-            T.Eq("Set up a customer", l[0].Button, "entry points: the storage step opens Set up a customer");
+            foreach (GetStartedStep g in l)
+            {
+                T.Check(g.Text.IndexOf("Hosted", StringComparison.Ordinal) < 0, "entry points: Get started does not name Hosted storage: " + g.Id);
+                foreach (string n in g.Needs) T.Check(!n.StartsWith("For Hosted storage"), "entry points: Get started asks nothing for Hosted storage");
+            }
+            T.Eq("Set up a customer", l[0].Button, "entry points: the first step opens Set up a customer");
 
             foreach (string audience in new string[] { GettingStarted.Customers, GettingStarted.Own })
             {
-                string t = GettingStarted.Steps(audience, new FixedSetupFacts(false, false, false, false), false)[0].Text;
-                T.Check(t.Contains(audience == GettingStarted.Own ? Features.HostedLaterOwn : Features.HostedLater) && !t.Contains("Settings > Hosted storage"), "entry points: the welcome checklist says coming later (" + audience + ")");
+                foreach (SetupStep st in GettingStarted.Steps(audience, new FixedSetupFacts(false, false, false, false), false))
+                    T.Check(st.Text.IndexOf("Hosted", StringComparison.Ordinal) < 0, "entry points: the welcome checklist does not name Hosted storage (" + audience + ", " + st.Id + ")");
             }
 
             List<SetupNeed> needs = OverviewModel.SetupNeeds(false, false, false, DeviceSides.Both, false);
@@ -267,10 +269,10 @@ namespace TrackVice.Tests
             T.Check(card.Contains("Enabled = !value;") && card.Contains("TabStop = !value;"), "ui: a greyed-out card takes no mouse, and Tab goes past it");
             T.Check(card.Contains("if (Later) { PaintLater(g); return; }"), "ui: a greyed-out card is drawn dimmed, without hover");
             string wizard = File.ReadAllText(Path.Combine("src", "Ui.SetupWizard.cs"));
-            T.Check(wizard.Contains("if (!offered) yours.Later = true;"), "ui: the Hosted storage card is greyed out when not offered");
+            T.Check(wizard.Contains("if (offered) l.Add(yours);"), "ui: the Hosted storage card is not shown when not offered");
             T.Check(wizard.Contains("PlaceCard(SetupWizard.PlaceYours, ownOrg, offered)"), "ui: with its text");
             T.Check(wizard.Contains("run.SettleHostedPlace()"), "ui: a kept setup is switched when the window opens");
-            T.Check(wizard.Contains("if (!run.HostedOffered) { Menus.Later(hosted); Menus.Later(add); }"), "ui: Advanced greys out Hosted storage and Add customer");
+            T.Check(wizard.Contains("if (run.HostedOffered)") && wizard.Contains("\"Add customer…\""), "ui: Advanced leaves out Hosted storage when not offered");
             string started = File.ReadAllText(Path.Combine("src", "Ui.GetStarted.cs"));
             T.Check(started.Contains("else l.Later = true;"), "ui: Get started greys out its Hosted storage line");
             string storage = File.ReadAllText(Path.Combine("src", "Ui.YourStorage.cs"));

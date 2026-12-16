@@ -338,7 +338,7 @@ namespace TrackVice
         public ScriptCheck Check(string scriptName)
         {
             ScriptSettings s = FindScript(scriptName);
-            if (s == null) throw new SetupException("This tenant has no platform script called " + scriptName + ". Add customer adds it.");
+            if (s == null) throw new SetupException("This tenant has no platform script called " + scriptName + ". Set up a customer adds it.");
             return Check(s);
         }
 
@@ -347,6 +347,16 @@ namespace TrackVice
         public ScriptCheck CheckFor(string customer, string savedId, out FoundScript found)
         {
             return CheckFor(customer, savedId, null, out found);
+        }
+
+        // What "Check the script in Intune" in the customer code shows: the same lookup as Check my setup (saved ID, chosen
+        // title, customer name, old name). The text ends with a line when the script was found by its old name only.
+        public ScriptCheck CheckCustomerScript(CustomerBook book, string customer, string savedId, out FoundScript found)
+        {
+            ScriptCheck c = CheckFor(customer, savedId, ScriptNames.Shown(book, customer), out found);
+            if (found != null) c.Lines.Insert(0, "Script: " + found.Name + ".");
+            if (found != null && found.Unsure) c.Lines.Add("Found by its old name " + found.Name + ": nothing in it says it is " + customer + "'s. Change its assignments only if it is the one Set up a customer added.");
+            return c;
         }
 
         // title: the name chosen in Set up a customer, found by it too.

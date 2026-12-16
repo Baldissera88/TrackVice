@@ -248,7 +248,7 @@ namespace TrackVice.Tests
             T.Check(t.Contains("No deployments in this period.") && t.Contains("**30 d**"), "docs: an empty list and the period");
             T.Check(t.Contains(AgentVersions.Cell("2.8.0", "2.9.0").Substring("2.8.0".Length).Trim()), "docs: the Agent column's mark for an older agent");
             T.Check(t.Contains("403") && t.Contains("AuthenticationFailed") && t.Contains("AuthorizationFailure"), "docs: 403 on links");
-            T.Check(t.Contains("\"" + Features.ComingLater + "\""), "docs: Hosted storage greyed out with " + Features.ComingLater);
+            T.Check(t.Contains("**Hosted storage**") && t.Contains("not in the menus"), "docs: Hosted storage is not shown on a PC that never set it up");
             T.Check(t.Contains("every 30 minutes during a deployment and every 6 hours after it")
                 && AgentUpdate.DeployingEvery == TimeSpan.FromMinutes(30) && AgentUpdate.Every == TimeSpan.FromHours(6), "docs: the agents' update interval is the code's");
         }
@@ -262,11 +262,13 @@ namespace TrackVice.Tests
             NamingPattern caf = NamingPattern.Of(NamingPattern.Caf), classic = NamingPattern.Of(NamingPattern.Classic);
             string cafAccount = TrackVice.Naming.Suggest(NameKind.StorageAccount, c, caf), cafGroup = TrackVice.Naming.Suggest(NameKind.ResourceGroup, c, caf);
             string oldAccount = TrackVice.Naming.Suggest(NameKind.StorageAccount, c, classic), oldGroup = TrackVice.Naming.Suggest(NameKind.ResourceGroup, c, classic);
-            foreach (string f in new string[] { Path.Combine("docs", "QUICKSTART.md"), Path.Combine("docs", "AGENT.md") })
+            foreach (string f in new string[] { Path.Combine("docs", "QUICKSTART.md"), Path.Combine("docs", "AGENT.md"), Path.Combine("docs", "REFERENCE.md") })
             {
                 string t = Text(f);
+                // The quick start shows the names of a new PC; the classic names are in the guide and the reference.
                 T.Check(t.Contains("`" + cafAccount + "` in `" + cafGroup + "`"), "docs: " + f + " shows the CAF names " + cafAccount + " and " + cafGroup);
-                T.Check(t.Contains("`" + oldAccount + "` in `" + oldGroup + "`"), "docs: " + f + " shows the classic names " + oldAccount + " and " + oldGroup);
+                if (!f.EndsWith("QUICKSTART.md", StringComparison.Ordinal))
+                    T.Check(t.Contains("`" + oldAccount + "` in `" + oldGroup + "`"), "docs: " + f + " shows the classic names " + oldAccount + " and " + oldGroup);
             }
         }
     }
