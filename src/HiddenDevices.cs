@@ -186,6 +186,25 @@ namespace TrackVice
             }
         }
 
+        // A renamed customer keeps its hidden devices. Returns how many moved.
+        public int Rename(string from, string to)
+        {
+            string a = (from ?? "").Trim(), b = (to ?? "").Trim();
+            if (a.Length == 0 || b.Length == 0 || string.Equals(a, b, StringComparison.Ordinal)) return 0;
+            lock (gate)
+            {
+                Ensure();
+                HashSet<string> old = SetOf(a, false);
+                if (old == null || old.Count == 0) return 0;
+                List<string> moving = new List<string>(old);
+                map.Remove(a);
+                HashSet<string> into = SetOf(b, true);
+                foreach (string d in moving) if (into.Count < MaxPerCustomer) into.Add(d);
+                Save();
+                return moving.Count;
+            }
+        }
+
         // The devices of a list that are not hidden for the customer.
         public List<T> Without<T>(IList<T> rows, Func<T, string> customerOf, Func<T, string> deviceOf)
         {

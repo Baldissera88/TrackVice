@@ -108,11 +108,13 @@ namespace TrackVice
             if (Remediations >= 0) parts.Add(Count(Remediations, "remediation name"));
             if (ProfilesRead) parts.Add(Count(Profiles.Count, "configuration profile") + " for this device");
             string s = parts.Count > 0 ? "Read from Intune: " + string.Join(", ", parts.ToArray()) + "." : "";
-            if (DeviceNote != null) s += (s.Length > 0 ? " " : "") + DeviceNote;
-            foreach (string p in Problems) s += (s.Length > 0 ? " " : "") + p;
-            string again = ReadAgain();
-            if (again != null) s += (s.Length > 0 ? " " : "") + again;
-            return s;
+            // A message from Graph may have no end mark: each part becomes its own sentence.
+            List<string> all = new List<string>();
+            all.Add(s);
+            all.Add(DeviceNote);
+            all.AddRange(Problems);
+            all.Add(ReadAgain());
+            return Txt.Sentences(all.ToArray());
         }
 
         // "Configuration profile names will be read again at 09:31." Null when nothing was skipped.

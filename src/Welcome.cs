@@ -81,8 +81,8 @@ namespace TrackVice
             // made by Set up a customer, as one of its steps.
             if (hostedOffered)
                 l.Add(Step(Storage, "Storage for the devices' data",
-                    own ? "Your organization's storage: a storage account in your own Azure. The devices download TrackVice from it and upload what they see to it. Or Hosted storage, in Settings > Hosted storage and agents."
-                        : "Customer storage is a storage account in each customer's own Azure that Set up a customer makes. Or Hosted storage: one storage account in your Azure that holds all your customers (Settings > Hosted storage and agents).",
+                    own ? "Your organization's storage: a storage account in your own Azure. The devices download TrackVice from it and upload what they see to it. Or Hosted storage, in Settings > Agents and updates."
+                        : "Customer storage is a storage account in each customer's own Azure that Set up a customer makes. Or Hosted storage: one storage account in your Azure that holds all your customers (Settings > Agents and updates).",
                     storage ? "Open" : "Set up a customer", storage));
             l.Add(Step(Customer, own ? "Set up your organization" : "Set up a customer",
                 own ? "One window: storage, a code and the platform script for your tenant. Then the first device. About 10 minutes."

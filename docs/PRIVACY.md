@@ -110,7 +110,7 @@ From 2.9.2 the agent writes one small record of each finished deployment next to
 
 | Destination | Where | Who can read | Kept |
 |---|---|---|---|
-| **Hosted storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Hosted storage and agents > Check security, 7 to 90 days). Set up Hosted storage adds it; Check my setup says when old uploads are kept |
+| **Hosted storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Agents and updates > Check security, 7 to 90 days). Set up Hosted storage adds it; Check my setup says when old uploads are kept |
 | **Customer storage** | Container `trackvice` in the customer's account, with the same files. Its `trackvice-agent` holds the TrackVice versions, `agent/settings.json` and Collect diagnostics requests (`agent/requests/<session>.json`, the session ID and what to collect) | As above, for the customer's account | The rule `trackvice-cleanup` deletes `sessions/` and `logs/` after 30 days, or after 90, 180 or 365 days when chosen in Set up a customer or Keep data. Sessions and logs can hold user names: keep them no longer than you need |
 | **A file share** | `<share>\sessions`, `<share>\logs` | The accounts the share and folder permissions allow ([the icacls lines](AGENT.md#alternative-a-folder-instead-of-a-storage-account)) | Until deleted. Delete files older than 30 days once a day, for example with a scheduled task; Check my setup says when old uploads are kept |
 | **Your own web server** | `<root>/<folder>/sessions`, `/logs` | Whoever has the viewer token, and the server's administrators | Until deleted: `find <root>/<folder> -type f -mtime +30 -delete` once a day ([WITHOUT-AZURE.md](WITHOUT-AZURE.md)) |
@@ -219,7 +219,7 @@ On a share or your own web server, delete the customer's folder yourself: TrackV
 
 **Settings > Data and privacy > Remove TrackVice from this PC** does the above for the customers you choose (or none), then, after a read and with a switch per item: stops every link of Hosted storage, deletes its customer containers when ticked, and its account and `rg-trackvice` only when they hold nothing but TrackVice's data; forgets the customers left on this PC; deletes `HKCU\Software\TrackVice` and `%LOCALAPPDATA%\TrackVice`. You type `TrackVice` to confirm. The Key Vault keeps its secrets. Last, it says how to uninstall: installed with the MSI, **Uninstall after closing** starts Windows Installer's removal once TrackVice has closed; otherwise delete `TrackVice.exe`.
 
-By hand: Security check of this PC > **Sign out everywhere**, Settings > Hosted storage and agents > **Remove**, then close TrackVice, delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
+By hand: Security check of this PC > **Sign out everywhere**, Settings > Agents and updates > **Remove**, then close TrackVice, delete `%LOCALAPPDATA%\TrackVice` and, in PowerShell, `Remove-Item HKCU:\Software\TrackVice -Recurse`.
 
 ## Turning parts off
 
@@ -227,12 +227,12 @@ By hand: Security check of this PC > **Sign out everywhere**, Settings > Hosted 
 |---|---|
 | Collect nothing on devices | Use Intune and SCCM without the agent: TrackVice then only reads what you can read there |
 | Collect less than the full agent | **Status through Intune**: one status line of IDs and states, no names, no user |
-| Keep uploads shorter | Settings > Hosted storage and agents > Check security: 7, 14, 30, 60 or 90 days |
+| Keep uploads shorter | Settings > Agents and updates > Check security: 7, 14, 30, 60 or 90 days |
 | Not send alerts | Leave the alert link empty, or clear it in Customer code… |
 | Not collect diagnostics | Do not press Collect diagnostics. Nothing is collected without a request signed with your update key |
 | Not send the MDM pack, for all devices of a place | **Publish agent update** > **Send the MDM pack** off > **Save to the places**. Agents from 2.6.0 that read their updates there follow it within 10 minutes, also the ones that run already. Collect diagnostics then also leaves out the event logs and the snapshot |
 | Not send the MDM pack, on the devices that enroll | `$MdmPack = $false` at the top of the platform script, or `/no-mdm-pack` with `/agent-install` (saved as `MdmPack = 0` under `HKLM\SOFTWARE\TrackVice\Agent`) |
-| Not keep the account key on your PC | Settings > Hosted storage and agents: **Ask for Azure sign-in when adding a customer** |
+| Not keep the account key on your PC | Settings > Agents and updates: **Ask for Azure sign-in when adding a customer** |
 | Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, or Sign out everywhere |
 | No update check | Settings > Updates, or for everyone the DWORD `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\TrackVice` |
 

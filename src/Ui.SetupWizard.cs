@@ -1772,7 +1772,7 @@ namespace TrackVice
         {
             if (busy || !run.LinksInUse) return;
             string who = state.Customer.Length > 0 ? state.Customer : "this customer";
-            if (!demo && MessageBox.Show(this, RotationWords.Ask(who, state.StorageAccount), "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, RotationWords.Ask(who, state.StorageAccount), "Make new links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             if (!run.MakeNewLinksInstead()) return;
             SaveState();
             TakeCustomerStorage();

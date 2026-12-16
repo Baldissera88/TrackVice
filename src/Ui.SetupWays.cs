@@ -96,6 +96,7 @@ namespace TrackVice
             CustomerWays w = Load();
             w.Rename(from, to);
             Save(w);
+            HiddenDevices.Shared.Rename(from, to);
         }
 
         public static void Remove(string customer)

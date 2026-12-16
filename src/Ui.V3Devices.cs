@@ -475,8 +475,10 @@ namespace TrackVice
         {
             demoNow = DateTime.UtcNow;
             demoPublished = "2.9.0";
-            demo = DeviceRows.Demo(demoNow);
-            SetChipQuiet(DeviceChips.Parse(r != null ? r.Select : null));
+            // --select empty: no device yet.
+            bool none = r != null && r.Select == "empty";
+            if (none) { demo = new OverviewSnapshot(); demo.ReadUtc = demoNow; } else demo = DeviceRows.Demo(demoNow);
+            SetChipQuiet(DeviceChips.Parse(none ? null : r != null ? r.Select : null));
             if (r != null && r.Offline)
             {
                 // The shell shows the offline line from this: last good read at 10:42 today.

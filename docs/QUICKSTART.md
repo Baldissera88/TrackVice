@@ -197,4 +197,4 @@ The same word means the same thing in every window.
 | **Device list** | **Devices > Devices with the TrackVice agent**, with the customer chosen at the top. |
 | **Your own web server** | A web server of the customer's own, such as nginx, that the agents upload to instead of Azure (**Customers > Manage customers… > Own web server…**). |
 | **Status through Intune** | The Intune remediation **TrackVice status**: no agent, one status line per device about once an hour (**Intune status…** on a customer's row). |
-| **Agent links** | The links in every customer code that the agents read updates and Collect diagnostics requests with. **Make new agent links** in **Settings > Hosted storage and agents** makes links that can be stopped; then the script of each customer must be updated. |
+| **Agent links** | The links in every customer code that the agents read updates and Collect diagnostics requests with. **Make new agent links** in **Settings > Agents and updates** makes links that can be stopped; then the script of each customer must be updated. |

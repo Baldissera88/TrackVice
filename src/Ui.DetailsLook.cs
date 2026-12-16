@@ -1013,7 +1013,7 @@ namespace TrackVice
                 r.Key = i.Key;
                 r.Tag = States.Label(i.State);
                 r.Tone = StateLook.Color(i.State, theme);
-                r.Text = i.DisplayName;
+                r.Text = ExpectedApps.TitleOf(i);
                 r.Right = ItemClock.ListTime(i, now);
                 m.Rows.Add(r);
             }
@@ -1026,11 +1026,13 @@ namespace TrackVice
             DateTime now = engine.Now;
             DetailModel m = new DetailModel();
             m.Key = i.Key;
-            m.Title = i.DisplayName;
+            m.Title = ExpectedApps.TitleOf(i);
             m.Tile = DetailText.KindCode(i.Kind);
             m.PillTone = i.Expected ? theme.Text3 : StateLook.Color(i, theme);
             m.Pill = StateLook.StateText(i);
             List<string> where = new List<string>();
+            // Intune's name is the title; the name on the device comes first in the line under it.
+            if (ExpectedApps.Renamed(i)) where.Add(i.DisplayName);
             if (!string.IsNullOrEmpty(i.Kind)) where.Add(i.Kind);
             if (!string.IsNullOrEmpty(i.Origin)) where.Add(i.Origin);
             if (ph != null) where.Add(ph.Name);

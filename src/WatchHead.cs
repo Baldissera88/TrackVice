@@ -134,6 +134,15 @@ namespace TrackVice
             return State.Unknown;
         }
 
+        // The state of the compact strip of the classic window: a failure first, then the rule of the head card (an expected app
+        // that has not shown does not hold it open), and Waiting while nothing is known yet.
+        public static State StripState(Session s)
+        {
+            if (s.Count(State.Failed) > 0) return State.Failed;
+            State o = Overall(s, false);
+            return o == State.Unknown ? State.Pending : o;
+        }
+
         // The title of the card: the first failed item, the item running now, or what the whole is.
         public static string Title(Session s, State overall)
         {

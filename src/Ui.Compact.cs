@@ -123,8 +123,6 @@ namespace TrackVice
             DateTime now = e.Now;
             device = s.Computer;
             kind = s.Items.Count > 0 ? s.Kind : (watching ? "Watching" : "Paused");
-            int total = 0;
-            foreach (Phase p in s.OrderedPhases) total += p.Items.Count;
             Overall = OverallProgress.Fraction(s, now, Expected);
             RingTo(Overall);
             strip.Clear();
@@ -161,7 +159,7 @@ namespace TrackVice
                 last = "";
             }
             int failed = s.Count(State.Failed);
-            overallState = failed > 0 ? State.Failed : s.CountActive > 0 ? State.Installing : total > 0 && s.CountComplete == total ? State.Succeeded : State.Pending;
+            overallState = WatchHead.StripState(s);
             counts = s.CountComplete + " done  ·  " + s.CountActive + " running  ·  " + failed + " failed  ·  " + (s.Count(State.Pending) + s.Count(State.Unknown)) + " waiting";
             DeploymentEstimate est = null;
             try { est = DeploymentEstimate.Make(s, now, AutopilotFlow.BoxedTime(s, now), Expected); }

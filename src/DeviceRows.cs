@@ -337,6 +337,20 @@ namespace TrackVice
         readonly Dictionary<string, Entry> entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         string signature;
 
+        // Devices hidden from the dashboard are left out of the rows, also of rows kept from before they were hidden.
+        // Set to another list in the tests.
+        public HiddenDevices Hidden = HiddenDevices.Shared;
+
+        void AddShown(List<OverviewDevice> to, List<OverviewDevice> rows)
+        {
+            if (rows == null) return;
+            foreach (OverviewDevice o in rows)
+            {
+                if (o != null && Hidden != null && o.D != null && Hidden.Is(o.Customer, o.D.Device)) continue;
+                to.Add(o);
+            }
+        }
+
         public static string Signature(IList<IOverviewSource> sources)
         {
             System.Text.StringBuilder b = new System.Text.StringBuilder();
@@ -377,7 +391,7 @@ namespace TrackVice
                 if (!force && e != null && nowUtc - e.ReadUtc < TimeSpan.FromSeconds(every))
                 {
                     r.Reused++;
-                    r.Rows.AddRange(e.Rows);
+                    AddShown(r.Rows, e.Rows);
                     continue;
                 }
                 try
@@ -398,12 +412,12 @@ namespace TrackVice
                     }
                     lock (gate) entries[key] = n;
                     r.Read++;
-                    r.Rows.AddRange(n.Rows);
+                    AddShown(r.Rows, n.Rows);
                 }
                 catch (Exception ex)
                 {
                     r.Failed.Add(new KeyValuePair<IOverviewSource, Exception>(src, ex));
-                    if (e != null) r.Rows.AddRange(e.Rows);
+                    if (e != null) AddShown(r.Rows, e.Rows);
                 }
             }
             return r;
@@ -428,7 +442,7 @@ namespace TrackVice
             string prefix = range.Id + "|";
             lock (gate)
                 foreach (KeyValuePair<string, Entry> kv in entries)
-                    if (kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) l.AddRange(kv.Value.Rows);
+                    if (kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) AddShown(l, kv.Value.Rows);
             return l;
         }
     }

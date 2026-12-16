@@ -308,7 +308,7 @@ namespace TrackVice
             return OwnStorage.Load(Secrets);
         }
 
-        // The demo storage, deleted in Azure since it was saved: Settings > Hosted storage and agents says so.
+        // The demo storage, deleted in Azure since it was saved: Settings > Agents and updates says so.
         public static void UseDemoGone()
         {
             UseDemo();

@@ -925,15 +925,9 @@ namespace TrackVice
             ShowHeaderDevice(s);
 
             List<Phase> phases = new List<Phase>(s.OrderedPhases);
-            int total = 0;
-            foreach (Phase p in phases) total += p.Items.Count;
             // BindSupport sets the progress, from the expected times it makes again first.
-            State os = State.Unknown;
-            if (s.CountActive > 0) os = State.Installing;
-            else if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed")) os = State.Failed;
-            else if (total > 0 && s.CountComplete == total) os = State.Succeeded;
-            else if (total > 0) os = State.Pending;
-            if (engine.NewsStopped) os = State.Unknown;
+            // The same rule as the new layout: an expected app that has not shown does not hold the deployment open.
+            State os = WatchHead.Overall(s, engine.NewsStopped);
             overall.State = os;
             overall.Elapsed = Elapsed();
             overall.Invalidate();
@@ -2094,7 +2088,12 @@ namespace TrackVice
             }
             if (start.Compact) ToggleCompact();
             Form page = null;
-            if (NewLayout && ShellPages.Is(start.Page)) ShotShell();
+            if (NewLayout && ShellPages.Is(start.Page))
+            {
+                // A page that fails to show still gives a picture and an exit, with the reason on stderr.
+                try { ShotShell(); }
+                catch (Exception ex) { Console.Error.WriteLine("Shot page failed: " + ex); }
+            }
             else if (SettingsDialog.IsShotPage(start.Page)) page = SettingsDialog.ForShot(theme, start.Page, start.Select);
             else if (start.Page == "about") page = new AboutDialog(theme);
             else if (start.Page == "palette") ShotPalette();

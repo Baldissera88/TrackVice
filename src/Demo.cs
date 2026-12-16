@@ -20,6 +20,8 @@ namespace TrackVice
         public string RegName;
         public bool RegStamp;
         public SysEvent Event;
+        // An observation as a reader makes it (the Office CSP item of the Office demo). Its time is the time of the step.
+        public Obs Direct;
     }
 
     public sealed class DemoScenario
@@ -112,6 +114,16 @@ namespace TrackVice
             return this;
         }
 
+        public DemoScenario Direct(Obs o)
+        {
+            DemoStep s = new DemoStep();
+            s.At = at;
+            s.Direct = o;
+            Steps.Add(s);
+            at += 0.2;
+            return this;
+        }
+
         public void Sort()
         {
             List<DemoStep> l = new List<DemoStep>(Steps);
@@ -181,6 +193,12 @@ namespace TrackVice
                     reg.Clock = t;
                     reg.Dword(s.RegPath, "InstallationState", s.RegValue);
                     b.Obs.AddRange(esp.Read(reg, t));
+                    continue;
+                }
+                if (s.Direct != null)
+                {
+                    s.Direct.TimeUtc = t;
+                    b.Obs.Add(s.Direct);
                     continue;
                 }
                 if (s.Event != null)
@@ -271,7 +289,9 @@ namespace TrackVice
 
         public static DemoScenario Get(string name)
         {
-            return name != null && name.Equals("osd", StringComparison.OrdinalIgnoreCase) ? Osd() : Autopilot();
+            if (name != null && name.Equals("osd", StringComparison.OrdinalIgnoreCase)) return Osd();
+            if (name != null && name.Equals("office", StringComparison.OrdinalIgnoreCase)) return Office();
+            return Autopilot();
         }
 
         // ---------- Autopilot: user-driven Entra join, one app retried, one failed, one that never finishes ----------
@@ -460,6 +480,102 @@ namespace TrackVice
              .Line("AppWorkload", "AppWorkload", "[Win32App][DetectionActionHandler] Detection for policy with id: " + id + " resulted in action status: Success and detection state: Detected.")
              .Line("AppWorkload", "AppWorkload", "[Win32App][ReportingManager] Execution state for app with id: " + id + " has been updated. Report delta: {\"EnforcementState\":\"InProgress -> Success\",\"ErrorCode\":\"null -> 0\"}");
             d.Reg(espPath, 3);
+        }
+
+        // ---------- Office: a clean Autopilot deployment where Intune's Microsoft 365 Apps app installs Office ----------
+
+        // Office comes through the Office CSP, as Intune's Microsoft 365 Apps app installs it, and Intune lists the app under its
+        // own name and ID. The deployment ends Done with one Office item.
+        public static DemoScenario Office()
+        {
+            DemoScenario d = new DemoScenario();
+            d.Name = "office";
+            d.Computer = "CONTOSO-LT0452";
+            d.User = "anna.hansen@contoso.com";
+            d.Os = "Windows 11 Enterprise 24H2 (26100.7171)";
+            d.Info.Add(new Pair("Autopilot profile", "Contoso standard user-driven"));
+            d.Info.Add(new Pair("Tenant", "contoso.onmicrosoft.com"));
+            d.Info.Add(new Pair("Join type", "Entra join"));
+            d.Info.Add(new Pair("ESP time limit (min)", "60"));
+            DemoFacts.Autopilot(d.Info);
+            d.Paths["AppWorkload"] = Ime + "AppWorkload.log";
+            d.Paths["IntuneManagementExtension"] = Ime + "IntuneManagementExtension.log";
+
+            string intune365 = "0d6c3b2a-9e4f-4a1d-8b7c-5e2f1a3d6c21", csp = "8f1e2d3c-4b5a-4c6d-9e7f-0a1b2c3d4e22";
+            string zip = "6e2b9d14-7c8a-4b3f-a5d1-9e0f2c6b8d03", vpn = "a1c47e92-0d3b-4f5e-8a6c-2b9d1e4f7a02", cp = "e7b1d4f8-3c6a-4e2d-a9b5-8f0c1d3e6a07";
+            string teams = "9b3e5f71-2a4c-4d8e-b6f0-1c7a3e5d9f04";
+            d.Names[zip] = "7-Zip 24.08";
+            d.Names[vpn] = "Contoso VPN Client 5.2";
+            d.Names[cp] = "Company Portal";
+            d.Names[teams] = "Microsoft Teams";
+
+            string prep = @"Device\DevicePreparation\";
+            string dev = @"Device\Setup\Apps\Tracking\Sidecar\";
+            string user = Sid + @"\Apps\Tracking\Sidecar\";
+
+            d.At(0).Reg(prep + @"PolicyProviders\SecurityBaseline", 2).Reg(prep + "SidecarProvisioning", 1);
+            d.At(0.9).Reg(prep + @"PolicyProviders\SecurityBaseline", 3).Reg(prep + "SidecarProvisioning", 2);
+            d.At(1.3).Line("IntuneManagementExtension", "IntuneManagementExtension", "[Win32App] Intune Management Extension started, ESP mode: DevicePreparation");
+            d.At(2.6).Reg(prep + "SidecarProvisioning", 3);
+
+            d.At(3.0).FirstSync("", "SyncFailureTimeout", 60).FirstSyncStart("");
+            d.At(3.5).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(zip, d, 3, 2) + "," + Policy(vpn, d, 3, 2) + "]");
+            d.At(4.1).FirstSync("", "NetworkingDuration", 66);
+            d.At(4.2).FirstSync("", "PolicyDuration", 72);
+            d.At(4.8).FirstSync("", "CertificatesDuration", 108);
+            d.At(3.0).Reg(@"Device\Setup\Profiles\Wi-Fi Contoso Corp", 1)
+             .Reg(dev + "Win32App_" + zip + "_1", 1).Reg(dev + "Win32App_" + vpn + "_1", 1)
+             .Reg(@"Device\Setup\Apps\Tracking\ModernApp\ModernApp_" + cp, 1);
+            d.At(4.1).Reg(@"Device\Setup\Profiles\Wi-Fi Contoso Corp", 3);
+
+            // Microsoft 365 Apps through the Office CSP: installing, then installed.
+            d.At(3.8).Direct(OfficeObs(csp, State.Installing, "Office CSP: installing"));
+            d.At(14.6).Direct(OfficeObs(csp, State.Succeeded, "Office CSP: installed"));
+            ImeApp(d, 4.4, zip, dev + "Win32App_" + zip + "_1", 2, new int[] { 100 }, 0.2, 0.6, "0", 1612288);
+            ImeApp(d, 5.8, vpn, dev + "Win32App_" + vpn + "_1", 2, new int[] { 48, 100 }, 0.3, 0.9, "0", 50331648);
+            d.At(9.2).Reg(@"Device\Setup\Apps\Tracking\ModernApp\ModernApp_" + cp, 2);
+            d.At(10.4).Reg(@"Device\Setup\Apps\Tracking\ModernApp\ModernApp_" + cp, 3);
+            d.At(15.0).FirstSync("", "ApplicationsDuration", 720);
+
+            d.At(16.5).FirstSyncStart(Sid);
+            d.At(16.6).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(teams, d, 3, 1) + "]");
+            d.At(16.7).FirstSync(Sid, "NetworkingDuration", 12).FirstSync(Sid, "CertificatesDuration", 12);
+            d.At(17.2).FirstSync(Sid, "PolicyDuration", 30);
+            d.At(16.5).Reg(Sid + @"\Setup\Policies\UserPolicies", 2).Reg(user + "Win32App_" + teams + "_1", 1);
+            d.At(17.1).Reg(Sid + @"\Setup\Policies\UserPolicies", 3);
+            ImeApp(d, 17.4, teams, user + "Win32App_" + teams + "_1", 3, new int[] { 22, 58, 100 }, 0.6, 1.4, "0", 188743680);
+            d.At(21.4).FirstSync(Sid, "ApplicationsDuration", 240);
+
+            // Intune lists the app as "Microsoft 365 Apps for Windows 10", with another ID than the Office CSP key.
+            ExpectedSet ex = new ExpectedSet();
+            ex.Source = ExpectedSources.Intune;
+            ex.ReadUtc = DateTime.UtcNow;
+            ex.Apps.Add(new ExpectedApp { Id = intune365, Name = "Microsoft 365 Apps for Windows 10", Kind = Kinds.Office, Target = AppGroups.Device });
+            ex.Apps.Add(new ExpectedApp { Id = zip, Name = d.Names[zip], Kind = Kinds.Win32App, Target = AppGroups.Device });
+            ex.Apps.Add(new ExpectedApp { Id = vpn, Name = d.Names[vpn], Kind = Kinds.Win32App, Target = AppGroups.Device });
+            ex.Apps.Add(new ExpectedApp { Id = cp, Name = d.Names[cp], Kind = Kinds.StoreApp, Target = AppGroups.Device });
+            ex.Apps.Add(new ExpectedApp { Id = teams, Name = d.Names[teams], Kind = Kinds.Win32App, Target = AppGroups.User });
+            d.Expected = ex;
+            d.Sort();
+            d.StartAt = 40 * 60;
+            return d;
+        }
+
+        static Obs OfficeObs(string id, State st, string text)
+        {
+            Obs o = new Obs();
+            o.Source = "Office CSP";
+            o.ItemKey = "office:" + id;
+            o.ItemName = "Microsoft 365 Apps for enterprise - en-us";
+            o.ItemKind = Kinds.Office;
+            o.Origin = Origins.Intune;
+            o.PhaseKey = Phases.DeviceSetup;
+            o.State = st;
+            o.Text = text;
+            o.Evidence = new Evidence(EvidenceKinds.Registry, MdmWatch.Office + "\\" + id, 0, st == State.Succeeded ? "Status = 0, FinalStatus = 70" : "Status = 997, FinalStatus = (not set)");
+            o.AddInfo("ID", id).AddInfo(AppGroups.TargetKey, AppGroups.Device).AddInfo(InfoKeys.WantedProducts, "O365ProPlusRetail")
+             .AddInfo("Update channel", "MonthlyEnterprise").AddInfo("Architecture", "64-bit").AddInfo("Languages", "en-us");
+            return o;
         }
 
         // ---------- SCCM task sequence: WinPE, full OS, applications, updates, and an app that is not detected ----------

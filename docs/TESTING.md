@@ -105,7 +105,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 
 **Hosted storage**
 
-- [ ] **Settings > Hosted storage and agents** says it is not set up. **Customers > Add customer** opens the Hosted storage guide first.
+- [ ] **Settings > Agents and updates** says it is not set up. **Customers > Add customer** opens the Hosted storage guide first.
 - [ ] Sign in to Azure, pick a subscription, and set up a new account. Before anything is made, TrackVice shows what it will make and asks. The Azure portal then has the account (StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access) and the private container `trackvice-agent`.
 - [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the published version.
 - [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is published again.
@@ -149,7 +149,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 **A new version**
 
 - [ ] Start a newer TrackVice. The status bar says it is not published to Hosted storage, with **Publish**. Nothing is published before the click.
-- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Hosted storage and agents** shows the new published version.
+- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Agents and updates** shows the new published version.
 - [ ] An installed agent takes the new version after a restart, or within 6 hours, and stays the same row in the list.
 - [ ] A new device gets the new version directly from the script.
 - [ ] An older TrackVice does not offer to publish.

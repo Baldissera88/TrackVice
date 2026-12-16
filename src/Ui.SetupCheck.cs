@@ -76,9 +76,12 @@ namespace TrackVice
             r.Customer = "Contoso";
             r.MakeStorage(w, own, DateTime.UtcNow);
             r.MakeCode(own, AddCustomerUi.PublicKey(dk));
+            // Contoso keeps its data in its own storage account (customer storage), as Set up a customer makes it.
+            r.Code.Upload = OnCustomerStorage(r.Code.Upload);
+            r.Code.Agent = OnCustomerStorage(r.Code.Agent);
             CustomerCodes.Save(sec, "Contoso", r.Code.ToString());
             Customer c = CustomerBook.Demo().Find("Contoso").Copy();
-            c.AgentLocation = r.Viewer;
+            c.AgentLocation = OnCustomerStorage(r.Viewer);
             DateTime now = DateTime.UtcNow;
             bool clean = select == "clean";
             Func<ISessionStore> store = delegate
@@ -97,6 +100,23 @@ namespace TrackVice
             d.SignInIntune();
             d.RunChecks();
             return d;
+        }
+
+        public const string DemoAccount = "stcontosotv01";
+
+        // A link of the demo's Hosted storage moved to Contoso's own account: the same path and query on another host,
+        // with the customer's container named as Set up a customer names it.
+        static string OnCustomerStorage(string link)
+        {
+            if (string.IsNullOrEmpty(link)) return link;
+            int scheme = link.IndexOf("://", StringComparison.Ordinal);
+            int host = link.IndexOf('/', scheme + 3);
+            if (scheme < 0 || host < 0) return link;
+            string rest = link.Substring(host + 1);
+            int q = rest.IndexOf('?');
+            string container = q < 0 ? rest : rest.Substring(0, q), query = q < 0 ? "" : rest.Substring(q);
+            if (container.StartsWith("tv-", StringComparison.Ordinal)) container = Arm.Sessions;
+            return "https://" + DemoAccount + ".blob.core.windows.net/" + container + query;
         }
 
         bool IntuneReady

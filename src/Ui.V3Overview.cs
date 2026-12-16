@@ -677,6 +677,7 @@ namespace TrackVice
         OverviewSnapshot shotSnap;
         List<SetupNeed> needs = new List<SetupNeed>();
         string statusText = "";
+        bool shotEmpty;
         TimeRange shownRange;
 
         public V3OverviewPage()
@@ -797,7 +798,8 @@ namespace TrackVice
             OverviewFilter f = Filter;
             List<AttentionTile> extra = ExtraTiles != null ? ExtraTiles() : null;
             data = OverviewModel.Build(snap, f, now, DateTime.Today.ToUniversalTime(), extra);
-            needs = shotMode ? new List<SetupNeed>() : Needs != null ? Needs(f.Side) : new List<SetupNeed>();
+            // The picture of an empty PC shows what a new PC shows: the setup tile with nothing set up.
+            needs = shotMode ? (shotEmpty ? OverviewModel.SetupNeeds(new SideFacts(), f.Side) : new List<SetupNeed>()) : Needs != null ? Needs(f.Side) : new List<SetupNeed>();
             TimeRange r = Range;
             if (shownRange != r) { report = null; shownRange = r; }
             Apply(fresh);
@@ -1000,6 +1002,7 @@ namespace TrackVice
             if (Ctx == null) return;
             // --select empty: nothing seen yet, as on a PC that was just installed.
             bool empty = r != null && r.Select == "empty";
+            shotEmpty = empty;
             List<IOverviewSource> sources = empty ? new List<IOverviewSource>() : OverviewDemo.Sources(now);
             shotSnap = new OverviewLoader(empty ? null : sources).Read(now, true);
             OverviewFilter f = Filter;
@@ -1016,7 +1019,7 @@ namespace TrackVice
                 if (before.Now.Devices > 0) report.Before = before.Now;
             }
             shownRange = range;
-            statusText = empty ? null : "Demo data, made-up devices.";
+            statusText = empty ? "" : "Demo data, made-up devices.";
             Render();
         }
     }

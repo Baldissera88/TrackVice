@@ -1971,7 +1971,7 @@ namespace TrackVice
             if (r.Result != null)
                 State.Note(SetupWizard.Storage, "Agent links", r.Result.AgentLinksRevocable
                     ? "Signed with access policies: New agent links in Settings can stop them."
-                    : "Signed without an access policy, so they cannot be stopped before they expire. Settings > Hosted storage and agents > New agent links makes ones that can.", "", false);
+                    : "Signed without an access policy, so they cannot be stopped before they expire. Settings > Agents and updates > New agent links makes ones that can.", "", false);
             State.StorageDone = true;
         }
 

@@ -104,7 +104,7 @@ namespace TrackVice
             if (string.IsNullOrEmpty(account))
             {
                 l.Add(new StatusCard(StatusCard.Kinds.Note, "Set in the customer's own Azure only",
-                    "Keep data sets the lifecycle rules of a storage account in the customer's Azure, made by Set up a customer. Hosted storage keeps uploads as Settings > Hosted storage and agents says; a file share or your own web server deletes what you set up there."));
+                    "Keep data sets the lifecycle rules of a storage account in the customer's Azure, made by Set up a customer. Hosted storage keeps uploads as Settings > Agents and updates says; a file share or your own web server deletes what you set up there."));
                 return;
             }
             l.Add(new StatusCard(StatusCard.Kinds.Note, "Kept now: " + Retention.Text(Retention.SessionDays(customer), Retention.LiveDays(customer)),

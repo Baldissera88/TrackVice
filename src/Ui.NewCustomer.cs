@@ -1024,7 +1024,7 @@ namespace TrackVice
                         linksText = "Used the links of " + run.Account.Name + ", valid until " + run.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture) + ". Nothing in Azure was changed.";
                         return;
                     }
-                    if (MessageBox.Show(this, RotationWords.Ask(run.Account.Name, run.Account.Name), "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+                    if (MessageBox.Show(this, RotationWords.Ask(run.Account.Name, run.Account.Name), "Make new links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
                 }
                 Work("Reading the account key and signing the links...", delegate { run.MakeLinks(a, DateTime.UtcNow); }, delegate
                 {
@@ -1176,7 +1176,7 @@ namespace TrackVice
         void BuildIntune(List<Control> l)
         {
             l.Add(new SectionTitle("Intune (optional)"));
-            l.Add(Row(Glyphs.Info, "This changes Intune", "It is the only step that does, and it is optional. It adds the platform script TrackVice agent (system context, no signature check, 64-bit PowerShell) and assigns it to the device group you pick. Or skip it and add the saved script by hand, as step 6 in docs/AGENT.md says.", null));
+            l.Add(Row(Glyphs.Info, "This changes Intune", "It is the only step that does, and it is optional. It adds the platform script " + ScriptNames.Name(run.Customer) + " (system context, no signature check, 64-bit PowerShell) and assigns it to the device group you pick. Or skip it and add the saved script by hand, as step 6 in docs/AGENT.md says.", null));
             bGraph.Text = graphCode != null && graphIn != null && !graphIn.SignedIn ? PendingLabel : graphIn != null && graphIn.SignedIn ? "Sign in again" : "Sign in";
             l.Add(Row(Glyphs2.Sync, "Sign in to Intune", graphText.Length > 0 ? graphText : "To " + run.Tenant + " with DeviceManagementScripts.ReadWrite.All and GroupMember.Read.All. Signing in changes nothing.", bGraph));
             if (graphIn == null || !graphIn.SignedIn) return;
@@ -1227,12 +1227,12 @@ namespace TrackVice
             DirectoryGroup g = cFound.SelectedItem as DirectoryGroup;
             if (g == null) { note.Say("Search for the device group and pick it.", true); return; }
             run.MaxAgeHours = (int)nMaxAge.Value;
-            if (!demo && MessageBox.Show(this, "Add the platform script TrackVice agent to Intune in " + run.Tenant + " and assign it to " + g.Name + "?\n\nDevices in the group run it at their next check-in, also devices enrolled earlier when $MaxAgeHours is 0.", "Intune", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Add the platform script " + ScriptNames.Name(run.Customer) + " to Intune in " + run.Tenant + " and assign it to " + g.Name + "?\n\nDevices in the group run it at their next check-in, also devices enrolled earlier when $MaxAgeHours is 0.", "Intune", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             run.Group = g;
             IntuneScripts api = new IntuneScripts(web, graphIn.Token);
             Work("Adding the platform script...", delegate { run.AddToIntune(api); }, delegate
             {
-                intuneText = "Added the platform script TrackVice agent and assigned it to " + g.Name + ".";
+                intuneText = "Added the platform script " + ScriptNames.Name(run.Customer) + " and assigned it to " + g.Name + ".";
             });
         }
 

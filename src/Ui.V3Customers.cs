@@ -415,6 +415,21 @@ namespace TrackVice
         {
             DateTime now = DateTime.UtcNow;
             List<Customer> cs = new List<Customer>();
+            // --select empty: a PC with no customer yet.
+            if (r != null && r.Select == "empty")
+            {
+                demoCustomers = cs;
+                demoSnap = new OverviewSnapshot();
+                demoSnap.ReadUtc = now;
+                demoCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                demoPublished = null;
+                linkEnds = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+                highlight = null;
+                active = true;
+                if (Theme == null) Theme = Theme.Light();
+                Rebuild(false);
+                return;
+            }
             cs.Add(Demo("Contoso", "stcontosotv01", true, 90));
             cs.Add(Demo("Fabrikam", "stfabrikamtv01", true, 30));
             cs.Add(Demo("Northwind", "stnorthwindtv01", false, 365));

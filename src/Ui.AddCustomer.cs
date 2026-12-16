@@ -320,7 +320,7 @@ namespace TrackVice
             int days = own != null ? own.RetentionDays : StorageSecurity.DefaultDays;
             string delete = own != null && own.RuleDays > 0
                 ? "Data is deleted after " + own.RuleDays + " days."
-                : "Data is kept until it is deleted: Check security in Settings > Hosted storage and agents adds the rule that deletes it after " + days + " days.";
+                : "Data is kept until it is deleted: Check security in Settings > Agents and updates adds the rule that deletes it after " + days + " days.";
             return "The device data of this customer goes to a private container only for them in " + where + ". The devices can only add files there; only TrackVice on this PC can read them. " + delete + " You can stop it at any time with Remove customer.";
         }
 
@@ -555,7 +555,7 @@ namespace TrackVice
         {
             if (busy) return;
             own = OwnStorage.Load(secrets);
-            if (own == null) { note.Say("Hosted storage is not set up. Set it up in Settings > Hosted storage and agents.", true); return; }
+            if (own == null) { note.Say("Hosted storage is not set up. Set it up in Settings > Agents and updates.", true); return; }
             string problem = run.CreateProblem(IntuneReady);
             if (problem != null) { note.Say(problem, true); return; }
             string key = AddCustomerUi.PublicKey(keys);
@@ -713,7 +713,7 @@ namespace TrackVice
             bUpdate.Primary = true;
             bCheck = Button("Check", delegate { CheckIntune(); });
             bFix = Button("Assign only to devices", delegate { FixAssignments(); });
-            bLinks = Button("New links", delegate { NewLinks(); });
+            bLinks = Button("Make new links", delegate { NewLinks(); });
             bGet = Button("Get the new links", delegate { GetLinks(); });
             bRemove = Button("Remove customer\u2026", delegate { RemoveCustomer(); });
             string upload = null;
@@ -794,8 +794,8 @@ namespace TrackVice
             l.Add(new SectionTitle("Links"));
             if (container != null)
             {
-                if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for New links; it is not kept."));
-                l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of " + container + " with new ones and signs a new upload link and viewer link, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload. Then update the script in Intune. " + RotationWords.Warning, bLinks));
+                if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for Make new links; it is not kept."));
+                l.Add(Row(Glyphs2.Sync, "Make new links", linksText.Length > 0 ? linksText : "Stops the current customer code on every device and on other PCs. Makes a new upload link and viewer link in " + container + ", valid for 2 years. Then update the script in Intune.", bLinks));
                 l.Add(Row(Glyphs2.Sync, "Get the new links", "If the links were renewed on another PC, this takes the ones that are in Azure now, for this PC. Nothing in Azure is changed.", bGet));
             }
             else if (theirs != null)
@@ -804,11 +804,11 @@ namespace TrackVice
                 bArm.Text = signed ? "Sign in again" : pending != null && armIn != null ? PendingLabel : "Sign in";
                 l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Azure", armText.Length > 0 ? armText : "To " + (customer.Tenant.Length > 0 ? customer.Tenant : "the tenant of the account you use") + ", with Storage Account Contributor on " + theirs + ". Signing in changes nothing.", bArm));
                 bLinks.Enabled = signed;
-                l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of trackvice and trackvice-agent in the customer's storage account " + theirs + " and signs new links, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload or find updates. Then update the script in Intune. " + RotationWords.Warning, bLinks));
+                l.Add(Row(Glyphs2.Sync, "Make new links", linksText.Length > 0 ? linksText : "Stops the current customer code on every device and on other PCs. Makes new links in the customer's storage account " + theirs + ", valid for 2 years. Then update the script in Intune.", bLinks));
                 bGet.Enabled = signed;
                 l.Add(Row(Glyphs2.Sync, "Get the new links", "If the links were renewed on another PC, this takes the ones that are in " + theirs + " now, and keeps them on this PC. Nothing in Azure is changed.", bGet));
             }
-            else l.Add(Row(Glyphs.Info, "New links", "The data of " + customer.Name + " is not in Hosted storage, so TrackVice cannot make new links for it.", null));
+            else l.Add(Row(Glyphs.Info, "Make new links", "TrackVice cannot make new links for " + customer.Name + ": its links are not in a storage account this PC knows.", null));
             l.Add(Row(Glyphs.Shield, "Remove customer", "Stops every link of " + customer.Name + " at once and removes the customer from TrackVice. Deleting the container with its data is a separate choice.", bRemove));
         }
 
@@ -826,8 +826,8 @@ namespace TrackVice
         {
             if (busy || theirs == null) return;
             if (armIn == null || !armIn.SignedIn) { note.Say("Sign in to the customer's Azure first.", true); return; }
-            if (!demo && MessageBox.Show(this, RotationWords.Ask(customer.Name, theirs) + " The old links stop within 30 seconds, also for devices that cannot upload or find updates until they get the new script.", "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
-            int grace = !demo && MessageBox.Show(this, RotationWords.GraceAsk, "New links", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes ? RotationWords.GraceDays : 0;
+            if (!demo && MessageBox.Show(this, RotationWords.Ask(customer.Name, theirs) + " The old links stop within 30 seconds, also for devices that cannot upload or find updates until they get the new script.", "Make new links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            int grace = !demo && MessageBox.Show(this, RotationWords.GraceAsk, "Make new links", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes ? RotationWords.GraceDays : 0;
             string old = code;
             Arm arm = new Arm(web, armIn.Token);
             CustomerStorageRenewal r = null;
@@ -902,7 +902,7 @@ namespace TrackVice
             if (theirs != null) { NewLinksTheirs(); return; }
             if (busy || container == null) return;
             if (!own.KeyKept && !OwnSignedIn) { note.Say("Sign in to Azure first.", true); return; }
-            if (!demo && MessageBox.Show(this, "Make new links for " + customer.Name + "? The old upload and viewer links stop within 30 seconds. " + RotationWords.Warning, "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Make new links for " + customer.Name + "? The old upload and viewer links stop within 30 seconds. " + RotationWords.Warning, "Make new links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             string old = code;
             CustomerRenewal r = null;
             Work("Making new links...", delegate { r = CustomerRenewal.Make(web, OwnWithKey(own), old, DateTime.UtcNow); }, delegate
