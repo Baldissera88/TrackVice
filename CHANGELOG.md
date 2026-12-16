@@ -1,5 +1,59 @@
 # Changelog
 
+## TrackVice 3.0.1
+
+16 December 2026.
+
+TrackVice 3.0.1 fixes what a deployment looked like when Intune and the device disagreed, and stops it from replacing storage links without asking. **Publish the agent update** (Customers > Publish agent update) so devices send the new details. Older agents show what they showed before, and TrackVice still corrects the state it reads from them where it can.
+
+**Installed but still waiting**
+
+- An app that is installed on the device but still reported as installing by Intune shows as "Installed · Intune waiting", with the reason. The agent checks Programs and Features for apps installed by the MDM client (MSI) and for Win32 apps with an MSI product code.
+- Microsoft 365 Apps: the agent reads how often the Office CSP has tried, when it tried last, and what Click-to-Run has installed (version, channel, edition). Watch says why Office waits, for example a channel switch that happens with the next Office update, instead of "Installing 100 %" for hours. A known Office setup error shows as failed, and status 0 shows as installed.
+- An app that the Intune Management Extension or the MDM client has finished, but the Enrollment Status Page still shows as in progress, shows as done.
+- A device that only waits for Intune shows as "Waiting for Intune: Microsoft 365 Apps" in Watch and in Now on Overview while its ESP runs. Its ring counts the installed app, no time left is guessed, and it counts as finished (a success) after.
+- An installing item no longer shows "Installing 100 %" for hours or "for 0 s". An item that waits shows how long it has waited.
+- A restart whose start of Windows was never logged no longer keeps a deployment in progress for good, and no longer swallows all later time as "device off". Once the device has worked on for 15 minutes after it, the restart shows as Done with a note.
+- The watch lists, details, classic pill, live view page and Overview show the same state: chip, sub line, what happened, what to do and the attempts. Older live view pages show the state as before.
+
+**Scripts that ran again**
+
+- A platform script that succeeded once and was later reported as failed with exit code 0 and no error text shows as Done with a note that says what happened and why. It no longer counts as failed or as needing attention, also for agents before 3.0.1.
+- "The script failed with exit code 0" is gone. A script that Intune reports as failed while PowerShell exited with 0 says so in plain words and what to check. A script that failed on the signature check says that.
+- An error from an earlier run is no longer blamed on the later run.
+- A remediation that ran fine on the device and was reported as failed without an error shows as Done with a note.
+- The agent reads the script result for the device and for the user separately, the "Fail, the details are" line of the Intune Management Extension, and "The policy needs be run as System". Account names, user folders and e-mail addresses are taken out of these details.
+
+**Storage links (never replaced without asking)**
+
+- Set up a customer, Add customer, Get it from Hosted storage and setting up Hosted storage again no longer replace the links of a storage account that is in use, also when another PC made them. They sign the same links again and say so. Nothing in Azure is changed.
+- Make new links is the only way to replace them. It asks first on every PC and says what stops: other PCs with this customer and every device with the current code. You can keep the old links working for 30 days. In Set up a customer the button is behind a warning until the customer is saved.
+- After new links, the code, viewer link, publish link and end date are updated on this PC, Intune is marked for an updated script, and you are reminded to save customers to the Key Vault.
+- If the links were replaced on another PC, Check my setup says "The links were renewed on another PC at HH:MM". **Get the new links** in Customer code takes the links that are in Azure now and fixes it without replacing them.
+- Check my setup no longer says the customer code works from a saved end date alone. It reads the access policies, or says to sign in to the customer's Azure. It names the place: Customer storage <account>, Hosted storage, the file share or your own web server.
+- Set up a customer with Hosted storage on a second PC keeps the links of the customer's private space, so devices and other PCs keep working.
+
+**Overview and lost reads**
+
+- Overview no longer says "A first customer" and "Nothing set up yet" for a customer made with Set up a customer. If that customer has no viewer link on this PC, the Setup card says so and has an Edit customer button.
+- Overview says which source could not be read and why, for example "Contoso (devices with the agent) could not be read: the viewer link has expired. Edit the customer to renew the viewer link." It also adds a "Not read" tile in Needs attention. When Azure refuses the links (HTTP 403), the line says they were probably renewed on another PC and how to get the new ones. This shows on Watch too.
+- Overview keeps the last good device list of each customer on this PC (no links or keys in it). When a read fails, even right after TrackVice starts, those devices still count in Now and Finished, marked "as read 09:12".
+
+**Intune names**
+
+- When Microsoft Graph asks TrackVice to wait (HTTP 429), all reads on the same sign-in wait together, so reading Intune names no longer makes the other reads fail.
+- Name reads are spread out and never wait on their own. The part that was skipped, for example configuration profile names, is read again by itself after the wait, and the status line says so: "Configuration profile names will be read again at 09:31."
+- The status line no longer shows broken text such as "An error has occurred 0 named here." Texts end with a full stop, and "named here" is only said when some items got a name.
+- A name problem no longer hides a sign-in or permission problem in the status line.
+
+**Collect diagnostics**
+
+- Collect diagnostics also saves apps-registry.txt: the Office policy (OfficeCSP), the Office install settings (ClickToRun), the MSI app records (EnterpriseDesktopAppManagement) and the Office update policy. Secrets and e-mail addresses in it are hidden. It needs the 3.0.1 agent; older agents leave it out.
+
+**Fixes**
+
+- Classic layout: long state pills are no longer cut. The details show how long an item waits instead of "0 s" or "100 %", and the line under an item with a reconciled state says it ("finished: success · note", "status 997 · tried 12×") instead of the newest log line.
+
 ## TrackVice 3.0.0
 
 15 December 2026.

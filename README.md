@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-005fb8">
+  <img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -40,6 +40,11 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 - **Reports** and **Settings** are pages in the window, with the exports of Reports and the same search, Changed list and Reset as the Settings window.
 - **Lost connection.** TrackVice keeps what it last read and says "No connection - showing what was read at 10:42", with Retry. It reads again when the network is back.
 - **Policy and command line.** The policy Layout (Classic or New) fixes the layout for everyone. `--layout new|classic` is for one run. See [The new layout](docs/REFERENCE.md#the-new-layout).
+- **3.0.1: Installed but still waiting.** An app that is installed but still reported as installing by Intune, such as Microsoft 365 Apps waiting for a channel switch, shows as "Installed · Intune waiting" with the reason, not "Installing 100 %" for hours.
+- **3.0.1: Scripts that ran again.** A platform script or remediation that succeeded and was later reported as failed with exit code 0 shows as Done with a note, not as failed.
+- **3.0.1: Storage links are never replaced without asking.** Set up a customer, Add customer and Hosted storage sign the links in use again. Only **Make new links** replaces them, after a warning. If another PC did, Check my setup says so and **Get the new links** fixes it.
+- **3.0.1: Intune names and Collect diagnostics.** A Graph wait (HTTP 429) no longer makes other reads fail, and skipped names are read again by themselves. Collect diagnostics adds `apps-registry.txt`.
+- **3.0.1** needs the agent update to send the new details: **Customers > Publish agent update**.
 
 ## What's new in 2.9
 

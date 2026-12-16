@@ -600,9 +600,11 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 
 6. **Add the customer** puts the upload link and the read link of `trackvice-agent` in the customer code, keeps the viewer link for the device list, and keeps the publish link, encrypted, for Publish agent update, which lists `<account>/trackvice-agent` as the place of this customer. The devices only reach the customer's storage account.
 
-Running the guide again for a customer whose customer code is on this PC finds its account and makes no new links, so its devices keep sending. It does bring `trackvice-agent` up to the running TrackVice, and says so in one line; so does **New links** in Customer code, and **Check my setup** shows "The devices get TrackVice X; this PC runs Y" with **Publish** when the version there is older. Hosted storage found again gets the same, except that `agent/latest.json` signed with another key is never replaced there: it holds the agents of every customer. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
+Running the guide again for a customer whose customer code is on this PC, or whose storage account already has links in use (also when another PC made them), finds its account and makes no new links: it signs the same links again, says so, and changes nothing in Azure, so its devices keep sending. **Make new links** in the guide, behind a warning, is the only way to replace them. It does bring `trackvice-agent` up to the running TrackVice, and says so in one line; so does **New links** in Customer code, and **Check my setup** shows "The devices get TrackVice X; this PC runs Y" with **Publish** when the version there is older. Hosted storage found again gets the same, except that `agent/latest.json` signed with another key is never replaced there: it holds the agents of every customer. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
 
 **If the customer has no Azure subscription**, they can make one in the Azure portal (pay as you go) and give your account the role.
+
+**Check my setup** names the place it checked: **Customer storage <account>**, **Hosted storage**, the file share or your own web server. It no longer says the customer code works from a saved end date alone: it reads the access policies, or says to sign in to the customer's Azure.
 
 **Add customer** (Advanced) has this as the choice **Customer storage** in step 1. Step 2 then also signs in to Azure in the same tenant, where you pick the subscription and a new or existing storage account, as in the [New customer with links](#new-customer-with-links) guide. Create makes the containers `trackvice` and `trackvice-agent`, the rule `trackvice-cleanup` and the upload and viewer links, valid 2 years. There `trackvice-agent` stays empty: the code holds the Read link to your `trackvice-agent`, so the devices of such a customer download TrackVice and read Collect diagnostics requests from Hosted storage, and need to reach both storage accounts.
 
@@ -615,8 +617,8 @@ Running the guide again for a customer whose customer code is on this PC finds i
 | Customer code | Masked, with **Copy** |
 | Alert link | Change or clear it, then **Save the alert link**. That makes a new customer code. **Save the script** writes the new script to a file, only when you choose it |
 | Update the script in Intune | Sign in to the customer's tenant, then **Update**. It puts the script for the code in the customer's platform script (**TrackVice agent · <customer>**, or **TrackVice agent** from before 2.8.1, which then gets the new name and description), after you confirm. Its assignments are kept |
-
-| New links | Replaces the customer's two access policies and makes new links. Every old upload and viewer link of the customer stops working at once; then update the script in Intune |
+| New links | Asks first, on every PC, and says what stops: other PCs with this customer and every device with the current code. It replaces the customer's two access policies and makes new links; you can keep the old links working for 30 days. Then update the script in Intune and save the customers to the Key Vault |
+| Get the new links | Takes the links that are in Azure now, after **New links** on another PC, and puts them in this PC's customer. It changes nothing in Azure. **Check my setup** offers it when it says "The links were renewed on another PC at HH:MM", and **Overview** and **Watch** point to it when Azure refuses the links (HTTP 403) |
 | Remove customer | Removes the customer's access policies, so every link of the customer stops working at once, and removes the customer from TrackVice. Deleting the container with all its data is a separate choice you tick |
 
 Each customer container has two stored access policies, `upload` (Create and Write) and `viewer` (Read and List). The customer's links refer to them, so one customer's links can be stopped without touching anyone else. A new policy can take up to 30 seconds before Azure uses it.
@@ -739,6 +741,7 @@ When the logs are not enough, ask a device for more. Watch the device from the l
 | The MDM event logs and a PolicyVice snapshot, as in [The MDM pack](#the-mdm-pack). Agents from 2.6.0, unless the MDM pack is turned off | `mdm-admin.evtx`, `mdm-operational.evtx`, `policyvice-snapshot.json` |
 | `dsregcmd /status` | `dsregcmd-status.txt` |
 | The registry keys `Win32Apps` and `SideCarPolicies` under `HKLM\SOFTWARE\Microsoft\IntuneManagementExtension` | `ime-registry.txt` |
+| The Office policy `OfficeCSP`, the Office install settings `ClickToRun`, the MSI app records `EnterpriseDesktopAppManagement` and the Office update policy (3.0.1 agents; secrets and e-mail addresses hidden) | `apps-registry.txt` |
 | What was left out or skipped, and why | `diagnostics-notes.txt` |
 
 The window follows the request: **Requested**, **Received by the agent**, **Collecting on the device**, **Uploaded**. The agent reads requests every minute while the device deploys and every 10 minutes after, so that is how long Received can take. You can close the window; the progress is in the session the agent uploads. When it is uploaded, **Open in LogVice** downloads and opens the text files and the event logs, **Open in PolicyVice** opens the snapshot when the bundle has one, and **Save zip** saves the zip as the device uploaded it.
@@ -752,6 +755,8 @@ How it works, and why it is safe:
 - Secrets are masked in the session, in the two text files and in the log files, as described in [Masking of secrets](#masking-of-secrets). The cab, the event logs and the snapshot are uploaded as Windows and PolicyVice made them: nothing in them is masked. `/no-mask` turns the masking off here too, and `/raw-logs` for the log files.
 - The zip goes up with the agent's upload link as `logs/<id>-diagnostics-<request id>.zip`, and is at most 60 MB like the logs. If it would be larger, the cab is left out first, then the log files, and the notes say so.
 - An agent only follows a request while it runs: until the hours after the deployment are over (see [The settings in the code](#the-settings-in-the-code)).
+
+`apps-registry.txt` needs the 3.0.1 agent; older agents leave it out.
 
 Agents older than the TrackVice you run ignore requests. The window then says "This agent is 2.0.11; Collect diagnostics needs 2.1.0 or later" with the real versions; publish the agent update and try again when the device has it.
 
