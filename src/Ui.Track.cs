@@ -137,6 +137,8 @@ namespace TrackVice
         {
             Verdict v = WatchHead.VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            string notYet = ExpectedApps.ChipOf(i);
+            if (notYet != null) return notYet;
             string s = AppGroups.StateLabel(i);
             if (States.IsActive(i.State) && ItemClock.ShowPercent(i)) s += "  " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
             else if (i.State == State.Failed && i.ExitCode.HasValue) s += " \u00b7 " + Errors.Short(i.ExitCode);
@@ -148,6 +150,8 @@ namespace TrackVice
         {
             Verdict v = WatchHead.VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            string notYet = ExpectedApps.ChipOf(i);
+            if (notYet != null) return notYet;
             return AppGroups.StateLabel(i) + (i.State == State.Failed && i.ExitCode.HasValue ? " \u00b7 " + Errors.Short(i.ExitCode) : "");
         }
     }
@@ -941,7 +945,7 @@ namespace TrackVice
             }
 
             TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, i.DisplayName, nameFont, new Rectangle(x, r.Y + Dpi.S(8), Math.Max(Dpi.S(40), nameRight - x), nameFont.Height + 2), dim ? T.Text3 : T.Text, tf);
+            TextRenderer.DrawText(g, ExpectedApps.TitleOf(i), nameFont, new Rectangle(x, r.Y + Dpi.S(8), Math.Max(Dpi.S(40), nameRight - x), nameFont.Height + 2), dim ? T.Text3 : T.Text, tf);
             Color metaC = i.Expected ? Theme.Mix(under, T.Text3, 0.85f) : T.Text3;
             TextRenderer.DrawText(g, Sub(i, rows[k].Phase), Fonts.Ui, new Rectangle(x, metaY, Math.Max(Dpi.S(40), metaRight - x), Fonts.Ui.Height + 2), metaC, tf);
 
@@ -980,7 +984,9 @@ namespace TrackVice
         static string Sub(Item i, Phase p)
         {
             List<string> parts = new List<string>();
-            if (!string.IsNullOrEmpty(i.Kind)) parts.Add(i.Kind);
+            if (ExpectedApps.Renamed(i)) parts.Add(i.DisplayName);
+            string kindText = ExpectedApps.KindText(i);
+            if (!string.IsNullOrEmpty(kindText)) parts.Add(kindText);
             parts.AddRange(AppGroups.Tags(i));
             if (i.Expected)
             {

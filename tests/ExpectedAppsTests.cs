@@ -97,13 +97,21 @@ namespace TrackVice.Tests
             T.Check(ExpectedIntune.AssignmentOf("available") == null && ExpectedIntune.AssignmentOf("exclude") == null, "available and excluded are not expected");
         }
 
+        // The calls that are not a read of the app types (3.0.2): the types are a separate, optional read.
+        static int CallsWithout(FakeGraph g, string part)
+        {
+            int n = 0;
+            foreach (string u in g.Asked) if (!u.Contains(part)) n++;
+            return n;
+        }
+
         static void ReadingIntune()
         {
             FakeGraph g = Tenant();
             string note;
             ExpectedSet set = ExpectedIntune.Read(g, ById(), T0, out note);
             T.Check(set != null && set.Apps.Count == 3 && note == null, "the apps of the device, read by its Intune ID");
-            T.Eq(2, g.Asked.Count, "two calls: the device and its apps");
+            T.Eq(2, CallsWithout(g, "mobileApps?"), "two calls: the device and its apps (the type reads are not counted)");
             T.Check(g.Asked[1].Contains("/users/" + User + "/mobileAppIntentAndStates/" + Dev), "the apps are read for the user and the device");
 
             // By serial number, when the device does not know its Intune ID. The one that synced last is taken.
@@ -387,7 +395,7 @@ namespace TrackVice.Tests
             if (expectFinding)
             {
                 T.Eq(1, s.Findings[0].Severity, "a warning");
-                T.Check(s.Findings[0].Title.StartsWith("Not installed: ", StringComparison.Ordinal), "it says not installed");
+                T.Check(s.Findings[0].Title.StartsWith("Not seen on the device: ", StringComparison.Ordinal), "it says not seen on the device");
                 T.Check(s.ExpectedText.Contains("2 not seen"), "the line says how many were not seen");
             }
         }

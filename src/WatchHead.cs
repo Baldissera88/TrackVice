@@ -117,11 +117,19 @@ namespace TrackVice
         public static State Overall(Session s, bool newsStopped)
         {
             if (newsStopped) return State.Unknown;
-            int total = 0;
-            foreach (Phase p in s.OrderedPhases) total += p.Items.Count;
+            // An expected app that has not shown is not an item of the deployment: it never holds the head open.
+            bool holds = ExpectedApps.HoldsOpen(s);
+            int total = 0, complete = 0;
+            foreach (Phase p in s.OrderedPhases)
+                foreach (Item i in p.Items)
+                {
+                    if (i.Expected && !holds) continue;
+                    total++;
+                    if (States.IsComplete(i.State)) complete++;
+                }
             if (s.CountActive > 0) return State.Installing;
             if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) return State.Failed;
-            if (total > 0 && s.CountComplete == total) return State.Succeeded;
+            if (total > 0 && complete == total) return State.Succeeded;
             if (total > 0) return State.Pending;
             return State.Unknown;
         }
@@ -132,14 +140,14 @@ namespace TrackVice
             if (overall == State.Failed)
             {
                 Item f = FirstFailed(s);
-                if (f != null) return f.DisplayName + " failed";
+                if (f != null) return ExpectedApps.TitleOf(f) + " failed";
                 return "The deployment failed";
             }
             if (overall == State.Installing)
             {
                 Item a = null;
                 foreach (Item i in s.Items) if (States.IsActive(i.State) && !i.Expected) { a = i; break; }
-                if (a != null) return a.DisplayName;
+                if (a != null) return ExpectedApps.TitleOf(a);
                 return "Deploying";
             }
             if (overall == State.Succeeded) return "Deployment finished";
@@ -172,12 +180,13 @@ namespace TrackVice
         // "Platform script, exit code 8. 56 of 68 items done; 11 were still waiting when it stopped."
         public static string Line(Session s, State overall)
         {
-            int total = 0, done = s.CountComplete;
-            int waiting = 0;
+            int total = 0, done = 0;
+            int waiting = 0, notSeen = 0;
             foreach (Item i in s.Items)
             {
-                if (i.Expected) continue;
+                if (i.Expected) { if (i.State == State.Pending) notSeen++; continue; }
                 total++;
+                if (States.IsComplete(i.State)) done++;
                 if (i.State == State.Pending || i.State == State.Unknown) waiting++;
             }
             if (total == 0) return "Nothing has been seen on this device yet.";
@@ -196,6 +205,9 @@ namespace TrackVice
             if (failedItems > 0 && overall != State.Failed) count += "; " + failedItems + " failed";
             if (waiting > 0 && overall == State.Failed) count += "; " + waiting + " " + (waiting == 1 ? "was" : "were") + " still waiting when it stopped";
             else if (waiting > 0) count += "; " + waiting + " waiting";
+            // Expected apps the device has not shown are told, not counted as items.
+            if (notSeen > 0 && !ExpectedApps.HoldsOpen(s) && overall != State.Installing && overall != State.Pending)
+                count += "; " + notSeen + " expected " + (notSeen == 1 ? "app" : "apps") + " not seen on the device";
             parts.Add(count + ".");
             return string.Join(" ", parts.ToArray());
         }
@@ -319,6 +331,8 @@ namespace TrackVice
         {
             Verdict v = VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            string notYet = ExpectedApps.ChipOf(i);
+            if (notYet != null) return notYet;
             if (i.State == State.Failed && i.ExitCode.HasValue && i.ExitCode.Value != 0) return "Failed \u00b7 " + Errors.Short(i.ExitCode);
             if (States.IsActive(i.State) && ItemClock.ShowPercent(i)) return States.Label(i.State) + " " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
             return States.Label(i.State);
@@ -328,7 +342,10 @@ namespace TrackVice
         public static string Sub(Item i, DateTime nowUtc)
         {
             List<string> l = new List<string>();
-            if (!string.IsNullOrEmpty(i.Kind)) l.Add(i.Kind);
+            // An app that Intune gave another name than the device shows its own name here, after the Intune name in the title.
+            if (ExpectedApps.Renamed(i)) l.Add(i.DisplayName);
+            string kind = ExpectedApps.KindText(i);
+            if (!string.IsNullOrEmpty(kind)) l.Add(kind);
             if (i.Expected) l.Add("not on the device yet");
             Verdict v = VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Sub))
@@ -360,7 +377,7 @@ namespace TrackVice
             ItemRow r = new ItemRow();
             r.Key = i.Key;
             r.Icon = Icon(i.Kind);
-            r.Name = i.DisplayName;
+            r.Name = ExpectedApps.TitleOf(i);
             r.Sub = Sub(i, nowUtc);
             r.Chip = Chip(i);
             r.Level = ChipLevel(i);
@@ -391,10 +408,11 @@ namespace TrackVice
         {
             Explain e = new Explain();
             List<string> where = new List<string>();
-            if (!string.IsNullOrEmpty(i.Kind)) where.Add(i.Kind);
+            string kindText = ExpectedApps.KindText(i);
+            if (!string.IsNullOrEmpty(kindText)) where.Add(kindText);
             if (!string.IsNullOrEmpty(i.Key) && i.Key.Length > 8 && IsGuid(i.Key)) where.Add(i.Key);
             e.Where = string.Join(" \u00b7 ", where.ToArray());
-            e.Title = i.DisplayName;
+            e.Title = ExpectedApps.TitleOf(i);
             e.Bad = i.State == State.Failed;
             Finding f = null;
             foreach (Finding x in s.Findings)
@@ -433,7 +451,7 @@ namespace TrackVice
                     string took = ItemClock.Running(i, nowUtc);
                     e.What = "It finished" + (took != null ? " in " + took : "") + ".";
                 }
-                else if (i.Expected) e.What = "The deployment is expected to bring it. It has not shown on the device yet.";
+                else if (i.Expected) e.What = "Intune lists it for this device or its user. The device has not shown it yet, and Intune's report can be hours behind.";
                 else e.What = States.Label(i.State) + "." + (waiting != null ? " " + waiting : "");
             }
             if (string.IsNullOrEmpty(e.Todo) && i.State == State.Failed)

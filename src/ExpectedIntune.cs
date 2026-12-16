@@ -68,6 +68,12 @@ namespace TrackVice
             return Beta + "users/" + GraphLinks.Segment(userId) + "/mobileAppIntentAndStates";
         }
 
+        // The Microsoft 365 Apps apps of the tenant with their product IDs.
+        public static string OfficeAppsUrl
+        {
+            get { return Beta + "deviceAppManagement/mobileApps?$filter=isof('microsoft.graph.officeSuiteApp')&$select=id,displayName,productIds"; }
+        }
+
         public static string UserUrl(string upn)
         {
             return Beta + "users/" + GraphLinks.Segment(upn) + "?$select=id";
@@ -113,6 +119,7 @@ namespace TrackVice
             }
             ExpectedSet set = Parse(r);
             set.ReadUtc = nowUtc;
+            ReadTypes(g, set);
             return set;
         }
 
@@ -225,6 +232,71 @@ namespace TrackVice
                 set.Apps.Add(a);
             }
             return set;
+        }
+
+        // The kind a Graph app type stands for, or null for a type that has no kind here.
+        public static string KindOf(string type)
+        {
+            string t = (type ?? "").Trim().ToLowerInvariant();
+            int dot = t.LastIndexOf('.');
+            if (dot >= 0) t = t.Substring(dot + 1);
+            switch (t)
+            {
+                case "officesuiteapp": return Kinds.Office;
+                case "win32lobapp": return Kinds.Win32App;
+                case "windowsmobilemsi": return Kinds.MsiApp;
+                case "winget": case "wingetapp": case "windowsstoreapp": case "microsoftstoreforbusinessapp": return Kinds.StoreApp;
+                default: return null;
+            }
+        }
+
+        static string Products(object o)
+        {
+            List<string> l = new List<string>();
+            List<object> list = o as List<object>;
+            if (list != null) foreach (object x in list) { string t = x as string; if (!string.IsNullOrEmpty(t)) l.Add(t); }
+            else if (o is string && ((string)o).Length > 0) l.Add((string)o);
+            return l.Count == 0 ? null : string.Join(",", l.ToArray());
+        }
+
+        // The app types of the expected apps, so that Microsoft 365 Apps is known as Office and the rest are not all called
+        // Win32 apps. A read that is refused or fails is not an error: the kind stays unknown.
+        public static void ReadTypes(IGraph g, ExpectedSet set)
+        {
+            if (g == null || set == null || set.Apps.Count == 0) return;
+            try
+            {
+                string url = OfficeAppsUrl;
+                for (int page = 0; page < MaxPages && url != null; page++)
+                {
+                    Dictionary<string, object> r = g.Get(url);
+                    foreach (Dictionary<string, object> d in Values(r))
+                    {
+                        string id = (Http.Str(d, "id") ?? "").Trim('{', '}');
+                        foreach (ExpectedApp a in set.Apps)
+                            if (string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase))
+                            {
+                                a.Kind = Kinds.Office;
+                                a.Products = Products(ImeJson.Get(d, "productIds"));
+                            }
+                    }
+                    url = GraphLinks.Next(r);
+                }
+            }
+            catch (Exception) { }
+            bool unknown = false;
+            foreach (ExpectedApp a in set.Apps) if (string.IsNullOrEmpty(a.Kind)) unknown = true;
+            if (!unknown) return;
+            try
+            {
+                Dictionary<string, string> types = IntuneLookup.AppTypes(g);
+                foreach (ExpectedApp a in set.Apps)
+                {
+                    string t;
+                    if (string.IsNullOrEmpty(a.Kind) && types.TryGetValue(a.Id ?? "", out t)) a.Kind = KindOf(t);
+                }
+            }
+            catch (Exception) { }
         }
 
         // A refusal says which permission may be missing.

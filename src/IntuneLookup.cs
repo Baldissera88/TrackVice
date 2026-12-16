@@ -328,6 +328,27 @@ namespace TrackVice
             return what + " were not read: " + GraphClient.Sentence(GraphClient.Clean(ex.Message));
         }
 
+        // The type of every app in the tenant, id to the Graph type without its prefix and in lower case ("win32lobapp",
+        // "officesuiteapp"). The same list as the app names; the type comes with each entry.
+        public static Dictionary<string, string> AppTypes(IGraph g)
+        {
+            Dictionary<string, string> types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string url = AppsUrl;
+            for (int page = 0; page < MaxPages && url != null; page++)
+            {
+                Dictionary<string, object> r = Read(g, url);
+                foreach (Dictionary<string, object> d in Values(r))
+                {
+                    string id = Http.Str(d, "id"), type = Http.Str(d, "@odata.type");
+                    if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(type)) continue;
+                    int dot = type.LastIndexOf('.');
+                    types[id.Trim('{', '}')] = (dot >= 0 ? type.Substring(dot + 1) : type.TrimStart('#')).ToLowerInvariant();
+                }
+                url = GraphLinks.Next(r);
+            }
+            return types;
+        }
+
         // Every id and displayName in a list, page by page.
         public static Dictionary<string, string> Names(IGraph g, string url)
         {

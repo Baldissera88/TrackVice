@@ -156,6 +156,12 @@ namespace TrackVice
 
         static readonly Regex RxOffice = new Regex(@"(microsoft 365 apps|office 365|microsoft office|office 20\d\d|m365 apps)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        // A name that says Microsoft 365 Apps, Office 365 and so on.
+        public static bool LooksLikeOffice(string name)
+        {
+            return !string.IsNullOrEmpty(name) && RxOffice.IsMatch(name);
+        }
+
         public static double DefaultFor(Item i)
         {
             return KeyFor(i).Default;
@@ -228,9 +234,11 @@ namespace TrackVice
             double done = 0, total = 0;
             bool open = false, failed = false;
             bool timed = s.Mode != Modes.Intune;
+            // An app that is only expected has no weight, unless the device waits for its user: it never holds the figure back.
+            bool holds = ExpectedApps.HoldsOpen(s);
             foreach (Item i in s.Items)
             {
-                if (Weightless(i)) continue;
+                if (Weightless(i) || (i.Expected && !holds)) continue;
                 double w = Expected(i, history);
                 total += w;
                 if (i.State == State.Failed) failed = true;
@@ -247,7 +255,7 @@ namespace TrackVice
             if ((s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) failed = true;
             // What earlier deployments took in all, and is not visible as items yet, still has to come.
             if (open && history != null && history.History != null && history.History.Total > total) total = history.History.Total;
-            if (total <= 0) return open ? 0 : 1;
+            if (total <= 0) return open || s.Items.Count == 0 ? 0 : 1;
             double f = Math.Max(0, Math.Min(1, done / total));
             return open || failed ? Math.Min(f, NotDoneCap) : 1;
         }

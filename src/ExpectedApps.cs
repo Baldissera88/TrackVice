@@ -17,8 +17,10 @@ namespace TrackVice
         // The Intune mobile app ID, the same ID the Intune Management Extension logs. Null when the source only knows names.
         public string Id;
         public string Name;
-        // Kinds.Win32App when the source does not say.
+        // Null when the source does not say: the app is then shown as "App from Intune", not as a Win32 app.
         public string Kind;
+        // Office product IDs from Intune (officeSuiteApp.productIds), comma separated. Null when not read.
+        public string Products;
         // AppGroups.Device or AppGroups.User when known, else null.
         public string Target;
         // AppGroups.Required or AppGroups.Uninstall.
@@ -66,6 +68,8 @@ namespace TrackVice
     {
         public readonly List<Item> Items = new List<Item>();
         public readonly List<Finding> Findings = new List<Finding>();
+        // The Intune names Detach took off real items.
+        public readonly List<KeyValuePair<Item, string>> Titles = new List<KeyValuePair<Item, string>>();
     }
 
     // Adds the apps a deployment is expected to bring, but that the device has not shown yet, to the session as waiting items,
@@ -76,6 +80,12 @@ namespace TrackVice
     {
         public const string KeyPrefix = "expected:";
         public const string WhyKey = "Expected";
+        // Set on a real item that an expected app matched under another name: the name Intune gives the app. Viewer only.
+        public const string IntuneNameKey = "Intune name";
+        // Set on a placeholder whose app type Intune did not say.
+        public const string KindUnknownKey = "Kind unknown";
+        public const string UnknownKindText = "App from Intune";
+        public const string NotYetText = "Not on the device yet";
         // Placeholders sort after every item a reader made.
         public const int OrderBase = 1000000;
         // With nothing new for this long a deployment that watches is taken as done.
@@ -146,22 +156,122 @@ namespace TrackVice
 
         // ---------- matching ----------
 
-        // The item a reader made for this expected app, or null. By ID first (the IME logs the Intune app ID), else by name.
+        static string Bare(string id)
+        {
+            return string.IsNullOrEmpty(id) ? null : id.Trim('{', '}').ToLowerInvariant();
+        }
+
+        // The item a reader made for this expected app, or null.
         public static Item Seen(Session s, ExpectedApp a)
         {
-            string id = string.IsNullOrEmpty(a.Id) ? null : a.Id.Trim('{', '}').ToLowerInvariant();
-            if (id != null)
+            return ById(s, a) ?? Fallback(s, a, null);
+        }
+
+        // By ID: the IME logs the Intune app ID, and the Office CSP key is named by the Intune app ID too when it is the same app.
+        static Item ById(Session s, ExpectedApp a)
+        {
+            string id = Bare(a.Id);
+            if (id == null) return null;
+            Item k = s.Find(IntuneKeys.App(id));
+            if (k != null && !k.Expected) return k;
+            k = s.Find("office:" + id);
+            if (k != null && !k.Expected) return k;
+            foreach (Item i in s.Items)
             {
-                Item k = s.Find(IntuneKeys.App(id));
-                if (k != null && !k.Expected) return k;
-                foreach (Item i in s.Items)
-                    if (!i.Expected && string.Equals((i.Get("ID") ?? "").Trim('{', '}'), id, StringComparison.OrdinalIgnoreCase)) return i;
+                if (i.Expected) continue;
+                if (string.Equals((i.Get("ID") ?? "").Trim('{', '}'), id, StringComparison.OrdinalIgnoreCase)) return i;
+                if (i.Key != null && i.Key.StartsWith("office:", StringComparison.Ordinal) && string.Equals(i.Key.Substring(7).Trim('{', '}'), id, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+            return null;
+        }
+
+        static List<string> ProductList(string products)
+        {
+            List<string> l = new List<string>();
+            foreach (string p in (products ?? "").Split(','))
+            {
+                string t = p.Trim();
+                if (t.Length > 0) l.Add(t);
+            }
+            return l;
+        }
+
+        // 1 when the products share one, 0 when they do not, -1 when one side has none.
+        static int ProductsMatch(string wanted, string have)
+        {
+            List<string> a = ProductList(wanted), b = ProductList(have);
+            if (a.Count == 0 || b.Count == 0) return -1;
+            foreach (string x in a)
+                foreach (string y in b)
+                    if (string.Equals(x, y, StringComparison.OrdinalIgnoreCase)) return 1;
+            return 0;
+        }
+
+        // The match when no ID fits: an Office app of Intune to the Office item of the device, then the exact name.
+        // An Office item is never matched to an app that Intune says is not an Office app.
+        static Item Fallback(Session s, ExpectedApp a, HashSet<Item> claimed)
+        {
+            bool kindKnown = !string.IsNullOrEmpty(a.Kind);
+            List<Item> office = new List<Item>();
+            foreach (Item i in s.Items) if (!i.Expected && i.Kind == Kinds.Office) office.Add(i);
+            if (office.Count > 0 && (a.Kind == Kinds.Office || (!kindKnown && OverallProgress.LooksLikeOffice(a.Name))))
+            {
+                if (office.Count == 1)
+                {
+                    Item o = office[0];
+                    bool free = claimed == null || !claimed.Contains(o);
+                    // The kind is not said and the name is not Office-like only when it is not asked: here it is. Products that
+                    // are both known and different are another app.
+                    if (free && ProductsMatch(a.Products, o.Get(InfoKeys.WantedProducts)) != 0) return o;
+                }
+                else if (a.Kind == Kinds.Office)
+                {
+                    foreach (Item o in office)
+                        if ((claimed == null || !claimed.Contains(o)) && ProductsMatch(a.Products, o.Get(InfoKeys.WantedProducts)) == 1) return o;
+                }
             }
             string name = (a.Name ?? "").Trim();
             if (name.Length == 0) return null;
             foreach (Item i in s.Items)
-                if (!i.Expected && AppGroups.IsApp(i) && string.Equals((i.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)) return i;
+            {
+                if (i.Expected || !AppGroups.IsApp(i) || (claimed != null && claimed.Contains(i))) continue;
+                if (i.Kind == Kinds.Office && kindKnown && a.Kind != Kinds.Office) continue;
+                if (string.Equals((i.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase)) return i;
+            }
             return null;
+        }
+
+        // The title of an item: the name Intune gives the app when an expected app matched it, else its own name.
+        public static string TitleOf(Item i)
+        {
+            if (i == null) return "";
+            string n = i.Get(IntuneNameKey);
+            return string.IsNullOrEmpty(n) ? i.DisplayName : n;
+        }
+
+        // True when TitleOf is not the item's own name: the own name then goes to the sub line.
+        public static bool Renamed(Item i)
+        {
+            return i != null && !string.IsNullOrEmpty(i.Get(IntuneNameKey));
+        }
+
+        // The type of an item as the rows say it: a placeholder whose type Intune did not say is "App from Intune".
+        public static string KindText(Item i)
+        {
+            if (i == null) return null;
+            if (i.Expected && i.Get(KindUnknownKey) != null) return UnknownKindText;
+            return i.Kind;
+        }
+
+        // What the state of a placeholder says before the deployment is done.
+        public static string ChipOf(Item i)
+        {
+            return i != null && i.Expected && i.State == State.Pending ? NotYetText : null;
+        }
+
+        static void RemoveTitle(Item i)
+        {
+            i.Info.RemoveAll(delegate (Pair p) { return string.Equals(p.Key, IntuneNameKey, StringComparison.OrdinalIgnoreCase); });
         }
 
         // ---------- the merge ----------
@@ -189,6 +299,14 @@ namespace TrackVice
             }
             foreach (Finding f in s.Findings) if (f.Kind == FindingKinds.ExpectedMissing) h.Findings.Add(f);
             s.Findings.RemoveAll(delegate (Finding f) { return f.Kind == FindingKinds.ExpectedMissing; });
+            // The Intune names are viewer only too: nothing saved, uploaded or learned carries them.
+            foreach (Item i in s.Items)
+            {
+                string t = i.Get(IntuneNameKey);
+                if (t == null) continue;
+                h.Titles.Add(new KeyValuePair<Item, string>(i, t));
+                RemoveTitle(i);
+            }
             return h;
         }
 
@@ -204,6 +322,7 @@ namespace TrackVice
                 if (p != null) { p.Items.Add(i); p.Items.Sort(Session.ItemOrder); }
             }
             foreach (Finding f in h.Findings) s.Findings.Add(f);
+            foreach (KeyValuePair<Item, string> t in h.Titles) t.Key.Set(IntuneNameKey, t.Value);
         }
 
         public static void Strip(Session s)
@@ -248,6 +367,17 @@ namespace TrackVice
             return false;
         }
 
+        // The placeholders still count as open items of the deployment: the Enrollment Status Page is done with the device and
+        // waits for the user to sign in, and the apps of the user are the ones that will come. In every other case an app that
+        // has not shown never holds the head, the percentage or "all done" back. IsDone ends this wait after an hour.
+        public static bool HoldsOpen(Session s)
+        {
+            if (s == null) return false;
+            bool any = false;
+            foreach (Item i in s.Items) if (i.Expected) { any = true; break; }
+            return any && IsEsp(s) && !UserStarted(s);
+        }
+
         static bool IsEsp(Session s)
         {
             foreach (Phase p in s.Phases)
@@ -289,8 +419,27 @@ namespace TrackVice
             DateTime anchor = LastHeard(s);
             if (anchor == DateTime.MinValue) return 0;
             List<ExpectedApp> missing = new List<ExpectedApp>();
+            // By ID first, so the fallbacks only take what no ID claimed; an item is matched by one app only.
+            HashSet<Item> claimed = new HashSet<Item>();
+            Dictionary<ExpectedApp, Item> found = new Dictionary<ExpectedApp, Item>();
             foreach (ExpectedApp a in set.Apps)
-                if (Seen(s, a) == null) missing.Add(a);
+            {
+                Item m = ById(s, a);
+                if (m != null) { found[a] = m; claimed.Add(m); }
+            }
+            foreach (ExpectedApp a in set.Apps)
+            {
+                if (found.ContainsKey(a)) continue;
+                Item m = Fallback(s, a, claimed);
+                if (m != null) { found[a] = m; claimed.Add(m); }
+            }
+            foreach (ExpectedApp a in set.Apps)
+            {
+                Item m;
+                if (!found.TryGetValue(a, out m)) { missing.Add(a); continue; }
+                string title = (a.Name ?? "").Trim();
+                if (title.Length > 0 && !string.Equals(title, (m.Name ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) m.Set(IntuneNameKey, title);
+            }
             s.ExpectedText = set.Header;
             bool done = IsDone(s, nowUtc, watching);
             if (done)
@@ -304,9 +453,9 @@ namespace TrackVice
                     Finding f = new Finding();
                     f.Kind = FindingKinds.ExpectedMissing;
                     f.Severity = 1;
-                    f.Title = "Not installed: " + a.Name;
-                    f.Message = "Intune has " + a.Name + " assigned as required to this device or its user, but it was not seen on the device by the time the deployment was done.";
-                    f.Hint = "Check the assignment filter and the requirement rules of the app in Intune, sync the device, and look at the install status of the app for this device.";
+                    f.Title = "Not seen on the device: " + a.Name;
+                    f.Message = "Intune lists it as required for this device or its user, but the device has not shown it. Intune's report can be hours behind: look at the app's install status for this device in Intune.";
+                    f.Hint = "If it stays missing, check the assignment filter and the requirement rules of the app in Intune, and sync the device.";
                     f.TimeUtc = anchor;
                     s.Findings.Add(f);
                 }
@@ -318,7 +467,9 @@ namespace TrackVice
                 Item i = new Item();
                 i.Key = Key(a);
                 i.Name = a.Name;
+                // The type is only named when Intune said it. The kind stays Win32 app inside, for icons and groups.
                 i.Kind = string.IsNullOrEmpty(a.Kind) ? Kinds.Win32App : a.Kind;
+                if (string.IsNullOrEmpty(a.Kind)) i.Set(KindUnknownKey, "1");
                 i.Origin = Origins.Intune;
                 i.PhaseKey = Phases.IntuneApps;
                 i.State = State.Pending;
