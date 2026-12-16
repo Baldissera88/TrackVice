@@ -213,7 +213,7 @@ namespace TrackVice
             s.Add("Published there: " + (reading && p.State == UpdateState.NotRead ? "reading..." : p.VersionText) + ".");
             if (p.State == UpdateState.Failed && p.Problem.Length > 0) s.Add(p.Problem);
             if (p.CanWrite) s.Add(p.IsFolder ? "This PC writes to the folder." : "This PC can publish here.");
-            else s.Add("Cannot publish from this PC yet. " + p.Missing);
+            else s.Add("Cannot publish from this PC yet. " + PublishAccess.ShortMissing(p.Missing));
             if (!p.Confirmed) s.Add("Taken from the viewer link of the customer: its agents are expected to check here.");
             string said;
             if (says.TryGetValue(p.Key, out said) && said.Length > 0) return Txt.Sentences(s.ToArray()) + "\n" + said;
@@ -277,6 +277,11 @@ namespace TrackVice
                 accessory = new ButtonStrip(get, add);
             }
             r.Row = new SettingRow(Glyphs2.Folder, p.Long, DescOf(p), accessory);
+            if (!p.CanWrite && PublishAccess.ShortMissing(p.Missing) != p.Missing)
+            {
+                r.Row.More = p.Missing;
+                r.Row.MoreToggled += delegate { Relayout(); };
+            }
             r.LinkText = new TextBox();
             r.LinkText.Width = Dpi.S(300);
             r.LinkText.Font = Fonts.Mono;
@@ -285,7 +290,9 @@ namespace TrackVice
             r.LinkText.ForeColor = theme.Text;
             FlatButton save = SmallButton("Use this link", delegate { UseLink(r); });
             string who = p.Customers.Count > 0 ? string.Join(", ", p.Customers.ToArray()) : "this location";
-            r.LinkRow = new SettingRow(Glyphs.Shield, "Link for " + p.Container, "Make a link for " + p.Container + " in " + p.Account + " and paste it here. It is saved encrypted for " + who + ".\n" + PublishAccess.ManualSteps(p), new ButtonStrip(r.LinkText, save));
+            r.LinkRow = new SettingRow(Glyphs.Shield, "Link for " + p.Container, PublishAccess.LinkLine(p, who), new ButtonStrip(r.LinkText, save));
+            r.LinkRow.More = PublishAccess.ManualSteps(p);
+            r.LinkRow.MoreToggled += delegate { Relayout(); };
             r.LinkBox = new Collapsible(r.LinkRow);
             r.LinkBox.Shown = false;
             return r;

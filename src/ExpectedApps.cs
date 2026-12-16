@@ -410,6 +410,13 @@ namespace TrackVice
             return !IsEsp(s) || UserStarted(s);
         }
 
+        static readonly System.Text.RegularExpressions.Regex RxSaysOffice = new System.Text.RegularExpressions.Regex(@"microsoft 365|\boffice\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        static bool SaysOffice(string name)
+        {
+            return !string.IsNullOrEmpty(name) && RxSaysOffice.IsMatch(name);
+        }
+
         // Adds the placeholders for the expected apps that no reader has shown, or, when the deployment is done, the finding for
         // the Intune ones that never came. Returns how many placeholders there are. Call it after Finder.Run.
         public static int Merge(Session s, ExpectedSet set, DateTime nowUtc, bool watching)
@@ -427,7 +434,11 @@ namespace TrackVice
                 Item m = ById(s, a);
                 if (m != null) { found[a] = m; claimed.Add(m); }
             }
-            foreach (ExpectedApp a in set.Apps)
+            // With several Office-type apps and one Office item, the app whose name says Microsoft 365 or Office takes the item.
+            List<ExpectedApp> order = new List<ExpectedApp>();
+            foreach (ExpectedApp a in set.Apps) if (SaysOffice(a.Name)) order.Add(a);
+            foreach (ExpectedApp a in set.Apps) if (!SaysOffice(a.Name)) order.Add(a);
+            foreach (ExpectedApp a in order)
             {
                 if (found.ContainsKey(a)) continue;
                 Item m = Fallback(s, a, claimed);

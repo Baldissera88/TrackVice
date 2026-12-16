@@ -1116,13 +1116,14 @@ namespace TrackVice
         void AdvancedMenu()
         {
             ContextMenuStrip m = Menus.New(theme);
-            // A PC that never set up Hosted storage does not see it.
-            if (run.HostedOffered)
-            {
-                Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
-                Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
-            }
-            Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
+            // A PC that never set up Hosted storage does not see it, and the two older ways to add a customer show only on a PC that used them.
+            List<Customer> saved = new List<Customer>();
+            try { saved = CustomerUi.Book.All; } catch (Exception) { }
+            bool hostedSet = false;
+            try { hostedSet = YourStorageUi.Load() != null; } catch (Exception) { }
+            if (run.HostedOffered) Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
+            if (OldWays.AddCustomerUsed(run.HostedOffered && hostedSet, saved)) Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
+            if (OldWays.NewCustomerUsed(saved)) Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
             Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
             Menus.Add(m, "Publish agent update…", delegate { Advanced("publish"); });

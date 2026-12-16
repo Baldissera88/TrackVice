@@ -547,8 +547,15 @@ namespace TrackVice
         public static string ComputerOf(StoreEntry e)
         {
             string c;
-            if (e == null || !e.Meta.TryGetValue("computer", out c) || c == null) return "";
-            return c.Trim();
+            if (e == null) return "";
+            if (e.Meta.TryGetValue("computer", out c) && c != null && c.Trim().Length > 0) return c.Trim();
+            // A session or record that lost its metadata is named from its blob name, as Overview does.
+            string n = e.Name ?? "";
+            int slash = n.LastIndexOf('/');
+            if (slash >= 0) n = n.Substring(slash + 1);
+            foreach (string ext in new string[] { ".json.gz", ".json" })
+                if (n.EndsWith(ext, StringComparison.Ordinal)) { n = n.Substring(0, n.Length - ext.Length); break; }
+            return AgentData.ListText(n) ?? "";
         }
 
         public static string StateOf(StoreEntry e)

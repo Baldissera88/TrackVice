@@ -126,8 +126,10 @@ namespace TrackVice
             st.Status = s.UploadSeen ? StepStatus.Done : StepStatus.ToDo;
             l.Add(st);
 
-            st = Make(Sccm, "SCCM task sequence (optional)", "Using SCCM? Add the agent to a task sequence, so its devices show up too.", "Add to a task sequence");
-            st.Optional = true;
+            // Optional until SCCM is in use here (the SCCM side is open, or the agent was added to a task sequence): then it counts.
+            bool sccm = s.SccmSide || s.TaskSequenceAdded;
+            st = Make(Sccm, sccm ? "SCCM task sequence" : "SCCM task sequence (optional)", "Using SCCM? Add the agent to a task sequence, so its devices show up too.", "Add to a task sequence");
+            st.Optional = !sccm;
             st.Status = s.TaskSequenceAdded ? StepStatus.Done : StepStatus.ToDo;
             st.Needs.Add("A package with TrackVice.exe and the right to change the task sequence in the console.");
             l.Add(st);
@@ -162,7 +164,9 @@ namespace TrackVice
         {
             int total = 0;
             foreach (GetStartedStep s in steps) if (!s.Optional) total++;
-            return DoneCount(steps) + " of " + total + " done";
+            string t = DoneCount(steps) + " of " + total + " done";
+            foreach (GetStartedStep s in steps) if (s.Optional && s.Id == Sccm) return t + " \u00b7 SCCM is optional";
+            return t;
         }
 
         public static string StatusText(StepStatus s)

@@ -53,6 +53,21 @@ namespace TrackVice
             return s;
         }
 
+        // The one line of a place this PC has no link for: what to do. The long text (the role it needs, the portal)
+        // goes behind More. Other problems with a link are short already and stay as they are.
+        public static string ShortMissing(string missing)
+        {
+            if (missing != null && (missing.StartsWith("This PC has no link", StringComparison.Ordinal) || missing.StartsWith("Hosted storage does not keep", StringComparison.Ordinal)))
+                return "Choose Sign in to Azure and get access.";
+            return missing ?? "";
+        }
+
+        // The row for a customer storage place without a link: one line, and the steps of the portal behind More.
+        public static string LinkLine(UpdateLocation p, string who)
+        {
+            return "Paste a link for " + p.Container + " in " + p.Account + ". It is saved encrypted for " + who + ".";
+        }
+
         public static string ManualSteps(UpdateLocation l)
         {
             return ManualSteps(l.Account, l.Container, false);

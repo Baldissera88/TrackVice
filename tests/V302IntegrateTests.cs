@@ -19,6 +19,111 @@ namespace TrackVice.Tests
             WordsEverywhere();
             NewUserWords();
             CleanCheck();
+            PublishRow();
+            GetStartedCount();
+            OldWaysMenu();
+            GetStartedMenus();
+            CleanNoMeta();
+            OfficeChoice();
+        }
+
+        // Finding 1: a customer storage place without a link is one line, and the long text is behind More.
+        static void PublishRow()
+        {
+            UpdateLocation l = new UpdateLocation();
+            l.Account = "stcontosotv01"; l.Container = "trackvice-agent"; l.Key = "https://stcontosotv01.blob.core.windows.net/trackvice-agent";
+            string missing = UpdateLocations.MissingText(l, null);
+            T.Check(missing.Length > 150, "publish row: the full text is long");
+            string shortText = PublishAccess.ShortMissing(missing);
+            T.Eq("Choose Sign in to Azure and get access.", shortText, "publish row: one short line");
+            T.Check(shortText.IndexOf('\n') < 0, "publish row: no line break");
+            T.Eq("The link has no access token. Make it under Shared access tokens in the portal, with Read, Create and Write.", PublishAccess.ShortMissing("The link has no access token. Make it under Shared access tokens in the portal, with Read, Create and Write."), "publish row: other problems stay as they are");
+            string line = PublishAccess.LinkLine(l, "Contoso");
+            T.Check(line.IndexOf('\n') < 0 && line.Length < 110 && line.EndsWith(".", StringComparison.Ordinal) && line.IndexOf("..", StringComparison.Ordinal) < 0, "publish row: the link row is one line: " + line);
+            T.Check(PublishAccess.ManualSteps(l).Contains("Shared access tokens"), "publish row: the steps are still there for More");
+            string ui = System.IO.File.ReadAllText(Src("Ui.Publish.cs"));
+            T.Check(ui.Contains("r.LinkRow.More = PublishAccess.ManualSteps(p)"), "publish row: the steps are behind More");
+        }
+
+        // Finding 2: the count says SCCM is optional, unless SCCM is in use: then it counts.
+        static void GetStartedCount()
+        {
+            GetStartedState st = new GetStartedState();
+            st.HostedForNew = false;
+            List<GetStartedStep> steps = GetStarted.Steps(st);
+            T.Eq(3, steps.Count, "count: three rows");
+            T.Eq("0 of 2 done \u00b7 SCCM is optional", GetStarted.Progress(steps), "count: SCCM is optional");
+            st.SccmSide = true;
+            steps = GetStarted.Steps(st);
+            T.Eq("0 of 3 done", GetStarted.Progress(steps), "count: SCCM set counts");
+            T.Eq("SCCM task sequence", steps[2].Title, "count: no (optional) in the title when it counts");
+            st.SccmSide = false;
+            st.TaskSequenceAdded = true;
+            steps = GetStarted.Steps(st);
+            T.Eq("1 of 3 done", GetStarted.Progress(steps), "count: an agent in a task sequence counts and is done");
+        }
+
+        // Finding 3: the older ways stay in the Advanced menu only on a PC that used them.
+        static void OldWaysMenu()
+        {
+            List<Customer> none = new List<Customer>();
+            T.Check(!OldWays.AddCustomerUsed(false, none) && !OldWays.NewCustomerUsed(none), "old ways: a new PC sees neither");
+            Customer made = new Customer { Name = "Contoso", AgentLocation = "https://x.blob.core.windows.net/c?sig=made-up", Names = new CustomerNames() };
+            List<Customer> one = new List<Customer>(); one.Add(made);
+            T.Check(!OldWays.NewCustomerUsed(one), "old ways: a customer made by Set up a customer does not bring New customer with links");
+            T.Check(!OldWays.AddCustomerUsed(false, one), "old ways: no Hosted storage, no Add customer");
+            T.Check(OldWays.AddCustomerUsed(true, one), "old ways: Hosted storage with a customer keeps Add customer");
+            T.Check(!OldWays.AddCustomerUsed(true, none), "old ways: Hosted storage without a customer hides Add customer");
+            Customer old = new Customer { Name = "Fabrikam", AgentLocation = "https://x.blob.core.windows.net/c?sig=made-up" };
+            one.Add(old);
+            T.Check(OldWays.NewCustomerUsed(one), "old ways: a customer made the old way keeps New customer with links");
+            string ui = System.IO.File.ReadAllText(Src("Ui.SetupWizard.cs"));
+            T.Check(ui.Contains("OldWays.NewCustomerUsed(saved)") && ui.Contains("OldWays.AddCustomerUsed("), "old ways: the Advanced menu asks");
+        }
+
+        // Finding 4: the classic Devices menu and Help open the same Get started page.
+        static void GetStartedMenus()
+        {
+            string dev = System.IO.File.ReadAllText(Src("Ui.Devices.cs"));
+            string help = System.IO.File.ReadAllText(Src("Ui.Welcome.cs"));
+            T.Check(dev.Contains("\"Get started…\", delegate { OpenGetStartedPage(); }"), "get started: Devices menu opens the page");
+            T.Check(help.Contains("\"Get started\", delegate { OpenGetStartedPage(); }"), "get started: Help opens the page");
+            T.Check(help.Contains("ShowWelcome(WelcomePage.Checklist)"), "get started: the page is the checklist");
+        }
+
+        // Finding 10: a session without the computer metadata is listed by its blob name.
+        static void CleanNoMeta()
+        {
+            FakeCleanStore s = new FakeCleanStore();
+            s.Put("trackvice", "sessions/nwind-7.json.gz", "updated", Now.AddDays(-3).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), "items", "4", "done", "4");
+            s.Put("trackvice", "sessions/nwind-8.json.gz", "computer", "NWIND-8");
+            s.Put("trackvice", "logs/nwind-7.zip");
+            CleanInventory inv = CleanInventory.Read(s, CleanTarget.CustomerStorage("stcontosotv01"));
+            List<CleanDevice> d = inv.Devices(Now);
+            T.Eq(2, d.Count, "clean up: both sessions are listed");
+            T.Check(d.Exists(delegate (CleanDevice x) { return x.Name == "nwind-7"; }), "clean up: a session without metadata is named from its blob");
+            T.Check(d.Exists(delegate (CleanDevice x) { return x.Name == "NWIND-8"; }), "clean up: a session with metadata keeps its computer name");
+            CleanUpPlan plan = CleanUpPlan.Build(inv, "Contoso", d.FindAll(delegate (CleanDevice x) { return x.Name == "nwind-7"; }), null, false);
+            int found = 0;
+            foreach (CleanStep step in plan.Steps) found += step.Found;
+            T.Eq(2, found, "clean up: its session and log are in the plan");
+        }
+
+        // Finding 11: with two Office-type apps and one Office item, the app that says Microsoft 365 takes it.
+        static void OfficeChoice()
+        {
+            Session s = new Session();
+            Add(s, "office:11111111-1111-1111-1111-111111111111", "Microsoft 365 Apps for enterprise", Kinds.Office, Phases.DeviceSetup, State.Succeeded);
+            ExpectedSet set = new ExpectedSet();
+            set.Source = ExpectedSources.Intune;
+            set.Apps.Add(new ExpectedApp { Id = "22222222-2222-2222-2222-222222222222", Name = "Visio Professional", Kind = Kinds.Office });
+            set.Apps.Add(new ExpectedApp { Id = "33333333-3333-3333-3333-333333333333", Name = "Microsoft 365 Apps for Windows 10", Kind = Kinds.Office });
+            ExpectedApps.Merge(s, set, Now, true);
+            Item office = s.Find("office:11111111-1111-1111-1111-111111111111");
+            T.Eq("Microsoft 365 Apps for Windows 10", ExpectedApps.TitleOf(office), "office: the Microsoft 365 app names the Office item");
+            int holders = 0;
+            foreach (Item i in s.Items) if (i.Expected && i.Name == "Visio Professional") holders++;
+            T.Eq(1, holders, "office: Visio shows as not on the device yet");
         }
 
         sealed class Web : IWeb

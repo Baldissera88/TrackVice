@@ -53,7 +53,7 @@ namespace TrackVice.Tests
             T.Eq("Set up a customer", l[0].Button, "get started: one button");
             T.Eq("Test with one device", l[1].Title, "get started: Test with one device");
             T.Check(l[2].Optional && l[2].Title.StartsWith("SCCM task sequence"), "get started: the SCCM row is optional");
-            T.Eq("0 of 2 done", GetStarted.Progress(l), "get started: the optional row is not counted");
+            T.Eq("0 of 2 done \u00b7 SCCM is optional", GetStarted.Progress(l), "get started: the optional row is not counted");
             T.Eq(GetStarted.Customer, GetStarted.Next(l).Id, "get started: the customer is next");
             foreach (GetStartedStep s in l)
             {
@@ -64,7 +64,7 @@ namespace TrackVice.Tests
             one.Customers = one.CustomersWithLocation = one.CustomerStorages = 1;
             one.UploadSeen = true;
             List<GetStartedStep> done = GetStarted.Steps(one);
-            T.Eq("2 of 2 done", GetStarted.Progress(done), "get started: both done");
+            T.Eq("2 of 2 done \u00b7 SCCM is optional", GetStarted.Progress(done), "get started: both done");
             T.Check(GetStarted.Next(done) == null, "get started: no next step, though the optional one is open");
             // A PC that has Hosted storage keeps its steps.
             GetStartedState hosted = new GetStartedState();

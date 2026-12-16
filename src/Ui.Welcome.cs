@@ -789,11 +789,18 @@ namespace TrackVice
             setupBar.Visible = true;
         }
 
+        // Help > Get started and Devices > Get started: the same page.
+        void OpenGetStartedPage()
+        {
+            Remember(GettingStarted.HiddenPref, null);
+            ShowWelcome(WelcomePage.Checklist);
+        }
+
         ContextMenuStrip HelpMenu()
         {
             ContextMenuStrip m = Menus.New(theme);
             Menus.Add(m, "Welcome", delegate { ShowWelcome(FirstStart() ? WelcomePage.First : WelcomePage.Choices); });
-            Menus.Add(m, "Get started", delegate { Remember(GettingStarted.HiddenPref, null); ShowWelcome(WelcomePage.Checklist); });
+            Menus.Add(m, "Get started", delegate { OpenGetStartedPage(); });
             Menus.Separator(m);
             Menus.Add(m, "Quick start, on GitHub", delegate { OpenLink(QuickStartGuide); });
             Menus.Add(m, "The guide to the agent, on GitHub", delegate { OpenLink(AgentGuide); });
