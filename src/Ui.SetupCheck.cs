@@ -284,6 +284,9 @@ namespace TrackVice
                             AzureAccount a = OffboardStorage.Find(arm, keptAccount);
                             if (a == null) throw new SetupException("The storage account " + keptAccount + " is not in the subscriptions the kept sign-in sees.");
                             keptRules = Retention.Read(Retention.ReadRules(arm, a.Id));
+                            // The policies of the customer's storage too, so the upload line is not judged by a saved end date.
+                            try { policies = ContainerAcl.Get(w, AgentAccess.Account(a, arm.Key(a)), Arm.Sessions, now); }
+                            catch (Exception) { policies = null; }
                         }
                         catch (Exception ex) { keptError = ex; }
                     },
@@ -295,6 +298,11 @@ namespace TrackVice
 
                 got.Add(SetupCheck.StorageLine(customer, sessions, storeError));
                 got.Add(SetupCheck.LinksLine(upload, policies, canRead || container == null, now, container == null ? knownEnd : null));
+                if (policies != null && container == null)
+                {
+                    RotationLook rl = LinkRotation.Look(policies, upload);
+                    if (rl.Renewed && rl.MadeUtc > DateTime.MinValue) { try { LinkRotation.Seen.Save(secrets, customer.Name, rl.MadeUtc); } catch (Exception) { } }
+                }
                 CheckLine agentLine = SetupCheck.AgentLinksLine(own, code, stale, now);
                 if (agentLine != null) got.Add(agentLine);
                 string published = look != null && look.Found != PlaceFound.Nothing ? look.Version : null;
@@ -629,6 +637,7 @@ namespace TrackVice
                     note.Say(string.Join(" ", SetupWizard.TestSteps(s).ToArray()), false);
                     break;
                 case SetupCheck.DoNewLinks:
+                case SetupCheck.DoGetLinks:
                 case SetupCheck.DoCustomerCode:
                     if (demo) { note.Say("Opens Customer code for " + customer.Name + ", with New links and Update the script in Intune.", false); break; }
                     CustomerCodeDialog.Open(this, theme, customer);

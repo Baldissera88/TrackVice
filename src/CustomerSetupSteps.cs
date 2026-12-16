@@ -353,6 +353,18 @@ namespace TrackVice
             else { Warnings.Add(Retention.FullText); Done.Add(Retention.FullText); }
         }
 
+        // The account holds TrackVice's links already: they are signed again from its policies, and nothing is written to it.
+        public bool LinksReused;
+        public DateTime LinksMadeUtc;
+
+        public void UseExisting(ExistingLinks found)
+        {
+            Links = found.Links;
+            LinksReused = true;
+            LinksMadeUtc = found.MadeUtc;
+            Done.Add("Links valid until " + Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ", signed again from the access policies that were there. Nothing in Azure was changed");
+        }
+
         public void MakeLinks(Arm arm, DateTime nowUtc)
         {
             if (Account == null) throw new SetupException("Set up the storage first.");

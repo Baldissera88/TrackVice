@@ -292,9 +292,15 @@ namespace TrackVice.Tests
             T.Check(end.HasValue && end.Value > Now.AddDays(700), "links: their end is kept on this PC: " + end);
             // A link signed with an access policy has no end of its own, as made when the policies can be set.
             string policyLink = "https://" + CustomerAccount + ".blob.core.windows.net/trackvice?sv=2022-11-02&si=upload&sr=c&sig=x";
-            CheckLine links = SetupCheck.LinksLine(policyLink, null, true, Now, end);
+            // Read from the account, the policy decides; the saved end alone is never Good (3.0.1).
+            List<AccessPolicy> there = new List<AccessPolicy>();
+            AccessPolicy pol = new AccessPolicy();
+            pol.Id = "upload"; pol.Start = SasLinks.Time(Now.AddMinutes(-15)); pol.Expiry = SasLinks.Time(end.Value); pol.Permission = "cw";
+            there.Add(pol);
+            CheckLine links = SetupCheck.LinksLine(policyLink, there, true, Now, end);
             T.Check(links.Level == CheckLevel.Good && links.Detail.Contains(end.Value.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)), "links: Check my setup says until when they work: " + links.Detail);
-            T.Eq(CheckLevel.Warn, SetupCheck.LinksLine(policyLink, null, true, end.Value.AddDays(-10), end).Level, "links: and warns before they stop");
+            T.Eq(CheckLevel.Warn, SetupCheck.LinksLine(policyLink, there, true, end.Value.AddDays(-10), end).Level, "links: and warns before they stop");
+            T.Eq(CheckLevel.Unknown, SetupCheck.LinksLine(policyLink, null, true, Now, end).Level, "links: the saved end without the policies is not Good");
             T.Eq(CheckLevel.Unknown, SetupCheck.LinksLine(policyLink, null, true, Now).Level, "links: without the kept end it cannot tell");
             T.Eq(null, SetupCheck.LinkEnds.Load(k.Secrets, "Contoso"), "links: nothing kept for another customer");
 
