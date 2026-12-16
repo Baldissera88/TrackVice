@@ -359,7 +359,7 @@ namespace TrackVice.Tests
             T.Check(Src("Ui.Settings.cs").Contains("case SettingsCatalog.Appearance: BuildAppearance(l); break;") && Src("Ui.Settings.cs").Contains("public event EventHandler ThemeChanged, IntervalChanged, StuckChanged, LayoutChanged, SidebarChanged;"), "Settings has the Appearance subject and LayoutChanged");
             T.Check(mf.Contains("void AfterSettings(SettingsDialog d)") && mf.Contains("void WireSettings(SettingsDialog d)") && mf.Contains("d.ShowDialog(this);\n                AfterSettings(d);"), "the classic Settings dialog uses WireSettings and AfterSettings");
             T.Check(mf.Contains("ShowShellPage(ShellPages.Settings, ShellPages.SettingsState("), "OpenSettings goes to the Settings page in the new layout");
-            T.Check(host.Contains("ShotShell()") && mf.Contains("if (NewLayout && ShellPages.Is(start.Page)) ShotShell();"), "--layout new --page shows the page");
+            T.Check(host.Contains("ShotShell()") && mf.Contains("if (NewLayout && ShellPages.Is(start.Page))") && mf.Contains("try { ShotShell(); }"), "--layout new --page shows the page");
             T.Check(host.Contains("r.Offline = start.Offline;") && host.Contains("r.Select = start.Select;"), "the shot request carries --select, --tab and --offline");
         }
 
