@@ -1,5 +1,52 @@
 # Changelog
 
+## TrackVice 3.0.2
+
+16 December 2026.
+
+TrackVice 3.0.2 makes the first start easier for someone who has not set up a customer before, shows Office once, and adds a way to clean up old test devices. No agent update is needed.
+
+**Easier to start**
+
+- Get started has three rows: Set up a customer, Test with one device, and the optional SCCM task sequence. The count says "0 of 2 done · SCCM is optional", and counts the SCCM row once SCCM is in use. Help has Welcome and Get started, and the classic Devices menu opens the same Get started page.
+- Overview: the setup tile says Set up a customer and opens the window at once. Using SCCM is a way in, not counted as missing. An empty Devices list says the next step.
+- Set up a customer: Names are folded under Change names, the Customer step button is Save the customer, and the last page always shows Open the device list (on when the first device arrived) and has no Back.
+- The Advanced menu of Set up a customer shows "Add customer" and "New customer with links" only on a PC that used them.
+- Hosted storage is not shown anywhere on a PC that never set it up: not in the menus, the wizard or Get started. A PC that has it keeps it.
+- README starts with what TrackVice is, a picture and three steps. QUICKSTART and TROUBLESHOOTING use the same names as the app, and the Hosted storage steps moved to REFERENCE.
+
+**One Office item**
+
+- Microsoft 365 Apps that Intune lists and the Office install on the device are now one item, named as Intune names the app, in Device setup. No more "Not on the device yet" next to an installed Office.
+- With several Office apps assigned, the app whose name says Microsoft 365 or Office takes the Office item.
+- App types now come from Intune (Microsoft 365 Apps, Win32, MSI, Store). An app whose type Intune did not give is shown as "App from Intune", not as a Win32 app.
+- An expected app that never shows no longer holds the deployment open: with everything else done, the deployment is Done at 100 % with "1 expected app not seen on the device." After the wait it becomes the finding "Not seen on the device", with a note that Intune's report can be hours behind.
+- Expected apps that have not shown yet say "Not on the device yet" instead of "Waiting".
+
+**Clean up and hide**
+
+- New Clean up devices on each customer (Customers card More menu, Devices list, Customers window, Ctrl+K): pick devices from a list, by last seen date or by a name with * (for example CONTOSO-*), see what will be deleted with counts, type the customer name, and delete.
+- Clean up deletes only what TrackVice made for the devices in the customer's storage (sessions, logs, live view summaries, diagnostics requests), and forgets the devices on this PC. History records stay unless you tick them.
+- A device that uploaded in the last hour is left out unless you tick it by hand. If Azure refuses or the link has expired, nothing is deleted and the result says what to do. Each failed step has its own Retry.
+- A session that lost its computer name is listed by its file name instead of being missed.
+- New Hide from the dashboard: leaves devices out of Overview, Devices, Reports and the customer counts without deleting anything. Hidden devices lists them with Show again.
+
+**Clearer words**
+
+- The Settings section is now "Agents and updates", and the Settings search box says "Search settings".
+- Check my setup and Settings name the buttons "Make new links" and "Make new agent links". The customer card button for a Live view link that ends soon is "Live view link...".
+- Check the script in Intune (customer code) finds the customer's script the same way as Check my setup: by the saved ID, the chosen name, the customer's name or the old name. Texts name the real script of the customer, not the old fixed name.
+- Publish agent update: when the storage of a customer refuses the link, the advice names the storage account and the customer, and points to Get the new links. A problem with a place is shown once, and a place without a link is one line with the steps behind More.
+- Collect diagnostics: the main button is right-most with Close to its left, and the text names no agent version. Live view no longer talks about slot A and slot B.
+- The demo for Publish and Check my setup uses customer storage.
+
+**Fixes**
+
+- Install in the status bar looks at the release again when you click it, so it installs a release whose files were attached after the first check. It opens the release page only when the files are still missing, and says so.
+- Clean up checks the container it deletes in: the customer's container in Hosted storage, trackvice in customer storage.
+- The classic hero and the compact strip follow the head card, so a finished deployment does not stay Waiting for an expected app.
+- A renamed customer keeps its hidden devices.
+
 ## TrackVice 3.0.1
 
 16 December 2026.
