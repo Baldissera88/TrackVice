@@ -280,8 +280,17 @@ namespace TrackVice
             if (id == OverviewModel.Storage) OpenStep(GettingStarted.Storage);
             else if (id == OverviewModel.Customer) OpenAddCustomer(false);
             else if (id == OverviewModel.Sccm) OpenSccmSetup(false);
+            else if (id == OverviewModel.ViewerLink) EditUnreadableCustomer();
             overviewSig = null;
             if (OverviewVisible || SnapshotPageVisible) RefreshOverview(true);
+        }
+
+        // The first customer without a viewer link on this PC, in the editor of Customers.
+        void EditUnreadableCustomer()
+        {
+            string[] names = Facts().Unreadable;
+            Customer c = names.Length > 0 ? CustomerUi.Book.Find(names[0]) : null;
+            if (c != null) V3EditCustomer(c);
         }
 
         void ShowFixedList(string id, string title, string desc, List<FoundDevice> rows)
@@ -437,8 +446,9 @@ namespace TrackVice
             if (!overviewDemo) UpdatePlacesUi.RefreshIfStale(delegate { try { BeginInvoke((MethodInvoker)delegate { RenderOverview(); }); } catch (Exception) { } });
             OverviewData d = OverviewModel.Build(snap, overviewPage.Filter, now, DateTime.Today.ToUniversalTime(), extraTiles);
             SideFacts f = Facts();
-            List<SetupNeed> needs = OverviewModel.SetupNeeds(f.Storage, f.Customers, f.SccmServer, overviewPage.Filter.Side);
+            List<SetupNeed> needs = OverviewModel.SetupNeeds(f, overviewPage.Filter.Side);
             overviewPage.SetCustomers(overviewSnap != null ? overviewSnap.Customers : null);
+            overviewPage.SetupOf = f;
             overviewPage.SetData(d, Recent.All, needs, now);
             string st = SnapshotStatusText();
             if (overviewSnap != null && !overviewDemo && OverviewVisible) ProblemStatus("overview", overviewSnap.Problems.Count > 0 ? SnapshotProblemsText(overviewSnap) : null);

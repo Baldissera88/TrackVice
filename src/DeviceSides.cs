@@ -127,8 +127,10 @@ namespace TrackVice
     {
         // Hosted storage is set up.
         public bool Storage;
-        // A customer has a tenant or an upload location.
+        // A customer has a tenant, an upload location, a kept customer code or the names of Set up a customer.
         public bool Customers;
+        // Customers made with Set up a customer that have no viewer link on this PC.
+        public string[] Unreadable = new string[0];
         // Signed in to Intune in this run.
         public bool SignedIn;
         // An SMS Provider is known for the customer in use.

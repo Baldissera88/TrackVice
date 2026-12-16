@@ -1030,7 +1030,7 @@ namespace TrackVice
             p.Needs = delegate (string side)
             {
                 SideFacts f = Facts();
-                return OverviewModel.SetupNeeds(f.Storage, f.Customers, f.SccmServer, side);
+                return OverviewModel.SetupNeeds(f, side);
             };
             return p;
         }

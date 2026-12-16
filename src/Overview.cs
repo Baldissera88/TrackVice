@@ -611,6 +611,8 @@ namespace TrackVice
         public readonly List<OverviewDevice> Devices = new List<OverviewDevice>();
         public DeployCounts Counts = new DeployCounts();
         public bool HasAgents, HasSccm;
+        // The sources were read at least once (the snapshot came from a read, not from the settings).
+        public bool Read;
 
         public bool HasSources
         {
@@ -620,7 +622,7 @@ namespace TrackVice
 
     public static class OverviewModel
     {
-        public const string Storage = "storage", Customer = "customer", Sccm = "sccm";
+        public const string Storage = "storage", Customer = "customer", Sccm = "sccm", ViewerLink = "viewer-link";
         public const int TopSteps = 5;
 
         public static OverviewData Build(OverviewSnapshot snap, OverviewFilter f, DateTime nowUtc, DateTime todayStartUtc, IEnumerable<AttentionTile> more)
@@ -632,6 +634,7 @@ namespace TrackVice
                 MarkReplaced(snap.Devices);
                 data.HasAgents = snap.Agents;
                 data.HasSccm = snap.Sccm;
+                data.Read = snap.ReadUtc != default(DateTime);
                 foreach (OverviewDevice o in snap.Devices) if (f.Shows(o)) data.Devices.Add(o);
             }
             if (f.Side == DeviceSides.Intune) data.HasSccm = false;
@@ -996,6 +999,19 @@ namespace TrackVice
         // Set up a customer, brings its own storage.
         public static List<SetupNeed> SetupNeeds(bool storage, bool customer, bool sccm, string side, bool hostedOffered)
         {
+            return SetupNeeds(storage, customer, sccm, side, hostedOffered, null);
+        }
+
+        // The facts of this PC (customers made with Set up a customer count), and the side shown.
+        public static List<SetupNeed> SetupNeeds(SideFacts f, string side)
+        {
+            if (f == null) f = new SideFacts();
+            return SetupNeeds(f.Storage, f.Customers, f.SccmServer, side, Features.HostedOffered(f.Storage), f.Unreadable);
+        }
+
+        // unreadable: customers set up here that have no viewer link on this PC, so Overview cannot read their devices.
+        public static List<SetupNeed> SetupNeeds(bool storage, bool customer, bool sccm, string side, bool hostedOffered, string[] unreadable)
+        {
             List<SetupNeed> l = new List<SetupNeed>();
             bool intuneAny = storage || customer;
             bool showIntune = side == DeviceSides.Intune || (side != DeviceSides.Sccm && (intuneAny || !sccm));
@@ -1004,9 +1020,22 @@ namespace TrackVice
             {
                 if (!storage && hostedOffered) l.Add(Need(Storage, "Hosted storage", "One storage account in your Azure. Devices download TrackVice from it and upload what they see to it.", "Set up Hosted storage"));
                 if (!customer) l.Add(Need(Customer, "A first customer", "A customer or your own tenant, with the platform script that installs the agent on new devices.", "Add customer"));
+                if (unreadable != null && unreadable.Length > 0)
+                    l.Add(Need(ViewerLink, unreadable.Length == 1 ? unreadable[0] + " has no viewer link on this PC" : unreadable.Length + " customers have no viewer link on this PC",
+                        "Overview reads devices with the viewer link" + (unreadable.Length > 1 ? " (" + string.Join(", ", unreadable) + ")" : "") + ". Edit the customer and choose Get it from storage, or run Set up a customer again for it.", "Edit customer"));
             }
             if (showSccm && !sccm) l.Add(Need(Sccm, "An SCCM site", "The SMS Provider of your site, to see task sequences from the status messages they send.", "Enter the SMS Provider"));
             return l;
+        }
+
+        // The title of the empty Now tile when nothing is deploying. "Nothing set up yet" only when the facts say nothing is
+        // set up on this side; a customer that exists but cannot be read, or was not read yet, is said as that.
+        public static string EmptyTitle(string side, bool storage, bool customer, bool sccm, bool hasSources, bool read, int unreadable)
+        {
+            bool any = side == DeviceSides.Sccm ? sccm : side == DeviceSides.Intune ? storage || customer : storage || customer || sccm;
+            if (!any) return side == DeviceSides.Sccm ? "No SCCM site yet" : side == DeviceSides.Intune ? "No devices with the agent yet" : "Nothing set up yet";
+            if (!hasSources) return unreadable > 0 && side != DeviceSides.Sccm ? "No viewer link on this PC" : "Not read yet";
+            return read ? "Nothing deploys right now" : "Not read yet";
         }
 
         static SetupNeed Need(string id, string title, string text, string action)

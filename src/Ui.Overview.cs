@@ -774,6 +774,9 @@ namespace TrackVice
             customers = names ?? new List<string>();
         }
 
+        // What is set up on this PC, for the title of the empty Now tile. Set by the window before SetData.
+        public SideFacts SetupOf;
+
         // Shows what was read. setupFor names the action of the empty tiles, such as Add customer.
         public void SetData(OverviewData d, List<RecentDevice> recentList, List<SetupNeed> needs, DateTime nowUtc)
         {
@@ -786,7 +789,8 @@ namespace TrackVice
                 emptyAction = first.ActionText;
                 emptyId = first.Id;
             }
-            string nothing = Filter.Side == DeviceSides.Sccm ? "No SCCM site yet" : Filter.Side == DeviceSides.Intune ? "No devices with the agent yet" : "Nothing set up yet";
+            SideFacts facts = SetupOf ?? new SideFacts();
+            string nothing = OverviewModel.EmptyTitle(Filter.Side, facts.Storage, facts.Customers, facts.SccmServer, d.HasSources, d.Read, facts.Unreadable.Length);
 
             // Now
             now.Rows.Clear();
@@ -824,7 +828,7 @@ namespace TrackVice
             now.Footer = d.Now.Count > NowRows ? "Show all " + d.Now.Count : null;
             Empty(now, d.HasSources, nothing, "Now shows devices with the TrackVice agent and task sequences from SCCM while they deploy, with how far each is and what it waits for.",
                 "Devices show here while they deploy, with how far each is and what it waits for.", emptyAction, emptyId);
-            if (d.HasSources) now.EmptyTitle = "Nothing deploys right now";
+            if (d.HasSources) now.EmptyTitle = nothing;
 
             // The headline and the key figures
             int attn = 0, attnLevel = 0, failedNow = 0, slowNow = 0;

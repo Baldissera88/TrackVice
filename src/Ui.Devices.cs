@@ -254,10 +254,9 @@ namespace TrackVice
             catch (Exception) { }
             try
             {
-                foreach (Customer c in CustomerUi.Book.All)
-                {
-                    if (!string.IsNullOrEmpty(c.Tenant) || !string.IsNullOrEmpty(c.AgentLocation)) f.Customers = true;
-                }
+                TrackVice.SetupFacts sf = TrackVice.SetupFacts.Of(CustomerUi.Book.All, delegate (string name) { return CustomerCodes.Load(YourStorageUi.Secrets, name) != null; });
+                f.Customers = sf.HasCustomer;
+                f.Unreadable = sf.UnreadableCustomers.ToArray();
                 Customer cur = CustomerUi.Book.Current;
                 f.SccmServer = !string.IsNullOrEmpty(Prefs.Get("SccmServer", null)) || (cur != null && !string.IsNullOrEmpty(cur.SccmServer));
             }
