@@ -1985,6 +1985,25 @@ namespace TrackVice
         // (RotationWords.Warning is shown first). Without it an account in use gets its links signed again, not replaced.
         public bool ReplaceLinks;
 
+        // The Storage step used the links that were in the account (made here before, or on another PC). Make new links is
+        // offered for it until the customer code is saved.
+        public bool LinksInUse
+        {
+            get { return customerStorage != null && customerStorage.LinksReused && customerStorage.Links != null && State.StorageDone && !State.CustomerDone; }
+        }
+
+        // The owner confirmed new links (RotationWords.Ask): the Storage step runs again and replaces the account's policies.
+        public bool MakeNewLinksInstead()
+        {
+            if (!LinksInUse) return false;
+            ReplaceLinks = true;
+            customerStorage.Links = null;
+            customerStorage.LinksReused = false;
+            State.Made.RemoveAll(delegate (SetupMade m) { return m.Step == SetupWizard.Storage && m.Title == "Links for the customer code"; });
+            State.StorageDone = false;
+            return true;
+        }
+
         public void RunCustomerStorage(Arm arm, StoragePlan plan, byte[] exe, string version)
         {
             if (plan == null || arm == null) throw new SetupException("Not signed in.");

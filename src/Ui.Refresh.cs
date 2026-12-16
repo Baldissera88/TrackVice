@@ -156,11 +156,26 @@ namespace TrackVice
             get { return Visible && WindowState != FormWindowState.Minimized; }
         }
 
+        const string RotationProblemKey = "rotation";
+
+        // A read of an agent device that Azure refused (403, AuthenticationFailed): its link's policy may be gone after new
+        // links on another PC. Null after a good read, which takes the line away again.
+        static string RotationLine(Exception err)
+        {
+            if (err == null) return null;
+            string customer = null;
+            try { Customer c = CustomerUi.Book.Current; customer = c != null ? c.Name : null; }
+            catch (Exception) { customer = null; }
+            string line = LinkRotation.ForFailure(err.Message, YourStorageUi.Demo ? null : YourStorageUi.Secrets, customer);
+            return line != null ? line + " " + LinkRotation.GetNewLinksTodo : null;
+        }
+
         // After a read of the watched remote device: the next read is sooner while it changes and later while it is quiet.
         void AfterWatchRead(Engine e, Batch b, Exception err)
         {
             watchReadUtc = DateTime.UtcNow;
             if (e == engine) NoteWatchRead(e, err);
+            if (e == engine && e != null && e.Mode == Modes.Agent) ProblemStatus(RotationProblemKey, RotationLine(err));
             if (watchCadence == null || e != engine) return;
             GraphException g = err as GraphException;
             DateTime now = DateTime.UtcNow;

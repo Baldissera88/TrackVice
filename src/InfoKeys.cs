@@ -22,6 +22,11 @@ namespace TrackVice
         public const string InstalledProduct = "Installed product";
         public const string InstalledVersion = "Installed version";
 
+        // EnterpriseDesktopAppManagement status and last error of an MSI app, and the product code a Win32 app's detection names.
+        public const string MsiStatus = "MSI status";
+        public const string MsiLastError = "MSI last error";
+        public const string MsiProductCode = "MSI product code";
+
         public const string ScriptResultAsDevice = "Script result as device";
         public const string ScriptResultAsUser = "Script result as user";
         public const string ImeFailDetails = "IME fail details";

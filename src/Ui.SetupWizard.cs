@@ -1486,6 +1486,11 @@ namespace TrackVice
             {
                 l.Add(Row(Glyphs2.Folder, OwnOrg ? "Your organization's storage is set up" : "Customer storage is set up", "Storage account " + state.StorageAccount + " in " + SetupWords.Whose(OwnOrg) + " Azure. Its devices send their progress there and download TrackVice from there.", null));
                 AddMadeRows(l, SetupWizard.Storage);
+                if (run.LinksInUse && !busy)
+                {
+                    FlatButton make = SmallButton("Make new links…", delegate { MakeNewLinks(); });
+                    l.Add(Row(Glyphs2.Sync, "Make new links", "Only when the old links must stop, for example after a leak. " + RotationWords.Warning, make));
+                }
                 return;
             }
             if (!AzureReady)
@@ -1761,6 +1766,17 @@ namespace TrackVice
             {
                 Go(SetupWizard.Next(Dest, SetupWizard.Storage));
             });
+        }
+
+        // New links for an account in use, behind the warning; then the Storage step runs again.
+        void MakeNewLinks()
+        {
+            if (busy || !run.LinksInUse) return;
+            string who = state.Customer.Length > 0 ? state.Customer : "this customer";
+            if (!demo && MessageBox.Show(this, RotationWords.Ask(who, state.StorageAccount), "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            if (!run.MakeNewLinksInstead()) return;
+            SaveState();
+            TakeCustomerStorage();
         }
 
         void TakeCustomerStorage()

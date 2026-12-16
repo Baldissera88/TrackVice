@@ -401,6 +401,7 @@ namespace TrackVice
             List<IOverviewSource> sources = SharedSources(out sig);
             if (overviewLoader == null || sig != overviewSig)
             {
+                if (OverviewLoader.RotationSecrets == null) OverviewLoader.RotationSecrets = delegate { return YourStorageUi.Demo ? null : YourStorageUi.Secrets; };
                 overviewLoader = new OverviewLoader(sources);
                 overviewLoader.Cache = new OverviewListCache(OverviewListCache.DefaultFolder);
                 overviewSig = sig;

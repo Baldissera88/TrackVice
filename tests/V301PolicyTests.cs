@@ -138,6 +138,7 @@ namespace TrackVice.Tests
             Labels();
             WizardSecondPc();
             WizardConfirmedNewLinks();
+            WizardMakeNewLinksLater();
             GetNewLinksSecondPc();
         }
 
@@ -349,6 +350,34 @@ namespace TrackVice.Tests
             T.Check(store.Acls[key].Exists(delegate (AccessPolicy p) { return p.Id == "upload-2"; }) && !store.Acls[key].Exists(delegate (AccessPolicy p) { return p.Id == "upload"; }), "confirmed: they replace the old ones");
             second.Run.StartOver();
             T.Check(!second.Run.ReplaceLinks, "confirmed: starting over forgets the confirmation");
+        }
+
+        // The wizard used the links in the account; Make new links (behind the warning) runs the Storage step again and replaces them.
+        static void WizardMakeNewLinksLater()
+        {
+            AclStore store = new AclStore();
+            Pc first = new Pc(store);
+            first.Storage();
+            string key = Account + ".blob.core.windows.net/" + Arm.Sessions;
+            store.Listed = true;
+            Pc second = new Pc(store);
+            T.Check(!second.Run.LinksInUse, "make new links: nothing to offer before the Storage step");
+            second.Storage();
+            T.Eq(0, second.Web.AclPuts(), "make new links: the Storage step wrote nothing");
+            T.Check(second.Run.LinksInUse, "make new links: offered for links that were in use");
+            T.Check(second.Run.MakeNewLinksInstead(), "make new links: confirmed");
+            T.Check(!second.Run.State.StorageDone && second.Run.ReplaceLinks, "make new links: the Storage step runs again");
+            second.Storage();
+            T.Check(second.Web.AclPuts() > 0, "make new links: now the policies are replaced");
+            T.Check(store.Acls[key].Exists(delegate (AccessPolicy p) { return p.Id == "upload-2"; }), "make new links: a new generation");
+            T.Check(!second.Run.LinksInUse, "make new links: not offered again");
+            T.Check(second.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Links for the customer code" && m.Detail.StartsWith("Signed with access policies", StringComparison.Ordinal); }), "make new links: the note says new links were signed");
+            T.Check(!second.Run.MakeNewLinksInstead(), "make new links: nothing to do twice");
+            // After the customer is saved it is not offered: Customer code > New links does it then.
+            Pc third = new Pc(store);
+            third.Storage();
+            third.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false);
+            T.Check(!third.Run.LinksInUse, "make new links: not offered once the customer code is saved");
         }
 
         static void GetNewLinksSecondPc()

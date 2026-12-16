@@ -37,10 +37,10 @@ namespace TrackVice
             if (last.State != State.Failed) return null;
 
             string error = AttemptError(i, last);
-            Fail f = Details(i);
+            Fail f = OfAttempt(i, last, FailEvent) ? Details(i) : null;
             bool exitZero = !last.ExitCode.HasValue || last.ExitCode.Value == 0;
             bool imeCode = f != null && f.ErrorCode.HasValue && f.ErrorCode.Value != 0;
-            bool runAsSystem = i.Get(InfoKeys.ImeRunAsSystem) != null;
+            bool runAsSystem = i.Get(InfoKeys.ImeRunAsSystem) != null && OfAttempt(i, last, SystemEvent);
 
             // S5: the IME did not run it.
             if (f != null && (f.Signing != null || f.Encryption != null))
@@ -232,6 +232,27 @@ namespace TrackVice
 
         // ---------- IME fail details ----------
 
+        // The events the reader writes with the Info "IME fail details" and "IME run as System".
+        public const string FailEvent = "IME: run reported failed";
+        public const string SystemEvent = "IME: the policy needs be run as System";
+
+        // The Info of the item is the newest the IME said, whatever run it was about. It counts for this attempt when its event
+        // falls in the attempt, or when the item has no such event at all (nothing to tell the runs apart by).
+        static bool OfAttempt(Item i, Attempt a, string eventText)
+        {
+            bool any = false;
+            DateTime from = a.StartUtc, to = DateTime.MaxValue;
+            int at = i.Attempts.IndexOf(a);
+            if (at >= 0 && at + 1 < i.Attempts.Count) to = i.Attempts[at + 1].StartUtc;
+            foreach (TEvent e in i.Events)
+            {
+                if (e.Text == null || !e.Text.StartsWith(eventText, StringComparison.Ordinal)) continue;
+                any = true;
+                if (e.TimeUtc >= from && e.TimeUtc < to) return true;
+            }
+            return !any;
+        }
+
         static Fail Details(Item i)
         {
             string text = i.Get(InfoKeys.ImeFailDetails);
@@ -249,10 +270,14 @@ namespace TrackVice
             return f;
         }
 
+        // "signing failed: (Failure)" and the older "signing failed (Failure)" both give "(Failure)".
         static string After(string p)
         {
             int c = p.IndexOf(": ", StringComparison.Ordinal);
-            return c < 0 ? "no message" : p.Substring(c + 2);
+            if (c >= 0) return p.Substring(c + 2);
+            int sp = p.IndexOf(' ', p.IndexOf(' ') + 1);
+            string rest = sp < 0 ? "" : p.Substring(sp + 1).Trim();
+            return rest.Length > 0 ? rest : "no message";
         }
     }
 
@@ -322,6 +347,8 @@ namespace TrackVice
             {
                 string t = p[k].Trim();
                 DateTime d;
+                // The reader writes "ErrorCode 5"; a plain number is read too.
+                if (t.StartsWith("ErrorCode", StringComparison.OrdinalIgnoreCase)) t = t.Substring(9).Trim(' ', '=', ':');
                 if (DateTime.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out d) && t.IndexOf('-') > 0) r.TimeUtc = d;
                 else if (!r.ErrorCode.HasValue) r.ErrorCode = Errors.Parse(t);
             }

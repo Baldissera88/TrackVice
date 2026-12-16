@@ -76,7 +76,7 @@ namespace TrackVice
         // ---- text caps (UTF-16 code units after cleaning) ----
         public const int CapDevice = 63, CapUser = 64, CapOrg = 60, CapSharedBy = 60, CapProfile = 120, CapOs = 80, CapName = 120,
             CapPhaseName = 60, CapSimple = 40, CapFoldLabel = 80, CapMeta = 80, CapCode = 16, CapFindingKind = 40, CapTitle = 160,
-            CapHappened = 300, CapTodo = 300, CapSimpleTodo = 200, CapSummary = 120, CapReference = 24, CapVersion = 16, CapNote = 80;
+            CapHappened = 300, CapTodo = 300, CapSimpleTodo = 200, CapSummary = 120, CapReference = 24, CapVersion = 16, CapNote = 80, CapChip = 40;
         // Metadata caps (decoded).
         public const int MetaDevice = 63, MetaOrg = 60, MetaPhase = 60, MetaCurrent = 80, MetaCode = 16, MetaProfile = 80, MetaTodo = 160, MetaUser = 64, MetaVersion = 16, MetaSegments = 20;
 

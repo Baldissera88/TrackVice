@@ -83,7 +83,7 @@ namespace TrackVice.Tests
             T.Check(dv.Contains("Ctx.Problem(\"devices\", listReasons.Length > 0 ? \"Devices could not read \" + listReasons : null);"), "Devices puts the reason in the status line and takes it away after a good read");
 
             // The status line of a read problem goes back to the summary once a later read works.
-            T.Check(host.Contains("shownProblems.Remove(key);") && host.Contains("if (old != null && statusLeft.Text == old) ShowSummary();"), "a good read clears its own problem line");
+            T.Check(host.Contains("shownProblems.Remove(key);") && host.Contains("if (old != null && statusLeft.Text == old)") && host.Contains("else ShowSummary();"), "a good read clears its own problem line");
             T.Check(host.Contains("ProblemStatus(\"overview\", snap.Problems.Count > 0 && SnapshotPageVisible ? SnapshotProblemsText(snap) : null);"), "the new layout clears the Overview problem line");
             T.Check(Src("Ui.OverviewHost.cs").Contains("ProblemStatus(\"overview\", overviewSnap.Problems.Count > 0 ? SnapshotProblemsText(overviewSnap) : null);"), "classic clears the Overview problem line");
 

@@ -939,9 +939,14 @@ namespace TrackVice
         public static string ForFailure(string message, ISecretStore secrets, string customer)
         {
             string m = message ?? "";
-            if (m.IndexOf("AuthenticationFailed", StringComparison.OrdinalIgnoreCase) < 0 && m.IndexOf("403", StringComparison.Ordinal) < 0 && m.IndexOf("Server failed to authenticate", StringComparison.OrdinalIgnoreCase) < 0) return null;
-            return Line(secrets != null ? Seen.Load(secrets, customer) : null);
+            if (m.IndexOf("AuthenticationFailed", StringComparison.OrdinalIgnoreCase) < 0 && !Rx403.IsMatch(m) && m.IndexOf("Server failed to authenticate", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            return Line(secrets != null && !string.IsNullOrEmpty(customer) ? Seen.Load(secrets, customer) : null);
         }
+
+        // 403 as a status, not as part of another number or a time.
+        static readonly System.Text.RegularExpressions.Regex Rx403 = new System.Text.RegularExpressions.Regex(@"(?<![\d:.])403(?![\d:])");
+
+        public const string GetNewLinksTodo = "Open Customer code of the customer and choose Get the new links.";
 
         // The look at a list of policies: the link's policy is not there, and a newer generation of TrackVice's is.
         public static RotationLook Look(List<AccessPolicy> have, string link)

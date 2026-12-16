@@ -365,6 +365,15 @@ namespace TrackVice
         }
 
         // How a read problem is added: the text as before, and the source with its reason.
+        // Where the time of a renewal of the customer's links on another PC is kept (LinkRotation.Seen). Set by the window.
+        public static Func<ISecretStore> RotationSecrets;
+
+        static void Reconcile(Session s, DateTime nowUtc)
+        {
+            try { Reconciler.Apply(s, nowUtc, null); }
+            catch (Exception) { }
+        }
+
         static SourceProblem AddProblem(OverviewSnapshot snap, IOverviewSource src, Exception ex, bool older)
         {
             SourceProblem p = new SourceProblem();
@@ -373,6 +382,15 @@ namespace TrackVice
             p.Older = older;
             p.Reason = Secrets.Mask(StorageReach.Message(ex.Message));
             p.Hint = OverviewModel.HintFor(p.Reason);
+            // Azure refused the link (403, AuthenticationFailed): its policy may be gone after new links on another PC.
+            if (src.Kind != OverviewKinds.Sccm)
+            {
+                ISecretStore st = null;
+                try { st = RotationSecrets != null ? RotationSecrets() : null; }
+                catch (Exception) { st = null; }
+                string rot = LinkRotation.ForFailure(ex.Message, st, src.Customer);
+                if (rot != null) p.Hint = rot + " " + LinkRotation.GetNewLinksTodo;
+            }
             snap.Failed.Add(p);
             snap.Problems.Add(p.ToString());
             return p;
@@ -492,7 +510,12 @@ namespace TrackVice
             Bounded.Run(wants.Count, Parallel, delegate (int i)
             {
                 Want w = wants[i];
-                try { w.O.S = w.Src.Load(w.D); }
+                try
+                {
+                    w.O.S = w.Src.Load(w.D);
+                    // The verdicts are not saved: worked out again, so a device that only waits for Intune counts as such.
+                    if (w.O.S != null) Reconcile(w.O.S, nowUtc);
+                }
                 catch (Exception ex) { w.O.S = null; w.Err = ex; }
             });
             foreach (Want w in wants)

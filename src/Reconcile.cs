@@ -116,7 +116,7 @@ namespace TrackVice
             f.Kind = FindingKinds.Reconciled;
             f.Severity = v.Attention ? 1 : 0;
             f.ItemKey = i.Key;
-            f.Title = i.DisplayName + " was reported differently";
+            f.Title = i.DisplayName + (v.Code == VerdictCodes.WaitsForRestart ? " waits for a restart" : " was reported differently");
             f.Message = (v.What ?? "") + (string.IsNullOrEmpty(v.Why) ? "" : " " + v.Why);
             f.Hint = v.Todo;
             f.TimeUtc = i.EndUtc ?? i.LastUtc;

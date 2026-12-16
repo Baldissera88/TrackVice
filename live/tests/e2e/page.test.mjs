@@ -122,6 +122,16 @@ describe('P1 device link renders', () => {
     assert.ok(!(await text(page)).includes('CONTOSO-LT0433'));
     await r.done();
   });
+  test('3.0.1: the chip of the reconciled state shows in the pill; items without one keep the state', async () => {
+    const r = await go({ fixture: 'verdict-chip', w: 't' });
+    const { page } = r;
+    const pill = name => page.locator('.items .row', { hasText: name }).locator('.pill').textContent();
+    assert.equal(await pill('Microsoft 365 Apps for enterprise'), 'Installed · Intune waiting');
+    assert.equal(await pill('OneDrive settings'), 'Done');
+    assert.match(await pill('Contoso Timesheet'), /^Installing · 64/);
+    assert.equal(await page.locator('.items .row', { hasText: 'Microsoft 365 Apps for enterprise' }).locator('.bar').isHidden(), true, 'no bar for an item that waits');
+    await r.done();
+  });
   test('a big task sequence: 60-row window, folded groups, truncated banner', async () => {
     const r = await go({ fixture: 'ts-big', w: 't' });
     const { page } = r;

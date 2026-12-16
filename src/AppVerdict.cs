@@ -61,12 +61,12 @@ namespace TrackVice
     public static class AppVerdict
     {
         // Info keys of the MSI reader (EnterpriseDesktopAppManagement status and last error) and of the Win32 policy.
-        public const string MsiStatusKey = "MSI status";
-        public const string MsiLastErrorKey = "MSI last error";
-        public const string ProductCodeKey = "MSI product code";
+        public const string MsiStatusKey = InfoKeys.MsiStatus;
+        public const string MsiLastErrorKey = InfoKeys.MsiLastError;
+        public const string ProductCodeKey = InfoKeys.MsiProductCode;
 
-        // A verdict that is not in VerdictCodes: the app waits for a restart and is not known to be installed.
-        public const string WaitsForRestart = "WaitsForRestart";
+        // The app waits for a restart and is not known to be installed.
+        public const string WaitsForRestart = VerdictCodes.WaitsForRestart;
 
         // The same wait is not a reason to act on for this long.
         public static readonly TimeSpan AttentionAfter = TimeSpan.FromHours(24);
@@ -140,7 +140,8 @@ namespace TrackVice
             if (ime == null || (ime.State != State.Installing && ime.State != State.Pending && ime.State != State.Downloading)) return null;
 
             // W2: the detection rule found it after the install began, and the IME has not finished for more than 10 minutes.
-            DateTime? detected = SourceStates.LastText(i, SourceStates.ImeLog, "Detection: installed");
+            // The IME log says "Detection: installed" (detection line) or "Detection: detected" (DetectionState change).
+            DateTime? detected = Later(SourceStates.LastText(i, SourceStates.ImeLog, "Detection: installed"), SourceStates.LastText(i, SourceStates.ImeLog, "Detection: detected"));
             DateTime? started = SourceStates.LastText(i, SourceStates.ImeLog, "Install started");
             if (!started.HasValue && i.Current != null) started = i.Current.StartUtc;
             if (detected.HasValue && started.HasValue && detected.Value > started.Value && now - detected.Value >= QuietBefore)
@@ -164,6 +165,7 @@ namespace TrackVice
                 r.Code = WaitsForRestart;
                 r.State = State.Pending;
                 r.Chip = "Waiting for a restart";
+                r.Sub = "needs a restart";
                 r.What = "The Intune Management Extension waits for a restart before it goes on with this app.";
                 r.Todo = "Restart the device.";
                 r.Level = WatchHead.Quiet;
@@ -181,6 +183,13 @@ namespace TrackVice
                     "Check that the install command ends when the install is done, and look at the IME log lines of this app (Show log lines).", "in Programs and Features");
             }
             return null;
+        }
+
+        static DateTime? Later(DateTime? a, DateTime? b)
+        {
+            if (!a.HasValue) return b;
+            if (!b.HasValue) return a;
+            return a.Value > b.Value ? a : b;
         }
 
         // ---- MSI line-of-business apps ----

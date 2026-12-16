@@ -508,8 +508,11 @@ function DeviceView(app) {
     // Technical: an item named from names.json keeps the label the device gave it, with the start of its ID.
     txt(e.ds, [it.kind, it.meta, ctx.view === 't' && it.was ? it.was : null, it.tries > 1 ? t('tryN', { n: it.tries }) : null].filter(Boolean).join(' · '));
     let pl = t('st_' + it.state);
-    if (RUNNING_ITEM.has(it.state) && it.pct !== null && it.state !== 'restart') pl += ' · ' + pctFmt(it.pct) + ' %';
-    if (it.state === 'failed' && it.code) pl += ' · ' + it.code;
+    if (it.chip) pl = it.chip;
+    else {
+      if (RUNNING_ITEM.has(it.state) && it.pct !== null && it.state !== 'restart') pl += ' · ' + pctFmt(it.pct) + ' %';
+      if (it.state === 'failed' && it.code) pl += ' · ' + it.code;
+    }
     txt(e.pill, pl);
     const pc = 'pill ' + (PILL[it.state] || 'skip');
     if (pillOld && pillOld !== 'pill' && pillOld !== pc && !pillOld.startsWith(pc)) { e.pill.className = pc + ' pop'; } else setClass(e.pill, pc);

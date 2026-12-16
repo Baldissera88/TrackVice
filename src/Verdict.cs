@@ -30,5 +30,7 @@ namespace TrackVice
         public const string CspRetrying = "CspRetrying";
         public const string FailedClear = "FailedClear";
         public const string ReportedFailedNoError = "ReportedFailedNoError";
+        // A Win32 app the IME holds until a restart, not known to be installed (W3).
+        public const string WaitsForRestart = "WaitsForRestart";
     }
 }

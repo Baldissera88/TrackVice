@@ -61,6 +61,8 @@ function validateSummary(text, expectDid) {
       started: iso(own(it, 'started')), ended: iso(own(it, 'ended')),
       tries: intClamp(own(it, 'tries'), 0, CAP.tries, 0),
       code: clean(own(it, 'code'), CAP.itemCode),
+      // 3.0.1 agents: the chip of the reconciled state, such as "Installed · Intune waiting". Absent from older agents.
+      chip: clean(own(it, 'chip'), CAP.itemChip || 40),
     }));
   }
 

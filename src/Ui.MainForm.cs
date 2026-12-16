@@ -1156,7 +1156,7 @@ namespace TrackVice
             if (!string.IsNullOrEmpty(i.Kind)) where.Add(i.Kind);
             if (!string.IsNullOrEmpty(i.Origin)) where.Add(i.Origin);
             if (ph != null) where.Add(ph.Name);
-            Line(r, StateLook.StateText(i), StateLook.Color(i.State, theme), string.Join(" · ", where.ToArray()), theme.Text3);
+            Line(r, StateLook.StateText(i), StateLook.Color(i, theme), string.Join(" · ", where.ToArray()), theme.Text3);
 
             foreach (Finding f in engine.S.Findings)
             {
@@ -1173,10 +1173,12 @@ namespace TrackVice
             string noNet = NetworkOutages.NearItem(engine.S, i);
             if (noNet != null) Plain(r, noNet, theme.WarnFg, null);
             Field(r, "Installer exit code", i.Get("Installer exit code"), true);
-            if (States.IsActive(i.State) && i.Percent.HasValue) Field(r, "Progress", i.Percent.Value + " %", false);
+            // The same times and percent as the lists: no 100 % for an item that is not done, no "0 s", and how long it waits.
+            if (ItemClock.ShowPercent(i)) Field(r, "Progress", i.Percent.Value + " %", false);
             if (i.StartUtc.HasValue) Field(r, "Started", Txt.Local(i.StartUtc.Value), false);
             if (i.EndUtc.HasValue) Field(r, "Ended", Txt.Local(i.EndUtc.Value), false);
-            Field(r, States.IsActive(i.State) ? "Running for" : "Took", Txt.Duration(i.Duration(now)), false);
+            string took = ItemClock.ListTime(i, now);
+            if (took.Length > 0) Field(r, States.IsActive(i.State) ? "Running for" : i.State == State.Pending || i.State == State.Unknown ? "Waiting for" : "Took", took, false);
             if (engine.NewsStopped && i.Origin == Origins.Intune && !States.IsFinal(i.State)) Plain(r, NewsLine(), theme.Text2, null);
             Field(r, DetailClock.LastLabel(engine.Mode), !i.Expected && i.LastUtc > DateTime.MinValue ? Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, engine.NewsStopped ? DateTime.UtcNow : now) + ")" : null, false);
 
@@ -1188,10 +1190,13 @@ namespace TrackVice
                     StringBuilder b = new StringBuilder();
                     b.Append(Txt.LocalTime(a.StartUtc));
                     if (a.EndUtc.HasValue) b.Append(" → ").Append(Txt.LocalTime(a.EndUtc.Value)).Append("  (").Append(Txt.Duration(a.EndUtc.Value - a.StartUtc)).Append(")");
-                    b.Append("  ").Append(States.Label(a.State));
+                    b.Append("  ").Append(WatchHead.AttemptState(i, a));
                     if (a.ExitCode.HasValue) b.Append(", ").Append(Errors.Short(a.ExitCode));
                     if (a.Reboot) b.Append(", restart needed");
-                    Line(r, "#" + a.Index, StateLook.Color(a.State, theme), b.ToString(), Color.Empty);
+                    Verdict v = WatchHead.VerdictOf(i);
+                    // A run the reconciler read as harmless is not drawn as a failure.
+                    State shown = v != null && a == i.Current && v.State == State.Succeeded && a.State == State.Failed ? State.Unknown : a.State;
+                    Line(r, "#" + a.Index, StateLook.Color(shown, theme), b.ToString(), Color.Empty);
                 }
             }
 
@@ -1248,7 +1253,10 @@ namespace TrackVice
             if (p.Key == Phases.DeviceSetup || p.Key == Phases.AccountSetup) Field(r, "ESP time limit", engine.S.GetInfo("ESP time limit (min)") != null ? engine.S.GetInfo("ESP time limit (min)") + " min" : null, false);
             Section(r, "Items");
             foreach (Item i in p.Items)
-                Line(r, States.Label(i.State), StateLook.Color(i.State, theme), i.DisplayName + (i.Duration(now).HasValue ? "  ·  " + Txt.Duration(i.Duration(now)) : ""), Color.Empty);
+            {
+                string t = ItemClock.ListTime(i, now);
+                Line(r, StateLook.StateText(i), StateLook.Color(i, theme), i.DisplayName + (t.Length > 0 ? "  ·  " + t : ""), Color.Empty);
+            }
             End(r);
             ShowPhaseCard(p);
         }

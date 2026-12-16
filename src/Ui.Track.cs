@@ -174,6 +174,8 @@ namespace TrackVice
         }
 
         const int FadeMs = 150;
+        // The widest pill, at 96 dpi: room for the longest verdict chip.
+        const int MaxPill = 210;
         const int AppearMs = 180;
 
         readonly List<Row> rows = new List<Row>();
@@ -902,9 +904,11 @@ namespace TrackVice
             {
                 // One line: pill column (with its bar while running), tries, time.
                 string st = StateLook.StateText(i);
-                int durW = Dpi.S(84), col = Dpi.S(136);
+                // The column grows for a long verdict chip ("Installed · Intune waiting"), up to MaxPill, so it is not cut.
+                int need = ListLook.PillWidth(st);
+                int durW = Dpi.S(84), col = Math.Max(Dpi.S(136), Math.Min(need, Dpi.S(MaxPill)));
                 int pillX = right - durW - Dpi.S(48) - col;
-                int pw = Math.Min(col, ListLook.PillWidth(st));
+                int pw = Math.Min(col, need);
                 float py = active ? r.Y + Dpi.S(12) : r.Y + (r.Height - ph) / 2;
                 ListLook.Pill(g, st, new RectangleF(pillX, py, pw, ph), sc, under, T, i.Expected);
                 if (active) Progress(g, i, new RectangleF(pillX + Dpi.S(1), r.Y + Dpi.S(40), col - Dpi.S(24), Dpi.S(4)), sc, under);
@@ -916,7 +920,7 @@ namespace TrackVice
             {
                 // Stacked at the right: the pill beside the name, the time (and the bar while running) beside the meta line.
                 string st = StateLook.PillText(i);
-                int pw = Math.Min(Dpi.S(150), ListLook.PillWidth(st));
+                int pw = Math.Min(Dpi.S(MaxPill), ListLook.PillWidth(st));
                 RectangleF pr = new RectangleF(right - pw, r.Y + Dpi.S(7), pw, ph);
                 ListLook.Pill(g, st, pr, sc, under, T, i.Expected);
                 nameRight = (int)pr.X;

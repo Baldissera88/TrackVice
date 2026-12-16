@@ -111,3 +111,15 @@ test('quiet (no writes) vs no change (writes go on, nothing changes)', () => {
   const f = P.validateSummary(text('failed.json'), JSON.parse(text('failed.json')).did);
   assert.equal(P.deriveDevice(f, NOW + 3600000).mode, 'failed', 'finished never goes stale');
 });
+test('3.0.1 chip: read from a new agent, absent from an old one, cleaned and capped', () => {
+  const doc = JSON.parse(text('verdict-chip.json'));
+  const d = P.validateSummary(JSON.stringify(doc), doc.did);
+  assert.equal(d.items.find(i => i.name === 'Microsoft 365 Apps for enterprise').chip, 'Installed · Intune waiting');
+  assert.equal(d.items.find(i => i.name === 'Contoso Timesheet').chip, null);
+  const old = JSON.parse(text('running.json'));
+  const o = P.validateSummary(JSON.stringify(old), old.did);
+  assert.ok(o.items.every(i => i.chip === null));
+  doc.items[0].chip = '\u202E<b>' + 'x'.repeat(200);
+  const h = P.validateSummary(JSON.stringify(doc), doc.did);
+  assert.ok(h.items[0].chip.length <= 40 && !/\u202E/.test(h.items[0].chip));
+});

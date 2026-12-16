@@ -720,7 +720,6 @@ namespace TrackVice
         static readonly Regex RxSpace = new Regex(@"\s+", RegexOptions.Compiled);
         static readonly Regex RxFail = new Regex(@"\[PowerShell\] Fail, the details are (?<json>\{.*)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxSystem = new Regex(@"\[PowerShell\] The policy needs be run as System", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        static readonly Regex RxJsonNumber = new Regex("\"ErrorCode\"\\s*:\\s*(?<n>-?\\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxUserPath = new Regex(@"(?<=\\Users\\)[^\\\s]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxMailText = new Regex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+", RegexOptions.Compiled);
 
@@ -807,7 +806,7 @@ namespace TrackVice
                 if (lastResult != null && details != null)
                 {
                     Obs o = For(l, source, lastResult);
-                    o.Text = "IME: run reported failed (" + details.Split(',')[0] + ")";
+                    o.Text = ScriptVerdict.FailEvent + " (" + details.Split(',')[0] + ")";
                     o.AddInfo(InfoKeys.ImeFailDetails, details);
                     output.Add(o);
                 }
@@ -818,7 +817,7 @@ namespace TrackVice
                 if (lastProcessing != null)
                 {
                     Obs o = For(l, source, lastProcessing);
-                    o.Text = "IME: the policy needs be run as System";
+                    o.Text = ScriptVerdict.SystemEvent;
                     o.AddInfo(InfoKeys.ImeRunAsSystem, "yes");
                     output.Add(o);
                 }
@@ -827,38 +826,16 @@ namespace TrackVice
             return true;
         }
 
-        static string Plain(string v, int max)
-        {
-            string t = Flat(v, max);
-            t = RxUserPath.Replace(t, "<user>");
-            return RxMailText.Replace(t, "<mail>");
-        }
-
-        static string JsonText(string json, string name)
-        {
-            Match m = Regex.Match(json, "\"" + name + "\"\\s*:\\s*\"(?<v>(?:[^\"\\\\]|\\\\.)*)\"?", RegexOptions.IgnoreCase);
-            return m.Success ? m.Groups["v"].Value.Replace("\\\\", "\\").Replace("\\\"", "\"") : null;
-        }
-
         // The short form of the IME's "Fail, the details are {...}" JSON: "ErrorCode 0, signing ok". The JSON may be cut off.
-        // Nothing personal goes in: a user name in a path and an e-mail address are replaced.
+        // The form of ImeFailDetails.Parse, which the reconciler reads. Nothing personal goes in: a user name in a path and an
+        // e-mail address are replaced.
         public static string FailDetails(string json)
         {
             if (string.IsNullOrEmpty(json)) return null;
             if (json.Length > 4000) json = json.Substring(0, 4000);
-            List<string> parts = new List<string>();
-            Match n = RxJsonNumber.Match(json);
-            if (n.Success) parts.Add("ErrorCode " + n.Groups["n"].Value);
-            string msg = JsonText(json, "ExecutionMsg") ?? JsonText(json, "ErrorMsg");
-            if (!string.IsNullOrWhiteSpace(msg)) parts.Add("message: " + Plain(msg, 120));
-            string sign = JsonText(json, "SigningMsg"), enc = JsonText(json, "EncryptionMsg");
-            bool signOk = sign == null || sign.IndexOf("(Success)", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool encOk = enc == null || enc.IndexOf("(Success)", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (!signOk) parts.Add("signing failed " + Plain(sign, 80));
-            if (!encOk) parts.Add("encryption failed " + Plain(enc, 80));
-            if (signOk && encOk && (sign != null || enc != null)) parts.Add("signing ok");
-            if (parts.Count == 0) return null;
-            return Txt.Short(string.Join(", ", parts.ToArray()), 300);
+            string d = ImeFailDetails.Parse(json);
+            if (d == null) return null;
+            return RxMailText.Replace(RxUserPath.Replace(d, "<user>"), "<mail>");
         }
 
         bool Executor(LogLine l, string t, string source, List<Obs> output)

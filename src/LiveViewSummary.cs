@@ -606,9 +606,13 @@ namespace TrackVice
             j.Key("items").OpenList();
             foreach (Item i in items)
             {
-                j.Open().Prop("id", c.Ids[i]).Prop("phase", PhaseKey(i.PhaseKey)).Prop("name", Text(c, i.DisplayName, LiveViewContract.CapName) ?? "Item")
+                j.Open();
+                // Only an item with a verdict has a chip; the others leave the key out, as agents before 3.0.1 do.
+                string chip = Chip(i);
+                if (chip != null) j.Prop("chip", chip);
+                j.Prop("id", c.Ids[i]).Prop("phase", PhaseKey(i.PhaseKey)).Prop("name", Text(c, i.DisplayName, LiveViewContract.CapName) ?? "Item")
                     .Prop("kind", KindName(i.Kind)).Prop("meta", Meta(i)).Prop("state", ItemState(i.State))
-                    .Prop("pct", i.Percent.HasValue ? (long?)Clamp(i.Percent.Value, 0, 100) : null)
+                    .Prop("pct", i.Percent.HasValue && i.Verdict == null ? (long?)Clamp(i.Percent.Value, 0, 100) : null)
                     .Prop("started", Iso(Min(i.StartUtc, now))).Prop("ended", Iso(Min(i.EndUtc, now)))
                     .Prop("tries", (long)Clamp(Math.Max(i.Attempts.Count, i.StartUtc.HasValue ? 1 : 0), 0, LiveViewContract.MaxTries))
                     .Prop("code", LiveViewText.Cap(Code(i.ExitCode), LiveViewContract.CapCode)).Close();
@@ -731,6 +735,16 @@ namespace TrackVice
         }
 
         // On track, slower or much slower than the earlier deployments; null without history.
+        // The chip of the reconciler's verdict ("Installed · Intune waiting", "Done"), or null. Pages before 3.0.1 ignore it and
+        // show the state, which the verdict has set already.
+        static string Chip(Item i)
+        {
+            Verdict v = WatchHead.VerdictOf(i);
+            if (v == null || string.IsNullOrEmpty(v.Chip)) return null;
+            string t = LiveViewText.Cap(LiveViewText.Clean(v.Chip, LiveViewContract.CapChip), LiveViewContract.CapChip);
+            return string.IsNullOrEmpty(t) ? null : t;
+        }
+
         static string Verdict(DeploymentEstimate est, DateTime? started)
         {
             if (est.Over) return "muchSlower";

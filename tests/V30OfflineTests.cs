@@ -182,7 +182,7 @@ namespace TrackVice.Tests
             T.Check(refresh.Contains("snap.Offline.Count > 0)) overviewCadence.Failed"), "source: offline Overview keeps the failed backoff");
             T.Check(!refresh.Contains("Interval = 1000") && !ui.Contains("offlineTick.Interval = 100)"), "source: nothing polls faster while offline");
             T.Check(ov.Contains("ConnectionLoss.Is(w.Err)") && ov.Contains("w.O.S = old.S"), "source: a session lost to the connection keeps the old one");
-            T.Check(ov.Contains("if (!ConnectionLoss.Is(ex)) snap.Problems.Add"), "source: other errors keep their message");
+            T.Check(ov.Contains("if (!ConnectionLoss.Is(ex)) AddProblem(snap, src, ex, true);") && ov.Contains("ConnectionLoss.Is(ex) ? null : AddProblem(snap, src, ex, false)"), "source: other errors keep their message");
             T.Check(off.Contains("\" – showing what was read at \""), "source: the line uses an en dash");
             T.Check(ui.Contains("AccessibleEvents.NameChange") && ui.Contains("\"Connection\""), "source: the bar is announced");
             T.Check(ui.Contains("Controls.GetChildIndex(chips) + 1"), "source: the bar sits above chips");
