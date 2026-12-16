@@ -62,8 +62,29 @@ namespace TrackVice
                 case Kinds.Win32App:
                 case Kinds.StoreApp:
                 case Kinds.MsiApp: return AppVerdict.Of(s, i, nowUtc);
+                case Kinds.Restart: return RestartOver(s, i);
             }
             return null;
+        }
+
+        // A restart that never got its start of Windows, while the device has worked for a while after it: it is over. Without
+        // this it runs for good, and the device never leaves Now. The time off stays as OffTime counts it.
+        static Verdict RestartOver(Session s, Item i)
+        {
+            // Succeeded without an end: the agent closed it this way before it uploaded.
+            if (!(States.IsActive(i.State) || i.State == State.Succeeded) || i.EndUtc.HasValue || !i.StartUtc.HasValue) return null;
+            DateTime? back = OffTime.RunningAfter(s, i.StartUtc.Value);
+            if (!back.HasValue) return null;
+            Verdict v = new Verdict();
+            v.Code = VerdictCodes.DoneWithNote;
+            v.State = State.Succeeded;
+            v.Chip = "Done";
+            v.Sub = "finished: success \u00b7 note";
+            v.Level = WatchHead.Good;
+            v.What = "Windows was asked to restart at " + Txt.LocalTime(i.StartUtc.Value) + ". No start of Windows was logged after it, but the device was working again at " + Txt.LocalTime(back.Value) + ".";
+            v.Why = "The restart may not have happened, or the System event log did not keep its start.";
+            v.Todo = "Nothing is needed on this device.";
+            return v;
         }
 
         // The moves a verdict may make: a proven success after a harmless report, an install that is only waited for, and an ESP

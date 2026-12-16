@@ -23,6 +23,33 @@ namespace TrackVice.Tests
             OverviewRotationHint();
             RotationMatch();
             LiveChip();
+            RestartStillOpen();
+        }
+
+        // A restart asked for minutes ago, with news a minute later, is not over yet: the device may still go down.
+        static void RestartStillOpen()
+        {
+            DateTime at = Now.AddMinutes(-6);
+            Item r = new Item();
+            r.Key = "restart:1";
+            r.Name = "Restart";
+            r.Kind = Kinds.Restart;
+            r.PhaseKey = Phases.Restarts;
+            r.StartUtc = at;
+            r.FirstUtc = r.LastUtc = at;
+            r.State = State.Installing;
+            Item o = Win32("win32:contoso-agent");
+            Ev(o, "IntuneManagementExtension", 0, State.Installing, "Install started");
+            o.Events[0].TimeUtc = at.AddMinutes(2);
+            Session s = V301ScriptTests.Sess(Modes.Intune, r, o);
+            Finder.Run(s, Now, true);
+            T.Eq(State.Installing, r.State, "restart: still open a few minutes after the request");
+            o.Events[0].TimeUtc = at.AddMinutes(20);
+            Finder.Run(s, at.AddMinutes(25), true);
+            T.Eq(State.Succeeded, r.State, "restart: over once the device worked on for a while");
+            T.Eq(1, OffTime.Spans(s).Count, "restart: its time off is still counted");
+            Finder.Run(s, at.AddMinutes(25), true);
+            T.Eq(State.Succeeded, r.State, "restart: the same on a second run");
         }
 
         static Session Build(List<Obs> list)

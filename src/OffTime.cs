@@ -91,7 +91,8 @@ namespace TrackVice
                     o.ToUtc = i.EndUtc.Value;
                     o.Own = OwnTime(i);
                 }
-                else if (!States.IsActive(i.State)) continue;
+                // An open restart the reconciler closed (no start of Windows, the device worked on) keeps its open span.
+                else if (!States.IsActive(i.State) && !(i.Verdict != null && i.Verdict.State == State.Succeeded && i.State == State.Succeeded && !i.EndUtc.HasValue)) continue;
                 else
                 {
                     // A restart that never got its start of Windows is open for good: the device went on after it.
@@ -107,6 +108,23 @@ namespace TrackVice
             }
             l.Sort(delegate (OffSpan a, OffSpan b) { return a.FromUtc.CompareTo(b.FromUtc); });
             return l;
+        }
+
+        // The device has run for a while after a restart without a start of Windows: the first sign it was running, when there
+        // is news or an agent upload more than Min after the restart too. Null while that is not so.
+        public static DateTime? RunningAfter(Session s, DateTime fromUtc)
+        {
+            if (s == null) return null;
+            DateTime? first = OpenEnd(s, fromUtc);
+            if (!first.HasValue) return null;
+            DateTime late = fromUtc + Min;
+            if (s.Mode == Modes.Agent && s.SavedUtc > late) return first;
+            foreach (Item x in s.Items)
+            {
+                if (x.Kind == Kinds.Restart || x.PhaseKey == Phases.Restarts) continue;
+                foreach (TEvent e in x.Events) if (e.TimeUtc > late) return first;
+            }
+            return null;
         }
 
         // The first sign that the device was running after a restart that has no start of Windows: an event of any other item

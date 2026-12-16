@@ -139,6 +139,7 @@ namespace TrackVice.Tests
             WizardSecondPc();
             WizardConfirmedNewLinks();
             WizardMakeNewLinksLater();
+            TwoPcCase();
             GetNewLinksSecondPc();
         }
 
@@ -378,6 +379,56 @@ namespace TrackVice.Tests
             third.Storage();
             third.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false);
             T.Check(!third.Run.LinksInUse, "make new links: not offered once the customer code is saved");
+        }
+
+        // The case of the owner, end to end with made-up names: the main PC set the customer up; a second PC without its code
+        // runs Set up a customer; later New links is pressed on the second PC; the main PC finds out and gets the new links.
+        static void TwoPcCase()
+        {
+            AclStore store = new AclStore();
+            string key = Account + ".blob.core.windows.net/" + Arm.Sessions, agentKey = Account + ".blob.core.windows.net/" + Arm.AgentFiles;
+            Pc main = new Pc(store);
+            main.Storage();
+            main.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false);
+            string mainCode = main.Run.Code;
+            List<AccessPolicy> before = new List<AccessPolicy>(store.Acls[key]), agentBefore = new List<AccessPolicy>(store.Acls[agentKey]);
+            int puts = store.Puts;
+
+            // 1. The second PC (Check my setup sent it to Set up a customer): no policy is touched, and it gets the same code.
+            store.Listed = true;
+            Pc vm = new Pc(store);
+            vm.Storage();
+            vm.Run.RunCustomer("Northwind Traders", DemoWizardWeb.TenantId, null, false);
+            T.Eq(puts, store.Puts, "two pcs: the second PC's setup writes no policy");
+            T.Eq(before.Count, store.Acls[key].Count, "two pcs: trackvice keeps its policies");
+            T.Eq(agentBefore.Count, store.Acls[agentKey].Count, "two pcs: trackvice-agent keeps its policies");
+            T.Eq(CustomerCode.Parse(mainCode).Upload, CustomerCode.Parse(vm.Run.Code).Upload, "two pcs: both PCs hold the same upload link");
+            T.Check(!LinkRotation.Look(store.Acls[key], CustomerCode.Parse(mainCode).Upload).Renewed, "two pcs: the main PC's links are not renewed");
+            T.Eq(CheckLevel.Good, SetupCheck.LinksLine(CustomerCode.Parse(mainCode).Upload, store.Acls[key], true, Now.AddHours(1), null).Level, "two pcs: Check my setup on the main PC is Good, from the policies");
+
+            // 2. New links on the second PC, asked and confirmed there.
+            CustomerStorageRenewal r = CustomerStorageRenewal.Make(vm.Arm(), vm.Web, null, vm.Run.Code, Now.AddHours(2));
+            T.Check(store.Puts > puts, "two pcs: a confirmed New links writes the policies");
+            string oldUpload = CustomerCode.Parse(mainCode).Upload;
+
+            // 3. On the main PC: reads are refused; Check my setup is not Good from the saved end date; the renewal is found.
+            CheckLine stale = SetupCheck.LinksLine(oldUpload, store.Acls[key], true, Now.AddHours(3), new DateTime(2028, 12, 10, 0, 0, 0, DateTimeKind.Utc));
+            T.Check(stale.Level != CheckLevel.Good, "two pcs: no false OK for links whose policy is gone");
+            RotationLook look = LinkRotation.Look(store.Acls[key], oldUpload);
+            T.Check(look.Renewed, "two pcs: the main PC sees the links were renewed elsewhere");
+            LinkRotation.Seen.Save(main.Secrets, "Northwind Traders", look.MadeUtc);
+            string line = LinkRotation.ForFailure("This request is not authorized to perform this operation. AuthenticationFailed", main.Secrets, "Northwind Traders");
+            T.Check(line != null && line.Contains(look.MadeUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)), "two pcs: Overview and Watch name the time of the renewal: " + line);
+
+            // 4. Get the new links on the main PC: the same links as the second PC, nothing written.
+            int putsNow = store.Puts;
+            CustomerStorageRenewal got = CustomerStorageRenewal.GetExisting(main.Arm(), main.Web, null, mainCode, Now.AddHours(4));
+            T.Eq(putsNow, store.Puts, "two pcs: Get the new links writes nothing");
+            T.Eq(r.Code.Upload, got.Code.Upload, "two pcs: the main PC uploads with the renewed link");
+            T.Eq(r.Code.Agent, got.Code.Agent, "two pcs: and reads updates with it");
+            got.Keep(main.Secrets, main.Book, "Northwind Traders");
+            T.Check(!LinkRotation.Look(store.Acls[key], CustomerCode.Parse(CustomerCodes.Load(main.Secrets, "Northwind Traders")).Upload).Renewed, "two pcs: the main PC is current again");
+            T.Eq(null, LinkRotation.ForFailure("Disk full", main.Secrets, "Northwind Traders"), "two pcs: other errors are not a renewal");
         }
 
         static void GetNewLinksSecondPc()
