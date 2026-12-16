@@ -519,12 +519,14 @@ namespace TrackVice
         {
             DateTime now = DateTime.UtcNow;
             overviewDemo = true;
+            // --select empty: a PC with nothing set up and no device, to check the empty states of the pages.
+            bool empty = start.Select == "empty";
             if (start.Page != ShellPages.Watch)
             {
-                recentStore = OverviewDemo.Recent(now);
+                recentStore = empty ? new RecentStore(null) : OverviewDemo.Recent(now);
                 shotFacts = new SideFacts();
-                shotFacts.Storage = shotFacts.Customers = shotFacts.SccmServer = true;
-                overviewSnap = new OverviewLoader(OverviewDemo.Sources(now)).Read(now, true);
+                if (!empty) shotFacts.Storage = shotFacts.Customers = shotFacts.SccmServer = true;
+                overviewSnap = new OverviewLoader(empty ? null : OverviewDemo.Sources(now)).Read(now, true);
                 overviewReadUtc = now;
             }
             if (!NewLayout) SetLayout(true, false);

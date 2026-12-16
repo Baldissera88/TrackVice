@@ -997,8 +997,10 @@ namespace TrackVice
             shotMode = true;
             active = true;
             if (Ctx == null) return;
-            List<IOverviewSource> sources = OverviewDemo.Sources(now);
-            shotSnap = new OverviewLoader(sources).Read(now, true);
+            // --select empty: nothing seen yet, as on a PC that was just installed.
+            bool empty = r != null && r.Select == "empty";
+            List<IOverviewSource> sources = empty ? new List<IOverviewSource>() : OverviewDemo.Sources(now);
+            shotSnap = new OverviewLoader(empty ? null : sources).Read(now, true);
             OverviewFilter f = Filter;
             TimeRange range = Range;
             report = RangeReport.Build(shotSnap, sources, f, range, now, false);
@@ -1013,7 +1015,7 @@ namespace TrackVice
                 if (before.Now.Devices > 0) report.Before = before.Now;
             }
             shownRange = range;
-            statusText = "Demo data, made-up devices.";
+            statusText = empty ? null : "Demo data, made-up devices.";
             Render();
         }
     }
