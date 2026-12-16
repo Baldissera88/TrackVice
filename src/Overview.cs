@@ -129,7 +129,9 @@ namespace TrackVice
 
         public bool HasFailed
         {
-            get { return D.State == State.Failed || (S != null && S.Count(State.Failed) > 0); }
+            // The session, once read, is the truth: its verdicts can clear what an agent before 3.0.1 put in the list, such as a
+            // script reported failed after it had succeeded.
+            get { return S != null && S.Items.Count > 0 ? S.Count(State.Failed) > 0 : D.State == State.Failed; }
         }
 
         // Every item that is still open only waits for Intune to report what is already on the device (an Office channel

@@ -207,8 +207,9 @@ namespace TrackVice.Tests
             d.D.Device = s.Computer;
             d.D.StartUtc = Start;
             d.D.LastUtc = Now.AddMinutes(-8);
-            d.D.State = State.Pending;
-            d.D.StateText = "Waiting";
+            // An agent before 3.0.1 put the failed script in the list.
+            d.D.State = State.Failed;
+            d.D.StateText = "1 failed";
             T.Check(!d.HasFailed, "case overview: not failed");
             T.Check(d.Waiting, "case overview: only waits for Intune");
             OverviewSnapshot snap = new OverviewSnapshot();

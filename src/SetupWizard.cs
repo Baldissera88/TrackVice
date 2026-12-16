@@ -2440,14 +2440,15 @@ namespace TrackVice
                     r.Customer = n;
                     r.Tenant = t;
                     Progress("Making a private space for " + n + "...");
-                    r.MakeStorage(web, withKey, Now());
+                    // A private space that holds links already (set up on another PC) keeps them: nothing stops.
+                    r.MakeStorage(web, withKey, Now(), true);
                     r.MakeCode(own, key);
                     r.SaveTo(book);
                     SaveBook();
                     CustomerCodes.Save(secrets, n, r.Code.ToString());
                     Script = r.Script;
                     State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to a private space in Hosted storage.", "", false);
-                    State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
+                    State.Note(SetupWizard.Customer, "Customer code", (r.LinksReused ? RotationWords.UseTitle.Replace("storage account", "private space") + ": its links are used and nothing in Azure is changed. " : "") + "Kept on this PC, encrypted. It works until " + r.LinksExpireUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
                     // New links: a script that is in Intune, and a code file in the package, must get them.
                     State.DevicesDone = State.IntuneDone = State.TsDone = false;
                 }

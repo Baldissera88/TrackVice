@@ -125,6 +125,8 @@ namespace TrackVice.Tests
             // A message with a comma is one part.
             string c = ScriptLog.FailDetails("{\"ErrorCode\":5,\"ErrorMsg\":\"Access denied, try again\"}");
             T.Eq("ErrorCode 5, message: Access denied; try again", c, "formats: a comma in a message does not split it");
+            string acct = ScriptLog.FailDetails("{\"ErrorCode\":5,\"ErrorMsg\":\"Run as CONTOSO\\\\kim failed in C:\\\\Windows\\\\Temp and C:\\\\Users\\\\kim\\\\x.ps1\"}");
+            T.Check(acct != null && !acct.Contains("kim") && !acct.Contains("CONTOSO") && acct.Contains("<account>") && acct.Contains("C:\\Windows\\Temp"), "privacy: an account is taken out, a path is kept: " + acct);
         }
 
         // An error of an earlier run does not decide a later one.

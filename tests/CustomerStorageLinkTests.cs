@@ -65,6 +65,7 @@ namespace TrackVice.Tests
         {
             Made();
             Reused();
+            ReusedKept();
             Names();
             Decisions();
         }
@@ -100,6 +101,37 @@ namespace TrackVice.Tests
             T.Check(set.Contains("<Id>backup-reader</Id>"), "storage link: a policy that TrackVice did not make is kept");
             T.Check(set.Contains("<Id>upload-2</Id>") && set.Contains("<Id>viewer-2</Id>") && !set.Contains("<Id>upload</Id>"), "storage link: TrackVice's own policies are replaced");
             T.Eq("viewer-2", Si(r.Viewer), "storage link: the viewer link follows the new policy");
+        }
+
+        // Set up a customer on a PC without the customer's code: a private space with TrackVice's links keeps them.
+        static void ReusedKept()
+        {
+            FakeWeb w = new FakeWeb();
+            w.ContainerStatus = 409;
+            w.Acl = "<?xml version=\"1.0\" encoding=\"utf-8\"?><SignedIdentifiers>"
+                + "<SignedIdentifier><Id>upload-2</Id><AccessPolicy><Start>2026-01-01T00:00:00Z</Start><Expiry>2028-01-01T00:00:00Z</Expiry><Permission>cw</Permission></AccessPolicy></SignedIdentifier>"
+                + "<SignedIdentifier><Id>viewer-2</Id><AccessPolicy><Start>2026-01-01T00:00:00Z</Start><Expiry>2028-01-01T00:00:00Z</Expiry><Permission>rl</Permission></AccessPolicy></SignedIdentifier>"
+                + "</SignedIdentifiers>";
+            AddCustomerRun r = new AddCustomerRun();
+            r.Customer = "Contoso";
+            r.MakeStorage(w, Own(true), Now, true);
+            T.Eq(0, w.All("PUT", "comp=acl").Count, "storage link kept: nothing is written");
+            T.Check(r.LinksReused && Si(r.Upload) == "upload-2" && Si(r.Viewer) == "viewer-2", "storage link kept: the links of the policies that are there");
+            T.Eq(new DateTime(2028, 1, 1, 0, 0, 0, DateTimeKind.Utc), r.LinksExpireUtc, "storage link kept: their end");
+            // Without both policies, or when they ran out, new ones are made as before.
+            FakeWeb w2 = new FakeWeb();
+            w2.ContainerStatus = 409;
+            w2.Acl = w.Acl.Replace("2028-01-01", "2026-06-01");
+            AddCustomerRun r2 = new AddCustomerRun();
+            r2.Customer = "Contoso";
+            r2.MakeStorage(w2, Own(true), Now, true);
+            T.Check(!r2.LinksReused && w2.All("PUT", "comp=acl").Count == 1, "storage link kept: expired policies are replaced");
+            // A new container gets new links.
+            FakeWeb w3 = new FakeWeb();
+            AddCustomerRun r3 = new AddCustomerRun();
+            r3.Customer = "Contoso";
+            r3.MakeStorage(w3, Own(true), Now, true);
+            T.Check(!r3.LinksReused && w3.All("PUT", "comp=acl").Count == 1, "storage link kept: a new container gets its policies");
         }
 
         static void Names()

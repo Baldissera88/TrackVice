@@ -991,11 +991,37 @@ namespace TrackVice
         // Makes the customer's container in Hosted storage and signs its links.
         public void MakeStorage(IWeb web, OwnStorage own, DateTime nowUtc)
         {
+            MakeStorage(web, own, nowUtc, false);
+        }
+
+        // True when the links of a container that was there were signed again from its policies (nothing written).
+        public bool LinksReused;
+
+        // keepLinks: a container that holds TrackVice's links already keeps them; they are signed again from its policies, so
+        // other PCs and devices with the customer code keep working. Set up a customer uses it; the explicit New links and
+        // Get it from Hosted storage do not.
+        public void MakeStorage(IWeb web, OwnStorage own, DateTime nowUtc, bool keepLinks)
+        {
             if (own == null) throw new SetupException("Set up Hosted storage first.");
             Container = ContainerName;
             bool made = BlobContainers.Create(web, own, Container, nowUtc);
             ContainerWasThere = !made;
             Done.Add("Container " + Container + " in " + own.Account + (made ? "" : ", there already"));
+            if (!made && keepLinks && !string.IsNullOrEmpty(own.Key))
+            {
+                List<AccessPolicy> have = ContainerAcl.Get(web, own, Container, nowUtc);
+                AccessPolicy up = ExistingLinks.Highest(have, CustomerAccess.Upload), view = ExistingLinks.Highest(have, CustomerAccess.Viewer);
+                DateTime? end = up != null ? ExistingLinks.Time(up.Expiry) : null;
+                if (up != null && view != null && end.HasValue && end.Value > nowUtc)
+                {
+                    Upload = PolicySas.Container(own.BlobEndpoint, own.Account, Container, up.Id, own.Key);
+                    Viewer = PolicySas.Container(own.BlobEndpoint, own.Account, Container, view.Id, own.Key);
+                    LinksExpireUtc = end.Value;
+                    LinksReused = true;
+                    Done.Add("Links valid until " + end.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ", signed again from the access policies " + up.Id + " and " + view.Id + " that were there. Nothing in Azure was changed");
+                    return;
+                }
+            }
             CustomerLinks links = CustomerAccess.Grant(web, own, Container, made, nowUtc, LinkDays);
             Upload = links.Upload;
             Viewer = links.Viewer;

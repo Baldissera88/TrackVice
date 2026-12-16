@@ -722,6 +722,8 @@ namespace TrackVice
         static readonly Regex RxSystem = new Regex(@"\[PowerShell\] The policy needs be run as System", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxUserPath = new Regex(@"(?<=\\Users\\)[^\\\s]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex RxMailText = new Regex(@"[\w.+-]+@[\w-]+(\.[\w-]+)+", RegexOptions.Compiled);
+        // An account as DOMAIN\user, not a path: nothing before it on the same word, a short domain without a dot.
+        static readonly Regex RxDomainUser = new Regex(@"(?<![\\:\w.<>-])[A-Za-z][\w-]{0,14}\\[\w.$-]+(?![\\\w])", RegexOptions.Compiled);
 
         string current, currentUser;
         // The policy the IME is processing, and the one that had a result last: a "Fail, the details are" line follows the result of its policy,
@@ -835,7 +837,7 @@ namespace TrackVice
             if (json.Length > 4000) json = json.Substring(0, 4000);
             string d = ImeFailDetails.Parse(json);
             if (d == null) return null;
-            return RxMailText.Replace(RxUserPath.Replace(d, "<user>"), "<mail>");
+            return RxDomainUser.Replace(RxMailText.Replace(RxUserPath.Replace(d, "<user>"), "<mail>"), "<account>");
         }
 
         bool Executor(LogLine l, string t, string source, List<Obs> output)
