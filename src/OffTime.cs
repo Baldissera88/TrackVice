@@ -92,6 +92,12 @@ namespace TrackVice
                     o.Own = OwnTime(i);
                 }
                 else if (!States.IsActive(i.State)) continue;
+                else
+                {
+                    // A restart that never got its start of Windows is open for good: the device went on after it.
+                    DateTime? end = OpenEnd(s, o.FromUtc);
+                    if (end.HasValue) o.ToUtc = end;
+                }
                 if (first.HasValue && o.FromUtc < first.Value)
                 {
                     if (o.ToUtc.HasValue && o.ToUtc.Value <= first.Value) continue;
@@ -101,6 +107,22 @@ namespace TrackVice
             }
             l.Sort(delegate (OffSpan a, OffSpan b) { return a.FromUtc.CompareTo(b.FromUtc); });
             return l;
+        }
+
+        // The first sign that the device was running after a restart that has no start of Windows: an event of any other item
+        // more than a minute after it, or the upload of an agent more than Min after it (the agent runs only while Windows does).
+        static DateTime? OpenEnd(Session s, DateTime fromUtc)
+        {
+            DateTime? best = null;
+            DateTime after = fromUtc + TimeSpan.FromMinutes(1);
+            foreach (Item x in s.Items)
+            {
+                if (x.Kind == Kinds.Restart || x.PhaseKey == Phases.Restarts) continue;
+                foreach (TEvent e in x.Events)
+                    if (e.TimeUtc > after && (best == null || e.TimeUtc < best.Value)) best = e.TimeUtc;
+            }
+            if (s.Mode == Modes.Agent && s.SavedUtc > fromUtc + Min && (best == null || s.SavedUtc < best.Value)) best = s.SavedUtc;
+            return best;
         }
 
         // From the request to the stop, and from the start of Windows to the last restart event just after it.

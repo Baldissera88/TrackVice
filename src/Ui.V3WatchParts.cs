@@ -820,7 +820,7 @@ namespace TrackVice
                 Shapes.Fill(g, tile, Dpi.S(8), Theme.Mix(T.Card, T.Text3, 0.18f));
                 Draw.Text(g, row.Icon, Fonts.SmallSemibold, Rectangle.Round(tile), T.Text3, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 int right = r.Width - Dpi.S(16);
-                int tw = Dpi.S(56);
+                int tw = Dpi.S(68);
                 Draw.Text(g, row.Time, Fonts.Ui, new Rectangle(right - tw, top, tw, h), T.Text2, Draw.Line | TextFormatFlags.Right);
                 right -= tw + Dpi.S(12);
                 Color cc = V3Look.Watch(T, row.Level);
