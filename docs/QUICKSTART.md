@@ -112,7 +112,7 @@ If this PC cannot reach the site, add the steps in the console with the command 
 
 <img src="images/trackvice-setup-customers.png" width="620" alt="Customers: how the devices of each customer are set up">
 
-**Done.** One checklist per way with green marks, with links to the Azure portal and the Intune admin center, the customer code and the script with **Copy**, and how to test with one device for the way you chose (for a task sequence: start it on one device; it shows here within a minute of Partition Disk). **Customers > Customer code…** shows the code and the script again later. The card at the top waits for the first device and turns green when it has sent its progress. Then choose **Open the device list**.
+**Done.** One checklist per way with green marks, with links to the Azure portal and the Intune admin center, the customer code and the script with **Copy**, and how to test with one device for the way you chose (for a task sequence: start it on one device; it shows here within a minute of Partition Disk). **Customer code…** on the customer in **Customers** shows the code and the script again later. The card at the top waits for the first device and turns green when it has sent its progress. Then choose **Open the device list**.
 
 <img src="images/trackvice-setup-done.png" width="620" alt="Done: the first device is here">
 
@@ -178,7 +178,7 @@ The full table is in [Permissions](../README.md#permissions).
 
 ## Advanced
 
-The separate windows are under **Advanced** on the first page of Set up a customer: Add the agent to a task sequence, Your own web server, Publish agent update, and New customer with links. A PC that has Hosted storage set up also has Hosted storage and Set up a customer in Hosted storage there; a PC that never set it up does not see them. They offer what the guided window leaves out, such as an alert link. The [agent guide](AGENT.md) describes each of them, and [REFERENCE.md](REFERENCE.md#hosted-storage-and-the-separate-windows) the Hosted storage way.
+The separate windows are under **Advanced** on the first page of Set up a customer: Add the agent to a task sequence, Your own web server, Publish agent update, and New customer with links. A PC that has Hosted storage set up also has its Hosted storage windows there; a PC that never set it up does not see them. They offer what the guided window leaves out, such as an alert link. The [agent guide](AGENT.md) describes each of them, and [REFERENCE.md](REFERENCE.md#hosted-storage-and-the-separate-windows) the Hosted storage way.
 
 ## Words used
 
@@ -197,4 +197,4 @@ The same word means the same thing in every window.
 | **Device list** | **Devices > Devices with the TrackVice agent**, with the customer chosen at the top. |
 | **Your own web server** | A web server of the customer's own, such as nginx, that the agents upload to instead of Azure (**Customers > Manage customers… > Own web server…**). |
 | **Status through Intune** | The Intune remediation **TrackVice status**: no agent, one status line per device about once an hour (**Intune status…** on a customer's row). |
-| **Agent links** | The links in every customer code that the agents read updates and Collect diagnostics requests with. **Make new agent links** in **Settings > Agents and updates** makes links that can be stopped; then the script of each customer must be updated. |
+| **Agent links** | The links in every customer code that the agents read updates and Collect diagnostics requests with. **Make new agent links** in **Settings > Hosted storage and agents** makes links that can be stopped; then the script of each customer must be updated. |

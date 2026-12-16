@@ -81,11 +81,11 @@ namespace TrackVice
             // made by Set up a customer, as one of its steps.
             if (hostedOffered)
                 l.Add(Step(Storage, "Storage for the devices' data",
-                    own ? "Your organization's storage: a storage account in your own Azure. The devices download TrackVice from it and upload what they see to it. Or Hosted storage, in Settings > Agents and updates."
-                        : "Customer storage is a storage account in each customer's own Azure that Set up a customer makes. Or Hosted storage: one storage account in your Azure that holds all your customers (Settings > Agents and updates).",
+                    own ? "Your organization's storage: a storage account in your own Azure. The devices download TrackVice from it and upload what they see to it. Or Hosted storage, in Settings > Hosted storage and agents."
+                        : "Customer storage is a storage account in each customer's own Azure that Set up a customer makes. Or Hosted storage: one storage account in your Azure that holds all your customers (Settings > Hosted storage and agents).",
                     storage ? "Open" : "Set up a customer", storage));
             l.Add(Step(Customer, own ? "Set up your organization" : "Set up a customer",
-                own ? "One window: storage, a customer code and the platform script for your tenant. Then the first device. About 10 minutes."
+                own ? "One window: storage, a code and the platform script for your tenant. Then the first device. About 10 minutes."
                     : "One window: storage, the customer code, the platform script in the customer's tenant, then the first device. About 10 minutes.",
                 own ? "Set up your organization" : "Set up a customer", f.CustomerMade));
             l.Add(Step(Test, "Test with one device",
@@ -96,7 +96,7 @@ namespace TrackVice
                 "Open the device list", f.ListOpened));
             foreach (SetupStep st in l) st.Text += SetupNeeds.StepNeeds(st.Id);
             // Without a storage step, the customer step also needs what the storage needs.
-            if (!hostedOffered) foreach (SetupStep st in l) if (st.Id == Customer) st.Text += " It also needs an Azure account with Contributor on a subscription, for the customer's storage.";
+            if (!hostedOffered) foreach (SetupStep st in l) if (st.Id == Customer) st.Text += " It also needs an Azure account with Contributor on the subscription that keeps the data, or Storage Account Contributor on an existing account.";
             return l;
         }
 

@@ -1120,7 +1120,7 @@ namespace TrackVice
             if (run.HostedOffered)
             {
                 Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
-                Menus.Add(m, "Set up a customer in Hosted storage…", delegate { Advanced("addcustomer"); });
+                Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
             }
             Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
@@ -2274,10 +2274,10 @@ namespace TrackVice
                     if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
-                    ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customers > Customer code… shows it again."
+                    ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customer code… in Customers shows it again."
                     : state.Target == SetupWizard.TargetTaskSequence
-                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC. Customers > Customer code… shows it again."
-                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC. Customers > Customer code… shows it again.");
+                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC. Customer code… in Customers shows it again."
+                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC. Customer code… in Customers shows it again.");
             }
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);

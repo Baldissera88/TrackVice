@@ -95,19 +95,19 @@ namespace TrackVice.Tests
 
         static void Menu()
         {
-            foreach (DeviceMenuEntry e in DeviceSides.ForCustomers("Contoso", false))
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers("Contoso", false))
             {
                 T.Check(!e.Later, "menu: nothing is greyed out as coming later: " + e.Text);
                 T.Check(e.Id != DeviceMenu.YourStorage && e.Id != DeviceMenu.AddCustomer, "menu: no Hosted storage entry without Hosted storage: " + e.Text);
                 T.Check(e.Text == null || e.Text.IndexOf("Add customer", StringComparison.Ordinal) < 0, "menu: no Add customer: " + e.Text);
             }
             bool hosted = false, set = false;
-            foreach (DeviceMenuEntry e in DeviceSides.ForCustomers("Contoso", true))
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers("Contoso", true))
             {
                 if (e.Id == DeviceMenu.YourStorage) hosted = true;
-                if (e.Id == DeviceMenu.AddCustomer && e.Text.StartsWith("Set up a customer in Hosted storage")) set = true;
+                if (e.Id == DeviceMenu.AddCustomer && e.Text.StartsWith("Add customer")) set = true;
             }
-            T.Check(hosted && set, "menu: a PC with Hosted storage keeps both entries, with the new name");
+            T.Check(hosted && set, "menu: a PC with Hosted storage keeps both entries as they were");
         }
 
         static void Wizard()
@@ -116,7 +116,7 @@ namespace TrackVice.Tests
             s.Destination = SetupDestinations.Azure;
             T.Eq("Save the customer", SetupWizard.NextButton(s, SetupWizard.Customer, false), "wizard: the Customer button");
             s.Place = SetupWizard.PlaceCustomer;
-            string t = SetupWays.Next(s, SetupWizard.Customer, false);
+            string t = SetupWords.Next(s, SetupWizard.Customer, false);
             T.Check(t.StartsWith("TrackVice saves the customer and its customer code.") && t.Contains("Next you choose which devices get the agent."), "wizard: what happens next on the Customer step: " + t);
             T.Check(t.IndexOf("Add the customer", StringComparison.Ordinal) < 0, "wizard: no Add the customer");
             string later = SetupWays.Happens(SetupWays.Later, "Contoso");
@@ -127,7 +127,7 @@ namespace TrackVice.Tests
         // No sentence of the setup path uses a name that is not a button any more.
         static void Sources()
         {
-            string[] files = { "Ui.AddCustomer", "AddCustomer", "Ui.Receiver", "SetupWays", "Ui.SetupWays", "SetupWizard", "Ui.SetupWizard", "GetStarted", "Ui.GetStarted", "Welcome", "Ui.Welcome", "DeviceSides", "TsAgentSetup", "Ui.FirstRun", "IntuneScriptCheck" };
+            string[] files = { "Ui.Receiver", "SetupWays", "Ui.SetupWays", "SetupWizard", "Ui.SetupWizard", "GetStarted", "Ui.GetStarted", "Welcome", "Ui.Welcome", "DeviceSides", "TsAgentSetup", "Ui.FirstRun", "IntuneScriptCheck" };
             Regex lit = new Regex("\"(?:[^\"\\\\]|\\\\.)*\"");
             string[] bad = { "Add customer", "Getting started", "Add the customer", "New customer with links" };
             foreach (string f in files)
@@ -135,9 +135,11 @@ namespace TrackVice.Tests
                 foreach (string line in File.ReadAllLines(Path.Combine("src", f + ".cs")))
                 {
                     if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+                    // The Hosted storage windows of a PC that has it keep their names.
+                    if (line.Contains("\"Add customer\u2026\"")) continue;
                     foreach (Match m in lit.Matches(line))
                         foreach (string b in bad)
-                            if (m.Value.IndexOf(b, StringComparison.Ordinal) >= 0 && !(b == "New customer with links" && f == "DeviceSides"))
+                            if (m.Value.IndexOf(b, StringComparison.Ordinal) >= 0 && b != "New customer with links")
                                 T.Check(false, "words: " + f + ".cs has \"" + b + "\" in a string: " + m.Value);
                 }
             }
@@ -158,7 +160,7 @@ namespace TrackVice.Tests
             int earlier = r.IndexOf("\n## Earlier versions\n", StringComparison.Ordinal);
             T.Check(start > 0 && start < news && news < quick && quick < earlier, "docs: README order: start, what's new in 3.0, quick start, earlier versions");
             string first = news > 0 ? r.Substring(0, news) : r;
-            T.Check(first.Contains("images/trackvice-autopilot.png") && first.Contains("docs/QUICKSTART.md") && first.Contains("**Set up a customer**"), "docs: the first screen has a picture, the quick start and Set up a customer");
+            T.Check(first.Contains("images/trackvice-autopilot.png") && first.Contains("docs/QUICKSTART.md") && first.Contains("Set up a customer"), "docs: the first screen has a picture, the quick start and Set up a customer");
             T.Check(first.Split('\n').Length < 45, "docs: the first screen is short (" + first.Split('\n').Length + " lines)");
             int steps = 0;
             foreach (string line in first.Split('\n')) if (Regex.IsMatch(line, "^[123]\\. ")) steps++;

@@ -222,7 +222,7 @@ namespace TrackVice
             // A PC that never set up Hosted storage does not see it at all.
             if (hostedOffered) l.Add(new DeviceMenuEntry(YourStorage, "Hosted storage…"));
             l.Add(DeviceMenuEntry.Line());
-            if (hostedOffered) l.Add(new DeviceMenuEntry(AddCustomer, "Set up a customer in Hosted storage…"));
+            if (hostedOffered) l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
             l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
             foreach (DeviceMenuEntry e in l) if (e.Id == LiveView) e.LiveLater = liveLater;
             return l;

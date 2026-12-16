@@ -48,7 +48,7 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 - **Policy and command line.** The policy Layout (Classic or New) fixes the layout for everyone. `--layout new|classic` is for one run. See [The new layout](docs/REFERENCE.md#the-new-layout).
 - **3.0.1: Installed but still waiting.** An app that is installed but still reported as installing by Intune, such as Microsoft 365 Apps waiting for a channel switch, shows as "Installed · Intune waiting" with the reason, not "Installing 100 %" for hours.
 - **3.0.1: Scripts that ran again.** A platform script or remediation that succeeded and was later reported as failed with exit code 0 shows as Done with a note, not as failed.
-- **3.0.1: Storage links are never replaced without asking.** Set up a customer, Add customer and Hosted storage sign the links in use again. Only **Make new links** replaces them, after a warning. If another PC did, Check my setup says so and **Get the new links** fixes it.
+- **3.0.1: Storage links are never replaced without asking.** Set up a customer and the Hosted storage windows sign the links in use again. Only **Make new links** replaces them, after a warning. If another PC did, Check my setup says so and **Get the new links** fixes it.
 - **3.0.1: Intune names and Collect diagnostics.** A Graph wait (HTTP 429) no longer makes other reads fail, and skipped names are read again by themselves. Collect diagnostics adds `apps-registry.txt`.
 - **3.0.1** needs the agent update to send the new details: **Customers > Publish agent update**.
 
@@ -261,14 +261,14 @@ TrackVice only reads, except where you press a button that creates something. Th
 | Hosted storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](#troubleshooting) |
 | Hosted storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
 | Hosted storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
-| Add customer, in Hosted storage | **Storage Account Contributor** on the Hosted storage account, only when the key is not kept on this PC | None | |
+| Set up a customer in Hosted storage | **Storage Account Contributor** on the Hosted storage account, only when the key is not kept on this PC | None | |
 | Set up a customer, customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
-| Add customer, customer storage | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
-| Add customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
+| Set up a customer in Hosted storage, with the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
+| Set up a customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
 | Customer code…, Update the script in Intune | None | `DeviceManagementScripts.ReadWrite.All` | The same Intune role |
 | Status through Intune, set up | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | An Intune role that can add remediations, and a Remediations licence (Windows Enterprise E3/E5, Education A3/A5 or VDA) |
 | Status through Intune, the list | None | `DeviceManagementScripts.Read.All` | Turned on in Names from Intune > Remediations by the setup |
-| Own web server | None | As Add customer, the Intune part | A server with https that you or the customer runs |
+| Own web server | None | As Set up a customer, the Intune part | A server with https that you or the customer runs |
 | New customer with links, the Intune part | As Hosted storage | `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` | The same Intune role |
 | Make the app registration | None | `Application.ReadWrite.All` | Application Developer, Application Administrator or Cloud Application Administrator |
 | Key Vault: read customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets User** on the vault. Sign-in is Entra ID, with Azure Key Vault `user_impersonation` |
@@ -306,7 +306,7 @@ TrackVice says "It is not installed while TrackVice follows a deployment on this
 **The browser sign-in never finishes, or Microsoft shows `AADSTS50011` in the browser.**
 Microsoft shows this error in the browser and does not send it back to TrackVice, so TrackVice only sees a timeout after 3 minutes. It means the app registration you set as Client ID has no redirect URI `http://localhost`. Add it under Authentication > Mobile and desktop applications, or choose **Sign in with a code instead**, or set **Settings > Intune / cloud > Sign in with** to A code.
 
-**Something else.** Look in [docs/AGENT.md, Troubleshooting](docs/AGENT.md#troubleshooting). It lists the messages of the platform script, the agent and Add customer, and what each one means.
+**Something else.** Look in [docs/AGENT.md, Troubleshooting](docs/AGENT.md#troubleshooting). It lists the messages of the platform script, the agent and Set up a customer, and what each one means.
 
 ## Privacy and data
 
@@ -326,7 +326,7 @@ The full list of what changes where, and what the agent sends, is in [docs/REFER
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | The short way to the first device, Set up a customer step by step, Check my setup, and the words used |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | What you see, the usual cause and the fix, in one table |
-| [docs/AGENT.md](docs/AGENT.md) | The agent: Hosted storage, Add customer, the customer code, task sequences, updates, Key Vault, troubleshooting |
+| [docs/AGENT.md](docs/AGENT.md) | The agent: customer storage, Hosted storage, the customer code, task sequences, updates, Key Vault, troubleshooting |
 | [docs/LIVE.md](docs/LIVE.md) | TrackVice Live: turn it on for a customer, share a device or all devices, stop links, what viewers see, cost |
 | [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md) | Status through Intune and Your own web server: what they give, set up, test and limits |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | What TrackVice shows and follows, every finding, settings, the command line, keys, privacy and limits |

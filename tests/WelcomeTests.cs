@@ -86,18 +86,21 @@ namespace TrackVice.Tests
 
         static void StepsTickFromFacts()
         {
+            // 3.0.2: a PC without Hosted storage has no storage step: Set up a customer makes the storage.
             List<SetupStep> s = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false));
-            T.Eq(4, s.Count, "four steps");
+            T.Eq(3, s.Count, "three steps");
             T.Eq(0, GettingStarted.DoneCount(s), "nothing done");
-            T.Eq(GettingStarted.Storage, GettingStarted.Next(s).Id, "the storage first");
-            T.Eq("Storage for the devices' data", s[0].Title, "the storage step, as on Get started");
-            T.Check(s[0].Text.StartsWith("Recommended: customer storage, a storage account in each customer's own Azure") && s[0].Text.Contains(Features.HostedLater), "customer storage first, Hosted storage coming later");
-            T.Check(GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false), true)[0].Text.Contains("Or Hosted storage"), "Hosted storage as the alternative when it is offered");
-            T.Eq("Add the first customer", s[1].Title, "customer words");
-            T.Eq("Set up a customer", s[1].Action, "the customer step opens Set up a customer");
-            T.Check(s[1].Text.Contains("Set up a customer") && !s[1].Text.Contains("Add customer"), "and says so");
+            T.Eq(GettingStarted.Customer, GettingStarted.Next(s).Id, "the customer first");
+            T.Eq("Set up a customer", s[0].Title, "customer words");
+            T.Eq("Set up a customer", s[0].Action, "the customer step opens Set up a customer");
+            T.Check(s[0].Text.Contains("One window") && !s[0].Text.Contains("Add customer"), "and says so");
+            List<SetupStep> h = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false), true);
+            T.Eq(4, h.Count, "four steps with Hosted storage");
+            T.Eq(GettingStarted.Storage, GettingStarted.Next(h).Id, "the storage first, with Hosted storage");
+            T.Eq("Storage for the devices' data", h[0].Title, "the storage step");
+            T.Check(h[0].Text.Contains("Or Hosted storage"), "Hosted storage as the alternative when it is offered");
             s = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(true, true, false, true));
-            T.Eq(3, GettingStarted.DoneCount(s), "three done");
+            T.Eq(2, GettingStarted.DoneCount(s), "two done");
             T.Eq(GettingStarted.Test, GettingStarted.Next(s).Id, "the test is what is left, though the list was opened");
             T.Check(!GettingStarted.AllDone(s), "not all done");
             s = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(true, true, true, true));
@@ -109,8 +112,8 @@ namespace TrackVice.Tests
         {
             List<SetupStep> own = GettingStarted.Steps(GettingStarted.Own, new FixedSetupFacts(false, false, false, false));
             List<SetupStep> cust = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false));
-            T.Eq("Add your own tenant", own[1].Title, "own organization words");
-            T.Check(own[0].Text != cust[0].Text, "Hosted storage explained for each");
+            T.Eq("Set up your organization", own[0].Title, "own organization words");
+            T.Check(own[0].Text != cust[0].Text, "the words differ for each");
             T.Check(own[0].Text.IndexOf("customer", StringComparison.OrdinalIgnoreCase) < 0, "no customers for your own organization");
             for (int i = 0; i < own.Count; i++) T.Eq(cust[i].Id, own[i].Id, "same steps " + i);
             foreach (SetupStep x in own)
@@ -128,7 +131,7 @@ namespace TrackVice.Tests
             T.Check(!GettingStarted.ShowBar(GettingStarted.Own, true, part), "bar hidden by the person");
             T.Check(!GettingStarted.ShowBar(GettingStarted.Own, false, done), "bar hidden when all are done");
             T.Check(!GettingStarted.ShowBar(null, false, part), "no bar before choosing to set up");
-            T.Eq("Getting started: 1 of 4 done. Next: Add your own tenant.", GettingStarted.BarText(part), "bar text");
+            T.Eq("Get started: 0 of 3 done. Next: Set up your organization.", GettingStarted.BarText(part), "bar text");
         }
 
         static Session S(params string[] phases)
@@ -203,7 +206,7 @@ namespace TrackVice.Tests
             List<string> intune = Ids(DeviceSides.Intune);
             List<string> sccm = Ids(DeviceSides.Sccm);
             List<string> cust = new List<string>();
-            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers("Contoso")) if (!e.Separator) cust.Add(e.Id);
+            foreach (DeviceMenuEntry e in DeviceMenu.ForCustomers("Contoso", true)) if (!e.Separator) cust.Add(e.Id);
             foreach (string id in DeviceMenu.Before) T.Check(intune.Contains(id) || sccm.Contains(id) || cust.Contains(id), "still in the Devices or the Customers menu: " + id);
             // Setting up moved to the Customers menu, and is in neither side of the Devices menu any more.
             foreach (string id in new string[] { DeviceMenu.SetupWizard, DeviceMenu.Customers, DeviceMenu.AddCustomer, DeviceMenu.NewCustomer, DeviceMenu.TsAgent })

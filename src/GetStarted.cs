@@ -49,7 +49,7 @@ namespace TrackVice
     {
         public const string Storage = "storage", Publish = "publish", Customer = "customer", Script = "script", Test = "test", Sccm = "sccm";
         public const string HiddenPref = "GetStartedHidden", ShownPref = "GetStartedShown";
-        public const string GuideLink = "the guide, in the part \"Test on one device first\"";
+        public const string GuideLink = "The guide, in the part \"Test on one device first\",";
 
         public static List<GetStartedStep> Steps(GetStartedState s)
         {

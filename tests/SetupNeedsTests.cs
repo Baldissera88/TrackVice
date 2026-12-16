@@ -86,8 +86,8 @@ namespace TrackVice.Tests
             foreach (NeedItem i in mine) if (i.Id == "consent" && i.Text.Contains("DeviceManagementScripts.ReadWrite.All") && i.Text.Contains("Group.ReadWrite.All")) consent = true;
             T.Check(consent, "checklist: the consent line names both permissions");
             List<SetupStep> steps = GettingStarted.Steps(GettingStarted.Customers, new FixedSetupFacts(false, false, false, false));
-            T.Check(steps[0].Text.Contains("Storage Account Contributor") && steps[1].Text.Contains("Intune Administrator"), "checklist: Getting started says what the first two steps need");
-            T.Check(!steps[2].Text.Contains("Contributor") && !steps[3].Text.Contains("Administrator"), "checklist: the other steps say nothing of it");
+            T.Check(steps[0].Text.Contains("Storage Account Contributor") && steps[0].Text.Contains("Intune Administrator"), "checklist: Get started says what the first step needs, for the storage and for Intune");
+            T.Check(!steps[1].Text.Contains("Contributor") && !steps[2].Text.Contains("Administrator"), "checklist: the other steps say nothing of it");
             T.Check(SetupNeeds.StorageChecklist().Count >= 3, "checklist: Hosted storage has one");
             T.Check(SetupNeeds.LinksChecklist().Count >= 3, "checklist: the guide with links has one");
         }

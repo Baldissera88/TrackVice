@@ -112,7 +112,7 @@ namespace TrackVice
         // What is ticked in the What you need box of step 1.
         readonly HashSet<string> ticks = new HashSet<string>();
 
-        public AddCustomerDialog(Theme t, CustomerBook book, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, string folder, bool isDemo) : base("Set up a customer in Hosted storage", t, web, isDemo)
+        public AddCustomerDialog(Theme t, CustomerBook book, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, string folder, bool isDemo) : base("Add customer", t, web, isDemo)
         {
             this.book = book;
             this.secrets = secrets;
@@ -576,7 +576,7 @@ namespace TrackVice
                     try
                     {
                         string tid = api.Tenant();
-                        AddCustomerUi.CheckTenant(this, book, run.Customer, tid, web, graphIn.Token, graphIn.Account, "Set up a customer", demo);
+                        AddCustomerUi.CheckTenant(this, book, run.Customer, tid, web, graphIn.Token, graphIn.Account, "Add customer", demo);
                         string tp = AddCustomerRun.TenantProblem(book, run.Customer, tid);
                         if (tp != null) throw new SetupException(tp);
                         Customer other = AddCustomerRun.OtherInTenant(book, run.Customer, tid);
@@ -599,7 +599,7 @@ namespace TrackVice
             if (demo) return true;
             bool yes = false;
             string q = "Intune in " + (run.Tenant.Length > 0 ? run.Tenant : "this tenant") + " has a platform script called " + ScriptNames.Shown(book, run.Customer) + " already.\n\nReplace its content with the script for " + run.Customer + "? No keeps its content. Either way it is assigned to the group.";
-            Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; });
+            Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Add customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes; });
             return yes;
         }
 
@@ -608,7 +608,7 @@ namespace TrackVice
             if (demo) return true;
             bool yes = false;
             string q = "The Intune sign-in is to the tenant of the customer " + other.Name + ".\n\nAdd the platform script for " + run.Customer + " to that tenant? Its devices would then upload to the container of " + run.Customer + ".";
-            Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes; });
+            Invoke((MethodInvoker)delegate { yes = MessageBox.Show(this, q, "Add customer", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes; });
             return yes;
         }
 

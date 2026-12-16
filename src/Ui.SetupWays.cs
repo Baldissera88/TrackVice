@@ -820,7 +820,7 @@ namespace TrackVice
             if (Dest == SetupDestinations.Azure && code != null)
                 l.Add(Row(Glyphs.Shield, "Customer code", CustomerCodes.Masked(code) + "\nOne line that tells the devices where to upload. Keep it like a password.", CopyButton("customer code", delegate { return code; })));
             bool intune = state.Way == SetupWays.Intune || state.Way == SetupWays.Both;
-            string more = Dest == SetupDestinations.Share ? "" : " Customers > Customer code\u2026 shows it again.";
+            string more = Dest == SetupDestinations.Share ? "" : " Customer code\u2026 in Customers shows it again.";
             ScriptRow(l, "Script for the devices", intune && SetupWizard.UsesIntune(state.Target)
                 ? "It is in Intune already. Copy it only to run it by hand on a test PC." + more
                 : intune ? "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC." + more
