@@ -101,7 +101,7 @@ namespace TrackVice
             b.Append(w.Mode).Append('|').Append(w.Watching).Append('|').Append(w.Overall).Append('|').Append((int)Math.Round(w.Progress * 100)).Append('|').Append(w.Elapsed);
             b.Append('|').Append(s.Computer).Append('|').Append(s.Items.Count).Append('|').Append(s.Findings.Count).Append('|').Append(s.Events.Count);
             if (w.Words != null) b.Append('|').Append(w.Words.Lead).Append('|').Append(w.Words.StateWords);
-            foreach (Item i in s.Items) b.Append(';').Append(i.Key).Append(':').Append((int)i.State).Append(':').Append(i.Percent).Append(':').Append(i.ExitCode);
+            foreach (Item i in s.Items) b.Append(';').Append(i.Key).Append(':').Append((int)i.State).Append(':').Append(i.Percent).Append(':').Append(i.ExitCode).Append(':').Append(i.Verdict != null ? i.Verdict.Code : "");
             return b.ToString();
         }
 
@@ -277,20 +277,54 @@ namespace TrackVice
             }
         }
 
-        // "Done", "Failed \u00b7 8", "Waiting", "Installing 42 %".
+        // The verdict of an item when it still describes the item: the state it asked for is the state the item has.
+        public static Verdict VerdictOf(Item i)
+        {
+            Verdict v = i != null ? i.Verdict : null;
+            return v != null && v.State == i.State ? v : null;
+        }
+
+        public static int ChipLevel(Item i)
+        {
+            Verdict v = VerdictOf(i);
+            return v != null ? v.Level : ChipLevel(i.State);
+        }
+
+        // The state word of an attempt in the attempt list. The newest attempt of an item with a verdict says what the sources
+        // said about it: a run reported as failed that did not fail, an install that is only waited for.
+        public static string AttemptState(Item i, Attempt a)
+        {
+            string word = States.Label(a.State);
+            Verdict v = VerdictOf(i);
+            if (v == null || a != i.Current) return word;
+            if (a.State == State.Failed && (v.Code == VerdictCodes.DoneWithNote || v.Code == VerdictCodes.ReportedFailedNoError)) return "Reported failed";
+            if (v.State == State.Pending && States.IsActive(a.State)) return "Waiting";
+            if (v.State == State.Succeeded && a.State != State.Succeeded && a.State != State.Failed) return "Done";
+            return word;
+        }
+
+        // "Done", "Failed \u00b7 8", "Waiting", "Installing 42 %", "Installed \u00b7 Intune waiting". The chip of a verdict wins.
         public static string Chip(Item i)
         {
+            Verdict v = VerdictOf(i);
+            if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
             if (i.State == State.Failed && i.ExitCode.HasValue && i.ExitCode.Value != 0) return "Failed \u00b7 " + Errors.Short(i.ExitCode);
-            if (States.IsActive(i.State) && i.Percent.HasValue) return States.Label(i.State) + " " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
+            if (States.IsActive(i.State) && ItemClock.ShowPercent(i)) return States.Label(i.State) + " " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
             return States.Label(i.State);
         }
 
-        // "Script \u00b7 finished: success", "Win32 app \u00b7 required \u00b7 usually 4 min".
+        // "Script \u00b7 finished: success", "Script \u00b7 finished: success \u00b7 note", "Win32 app \u00b7 required \u00b7 usually 4 min".
         public static string Sub(Item i, DateTime nowUtc)
         {
             List<string> l = new List<string>();
             if (!string.IsNullOrEmpty(i.Kind)) l.Add(i.Kind);
             if (i.Expected) l.Add("not on the device yet");
+            Verdict v = VerdictOf(i);
+            if (v != null && !string.IsNullOrEmpty(v.Sub))
+            {
+                l.Add(v.Sub);
+                return string.Join(" \u00b7 ", l.ToArray());
+            }
             switch (i.State)
             {
                 case State.Succeeded: l.Add("finished: success"); break;
@@ -307,10 +341,7 @@ namespace TrackVice
 
         public static string Time(Item i, DateTime nowUtc)
         {
-            if (i.Expected) return "\u2013";
-            TimeSpan? d = i.Duration(nowUtc);
-            if (!d.HasValue || (i.State == State.Pending || i.State == State.Unknown)) return "\u2013";
-            return Txt.DurationShort(d);
+            return ItemClock.TimeText(i, nowUtc) ?? "\u2013";
         }
 
         public static ItemRow Row(Item i, DateTime nowUtc)
@@ -321,7 +352,7 @@ namespace TrackVice
             r.Name = i.DisplayName;
             r.Sub = Sub(i, nowUtc);
             r.Chip = Chip(i);
-            r.Level = ChipLevel(i.State);
+            r.Level = ChipLevel(i);
             r.Time = Time(i, nowUtc);
             r.Failed = i.State == State.Failed;
             return r;
@@ -360,23 +391,39 @@ namespace TrackVice
                 if (x.ItemKey != i.Key) continue;
                 if (f == null || x.Severity > f.Severity) f = x;
             }
-            if (f != null)
+            Verdict v = VerdictOf(i);
+            if (v != null && v.State != State.Failed && !string.IsNullOrEmpty(v.What))
+            {
+                // What the sources said and why they differ; a failure keeps the words of its finding.
+                e.What = v.What + (string.IsNullOrEmpty(v.Why) ? "" : " " + v.Why);
+                e.Todo = v.Todo;
+            }
+            else if (f != null)
             {
                 e.What = f.Message;
                 e.Todo = f.Hint;
             }
+            string waiting = i.State == State.Pending || i.State == State.Unknown ? WaitingSentence(i, nowUtc) : null;
+            if (!string.IsNullOrEmpty(e.What) && waiting != null && v != null) e.What += " " + waiting;
             if (string.IsNullOrEmpty(e.What))
             {
                 if (i.State == State.Failed)
                     e.What = i.ExitCode.HasValue && i.ExitCode.Value != 0 ? "It failed with " + Errors.Describe(i.ExitCode.Value) + "." : "It failed.";
                 else if (States.IsActive(i.State))
                 {
-                    TimeSpan? d = i.Duration(nowUtc);
-                    e.What = States.Label(i.State) + (i.Percent.HasValue ? ", " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %" : "") + (d.HasValue ? ", for " + Txt.DurationShort(d) : "") + ".";
+                    // "Installing for 2 min." Never "100 %" for an item that is not done, and never "for 0 s".
+                    string run = ItemClock.Running(i, nowUtc);
+                    e.What = States.Label(i.State) + (ItemClock.ShowPercent(i) ? ", " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %," : "") + (run != null ? " for " + run : "") + ".";
+                    if (i.Kind == Kinds.Office && v == null && !HasOfficeEvidence(i) && ItemClock.RunningTime(i, nowUtc) > TimeSpan.FromMinutes(30))
+                        e.What += " " + OldAgentWords;
                 }
-                else if (i.State == State.Succeeded) e.What = "It finished" + (i.Duration(nowUtc).HasValue ? " in " + Txt.DurationShort(i.Duration(nowUtc)) : "") + ".";
+                else if (i.State == State.Succeeded)
+                {
+                    string took = ItemClock.Running(i, nowUtc);
+                    e.What = "It finished" + (took != null ? " in " + took : "") + ".";
+                }
                 else if (i.Expected) e.What = "The deployment is expected to bring it. It has not shown on the device yet.";
-                else e.What = States.Label(i.State) + ".";
+                else e.What = States.Label(i.State) + "." + (waiting != null ? " " + waiting : "");
             }
             if (string.IsNullOrEmpty(e.Todo) && i.State == State.Failed)
             {
@@ -384,6 +431,23 @@ namespace TrackVice
                 e.Todo = hint ?? (i.LogFile != null ? "Open the log of this item and read the lines around the error." : null);
             }
             return e;
+        }
+
+        public const string OldAgentWords = "Agents before 3.0.1 do not send the Office CSP retries; update the agent to see why it waits.";
+
+        static bool HasOfficeEvidence(Item i)
+        {
+            return i.Get(InfoKeys.OfficeCspTries) != null || i.Get(InfoKeys.C2RVersion) != null;
+        }
+
+        // "Waiting for 11 h 02 min, since 22:05." for an item that waits.
+        static string WaitingSentence(Item i, DateTime nowUtc)
+        {
+            if (i.Verdict == null && !i.StartUtc.HasValue) return null;
+            TimeSpan? w = ItemClock.WaitingFor(i, i.Verdict, nowUtc);
+            DateTime? since = ItemClock.WaitingSince(i, i.Verdict);
+            if (!w.HasValue || !since.HasValue) return null;
+            return "Waiting for " + Txt.DurationShort(w) + ", since " + Txt.LocalTime(since.Value).Substring(0, 5) + ".";
         }
 
         static bool IsGuid(string s)

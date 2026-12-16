@@ -424,6 +424,8 @@ namespace TrackVice
                 if (s == State.Succeeded && i.Reboot) s = State.WaitingReboot;
                 // Download progress is not install progress.
                 if (i.State == State.Downloading && (s == State.Installing || s == State.Detecting) && !o.Percent.HasValue) i.Percent = null;
+                // A finished item that is reported as running again shows no progress from its earlier run.
+                if ((i.State == State.Succeeded || i.State == State.WaitingReboot) && (States.IsActive(s) || s == State.Pending) && !o.Percent.HasValue) i.Percent = null;
                 i.State = s;
                 i.StateUtc = t;
                 if (States.IsActive(s))

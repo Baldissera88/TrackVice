@@ -1014,7 +1014,7 @@ namespace TrackVice
                 r.Tag = States.Label(i.State);
                 r.Tone = StateLook.Color(i.State, theme);
                 r.Text = i.DisplayName;
-                r.Right = Txt.Duration(i.Duration(now));
+                r.Right = ItemClock.ListTime(i, now);
                 m.Rows.Add(r);
             }
             detailView.SetModel(m);
@@ -1028,7 +1028,7 @@ namespace TrackVice
             m.Key = i.Key;
             m.Title = i.DisplayName;
             m.Tile = DetailText.KindCode(i.Kind);
-            m.PillTone = i.Expected ? theme.Text3 : StateLook.Color(i.State, theme);
+            m.PillTone = i.Expected ? theme.Text3 : StateLook.Color(i, theme);
             m.Pill = StateLook.StateText(i);
             List<string> where = new List<string>();
             if (!string.IsNullOrEmpty(i.Kind)) where.Add(i.Kind);
@@ -1053,7 +1053,7 @@ namespace TrackVice
             if (unexplained && i.State != State.Failed) m.Result.Add(Kv("Exit code", Errors.Describe(i.ExitCode.Value), false));
             string inst = i.Get("Installer exit code");
             if (!string.IsNullOrEmpty(inst)) m.Result.Add(Kv("Installer exit code", inst, true));
-            if (States.IsActive(i.State) && i.Percent.HasValue)
+            if (ItemClock.ShowPercent(i))
             {
                 DetailKv k = Kv("Progress", i.Percent.Value + " %", false);
                 k.Bar = i.Percent.Value / 100.0;
@@ -1061,8 +1061,8 @@ namespace TrackVice
             }
             if (i.StartUtc.HasValue) m.Result.Add(Kv("Started", Txt.Local(i.StartUtc.Value), false));
             if (i.EndUtc.HasValue) m.Result.Add(Kv("Ended", Txt.Local(i.EndUtc.Value), false));
-            string took = Txt.Duration(i.Duration(now));
-            if (!string.IsNullOrEmpty(took)) m.Result.Add(Kv(States.IsActive(i.State) ? "Running for" : "Took", took, false));
+            string took = ItemClock.ListTime(i, now);
+            if (!string.IsNullOrEmpty(took)) m.Result.Add(Kv(States.IsActive(i.State) ? "Running for" : i.State == State.Pending || i.State == State.Unknown ? "Waiting for" : "Took", took, false));
             if (!i.Expected && i.LastUtc > DateTime.MinValue) m.Result.Add(Kv(DetailClock.LastLabel(engine.Mode), Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, NewsStopped ? DateTime.UtcNow : now) + ")", false));
             if (engine.NewsStopped && i.Origin == Origins.Intune && !States.IsFinal(i.State)) m.Callouts.Insert(0, Callout(DetailCallout.Note, engine.News.Newer != null ? "Replaced" : "No news", null, NewsLine(), theme.Text2));
 
@@ -1079,7 +1079,7 @@ namespace TrackVice
                     d.Open = !a.EndUtc.HasValue;
                     d.End = a.EndUtc.HasValue ? a.EndUtc.Value : (now > a.StartUtc ? now : a.StartUtc);
                     d.Tone = StateLook.Color(a.State, theme);
-                    d.Label = DetailText.AttemptLabel(a.Index, d.End - d.Start, d.Open, States.Label(a.State), a.ExitCode, a.Reboot);
+                    d.Label = DetailText.AttemptLabel(a.Index, d.End - d.Start, d.Open, WatchHead.AttemptState(i, a), a.ExitCode, a.Reboot);
                     d.Times = Txt.LocalTime(a.StartUtc) + (a.EndUtc.HasValue ? " → " + Txt.LocalTime(a.EndUtc.Value) : " →");
                     d.RestartBefore = before != null && DetailText.RestartBetween(before.EndUtc ?? before.StartUtc, a.StartUtc, before.Reboot, restarts);
                     m.Attempts.Add(d);

@@ -22,6 +22,14 @@ namespace TrackVice
             }
         }
 
+        // The colour of an item's pill: its state's, and a warning for a verdict that asks for one.
+        public static Color Color(Item i, Theme t)
+        {
+            Verdict v = WatchHead.VerdictOf(i);
+            if (v != null && v.Level == WatchHead.Warn) return t.WarnFg;
+            return Color(i.State, t);
+        }
+
         public static void Icon(Graphics g, State s, RectangleF r, Theme t, float spin)
         {
             SmoothingMode old = g.SmoothingMode;
@@ -124,12 +132,23 @@ namespace TrackVice
             if (w > 0.5f) Shapes.Fill(g, new RectangleF(r.X, r.Y, Math.Max(w, r.Height), r.Height), rad, fill);
         }
 
+        // The words of the pill: the chip of a verdict, else the state, its progress while it runs, and a failure's code.
         public static string StateText(Item i)
         {
+            Verdict v = WatchHead.VerdictOf(i);
+            if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
             string s = AppGroups.StateLabel(i);
-            if (States.IsActive(i.State) && i.Percent.HasValue && i.Percent.Value > 0 && i.Percent.Value < 100) s += "  " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
-            else if (i.State == State.Failed && i.ExitCode.HasValue) s += " · " + Errors.Short(i.ExitCode);
+            if (States.IsActive(i.State) && ItemClock.ShowPercent(i)) s += "  " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
+            else if (i.State == State.Failed && i.ExitCode.HasValue) s += " \u00b7 " + Errors.Short(i.ExitCode);
             return s;
+        }
+
+        // The pill of a narrow row: no progress, the chip of a verdict, a failure's code.
+        public static string PillText(Item i)
+        {
+            Verdict v = WatchHead.VerdictOf(i);
+            if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            return AppGroups.StateLabel(i) + (i.State == State.Failed && i.ExitCode.HasValue ? " \u00b7 " + Errors.Short(i.ExitCode) : "");
         }
     }
 
@@ -448,7 +467,7 @@ namespace TrackVice
         {
             Fade f;
             if (i.Key != null && fades.TryGetValue(i.Key, out f)) return FadeColor(f);
-            return StateLook.Color(i.State, T);
+            return StateLook.Color(i, T);
         }
 
         // The apps of the Apps phase in their groups, each after a sub-header row. Null entries in the list stand for the headers.
@@ -872,7 +891,7 @@ namespace TrackVice
             int right = r.Right - Dpi.S(16);
             bool active = States.IsActive(i.State) && !i.Expected;
             Color sc = i.Expected ? T.Text3 : PillColor(i);
-            string dur = Txt.Duration(i.Duration(nowUtc));
+            string dur = ItemClock.ListTime(i, nowUtc);
             string tries = i.Attempts.Count > 1 ? "×" + i.Attempts.Count : null;
             Font num = T.Num(Fonts.Ui);
             Color durC = dim ? T.Text3 : T.Text2;
@@ -896,7 +915,7 @@ namespace TrackVice
             else
             {
                 // Stacked at the right: the pill beside the name, the time (and the bar while running) beside the meta line.
-                string st = AppGroups.StateLabel(i) + (i.State == State.Failed && i.ExitCode.HasValue ? " · " + Errors.Short(i.ExitCode) : "");
+                string st = StateLook.PillText(i);
                 int pw = Math.Min(Dpi.S(150), ListLook.PillWidth(st));
                 RectangleF pr = new RectangleF(right - pw, r.Y + Dpi.S(7), pw, ph);
                 ListLook.Pill(g, st, pr, sc, under, T, i.Expected);
@@ -939,7 +958,7 @@ namespace TrackVice
         void Progress(Graphics g, Item i, RectangleF br, Color c, Color under)
         {
             Color track = Theme.Mix(under, T.Text3, T.IsDark ? 0.24f : 0.2f);
-            if (i.Percent.HasValue) ListLook.Bar(g, br, i.Percent.Value / 100.0, c, track);
+            if (ItemClock.ShowPercent(i)) ListLook.Bar(g, br, i.Percent.Value / 100.0, c, track);
             else ListLook.Sliding(g, br, spin / 360f, c, track);
         }
 
