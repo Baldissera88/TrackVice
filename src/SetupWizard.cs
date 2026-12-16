@@ -1981,6 +1981,10 @@ namespace TrackVice
         // customer code, signed with access policies. TrackVice and agent/settings.json are published there, signed with
         // the update key of this PC. Nothing goes to Hosted storage. Running it again finds and uses what is there; an
         // account whose customer code is kept on this PC gets no new links, so its devices keep sending.
+        // True only after the owner confirmed Make new links for an account that holds TrackVice's links already
+        // (RotationWords.Warning is shown first). Without it an account in use gets its links signed again, not replaced.
+        public bool ReplaceLinks;
+
         public void RunCustomerStorage(Arm arm, StoragePlan plan, byte[] exe, string version)
         {
             if (plan == null || arm == null) throw new SetupException("Not signed in.");
@@ -2056,8 +2060,24 @@ namespace TrackVice
             List<string> users = KeptOn(acct.Name);
             if (users.Count == 0 && st.Links == null)
             {
-                Progress("Signing the links...");
-                st.MakeLinks(arm, Now());
+                // An account that holds TrackVice's policies already is in use, here or on another PC: new policies would
+                // stop its links everywhere. Its links are signed again from them, and nothing is written, unless the owner
+                // confirmed new links (ReplaceLinks).
+                ExistingLinks found = null;
+                if (!ReplaceLinks && !st.NewAccount)
+                {
+                    Progress("Looking for links made before...");
+                    // Policies that cannot be read are not replaced either: signing the links reads them again and falls back to
+                    // links without a policy when it cannot.
+                    try { found = ExistingLinks.Find(arm.Web, AgentAccess.Account(acct, arm.Key(acct)), st.AgentContainer, Now()); }
+                    catch (SetupException ex) { if (ex.Message.Contains("TrackVice policies")) throw; found = null; }
+                }
+                if (found != null) st.UseExisting(found);
+                else
+                {
+                    Progress("Signing the links...");
+                    st.MakeLinks(arm, Now());
+                }
             }
             Progress("Reading the account key...");
             string key = arm.Key(acct);
@@ -2107,6 +2127,8 @@ namespace TrackVice
             else if (published.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "It was there already.", "", true);
             if (users.Count > 0)
                 State.Note(SetupWizard.Storage, "Customer code", "Kept: " + string.Join(", ", users.ToArray()) + (users.Count == 1 ? " uses" : " use") + " this storage account already, so no new links were made and the devices keep sending.", "", true);
+            else if (st.Links != null && st.LinksReused)
+                State.Note(SetupWizard.Storage, "Links for the customer code", RotationWords.InUse(st.LinksMadeUtc) + " They work until " + st.Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".", "", true);
             else if (st.Links != null)
                 State.Note(SetupWizard.Storage, "Links for the customer code", st.Links.Revocable
                     ? "Signed with access policies, so they can be stopped. They work until " + st.Links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "."
@@ -2811,6 +2833,7 @@ namespace TrackVice
         public void StartOver()
         {
             ReplaceOtherKey = false;
+            ReplaceLinks = false;
             SetupWizardState fresh = new SetupWizardState();
             State.Destination = fresh.Destination;
             State.Step = fresh.Step;

@@ -4,6 +4,7 @@ namespace TrackVice
     using System.Collections.Generic;
     using System.Diagnostics;
     using System.Drawing;
+    using System.Globalization;
     using System.IO;
     using System.Security.Cryptography;
     using System.Text;
@@ -683,7 +684,7 @@ namespace TrackVice
         string code;
         readonly TextBox tAlert;
         readonly Toggle gZone;
-        readonly FlatButton bSave, bGraph, bUpdate, bCheck, bFix, bLinks, bRemove;
+        readonly FlatButton bSave, bGraph, bUpdate, bCheck, bFix, bLinks, bRemove, bGet;
         WebSignIn graphIn;
         ScriptCheck checkResult;
         string checkText = "";
@@ -713,6 +714,7 @@ namespace TrackVice
             bCheck = Button("Check", delegate { CheckIntune(); });
             bFix = Button("Assign only to devices", delegate { FixAssignments(); });
             bLinks = Button("New links", delegate { NewLinks(); });
+            bGet = Button("Get the new links", delegate { GetLinks(); });
             bRemove = Button("Remove customer\u2026", delegate { RemoveCustomer(); });
             string upload = null;
             try { upload = CustomerCode.Parse(code).Upload; }
@@ -793,7 +795,8 @@ namespace TrackVice
             if (container != null)
             {
                 if (!own.KeyKept) l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for New links; it is not kept."));
-                l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of " + container + " with new ones and signs a new upload link and viewer link, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload. Then update the script in Intune.", bLinks));
+                l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of " + container + " with new ones and signs a new upload link and viewer link, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload. Then update the script in Intune. " + RotationWords.Warning, bLinks));
+                l.Add(Row(Glyphs2.Sync, "Get the new links", "If the links were renewed on another PC, this takes the ones that are in Azure now, for this PC. Nothing in Azure is changed.", bGet));
             }
             else if (theirs != null)
             {
@@ -801,7 +804,9 @@ namespace TrackVice
                 bArm.Text = signed ? "Sign in again" : pending != null && armIn != null ? PendingLabel : "Sign in";
                 l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Azure", armText.Length > 0 ? armText : "To " + (customer.Tenant.Length > 0 ? customer.Tenant : "the tenant of the account you use") + ", with Storage Account Contributor on " + theirs + ". Signing in changes nothing.", bArm));
                 bLinks.Enabled = signed;
-                l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of trackvice and trackvice-agent in the customer's storage account " + theirs + " and signs new links, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload or find updates. Then update the script in Intune.", bLinks));
+                l.Add(Row(Glyphs2.Sync, "New links", linksText.Length > 0 ? linksText : "Replaces the access policies of trackvice and trackvice-agent in the customer's storage account " + theirs + " and signs new links, valid for 2 years. The old links stop within 30 seconds, so devices with the old customer code can no longer upload or find updates. Then update the script in Intune. " + RotationWords.Warning, bLinks));
+                bGet.Enabled = signed;
+                l.Add(Row(Glyphs2.Sync, "Get the new links", "If the links were renewed on another PC, this takes the ones that are in " + theirs + " now, and keeps them on this PC. Nothing in Azure is changed.", bGet));
             }
             else l.Add(Row(Glyphs.Info, "New links", "The data of " + customer.Name + " is not in Hosted storage, so TrackVice cannot make new links for it.", null));
             l.Add(Row(Glyphs.Shield, "Remove customer", "Stops every link of " + customer.Name + " at once and removes the customer from TrackVice. Deleting the container with its data is a separate choice.", bRemove));
@@ -821,13 +826,14 @@ namespace TrackVice
         {
             if (busy || theirs == null) return;
             if (armIn == null || !armIn.SignedIn) { note.Say("Sign in to the customer's Azure first.", true); return; }
-            if (!demo && MessageBox.Show(this, "Make new links for " + customer.Name + " in " + theirs + "? The old links stop within 30 seconds, and devices with the old customer code can no longer upload or find updates until they get the new script.", "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, RotationWords.Ask(customer.Name, theirs) + " The old links stop within 30 seconds, also for devices that cannot upload or find updates until they get the new script.", "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            int grace = !demo && MessageBox.Show(this, RotationWords.GraceAsk, "New links", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes ? RotationWords.GraceDays : 0;
             string old = code;
             Arm arm = new Arm(web, armIn.Token);
             CustomerStorageRenewal r = null;
             byte[] exe = demo ? null : RunningExe();
             string version = YourStorageUi.RunningVersion;
-            Work("Making new links...", delegate { r = CustomerStorageRenewal.Make(arm, web, own, old, DateTime.UtcNow, exe, version, demo ? null : YourStorageUi.Keys); }, delegate
+            Work("Making new links...", delegate { r = CustomerStorageRenewal.Make(arm, web, own, old, DateTime.UtcNow, exe, version, demo ? null : YourStorageUi.Keys, grace); }, delegate
             {
                 Customer before = book != null && book.Current != null ? book.Current.Copy() : null;
                 r.Keep(secrets, book, customer.Name);
@@ -835,9 +841,53 @@ namespace TrackVice
                 if (book == CustomerUi.Book) { book.Save(); CustomerUi.Edited(before); }
                 linksText = "New links in " + r.Account + ", signed with the policies " + r.Links.UploadPolicy + " and " + r.Links.ViewerPolicy + (r.Publish.Length > 0 ? " and new agent links" : "") + ", valid until " + r.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy") + ". They work within 30 seconds. The customer code is new.";
                 if (r.OldLinksWithoutPolicy) linksText += " The old links were signed without a policy, so they keep working until they expire or the account key is rotated.";
-                linksText += " Update the script in Intune to give it to new devices.";
+                if (r.GraceDays > 0) linksText += " The links before keep working for " + r.GraceDays + " days.";
+                linksText += " Update the script in Intune to give it to new devices. " + RotationWords.VaultOffer;
+                if (!demo) StaleScriptsUi.Add(new string[] { customer.Name });
                 if (r.PlaceLine.Length > 0) linksText += " " + r.PlaceLine;
                 if (!demo && graphIn != null && graphIn.SignedIn) BeginInvoke((MethodInvoker)delegate { UpdateIntune(); });
+            }, null);
+        }
+
+        // Takes the links that are on the account now (made by a renewal on another PC) for this PC. Nothing is written to Azure.
+        void GetLinks()
+        {
+            if (busy) return;
+            string old = code;
+            if (theirs != null)
+            {
+                if (armIn == null || !armIn.SignedIn) { note.Say("Sign in to the customer's Azure first.", true); return; }
+                Arm arm = new Arm(web, armIn.Token);
+                CustomerStorageRenewal r = null;
+                Work("Getting the new links...", delegate { r = CustomerStorageRenewal.GetExisting(arm, web, own, old, DateTime.UtcNow); }, delegate
+                {
+                    Customer before = book != null && book.Current != null ? book.Current.Copy() : null;
+                    r.Keep(secrets, book, customer.Name);
+                    code = r.Code.ToString();
+                    if (book == CustomerUi.Book) { book.Save(); CustomerUi.Edited(before); }
+                    if (!demo) StaleScriptsUi.Add(new string[] { customer.Name });
+                    linksText = "Took the links of " + r.Account + " as they are, made " + r.MadeUtc.ToLocalTime().ToString("d MMMM yyyy HH:mm", CultureInfo.InvariantCulture) + ", valid until " + r.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + ". Nothing in Azure was changed. Update the script in Intune to give the code to new devices.";
+                    if (!demo && graphIn != null && graphIn.SignedIn) BeginInvoke((MethodInvoker)delegate { UpdateIntune(); });
+                }, null);
+                return;
+            }
+            if (container == null) return;
+            if (!own.KeyKept && !OwnSignedIn) { note.Say("Sign in to Azure first.", true); return; }
+            CustomerRenewal h = null;
+            Work("Getting the new links...", delegate { h = CustomerRenewal.GetExisting(web, OwnWithKey(own), old, DateTime.UtcNow); }, delegate
+            {
+                code = h.Code.ToString();
+                CustomerCodes.Save(secrets, customer.Name, code);
+                Customer c = customer.Copy();
+                c.AgentLocation = h.Links.Viewer;
+                if (book != null && book.Find(customer.Name) != null)
+                {
+                    Customer before = book.Current == null ? null : book.Current.Copy();
+                    book.Update(customer.Name, c);
+                    if (book == CustomerUi.Book) { book.Save(); CustomerUi.Edited(before); }
+                }
+                if (!demo) StaleScriptsUi.Add(new string[] { customer.Name });
+                linksText = "Took the links that are in " + container + " now. Nothing in Azure was changed. Update the script in Intune to give the code to new devices.";
             }, null);
         }
 
@@ -852,7 +902,7 @@ namespace TrackVice
             if (theirs != null) { NewLinksTheirs(); return; }
             if (busy || container == null) return;
             if (!own.KeyKept && !OwnSignedIn) { note.Say("Sign in to Azure first.", true); return; }
-            if (!demo && MessageBox.Show(this, "Make new links for " + customer.Name + "? The old upload and viewer links stop within 30 seconds, and devices with the old customer code can no longer upload until they get the new script.", "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Make new links for " + customer.Name + "? The old upload and viewer links stop within 30 seconds. " + RotationWords.Warning, "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             string old = code;
             CustomerRenewal r = null;
             Work("Making new links...", delegate { r = CustomerRenewal.Make(web, OwnWithKey(own), old, DateTime.UtcNow); }, delegate
@@ -869,7 +919,8 @@ namespace TrackVice
                 }
                 linksText = "New links signed with the policies " + r.Links.UploadPolicy + " and " + r.Links.ViewerPolicy + ", valid until " + r.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy") + ". They work within 30 seconds. The customer code is new.";
                 if (r.OldLinksWithoutPolicy) linksText += " The old links were signed without a policy, so they keep working until they expire or the account key is rotated.";
-                linksText += " Update the script in Intune to give it to new devices.";
+                linksText += " Update the script in Intune to give it to new devices. " + RotationWords.VaultOffer;
+                if (!demo) StaleScriptsUi.Add(new string[] { customer.Name });
                 // Signed in to Intune already: offer the update at once, with its own question.
                 if (!demo && graphIn != null && graphIn.SignedIn) BeginInvoke((MethodInvoker)delegate { UpdateIntune(); });
             }, null);

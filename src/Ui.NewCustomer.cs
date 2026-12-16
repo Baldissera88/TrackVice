@@ -973,7 +973,7 @@ namespace TrackVice
             l.Add(Row(Glyphs.Info, "What this does", "Reads the account key of " + (run.Account != null ? run.Account.Name : "the account") + " and signs the links on this PC. The key is not shown and not saved. The links are shared access signatures for HTTPS only, each for one container or file.", null));
             l.Add(Row(Glyphs2.Calendar, "Valid for", "Make new links before they expire, see Maintenance in docs/AGENT.md.", sValid));
             bLinks.Enabled = run.Links == null;
-            l.Add(Row(Glyphs.Shield, run.Links == null ? "Make the links" : "Done", linksText.Length > 0 ? linksText : "Reads the account key once. Nothing in Azure is changed.", bLinks));
+            l.Add(Row(Glyphs.Shield, run.Links == null ? "Make the links" : "Done", linksText.Length > 0 ? linksText : "Reads the account key once and sets access policies on the containers, so the links can be stopped. If the account has links from before, you are asked first: new ones stop the old.", bLinks));
             if (run.Links == null) return;
             l.Add(new SectionTitle("The links"));
             l.Add(LinkRow("Upload", "Create and Write on " + Arm.Sessions + ". Goes into the script as $Upload.", run.Links.Upload));
@@ -1006,9 +1006,30 @@ namespace TrackVice
             if (busy || run.Account == null) return;
             run.LinkDays = LinkDays;
             Arm a = ArmApi();
-            Work("Reading the account key and signing the links...", delegate { run.MakeLinks(a, DateTime.UtcNow); }, delegate
+            ExistingLinks found = null;
+            Work("Looking for links made before...", delegate
             {
-                linksText = "Made five links, valid until " + run.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture) + ". The key is not kept.";
+                try { found = ExistingLinks.Find(a.Web, AgentAccess.Account(run.Account, a.Key(run.Account)), run.AgentContainer, DateTime.UtcNow); }
+                catch (SetupException) { found = null; }
+            }, delegate
+            {
+                if (found != null)
+                {
+                    // Links of this account are in use: its links are signed again, unless new ones are asked for and confirmed.
+                    DialogResult use = MessageBox.Show(this, RotationWords.InUse(found.MadeUtc) + "\n\nYes uses its links. No makes new ones, which stops the old ones.", "Links", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+                    if (use == DialogResult.Cancel) return;
+                    if (use == DialogResult.Yes)
+                    {
+                        run.UseExisting(found);
+                        linksText = "Used the links of " + run.Account.Name + ", valid until " + run.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture) + ". Nothing in Azure was changed.";
+                        return;
+                    }
+                    if (MessageBox.Show(this, RotationWords.Ask(run.Account.Name, run.Account.Name), "New links", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+                }
+                Work("Reading the account key and signing the links...", delegate { run.MakeLinks(a, DateTime.UtcNow); }, delegate
+                {
+                    linksText = "Made five links, valid until " + run.Links.ExpiresUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.CurrentCulture) + ". The key is not kept.";
+                });
             });
         }
 

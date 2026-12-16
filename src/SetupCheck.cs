@@ -40,7 +40,8 @@ namespace TrackVice
         public const int RetentionSlackDays = 3;
         // Actions the window knows.
         public const string DoSecurity = "security";
-        public const string DoAgentLinks = "agentlinks", DoNewLinks = "newlinks", DoPublish = "publish", DoWizard = "wizard", DoFixScript = "fixscript", DoSignIn = "signin", DoList = "list", DoTest = "test", DoCustomerCode = "customercode";
+        public const string DoAgentLinks = "agentlinks", DoNewLinks = "newlinks", DoPublish = "publish", DoWizard = "wizard", DoFixScript = "fixscript", DoSignIn = "signin", DoList = "list", DoTest = "test", DoCustomerCode = "customercode", DoGetLinks = "getlinks";
+        public const string Rotation = "rotation";
         // Links are renewed in good time: two months before they stop.
         public const int LinkWarnDays = 60;
         // A customer with no device for this long is worth a look.
@@ -85,17 +86,43 @@ namespace TrackVice
         {
             if (c == null || Customer.Blank(c.AgentLocation))
                 return CheckLine.Make(Storage, CheckLevel.Unknown, "Where devices send their progress", "This customer has no agent destination: TrackVice reads it from Intune only.", "Set up a customer", DoWizard);
-            string where = c.AgentLocation.StartsWith("\\\\", StringComparison.Ordinal) ? "The file share" : ReceiverStore.IsReceiver(c.AgentLocation) ? "Your own web server" : "Hosted storage";
+            string where = PlaceName(c.AgentLocation);
             string gone = error != null && where == "Hosted storage" ? StorageReach.Explain(error.Message, new string[] { c.AgentLocation }, null) : null;
             if (gone != null)
                 return CheckLine.Make(Storage, CheckLevel.Bad, "The storage account is gone", Plain(gone) + " Devices cannot send their progress. Set up the storage again in Set up a customer; then this customer needs a new customer code.", "Set up storage again", DoWizard);
             if (error != null)
-                return CheckLine.Make(Storage, CheckLevel.Bad, where + " cannot be read", Plain(error.Message) + " Devices cannot be followed until this works.", "Open the customer code", DoCustomerCode);
+            {
+                bool refused = where.StartsWith("Customer storage", StringComparison.Ordinal) && LinkRotation.ForFailure(error.Message, null, null) != null;
+                return CheckLine.Make(Storage, CheckLevel.Bad, where + " cannot be read", Plain(error.Message) + (refused ? " Azure refuses the viewer link: the links may have been renewed on another PC. Get the new links in the customer code." : "") + " Devices cannot be followed until this works.", refused ? "Get the new links" : "Open the customer code", refused ? DoGetLinks : DoCustomerCode);
+            }
             int n = Count(sessions);
             string shortName = where == "The file share" ? ShareStorage.ShortServer(c.AgentLocation) : null;
             if (shortName != null)
                 return CheckLine.Make(Storage, CheckLevel.Warn, where + " can be read, by a short name", (n == 0 ? "No device has sent anything yet. " : n + (n == 1 ? " device has" : " devices have") + " sent their progress there. ") + ShareStorage.ShortServerWarning(shortName), "", "");
             return CheckLine.Make(Storage, CheckLevel.Good, where + " can be read", n == 0 ? "No device has sent anything yet." : n + (n == 1 ? " device has" : " devices have") + " sent their progress there.", "", "");
+        }
+
+        // What the place of the uploads is called: Hosted storage (a tv- container), Customer storage <account> (the container
+        // trackvice of an account in the customer's Azure), the file share or your own web server.
+        public static string PlaceName(string location)
+        {
+            if (string.IsNullOrEmpty(location)) return "Hosted storage";
+            if (location.StartsWith("\\\\", StringComparison.Ordinal)) return "The file share";
+            if (ReceiverStore.IsReceiver(location)) return "Your own web server";
+            Uri u;
+            if (Uri.TryCreate(location, UriKind.Absolute, out u) && u.AbsolutePath.Trim('/') == Arm.Sessions)
+            {
+                string a = StorageFinder.AccountOf(location);
+                if (a != null) return "Customer storage " + a;
+            }
+            return "Hosted storage";
+        }
+
+        // The renewal of the links on another PC, as a line to fix with Get the new links.
+        public static CheckLine RotationLine(RotationLook look)
+        {
+            if (look == null || !look.Renewed) return null;
+            return CheckLine.Make(Rotation, CheckLevel.Bad, "The links were renewed on another PC", look.Line + " Get the new links to use the same ones here, then update the script in Intune.", "Get the new links", DoGetLinks);
         }
 
         // When the links in the customer code stop working. policies are those of the customer's place in Hosted storage,
@@ -122,9 +149,27 @@ namespace TrackVice
                     if (p.Id == id) { found = true; end = Time(p.Expiry); }
                 // Azure refuses a link whose access policy is not on the container any more, whatever its own end date says.
                 if (!found)
+                {
+                    // A newer pair of policies is there: the links were renewed elsewhere. New links here would stop them.
+                    CheckLine moved = RotationLine(LinkRotation.Look(policies, uploadLink));
+                    if (moved != null) return moved;
+                }
+                if (!found)
                     return CheckLine.Make(Links, CheckLevel.Bad, "The customer code's access policy is gone", "The container has no access policy " + Txt.Clean(id, 64, false) + ", so Azure refuses the upload link. Devices with this code cannot send their progress. Make new links, then update the script in Intune.", "New links", DoNewLinks);
             }
             if (end == null) end = Time(Query(uploadLink, "se"));
+            // A link with a policy has no end of its own. The end saved when the links were made is not proof that Azure
+            // still accepts them (they may have been renewed or removed), so it is never the whole answer.
+            if (end == null && id != null && policies == null)
+            {
+                bool theirs = PlaceName(uploadLink).StartsWith("Customer storage", StringComparison.Ordinal);
+                string saved = known != null ? "This PC has an end date saved for the links (" + known.Value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + "), but that does not show that Azure still accepts them. " : "";
+                if (theirs)
+                    return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", saved + "Sign in to the customer's Azure to check.", "Open the customer code", DoCustomerCode);
+                return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", canRead
+                    ? "TrackVice could not read the access policies, so it cannot tell whether Azure still accepts the links."
+                    : saved + "Sign in to Azure to check.", canRead ? "" : "Sign in", canRead ? "" : DoSignIn);
+            }
             if (end == null) end = known;
             if (end == null)
                 return CheckLine.Make(Links, CheckLevel.Unknown, "The customer code", canRead ? "TrackVice could not tell when the code stops working." : "Sign in to Azure to see when the code stops working: the account key of Hosted storage is not kept on this PC.", canRead ? "" : "Sign in", canRead ? "" : DoSignIn);

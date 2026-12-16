@@ -248,6 +248,12 @@ namespace TrackVice
         // The policies with TrackVice's agent policies replaced by a new pair. Others are kept as they are.
         public static List<AccessPolicy> Replace(List<AccessPolicy> have, DateTime nowUtc, int days, out string read, out string publish)
         {
+            return Replace(have, nowUtc, days, 0, out read, out publish);
+        }
+
+        // As CustomerAccess.Replace: graceDays above 0 keeps the last pair for that many days.
+        public static List<AccessPolicy> Replace(List<AccessPolicy> have, DateTime nowUtc, int days, int graceDays, out string read, out string publish)
+        {
             List<AccessPolicy> l = new List<AccessPolicy>();
             int gen = 0;
             foreach (AccessPolicy p in have)
@@ -256,6 +262,9 @@ namespace TrackVice
                 if (g > 0) gen = Math.Max(gen, g);
                 else l.Add(p);
             }
+            if (graceDays > 0)
+                foreach (AccessPolicy p in have)
+                    if (Generation(p.Id) == gen && gen > 0) l.Add(CustomerAccess.Limited(p, nowUtc.AddDays(graceDays)));
             gen = CustomerAccess.Next(gen);
             read = CustomerAccess.Name(Read, gen);
             publish = CustomerAccess.Name(Publish, gen);
@@ -273,12 +282,17 @@ namespace TrackVice
         // earlier pair stop within 30 seconds.
         public static AgentAccessLinks Grant(IWeb web, OwnStorage own, string container, DateTime nowUtc, int days)
         {
+            return Grant(web, own, container, nowUtc, days, 0);
+        }
+
+        public static AgentAccessLinks Grant(IWeb web, OwnStorage own, string container, DateTime nowUtc, int days, int graceDays)
+        {
             if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of the storage is needed to sign the links.");
             List<AccessPolicy> have = ContainerAcl.Get(web, own, container, nowUtc);
             string read, publish;
-            List<AccessPolicy> next = Replace(have, nowUtc, days, out read, out publish);
+            List<AccessPolicy> next = Replace(have, nowUtc, days, graceDays, out read, out publish);
             if (next.Count > ContainerAcl.Max)
-                throw new SetupException("The container " + container + " has " + (next.Count - 2) + " access policies that TrackVice did not make. Azure allows " + ContainerAcl.Max + " in all, and TrackVice needs 2. Remove some in the Azure portal.");
+                throw new SetupException("The container " + container + " has " + (next.Count - (graceDays > 0 ? 4 : 2)) + " access policies that TrackVice did not make. Azure allows " + ContainerAcl.Max + " in all, and TrackVice needs " + (graceDays > 0 ? 4 : 2) + (graceDays > 0 ? " to keep the old links for a while" : "") + ". Remove some in the Azure portal.");
             ContainerAcl.Set(web, own, container, next, nowUtc);
             AgentAccessLinks l = new AgentAccessLinks();
             l.ReadPolicy = read;
@@ -445,6 +459,13 @@ namespace TrackVice
         // The policies of the container with TrackVice's replaced by a new pair. Others are kept as they are.
         public static List<AccessPolicy> Replace(List<AccessPolicy> have, DateTime nowUtc, int days, out string upload, out string viewer)
         {
+            return Replace(have, nowUtc, days, 0, out upload, out viewer);
+        }
+
+        // With graceDays above 0 the pair of the highest generation is kept too, ending at the first of its own end and
+        // nowUtc + graceDays, so devices with the old code have that long to get the new one. Older generations go.
+        public static List<AccessPolicy> Replace(List<AccessPolicy> have, DateTime nowUtc, int days, int graceDays, out string upload, out string viewer)
+        {
             List<AccessPolicy> l = new List<AccessPolicy>();
             int gen = 0;
             foreach (AccessPolicy p in have)
@@ -453,6 +474,9 @@ namespace TrackVice
                 if (g > 0) gen = Math.Max(gen, g);
                 else l.Add(p);
             }
+            if (graceDays > 0)
+                foreach (AccessPolicy p in have)
+                    if (Generation(p.Id) == gen && gen > 0) l.Add(Limited(p, nowUtc.AddDays(graceDays)));
             gen = CustomerAccess.Next(gen);
             upload = Name(Upload, gen);
             viewer = Name(Viewer, gen);
@@ -460,6 +484,16 @@ namespace TrackVice
             l.Add(Policy(upload, st, se, UploadPerms));
             l.Add(Policy(viewer, st, se, ViewerPerms));
             return l;
+        }
+
+        // A copy of a policy that ends no later than the given time.
+        public static AccessPolicy Limited(AccessPolicy p, DateTime endUtc)
+        {
+            AccessPolicy c = new AccessPolicy();
+            c.Id = p.Id; c.Start = p.Start; c.Expiry = p.Expiry; c.Permission = p.Permission;
+            DateTime? e = ExistingLinks.Time(p.Expiry);
+            if (e == null || e.Value > endUtc) c.Expiry = SasLinks.Time(endUtc);
+            return c;
         }
 
         static AccessPolicy Policy(string id, string start, string expiry, string perms)
@@ -476,12 +510,17 @@ namespace TrackVice
         // has no policies, so they are not read first.
         public static CustomerLinks Grant(IWeb web, OwnStorage own, string container, bool justMade, DateTime nowUtc, int days)
         {
+            return Grant(web, own, container, justMade, nowUtc, days, 0);
+        }
+
+        public static CustomerLinks Grant(IWeb web, OwnStorage own, string container, bool justMade, DateTime nowUtc, int days, int graceDays)
+        {
             if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of Hosted storage is needed to sign the links.");
             List<AccessPolicy> have = justMade ? new List<AccessPolicy>() : ContainerAcl.Get(web, own, container, nowUtc);
             string up, view;
-            List<AccessPolicy> next = Replace(have, nowUtc, days, out up, out view);
+            List<AccessPolicy> next = Replace(have, nowUtc, days, graceDays, out up, out view);
             if (next.Count > ContainerAcl.Max)
-                throw new SetupException("The container " + container + " has " + (next.Count - 2) + " access policies that TrackVice did not make. Azure allows " + ContainerAcl.Max + " in all, and TrackVice needs 2. Remove some in the Azure portal.");
+                throw new SetupException("The container " + container + " has " + (next.Count - (graceDays > 0 ? 4 : 2)) + " access policies that TrackVice did not make. Azure allows " + ContainerAcl.Max + " in all, and TrackVice needs " + (graceDays > 0 ? 4 : 2) + (graceDays > 0 ? " to keep the old links for a while" : "") + ". Remove some in the Azure portal.");
             ContainerAcl.Set(web, own, container, next, nowUtc);
             CustomerLinks l = new CustomerLinks();
             l.Container = container;
@@ -564,6 +603,10 @@ namespace TrackVice
         public string Publish = "";
         public string Account = "";
         public bool OldLinksWithoutPolicy;
+        // Days the links before keep working, or 0 to stop them at once (the default).
+        public int GraceDays;
+        // For GetExisting: when the links were made.
+        public DateTime MadeUtc;
         // What was found in trackvice-agent, and done there (AgentPlace): the running TrackVice is published over an
         // older one. Null when it was not looked at. PlaceProblem is why it could not be, or empty.
         public PlaceLook Place;
@@ -589,18 +632,8 @@ namespace TrackVice
             return a;
         }
 
-        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc)
+        static AzureAccount FindAccount(Arm arm, string name)
         {
-            return Make(arm, web, own, code, nowUtc, null, null, null);
-        }
-
-        // With exe, its version and the update keys of this PC, trackvice-agent is brought up to the running TrackVice
-        // too, when it holds an older version (or this one without its exe). A newer one, or latest.json signed with
-        // another key, is kept; Check my setup has Publish for that. A failure there does not undo the new links.
-        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc, byte[] exe, string version, IUpdateKeyStore keys)
-        {
-            string name = AccountOf(code, own);
-            if (name == null) throw new SetupException("This customer's data is not in a storage account of its own, so these are not its links.");
             AzureAccount acct = null;
             foreach (AzureSubscription s in arm.Subscriptions())
             {
@@ -611,16 +644,63 @@ namespace TrackVice
                 if (acct != null) break;
             }
             if (acct == null) throw new SetupException("The storage account " + name + " is not in the subscriptions your account sees in this tenant. Sign in to the customer's tenant with an account that has Storage Account Contributor on it.");
+            return acct;
+        }
+
+        // The links of the policies that are on the account now, signed again, with nothing written to it: for a PC whose
+        // customer code is older than a renewal done elsewhere. The new code holds the newest links.
+        public static CustomerStorageRenewal GetExisting(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc)
+        {
+            string name = AccountOf(code, own);
+            if (name == null) throw new SetupException("This customer's data is not in a storage account of its own, so these are not its links.");
+            AzureAccount acct = FindAccount(arm, name);
+            OwnStorage o = AgentAccess.Account(acct, arm.Key(acct));
+            CustomerCode c = CustomerCode.Parse(code);
+            bool agentHere = string.Equals(StorageFinder.AccountOf(c.Agent), acct.Name, StringComparison.OrdinalIgnoreCase);
+            ExistingLinks found = ExistingLinks.Find(web, o, agentHere, nowUtc);
+            if (found == null) throw new SetupException("The storage account " + acct.Name + " has no TrackVice links to use. Make new links instead.");
+            CustomerStorageRenewal r = new CustomerStorageRenewal();
+            r.Account = acct.Name;
+            r.Links = found.AsCustomerLinks(Arm.Sessions);
+            c.Upload = r.Links.Upload;
+            if (agentHere) { c.Agent = found.Links.UpdateRead; r.Publish = found.Links.Publish; }
+            string p = c.Problem();
+            if (p != null) throw new SetupException(p);
+            r.Code = c;
+            r.MadeUtc = found.MadeUtc;
+            return r;
+        }
+
+        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc)
+        {
+            return Make(arm, web, own, code, nowUtc, null, null, null);
+        }
+
+        // With exe, its version and the update keys of this PC, trackvice-agent is brought up to the running TrackVice
+        // too, when it holds an older version (or this one without its exe). A newer one, or latest.json signed with
+        // another key, is kept; Check my setup has Publish for that. A failure there does not undo the new links.
+        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc, byte[] exe, string version, IUpdateKeyStore keys)
+        {
+            return Make(arm, web, own, code, nowUtc, exe, version, keys, 0);
+        }
+
+        // graceDays above 0 keeps the links before working for that many days (at most), as the owner asked.
+        public static CustomerStorageRenewal Make(Arm arm, IWeb web, OwnStorage own, string code, DateTime nowUtc, byte[] exe, string version, IUpdateKeyStore keys, int graceDays)
+        {
+            string name = AccountOf(code, own);
+            if (name == null) throw new SetupException("This customer's data is not in a storage account of its own, so these are not its links.");
+            AzureAccount acct = FindAccount(arm, name);
             OwnStorage o = AgentAccess.Account(acct, arm.Key(acct));
             CustomerCode c = CustomerCode.Parse(code);
             CustomerStorageRenewal r = new CustomerStorageRenewal();
             r.Account = acct.Name;
             r.OldLinksWithoutPolicy = !CustomerAccess.UsesPolicy(c.Upload);
-            r.Links = CustomerAccess.Grant(web, o, Arm.Sessions, false, nowUtc, AddCustomerRun.LinkDays);
+            r.GraceDays = graceDays;
+            r.Links = CustomerAccess.Grant(web, o, Arm.Sessions, false, nowUtc, AddCustomerRun.LinkDays, graceDays);
             c.Upload = r.Links.Upload;
             if (string.Equals(StorageFinder.AccountOf(c.Agent), acct.Name, StringComparison.OrdinalIgnoreCase))
             {
-                AgentAccessLinks g = AgentAccess.Grant(web, o, Arm.AgentFiles, nowUtc, AddCustomerRun.LinkDays);
+                AgentAccessLinks g = AgentAccess.Grant(web, o, Arm.AgentFiles, nowUtc, AddCustomerRun.LinkDays, graceDays);
                 c.Agent = g.Read;
                 r.Publish = g.Write;
             }
@@ -652,6 +732,8 @@ namespace TrackVice
             CustomerCodes.Save(secrets, customer, Code.ToString());
             if (Publish.Length > 0) secrets.Save(UpdateLocations.PublishSecret(customer), Publish);
             SetupCheck.LinkEnds.Save(secrets, customer, Links.ExpiresUtc);
+            // This PC made them: no renewal elsewhere is waiting.
+            LinkRotation.Seen.Forget(secrets, customer);
             Customer have = book != null ? book.Find(customer) : null;
             if (have == null) return;
             Customer c = have.Copy();
@@ -668,6 +750,32 @@ namespace TrackVice
         // True when the links before were signed without a policy, so they keep working until they expire.
         public bool OldLinksWithoutPolicy;
 
+        // New code with the links of the policies that are on the container now, signed again. Nothing is written.
+        public static CustomerRenewal GetExisting(IWeb web, OwnStorage own, string code, DateTime nowUtc)
+        {
+            CustomerCode c = CustomerCode.Parse(code);
+            string container = CustomerAccess.ContainerOf(own, c.Upload);
+            if (container == null) throw new SetupException("This customer's data is not in Hosted storage " + own.Account + ", so TrackVice cannot get links for it.");
+            List<AccessPolicy> have = ContainerAcl.Get(web, own, container, nowUtc);
+            AccessPolicy up = ExistingLinks.Highest(have, CustomerAccess.Upload), view = ExistingLinks.Highest(have, CustomerAccess.Viewer);
+            if (up == null || view == null) throw new SetupException("The container " + container + " has no TrackVice links to use. Make new links instead.");
+            CustomerRenewal r = new CustomerRenewal();
+            CustomerLinks l = new CustomerLinks();
+            l.Container = container;
+            l.UploadPolicy = up.Id;
+            l.ViewerPolicy = view.Id;
+            l.Upload = PolicySas.Container(own.BlobEndpoint, own.Account, container, up.Id, own.Key);
+            l.Viewer = PolicySas.Container(own.BlobEndpoint, own.Account, container, view.Id, own.Key);
+            DateTime? e = ExistingLinks.Time(up.Expiry);
+            l.ExpiresUtc = e ?? nowUtc.AddDays(AddCustomerRun.LinkDays);
+            r.Links = l;
+            c.Upload = l.Upload;
+            string p = c.Problem();
+            if (p != null) throw new SetupException(p);
+            r.Code = c;
+            return r;
+        }
+
         public static CustomerRenewal Make(IWeb web, OwnStorage own, string code, DateTime nowUtc)
         {
             CustomerCode c = CustomerCode.Parse(code);
@@ -682,5 +790,235 @@ namespace TrackVice
             r.Code = c;
             return r;
         }
+    }
+
+    // The links TrackVice made before, signed again from the policies that are on the containers. Nothing is written to
+    // the account: no policy is added, changed or removed, so every link and customer code made before keeps working.
+    public sealed class ExistingLinks
+    {
+        public AgentLinks Links;
+        // When the links were made (the start of their policies plus the 15 minutes they start early).
+        public DateTime MadeUtc;
+
+        public static DateTime? Time(string s)
+        {
+            DateTime t;
+            if (string.IsNullOrEmpty(s)) return null;
+            return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t) ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : (DateTime?)null;
+        }
+
+        // The TrackVice policy of the highest generation of one kind (upload, viewer, agent-read, agent-publish), or null.
+        public static AccessPolicy Highest(List<AccessPolicy> have, string baseName)
+        {
+            AccessPolicy best = null;
+            int bestGen = 0;
+            foreach (AccessPolicy p in have)
+            {
+                int g = baseName == CustomerAccess.Upload || baseName == CustomerAccess.Viewer ? CustomerAccess.Generation(p.Id) : AgentAccess.Generation(p.Id);
+                if (g == 0 || !(p.Id == baseName || p.Id.StartsWith(baseName + "-", StringComparison.Ordinal))) continue;
+                if (g > bestGen) { best = p; bestGen = g; }
+            }
+            return best;
+        }
+
+        public CustomerLinks AsCustomerLinks(string container)
+        {
+            CustomerLinks c = new CustomerLinks();
+            c.Container = container;
+            c.Upload = Links.Upload;
+            c.Viewer = Links.Viewer;
+            c.UploadPolicy = LinkRotation.PolicyOf(Links.Upload) ?? "";
+            c.ViewerPolicy = LinkRotation.PolicyOf(Links.Viewer) ?? "";
+            c.ExpiresUtc = Links.ExpiresUtc;
+            return c;
+        }
+
+        // True when the list holds any policy TrackVice made on a customer's container.
+        public static bool HasAny(List<AccessPolicy> have)
+        {
+            foreach (AccessPolicy p in have) if (CustomerAccess.Generation(p.Id) > 0 || AgentAccess.Generation(p.Id) > 0) return true;
+            return false;
+        }
+
+        static AccessPolicy Need(List<AccessPolicy> have, string name, string container, DateTime nowUtc)
+        {
+            AccessPolicy p = Highest(have, name);
+            if (p == null) throw new SetupException("The container " + container + " has TrackVice policies, but no " + name + " policy. TrackVice cannot sign its links without changing the account. Make new links in Customer code, which asks first.");
+            DateTime? end = Time(p.Expiry);
+            if (end != null && end.Value <= nowUtc) throw new SetupException("The access policy " + p.Id + " of " + container + " ended on " + end.Value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + ". Make new links in Customer code, which asks first.");
+            return p;
+        }
+
+        // Signs the links from the policies of the two containers (agent may be empty for an account with only trackvice).
+        public static ExistingLinks Sign(OwnStorage o, List<AccessPolicy> sessions, List<AccessPolicy> agent, DateTime nowUtc)
+        {
+            AccessPolicy up = Need(sessions, CustomerAccess.Upload, Arm.Sessions, nowUtc), view = Need(sessions, CustomerAccess.Viewer, Arm.Sessions, nowUtc);
+            ExistingLinks r = new ExistingLinks();
+            AgentLinks l = new AgentLinks();
+            l.Upload = PolicySas.Container(o.BlobEndpoint, o.Account, Arm.Sessions, up.Id, o.Key);
+            l.Viewer = PolicySas.Container(o.BlobEndpoint, o.Account, Arm.Sessions, view.Id, o.Key);
+            DateTime? e = Time(up.Expiry), e2 = Time(view.Expiry);
+            DateTime end = e ?? DateTime.MaxValue;
+            if (e2 != null && e2.Value < end) end = e2.Value;
+            DateTime? start = Time(up.Start);
+            if (agent != null)
+            {
+                AccessPolicy read = Need(agent, AgentAccess.Read, Arm.AgentFiles, nowUtc), pub = Need(agent, AgentAccess.Publish, Arm.AgentFiles, nowUtc);
+                l.UpdateRead = PolicySas.Container(o.BlobEndpoint, o.Account, Arm.AgentFiles, read.Id, o.Key);
+                l.Publish = PolicySas.Container(o.BlobEndpoint, o.Account, Arm.AgentFiles, pub.Id, o.Key);
+                l.Download = PolicySas.Blob(o.BlobEndpoint, o.Account, Arm.AgentFiles, FileSys.ExeName, read.Id, o.Key);
+                DateTime? e3 = Time(read.Expiry), e4 = Time(pub.Expiry);
+                if (e3 != null && e3.Value < end) end = e3.Value;
+                if (e4 != null && e4.Value < end) end = e4.Value;
+            }
+            else
+            {
+                l.UpdateRead = ""; l.Publish = ""; l.Download = "";
+            }
+            if (end == DateTime.MaxValue) end = nowUtc.AddDays(AddCustomerRun.LinkDays);
+            l.ExpiresUtc = end;
+            l.Revocable = true;
+            r.Links = l;
+            r.MadeUtc = start != null ? start.Value.AddMinutes(15) : nowUtc;
+            return r;
+        }
+
+        // Reads both containers (no write) and signs the links. Null when the account has no TrackVice policy on trackvice:
+        // nothing was made there before. Throws when it has some but not a whole set.
+        public static ExistingLinks Find(IWeb web, OwnStorage o, bool agentContainer, DateTime nowUtc)
+        {
+            List<AccessPolicy> sessions;
+            try { sessions = ContainerAcl.Get(web, o, Arm.Sessions, nowUtc); }
+            catch (SetupException ex) { if (ex.Status == 404) return null; throw; }
+            List<AccessPolicy> agent = null;
+            if (agentContainer)
+            {
+                try { agent = ContainerAcl.Get(web, o, Arm.AgentFiles, nowUtc); }
+                catch (SetupException ex) { if (ex.Status != 404) throw; agent = new List<AccessPolicy>(); }
+            }
+            if (!HasAny(sessions) && (agent == null || !HasAny(agent))) return null;
+            return Sign(o, sessions, agent, nowUtc);
+        }
+    }
+
+    // A renewal done on another PC: the link in the customer code names a policy that is not on the container any more,
+    // and a newer one is.
+    public sealed class RotationLook
+    {
+        public bool Renewed;
+        public DateTime MadeUtc;
+        public string Line = "";
+    }
+
+    public static class LinkRotation
+    {
+        public static string PolicyOf(string link)
+        {
+            int q = (link ?? "").IndexOf('?');
+            if (q < 0) return null;
+            foreach (string p in link.Substring(q + 1).Split('&'))
+                if (p.StartsWith("si=", StringComparison.Ordinal)) return Uri.UnescapeDataString(p.Substring(3));
+            return null;
+        }
+
+        // The line for Check my setup, Overview and Watch. madeUtc is when the new links were made.
+        public static string Line(DateTime? madeUtc)
+        {
+            string at = madeUtc != null && madeUtc.Value > DateTime.MinValue ? " at " + madeUtc.Value.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) : "";
+            return "The links were renewed on another PC" + at + ". This PC and devices with the old customer code use the old ones.";
+        }
+
+        // Azure refuses a link whose policy is gone with 403 and AuthenticationFailed.
+        public static bool Refused(int status, string errorCode)
+        {
+            return status == 403 || string.Equals(errorCode, "AuthenticationFailed", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // For a read that failed with this message (a store or Azure error): the line when it looks like a refused link,
+        // else null. customer is used to show the time of the renewal when Check my setup or Get the new links saw it.
+        public static string ForFailure(string message, ISecretStore secrets, string customer)
+        {
+            string m = message ?? "";
+            if (m.IndexOf("AuthenticationFailed", StringComparison.OrdinalIgnoreCase) < 0 && m.IndexOf("403", StringComparison.Ordinal) < 0 && m.IndexOf("Server failed to authenticate", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            return Line(secrets != null ? Seen.Load(secrets, customer) : null);
+        }
+
+        // The look at a list of policies: the link's policy is not there, and a newer generation of TrackVice's is.
+        public static RotationLook Look(List<AccessPolicy> have, string link)
+        {
+            RotationLook r = new RotationLook();
+            string id = PolicyOf(link);
+            if (id == null || have == null) return r;
+            foreach (AccessPolicy p in have) if (p.Id == id) return r;
+            int mine = CustomerAccess.Generation(id);
+            if (mine == 0) mine = AgentAccess.Generation(id);
+            if (mine == 0) return r;
+            string baseName = id;
+            int dash = id.LastIndexOf('-');
+            if (dash > 0 && mine > 1) baseName = id.Substring(0, dash);
+            AccessPolicy best = ExistingLinks.Highest(have, baseName);
+            if (best == null) return r;
+            int theirs = CustomerAccess.Generation(best.Id);
+            if (theirs == 0) theirs = AgentAccess.Generation(best.Id);
+            if (theirs <= mine) return r;
+            r.Renewed = true;
+            DateTime? st = ExistingLinks.Time(best.Start);
+            r.MadeUtc = st != null ? st.Value.AddMinutes(15) : DateTime.MinValue;
+            r.Line = Line(st != null ? r.MadeUtc : (DateTime?)null);
+            return r;
+        }
+
+        // Reads the policies of the container the link names with the account key. Null when they cannot be read.
+        public static RotationLook Check(IWeb web, OwnStorage own, string container, string link, DateTime nowUtc)
+        {
+            try { return Look(ContainerAcl.Get(web, own, container, nowUtc), link); }
+            catch (SetupException) { return null; }
+        }
+
+        // The time of a renewal on another PC, kept on this PC when it was seen, so Overview and Watch can say it.
+        public static class Seen
+        {
+            static string Name(string customer) { return "CustomerLinksRenewed." + (customer ?? "").Trim(); }
+
+            public static void Save(ISecretStore s, string customer, DateTime madeUtc)
+            {
+                s.Save(Name(customer), madeUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+            }
+
+            public static void Forget(ISecretStore s, string customer)
+            {
+                try { if (!string.IsNullOrEmpty(s.Load(Name(customer)))) s.Save(Name(customer), ""); }
+                catch (Exception) { }
+            }
+
+            public static DateTime? Load(ISecretStore s, string customer)
+            {
+                string v = null;
+                try { v = s.Load(Name(customer)); }
+                catch (Exception) { v = null; }
+                return ExistingLinks.Time(v);
+            }
+        }
+    }
+
+    // What every new set of links says first, and what is done with the new links on this PC.
+    public static class RotationWords
+    {
+        public const string Warning = "Other PCs with this customer and every device with the current customer code stop at once, until they get the new code. Save customers to the Key Vault afterwards.";
+        public const string GraceAsk = "Keep the old links working for 30 days, so devices have time to get the new script? Yes keeps them 30 days. No stops them at once.";
+        public const int GraceDays = 30;
+        public const string UseTitle = "This storage account is in use already";
+
+        public static string InUse(DateTime madeUtc)
+        {
+            return UseTitle + " (links made " + madeUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + "). Its links are used and nothing in Azure is changed, so devices and other PCs keep working. Make new links in Customer code if you want to replace them.";
+        }
+
+        public static string Ask(string customer, string account)
+        {
+            return "Make new links for " + customer + " in " + account + "? " + Warning;
+        }
+
+        public const string VaultOffer = "Save customers to the Key Vault now, so other PCs get the new code? Settings > Customers > Save customers.";
     }
 }
