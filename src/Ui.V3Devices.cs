@@ -14,6 +14,16 @@ namespace TrackVice
             p.OpenDevice += delegate (FoundDevice f) { Safe.Run(delegate { OpenFound(f); }); };
             p.OpenList += delegate (string kind, int hours) { Safe.Run(delegate { OpenRemoteList(kind, hours); }); };
             p.OpenRecent += delegate { Safe.Run(delegate { OpenRecentList(""); }); };
+            p.OpenCleanUp += delegate (string action, string customer)
+            {
+                Safe.Run(delegate
+                {
+                    // The customer chosen on the page, else the one in use.
+                    Customer c = string.IsNullOrEmpty(customer) ? CustomerUi.Book.Current : CustomerUi.Book.Find(customer);
+                    if (action == CleanUpTexts.ActionHidden) OpenHiddenDevices(c);
+                    else OpenCleanUp(c, action == CleanUpTexts.ActionHide ? CleanMode.Hide : CleanMode.Clean);
+                });
+            };
             return p;
         }
 
@@ -111,6 +121,8 @@ namespace TrackVice
         // The classic list of one source (RemoteDialog.Intune, Sccm, Agents) with this many hours as its period.
         public event Action<string, int> OpenList;
         public event EventHandler OpenRecent;
+        // Clean up devices, Hide from the dashboard or Hidden devices (CleanUpTexts.Action...), and the customer chosen on the page.
+        public event Action<string, string> OpenCleanUp;
 
         readonly Panel head = new Panel();
         readonly Label title = new Label();
@@ -122,6 +134,8 @@ namespace TrackVice
         readonly FlatButton bSccm = new FlatButton("SCCM list…", null);
         readonly FlatButton bAgents = new FlatButton("Agents list…", null);
         readonly FlatButton bRecent = new FlatButton("Recent devices", null);
+        readonly FlatButton bClean = new FlatButton("Clean up\u2026", null);
+        ContextMenuStrip cleanMenu;
         readonly Label note = new Label();
         readonly Panel card = new Panel();
         readonly Table<FoundDevice> table = new Table<FoundDevice>();
@@ -181,7 +195,7 @@ namespace TrackVice
             search.Font = Fonts.Ui;
             search.Margin = new Padding(0, Dpi.S(4), Dpi.S(12), Dpi.S(4));
             bar.Controls.Add(search);
-            foreach (FlatButton b in new FlatButton[] { bIntune, bSccm, bAgents, bRecent })
+            foreach (FlatButton b in new FlatButton[] { bIntune, bSccm, bAgents, bRecent, bClean })
             {
                 b.Compact = true;
                 b.Outline = true;
@@ -252,6 +266,7 @@ namespace TrackVice
             bSccm.Click += Safe.Wrap(delegate { OpenSource(RemoteDialog.Sccm); });
             bAgents.Click += Safe.Wrap(delegate { OpenSource(RemoteDialog.Agents); });
             bRecent.Click += Safe.Wrap(delegate { if (OpenRecent != null) OpenRecent(this, EventArgs.Empty); });
+            bClean.Click += Safe.Wrap(delegate { ShowCleanMenu(); });
             // Ages in the table and the older lists move on while the page is open. Stopped in Deactivate.
             tick.Interval = 30000;
             tick.Tick += Safe.Wrap(delegate { OnTick(); });
@@ -295,6 +310,19 @@ namespace TrackVice
                 }
             }
             finally { fittingColumns = false; }
+        }
+
+        // Clean up, Hide and Hidden devices for the customer chosen on the page (or the one in use).
+        void ShowCleanMenu()
+        {
+            if (cleanMenu != null) cleanMenu.Dispose();
+            cleanMenu = Menus.New(Theme ?? Theme.Light());
+            string customer = Ctx != null && Ctx.View != null ? Ctx.View.Customer : null;
+            string who = string.IsNullOrEmpty(customer) ? "" : " of " + customer;
+            Menus.Add(cleanMenu, CleanUpTexts.CleanUp + who + "\u2026", delegate { if (OpenCleanUp != null) OpenCleanUp(CleanUpTexts.ActionClean, customer); });
+            Menus.Add(cleanMenu, CleanUpTexts.Hide + who + "\u2026", delegate { if (OpenCleanUp != null) OpenCleanUp(CleanUpTexts.ActionHide, customer); });
+            Menus.Add(cleanMenu, CleanUpTexts.Hidden + who + "\u2026", delegate { if (OpenCleanUp != null) OpenCleanUp(CleanUpTexts.ActionHidden, customer); });
+            cleanMenu.Show(bClean, new Point(0, bClean.Height));
         }
 
         // The title and subtitle on the left, the chips on the right; in a narrow window the chips go to a second row.
@@ -360,7 +388,7 @@ namespace TrackVice
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
             foreach (V3Chip c in chips) c.ApplyTheme(t);
-            foreach (FlatButton b in new FlatButton[] { bIntune, bSccm, bAgents, bRecent }) b.ApplyTheme(t);
+            foreach (FlatButton b in new FlatButton[] { bIntune, bSccm, bAgents, bRecent, bClean }) b.ApplyTheme(t);
             table.ApplyTheme(t);
             table.Grid.Invalidate();
         }
@@ -543,6 +571,8 @@ namespace TrackVice
             filter.Customer = customer;
             DateTime now = Now;
             rows = DeviceRows.Build(snap, demo != null ? null : Lists.Rows(range), filter, range, now);
+            // Hidden devices are left out of the list and its counts.
+            rows = HiddenDevices.Shared.Without(rows, delegate (FoundDevice f) { return f.Customer; }, delegate (FoundDevice f) { return f.Device; });
             labels.Clear();
             foreach (FoundDevice f in rows) labels[f] = DeviceRows.StateLabel(f, now);
             DeviceCounts counts = DeviceRows.Counts(rows, Published, now);

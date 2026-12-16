@@ -79,6 +79,16 @@ namespace TrackVice
         }
     }
 
+    // The names of Clean up in menus, buttons and the command palette (Clean up devices / Hide from the dashboard / Show again).
+    public static class CleanUpTexts
+    {
+        public const string CleanUp = "Clean up devices", Hide = "Hide from the dashboard", Hidden = "Hidden devices", ShowAgain = "Show again";
+        public const string ActionClean = "clean", ActionHide = "hide", ActionHidden = "hidden";
+        // Words the command palette also finds them by.
+        public const string CleanUpWords = "clean up delete remove old test data devices tidy sessions logs pattern", HideWords = "hide devices dashboard overview test hidden show again";
+        public const string HiddenWords = "hidden devices show again hide";
+    }
+
     public static class CleanKinds
     {
         public const string Sessions = "sessions", Logs = "logs", Live = "live", Requests = "requests", History = "history", Local = "local";
@@ -120,6 +130,7 @@ namespace TrackVice
             get
             {
                 if (State == CleanState.Waiting) return "Not run yet.";
+                if (Kind == CleanKinds.Local) return State == CleanState.Done ? "Forgot " + Found + (Found == 1 ? " entry." : " entries.") : "Forgot " + Deleted + " of " + Found + " entries. " + (Problems.Count > 0 ? Problems[0] : "");
                 string s = "Deleted " + Deleted + " of " + Found + ".";
                 if (Problems.Count > 0) s += " " + Problems[0];
                 if (Problems.Count > 1) s += " " + (Problems.Count - 1) + " more failed.";
@@ -318,7 +329,7 @@ namespace TrackVice
                     string did = CleanUp.DidOf(e.Name);
                     if (did != null && live.Contains(did)) Add(lv, inv.Target.Live, e.Name);
                 }
-            CleanStep rq = New(CleanKinds.Requests, "Diagnostics requests", "Requests for diagnostics that no device followed.");
+            CleanStep rq = New(CleanKinds.Requests, "Diagnostics requests", "The requests for diagnostics sent to the devices.");
             if (inv.Target.Agent != null)
             {
                 HashSet<string> wanted = new HashSet<string>(StringComparer.Ordinal);
@@ -361,14 +372,15 @@ namespace TrackVice
             s.Remaining.Add(b);
         }
 
-        // One line for the confirm page.
+        // "9 logs, 2 diagnostics requests and 9 sessions" for the confirm page.
         public string Summary()
         {
             List<string> l = new List<string>();
             foreach (CleanStep s in Steps)
                 if (s.Selected && s.Found > 0) l.Add(s.Found + " " + s.Title.ToLowerInvariant());
-            if (LocalCounts.Total > 0) l.Add("what this PC keeps for them");
-            return l.Count == 0 ? "Nothing." : string.Join(", ", l.ToArray()) + ".";
+            if (l.Count == 0) return "Nothing.";
+            if (l.Count == 1) return l[0] + ".";
+            return string.Join(", ", l.GetRange(0, l.Count - 1).ToArray()) + " and " + l[l.Count - 1] + ".";
         }
     }
 

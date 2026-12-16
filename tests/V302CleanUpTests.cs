@@ -159,6 +159,7 @@ namespace TrackVice.Tests
             Hosted();
             Local();
             Texts();
+            Palette();
         }
 
         static void Patterns()
@@ -423,6 +424,28 @@ namespace TrackVice.Tests
             }
         }
 
+        static void Palette()
+        {
+            List<CommandEntry> all = new List<CommandEntry>();
+            foreach (string[] e in new string[][] {
+                new string[] { CleanUpTexts.CleanUp, CleanUpTexts.CleanUpWords },
+                new string[] { CleanUpTexts.Hide, CleanUpTexts.HideWords },
+                new string[] { CleanUpTexts.Hidden, CleanUpTexts.HiddenWords },
+                new string[] { "Keep data", "retention keep days delete lifecycle rule" } })
+            {
+                CommandEntry c = new CommandEntry();
+                c.Group = CommandGroups.Pages;
+                c.Title = e[0];
+                c.Keywords = e[1];
+                all.Add(c);
+            }
+            T.Eq(CleanUpTexts.CleanUp, CommandSearch.Search("clean up", all, 5)[0].Title, "Ctrl+K finds Clean up devices for 'clean up'");
+            T.Eq(CleanUpTexts.CleanUp, CommandSearch.Search("clean", all, 5)[0].Title, "and for 'clean'");
+            T.Eq(CleanUpTexts.Hide, CommandSearch.Search("hide", all, 5)[0].Title, "and Hide from the dashboard for 'hide'");
+            T.Check(CommandSearch.Search("delete test", all, 5).Exists(delegate (CommandEntry c) { return c.Title == CleanUpTexts.CleanUp; }), "'delete test' finds Clean up devices");
+            T.Check(CleanUpTexts.CleanUp == "Clean up devices" && CleanUpTexts.Hide == "Hide from the dashboard" && CleanUpTexts.ShowAgain == "Show again", "the names follow the word list");
+        }
+
         static void Texts()
         {
             string[] files = { "src/CleanUp.cs", "src/HiddenDevices.cs", "src/Ui.CleanUp.cs" };
@@ -434,7 +457,7 @@ namespace TrackVice.Tests
                 T.Check(text.IndexOf("Add customer", StringComparison.Ordinal) < 0, f + " has no Add customer");
                 T.Check(text.IndexOf("New agent links", StringComparison.Ordinal) < 0 && text.IndexOf("\"New links", StringComparison.Ordinal) < 0, f + " has no old link names");
                 T.Check(text.IndexOf("Mansoft", StringComparison.OrdinalIgnoreCase) < 0 && text.IndexOf("Lundbeck", StringComparison.OrdinalIgnoreCase) < 0, f + " has no real customer name");
-                T.Check(text.IndexOf("..\"", StringComparison.Ordinal) < 0, f + " has no double full stop in a text");
+                T.Check(!System.Text.RegularExpressions.Regex.IsMatch(text, "\"[^\"]*[^.\\\\/]\\.\\.[^./][^\"]*\""), f + " has no double full stop in a text");
             }
             CleanUpPlan p = new CleanUpPlan();
             T.Check(CleanText.Refused(CleanTarget.CustomerStorage("stcontosotv01"), new CleanStoreException("x", 403, "")).EndsWith("."), "the refusal text ends with a full stop");

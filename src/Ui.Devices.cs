@@ -391,10 +391,12 @@ namespace TrackVice
                     bool setup;
                     Customer check, add;
                     string way;
-                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; add = p.AddChosen; way = p.AddWay; }
+                    Customer clean; CleanMode cleanMode;
+                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; add = p.AddChosen; way = p.AddWay; clean = p.CleanChosen; cleanMode = p.CleanChosenMode; }
                     if (setup) OpenSetupWizard();
                     else if (add != null) OpenSetupWizard(add, way);
                     else if (check != null) OpenSetupCheck(check);
+                    else if (clean != null) OpenCleanUp(clean, cleanMode);
                     break;
                 case DeviceMenu.SetupWizard: OpenSetupWizard(); break;
                 case DeviceMenu.CheckSetup: OpenSetupCheck(CustomerUi.Book.Current); break;

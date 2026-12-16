@@ -637,6 +637,15 @@ namespace TrackVice
             p = Entry(CommandGroups.Pages, "Keep data", "How long the storage of " + (CustomerUi.CurrentName ?? "the customer in use") + " keeps sessions, logs and Live view summaries", "retention keep days delete lifecycle rule gdpr history", delegate { OpenKeepData(CustomerUi.Book.Current); });
             p.Glyph = Glyphs2.Clock;
             l.Add(p);
+            p = Entry(CommandGroups.Pages, CleanUpTexts.CleanUp, "Delete the data of old test devices of " + (CustomerUi.CurrentName ?? "the customer in use") + ": pick them, see what goes, type the customer name", CleanUpTexts.CleanUpWords, delegate { OpenCleanUp(CustomerUi.Book.Current, CleanMode.Clean); });
+            p.Glyph = Glyphs2.Reset;
+            l.Add(p);
+            p = Entry(CommandGroups.Pages, CleanUpTexts.Hide, "Leave devices of " + (CustomerUi.CurrentName ?? "the customer in use") + " out of Overview, Devices and Reports. Nothing is deleted", CleanUpTexts.HideWords, delegate { OpenCleanUp(CustomerUi.Book.Current, CleanMode.Hide); });
+            p.Glyph = Glyphs2.Reset;
+            l.Add(p);
+            p = Entry(CommandGroups.Pages, CleanUpTexts.Hidden, "The devices hidden for " + (CustomerUi.CurrentName ?? "the customer in use") + ", with Show again", CleanUpTexts.HiddenWords, delegate { OpenHiddenDevices(CustomerUi.Book.Current); });
+            p.Glyph = Glyphs2.Device;
+            l.Add(p);
             if (Features.LiveView)
             {
                 p = Entry(CommandGroups.Pages, "Live view links", "The live links of " + (CustomerUi.CurrentName ?? "the customer in use") + ", with Copy again and Stop", "live link share stop revoke web page", delegate { OpenLiveView(CustomerUi.Book.Current); });
