@@ -34,15 +34,70 @@ namespace TrackVice
         }
     }
 
+    // How one part of a run went: read, skipped because Graph asked to wait (read again at RetryAtUtc), or a problem.
+    public sealed class PartResult
+    {
+        public bool Read, Skipped;
+        public DateTime RetryAtUtc;
+        public string Problem;
+    }
+
     // What one run of the lookups found. A lookup that failed adds a problem and leaves the others alone.
     public sealed class LookupResult
     {
+        public const string PartScripts = "scripts", PartApps = "apps", PartRemediations = "remediations", PartProfiles = "profiles";
+
         public readonly Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public readonly List<Obs> Profiles = new List<Obs>();
         public readonly List<string> Problems = new List<string>();
+        public readonly Dictionary<string, PartResult> Parts = new Dictionary<string, PartResult>();
         public int Scripts = -1, Apps = -1, Remediations = -1;
         public string DeviceNote;
         public bool ProfilesRead;
+
+        public PartResult Part(string key)
+        {
+            PartResult p;
+            if (!Parts.TryGetValue(key, out p)) { p = new PartResult(); Parts[key] = p; }
+            return p;
+        }
+
+        public bool AnySkipped
+        {
+            get
+            {
+                foreach (PartResult p in Parts.Values) if (p.Skipped) return true;
+                return false;
+            }
+        }
+
+        // The earliest time a skipped part may be read again, or null.
+        public DateTime? RetryAtUtc
+        {
+            get
+            {
+                DateTime? at = null;
+                foreach (PartResult p in Parts.Values) if (p.Skipped && (!at.HasValue || p.RetryAtUtc < at.Value)) at = p.RetryAtUtc;
+                return at;
+            }
+        }
+
+        // A choice of only the skipped parts, for the read that follows.
+        public LookupChoice SkippedChoice()
+        {
+            LookupChoice c = new LookupChoice();
+            c.Scripts = Skipped(PartScripts);
+            c.Apps = Skipped(PartApps);
+            c.Remediations = Skipped(PartRemediations);
+            c.Profiles = Skipped(PartProfiles);
+            return c;
+        }
+
+        bool Skipped(string key)
+        {
+            PartResult p;
+            return Parts.TryGetValue(key, out p) && p.Skipped;
+        }
 
         // One short line for the status bar.
         public string Summary()
@@ -55,12 +110,70 @@ namespace TrackVice
             string s = parts.Count > 0 ? "Read from Intune: " + string.Join(", ", parts.ToArray()) + "." : "";
             if (DeviceNote != null) s += (s.Length > 0 ? " " : "") + DeviceNote;
             foreach (string p in Problems) s += (s.Length > 0 ? " " : "") + p;
+            string again = ReadAgain();
+            if (again != null) s += (s.Length > 0 ? " " : "") + again;
             return s;
+        }
+
+        // "Configuration profile names will be read again at 09:31." Null when nothing was skipped.
+        public string ReadAgain()
+        {
+            DateTime? at = RetryAtUtc;
+            if (!at.HasValue) return null;
+            List<string> what = new List<string>();
+            if (Skipped(PartScripts)) what.Add("script names");
+            if (Skipped(PartApps)) what.Add("app names");
+            if (Skipped(PartRemediations)) what.Add("remediation names");
+            if (Skipped(PartProfiles)) what.Add("configuration profile names");
+            string list = what.Count == 1 ? what[0] : string.Join(", ", what.GetRange(0, what.Count - 1).ToArray()) + " and " + what[what.Count - 1];
+            return char.ToUpperInvariant(list[0]) + list.Substring(1) + " will be read again at " + at.Value.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
         }
 
         static string Count(int n, string what)
         {
             return n.ToString(CultureInfo.InvariantCulture) + " " + what + (n == 1 ? "" : "s");
+        }
+    }
+
+    // When the skipped parts of a run are read again: at the time Graph named, with a little jitter, and at most three
+    // times per part per hour.
+    public sealed class NamesRetry
+    {
+        public const int MaxPerHour = 3;
+        readonly Dictionary<string, List<DateTime>> tries = new Dictionary<string, List<DateTime>>();
+
+        // The parts of the result that may be read again, and how long to wait. Null when none may.
+        public LookupChoice Next(LookupResult r, DateTime nowUtc, out TimeSpan delay)
+        {
+            delay = TimeSpan.Zero;
+            DateTime? at = r.RetryAtUtc;
+            if (!at.HasValue) return null;
+            LookupChoice c = new LookupChoice();
+            c.Scripts = Take(r, LookupResult.PartScripts, nowUtc);
+            c.Apps = Take(r, LookupResult.PartApps, nowUtc);
+            c.Remediations = Take(r, LookupResult.PartRemediations, nowUtc);
+            c.Profiles = Take(r, LookupResult.PartProfiles, nowUtc);
+            if (!c.Any) return null;
+            delay = at.Value > nowUtc ? at.Value - nowUtc : TimeSpan.Zero;
+            return c;
+        }
+
+        bool Take(LookupResult r, string key, DateTime nowUtc)
+        {
+            PartResult p;
+            if (!r.Parts.TryGetValue(key, out p) || !p.Skipped) return false;
+            List<DateTime> l;
+            if (!tries.TryGetValue(key, out l)) { l = new List<DateTime>(); tries[key] = l; }
+            l.RemoveAll(delegate (DateTime t) { return nowUtc - t >= TimeSpan.FromHours(1); });
+            if (l.Count >= MaxPerHour) return false;
+            l.Add(nowUtc);
+            return true;
+        }
+
+        // A part read well starts again.
+        public void Done(string key)
+        {
+            tries.Remove(key);
         }
     }
 
@@ -122,46 +235,80 @@ namespace TrackVice
         public const string ProfilePhaseName = "Configuration profiles";
         const int MaxPages = 200;
 
+        // Names and profiles are background reads: on a GraphClient they go with the Names priority, so they never take
+        // the wait of the reads the user watches.
+        static Dictionary<string, object> Read(IGraph g, string url)
+        {
+            GraphClient gc = g as GraphClient;
+            return gc != null ? gc.Get(url, GraphPriority.Names) : g.Get(url);
+        }
+
+        // Graph asked to wait: when, or null for any other error.
+        static DateTime? WaitUntil(Exception ex, DateTime nowUtc)
+        {
+            GraphWaitException w = ex as GraphWaitException;
+            if (w != null) return w.RetryAfterUtc;
+            GraphException ge = ex as GraphException;
+            if (ge != null && ge.RetryAfter.HasValue) return nowUtc + ge.RetryAfter.Value;
+            return null;
+        }
+
         public static LookupResult Run(IGraph g, LookupChoice c, string deviceName, DateTime nowUtc)
         {
             LookupResult r = new LookupResult();
-            if (c.Scripts)
+            DateTime? waitUntil = null;
+            if (c.Scripts) Part(r, LookupResult.PartScripts, "Script names", GraphClient.ScriptScope, ref waitUntil, nowUtc, delegate
             {
                 // Read with Names, which follows a next page only on Microsoft Graph.
-                try { r.Scripts = Merge(r.Names, Names(g, IntuneNames.ScriptsUrl)); }
-                catch (Exception ex) { r.Problems.Add(Problem("Script names", GraphClient.ScriptScope, ex)); }
-            }
-            if (c.Apps)
+                r.Scripts = Merge(r.Names, Names(g, IntuneNames.ScriptsUrl));
+            });
+            if (c.Apps) Part(r, LookupResult.PartApps, "App names", LookupChoice.AppScope, ref waitUntil, nowUtc, delegate
             {
-                try { r.Apps = Merge(r.Names, Names(g, AppsUrl)); }
-                catch (Exception ex) { r.Problems.Add(Problem("App names", LookupChoice.AppScope, ex)); }
-            }
-            if (c.Remediations)
+                r.Apps = Merge(r.Names, Names(g, AppsUrl));
+            });
+            if (c.Remediations) Part(r, LookupResult.PartRemediations, "Remediation names", GraphClient.ScriptScope, ref waitUntil, nowUtc, delegate
             {
-                try { r.Remediations = Merge(r.Names, Names(g, RemediationsUrl)); }
-                catch (Exception ex) { r.Problems.Add(Problem("Remediation names", GraphClient.ScriptScope, ex)); }
-            }
+                r.Remediations = Merge(r.Names, Names(g, RemediationsUrl));
+            });
             if (c.Profiles)
             {
                 deviceName = GraphLinks.Reported(deviceName, 128);
                 if (string.IsNullOrEmpty(deviceName)) r.DeviceNote = "The device has no name yet, so its configuration profiles were not read.";
-                else
+                else Part(r, LookupResult.PartProfiles, "Configuration profiles", LookupChoice.ConfigScope, ref waitUntil, nowUtc, delegate
                 {
-                    try
+                    string note;
+                    string id = FindDevice(g, deviceName, out note);
+                    r.DeviceNote = note;
+                    if (id != null)
                     {
-                        string note;
-                        string id = FindDevice(g, deviceName, out note);
-                        r.DeviceNote = note;
-                        if (id != null)
-                        {
-                            r.Profiles.AddRange(Profiles(g, id, nowUtc));
-                            r.ProfilesRead = true;
-                        }
+                        r.Profiles.AddRange(Profiles(g, id, nowUtc));
+                        r.ProfilesRead = true;
                     }
-                    catch (Exception ex) { r.Problems.Add(Problem("Configuration profiles", LookupChoice.ConfigScope, ex)); }
-                }
+                });
             }
             return r;
+        }
+
+        // One part. After Graph has asked to wait, the parts that follow are skipped with the same time, without asking
+        // Graph again. A part that Graph asked to wait for is skipped, not a problem: it is read again later.
+        static void Part(LookupResult r, string key, string what, string scope, ref DateTime? waitUntil, DateTime nowUtc, Action read)
+        {
+            PartResult p = r.Part(key);
+            if (waitUntil.HasValue) { p.Skipped = true; p.RetryAtUtc = waitUntil.Value; return; }
+            try { read(); p.Read = true; }
+            catch (Exception ex)
+            {
+                DateTime? at = WaitUntil(ex, nowUtc);
+                if (at.HasValue)
+                {
+                    waitUntil = at;
+                    p.Skipped = true;
+                    p.RetryAtUtc = at.Value;
+                    return;
+                }
+                p.Problem = Problem(what, scope, ex);
+                r.Problems.Add(p.Problem);
+            }
         }
 
         static int Merge(Dictionary<string, string> into, Dictionary<string, string> found)
@@ -178,7 +325,7 @@ namespace TrackVice
                 return what + " were not read: access denied. The sign-in needs consent for " + LookupChoice.Permission(scope) + ", and the account an Intune role that can read them.";
             if (ge != null && ge.Status >= 500)
                 return what + " were not read: Intune answered with an error (" + GraphClient.Clean(ex.Message) + "). It is usually a passing problem on the Intune side; they are read again later.";
-            return what + " were not read: " + GraphClient.Clean(ex.Message);
+            return what + " were not read: " + GraphClient.Sentence(GraphClient.Clean(ex.Message));
         }
 
         // Every id and displayName in a list, page by page.
@@ -187,7 +334,7 @@ namespace TrackVice
             Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             for (int page = 0; page < MaxPages && url != null; page++)
             {
-                Dictionary<string, object> r = g.Get(url);
+                Dictionary<string, object> r = Read(g, url);
                 foreach (Dictionary<string, object> d in Values(r))
                 {
                     string id = Http.Str(d, "id"), name = Http.Str(d, "displayName");
@@ -226,7 +373,7 @@ namespace TrackVice
             string url = DeviceUrl(deviceName);
             for (int page = 0; page < MaxPages && url != null; page++)
             {
-                Dictionary<string, object> r = g.Get(url);
+                Dictionary<string, object> r = Read(g, url);
                 found.AddRange(Values(r));
                 url = GraphLinks.Next(r);
             }
@@ -265,7 +412,7 @@ namespace TrackVice
             string url = ProfilesUrl(deviceId);
             for (int page = 0; page < MaxPages && url != null; page++)
             {
-                Dictionary<string, object> r = g.Get(url);
+                Dictionary<string, object> r = Read(g, url);
                 foreach (Dictionary<string, object> d in Values(r))
                 {
                     string id = Http.Str(d, "id");

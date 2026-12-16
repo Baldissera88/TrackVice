@@ -309,7 +309,58 @@ namespace TrackVice
             }
             if (n > 0) Bind();
             string text = r.Summary();
-            if ((say || n > 0 || r.Profiles.Count > 0 || r.Problems.Count > 0) && text.Length > 0) Status(text + (r.Names.Count > 0 ? " " + n + " named here." : ""));
+            // "12 items here got their names." only when some did.
+            if (n > 0) text += (text.Length > 0 ? " " : "") + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + (n == 1 ? " item here got its name." : " items here got their names.");
+            bool problem = r.Problems.Count > 0 || r.AnySkipped;
+            // A problem line is kept per place, so a later good read takes it away.
+            if (!problem) ProblemStatus("names", null);
+            if ((say || n > 0 || r.Profiles.Count > 0 || problem) && text.Length > 0)
+            {
+                if (problem) ProblemStatus("names", text);
+                else Status(text);
+            }
+            ScheduleNamesRetry(r, e);
+        }
+
+        readonly NamesRetry namesRetryPlan = new NamesRetry();
+        System.Windows.Forms.Timer namesRetry;
+        LookupChoice namesRetryChoice;
+        Engine namesRetryEngine;
+        static readonly Random NamesJitter = new Random();
+
+        // The parts Graph asked to wait for are read again by themselves, a little after the time Graph named.
+        void ScheduleNamesRetry(LookupResult r, Engine e)
+        {
+            if (namesRetry != null) { namesRetry.Stop(); }
+            namesRetryChoice = null;
+            if (!r.AnySkipped) return;
+            TimeSpan delay;
+            LookupChoice c = namesRetryPlan.Next(r, DateTime.UtcNow, out delay);
+            if (c == null) return;
+            namesRetryChoice = c;
+            namesRetryEngine = e;
+            double ms = Math.Max(1000, delay.TotalMilliseconds + 500 + NamesJitter.Next(0, 2000));
+            if (namesRetry == null)
+            {
+                namesRetry = new System.Windows.Forms.Timer();
+                namesRetry.Tick += delegate { Safe.Run(NamesRetryDue); };
+            }
+            namesRetry.Interval = (int)Math.Min(ms, 3600000);
+            namesRetry.Start();
+        }
+
+        void NamesRetryDue()
+        {
+            namesRetry.Stop();
+            LookupChoice c = namesRetryChoice;
+            Engine e = namesRetryEngine;
+            namesRetryChoice = null;
+            GraphClient g = graph;
+            if (c == null || g == null || !g.SignedIn || Prefs.Get("IntuneNames", "0") != "1") return;
+            // A profile read is for the device it was asked for; another device reads its own.
+            if (c.Profiles && (e == null || e != engine)) c.Profiles = false;
+            if (!c.Any) return;
+            Run(g, c, e, false);
         }
     }
 }
