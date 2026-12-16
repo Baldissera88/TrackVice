@@ -13,6 +13,8 @@ namespace TrackVice
         // How the last Check my setup ended.
         public Func<CheckLevel> LastCheck;
         public Action<Customer> Check, KeepData, LiveView, Edit, CustomerCode, Remove, OpenShare;
+        // Clean up devices, Hide from the dashboard and Hidden devices, in the More menu of a card.
+        public Action<Customer> CleanUp, HideDevices, ShowHidden;
         public Action PublishUpdate, AddCustomer, ManageCustomers;
         public Func<Theme> Theme;
         public Action<string> Status;
@@ -438,10 +440,24 @@ namespace TrackVice
             demoPublished = "2.9.2";
             linkEnds = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             linkEnds["Northwind"] = now.AddDays(2).AddHours(-3);
-            highlight = string.IsNullOrEmpty(r.Select) ? null : r.Select;
+            bool more = r.Select == "more";
+            highlight = string.IsNullOrEmpty(r.Select) || more ? null : r.Select;
             active = true;
             if (Theme == null) Theme = Theme.Light();
             Rebuild(false);
+            // --select more: the More menu of the first card, open.
+            if (more)
+            {
+                System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                t.Interval = 700;
+                t.Tick += delegate
+                {
+                    t.Stop();
+                    t.Dispose();
+                    if (views.Count > 0) ShowMore(views[0], cs[0]);
+                };
+                t.Start();
+            }
         }
 
         static Customer Demo(string name, string account, bool live, int keep)
@@ -507,7 +523,7 @@ namespace TrackVice
             // the number is the snapshot's, and the page says so.
             RangeListCache lists = Ctx != null ? Ctx.RangeLists : null;
             bool listed = !range.InSnapshot && lists != null && !Demoing && lists.Has(range);
-            Dictionary<string, int> counts = demoCounts ?? (snap == null ? null : CustomerCards.CountForRange(snap, listed ? lists.Rows(range) : null, range, now));
+            Dictionary<string, int> counts = demoCounts ?? (snap == null ? null : CustomerCards.CountForRange(snap, listed ? HiddenDevices.Shared.Without(lists.Rows(range), delegate (OverviewDevice o) { return o.Customer; }, delegate (OverviewDevice o) { return o.D == null ? null : o.D.Device; }) : null, range, now));
             bool partial = snap != null && demoCounts == null && !range.InSnapshot && !listed;
             if (snap != null && demoCounts == null && !range.InSnapshot && lists != null && !Demoing && active) ReadLists(lists, range);
             List<CustomerCard> cards = CustomerCards.Build(customers, snap, counts, range, demoCustomers != null ? demoPublished : AgentVersions.PublishedNow(), demoCustomers != null ? null : AgentVersions.PlacesNow(), linkEnds, now);
@@ -715,6 +731,14 @@ namespace TrackVice
             if (host.HasCode != null && host.HasCode(c.Name))
                 Menus.Add(menu, "Customer code\u2026", delegate { Done(delegate { host.CustomerCode(c); }); });
             Menus.Separator(menu);
+            if (host.CleanUp != null) Menus.Add(menu, CleanUpTexts.CleanUp + "\u2026", delegate { Done(delegate { host.CleanUp(c); }); });
+            if (host.HideDevices != null) Menus.Add(menu, CleanUpTexts.Hide + "\u2026", delegate { Done(delegate { host.HideDevices(c); }); });
+            if (host.ShowHidden != null)
+            {
+                int hidden = HiddenDevices.Shared.Count(c.Name);
+                Menus.Add(menu, CleanUpTexts.Hidden + (hidden > 0 ? " (" + hidden + ")" : "") + "\u2026", delegate { Done(delegate { host.ShowHidden(c); }); });
+            }
+            Menus.Separator(menu);
             Menus.Add(menu, "Remove\u2026", delegate { Done(delegate { host.Remove(c); }); });
             Control b = v.MoreButton;
             menu.Show(b, new Point(0, b.Height));
@@ -791,6 +815,9 @@ namespace TrackVice
             h.HasCode = delegate (string name) { return CustomerCodeDialog.Has(name); };
             h.Remove = delegate (Customer c) { using (RemoveCustomerDialog d = new RemoveCustomerDialog(theme, c, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, false)) d.ShowDialog(this); };
             h.OpenShare = delegate (Customer c) { V3OpenShare(c); };
+            h.CleanUp = delegate (Customer c) { OpenCleanUp(c, CleanMode.Clean); };
+            h.HideDevices = delegate (Customer c) { OpenCleanUp(c, CleanMode.Hide); };
+            h.ShowHidden = delegate (Customer c) { OpenHiddenDevices(c); };
             return new V3CustomersPage(h);
         }
 
@@ -800,10 +827,12 @@ namespace TrackVice
             bool setup;
             Customer check, add;
             string way;
-            using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; add = p.AddChosen; way = p.AddWay; }
+            Customer clean; CleanMode cleanMode;
+                    using (CustomersPage p = new CustomersPage(theme, CustomerUi.Book)) { p.ShowDialog(this); setup = p.SetupChosen; check = p.CheckChosen; add = p.AddChosen; way = p.AddWay; clean = p.CleanChosen; cleanMode = p.CleanChosenMode; }
             if (setup) OpenSetupWizard();
             else if (add != null) OpenSetupWizard(add, way);
             else if (check != null) OpenSetupCheck(check);
+                    else if (clean != null) OpenCleanUp(clean, cleanMode);
         }
 
         // Edit with the same window and the same saving as Customers > Edit.

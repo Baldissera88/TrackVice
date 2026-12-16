@@ -326,6 +326,9 @@ namespace TrackVice
         // Add Intune or Add a task sequence was chosen: the main window opens the guide at that sub-step.
         public Customer AddChosen;
         public string AddWay;
+        // Clean up or Hide from the dashboard was chosen for this customer: the main window opens it when this page has closed.
+        public Customer CleanChosen;
+        public CleanMode CleanChosenMode;
         // What the live check of the Intune scripts found, by customer name (null: not checked).
         readonly Dictionary<string, bool?> intuneThere = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
         bool checkedLive;
@@ -418,6 +421,18 @@ namespace TrackVice
             th.Start();
         }
 
+        // Clean up devices, Hide from the dashboard and Hidden devices for one customer. The main window opens the choice
+        // when this page has closed.
+        void CleanMenu(Control at, Customer c)
+        {
+            ContextMenuStrip m = Menus.New(theme);
+            Menus.Add(m, CleanUpTexts.CleanUp + "\u2026", delegate { CleanChosen = c; CleanChosenMode = CleanMode.Clean; Close(); });
+            Menus.Add(m, CleanUpTexts.Hide + "\u2026", delegate { CleanChosen = c; CleanChosenMode = CleanMode.Hide; Close(); });
+            int hidden = HiddenDevices.Shared.Count(c.Name);
+            Menus.Add(m, CleanUpTexts.Hidden + (hidden > 0 ? " (" + hidden + ")" : "") + "\u2026", delegate { CleanChosen = c; CleanChosenMode = CleanMode.Hidden; Close(); });
+            m.Show(at, new Point(0, at.Height));
+        }
+
         CustomerWays ways = new CustomerWays();
 
         void Fill()
@@ -438,6 +453,9 @@ namespace TrackVice
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
                 if (live && KeepDataDialog.AccountFor(one, YourStorageUi.Secrets) != null) buttons.Add(SmallButton("Keep data\u2026", delegate { KeepDataDialog.Open(this, theme, one); Fill(); }));
+                FlatButton clean = SmallButton("Clean up\u2026", null);
+                clean.Click += delegate { CleanMenu(clean, one); };
+                buttons.Add(clean);
                 buttons.Add(SmallButton("Remove\u2026", delegate { Remove(one); }));
                 string summary = CustomerUi.Summary(c);
                 // How its devices get the agent, in words, with the way that is missing as a button.
