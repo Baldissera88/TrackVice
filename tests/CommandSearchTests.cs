@@ -24,7 +24,7 @@ namespace TrackVice.Tests
             l.Add(E(CommandGroups.Actions, "Save", "session"));
             l.Add(E(CommandGroups.Pages, "Overview", "home"));
             l.Add(E(CommandGroups.Pages, "Updates", "settings version"));
-            l.Add(E(CommandGroups.Pages, "Agents and updates", "settings"));
+            l.Add(E(CommandGroups.Pages, "Agents and updates", "settings publish storage"));
             l.Add(E(CommandGroups.Pages, "Customers", "settings"));
             return l;
         }
@@ -90,7 +90,8 @@ namespace TrackVice.Tests
 
             // The best match is the first line, whatever its group, and a word only inside keywords is left out then.
             r = CommandSearch.Search("up", all, 12);
-            T.Eq("Updates", Titles(r), "Updates starts with up; support only has it inside");
+            // "Agents and updates" (the Settings section since 3.0.2) has a word that starts with up: it comes after.
+            T.Eq("Updates, Agents and updates", Titles(r), "Updates starts with up; support only has it inside");
             r = CommandSearch.Search("storage", all, 12);
             T.Eq("Agents and updates", r[0].Title, "storage");
             r = CommandSearch.Search("settings", all, 12);
