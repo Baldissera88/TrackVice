@@ -7,6 +7,8 @@ namespace TrackVice
     {
         public string Container = "", Viewer = "", Upload = "";
         public bool ContainerWasThere;
+        // The links that were in use were signed again; nothing in Azure was changed.
+        public bool LinksReused;
         public DateTime ExpiresUtc;
     }
 
@@ -36,18 +38,27 @@ namespace TrackVice
             return AddCustomerRun.ContainerClash(book, n, editing);
         }
 
-        // own must hold the account key. A container that is there is used; only TrackVice's own policies are replaced.
+        // own must hold the account key. A container that is there is used, with the links of TrackVice that are in use
+        // (signed again, nothing written).
         public static CustomerStorageResult Make(IWeb web, OwnStorage own, string name, DateTime nowUtc)
+        {
+            return Make(web, own, name, nowUtc, false);
+        }
+
+        // newLinks: only after a confirmed New links (RotationWords.Ask): TrackVice's own policies are replaced, other policies
+        // are kept, and the links before stop.
+        public static CustomerStorageResult Make(IWeb web, OwnStorage own, string name, DateTime nowUtc, bool newLinks)
         {
             AddCustomerRun r = new AddCustomerRun();
             r.Customer = (name ?? "").Trim();
-            r.MakeStorage(web, own, nowUtc);
+            r.MakeStorage(web, own, nowUtc, !newLinks);
             CustomerStorageResult s = new CustomerStorageResult();
             s.Container = r.Container;
             s.Viewer = r.Viewer;
             s.Upload = r.Upload;
             s.ContainerWasThere = r.ContainerWasThere;
             s.ExpiresUtc = r.LinksExpireUtc;
+            s.LinksReused = r.LinksReused;
             return s;
         }
     }

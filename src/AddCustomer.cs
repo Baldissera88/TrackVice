@@ -113,7 +113,15 @@ namespace TrackVice
         // stopped. Throws when the policies cannot be set; the links without a policy are then kept.
         public AgentAccessLinks UsePolicies(IWeb web, DateTime nowUtc)
         {
-            AgentAccessLinks l = AgentAccess.Grant(web, this, Arm.AgentFiles, nowUtc, AgentLinkDays);
+            return UsePolicies(web, nowUtc, false);
+        }
+
+        // replace: only for a confirmed New agent links. Otherwise the policies that are there are used, so the agent links
+        // that other PCs and devices hold keep working.
+        public AgentAccessLinks UsePolicies(IWeb web, DateTime nowUtc, bool replace)
+        {
+            AgentAccessLinks l = replace ? null : AgentAccess.SignExisting(web, this, Arm.AgentFiles, nowUtc);
+            if (l == null) l = AgentAccess.Grant(web, this, Arm.AgentFiles, nowUtc, AgentLinkDays);
             AgentRead = l.Read;
             AgentWrite = l.Write;
             ExpiresUtc = l.ExpiresUtc;
@@ -493,7 +501,7 @@ namespace TrackVice
             try
             {
                 AgentAccessLinks al = Result.UsePolicies(web, nowUtc);
-                Done.Add("Access policies " + al.ReadPolicy + " and " + al.WritePolicy + " on " + Arm.AgentFiles + ": the agent links can be stopped with New agent links");
+                Done.Add("Access policies " + al.ReadPolicy + " and " + al.WritePolicy + " on " + Arm.AgentFiles + (made ? "" : " (the ones that were there are used, so nothing stops)") + ": the agent links can be stopped with New agent links");
             }
             catch (SetupException ex) { Done.Add("The agent links are signed without an access policy, so they cannot be stopped before they expire: " + ex.Message); }
             Result.Tenant = Subscription.Tenant ?? "";
@@ -989,17 +997,17 @@ namespace TrackVice
         }
 
         // Makes the customer's container in Hosted storage and signs its links.
+        // A container that is there keeps the links of TrackVice that are in use (signed again, nothing written).
         public void MakeStorage(IWeb web, OwnStorage own, DateTime nowUtc)
         {
-            MakeStorage(web, own, nowUtc, false);
+            MakeStorage(web, own, nowUtc, true);
         }
 
         // True when the links of a container that was there were signed again from its policies (nothing written).
         public bool LinksReused;
 
         // keepLinks: a container that holds TrackVice's links already keeps them; they are signed again from its policies, so
-        // other PCs and devices with the customer code keep working. Set up a customer uses it; the explicit New links and
-        // Get it from Hosted storage do not.
+        // other PCs and devices with the customer code keep working. False only after a confirmed New links.
         public void MakeStorage(IWeb web, OwnStorage own, DateTime nowUtc, bool keepLinks)
         {
             if (own == null) throw new SetupException("Set up Hosted storage first.");
@@ -1007,18 +1015,16 @@ namespace TrackVice
             bool made = BlobContainers.Create(web, own, Container, nowUtc);
             ContainerWasThere = !made;
             Done.Add("Container " + Container + " in " + own.Account + (made ? "" : ", there already"));
-            if (!made && keepLinks && !string.IsNullOrEmpty(own.Key))
+            if (!made && keepLinks)
             {
-                List<AccessPolicy> have = ContainerAcl.Get(web, own, Container, nowUtc);
-                AccessPolicy up = ExistingLinks.Highest(have, CustomerAccess.Upload), view = ExistingLinks.Highest(have, CustomerAccess.Viewer);
-                DateTime? end = up != null ? ExistingLinks.Time(up.Expiry) : null;
-                if (up != null && view != null && end.HasValue && end.Value > nowUtc)
+                CustomerLinks kept = CustomerAccess.SignExisting(web, own, Container, nowUtc);
+                if (kept != null)
                 {
-                    Upload = PolicySas.Container(own.BlobEndpoint, own.Account, Container, up.Id, own.Key);
-                    Viewer = PolicySas.Container(own.BlobEndpoint, own.Account, Container, view.Id, own.Key);
-                    LinksExpireUtc = end.Value;
+                    Upload = kept.Upload;
+                    Viewer = kept.Viewer;
+                    LinksExpireUtc = kept.ExpiresUtc;
                     LinksReused = true;
-                    Done.Add("Links valid until " + end.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ", signed again from the access policies " + up.Id + " and " + view.Id + " that were there. Nothing in Azure was changed");
+                    Done.Add("Links valid until " + kept.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ", signed again from the access policies " + kept.UploadPolicy + " and " + kept.ViewerPolicy + " that were there. Nothing in Azure was changed");
                     return;
                 }
             }
@@ -1039,7 +1045,18 @@ namespace TrackVice
             st.LinkDays = LinkDays;
             int from = st.Done.Count;
             if (!st.StorageReady) st.SetUpStorage(arm, progress);
-            if (st.Links == null) { progress("Signing the links..."); st.MakeLinks(arm, nowUtc); }
+            if (st.Links == null)
+            {
+                // An account that was there may hold links in use (another PC, earlier setup): they are signed again, not replaced.
+                ExistingLinks found = null;
+                if (!st.NewAccount && st.Account != null)
+                {
+                    progress("Looking for links made before...");
+                    found = ExistingLinks.Find(arm.Web, AgentAccess.Account(st.Account, arm.Key(st.Account)), false, nowUtc);
+                }
+                if (found != null) st.UseExisting(found);
+                else { progress("Signing the links..."); st.MakeLinks(arm, nowUtc); }
+            }
             Done.AddRange(st.Done.GetRange(from, st.Done.Count - from));
             UseLinks(st.Links);
         }

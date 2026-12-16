@@ -94,7 +94,13 @@ namespace TrackVice.Tests
                 + "<SignedIdentifier><Id>upload</Id><AccessPolicy><Start>2026-01-01T00:00:00Z</Start><Expiry>2028-01-01T00:00:00Z</Expiry><Permission>cw</Permission></AccessPolicy></SignedIdentifier>"
                 + "<SignedIdentifier><Id>backup-reader</Id><AccessPolicy><Start>2026-02-01T00:00:00Z</Start><Expiry>2027-02-01T00:00:00Z</Expiry><Permission>r</Permission></AccessPolicy></SignedIdentifier>"
                 + "</SignedIdentifiers>";
-            CustomerStorageResult r = CustomerStorageLink.Make(w, Own(true), "Contoso", Now);
+            // 3.0.1: links in use are never replaced without a confirmed New links. Only part of a pair is there: nothing is written.
+            Exception refused = null;
+            try { CustomerStorageLink.Make(w, Own(true), "Contoso", Now); } catch (SetupException ex) { refused = ex; }
+            T.Check(refused != null && refused.Message.Contains("Nothing was changed"), "storage link: an incomplete pair in use is not replaced without New links");
+            T.Eq(0, w.All("PUT", "comp=acl").Count, "storage link: and nothing is written");
+            w.Calls.Clear();
+            CustomerStorageResult r = CustomerStorageLink.Make(w, Own(true), "Contoso", Now, true);
             T.Check(r.ContainerWasThere, "storage link: a container that is there is used");
             T.Eq(1, w.All("GET", "comp=acl").Count, "storage link: its policies are read first");
             string set = w.All("PUT", "comp=acl")[0].Text;

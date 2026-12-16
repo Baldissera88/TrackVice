@@ -304,6 +304,24 @@ namespace TrackVice
             return l;
         }
 
+        // The links of the agent policies that are on the container, signed again: nothing is written. Null when the container
+        // has no valid agent policies (then Grant stops nothing).
+        public static AgentAccessLinks SignExisting(IWeb web, OwnStorage own, string container, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of the storage is needed to sign the links.");
+            AccessPolicy[] pair = ExistingLinks.ValidPair(ContainerAcl.Get(web, own, container, nowUtc), Read, Publish, container, nowUtc);
+            if (pair == null) return null;
+            AgentAccessLinks l = new AgentAccessLinks();
+            l.ReadPolicy = pair[0].Id;
+            l.WritePolicy = pair[1].Id;
+            l.Read = PolicySas.Container(own.BlobEndpoint, own.Account, container, l.ReadPolicy, own.Key);
+            l.Write = PolicySas.Container(own.BlobEndpoint, own.Account, container, l.WritePolicy, own.Key);
+            l.Download = PolicySas.Blob(own.BlobEndpoint, own.Account, container, FileSys.ExeName, l.ReadPolicy, own.Key);
+            DateTime? e = ExistingLinks.Time(pair[0].Expiry);
+            l.ExpiresUtc = e ?? nowUtc.AddDays(365);
+            return l;
+        }
+
         // The account and key of a storage account as the access policy calls need them.
         public static OwnStorage Account(AzureAccount a, string key)
         {
@@ -392,7 +410,7 @@ namespace TrackVice
             AgentLinksRenewal r = new AgentLinksRenewal();
             string oldRead = own.AgentRead;
             r.OldWithoutPolicy = !CustomerAccess.UsesPolicy(oldRead);
-            r.Links = own.UsePolicies(web, nowUtc);
+            r.Links = own.UsePolicies(web, nowUtc, true);
             own.Save(secrets);
             foreach (string name in customers ?? new string[0])
             {
@@ -529,6 +547,24 @@ namespace TrackVice
             l.Upload = PolicySas.Container(own.BlobEndpoint, own.Account, container, up, own.Key);
             l.Viewer = PolicySas.Container(own.BlobEndpoint, own.Account, container, view, own.Key);
             l.ExpiresUtc = nowUtc.AddDays(days);
+            return l;
+        }
+
+        // The upload and viewer links of the policies that are on the container, signed again: nothing is written. Null when
+        // the container has no valid TrackVice policies (then Grant stops nothing).
+        public static CustomerLinks SignExisting(IWeb web, OwnStorage own, string container, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(own.Key)) throw new SetupException("The account key of Hosted storage is needed to sign the links.");
+            AccessPolicy[] pair = ExistingLinks.ValidPair(ContainerAcl.Get(web, own, container, nowUtc), Upload, Viewer, container, nowUtc);
+            if (pair == null) return null;
+            CustomerLinks l = new CustomerLinks();
+            l.Container = container;
+            l.UploadPolicy = pair[0].Id;
+            l.ViewerPolicy = pair[1].Id;
+            l.Upload = PolicySas.Container(own.BlobEndpoint, own.Account, container, l.UploadPolicy, own.Key);
+            l.Viewer = PolicySas.Container(own.BlobEndpoint, own.Account, container, l.ViewerPolicy, own.Key);
+            DateTime? e = ExistingLinks.Time(pair[0].Expiry);
+            l.ExpiresUtc = e ?? nowUtc.AddDays(AddCustomerRun.LinkDays);
             return l;
         }
 
@@ -805,6 +841,25 @@ namespace TrackVice
             DateTime t;
             if (string.IsNullOrEmpty(s)) return null;
             return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t) ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : (DateTime?)null;
+        }
+
+        // The newest pair of TrackVice's policies (first and second base name) when both are there and still valid, to sign
+        // the links again with. Null when none of TrackVice's policies is valid any more, so new ones stop nothing. Throws
+        // when only part of a valid pair is there: replacing it would stop links in use, so only a confirmed New links may.
+        public static AccessPolicy[] ValidPair(List<AccessPolicy> have, string first, string second, string container, DateTime nowUtc)
+        {
+            AccessPolicy a = Highest(have, first), b = Highest(have, second);
+            bool va = Valid(a, nowUtc), vb = Valid(b, nowUtc);
+            if (va && vb) return new AccessPolicy[] { a, b };
+            if (!va && !vb) return null;
+            throw new SetupException("The container " + container + " has links of TrackVice that are in use, but not both of " + first + " and " + second + ". Nothing was changed. To replace them, use New links; the links in use stop then.");
+        }
+
+        static bool Valid(AccessPolicy p, DateTime nowUtc)
+        {
+            if (p == null) return false;
+            DateTime? e = Time(p.Expiry);
+            return !e.HasValue || e.Value > nowUtc;
         }
 
         // The TrackVice policy of the highest generation of one kind (upload, viewer, agent-read, agent-publish), or null.

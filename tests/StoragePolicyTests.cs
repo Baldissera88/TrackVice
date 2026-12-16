@@ -164,7 +164,7 @@ namespace TrackVice.Tests
             FakeWeb w2 = new FakeWeb();
             w2.On("GET", "/trackvice-agent?restype=container&comp=acl", 200, "<?xml version=\"1.0\" encoding=\"utf-8\"?><SignedIdentifiers><SignedIdentifier><Id>agent-read</Id><AccessPolicy><Start>x</Start><Expiry>y</Expiry><Permission>r</Permission></AccessPolicy></SignedIdentifier><SignedIdentifier><Id>agent-publish</Id><AccessPolicy><Start>x</Start><Expiry>y</Expiry><Permission>cw</Permission></AccessPolicy></SignedIdentifier></SignedIdentifiers>");
             w2.On("PUT", "/trackvice-agent?restype=container&comp=acl", 200, "");
-            AgentAccessLinks l2 = own.UsePolicies(w2, Now.AddDays(1));
+            AgentAccessLinks l2 = own.UsePolicies(w2, Now.AddDays(1), true);
             string body2 = Encoding.UTF8.GetString(w2.All("PUT", "comp=acl")[0].Body);
             T.Check(l2.ReadPolicy == "agent-read-2" && body2.Contains("<Id>agent-read-2</Id>") && !body2.Contains("<Id>agent-read</Id>") && !body2.Contains("<Id>agent-publish</Id>"), "agent policy: new links remove the old policies: " + body2);
             T.Eq(2, AgentAccess.Generation("agent-publish-2"), "agent policy: generation");
