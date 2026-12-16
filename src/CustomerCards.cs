@@ -110,7 +110,7 @@ namespace TrackVice
             if (ends.TryGetValue(c.Name, out end) && end > nowUtc && end - nowUtc <= LinksSoon)
             {
                 fix.Add(LinksText(end, nowUtc));
-                if (action == CardAction.None) { action = CardAction.NewLinks; actionText = "New links"; }
+                if (action == CardAction.None) { action = CardAction.NewLinks; actionText = "Live view link\u2026"; }
             }
             if (!k.HasStorage && Customer.Blank(c.SccmServer))
             {

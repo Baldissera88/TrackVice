@@ -320,7 +320,7 @@ namespace TrackVice
             }
             if (mine.Count == 0)
             {
-                problem = "TrackVice does not know where the agents of " + (string.IsNullOrEmpty(customer) ? "this device" : customer) + " read their updates. The request is written there, so set up Hosted storage or add the customer code in Settings, then try again.";
+                problem = "TrackVice does not know where the agents of " + (string.IsNullOrEmpty(customer) ? "this device" : customer) + " read their updates. The request is written there. Run Set up a customer for it, or add its customer code, then try again.";
                 return null;
             }
             foreach (UpdateLocation l in mine) if (l.CanWrite && !l.OtherKey) return l;
@@ -352,10 +352,9 @@ namespace TrackVice
         // What is collected, in words, for the question before the request is made.
         public static string WhatIsCollected()
         {
-            return "The logs the agent uploads already, the cab of MdmDiagnosticsTool for Autopilot, device enrollment, device provisioning and TPM, "
-                + "the output of dsregcmd /status, and the Intune Management Extension registry keys Win32Apps and SideCarPolicies. "
-                + "Agents from " + MdmPack.FirstVersion + " add the MDM event logs (Admin and Operational) and a PolicyVice snapshot of the device's policies, unless the MDM pack is turned off there. "
-                + "Secrets are masked in the session, the text files and the log files. The cab, the event logs and the snapshot are as Windows and PolicyVice made them: nothing in them is masked.";
+            return "The logs the agent already uploads, the Autopilot and enrollment cab, the output of dsregcmd /status, the Intune Management Extension registry keys, the MDM event logs and a PolicyVice snapshot of the device's policies. "
+                + "The event logs and the snapshot are left out when the MDM pack is turned off. "
+                + "Secrets are masked in the session, the text files and the log files, but not in the cab, the event logs or the snapshot.";
         }
 
         public static string WhenItIsRead()

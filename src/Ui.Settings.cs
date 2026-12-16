@@ -393,6 +393,7 @@ namespace TrackVice
             head.Height = Dpi.S(52);
             search.BorderStyle = BorderStyle.FixedSingle;
             search.Font = Fonts.Ui;
+            try { Draw.Cue(search, "Search settings"); } catch (Exception) { }
             head.Paint += delegate (object s, PaintEventArgs e)
             {
                 if (Embedded) Draw.Text(e.Graphics, "Settings", Fonts.Title, new Rectangle(Dpi.S(20), 0, Math.Max(Dpi.S(40), search.Left - Dpi.S(28)), head.Height), theme.Text, Draw.Line);
@@ -405,7 +406,7 @@ namespace TrackVice
                 if (e.KeyCode == Keys.Enter && search.Text.Trim().Length > 0)
                 {
                     e.Handled = e.SuppressKeyPress = true;
-                    List<SettingDef> hits = SettingsCatalog.Search(search.Text);
+                    List<SettingDef> hits = Hits(search.Text);
                     if (hits.Count > 0) Open(hits[0]);
                 }
                 else if (e.KeyCode == Keys.Down) { e.Handled = true; subjects.Focus(); }
@@ -843,6 +844,21 @@ namespace TrackVice
 
         // ---------- search ----------
 
+        // Hosted storage is not on this PC: its rows are not found either.
+        static bool HostedHere()
+        {
+            return YourStorageUi.Load() != null || Features.HostedOffered(false) || YourStorageUi.Demo;
+        }
+
+        static List<SettingDef> Hits(string text)
+        {
+            List<SettingDef> all = SettingsCatalog.Search(text);
+            if (HostedHere()) return all;
+            List<SettingDef> keep = new List<SettingDef>();
+            foreach (SettingDef d in all) if (!SettingsCatalog.IsHostedOnly(d.Id)) keep.Add(d);
+            return keep;
+        }
+
         void Searched()
         {
             string text = search.Text.Trim();
@@ -854,7 +870,7 @@ namespace TrackVice
             changedButton.Invalidate();
             ClearResults();
             ClearItems();
-            List<SettingDef> hits = SettingsCatalog.Search(text);
+            List<SettingDef> hits = Hits(text);
             SettingsHeader h = new SettingsHeader("Search", hits.Count == 0
                 ? "No setting matches “" + text + "”."
                 : hits.Count + (hits.Count == 1 ? " setting matches “" : " settings match “") + text + "”. Enter opens the first.");
@@ -1130,7 +1146,9 @@ namespace TrackVice
 
         void BuildStorage(List<Control> l)
         {
-            foreach (Control c in YourStorageUi.SettingRows(theme, delegate { Relayout(); })) l.Add(c);
+            // A PC that never set up Hosted storage does not see it: only Publish agent update is here.
+            if (HostedHere())
+                foreach (Control c in YourStorageUi.SettingRows(theme, delegate { Relayout(); })) l.Add(c);
             FlatButton bPublish = SmallButton("Publish", delegate
             {
                 bool setUp;
@@ -1370,6 +1388,7 @@ namespace TrackVice
             RememberPage = false;
             string sub = page.StartsWith("settings-", StringComparison.Ordinal) ? page.Substring(9) : null;
             if (sub == SettingsCatalog.Storage && select == "storage-gone") { YourStorageUi.UseDemoGone(); select = null; }
+            else if (sub == SettingsCatalog.Storage && select == "nohosted") select = null;
             else if (sub == SettingsCatalog.Storage) YourStorageUi.UseDemo();
             SettingsDialog d = new SettingsDialog(t, sub ?? SettingsCatalog.General);
             SettingDef def = select != null ? SettingsCatalog.Find(select) : null;

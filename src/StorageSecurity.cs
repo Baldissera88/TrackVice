@@ -370,7 +370,7 @@ namespace TrackVice
         public static void RequireId(AzureAccount a)
         {
             string p = a == null ? "There is no storage account." : IdProblem(a.Id, null);
-            if (p != null) throw new SetupException(p + " Set up Hosted storage again.");
+            if (p != null) throw new SetupException(p + " Set up the storage again.");
         }
     }
 

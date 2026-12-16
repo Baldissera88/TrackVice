@@ -87,22 +87,22 @@ namespace TrackVice
 
         // ---------- made-up ----------
 
-        // Contoso and Woodgrove share a container their agents read, Fabrikam has a share, and Hosted storage is there too.
+        // Contoso and Woodgrove share a container their agents read, Fabrikam has a share, and no PC here has Hosted storage.
         public static List<UpdateLocation> DemoPlaces(string running)
         {
             if (demo != null) return demo;
             string key = "made-up";
             CustomerCode contoso = new CustomerCode();
             contoso.Name = "Contoso";
-            contoso.Upload = "https://contosoagents.blob.core.windows.net/trackvice?sv=2022-11-02&sp=cw&sig=made-up";
-            contoso.Agent = "https://contosoagents.blob.core.windows.net/trackvice-agent?sv=2022-11-02&sp=r&sig=made-up";
+            contoso.Upload = "https://stcontosotv01.blob.core.windows.net/trackvice?sv=2022-11-02&sp=cw&sig=made-up";
+            contoso.Agent = "https://stcontosotv01.blob.core.windows.net/trackvice-agent?sv=2022-11-02&sp=r&sig=made-up";
             contoso.Key = key;
             List<UpdateCustomer> cs = new List<UpdateCustomer>();
-            cs.Add(new UpdateCustomer("Contoso", "https://contosoagents.blob.core.windows.net/trackvice?sv=2022-11-02&sp=rl&sig=made-up", contoso.ToString(), ""));
+            cs.Add(new UpdateCustomer("Contoso", "https://stcontosotv01.blob.core.windows.net/trackvice?sv=2022-11-02&sp=rl&sig=made-up", contoso.ToString(), ""));
             cs.Add(new UpdateCustomer("Fabrikam", @"\\FS01\TrackVice$\Fabrikam", "", @"\\FS01\TrackVice$\Fabrikam"));
-            cs.Add(new UpdateCustomer("Woodgrove Bank", "https://contosoagents.blob.core.windows.net/trackvice?sv=2022-11-02&sp=rl&sig=made-up", "", ""));
-            OwnStorage own = OwnStorage.Load(YourStorageUi.DemoSecrets());
-            List<UpdateLocation> l = UpdateLocations.Derive(cs, own, DateTime.UtcNow);
+            cs.Add(new UpdateCustomer("Woodgrove Bank", "https://stcontosotv01.blob.core.windows.net/trackvice?sv=2022-11-02&sp=rl&sig=made-up", "", ""));
+            // Customer storage first: the demo teaches the model new users meet. Hosted storage is left out.
+            List<UpdateLocation> l = UpdateLocations.Derive(cs, null, DateTime.UtcNow);
             string older = "2.0.2";
             foreach (UpdateLocation p in l)
             {

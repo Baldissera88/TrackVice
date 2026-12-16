@@ -639,12 +639,12 @@ namespace TrackVice
                 case SetupCheck.DoNewLinks:
                 case SetupCheck.DoGetLinks:
                 case SetupCheck.DoCustomerCode:
-                    if (demo) { note.Say("Opens Customer code for " + customer.Name + ", with New links and Update the script in Intune.", false); break; }
+                    if (demo) { note.Say("Opens Customer code for " + customer.Name + ", with Make new links and Update the script in Intune.", false); break; }
                     CustomerCodeDialog.Open(this, theme, customer);
                     RunChecks();
                     break;
                 case SetupCheck.DoSecurity:
-                    if (demo) { note.Say("Opens Settings > Hosted storage and agents, where Check security is.", false); break; }
+                    if (demo) { note.Say("Opens Settings > Agents and updates, where Check security is.", false); break; }
                     After = line.ActionId;
                     Close();
                     break;
@@ -668,7 +668,7 @@ namespace TrackVice
                     Close();
                     break;
                 case SetupCheck.DoAgentLinks:
-                    if (demo) { note.Say("Opens Settings > Hosted storage and agents, where New agent links is.", false); break; }
+                    if (demo) { note.Say("Opens Settings > Agents and updates, where Make new agent links is.", false); break; }
                     After = line.ActionId;
                     Close();
                     break;

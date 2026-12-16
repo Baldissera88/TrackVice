@@ -32,14 +32,14 @@ namespace TrackVice
                 t.Kind = PublishTargetKind.UseLink;
                 t.Link = Clean(typed);
                 t.Account = AccountOf(t.Link);
-                if (t.Link.Length == 0) t.Reason = "Enter a link or a folder to publish to, or use Hosted storage.";
+                if (t.Link.Length == 0) t.Reason = "Enter a link or a folder to publish to.";
                 return t;
             }
             string link = saved.Length > 0 ? saved : storageLink;
             if (link.Length == 0)
             {
                 t.Kind = PublishTargetKind.NotSetUp;
-                t.Reason = "Set up Hosted storage, or use a link or folder you have, to publish.";
+                t.Reason = "Set up a customer, or use a link or folder you have, to publish.";
                 return t;
             }
             t.Link = link;
