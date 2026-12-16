@@ -318,6 +318,8 @@ namespace TrackVice
         [DataMember] public List<Pair> Info = new List<Pair>();
         // The times the device was off, set by OffTime.Mark, not saved.
         public OffSpans Off;
+        // What the reconciler decided from all sources, set by Reconciler.Set, not saved.
+        public Verdict Verdict;
         // An app the deployment is expected to bring that the device has not shown yet (ExpectedApps). It exists only in the
         // viewer, is never saved or uploaded, and ExpectedSource says where the expectation comes from.
         public bool Expected;
@@ -571,6 +573,7 @@ namespace TrackVice
         public const string ScriptRerun = "Script run again";
         public const string ScriptUsers = "Script runs for users";
         public const string ExpectedMissing = "Not installed";
+        public const string Reconciled = "Reported differently";
     }
 
     [DataContract]
