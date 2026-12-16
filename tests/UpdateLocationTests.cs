@@ -228,9 +228,9 @@ namespace TrackVice.Tests
                 w.At(a.ReadLink).FailFind = "agent/latest.json could not be read (HTTP 403).";
                 UpdateLocations.Refresh(a, w.Open, pub);
                 T.Check(a.State == UpdateState.Failed && a.Problem.Contains("403") && !a.Wanted("2.0.4"), "a read that fails is shown with its error");
-                T.Check(a.Problem.Contains("New agent links") && a.Problem.Contains("Networking"), "a refused read says what to do about it");
-                T.Eq("", UpdateLocations.Advice("agent/latest.json has more than the 4096 bytes it can have."), "other problems get no advice");
-                T.Eq("", UpdateLocations.Advice(null), "no problem, no advice");
+                T.Check(a.Problem.Contains("Get the new links") && a.Problem.Contains("Networking"), "a refused read says what to do about it");
+                T.Eq("", UpdateLocations.Advice("agent/latest.json has more than the 4096 bytes it can have.", a), "other problems get no advice");
+                T.Eq("", UpdateLocations.Advice(null, a), "no problem, no advice");
 
                 // A saved link that the storage refuses, on a PC that has the account key: the links signed here stand in.
                 World w2 = new World();

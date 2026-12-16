@@ -149,7 +149,7 @@ namespace TrackVice
                 if (Demo != null) return;
                 if (r != null && r.Newer)
                 {
-                    if (r.CanInstall && Install != null)
+                    if (Install != null)
                     {
                         Form f = row.FindForm();
                         AppUpdateInfo go = r;
@@ -609,8 +609,7 @@ namespace TrackVice
                 updateNote.InstallClicked += Safe.Wrap(delegate
                 {
                     if (pendingUpdate == null) return;
-                    if (pendingUpdate.CanInstall) InstallUpdate(pendingUpdate);
-                    else try { LaunchGuard.OpenWeb(LaunchGuard.WebLinkOr(pendingUpdate.Url, AppUpdate.ReleasesUrl)); } catch (Exception) { }
+                    InstallUpdate(pendingUpdate);
                 });
                 themed.Add(updateNote);
                 statusBar.Controls.Add(updateNote);
@@ -621,15 +620,32 @@ namespace TrackVice
             updateNote.Visible = true;
         }
 
+        // The release was checked before its files were attached: look at it again now, then install or open the page.
+        void LookAgainThenInstall(AppUpdateInfo r, bool msi)
+        {
+            installingUpdate = true;
+            if (updateNote != null) updateNote.Say("Checking the release\u2026", false);
+            Thread th = new Thread(delegate ()
+            {
+                InstallChoice c = AppUpdate.ResolveForInstall(r, msi, AppUpdate.Check);
+                UpdateInvoke(delegate
+                {
+                    installingUpdate = false;
+                    if (c.Info != null && c.Info.Newer) { pendingUpdate = c.Info; UpdatesUi.Last = c.Info; }
+                    if (c.Install) { InstallUpdate(c.Info); return; }
+                    if (updateNote != null && c.Info != null) { updateNote.Say(c.Note.Length > 0 ? c.Note : "TrackVice " + c.Info.Latest + " is out.", true); updateNote.Visible = true; }
+                    try { LaunchGuard.OpenWeb(LaunchGuard.WebLinkOr(c.Info.Url, AppUpdate.ReleasesUrl)); } catch (Exception) { }
+                });
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
         void InstallUpdate(AppUpdateInfo r)
         {
             if (r == null || installingUpdate) return;
             bool msi = AppUpdate.IsInstalled;
-            if (!r.CanInstallWith(msi))
-            {
-                try { LaunchGuard.OpenWeb(LaunchGuard.WebLinkOr(r.Url, AppUpdate.ReleasesUrl)); } catch (Exception) { }
-                return;
-            }
+            if (!r.CanInstallWith(msi)) { LookAgainThenInstall(r, msi); return; }
             string why = InstallBlocked();
             if (why != null)
             {

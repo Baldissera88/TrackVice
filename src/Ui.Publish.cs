@@ -211,12 +211,13 @@ namespace TrackVice
             if (p.Customers.Count > 0) s.Add("Used by " + string.Join(", ", p.Customers.ToArray()) + ".");
             else if (p.IsYourStorage) s.Add("Customers made with Hosted storage use it.");
             s.Add("Published there: " + (reading && p.State == UpdateState.NotRead ? "reading..." : p.VersionText) + ".");
+            if (p.State == UpdateState.Failed && p.Problem.Length > 0) s.Add(p.Problem);
             if (p.CanWrite) s.Add(p.IsFolder ? "This PC writes to the folder." : "This PC can publish here.");
             else s.Add("Cannot publish from this PC yet. " + p.Missing);
             if (!p.Confirmed) s.Add("Taken from the viewer link of the customer: its agents are expected to check here.");
             string said;
-            if (says.TryGetValue(p.Key, out said) && said.Length > 0) return string.Join(" ", s.ToArray()) + "\n" + said;
-            return string.Join(" ", s.ToArray());
+            if (says.TryGetValue(p.Key, out said) && said.Length > 0) return Txt.Sentences(s.ToArray()) + "\n" + said;
+            return Txt.Sentences(s.ToArray());
         }
 
         // Puts every row of the page in again, from the places and what was turned on.
