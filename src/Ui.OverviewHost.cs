@@ -272,6 +272,13 @@ namespace TrackVice
         void OpenAttention(AttentionTile t)
         {
             if (t.Open != null) { t.Open(); return; }
+            if (t.Key != null && t.Key.StartsWith("notread:", StringComparison.Ordinal))
+            {
+                Customer c = null;
+                try { c = CustomerUi.Book.Find(t.Key.Substring(8)); } catch (Exception) { }
+                if (c != null) V3EditCustomer(c);
+                return;
+            }
             ShowFixedList("tile:" + t.Key, t.Title, t.Text, OverviewPage.Devices(t.Devices));
         }
 
@@ -395,6 +402,7 @@ namespace TrackVice
             if (overviewLoader == null || sig != overviewSig)
             {
                 overviewLoader = new OverviewLoader(sources);
+                overviewLoader.Cache = new OverviewListCache(OverviewListCache.DefaultFolder);
                 overviewSig = sig;
             }
             OverviewLoader l = overviewLoader;
@@ -459,7 +467,8 @@ namespace TrackVice
         string SnapshotStatusText()
         {
             string st = overviewSnap == null ? (overviewLoading ? "Reading\u2026" : "") : overviewDemo ? (overviewSnap.Devices.Count > 0 ? "Demo data, made-up devices." : "") : "Updated " + Txt.LocalTime(overviewSnap.ReadUtc) + ", " + OverviewEvery + ".";
-            if (overviewSnap != null && overviewSnap.Problems.Count > 0) st += " " + overviewSnap.Problems.Count + " could not be read.";
+            if (overviewSnap != null && overviewSnap.Failed.Count > 0) st += " " + OverviewModel.ProblemLine(overviewSnap.Failed);
+            else if (overviewSnap != null && overviewSnap.Problems.Count > 0) st += " " + overviewSnap.Problems.Count + " could not be read.";
             return st;
         }
 

@@ -804,6 +804,7 @@ namespace TrackVice
                 if (!string.IsNullOrEmpty(n.Dev.Customer)) sub.Add(n.Dev.Customer);
                 string who = Who.Short(n.Dev.S) ?? n.Dev.D.EnrollUser;
                 if (!string.IsNullOrEmpty(who)) sub.Add(who);
+                if (n.AsOfUtc.HasValue) sub.Add(OverviewModel.AsReadText(n.AsOfUtc));
                 r.Sub = string.Join(" \u00b7 ", sub.ToArray());
                 List<string> doing = new List<string>();
                 if (!string.IsNullOrEmpty(n.Phase)) doing.Add(n.Phase);

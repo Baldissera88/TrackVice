@@ -60,6 +60,7 @@ namespace TrackVice
             l.Add(Item(root, "notes.txt", false, "Your notes per device name", "Until you clear the note"));
             l.Add(Item(root, "Logs", true, "Log files downloaded from devices, unmasked where the agent ran with /raw-logs, and MDM packs, whose event logs and snapshot are never masked", DeviceLogs.KeepDays + " days"));
             l.Add(Item(root, "Names", true, "Names of apps, scripts and profiles read from Intune, per customer", "Until you sign out of that customer"));
+            l.Add(Item(root, "OverviewLists", true, "The last good device list of each customer for Overview: device names, users, serial numbers and states, no links or keys", OverviewListCache.MaxAge.Days + " days"));
             l.Add(Item(root, "References", true, "The reference deployment of each customer", "Until you remove it"));
             l.Add(Item(root, "task-sequence-copies", true, "Copies of task sequences before TrackVice changed them, for Undo", "Until you delete them"));
             l.Add(Item(root, "receiver", true, "Your own web server: the nginx configuration and Docker files you saved, with the upload and viewer tokens", "Until you delete them"));

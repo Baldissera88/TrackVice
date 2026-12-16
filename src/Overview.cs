@@ -110,6 +110,10 @@ namespace TrackVice
         public bool Replaced;
         // A newer deployment of the same device exists, finished or not: this one's agent is gone, so it is history.
         public bool Superseded;
+        // The source could not be read now, so this row is from the last good read, at this time (null: read now).
+        public DateTime? AsOfUtc;
+        // A list from before this long is not a deployment that is still going on.
+        public static readonly TimeSpan StaleRunning = TimeSpan.FromHours(12);
 
         // Intune or SCCM. A device with the agent in a task sequence is SCCM.
         public string Side
@@ -128,10 +132,64 @@ namespace TrackVice
             get { return D.State == State.Failed || (S != null && S.Count(State.Failed) > 0); }
         }
 
+        // Every item that is still open only waits for Intune to report what is already on the device (an Office channel
+        // switch, an app that is installed): the verdicts InstalledWaiting and CspRetrying of the reconciler, and nothing
+        // else open or failed. Without those verdicts (an older agent) it is never true.
+        public bool Waiting
+        {
+            get { return WaitingItems().Count > 0; }
+        }
+
+        List<Item> WaitingItems()
+        {
+            List<Item> waits = new List<Item>();
+            if (S == null || S.Items.Count == 0) return waits;
+            foreach (Item i in S.Items)
+            {
+                if (IsWaitingVerdict(i.Verdict)) { waits.Add(i); continue; }
+                if (States.IsComplete(i.State)) continue;
+                waits.Clear();
+                return waits;
+            }
+            return waits;
+        }
+
+        static bool IsWaitingVerdict(Verdict v)
+        {
+            return v != null && (v.Code == VerdictCodes.InstalledWaiting || v.Code == VerdictCodes.CspRetrying);
+        }
+
+        // The names of what it waits for, "Microsoft 365 Apps", or null when it waits for nothing.
+        public string WaitsForIntune
+        {
+            get
+            {
+                List<Item> w = WaitingItems();
+                if (w.Count == 0) return null;
+                List<string> names = new List<string>();
+                foreach (Item i in w) { string n = i.DisplayName; if (!string.IsNullOrEmpty(n) && !names.Contains(n)) names.Add(n); }
+                return string.Join(", ", names.ToArray());
+            }
+        }
+
+        // A waiting device is in Now while an ESP phase that holds a waiting item has not ended, and counts as finished after.
+        bool InEsp(DateTime nowUtc)
+        {
+            bool esp = false;
+            foreach (Item i in WaitingItems()) if ((i.PhaseKey ?? "").StartsWith("esp:", StringComparison.Ordinal)) esp = true;
+            if (!esp) return false;
+            string why;
+            DateTime when;
+            return !EspSteps.AccountOver(S, nowUtc, out why, out when);
+        }
+
         // Deploying now: something runs, or it has just started and waits.
         public bool Running(DateTime nowUtc)
         {
             if (Replaced || Silent) return false;
+            // A list from the last good read says nothing of a deployment that is long over.
+            if (AsOfUtc.HasValue && nowUtc - AsOfUtc.Value > StaleRunning) return false;
+            if (Waiting) return InEsp(nowUtc);
             if ((D.StateText ?? "").StartsWith("Off since", StringComparison.Ordinal)) return false;
             if (S != null && S.CountActive > 0) return true;
             if (States.IsActive(D.State)) return true;
@@ -142,6 +200,7 @@ namespace TrackVice
         public bool Finished(DateTime nowUtc)
         {
             if (Replaced || Running(nowUtc) || Silent) return false;
+            if (Waiting) return true;
             if (S != null && S.Items.Count > 0) return S.CountActive == 0 && (S.Count(State.Failed) > 0 || S.CountComplete == S.Items.Count);
             return D.State == State.Succeeded || D.State == State.Failed;
         }
@@ -152,10 +211,35 @@ namespace TrackVice
         }
     }
 
+    // One source whose read failed, and why.
+    public sealed class SourceProblem
+    {
+        public string Customer, Kind, Reason, Hint;
+        // The problem is with the list of older deployments, not the list of the week.
+        public bool Older;
+        // The list shown is the last good one, read at this time. Null when there was none to show.
+        public DateTime? AsOfUtc;
+
+        // The name Overview uses for the source: the customer, or what the source is without one.
+        public string Name
+        {
+            get { return !string.IsNullOrEmpty(Customer) ? Customer : Kind == OverviewKinds.Sccm ? "SMS Provider" : "Storage"; }
+        }
+
+        // The same text the status line had before 3.0.1.
+        public override string ToString()
+        {
+            return (string.IsNullOrEmpty(Customer) ? "" : Customer + ", ") + OverviewLoader.KindName(Kind) + (Older ? ", older deployments" : "") + ": " + Reason;
+        }
+    }
+
     public sealed class OverviewSnapshot
     {
         public readonly List<OverviewDevice> Devices = new List<OverviewDevice>();
+        // The same problems as text, as before; Failed has them by source.
         public readonly List<string> Problems = new List<string>();
+        // The sources that could not be read, one entry per problem (older deployments are a problem of their own).
+        public readonly List<SourceProblem> Failed = new List<SourceProblem>();
         public readonly List<string> Customers = new List<string>();
         // Every run of every source, also older ones and repeats on one device, for the deployment counts. Empty when not read.
         public readonly List<OverviewDevice> Runs = new List<OverviewDevice>();
@@ -222,6 +306,11 @@ namespace TrackVice
         public const int Parallel = 4;
 
         readonly List<IOverviewSource> sources;
+        // The last good list of each source, kept on disk. Null: only kept in memory.
+        public OverviewListCache Cache;
+        readonly Dictionary<IOverviewSource, DateTime> cacheSaved = new Dictionary<IOverviewSource, DateTime>();
+        // A list is written to disk at most this often: the file only has to be recent.
+        public static readonly TimeSpan CacheEvery = TimeSpan.FromMinutes(5);
         readonly Dictionary<IOverviewSource, Listed> lists = new Dictionary<IOverviewSource, Listed>();
         readonly Dictionary<IOverviewSource, Listed> runLists = new Dictionary<IOverviewSource, Listed>();
         readonly Dictionary<string, Loaded> sessions = new Dictionary<string, Loaded>();
@@ -275,6 +364,20 @@ namespace TrackVice
             return kind == OverviewKinds.Sccm ? "task sequences in SCCM" : "devices with the agent";
         }
 
+        // How a read problem is added: the text as before, and the source with its reason.
+        static SourceProblem AddProblem(OverviewSnapshot snap, IOverviewSource src, Exception ex, bool older)
+        {
+            SourceProblem p = new SourceProblem();
+            p.Customer = src.Customer;
+            p.Kind = src.Kind;
+            p.Older = older;
+            p.Reason = Secrets.Mask(StorageReach.Message(ex.Message));
+            p.Hint = OverviewModel.HintFor(p.Reason);
+            snap.Failed.Add(p);
+            snap.Problems.Add(p.ToString());
+            return p;
+        }
+
         public OverviewSnapshot Read(DateTime nowUtc, bool force)
         {
             OverviewSnapshot snap = new OverviewSnapshot();
@@ -290,6 +393,7 @@ namespace TrackVice
                 if (!string.IsNullOrEmpty(src.Customer) && !snap.Customers.Contains(src.Customer)) snap.Customers.Add(src.Customer);
                 Listed l;
                 lists.TryGetValue(src, out l);
+                DateTime? stale = null;
                 int every = src.RefreshSeconds;
                 if (ListSeconds > 0 && src.Kind != OverviewKinds.Sccm && ListSeconds < every) every = ListSeconds;
                 // A little early, so a timer that fires on the second does not miss the read by a moment.
@@ -304,12 +408,27 @@ namespace TrackVice
                         l.ReadUtc = nowUtc;
                         l.Rows = rows ?? new List<RemoteDeployment>();
                         lists[src] = l;
+                        SaveList(src, l, nowUtc);
                     }
                     catch (Exception ex)
                     {
                         errors[src] = ex;
                         // A lost connection is said once, by the line above the page. Other errors keep their message.
-                        if (!ConnectionLoss.Is(ex)) snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ": " + StorageReach.Message(ex.Message));
+                        SourceProblem sp = ConnectionLoss.Is(ex) ? null : AddProblem(snap, src, ex, false);
+                        // The last good list stands in: from memory, or after a restart from the disk.
+                        if (l == null && Cache != null)
+                        {
+                            DateTime at;
+                            List<RemoteDeployment> kept = Cache.Load(src.Customer, src.Kind, nowUtc, out at);
+                            if (kept != null)
+                            {
+                                l = new Listed();
+                                l.ReadUtc = at;
+                                l.Rows = kept;
+                                lists[src] = l;
+                            }
+                        }
+                        if (l != null) { stale = l.ReadUtc; if (sp != null) sp.AsOfUtc = l.ReadUtc; }
                     }
                 }
                 if (l == null) continue;
@@ -324,7 +443,16 @@ namespace TrackVice
                     o.Kind = src.Kind;
                     o.D = d;
                     o.Source = src;
-                    if (src.Kind == OverviewKinds.Agents && n++ < MaxSessions)
+                    o.AsOfUtc = stale;
+                    if (stale.HasValue && src.Kind == OverviewKinds.Agents && n++ < MaxSessions)
+                    {
+                        // The source cannot be read: the session read before stands in, however old, and nothing is asked for.
+                        string skey = (src.Customer ?? "") + "|" + sources.IndexOf(src).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + d.Key;
+                        used.Add(skey);
+                        Loaded kept;
+                        if (d.Key != null && sessions.TryGetValue(skey, out kept) && ReferenceEquals(kept.Src, src)) o.S = kept.S;
+                    }
+                    else if (src.Kind == OverviewKinds.Agents && n++ < MaxSessions)
                     {
                         // Customer, source and session name: nothing read for one stands for another.
                         string key = (src.Customer ?? "") + "|" + sources.IndexOf(src).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" + d.Key;
@@ -388,6 +516,15 @@ namespace TrackVice
             }
         }
 
+        void SaveList(IOverviewSource src, Listed l, DateTime nowUtc)
+        {
+            if (Cache == null) return;
+            DateTime last;
+            if (cacheSaved.TryGetValue(src, out last) && nowUtc - last < CacheEvery && nowUtc >= last) return;
+            cacheSaved[src] = nowUtc;
+            Cache.Save(src.Customer, src.Kind, l.Rows, l.ReadUtc);
+        }
+
         void BeginRead(IOverviewSource src)
         {
             ReadStatus st = StatusOf(src);
@@ -441,7 +578,7 @@ namespace TrackVice
                     catch (Exception ex)
                     {
                         if (!errors.ContainsKey(src)) errors[src] = ex;
-                        if (!ConnectionLoss.Is(ex)) snap.Problems.Add((string.IsNullOrEmpty(src.Customer) ? "" : src.Customer + ", ") + KindName(src.Kind) + ", older deployments: " + StorageReach.Message(ex.Message));
+                        if (!ConnectionLoss.Is(ex)) AddProblem(snap, src, ex, true);
                     }
                 }
                 if (l != null) rows = l.Rows;
@@ -494,6 +631,8 @@ namespace TrackVice
         // The time left of the deployment, short: "~25 min left" or "longer than usual". Null when there is no estimate.
         public string Left;
         public bool Failed;
+        // The device is from the last good read of its source, at this time: the source could not be read now.
+        public DateTime? AsOfUtc;
         // When the estimate says it will be done, and whether it already takes longer than usual.
         public DateTime? FinishUtc;
         public bool Slow;
@@ -681,6 +820,7 @@ namespace TrackVice
             Average(data.Today, nowUtc);
             Steps(data, weekSessions, weekWithSession, nowUtc);
             Attention(data, nowUtc);
+            NotRead(data, snap, f);
             data.Attention.AddRange(AgentVersions.Tiles(data, nowUtc, AgentVersions.PublishedNow(), AgentVersions.PlacesNow(), AgentVersions.RunningNow()));
             if (more != null) foreach (AttentionTile t in more) if (t != null) data.Attention.Add(t);
             data.Attention.Sort(delegate (AttentionTile a, AttentionTile b)
@@ -813,6 +953,7 @@ namespace TrackVice
             NowRow r = new NowRow();
             r.Dev = o;
             r.Failed = o.HasFailed;
+            r.AsOfUtc = o.AsOfUtc;
             Session s = o.S;
             if (s != null && s.Items.Count > 0)
             {
@@ -830,7 +971,15 @@ namespace TrackVice
                 if (cur == null)
                     foreach (Item i in s.Items)
                         if (i.State == State.Pending && i.Key != SccmFeed.RunKey) { cur = i; break; }
-                if (cur != null)
+                string waits = o.Waiting ? o.WaitsForIntune : null;
+                if (waits != null)
+                {
+                    // Nothing runs: what is on the device waits for Intune to say so.
+                    foreach (Item i in s.Items)
+                        if (i.Verdict != null && (i.Verdict.Code == VerdictCodes.InstalledWaiting || i.Verdict.Code == VerdictCodes.CspRetrying)) { Phase wp = s.FindPhase(i.PhaseKey); r.Phase = wp != null ? wp.Name : null; break; }
+                    r.WaitsFor = "Waiting for Intune: " + waits;
+                }
+                else if (cur != null)
                 {
                     Phase ph = s.FindPhase(cur.PhaseKey);
                     r.Phase = ph != null ? ph.Name : null;
@@ -1026,6 +1175,88 @@ namespace TrackVice
             }
             if (showSccm && !sccm) l.Add(Need(Sccm, "An SCCM site", "The SMS Provider of your site, to see task sequences from the status messages they send.", "Enter the SMS Provider"));
             return l;
+        }
+
+        // "as read 09:12" for a device of a source that could not be read now, else null.
+        public static string AsReadText(DateTime? asOfUtc)
+        {
+            return asOfUtc.HasValue ? "as read " + asOfUtc.Value.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
+
+        // What to do about a reason, when it is one the user can fix: a link that expired or was refused.
+        public static string HintFor(string reason)
+        {
+            string r = (reason ?? "").ToLowerInvariant();
+            if (r.Contains("expired") || r.Contains("403") || r.Contains("forbidden") || r.Contains("not authorized") || r.Contains("signature")) return "Edit the customer to renew the viewer link.";
+            return null;
+        }
+
+        static string Sentence(string reason)
+        {
+            string r = (reason ?? "").Trim();
+            if (r.Length == 0) return "no reason was given.";
+            if (r.Length > 1 && char.IsUpper(r[0]) && char.IsLower(r[1])) r = char.ToLowerInvariant(r[0]) + r.Substring(1);
+            return r.EndsWith(".", StringComparison.Ordinal) || r.EndsWith("!", StringComparison.Ordinal) || r.EndsWith("?", StringComparison.Ordinal) ? r : r + ".";
+        }
+
+        // One entry per source, the problem of its device list first.
+        public static List<SourceProblem> Sources(IEnumerable<SourceProblem> problems)
+        {
+            List<SourceProblem> l = new List<SourceProblem>();
+            if (problems == null) return l;
+            foreach (SourceProblem p in problems)
+            {
+                if (p == null) continue;
+                SourceProblem have = null;
+                foreach (SourceProblem x in l) if (x.Kind == p.Kind && string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase)) have = x;
+                if (have == null) l.Add(p);
+                else if (have.Older && !p.Older) l[l.IndexOf(have)] = p;
+            }
+            return l;
+        }
+
+        // The words after "Updated 09:30:07, read every 4 min." that say which source could not be read and why. Empty
+        // when every source was read. One source: its name, the reason and what to do. More: how many, and which.
+        public static string ProblemLine(List<SourceProblem> problems)
+        {
+            List<SourceProblem> l = Sources(problems);
+            if (l.Count == 0) return "";
+            if (l.Count == 1)
+            {
+                SourceProblem p = l[0];
+                if (p.AsOfUtc.HasValue)
+                    return p.Name + ": shown as read at " + p.AsOfUtc.Value.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "; the newest read failed: " + Sentence(p.Reason) + (string.IsNullOrEmpty(p.Hint) ? "" : " " + p.Hint);
+                return p.Name + " (" + OverviewLoader.KindName(p.Kind) + ") could not be read: " + Sentence(p.Reason) + (string.IsNullOrEmpty(p.Hint) ? "" : " " + p.Hint);
+            }
+            List<string> names = new List<string>();
+            List<string> shown = new List<string>();
+            foreach (SourceProblem p in l)
+            {
+                names.Add(p.Name + " (" + (p.Kind == OverviewKinds.Sccm ? "SCCM" : "agent devices") + ")");
+                if (p.AsOfUtc.HasValue) shown.Add(p.Name);
+            }
+            return l.Count + " could not be read: " + string.Join(", ", names.ToArray()) + "." + (shown.Count > 0 ? " Shown as last read: " + string.Join(", ", shown.ToArray()) + "." : "");
+        }
+
+        // The tiles of Needs attention for sources that could not be read, so a failed source is more than a count.
+        static void NotRead(OverviewData data, OverviewSnapshot snap, OverviewFilter f)
+        {
+            if (snap == null) return;
+            foreach (SourceProblem p in Sources(snap.Failed))
+            {
+                if (!string.IsNullOrEmpty(f.Customer) && !string.Equals(f.Customer, p.Customer, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!DeviceSides.Matches(p.Kind == OverviewKinds.Sccm ? DeviceSides.Sccm : DeviceSides.Intune, f.Side)) continue;
+                AttentionTile t = new AttentionTile();
+                t.Key = "notread:" + p.Name;
+                t.Level = 1;
+                t.Order = 5;
+                t.Title = "Not read: " + p.Name;
+                t.Count = 1;
+                t.Text = char.ToUpperInvariant(Sentence(p.Reason)[0]) + Sentence(p.Reason).Substring(1) + (string.IsNullOrEmpty(p.Hint) ? "" : " " + p.Hint) +
+                    (p.AsOfUtc.HasValue ? " The devices shown are as read at " + p.AsOfUtc.Value.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "." : " Its devices are not counted.");
+                if (!string.IsNullOrEmpty(p.Customer)) t.ActionText = "Edit customer";
+                data.Attention.Add(t);
+            }
         }
 
         // The title of the empty Now tile when nothing is deploying. "Nothing set up yet" only when the facts say nothing is
