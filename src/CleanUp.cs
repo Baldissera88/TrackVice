@@ -158,6 +158,13 @@ namespace TrackVice
             if (Hidden > 0) l.Add(Hidden + " hidden");
             return l.Count == 0 ? "Nothing is kept on this PC for these devices." : string.Join(", ", l.ToArray()) + ".";
         }
+
+        // The line of the plan: "Forgets 4 recent devices, 9 rows of the Overview list."
+        public string Forgets()
+        {
+            string t = Text();
+            return Recent + ListRows + LogCopies + Hidden == 0 ? t : "Forgets " + t;
+        }
     }
 
     // What this PC forgets. The window gives the real one; the tests give their own.

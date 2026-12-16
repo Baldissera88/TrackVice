@@ -582,9 +582,7 @@ namespace TrackVice
             sub.Text = DeviceRows.Subtitle(counts.All, range);
             string q = search.Text.Trim();
             List<FoundDevice> shown = DeviceRows.Search(DeviceRows.ForChip(rows, chip, Published, now), q);
-            table.EmptyText = snap == null ? "Reading the devices…"
-                : q.Length > 0 || chip != DeviceChips.All ? "No device matches."
-                : "No devices " + DeviceRows.RangeText(range) + ".";
+            table.EmptyText = DeviceRows.EmptyText(snap, q.Length > 0 || chip != DeviceChips.All, range);
             table.SetRows(shown);
             FitColumns();
             if (shown.Count > 0 && table.Current == null) table.Select(shown[0]);

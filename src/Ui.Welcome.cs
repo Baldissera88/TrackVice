@@ -213,7 +213,7 @@ namespace TrackVice
             mode = Choices;
             Clear();
             Add(new WelcomeHead("Welcome to TrackVice", "TrackVice follows deployments while they happen: SCCM task sequences, Autopilot with the Enrollment Status Page, and Intune apps, scripts and policies. It only reads. How do you want to start?"));
-            Add(Card(Glyphs2.Device, "Follow this device", "Watch what deploys on this PC right now, with the log line behind every step.", "device"));
+            Add(Card(Glyphs2.Device, "Follow this PC", "Watch what deploys on this PC right now, with the log line behind every step.", "device"));
             Add(Card(Glyphs2.Apps, "Follow devices from my PC", "Follow Autopilot and task sequences on other devices. Set up once for your own organization or for customers.", "setup"));
             Add(Card(Glyphs2.Folder, "Open logs or a session", "Read a folder of logs from a device, such as a collected zip, or a session someone saved.", "open"));
             Add(Card(Glyphs.Watch, "Look around", "Play a made-up Autopilot deployment. Nothing on this PC or in Intune is used.", "demo"));
@@ -795,6 +795,7 @@ namespace TrackVice
             Menus.Add(m, "Welcome", delegate { ShowWelcome(FirstStart() ? WelcomePage.First : WelcomePage.Choices); });
             Menus.Add(m, "Get started", delegate { Remember(GettingStarted.HiddenPref, null); ShowWelcome(WelcomePage.Checklist); });
             Menus.Separator(m);
+            Menus.Add(m, "Quick start, on GitHub", delegate { OpenLink(QuickStartGuide); });
             Menus.Add(m, "The guide to the agent, on GitHub", delegate { OpenLink(AgentGuide); });
             Menus.Add(m, "TrackVice on GitHub", delegate { OpenLink(AppUpdate.ReleasesUrl.Replace("/releases", "")); });
             AddFeedbackItems(m);
@@ -806,6 +807,7 @@ namespace TrackVice
         }
 
         const string AgentGuide = "https://github.com/Baldissera88/TrackVice/blob/main/docs/AGENT.md";
+        const string QuickStartGuide = "https://github.com/Baldissera88/TrackVice/blob/main/docs/QUICKSTART.md";
 
         void OpenLink(string url)
         {

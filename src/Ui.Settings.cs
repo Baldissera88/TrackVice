@@ -722,7 +722,7 @@ namespace TrackVice
             h.Reset.Visible = can;
             h.Reset.Enabled = n > 0;
             h.NoteMark = n > 0;
-            if (!can) h.Note = page == SettingsCatalog.Data ? null : "Nothing here is reset. Customers, sign-ins and Hosted storage have their own Remove buttons.";
+            if (!can) h.Note = page == SettingsCatalog.Data ? null : "Nothing here is reset. Customers and sign-ins have their own Remove buttons.";
             else if (n > 0) h.Note = "Changed from the default. Reset puts back the defaults of this page.";
             else h.Note = "Every setting here has its default.";
             h.Invalidate();

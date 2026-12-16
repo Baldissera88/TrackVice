@@ -103,9 +103,10 @@ reg export HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking es
 
 Use a test subscription, a test tenant and a test device or virtual machine. [docs/AGENT.md](AGENT.md) has the setup.
 
-**Hosted storage**
+**Hosted storage** (only on a PC that has it)
 
-- [ ] **Settings > Agents and updates** says it is not set up. **Customers > Add customer** opens the Hosted storage guide first.
+- [ ] On a PC that never set it up, Hosted storage is not shown in Settings, the menus, Get started or Set up a customer.
+- [ ] On a PC that has it, **Settings > Agents and updates** shows it, with **Set up again**.
 - [ ] Sign in to Azure, pick a subscription, and set up a new account. Before anything is made, TrackVice shows what it will make and asks. The Azure portal then has the account (StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access) and the private container `trackvice-agent`.
 - [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the published version.
 - [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is published again.
@@ -166,6 +167,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 
 - [ ] Every platform script assigned to the device is under Platform scripts, with the right result. A failed one shows its error text.
 - [ ] Microsoft 365 Apps shows as installing while it installs and done after, with the right products.
+- [ ] With Expected apps from Intune: the Microsoft 365 Apps app of Intune and the Office install on the device are one item, named as Intune names it. When everything else is done, the deployment is Done, not "Waiting for the next item".
 - [ ] MSI line-of-business apps show with their product name once installed.
 - [ ] Policies lists the policy areas, and the settings under one area match the profile in Intune.
 - [ ] What the ESP waits for matches the ESP profile: blocking apps, certificates, Wi-Fi.
@@ -226,6 +228,8 @@ TrackVice opens the unpacked folder directly.
 - [ ] A Graph sign-in for one tenant is not used for another customer.
 - [ ] Export without the storage links: the file has no links. Export with them, import on another PC: the customers come back and connect.
 - [ ] `HKCU\Software\TrackVice` does not hold a storage link in plain text.
+- [ ] **Clean up devices** on a test customer: pick two test devices by **Name like**, check the counts, type the customer name, delete. Only those devices' blobs are gone in the storage account; other devices and history records stay.
+- [ ] **Hide from the dashboard** on one device: it is gone from Overview, Devices, Reports and the customer counts. **Hidden devices > Show again** brings it back.
 
 ## 16. Statistics and Compare
 
@@ -340,7 +344,7 @@ For existing setups. Use a test subscription and a test tenant.
 Use a Windows user that has not started TrackVice before, or remove `WelcomeSeen` from `HKCU\Software\TrackVice`.
 
 1. Start TrackVice. The welcome page shows the four choices, and nothing is read from Intune or Azure before a click.
-2. **Follow this device** watches this PC. **Open logs or a session** offers both. **Look around** plays the Autopilot demo.
+2. **Follow this PC** watches this PC. **Open logs or a session** offers both. **Look around** plays the Autopilot demo.
 3. **Follow devices from my PC** asks for your own organization or for customers, and Getting started uses the words of the choice.
 4. Each step opens its guide. After Hosted storage and Add customer, those steps are ticked. After a test device uploads and the list is opened, the last two are ticked, and the line under the toolbar goes away.
 5. **Don't show again**: the next start opens without the welcome. **Help > Welcome** and **Help > Getting started** show them again.

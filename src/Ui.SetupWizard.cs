@@ -1517,7 +1517,7 @@ namespace TrackVice
             cplan.OwnOrganization = OwnOrg;
             cplan.RetentionDays = state.SessionDays;
             PlanRows(l, cplan);
-            l.Add(Row(Glyphs2.Clock, "Keep sessions and logs", "How long the customer's storage keeps each device's session and logs. The device list, Statistics and reports reach back as far; a small history record of each deployment is kept 13 months. " + Retention.UserNote, sKeep));
+            l.Add(Row(Glyphs2.Clock, "Keep sessions and logs", "How long each device's session and logs are kept. The device list and reports reach back as far. " + Retention.UserNote, sKeep));
             l.Add(Row(Glyphs2.Clock, "Keep Live view summaries", "Used once live view is turned on for the customer.", sKeepLive));
             StorageNames(l);
             if (storageLines != null)

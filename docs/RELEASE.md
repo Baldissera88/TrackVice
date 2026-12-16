@@ -226,6 +226,8 @@ xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new
 xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page overview --offline --size 1320x860 --theme vice --shot docs/images/trackvice-new-offline.png
 ```
 
+`--select empty` on `overview`, `customers` and `devices` shows a PC with nothing set up, for the empty states. `--demo office` plays a clean Autopilot deployment where Intune's Microsoft 365 Apps app installs Office, for the picture of a finished device; `--select "Microsoft 365"` selects the Office item.
+
 Take the classic pictures too, once without `--layout` and once with `--layout classic`, and compare them with the pictures from the version before: only the Try the new UI button on Overview and the Appearance subject in Settings may differ. Take the new ones in light, dark and vice, at 1320x860 and 900x700, and once with `--scale 125`.
 
 Look at every picture before you keep it. Leave out `--demo` for dialogs, so that no tooltip of the main window shows in the picture.

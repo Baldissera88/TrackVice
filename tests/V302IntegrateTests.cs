@@ -17,6 +17,29 @@ namespace TrackVice.Tests
             HiddenRename();
             LookupJoin();
             WordsEverywhere();
+            NewUserWords();
+        }
+
+        // What a new user reads on an empty Devices page and in Clean up's plan, and the Help menu's Quick start.
+        static void NewUserWords()
+        {
+            OverviewSnapshot none = new OverviewSnapshot();
+            T.Eq("Nothing set up yet. Choose Set up a customer on the Customers page.", DeviceRows.EmptyText(none, false, TimeRange.Default), "empty devices: one next step");
+            OverviewSnapshot some = new OverviewSnapshot();
+            some.Agents = true;
+            T.Check(DeviceRows.EmptyText(some, false, TimeRange.Default).StartsWith("No devices ", StringComparison.Ordinal), "empty devices: set up, nothing in the range");
+            T.Eq("No device matches.", DeviceRows.EmptyText(some, true, TimeRange.Default), "empty devices: a search");
+            T.Eq("Reading the devices\u2026", DeviceRows.EmptyText(null, false, TimeRange.Default), "empty devices: reading");
+            CleanLocalCounts c = new CleanLocalCounts();
+            c.Recent = 4;
+            c.ListRows = 9;
+            T.Eq("Forgets 4 recent devices, 9 rows of the Overview list.", c.Forgets(), "clean up: the line on this PC");
+            T.Eq("Nothing is kept on this PC for these devices.", new CleanLocalCounts().Forgets(), "clean up: nothing on this PC");
+            string welcome = System.IO.File.ReadAllText(Src("Ui.Welcome.cs"));
+            T.Check(welcome.Contains("\"Quick start, on GitHub\"") && welcome.Contains("docs/QUICKSTART.md"), "help: Quick start is in the Help menu");
+            T.Check(!welcome.Contains("\"Follow this device\""), "welcome: one name, Follow this PC");
+            string cust = System.IO.File.ReadAllText(Src("Ui.Customers.cs"));
+            T.Check(cust.Contains("SmallButton(\"Check my setup\"") && !cust.Contains("SmallButton(\"Check\""), "customers: the button is Check my setup");
         }
 
         // A renamed customer keeps its hidden devices.

@@ -665,7 +665,7 @@ namespace TrackVice
     static class AutoZoneUi
     {
         public const string Title = "Turn on automatic time zone on new devices";
-        public const string Text = "Off by default. When it is on, the agent turns on Set time zone automatically when it is installed: it changes this device setting and allows Windows to use the device's location to find the zone, then asks Windows to sync the clock. Where one time zone fits all devices, the Intune setting for the time zone is better: see the guide.";
+        public const string Text = "Off by default. When on, the agent turns on Set time zone automatically, which lets Windows use the device's location, and syncs the clock. If one time zone fits all devices, use the Intune setting instead.";
     }
 
     // A customer's code later: copy it, change the alert link, and put the new script in Intune.

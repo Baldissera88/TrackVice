@@ -445,7 +445,7 @@ namespace TrackVice
                 l.Add(new SectionTitle("Clean up · " + customer.Name));
                 if (!HasStorage)
                 {
-                    l.Add(new StatusCard(StatusCard.Kinds.Note, "Clean up needs storage that Set up a customer made", "The data of " + customer.Name + " is not in customer storage or Hosted storage. For a file share or your own web server, delete the files there. Hide from the dashboard still works."));
+                    l.Add(new StatusCard(StatusCard.Kinds.Note, "Clean up needs storage that Set up a customer made", "The data of " + customer.Name + " is not in Azure storage that TrackVice knows. For a file share or your own web server, delete the files there. Hide from the dashboard still works."));
                     return;
                 }
                 l.Add(Row(Glyphs.Info, "What it deletes", "The sessions, logs, live view summaries and diagnostics requests of the devices you pick, in " + Where + ". Only what TrackVice made for them. History records stay unless you tick them in the next step.", null));
@@ -500,7 +500,7 @@ namespace TrackVice
                 l.Add(Row(Glyphs2.Reset, s.Title + " · " + s.Found, s.Detail, t));
             }
             l.Add(new SectionTitle("On this PC"));
-            l.Add(Row(Glyphs2.Device, "Forget on this PC", plan.LocalCounts.Text() + " Nothing of these devices stays in the recent devices, the Overview list or the local copies of logs.", null));
+            l.Add(Row(Glyphs2.Device, "Forget on this PC", plan.LocalCounts.Forgets(), null));
             if (leftOut.Count > 0) l.Add(Row(Glyphs.Shield, "Left out: still deploying", NameList(leftOut) + " uploaded in the last hour. Go back and tick them by hand to include them.", null));
         }
 

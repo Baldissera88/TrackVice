@@ -557,7 +557,7 @@ namespace TrackVice
         void ShowMdm()
         {
             mdmRow.Desc = tMdm.On
-                ? "On: agents from 2.6.0 send their MDM event logs and a PolicyVice snapshot by themselves when MDM errors appear. Publish, or Save to the places, writes this to agent/settings.json in the places turned on above, signed with the update key."
+                ? "On: agents send their MDM event logs and a PolicyVice snapshot by themselves when MDM errors appear. Publish, or Save to the places, writes this to agent/settings.json in the places turned on above, signed with the update key."
                 : "Off: the agents of the places turned on above send no MDM pack, and Collect diagnostics leaves the event logs and the snapshot out. Agents that run follow it within 10 minutes once it is saved. Publish, or Save to the places, writes it.";
             mdmRow.Invalidate();
             Relayout();

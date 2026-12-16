@@ -207,7 +207,7 @@ namespace TrackVice
             P(Customers, "Customers", "The customers you work for and their customer codes."),
             P(Intune, "Intune / cloud", "The sign-in to Intune, and what TrackVice reads from it."),
             P(Sccm, "SCCM / on-premises", "The SMS Provider TrackVice connects to."),
-            P(Storage, "Agents and updates", "Publishing TrackVice to the devices, the agent links, and Hosted storage on a PC that has it."),
+            P(Storage, "Agents and updates", "Publishing TrackVice to the devices and the agent links."),
             P(LogVice, "LogVice", "Where LogVice is."),
             P(Updates, "Updates", "The version you have and the newest one on GitHub."),
             P(Data, "Data and privacy", "What TrackVice keeps on this PC and what it sends."),

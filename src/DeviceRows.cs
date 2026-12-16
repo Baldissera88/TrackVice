@@ -248,6 +248,15 @@ namespace TrackVice
         }
 
         // "in the last 3 days", "today", "in the last 12 months".
+        // The line of an empty Devices list. A PC with nothing set up says the one next step.
+        public static string EmptyText(OverviewSnapshot snap, bool filtered, TimeRange range)
+        {
+            if (snap == null) return "Reading the devices\u2026";
+            if (filtered) return "No device matches.";
+            if (!snap.Agents && !snap.Sccm) return "Nothing set up yet. Choose Set up a customer on the Customers page.";
+            return "No devices " + RangeText(range) + ".";
+        }
+
         public static string RangeText(TimeRange r)
         {
             if (r == null) r = TimeRange.Default;

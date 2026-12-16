@@ -18,7 +18,7 @@
 2. **Choose Set up a customer.** One window makes the storage, the customer and the platform script in Intune. About 10 minutes.
 3. **Enroll a test device.** It shows up in the device list during setup, and you watch every step.
 
-Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this device**: it needs no setup.
+Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this PC**: it needs no setup.
 
 <p>
   <img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-005fb8">
@@ -67,7 +67,7 @@ Pick the path that fits. Each one stands on its own.
 ### A. Follow this PC now (no setup)
 
 1. Download `TrackVice.exe` and start it **as administrator**. Without that, logs and registry keys that need administrator rights are left out.
-2. On the welcome page, choose **Follow this device**. TrackVice reads the PC and keeps watching it.
+2. On the welcome page, choose **Follow this PC**. TrackVice reads the PC and keeps watching it.
 3. Open the tabs to see what happens: **Progress**, **Timeline**, **Gantt**, **Findings** and **Session**.
 4. To watch an Autopilot device in OOBE or the ESP, press Shift+F10 and run `TrackVice.exe` from a USB stick or a share. In a task sequence, press F8 and run it there. On a device that deploys, TrackVice follows it at once and shows no welcome page.
 5. Want to look around first? Choose **Look around** on the welcome page. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.

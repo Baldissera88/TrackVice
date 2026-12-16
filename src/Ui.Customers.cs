@@ -448,7 +448,7 @@ namespace TrackVice
                 bool inUse = cur == c;
                 List<Control> buttons = new List<Control>();
                 if (!inUse) buttons.Add(SmallButton("Use", delegate { Use(one); }));
-                buttons.Add(SmallButton("Check", delegate { CheckChosen = one; Close(); }));
+                buttons.Add(SmallButton("Check my setup", delegate { CheckChosen = one; Close(); }));
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
                 if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
                 buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
