@@ -129,7 +129,8 @@ namespace TrackVice
 
         static Verdict Win32(Session s, Item i, DateTime now)
         {
-            if (!Open(i.State)) return null;
+            // Succeeded too: a 3.0.1 agent uploads the state W1 gave, and the app works the verdict out again from it.
+            if (!Open(i.State) && i.State != State.Succeeded) return null;
             SourceState ime = SourceStates.Latest(i, SourceStates.ImeReg, SourceStates.ImeLog);
             SourceState esp = SourceStates.Latest(i, SourceStates.Esp);
 
@@ -137,6 +138,7 @@ namespace TrackVice
             if (ime != null && ime.State == State.Succeeded && esp != null && esp.TimeUtc > ime.TimeUtc && (esp.State == State.Installing || esp.State == State.Pending))
                 return EspLag("Installed at " + Clock(ime.TimeUtc) + " (Intune Management Extension). The Enrollment Status Page still showed it as " + (esp.State == State.Installing ? "in progress" : "not installed") + " at " + Clock(esp.TimeUtc) + "; it catches up at its next check.");
 
+            if (!Open(i.State)) return null;
             if (ime == null || (ime.State != State.Installing && ime.State != State.Pending && ime.State != State.Downloading)) return null;
 
             // W2: the detection rule found it after the install began, and the IME has not finished for more than 10 minutes.
@@ -220,11 +222,12 @@ namespace TrackVice
                 f.Attention = true;
                 return f;
             }
-            if (!Open(i.State)) return null;
+            if (!Open(i.State) && i.State != State.Succeeded) return null;
 
             // M1: the MDM client says installed (status 70); an ESP row written later still waits.
             if (csp != null && csp.State == State.Succeeded && esp != null && esp.TimeUtc > csp.TimeUtc && (esp.State == State.Installing || esp.State == State.Pending))
                 return EspLag("Installed at " + Clock(csp.TimeUtc) + " (MDM status 70). The Enrollment Status Page still waited for it at " + Clock(esp.TimeUtc) + ".");
+            if (!Open(i.State)) return null;
 
             bool retry = status == 25 || status == 55;
             DateTime since = SourceStates.First(i, SourceStates.MdmCsp) ?? i.StartUtc ?? i.FirstUtc;

@@ -24,6 +24,29 @@ namespace TrackVice.Tests
             RotationMatch();
             LiveChip();
             RestartStillOpen();
+            EspLagReloaded();
+        }
+
+        // A 3.0.1 agent uploads the item as done (W1); the app, after loading it, still says the ESP was behind.
+        static void EspLagReloaded()
+        {
+            Item i = Win32("win32:contoso-agent");
+            Ev(i, "IME registry", 10, State.Succeeded, "IME registry: installed");
+            Ev(i, "ESP", 20, State.Installing, "ESP: in progress");
+            Session s = V301ScriptTests.Sess(Modes.Agent, i);
+            Finder.Run(s, V301Data.T0.AddMinutes(30), true);
+            T.Eq(State.Succeeded, i.State, "esp lag: done on the agent");
+            Session loaded = Session.FromJson(s.ToJson());
+            Finder.Run(loaded, V301Data.T0.AddMinutes(31), true);
+            Item j = loaded.Find(i.Key);
+            T.Check(j != null && j.State == State.Succeeded && j.Verdict != null && j.Verdict.Code == VerdictCodes.DoneEspLag, "esp lag: the app says so after loading the upload");
+            T.Eq("Win32 app \u00b7 finished: success \u00b7 ESP behind", WatchHead.Sub(j, Now), "esp lag: the sub line");
+            // A plain success with no ESP row after it gets no verdict.
+            Item k = Win32("win32:contoso-tools");
+            Ev(k, "ESP", 5, State.Installing, "ESP: in progress");
+            Ev(k, "IME registry", 10, State.Succeeded, "IME registry: installed");
+            k.State = State.Succeeded;
+            T.Check(Reconciler.For(V301ScriptTests.Sess(Modes.Agent, k), k, Now) == null, "esp lag: none when the ESP is not behind");
         }
 
         // A restart asked for minutes ago, with news a minute later, is not over yet: the device may still go down.
