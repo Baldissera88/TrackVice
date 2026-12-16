@@ -55,7 +55,7 @@ namespace TrackVice.Tests
                 output = "";
                 if (SleepMs > 0) System.Threading.Thread.Sleep(SleepMs);
                 if (tool == DiagTool.Dsreg) { output = Dsreg; return 0; }
-                if (tool == DiagTool.ImeWin32Apps || tool == DiagTool.ImeSideCarPolicies) { output = "HKEY_LOCAL_MACHINE\\x\n    Name    REG_SZ    value\n    Password    REG_SZ    swordfish99\n"; return 0; }
+                if (DiagCommands.RegKey(tool) != null) { output = "HKEY_LOCAL_MACHINE\\x\n    Name    REG_SZ    value\n    Password    REG_SZ    swordfish99\n"; return 0; }
                 if (Timeout) throw new TimeoutException("MdmDiagnosticsTool.exe did not finish.");
                 using (FileStream f = File.Create(Path.Combine(cabFolder, DiagCommands.CabName)))
                 {
@@ -299,7 +299,7 @@ namespace TrackVice.Tests
         // What the agent can start is a fixed list, with fixed arguments.
         static void Commands()
         {
-            T.Eq(4, Enum.GetValues(typeof(DiagTool)).Length, "diagnostics: four things can be started and no more");
+            T.Eq(8, Enum.GetValues(typeof(DiagTool)).Length, "diagnostics: eight things can be started and no more");
             T.Eq("dsregcmd.exe /status", DiagCommands.Exe(DiagTool.Dsreg) + " " + DiagCommands.Arguments(DiagTool.Dsreg, null), "diagnostics: dsregcmd");
             T.Eq("reg.exe query \"HKLM\\SOFTWARE\\Microsoft\\IntuneManagementExtension\\Win32Apps\" /s", DiagCommands.Exe(DiagTool.ImeWin32Apps) + " " + DiagCommands.Arguments(DiagTool.ImeWin32Apps, "ignored"), "diagnostics: reg query Win32Apps");
             T.Eq("reg.exe query \"HKLM\\SOFTWARE\\Microsoft\\IntuneManagementExtension\\SideCarPolicies\" /s", DiagCommands.Exe(DiagTool.ImeSideCarPolicies) + " " + DiagCommands.Arguments(DiagTool.ImeSideCarPolicies, null), "diagnostics: reg query SideCarPolicies");
@@ -497,8 +497,8 @@ namespace TrackVice.Tests
             T.Eq("    ClientSecret    REG_SZ    ***", AgentDiagnostics.MaskRegLine("    ClientSecret    REG_SZ    two words"), "diagnostics: a secret value with a space is hidden whole");
             T.Eq("    PasswordExpirationDays    REG_DWORD    0x5a", AgentDiagnostics.MaskRegLine("    PasswordExpirationDays    REG_DWORD    0x5a"), "diagnostics: a setting about passwords is not a secret");
             T.Eq("HKEY_LOCAL_MACHINE\\SOFTWARE\\x", AgentDiagnostics.MaskRegLine("HKEY_LOCAL_MACHINE\\SOFTWARE\\x"), "diagnostics: a key line stays");
-            T.Eq(4, runner.Calls.Count, "diagnostics: dsregcmd, two registry keys and MdmDiagnosticsTool were started, nothing else");
-            foreach (string c in runner.Calls) T.Check(c.StartsWith("dsregcmd.exe /status @") || c.StartsWith("reg.exe query \"HKLM\\SOFTWARE\\Microsoft\\IntuneManagementExtension\\") || c.StartsWith("MdmDiagnosticsTool.exe -area "), "diagnostics: only the built-in programs: " + c);
+            T.Eq(8, runner.Calls.Count, "diagnostics: dsregcmd, six registry keys and MdmDiagnosticsTool were started, nothing else");
+            foreach (string c in runner.Calls) T.Check(c.StartsWith("dsregcmd.exe /status @") || c.StartsWith("reg.exe query \"HKLM\\SOFTWARE\\") || c.StartsWith("MdmDiagnosticsTool.exe -area "), "diagnostics: only the built-in programs: " + c);
             T.Check(!d.Busy, "diagnostics: not busy when it is uploaded");
             T.Check(zip[AgentDiagnostics.NotesName].Contains(r.RequestId), "diagnostics: the notes name the request");
             T.Check(zip[LogBundle.IndexName].Contains(AgentDiagnostics.DsregName + "\t"), "diagnostics: the index maps the extra files");
@@ -768,7 +768,7 @@ namespace TrackVice.Tests
             d.Stamp(s);
             DiagnosticsEntry e = DiagnosticsStatus.Find(s, r.RequestId);
             T.Check(e != null && e.State == "Uploaded" && !d.Busy, "diagnostics: beside, uploaded when the programs are done");
-            T.Eq(4, runner.Calls.Count, "diagnostics: beside, every program ran once");
+            T.Eq(8, runner.Calls.Count, "diagnostics: beside, every program ran once");
 
             // Programs that never come back: given up after the longest they may take, and told as failed.
             requests = new MemStore();

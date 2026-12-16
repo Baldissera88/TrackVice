@@ -19,7 +19,11 @@ namespace TrackVice
         Dsreg,
         ImeWin32Apps,
         ImeSideCarPolicies,
-        MdmDiagnostics
+        MdmDiagnostics,
+        OfficeCsp,
+        ClickToRun,
+        DesktopAppManagement,
+        OfficeUpdatePolicy
     }
 
     public static class DiagCommands
@@ -29,6 +33,13 @@ namespace TrackVice
         public const int MdmSeconds = 120;
         public const string Win32AppsKey = @"HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps";
         public const string SideCarKey = @"HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\SideCarPolicies";
+        public const string OfficeCspKey = @"HKLM\SOFTWARE\Microsoft\OfficeCSP";
+        public const string ClickToRunKey = @"HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration";
+        public const string DesktopAppKey = @"HKLM\SOFTWARE\Microsoft\EnterpriseDesktopAppManagement";
+        public const string OfficeUpdateKey = @"HKLM\SOFTWARE\Policies\Microsoft\office\16.0\common\officeupdate";
+
+        // The registry keys of apps.txt, in the order of the file.
+        public static readonly DiagTool[] AppKeys = new DiagTool[] { DiagTool.OfficeCsp, DiagTool.ClickToRun, DiagTool.DesktopAppManagement, DiagTool.OfficeUpdatePolicy };
 
         // The file name in the Windows system folder.
         public static string Exe(DiagTool t)
@@ -37,7 +48,11 @@ namespace TrackVice
             {
                 case DiagTool.Dsreg: return "dsregcmd.exe";
                 case DiagTool.ImeWin32Apps:
-                case DiagTool.ImeSideCarPolicies: return "reg.exe";
+                case DiagTool.ImeSideCarPolicies:
+                case DiagTool.OfficeCsp:
+                case DiagTool.ClickToRun:
+                case DiagTool.DesktopAppManagement:
+                case DiagTool.OfficeUpdatePolicy: return "reg.exe";
                 case DiagTool.MdmDiagnostics: return "MdmDiagnosticsTool.exe";
                 default: throw new ArgumentException("Not a program TrackVice starts.");
             }
@@ -45,7 +60,16 @@ namespace TrackVice
 
         public static string RegKey(DiagTool t)
         {
-            return t == DiagTool.ImeWin32Apps ? Win32AppsKey : t == DiagTool.ImeSideCarPolicies ? SideCarKey : null;
+            switch (t)
+            {
+                case DiagTool.ImeWin32Apps: return Win32AppsKey;
+                case DiagTool.ImeSideCarPolicies: return SideCarKey;
+                case DiagTool.OfficeCsp: return OfficeCspKey;
+                case DiagTool.ClickToRun: return ClickToRunKey;
+                case DiagTool.DesktopAppManagement: return DesktopAppKey;
+                case DiagTool.OfficeUpdatePolicy: return OfficeUpdateKey;
+                default: return null;
+            }
         }
 
         // The arguments. cabFolder is the agent's own temporary folder and only matters to MdmDiagnostics.
@@ -55,7 +79,11 @@ namespace TrackVice
             {
                 case DiagTool.Dsreg: return "/status";
                 case DiagTool.ImeWin32Apps:
-                case DiagTool.ImeSideCarPolicies: return "query \"" + RegKey(t) + "\" /s";
+                case DiagTool.ImeSideCarPolicies:
+                case DiagTool.OfficeCsp:
+                case DiagTool.ClickToRun:
+                case DiagTool.DesktopAppManagement:
+                case DiagTool.OfficeUpdatePolicy: return "query \"" + RegKey(t) + "\" /s";
                 case DiagTool.MdmDiagnostics:
                     if (string.IsNullOrEmpty(cabFolder) || cabFolder.IndexOf('"') >= 0) throw new ArgumentException("The folder for the cab cannot be used.");
                     return "-area \"" + MdmArea + "\" -cab \"" + Path.Combine(cabFolder, CabName) + "\"";
@@ -71,7 +99,7 @@ namespace TrackVice
         // The longest the programs can take together, with room to spare.
         public static TimeSpan Longest
         {
-            get { return TimeSpan.FromMilliseconds(TimeoutMs(DiagTool.Dsreg) + 2 * TimeoutMs(DiagTool.ImeWin32Apps) + TimeoutMs(DiagTool.MdmDiagnostics)) + TimeSpan.FromMinutes(2); }
+            get { return TimeSpan.FromMilliseconds(TimeoutMs(DiagTool.Dsreg) + (2 + AppKeys.Length) * TimeoutMs(DiagTool.ImeWin32Apps) + TimeoutMs(DiagTool.MdmDiagnostics)) + TimeSpan.FromMinutes(2); }
         }
     }
 
@@ -133,6 +161,7 @@ namespace TrackVice
         public const string NotesName = "diagnostics-notes.txt";
         public const string DsregName = "dsregcmd-status.txt";
         public const string ImeName = "ime-registry.txt";
+        public const string AppsName = "apps-registry.txt";
         public const string Interrupted = "The agent restarted before the diagnostics were uploaded. Ask again.";
         // How many ids of followed requests are kept, and how many different refused files are logged.
         public const int KeepHandled = 500, TellAtMost = 20;
@@ -462,6 +491,21 @@ namespace TrackVice
         // by the same rules as name=value in a log line.
         public static string MaskRegLine(string line)
         {
+            return MaskMail(MaskRegSecret(line));
+        }
+
+        // An e-mail address in a value (ClickToRun can hold the account of the user) is hidden.
+        static readonly System.Text.RegularExpressions.Regex RxMail = new System.Text.RegularExpressions.Regex(@"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,255}\.[A-Za-z]{2,24}", System.Text.RegularExpressions.RegexOptions.Compiled, TimeSpan.FromSeconds(2));
+
+        static string MaskMail(string line)
+        {
+            if (line == null || line.IndexOf('@') < 0) return line;
+            try { return RxMail.Replace(line, Secrets.Hidden); }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { return Secrets.Hidden; }
+        }
+
+        static string MaskRegSecret(string line)
+        {
             if (line == null || !line.StartsWith("    ", StringComparison.Ordinal)) return Secrets.Mask(line);
             int type = line.IndexOf("    REG_", 4, StringComparison.Ordinal);
             if (type < 0) return Secrets.Mask(line);
@@ -536,8 +580,15 @@ namespace TrackVice
 
         void GetIme(Extras x)
         {
+            x.Files.Add(new KeyValuePair<string, byte[]>(ImeName, Utf8(RegText(x, new DiagTool[] { DiagTool.ImeWin32Apps, DiagTool.ImeSideCarPolicies }))));
+            x.Files.Add(new KeyValuePair<string, byte[]>(AppsName, Utf8(RegText(x, DiagCommands.AppKeys))));
+        }
+
+        // The keys as reg query gives them, each under a "; <key>" header, masked.
+        string RegText(Extras x, DiagTool[] tools)
+        {
             StringBuilder b = new StringBuilder();
-            foreach (DiagTool t in new DiagTool[] { DiagTool.ImeWin32Apps, DiagTool.ImeSideCarPolicies })
+            foreach (DiagTool t in tools)
             {
                 string k = DiagCommands.RegKey(t);
                 b.Append("; ").Append(k).Append("\r\n");
@@ -555,7 +606,7 @@ namespace TrackVice
                 }
                 b.Append("\r\n");
             }
-            x.Files.Add(new KeyValuePair<string, byte[]>(ImeName, Utf8(b.ToString())));
+            return b.ToString();
         }
 
         void GetMdm(Extras x)
