@@ -144,7 +144,7 @@ namespace TrackVice
         }
     }
 
-    public sealed class GraphException : Exception
+    public class GraphException : Exception
     {
         public readonly int Status;
         // Graph asked to wait this long (HTTP 429 or 503 with Retry-After), already cut to a sensible length.
@@ -393,34 +393,82 @@ namespace TrackVice
 
         public Dictionary<string, object> Get(string url)
         {
+            return Get(url, GraphPriority.Watch);
+        }
+
+        // One throttle state for every read on this sign-in (see GraphGate).
+        public readonly GraphGate Gate = new GraphGate();
+
+        // How a read is sent; tests put a fake Graph here.
+        public delegate Dictionary<string, object> Sender(string url, string token, out int status, out string retryAfter);
+        public Sender Send = Http.Get;
+
+        // A signed-in client that sends its reads to send. For tests.
+        internal static GraphClient ForTest(Sender send)
+        {
+            GraphClient g = new GraphClient(null, null);
+            g.access = "test";
+            g.expires = DateTime.MaxValue;
+            g.Send = send;
+            return g;
+        }
+
+        public Dictionary<string, object> Get(string url, GraphPriority priority)
+        {
             if (!IsGraphUrl(url)) throw new GraphException("TrackVice only sends the sign-in to " + GraphHost + ", not to " + Txt.Short(url, 120) + ".");
             if (access == null && refresh == null) throw new GraphException("Not signed in.");
+            Gate.Enter(priority, MaxInlineWait);
             if (access == null || DateTime.UtcNow > expires) Renew();
             int status;
             string retry;
-            Dictionary<string, object> r = Http.Get(url, access, out status, out retry);
+            Dictionary<string, object> r = Send(url, access, out status, out retry);
             if (status == 401)
             {
                 Renew();
-                r = Http.Get(url, access, out status, out retry);
+                r = Send(url, access, out status, out retry);
             }
-            // Throttled: a short wait is waited here, once; a longer one goes back to the caller, whose next read waits.
-            TimeSpan? wait = TrackVice.RetryAfter.Of(status, retry, DateTime.UtcNow);
-            if (wait.HasValue && wait.Value <= MaxInlineWait)
+            // Throttled: every reader of this sign-in waits (Gate). A short wait is waited here, once, by a Watch read; a
+            // longer one, and any wait of a Names read, goes back to the caller, who reads again later.
+            TimeSpan? wait = TrackVice.RetryAfter.Of(status, retry, Gate.Clock());
+            if (wait.HasValue) Gate.Block(wait.Value);
+            if (wait.HasValue && wait.Value <= MaxInlineWait && priority == GraphPriority.Watch)
             {
                 Throttles++;
-                Thread.Sleep(wait.Value);
-                r = Http.Get(url, access, out status, out retry);
-                wait = TrackVice.RetryAfter.Of(status, retry, DateTime.UtcNow);
+                Gate.Sleep(wait.Value);
+                r = Send(url, access, out status, out retry);
+                wait = TrackVice.RetryAfter.Of(status, retry, Gate.Clock());
+                if (wait.HasValue) Gate.Block(wait.Value);
             }
             string err = Error(r, status);
             if (err != null)
             {
-                GraphException ex = new GraphException(wait.HasValue ? "Microsoft Graph asked TrackVice to wait (HTTP " + status + "). " + err : err, status);
-                if (wait.HasValue) { Throttles++; ex.RetryAfter = wait; }
-                throw ex;
+                if (wait.HasValue)
+                {
+                    Throttles++;
+                    string specific = Sentence(err);
+                    if (specific != null && IsGeneric(specific)) specific = null;
+                    throw new GraphWaitException("Microsoft Graph asked TrackVice to wait (HTTP " + status + ")." + (specific != null ? " " + specific : ""), status, Gate.Clock().Add(wait.Value), wait.Value);
+                }
+                throw new GraphException(err, status);
             }
             return r;
+        }
+
+        // Graph's catch-all text for a throttled read says nothing the status does not.
+        static bool IsGeneric(string s)
+        {
+            string t = (s ?? "").Trim().TrimEnd('.').Trim();
+            return t.Length == 0 || t.Equals("An error has occurred", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The message as a sentence: a full stop is added when it has no end mark. Null stays null.
+        public static string Sentence(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return msg;
+            string m = msg.Trim();
+            if (m.Length == 0) return m;
+            char c = m[m.Length - 1];
+            return c == '.' || c == '!' || c == '?' ? m : m + ".";
         }
 
         // The longest wait for Graph inside one read; a longer one is left to the refresh to wait for.

@@ -418,6 +418,9 @@ namespace TrackVice
 
         // text: what could not be read, said in the status line. null: the place was read; if its problem is still
         // the line, the summary comes back.
+        // The names problem (Graph asked to wait, read again later) gives way to every other problem, which needs the user.
+        const string NamesProblemKey = "names";
+
         void ProblemStatus(string key, string text)
         {
             string old;
@@ -425,11 +428,22 @@ namespace TrackVice
             if (text != null)
             {
                 shownProblems[key] = ShownPath.InText(text);
+                if (key == NamesProblemKey)
+                {
+                    foreach (KeyValuePair<string, string> kv in shownProblems)
+                        if (kv.Key != NamesProblemKey && statusLeft.Text == kv.Value) return;
+                }
                 Status(text);
                 return;
             }
             shownProblems.Remove(key);
-            if (old != null && statusLeft.Text == old) ShowSummary();
+            if (old != null && statusLeft.Text == old)
+            {
+                // What was waiting behind it comes back before the summary.
+                string names;
+                if (key != NamesProblemKey && shownProblems.TryGetValue(NamesProblemKey, out names)) Status(names);
+                else ShowSummary();
+            }
         }
 
         // The status line text of a new layout page that is not Watch: the same numbers as the top bar.
