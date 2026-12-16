@@ -84,7 +84,7 @@ namespace TrackVice
             return l;
         }
 
-        // The sentence that Getting started adds to a step: what its sign-in needs. Empty for the other steps.
+        // The sentence that Get started adds to a step: what its sign-in needs. Empty for the other steps.
         public static string StepNeeds(string stepId)
         {
             if (stepId == GettingStarted.Storage) return " Needs an Azure account with Contributor on the subscription that keeps the data, or Storage Account Contributor on an existing account.";

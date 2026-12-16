@@ -778,7 +778,7 @@ namespace TrackVice
             rail.Set(names, ok, Math.Max(0, steps.IndexOf(step)));
             int at = Math.Max(0, steps.IndexOf(step));
             rail.AccessibleName = "Step " + (at + 1) + " of " + steps.Count + ": " + names[at];
-            bBack.Visible = SetupWizard.Back(state, step) != null && !(step == SetupWizard.Done && state.FirstDeviceSeen);
+            bBack.Visible = SetupWizard.Back(state, step) != null && step != SetupWizard.Done;
             bBack.Enabled = !busy;
             bNext.Text = step == SetupWizard.Done ? "Close" : step == SetupWizard.Devices && UsesWays ? WayButton() : SetupWizard.NextButton(state, step, run.Own != null);
             bNext.AutoWidth();
@@ -1092,7 +1092,7 @@ namespace TrackVice
                 l.Add(c);
             }
             l.Add(new SectionTitle("Advanced"));
-            l.Add(Row(Glyphs2.Settings, "The separate windows", "Hosted storage, Add customer, New customer with links, the task sequence step, your own web server and Publish, one by one.", bAdvanced));
+            l.Add(Row(Glyphs2.Settings, "Other ways to set up", "One window per step: the task sequence step, your own web server and Publish agent update" + (run.HostedOffered ? ", and Hosted storage" : "") + ".", bAdvanced));
         }
 
         void StartOver()
@@ -1116,14 +1116,16 @@ namespace TrackVice
         void AdvancedMenu()
         {
             ContextMenuStrip m = Menus.New(theme);
-            ToolStripMenuItem hosted = Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
-            ToolStripMenuItem add = Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
-            // Both need Hosted storage. Not offered on this PC: greyed out, with Coming later at the right.
-            if (!run.HostedOffered) { Menus.Later(hosted); Menus.Later(add); }
+            // A PC that never set up Hosted storage does not see it.
+            if (run.HostedOffered)
+            {
+                Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
+                Menus.Add(m, "Set up a customer in Hosted storage…", delegate { Advanced("addcustomer"); });
+            }
             Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
             Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
-            Menus.Add(m, "Publish TrackVice to the devices…", delegate { Advanced("publish"); });
+            Menus.Add(m, "Publish agent update…", delegate { Advanced("publish"); });
             m.Show(bAdvanced, new Point(0, bAdvanced.Height));
         }
 
@@ -1138,11 +1140,9 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Sign in"));
             List<string> need = NeededSignIns();
-            l.Add(Row(Glyphs.Info, "Signing in changes nothing", need.Count > 1
-                ? "Microsoft asks twice, once for Azure and once for Intune: two apps, two codes. Each button shows a code to enter in the browser."
-                : CustomerPlace
-                    ? "The button shows a code to enter in the browser. The next step, Storage, signs in to Azure in the same tenant. TrackVice keeps the sign-ins until it closes."
-                    : "The button shows a code to enter in the browser. TrackVice keeps the sign-in until it closes.", null));
+            l.Add(Row(Glyphs.Info, "How signing in works", need.Count > 1
+                ? "Microsoft asks twice, once for Azure and once for Intune. Each button shows a code to enter in the browser. Signing in changes nothing."
+                : "The button shows a code to enter in the browser. Signing in changes nothing.", null));
             if (need.Contains("azure"))
             {
                 bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
@@ -1438,15 +1438,14 @@ namespace TrackVice
             ChoiceCard yours = new ChoiceCard(y[0], y[1]);
             theirs.IsChosen = CustomerPlace;
             yours.IsChosen = !CustomerPlace;
-            // Not offered for new setups yet: shown greyed out with Coming later, and never chosen.
-            if (!offered) yours.Later = true;
             theirs.Group = yours.Group = group;
             group.Add(theirs);
             group.Add(yours);
             theirs.Chosen += delegate { ChoosePlace(SetupWizard.PlaceCustomer); };
             yours.Chosen += delegate { ChoosePlace(SetupWizard.PlaceYours); };
             l.Add(theirs);
-            l.Add(yours);
+            // A PC that never set up Hosted storage is not shown it at all.
+            if (offered) l.Add(yours);
         }
 
         void ChoosePlace(string place)
@@ -2223,8 +2222,10 @@ namespace TrackVice
             }
             else
             {
-                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Waiting for the first device…", pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress. You can close this window: the device list shows it too.",
-                    SmallButton("Check now", delegate { Poll(); })));
+                FlatButton waitList = SmallButton("Open the device list", delegate { After = OpenAgents; Close(); });
+                waitList.Enabled = false;
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Waiting for the first device…", pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress. Open the device list turns on then. You can close this window: the device list shows it too.",
+                    SmallButton("Check now", delegate { Poll(); }), waitList));
             }
             List<string> steps = SetupWizard.TestSteps(state);
             const string first = "Test on one device first";
@@ -2273,10 +2274,10 @@ namespace TrackVice
                     if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
-                    ? "It is in Intune already. Copy it only to run it by hand on a test PC. Settings > Customers > Customer code… shows it again."
+                    ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customers > Customer code… shows it again."
                     : state.Target == SetupWizard.TargetTaskSequence
-                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC. Settings > Customers > Customer code… shows it again."
-                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC. Settings > Customers > Customer code… shows it again.");
+                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC. Customers > Customer code… shows it again."
+                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC. Customers > Customer code… shows it again.");
             }
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);

@@ -289,7 +289,7 @@ namespace TrackVice
                     foreach (char c in Share) if (c < 0x20 || c > 0x7E || c == '"') return "The share path has a character a command line cannot hold safely: " + Share;
                     return null;
                 }
-                if (string.IsNullOrEmpty(Code)) return "Add customer makes the customer code the steps need. A customer that uploads to a file share needs none: choose it in Settings > Customers.";
+                if (string.IsNullOrEmpty(Code)) return "Set up a customer makes the customer code the steps need. A customer that uploads to a file share needs none: choose it in Settings > Customers.";
                 return TsAgentPackage.SafeCode(Code) ? null : TsAgentPackage.BadCode;
             }
         }

@@ -62,7 +62,7 @@ namespace TrackVice
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
     }
 
-    // One step of Getting started: its number, or a tick when done, what it is, and the button that opens its guide.
+    // One step of Get started: its number, or a tick when done, what it is, and the button that opens its guide.
     public sealed class StepRow : FlatControl
     {
         public readonly SetupStep Step;
@@ -177,7 +177,7 @@ namespace TrackVice
         }
     }
 
-    // The welcome page in the main window: four ways to start, the question who the setup is for, and Getting started.
+    // The welcome page in the main window: four ways to start, the question who the setup is for, and Get started.
     public sealed class WelcomePage : Panel, IThemed
     {
         public const string Choices = "choices", Audience = "audience", Checklist = "checklist", First = "first";
@@ -265,12 +265,8 @@ namespace TrackVice
             Clear();
             int done = GettingStarted.DoneCount(list);
             string desc = (who == GettingStarted.Own ? "To follow the devices of your organization from this PC." : "To follow the devices of your customers from this PC.")
-                + " " + done + " of " + list.Count + " done. Each step ticks itself off when TrackVice sees it is done.";
-            Add(new WelcomeHead("Getting started", desc));
-            WelcomeCard wizard = Card(Glyphs2.Device, who == GettingStarted.Own ? "Set up your organization" : "Set up a customer",
-                "One window takes you through it: where devices send their progress, the sign-in, the customer and which devices get the agent. It ends when the first device shows up. About 10 minutes.", "wizard");
-            wizard.Primary = true;
-            Add(wizard);
+                + " " + done + " of " + list.Count + " done. A step ticks itself off when TrackVice sees it is done.";
+            Add(new WelcomeHead("Get started", desc));
             for (int i = 0; i < list.Count; i++)
             {
                 StepRow r = new StepRow(i + 1, list[i]);
@@ -283,7 +279,7 @@ namespace TrackVice
             foot.Controls.Add(close);
             string other = who == GettingStarted.Own ? GettingStarted.Customers : GettingStarted.Own;
             foot.Controls.Add(Small(other == GettingStarted.Own ? "For my own organization instead" : "For customers instead", delegate { if (AudienceChosen != null) AudienceChosen(other); }));
-            foot.Controls.Add(Quiet("Help > Getting started opens this list again."));
+            foot.Controls.Add(Quiet("Help > Get started opens this list again."));
             Add(foot);
             Done();
         }
@@ -430,12 +426,12 @@ namespace TrackVice
         }
     }
 
-    // A slim line under the toolbar while Getting started is not done: what is next, and buttons to go on or hide it.
+    // A slim line under the toolbar while Get started is not done: what is next, and buttons to go on or hide it.
     public sealed class SetupBar : Panel, IThemed
     {
         public readonly Label Text2 = new Label();
         public readonly FlatButton Next = new FlatButton("Next step", null);
-        public readonly FlatButton All = new FlatButton("Getting started", null);
+        public readonly FlatButton All = new FlatButton("Get started", null);
         public readonly FlatButton HideButton = new FlatButton("Hide", null);
 
         public SetupBar()
@@ -473,7 +469,7 @@ namespace TrackVice
         }
     }
 
-    // What Getting started looks at on this PC.
+    // What Get started looks at on this PC.
     public sealed class LiveSetupFacts : ISetupFacts
     {
         public bool StorageReady
@@ -707,7 +703,7 @@ namespace TrackVice
             switch (id)
             {
                 case GettingStarted.Storage:
-                    if (YourStorageUi.Load() != null) { OpenSettings(); Status("Hosted storage is in Settings > Hosted storage and agents."); }
+                    if (YourStorageUi.Load() != null) { OpenSettings(); Status("Hosted storage is in Settings > Agents and updates."); }
                     else OpenSetupWizard();
                     break;
                 case GettingStarted.Customer:
@@ -780,7 +776,7 @@ namespace TrackVice
                 {
                     Remember(GettingStarted.HiddenPref, "1");
                     setupBar.Visible = false;
-                    Status("Getting started is hidden. Help > Getting started shows it again.");
+                    Status("Get started is hidden. Help > Get started shows it again.");
                 });
                 themed.Add(setupBar);
                 Controls.Add(setupBar);
@@ -796,9 +792,8 @@ namespace TrackVice
         ContextMenuStrip HelpMenu()
         {
             ContextMenuStrip m = Menus.New(theme);
-            Menus.Add(m, "Getting started", delegate { Remember(GettingStarted.HiddenPref, null); ShowWelcome(WelcomePage.Checklist); });
             Menus.Add(m, "Welcome", delegate { ShowWelcome(FirstStart() ? WelcomePage.First : WelcomePage.Choices); });
-            Menus.Add(m, "Get started page…", delegate { OpenGetStarted(); });
+            Menus.Add(m, "Get started", delegate { Remember(GettingStarted.HiddenPref, null); ShowWelcome(WelcomePage.Checklist); });
             Menus.Separator(m);
             Menus.Add(m, "The guide to the agent, on GitHub", delegate { OpenLink(AgentGuide); });
             Menus.Add(m, "TrackVice on GitHub", delegate { OpenLink(AppUpdate.ReleasesUrl.Replace("/releases", "")); });

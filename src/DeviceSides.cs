@@ -195,7 +195,7 @@ namespace TrackVice
         }
 
         // hostedOffered: Hosted storage is set up on this PC or offered for new setups (Features.HostedOffered). When
-        // not, Hosted storage and Add customer, which needs it, are greyed out as coming later.
+        // not, Hosted storage and the Hosted way of setting up a customer are not in the menu.
         public static List<DeviceMenuEntry> ForCustomers(string current, bool hostedOffered)
         {
             return ForCustomers(current, hostedOffered, false);
@@ -219,11 +219,11 @@ namespace TrackVice
             }
             // How long the customer's own storage keeps its data (2.9.2).
             if (!string.IsNullOrEmpty(current)) l.Add(new DeviceMenuEntry(KeepData, "Keep data…"));
-            l.Add(new DeviceMenuEntry(YourStorage, "Hosted storage…"));
+            // A PC that never set up Hosted storage does not see it at all.
+            if (hostedOffered) l.Add(new DeviceMenuEntry(YourStorage, "Hosted storage…"));
             l.Add(DeviceMenuEntry.Line());
-            l.Add(new DeviceMenuEntry(AddCustomer, "Add customer…"));
+            if (hostedOffered) l.Add(new DeviceMenuEntry(AddCustomer, "Set up a customer in Hosted storage…"));
             l.Add(new DeviceMenuEntry(NewCustomer, "New customer with links…"));
-            foreach (DeviceMenuEntry e in l) if (!hostedOffered && (e.Id == YourStorage || e.Id == AddCustomer)) e.Later = true;
             foreach (DeviceMenuEntry e in l) if (e.Id == LiveView) e.LiveLater = liveLater;
             return l;
         }

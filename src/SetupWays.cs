@@ -353,18 +353,18 @@ namespace TrackVice
                     return s.StorageDone || storageSaved ? "Next: " + after : "Set up storage makes the storage account and publishes TrackVice for the devices, in about a minute; then " + after;
                 case SetupWizard.Customer:
                     if (s.CustomerDone) return "Next: " + after;
-                    if (s.Destination == SetupDestinations.Share) return "Add the customer saves it with the share and makes the script for its devices; then " + after;
-                    if (SetupWizard.InCustomerAzure(s)) return "Add the customer saves it with the links of its own storage account in its customer code; then " + after;
-                    if (s.Destination == SetupDestinations.Azure) return "Add the customer makes its private space in Hosted storage and its customer code; then " + after;
-                    return "Add the customer saves it in your list; then " + after;
+                    if (s.Destination == SetupDestinations.Share) return "TrackVice saves the customer with the share and makes the script for its devices. Next " + after;
+                    if (SetupWizard.InCustomerAzure(s)) return "TrackVice saves the customer and its customer code. Next you choose which devices get the agent.";
+                    if (s.Destination == SetupDestinations.Azure) return "TrackVice saves the customer and makes its private space in Hosted storage and its customer code. Next you choose which devices get the agent.";
+                    return "TrackVice saves the customer in your list. Next " + after;
                 case SetupWizard.Devices:
                     if (s.Way == SetupWays.Later && SetupDestinations.Find(s.Destination) as ISetupDevicesWork == null)
-                        return "Next saves " + (s.Customer.Length > 0 ? s.Customer : "the customer") + " as it is; Customers keeps Add Intune and Add a task sequence for later.";
+                        return "Next saves " + (s.Customer.Length > 0 ? s.Customer : "the customer") + " as it is; Customers has the buttons for the rest.";
                     if (s.DevicesDone) return "Next: " + after;
                     if (SetupDestinations.Find(s.Destination) is ISetupDevicesWork) return "Add to Intune adds the remediation and assigns it; then " + after;
                     string sub = SetupWays.Current(s);
                     if (!SetupWays.Known(s.Way)) return "Choose a way above; the button below then does its first part.";
-                    if (s.Way == SetupWays.Later) return "Next saves " + (s.Customer.Length > 0 ? s.Customer : "the customer") + " as it is; Customers keeps Add Intune and Add a task sequence for later.";
+                    if (s.Way == SetupWays.Later) return "Next saves " + (s.Customer.Length > 0 ? s.Customer : "the customer") + " as it is; Customers has the buttons for the rest.";
                     string then = s.Way == SetupWays.Both && sub == SetupWays.Intune ? "then the task sequence." : "then " + after;
                     if (sub == SetupWays.Intune)
                         return (SetupWizard.UsesIntune(s.Target) ? "Add to Intune adds the platform script and assigns it; " : "Next keeps the script for you to add; ") + then;

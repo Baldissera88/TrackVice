@@ -18,7 +18,7 @@ namespace TrackVice
             SetStyle(ControlStyles.Selectable, false);
         }
 
-        const string Intro = "The steps to follow devices from this PC, in order. Each button opens the window for that step. A step shows Done when TrackVice finds its result on this PC.";
+        const string Intro = "Each button opens the window for that step. A step shows Done when TrackVice sees its result on this PC.";
 
         public int Measure(int width)
         {
@@ -305,12 +305,17 @@ namespace TrackVice
             GetStartedHead head = new GetStartedHead();
             head.Done = GetStarted.DoneCount(steps);
             head.Total = steps.Count;
+            foreach (GetStartedStep o in steps) if (o.Optional) head.Total--;
             head.Progress = GetStarted.Progress(steps);
             Add(head);
-            FlatButton wizard = SmallButton("Set up a customer", delegate { Pick(WizardId); });
-            wizard.Primary = true;
-            Add(new SettingRow(Glyphs2.Device, "The quick way: one window", "Set up a customer does these steps in order and shows when the first device has arrived. About 10 minutes.", wizard));
-            Add(new SectionTitle("Or one step at a time"));
+            // A PC with Hosted storage still has its steps one by one, with the quick way above them.
+            if (steps.Count > 0 && steps[0].Id == GetStarted.Storage)
+            {
+                FlatButton wizard = SmallButton("Set up a customer", delegate { Pick(WizardId); });
+                wizard.Primary = true;
+                Add(new SettingRow(Glyphs2.Device, "The quick way: one window", "Set up a customer does these steps in order and shows when the first device has arrived. About 10 minutes.", wizard));
+                Add(new SectionTitle("Or one step at a time"));
+            }
             GetStartedStep next = GetStarted.Next(steps);
             for (int i = 0; i < steps.Count; i++)
             {
@@ -456,6 +461,9 @@ namespace TrackVice
                 case GetStartedDialog.WizardId:
                     OpenSetupWizard();
                     break;
+                case GetStarted.Sccm:
+                    OpenTsAgent();
+                    break;
                 case GetStarted.Script:
                     if (DevicesSide == DeviceSides.Sccm) { OpenTsAgent(); break; }
                     Customer withCode = null;
@@ -464,7 +472,7 @@ namespace TrackVice
                     if (cur != null) all.Insert(0, cur);
                     foreach (Customer c in all) if (CustomerCodeDialog.Has(c.Name)) { withCode = c; break; }
                     if (withCode != null) CustomerCodeDialog.Open(this, theme, withCode);
-                    else Status("No customer code is kept on this PC. Add a customer first: step 3 makes the code and the script.");
+                    else Status("No customer code is kept on this PC. Choose Set up a customer first: it makes the code and the script.");
                     break;
             }
             UpdateSetupBar();

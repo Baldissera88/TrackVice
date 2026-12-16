@@ -285,7 +285,7 @@ namespace TrackVice
         void OverviewSetup(string id)
         {
             if (id == OverviewModel.Storage) OpenStep(GettingStarted.Storage);
-            else if (id == OverviewModel.Customer) OpenAddCustomer(false);
+            else if (id == OverviewModel.Customer) OpenSetupWizard();
             else if (id == OverviewModel.Sccm) OpenSccmSetup(false);
             else if (id == OverviewModel.ViewerLink) EditUnreadableCustomer();
             overviewSig = null;

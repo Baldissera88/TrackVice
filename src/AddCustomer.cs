@@ -547,7 +547,7 @@ namespace TrackVice
             {
                 Result.AskKey = true;
                 Result.DropKey();
-                Done.Add("The account key is not kept on this PC. Add customer and Publish sign in to Azure to read it");
+                Done.Add("The account key is not kept on this PC. Setting up a customer and Publish agent update sign in to Azure to read it");
             }
             Result.Save(secrets);
         }
@@ -583,7 +583,7 @@ namespace TrackVice
         {
             string s = (code ?? "").Trim();
             if (!System.Text.RegularExpressions.Regex.IsMatch(s, "^" + System.Text.RegularExpressions.Regex.Escape(CustomerCode.Prefix) + "[A-Za-z0-9_-]+$"))
-                throw new SetupException("This is not a customer code TrackVice makes. Make it again in Add customer.");
+                throw new SetupException("This is not a customer code TrackVice makes. Make it again with Set up a customer.");
             CustomerCode c;
             try { c = CustomerCode.Parse(s); }
             catch (ArgumentException ex) { throw new SetupException(ex.Message); }

@@ -44,7 +44,7 @@ namespace TrackVice
             bQuota = Button("Copy", delegate { note.Say(Menus.Copy(ReceiverLinks.QuotaCommands(run.Root, ReceiverLinks.DefaultQuotaGb)) ? "Copied the commands." : "The commands could not be copied.", false); });
             bCheck = Button("Check", delegate { Check(); });
             bGraph = Button("Sign in", delegate { SignInIntune(); });
-            bAdd = Button("Add customer", delegate { AddCustomer(); });
+            bAdd = Button("Set up a customer", delegate { AddCustomer(); });
             bAdd.Primary = true;
             bScriptCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Run.Script) ? "Copied the script. It holds the customer code." : "The script could not be copied.", false); });
             bScriptSave = Button("Save the script (holds the code)\u2026", delegate { SaveScript(); });
@@ -116,7 +116,7 @@ namespace TrackVice
             l.Add(Card(cards, ScriptTarget.None, "Do not assign: I assign it in Intune myself", "For a test group first. The platform script is added without an assignment."));
             bAdd.Enabled = IntuneReady && !added && checks != null && ReceiverCheck.AllOk(checks);
             string addDesc = addText.Length > 0 ? addText : checks == null || !ReceiverCheck.AllOk(checks) ? "Check the server first: devices get the upload token only when it cannot read." : "Makes the customer code, adds the platform script " + ScriptNames.Name(run.Run.Customer) + " and saves the customer with the viewer link.";
-            l.Add(Row(Glyphs2.Apps, added ? "Added" : "Add customer", addDesc, bAdd));
+            l.Add(Row(Glyphs2.Apps, added ? "Set up" : "Set up a customer", addDesc, bAdd));
             if (added && run.Run.Script.Length > 0)
                 l.Add(Row(Glyphs2.Code, "Platform script", (run.Run.ScriptPath.Length > 0 ? "Saved as " + run.Run.ScriptPath + ". " : "Not saved on this PC. ") + "It holds the customer code: delete a saved file when you no longer need it.", new ButtonStrip(bScriptCopy, bScriptSave)));
         }

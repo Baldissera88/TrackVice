@@ -25,6 +25,7 @@ namespace TrackVice
         // Counts the edits, so an answer for a name that was changed since is dropped.
         int nameEdits;
         // The Names card of the Devices step and what it was made for.
+        readonly HashSet<string> namesOpen = new HashSet<string>();
         NamePlan devNames;
         string devNamesKey = "";
         bool devNamesLooked;
@@ -51,6 +52,15 @@ namespace TrackVice
         void NamesCard(List<Control> l, string card, string intro, NamePlan names, Func<INameAvailability> check, Action changed)
         {
             if (names == null || names.Rows.Count == 0) return;
+            // Most people take the suggested names: they are folded away until a name is wrong or Change names is chosen.
+            if (!namesOpen.Contains(card) && names.Problem() == null)
+            {
+                List<string> shown = new List<string>();
+                foreach (NameRow n in names.Rows) if (n.Kind != NameKind.Container) shown.Add(n.Value);
+                string cardId = card;
+                l.Add(Row(Glyphs2.Folder, "Names", string.Join(", ", shown.ToArray()), SmallButton("Change names", delegate { namesOpen.Add(cardId); Rebuild(); })));
+                return;
+            }
             l.Add(new SectionTitle("Names"));
             if (!string.IsNullOrEmpty(intro)) l.Add(Row(Glyphs.Info, "What is made", intro, null));
             foreach (NameRow r in names.Rows)

@@ -5,10 +5,22 @@
 <h1 align="center">TrackVice</h1>
 
 <p align="center">
-  Follow SCCM task sequences and Intune Autopilot deployments while they happen, on the device or from your own PC.
+  Watch a Windows deployment while it happens: SCCM task sequences and Intune Autopilot, on the device or from your own PC.
 </p>
 
-<p align="center">
+![TrackVice following an Autopilot deployment](docs/images/trackvice-autopilot.png)
+
+**[Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest)**: `TrackVice.msi` installs it, `TrackVice.exe` runs without an install. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have.
+
+## Start here: three steps
+
+1. **Download and start TrackVice** on your own PC. SmartScreen warns on the first start, because the files are not code signed.
+2. **Choose Set up a customer.** One window makes the storage, the customer and the platform script in Intune. About 10 minutes.
+3. **Enroll a test device.** It shows up in the device list during setup, and you watch every step.
+
+Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this device**: it needs no setup.
+
+<p>
   <img alt="Version 3.0.1" src="https://img.shields.io/badge/version-3.0.1-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
@@ -17,15 +29,9 @@
   <a href="LICENSE"><img alt="Vice Tools License" src="https://img.shields.io/badge/license-Vice%20Tools%20License-6b4fbb"></a>
 </p>
 
-TrackVice follows a Windows deployment while it happens: an SCCM task sequence, SCCM applications and updates, Windows Autopilot with the Enrollment Status Page, and Intune Win32 apps. It shows every phase and every step, app, update and policy, what each one is doing now, and the log line behind it.
+TrackVice shows every phase and every step, app, update and policy of a deployment, what each one is doing now, and the log line behind it. Besides the PC it runs on, it follows other devices from your own PC: Autopilot deployments as Intune reports them, task sequences from your SCCM site and, with the small [TrackVice agent](docs/AGENT.md) on the devices, everything each device sees while it deploys. The log behind any step opens in [LogVice](https://github.com/Baldissera88/LogVice) with one click. TrackVice updates itself after the first install, see [Updates](docs/REFERENCE.md#updates), and each release has `SHA256SUMS.txt` with the hash of every file.
 
-It can also follow **other devices** from your own PC: Autopilot deployments as Intune reports them, task sequences from your SCCM site, and, with the small [TrackVice agent](docs/AGENT.md) on the devices, everything each device sees while it deploys. It is one portable exe with no install. The log behind any step opens in [LogVice](https://github.com/Baldissera88/LogVice) with one click, and LogVice 2.0 or later opens it at the line, in the same theme.
-
-![TrackVice following an Autopilot deployment](docs/images/trackvice-autopilot.png)
-
-**[Download the latest release](https://github.com/Baldissera88/TrackVice/releases/latest)**: `TrackVice.msi` or the portable `TrackVice.exe`. It needs .NET Framework 4.5 or later, which Windows 10 and 11 have. The files are not code signed, so SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file. TrackVice updates itself after that, see [Updates](docs/REFERENCE.md#updates). **Settings > Updates** has Check now, the release page and What's new.
-
-**On this page:** [What's new in 3.0](#whats-new-in-30) · [What's new in 2.9](#whats-new-in-29) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [License](#license)
+**On this page:** [What's new in 3.0](#whats-new-in-30) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [Earlier versions](#earlier-versions) · [License](#license)
 
 ## What's new in 3.0
 
@@ -46,92 +52,17 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 - **3.0.1: Intune names and Collect diagnostics.** A Graph wait (HTTP 429) no longer makes other reads fail, and skipped names are read again by themselves. Collect diagnostics adds `apps-registry.txt`.
 - **3.0.1** needs the agent update to send the new details: **Customers > Publish agent update**.
 
-## What's new in 2.9
-
-- **Set up a customer** handles cancelled sign-ins, the wrong tenant, Azure conflicts and a run that stopped half-way: Retry goes on where it stopped and makes nothing twice. See [Troubleshooting](docs/TROUBLESHOOTING.md).
-- **Check my setup** is right on more lines and faster, with new lines for the sign-in tenant, devices that stopped sending mid-deployment and clocks that are off, and **Fix all** for the fixes that need no choice.
-- **Settings**: **Changed** lists what is not at its default, each setting has **Reset**, policy-set values show **Locked**, and **Settings file** exports and imports your settings. The Refresh policy is now in the ADMX.
-- **Agents cope with bad networks**: throttling, expired links, proxies, TLS inspection and offline time are told apart and waited out, and a failed self-update is rolled back. Folder and task are locked to SYSTEM and administrators.
-- **Reading deployments**: summer and winter time, cut-off and rolled-over logs, superseded and Store apps, Continue on error steps, and Danish and German dates.
-- **Faster** with large deployments, **better in dark themes and narrow windows**, and **keyboard and screen reader** support across the app.
-- **Safer removal**: resource groups that Set up a customer makes are tagged, and Remove deletes a group with a chosen name only when it has that tag.
-- **2.9.1**: devices with the agent and TrackVice Live show the names of platform scripts, remediations and apps from Intune instead of their ID. Update every PC that publishes for a customer.
-- **2.9.2**: choose how long each customer's data is kept (30 days to 1 year, Live 7 or 30 days), and history records of every deployment for 13 months, for Statistics and reports over 90 days and 12 months. Publish the agent update to start the history.
-
-## What's new in 2.8
-
-- **TrackVice Live.** Share a web page that follows a device while it deploys: **Share live view…** on a device with the agent makes a link for the user at the PC, a colleague or the service desk. It opens in any browser, with no TrackVice and no sign-in, and updates by itself: progress, the app installing now, time left, and what to do when something fails, in plain words or with every item and code. See [docs/LIVE.md](docs/LIVE.md).
-- **All devices of a customer** on one page, for a wall screen or the service desk: Customers > **Live view…** > Share all devices.
-- **The customer's storage only.** The page and the summaries stay in the customer's own storage account. User names are hidden by default, and log lines and command lines are never shared. For Hosted storage live view is coming later.
-- **Links end on their own and can be stopped**: device links after 8 hours to 7 days, links to all devices after 1 to 30 days. Customers > Live view lists the links made on your PC, with Copy again and Stop.
-- Agents from 2.8 write the live view; older agents start once they update themselves. Agents without live view turned on send nothing extra.
-
-### TrackVice Live
-
-<img src="docs/images/trackvice-live-device.png" width="620" alt="TrackVice Live: a device link in Simple, as the user at the PC sees it">
-
-<img src="docs/images/trackvice-live-share.png" width="620" alt="Share live view: a link ready to copy for one device">
-
-## What's new in 2.7
-
-- **Customer storage is the default.** Set up a customer makes a storage account in the customer's own Azure, for that customer only. The devices' sessions, logs, MDM packs and diagnostics, and the TrackVice versions for its agents, stay there. The customer owns the data and pays for it: usually less than 1 USD or EUR a month.
-- **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups: the Storage step shows it greyed out. A PC that has it set up keeps using it, and its customers keep working. It was called Your storage before 2.7.1.
-- **Your own organization.** When the customer is your own organization, the first choice reads **Your organization's storage** and the Storage step names no customer.
-- **Get started** and the welcome checklist start with customer storage.
-- **Check my setup** says until when the customer code of such a customer works, and **New links** renews its links in the customer's own account.
-
-## What's new in 2.6
-
-- **The MDM pack.** When MDM errors appear on a device with the agent, it sends its MDM event logs and a PolicyVice snapshot by itself. The finding then opens the events in LogVice at the first error, and the device's policies in PolicyVice. Collect diagnostics brings the same files. See [The MDM pack](docs/AGENT.md#the-mdm-pack).
-- **One switch for all agents**: Publish agent update > Agent settings > Send the MDM pack, signed with the update key. Agents that update to 2.6 start sending the pack, so turn it off there first if a customer should not have it.
-- **License**: TrackVice is now free to use under the Vice Tools License. Versions up to 2.5.0 keep the MIT license.
-
-## What's new in 2.5
-
-- **Anonymous usage data**, off until you turn it on. TrackVice asks once. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log, and the agent sends nothing. **Settings > Data and privacy > What is sent** shows the exact message, and the policy `DisableUsageData` turns it off for an organisation. See [Privacy](docs/PRIVACY.md#anonymous-usage-data).
-- **A Customers menu** at the top, next to Devices: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Hosted storage, Add customer and New customer with links. The Devices menu only follows devices.
-- **Vice tools** at the top, for LogVice and PolicyVice, each with the version on this PC. A finding offers the tool that helps with it.
-- **Set up a customer asks how your devices are installed**: Intune / Autopilot, SCCM task sequence or both, and adds the task sequence steps inside the guide.
-- **Sign in with the browser** in place of a code, often with one click on a PC joined to Entra ID.
-
-The full list, also for 2.2, 2.3 and 2.4, is in [CHANGELOG.md](CHANGELOG.md).
-
-## What's new in 2.1
-
-- **Collect diagnostics** from a device with the agent: its logs, the MDM diagnostics of Windows, `dsregcmd /status` and the Intune Management Extension registry keys, with one click and without remote access to the device.
-- **Pre-flight check**: paste serial numbers and see, before the devices deploy, whether Intune is ready for them.
-- **Customer report**: a printable report per device or for all devices in a period, as HTML and PDF.
-- **Search, jump or act** with Ctrl+K: devices, actions, pages and settings in one box.
-- **A new look** with the same information: a progress ring with the time left, calmer cards, state pills, details that say what happened, why and what to do, and an Overview that starts with the answer.
-
-The full list is in [CHANGELOG.md](CHANGELOG.md).
-
-## What's new in 2.0
-
-TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CHANGELOG.md](CHANGELOG.md).
-
-- **Hosted storage in one step.** Sign in to Azure, pick the subscription, make or choose the storage account and set it up. The subscription box, the ID line and the account list always belong to the same subscription, also in New customer and Add customer.
-- **The same setup on every PC.** Customers, Hosted storage and the update key are saved to your own Key Vault and fetched on another PC after an Entra ID sign-in.
-- **Names from Intune** for platform scripts, apps, remediations and configuration profiles.
-- **Expected apps** from Intune or earlier deployments, listed as waiting from the start, so the count and the percentage do not grow while the user apps arrive. An option.
-- **Downloads** of a deployment's scripts and apps, by permission.
-- **A narrow overview.** Tiles shrink and wrap instead of disappearing, down to about 700 pixels.
-- **Clearer errors.** Errors wrap in the footer, and subscriptions show the start of their ID.
-
 ## Quick start
 
-**New: Set up a customer.** One window takes you from download to the first device in about 10 minutes: where devices send their progress, sign in, storage, customer and devices.
-It checks what your account may do first, continues where you stopped, and every step is safe to run twice.
-It keeps each customer's data in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups; a PC that has it set up already keeps using it.
-Read [docs/QUICKSTART.md](docs/QUICKSTART.md); the paths below are the same setup one window at a time, with Hosted storage, for a PC that has it set up. On a new PC, use **Set up a customer**.
+Most people use **Set up a customer**: one window from download to the first device, in about 10 minutes. It checks what your account may do first, continues where you stopped, and every step is safe to run twice. Each customer's data is kept in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. Read [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
 |---|---|---|
 | See what deploys on this PC now | None | [A](#a-follow-this-pc-now-no-setup) |
-| Follow SCCM task sequences on other devices | An SMS Provider connection, or Set up a customer and two steps in the task sequence | [B](#b-follow-sccm-task-sequences) |
-| Follow Intune Autopilot devices at customers | Set up a customer: storage, the customer and a platform script | [docs/QUICKSTART.md](docs/QUICKSTART.md#the-short-way), or [C](#c-follow-intune-autopilot-devices-at-customers) with Hosted storage |
+| Follow SCCM task sequences on other devices | An SMS Provider connection, or Set up a customer with the SCCM task sequence way | [B](#b-follow-sccm-task-sequences) |
+| Follow Intune Autopilot devices at customers | Set up a customer: storage, the customer and a platform script | [docs/QUICKSTART.md](docs/QUICKSTART.md#the-short-way) |
 
 ### A. Follow this PC now (no setup)
 
@@ -148,42 +79,17 @@ Pick the path that fits. Each one stands on its own.
 You can follow a task sequence in two ways. Both show up in **Devices > SCCM / on-premises**.
 
 - **Without the agent (read only).** Choose **Devices > SCCM / on-premises > SMS Provider connection** and enter the server, usually the site server. TrackVice connects with your Windows account and reads the status message each step sends to the site. You need a role that can read task sequence deployment status, such as Read-only Analyst. Then open **Task sequences in SCCM**. A step shows only after it has reported.
-- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. On a new PC, use **Customers > Set up a customer** and choose **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). The steps below use the separate windows, for a PC that has Hosted storage set up:
+- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. Choose **Set up a customer**, and **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). For a customer that is set up already, choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, adds a step after Partition Disk and one after Setup Windows and ConfigMgr, shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works.
 
-1. **Hosted storage.** It is set up on this PC (**Settings > Hosted storage and agents**). It is coming later for new setups, so on a PC without it use Set up a customer instead.
-2. **Add your organization as a customer.** Choose **Customers > Add customer**. In step 2 you can choose **Skip**, since SCCM needs no Intune script. Create makes a private container and a customer code.
-3. **Connect to the SMS Provider.** Choose **Devices > SCCM / on-premises > SMS Provider connection**.
-4. **Add the agent to a task sequence.** Choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, and adds a step after Partition Disk and one after Setup Windows and ConfigMgr. It shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works. To do it by hand, put the customer code in a file such as `Contoso.customer` next to TrackVice.exe in the package and use a Run Command Line step with `TrackVice.exe /agent-start /customer-file Contoso.customer`.
-5. **Check the boot image.** The Windows PE part needs the **WinPE-NetFx** component on the boot image.
-6. **Run the task sequence on a test device**, and open **Devices > SCCM / on-premises > Devices with the agent in a task sequence**. The device shows up while it runs.
+The Windows PE part needs the **WinPE-NetFx** component on the boot image. Run the task sequence on a test device, and open **Devices > SCCM / on-premises > Devices with the agent in a task sequence**: the device shows up while it runs.
 
 <img src="docs/images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
 
-The details are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-sequences).
+The details, and doing it by hand, are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-sequences). A PC that has Hosted storage set up can also use the separate windows: [docs/REFERENCE.md](docs/REFERENCE.md#hosted-storage-and-the-separate-windows).
 
 ### C. Follow Intune Autopilot devices at customers
 
-This is the full setup with the separate windows and Hosted storage, for a PC that has Hosted storage set up: once for Hosted storage, and then once for each customer. **Set up a customer** does the same in one window, and puts each customer's data in customer storage instead (see [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). Hosted storage is coming later for new setups.
-
-The **Get started** page (Devices > Get started) walks through the same steps and ticks each one when TrackVice sees it is done. Its first step is the storage for the devices' data: customer storage, a storage account in each customer's own Azure made by **Set up a customer**. Hosted storage is under it, greyed out as coming later.
-
-<img src="docs/images/trackvice-get-started.png" width="620" alt="The Get started page">
-
-1. **Hosted storage.** On a PC that has it, **Settings > Hosted storage and agents** shows it, with **Set up again**. It is one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
-
-   <img src="docs/images/trackvice-your-storage.png" width="620" alt="Hosted storage: what you need, then sign in to Azure">
-
-2. **Add the customer.** Choose **Customers > Add customer**. Step 1 asks for the customer name. Step 2 signs in to the customer's tenant. Step 3 shows exactly what **Create** will make, and nothing is made before you press it.
-
-   <img src="docs/images/trackvice-add-customer.png" width="620" alt="Add customer, step 1">
-
-3. **Choose who gets the script (step 3).** The default creates the group **TrackVice - Autopilot devices**, which holds every Autopilot device. In a production tenant, start with **a group I choose** that holds a few test devices, then change the assignment later.
-
-   <img src="docs/images/trackvice-add-customer-create.png" width="620" alt="Add customer, step 3: what Create makes and who gets the script">
-
-4. **Press Create.** TrackVice makes a private container `tv-<customer>`, two links, the **customer code**, and the script `Install-TrackViceAgent-<customer>.ps1` to copy, or to save with **Save the script** (the file holds the code: delete it after use). If you signed in to Intune, it also adds the platform script **TrackVice agent**. If you skipped that, add the script to Intune yourself: system context, no signature check, 64-bit PowerShell, assigned to a device group.
-5. **Test on one device.** On a test PC, in PowerShell as administrator, run `.\TrackVice.exe /agent-install /customer "<customer code>"`. Check that it appears in the list (next step), then run `TrackVice.exe /agent-remove` to take it off again.
-6. **Follow the devices.** Choose **Devices > Intune / cloud > Devices with the TrackVice agent**, with the customer chosen at the top. A device shows up during device setup. Select it and choose **Watch this device** to see it as if you sat at it.
+Choose **Set up a customer** and follow the window: where devices send their progress, sign in to the customer's Intune, storage, the customer, and which devices get the agent. Then enroll a test device and choose **Open the device list**. Every step is in [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps). **Help > Get started** lists the steps and ticks each one when TrackVice sees it is done.
 
 **A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), **Customers > New customer with links** also offers **Share (UNC)** in step 2, such as `\\server\TrackVice\Contoso`. TrackVice checks the share from your PC, shows the permissions the devices need and copies the icacls commands. The Links step is skipped, TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
 
@@ -460,6 +366,80 @@ TrackVice sends nothing to its author unless you turn on **anonymous usage data*
 - **Help > Downloads** shows how often each release was downloaded from GitHub.
 
 None of these is offered on the command line, as the agent, in Windows PE, during Windows setup or the ESP, while a task sequence runs or TrackVice follows a deployment on the device, or as SYSTEM.
+
+## Earlier versions
+
+### What's new in 2.9
+
+- **Set up a customer** handles cancelled sign-ins, the wrong tenant, Azure conflicts and a run that stopped half-way: Retry goes on where it stopped and makes nothing twice. See [Troubleshooting](docs/TROUBLESHOOTING.md).
+- **Check my setup** is right on more lines and faster, with new lines for the sign-in tenant, devices that stopped sending mid-deployment and clocks that are off, and **Fix all** for the fixes that need no choice.
+- **Settings**: **Changed** lists what is not at its default, each setting has **Reset**, policy-set values show **Locked**, and **Settings file** exports and imports your settings. The Refresh policy is now in the ADMX.
+- **Agents cope with bad networks**: throttling, expired links, proxies, TLS inspection and offline time are told apart and waited out, and a failed self-update is rolled back. Folder and task are locked to SYSTEM and administrators.
+- **Reading deployments**: summer and winter time, cut-off and rolled-over logs, superseded and Store apps, Continue on error steps, and Danish and German dates.
+- **Faster** with large deployments, **better in dark themes and narrow windows**, and **keyboard and screen reader** support across the app.
+- **Safer removal**: resource groups that Set up a customer makes are tagged, and Remove deletes a group with a chosen name only when it has that tag.
+- **2.9.1**: devices with the agent and TrackVice Live show the names of platform scripts, remediations and apps from Intune instead of their ID. Update every PC that publishes for a customer.
+- **2.9.2**: choose how long each customer's data is kept (30 days to 1 year, Live 7 or 30 days), and history records of every deployment for 13 months, for Statistics and reports over 90 days and 12 months. Publish the agent update to start the history.
+
+### What's new in 2.8
+
+- **TrackVice Live.** Share a web page that follows a device while it deploys: **Share live view…** on a device with the agent makes a link for the user at the PC, a colleague or the service desk. It opens in any browser, with no TrackVice and no sign-in, and updates by itself: progress, the app installing now, time left, and what to do when something fails, in plain words or with every item and code. See [docs/LIVE.md](docs/LIVE.md).
+- **All devices of a customer** on one page, for a wall screen or the service desk: Customers > **Live view…** > Share all devices.
+- **The customer's storage only.** The page and the summaries stay in the customer's own storage account. User names are hidden by default, and log lines and command lines are never shared. For Hosted storage live view is coming later.
+- **Links end on their own and can be stopped**: device links after 8 hours to 7 days, links to all devices after 1 to 30 days. Customers > Live view lists the links made on your PC, with Copy again and Stop.
+- Agents from 2.8 write the live view; older agents start once they update themselves. Agents without live view turned on send nothing extra.
+
+#### TrackVice Live
+
+<img src="docs/images/trackvice-live-device.png" width="620" alt="TrackVice Live: a device link in Simple, as the user at the PC sees it">
+
+<img src="docs/images/trackvice-live-share.png" width="620" alt="Share live view: a link ready to copy for one device">
+
+### What's new in 2.7
+
+- **Customer storage is the default.** Set up a customer makes a storage account in the customer's own Azure, for that customer only. The devices' sessions, logs, MDM packs and diagnostics, and the TrackVice versions for its agents, stay there. The customer owns the data and pays for it: usually less than 1 USD or EUR a month.
+- **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups: the Storage step shows it greyed out. A PC that has it set up keeps using it, and its customers keep working. It was called Your storage before 2.7.1.
+- **Your own organization.** When the customer is your own organization, the first choice reads **Your organization's storage** and the Storage step names no customer.
+- **Get started** and the welcome checklist start with customer storage.
+- **Check my setup** says until when the customer code of such a customer works, and **New links** renews its links in the customer's own account.
+
+### What's new in 2.6
+
+- **The MDM pack.** When MDM errors appear on a device with the agent, it sends its MDM event logs and a PolicyVice snapshot by itself. The finding then opens the events in LogVice at the first error, and the device's policies in PolicyVice. Collect diagnostics brings the same files. See [The MDM pack](docs/AGENT.md#the-mdm-pack).
+- **One switch for all agents**: Publish agent update > Agent settings > Send the MDM pack, signed with the update key. Agents that update to 2.6 start sending the pack, so turn it off there first if a customer should not have it.
+- **License**: TrackVice is now free to use under the Vice Tools License. Versions up to 2.5.0 keep the MIT license.
+
+### What's new in 2.5
+
+- **Anonymous usage data**, off until you turn it on. TrackVice asks once. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log, and the agent sends nothing. **Settings > Data and privacy > What is sent** shows the exact message, and the policy `DisableUsageData` turns it off for an organisation. See [Privacy](docs/PRIVACY.md#anonymous-usage-data).
+- **A Customers menu** at the top, next to Devices: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Hosted storage, Add customer and New customer with links. The Devices menu only follows devices.
+- **Vice tools** at the top, for LogVice and PolicyVice, each with the version on this PC. A finding offers the tool that helps with it.
+- **Set up a customer asks how your devices are installed**: Intune / Autopilot, SCCM task sequence or both, and adds the task sequence steps inside the guide.
+- **Sign in with the browser** in place of a code, often with one click on a PC joined to Entra ID.
+
+The full list, also for 2.2, 2.3 and 2.4, is in [CHANGELOG.md](CHANGELOG.md).
+
+### What's new in 2.1
+
+- **Collect diagnostics** from a device with the agent: its logs, the MDM diagnostics of Windows, `dsregcmd /status` and the Intune Management Extension registry keys, with one click and without remote access to the device.
+- **Pre-flight check**: paste serial numbers and see, before the devices deploy, whether Intune is ready for them.
+- **Customer report**: a printable report per device or for all devices in a period, as HTML and PDF.
+- **Search, jump or act** with Ctrl+K: devices, actions, pages and settings in one box.
+- **A new look** with the same information: a progress ring with the time left, calmer cards, state pills, details that say what happened, why and what to do, and an Overview that starts with the answer.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+### What's new in 2.0
+
+TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+- **Hosted storage in one step.** Sign in to Azure, pick the subscription, make or choose the storage account and set it up. The subscription box, the ID line and the account list always belong to the same subscription, also in New customer and Add customer.
+- **The same setup on every PC.** Customers, Hosted storage and the update key are saved to your own Key Vault and fetched on another PC after an Entra ID sign-in.
+- **Names from Intune** for platform scripts, apps, remediations and configuration profiles.
+- **Expected apps** from Intune or earlier deployments, listed as waiting from the start, so the count and the percentage do not grow while the user apps arrive. An option.
+- **Downloads** of a deployment's scripts and apps, by permission.
+- **A narrow overview.** Tiles shrink and wrap instead of disappearing, down to about 700 pixels.
+- **Clearer errors.** Errors wrap in the footer, and subscriptions show the start of their ID.
 
 ## License
 
