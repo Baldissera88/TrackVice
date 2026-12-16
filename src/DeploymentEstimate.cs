@@ -42,6 +42,7 @@ namespace TrackVice
         public static DeploymentEstimate Make(Session s, DateTime nowUtc, TimeSpan notCounted, ExpectedTimes exp, double? share)
         {
             if (s == null || s.Items.Count == 0 || !TimeLeft.StillRuns(s)) return null;
+            if (OnlyWaits(s)) return null;
             DateTime? a = EnrollmentAnchor.Of(s) ?? s.FirstUtc;
             if (!a.HasValue || nowUtc <= a.Value) return null;
             TimeSpan elapsed = OffTime.Active(s, a.Value, nowUtc) - notCounted;
@@ -111,6 +112,21 @@ namespace TrackVice
             if (r.HasRange && r.High < r.Left) r.High = r.Left;
             r.FinishUtc = nowUtc + r.Left;
             return r;
+        }
+
+        // Everything open waits for Intune's report or a restart (verdicts of the reconciler): no time can be given for that.
+        static bool OnlyWaits(Session s)
+        {
+            bool any = false;
+            foreach (Item i in s.Items)
+            {
+                if (i.State == State.Skipped || i.State == State.NotApplicable || States.IsComplete(i.State) || i.State == State.Failed) continue;
+                Verdict v = i.Verdict;
+                if (v == null || v.State != i.State) return false;
+                if (v.Code != VerdictCodes.InstalledWaiting && v.Code != VerdictCodes.CspRetrying && v.Code != VerdictCodes.WaitsForRestart) return false;
+                any = true;
+            }
+            return any;
         }
 
         static string Based(DeploymentEstimate r)

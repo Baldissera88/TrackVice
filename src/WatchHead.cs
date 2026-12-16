@@ -143,7 +143,18 @@ namespace TrackVice
                 return "Deploying";
             }
             if (overall == State.Succeeded) return "Deployment finished";
-            if (overall == State.Pending) return "Waiting for the next item";
+            if (overall == State.Pending)
+            {
+                // Only Intune's report is missing, or a restart: say what it waits for (the words of Overview).
+                foreach (Item i in s.Items)
+                {
+                    Verdict v = VerdictOf(i);
+                    if (v == null) continue;
+                    if (v.Code == VerdictCodes.InstalledWaiting || v.Code == VerdictCodes.CspRetrying) return "Waiting for Intune: " + i.DisplayName;
+                    if (v.Code == VerdictCodes.WaitsForRestart) return "Waiting for a restart: " + i.DisplayName;
+                }
+                return "Waiting for the next item";
+            }
             return "No news yet";
         }
 

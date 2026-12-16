@@ -240,7 +240,9 @@ namespace TrackVice
                     continue;
                 }
                 open = true;
-                if (timed && States.IsActive(i.State)) done += w * RunningShare(i, w, nowUtc);
+                // Installed, and only Intune's report is missing (a verdict of the reconciler): as far as a running item gets.
+                if (i.Verdict != null && i.Verdict.Code == VerdictCodes.InstalledWaiting && i.State == i.Verdict.State) done += w * RunningCap;
+                else if (timed && States.IsActive(i.State)) done += w * RunningShare(i, w, nowUtc);
             }
             if ((s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) failed = true;
             // What earlier deployments took in all, and is not visible as items yet, still has to come.

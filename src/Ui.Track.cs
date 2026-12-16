@@ -994,6 +994,13 @@ namespace TrackVice
                 parts.Add(apps);
                 return string.Join(Dot, parts.ToArray());
             }
+            // The reconciled state says what the newest line would get wrong ("reported failed" for a run that did not fail).
+            Verdict v = WatchHead.VerdictOf(i);
+            if (v != null && !string.IsNullOrEmpty(v.Sub))
+            {
+                parts.Add(v.Sub);
+                return string.Join(Dot, parts.ToArray());
+            }
             // A log line says more than a registry or WMI state, so the newest log line wins.
             string last = null, any = null;
             for (int k = i.Events.Count - 1; k >= 0 && last == null; k--)

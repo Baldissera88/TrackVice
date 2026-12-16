@@ -119,6 +119,12 @@ namespace TrackVice.Tests
             r.Sz(MdmWatch.Office + "\\" + V301Data.PolicyId, "", cfg);
             t.ApplyAll(w.Read(r, Now.AddMinutes(-8)));
             s.SavedUtc = Now.AddMinutes(-1);
+            s.ClockUtc = s.SavedUtc;
+            // The names Intune gives them (made up).
+            Item ap = s.Find(MdmWatch.ScriptKey(Autopatch));
+            if (ap != null) ap.Name = "Contoso Workplace - Autopatch Client Setup v2";
+            Item g = s.Find(MdmWatch.ScriptKey(AgentScript));
+            if (g != null) g.Name = "TrackVice agent \u00b7 Contoso";
             return s;
         }
 
@@ -193,6 +199,12 @@ namespace TrackVice.Tests
             TimeSpan? took = ItemClock.RunningTime(script, Now);
             T.Check(took.HasValue && took.Value > TimeSpan.Zero, "case head: the script has its run time, not 0 s");
             T.Eq(0, s.Count(State.Failed), "case head: nothing failed");
+            State overall = WatchHead.Overall(s, false);
+            T.Eq(State.Pending, overall, "case head: the deployment waits");
+            T.Eq("Waiting for Intune: Microsoft 365 Apps for enterprise", WatchHead.Title(s, overall), "case head: the title says for what");
+            double pct = OverallProgress.Percent(s, Now, null);
+            T.Check(pct >= 80 && pct < 100, "case head: Office is installed, so the ring is nearly full, not done: " + pct);
+            T.Check(DeploymentEstimate.Make(s, Now, TimeSpan.Zero, null) == null, "case head: no time left is guessed for a wait on Intune");
             string el = OffTime.Elapsed(s, Now);
             T.Check(el.IndexOf("off 11 h", StringComparison.Ordinal) < 0 && el.IndexOf("off 12 h", StringComparison.Ordinal) < 0, "case head: the device is not off all night: " + el);
         }
