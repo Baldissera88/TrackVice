@@ -260,6 +260,14 @@ namespace TrackVice
         public const int MaxSessions = 150;
         public static readonly TimeSpan Window = TimeSpan.FromDays(7);
 
+        // Devices hidden from the dashboard are left out of every list and count. Set to another list in the tests.
+        public HiddenDevices Hidden = HiddenDevices.Shared;
+
+        bool IsHidden(IOverviewSource src, RemoteDeployment d)
+        {
+            return Hidden != null && d != null && Hidden.Is(src.Customer, d.Device);
+        }
+
         sealed class Listed
         {
             public DateTime ReadUtc;
@@ -458,6 +466,7 @@ namespace TrackVice
                 int first = snap.Devices.Count;
                 foreach (RemoteDeployment d in sorted)
                 {
+                    if (IsHidden(src, d)) continue;
                     OverviewDevice o = new OverviewDevice();
                     o.Customer = src.Customer;
                     o.Kind = src.Kind;
@@ -618,6 +627,7 @@ namespace TrackVice
             HashSet<string> seen = new HashSet<string>();
             foreach (RemoteDeployment d in rows)
             {
+                if (IsHidden(src, d)) continue;
                 OverviewDevice o;
                 if (d.Key == null || !week.TryGetValue(d.Key, out o))
                 {

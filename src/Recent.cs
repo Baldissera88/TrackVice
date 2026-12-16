@@ -235,6 +235,23 @@ namespace TrackVice
             }
         }
 
+        // The entries of some devices of one customer. With count set, nothing is removed. Returns how many.
+        public int ForgetOf(string customer, IList<string> devices, bool count)
+        {
+            if (devices == null || devices.Count == 0) return 0;
+            HashSet<string> names = new HashSet<string>(devices, StringComparer.OrdinalIgnoreCase);
+            string c = (customer ?? "").Trim();
+            lock (gate)
+            {
+                Ensure();
+                Predicate<RecentDevice> mine = delegate (RecentDevice x) { return string.Equals((x.Customer ?? "").Trim(), c, StringComparison.OrdinalIgnoreCase) && names.Contains((x.Device ?? "").Trim()); };
+                if (count) return list.FindAll(mine).Count;
+                int n = list.RemoveAll(mine);
+                if (n > 0) Save();
+                return n;
+            }
+        }
+
         // What is kept: no line breaks or tabs, nothing that looks like a secret, and never a link with a key in it.
         static RecentDevice Clean(RecentDevice d)
         {
@@ -445,6 +462,12 @@ namespace TrackVice
         static bool Has(string s, string w)
         {
             return !string.IsNullOrEmpty(s) && s.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // The name matches a pattern with * (any text) and ? (one character), case ignored: CONTOSO-*, *-62132.
+        public static bool Like(string device, string pattern)
+        {
+            return CleanUp.Like(device, pattern);
         }
 
         // The recent devices and the loaded ones together, each once. A loaded device keeps its pin and gives its fresh state.

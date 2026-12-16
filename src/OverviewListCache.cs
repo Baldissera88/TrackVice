@@ -152,6 +152,36 @@ namespace TrackVice
             catch (Exception) { return null; }
         }
 
+        // Takes the rows of some devices out of the kept lists of a customer. Returns how many rows went. With count set,
+        // nothing is changed and the rows that would go are counted.
+        public int RemoveDevices(string customer, IList<string> devices, bool count)
+        {
+            int n = 0;
+            if (devices == null || devices.Count == 0) return 0;
+            HashSet<string> names = new HashSet<string>(devices, StringComparer.OrdinalIgnoreCase);
+            foreach (string kind in new string[] { OverviewKinds.Agents, OverviewKinds.Sccm })
+            {
+                try
+                {
+                    string path = PathOf(customer, kind);
+                    if (!File.Exists(path) || new FileInfo(path).Length > MaxFileBytes) continue;
+                    ListDoc doc;
+                    using (FileStream f = File.OpenRead(path)) doc = (ListDoc)new DataContractJsonSerializer(typeof(ListDoc)).ReadObject(f);
+                    if (doc == null || doc.Kind != DocKind || doc.Rows == null) continue;
+                    int gone = doc.Rows.RemoveAll(delegate (ListRowDoc r) { return r != null && r.Device != null && names.Contains(r.Device.Trim()); });
+                    n += gone;
+                    if (gone == 0 || count) continue;
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        new DataContractJsonSerializer(typeof(ListDoc)).WriteObject(ms, doc);
+                        LocalFiles.Write(path, Encoding.UTF8.GetString(ms.ToArray()), new UTF8Encoding(false));
+                    }
+                }
+                catch (Exception) { }
+            }
+            return n;
+        }
+
         // Removes what is kept for a customer (every kind).
         public void Forget(string customer)
         {
