@@ -18,6 +18,48 @@ namespace TrackVice.Tests
             LookupJoin();
             WordsEverywhere();
             NewUserWords();
+            CleanCheck();
+        }
+
+        sealed class Web : IWeb
+        {
+            public readonly List<string> Calls = new List<string>();
+            public int CheckStatus = 200, DeleteStatus = 202;
+            public WebReply Send(WebCall c)
+            {
+                Calls.Add(c.Method + " " + c.Url);
+                if (c.Method == "DELETE") return new WebReply(DeleteStatus, "");
+                return new WebReply(CheckStatus, "<EnumerationResults><Blobs></Blobs><NextMarker/></EnumerationResults>");
+            }
+        }
+
+        // Clean up checks the container it deletes in before anything: Hosted storage's customer container, not trackvice.
+        // A refused check deletes nothing.
+        static void CleanCheck()
+        {
+            AzureAccount a = new AzureAccount();
+            a.Name = "contosohosted";
+            a.BlobEndpoint = "https://contosohosted.blob.core.windows.net/";
+            OwnStorage own = OwnStorage.Make(a, Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("made-up key")), "Contoso Production", Now);
+            Web w = new Web();
+            new AzureCleanStore(w, own, delegate { return Now; }, "tv-contoso").Check();
+            T.Check(w.Calls.Count == 1 && w.Calls[0].Contains("/tv-contoso?restype=container"), "clean check: Hosted storage checks the customer's container: " + (w.Calls.Count > 0 ? w.Calls[0] : ""));
+            Web c = new Web();
+            new AzureCleanStore(c, own, delegate { return Now; }).Check();
+            T.Check(c.Calls.Count == 1 && c.Calls[0].Contains("/" + Arm.Sessions + "?restype=container"), "clean check: customer storage checks trackvice");
+            Web refused = new Web();
+            refused.CheckStatus = 403;
+            CleanUpPlan plan = new CleanUpPlan();
+            plan.Target = CleanTarget.HostedStorage("tv-contoso");
+            CleanStep st = new CleanStep();
+            st.Kind = CleanKinds.Sessions;
+            st.Remaining.Add(new CleanBlob { Container = "tv-contoso", Name = "sessions/a.json.gz" });
+            st.Found = 1;
+            plan.Steps.Add(st);
+            CleanUpRun.Run(plan, new AzureCleanStore(refused, own, delegate { return Now; }, "tv-contoso"), null, null);
+            bool deleted = false;
+            foreach (string x in refused.Calls) if (x.StartsWith("DELETE", StringComparison.Ordinal)) deleted = true;
+            T.Check(!deleted && plan.Blocked.Length > 0 && st.State == CleanState.Failed, "clean check: a refused link deletes nothing");
         }
 
         // What a new user reads on an empty Devices page and in Clean up's plan, and the Help menu's Quick start.

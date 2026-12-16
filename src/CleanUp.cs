@@ -633,8 +633,14 @@ namespace TrackVice
         readonly DateTime until;
         readonly Dictionary<string, string> links = new Dictionary<string, string>();
 
-        public AzureCleanStore(IWeb web, OwnStorage withKey, Func<DateTime> now)
+        // The container Check reads: the customer's own trackvice, or its container in Hosted storage.
+        readonly string checks;
+
+        public AzureCleanStore(IWeb web, OwnStorage withKey, Func<DateTime> now) : this(web, withKey, now, null) { }
+
+        public AzureCleanStore(IWeb web, OwnStorage withKey, Func<DateTime> now, string sessions)
         {
+            checks = string.IsNullOrEmpty(sessions) ? Arm.Sessions : sessions;
             this.web = web;
             storage = withKey;
             this.now = now ?? delegate { return DateTime.UtcNow; };
@@ -677,13 +683,13 @@ namespace TrackVice
 
         public void Check()
         {
-            string link = Link(Arm.Sessions);
+            string link = Link(checks);
             WebCall c = new WebCall();
             c.Url = Base(link) + "?restype=container&comp=list&maxresults=1&" + Sas(link);
             c.Headers["x-ms-version"] = SasLinks.Version;
             WebReply r = web.Send(c);
-            // The container may not be there (a customer storage without live view): that is not a refusal.
-            if (r.Status != 200 && r.Status != 404) throw Fail(r, "read the container " + Arm.Sessions);
+            // The container may not be there yet: that is not a refusal.
+            if (r.Status != 200 && r.Status != 404) throw Fail(r, "read the container " + checks);
         }
 
         public List<StoreEntry> List(string container, string prefix)

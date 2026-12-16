@@ -199,7 +199,7 @@ namespace TrackVice
         {
             if (demoStore != null) return demoStore;
             Func<DateTime> clock = delegate { return DateTime.UtcNow; };
-            if (hostedContainer != null) return new AzureCleanStore(web, OwnWithKey(own), clock);
+            if (hostedContainer != null) return new AzureCleanStore(web, OwnWithKey(own), clock, hostedContainer);
             Arm arm = new Arm(web, delegate
             {
                 WebSignIn s = armIn;
