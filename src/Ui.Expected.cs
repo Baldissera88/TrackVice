@@ -37,7 +37,8 @@ namespace TrackVice
         string intuneExpectedNote;
         public static readonly TimeSpan ExpectedEvery = TimeSpan.FromMinutes(5);
 
-        // The set the open device is shown with: Intune when it could be read, else the earlier deployments, else none.
+        // The set the open device is shown with: the device's own list of assigned apps first, then Intune (Graph) for a device
+        // that has no list yet, then the earlier deployments as a hint.
         ExpectedSet ChooseExpected()
         {
             if (engine == null) return null;
@@ -45,14 +46,26 @@ namespace TrackVice
             if (engine.Mode == Modes.Demo)
             {
                 DemoPlayer p = engine.Player;
-                return ExpectedPrefs.Intune && p != null ? p.Scenario.Expected : null;
+                ExpectedSet fromDevice = ExpectedPrefs.Intune ? DeviceApps.Set(s) : null;
+                ExpectedSet demo = ExpectedPrefs.Intune && p != null ? p.Scenario.Expected : null;
+                if (fromDevice != null) DeviceApps.FillNames(fromDevice, demo);
+                return ExpectedChoice.Pick(fromDevice, demo, null, true, false);
             }
-            if (ExpectedPrefs.Intune && intuneExpectedFor == engine && intuneExpected != null && graph != null && graph.SignedIn) return intuneExpected;
-            if (!ExpectedPrefs.History) return null;
-            DeploymentHistory h = HistoryFor(start.Shot == null);
-            if (h == null) return null;
-            string customer = watchedCustomer ?? "";
-            return ExpectedApps.FromHistory(h.Recent(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile")));
+            ExpectedSet device = DeviceApps.Set(s);
+            ExpectedSet graphSet = null;
+            if (ExpectedPrefs.Intune && intuneExpectedFor == engine && intuneExpected != null && graph != null && graph.SignedIn) graphSet = intuneExpected;
+            if (device != null) DeviceApps.FillNames(device, graphSet);
+            ExpectedSet history = null;
+            if (ExpectedPrefs.History && (device == null || graphSet == null))
+            {
+                DeploymentHistory h = HistoryFor(start.Shot == null);
+                if (h != null)
+                {
+                    string customer = watchedCustomer ?? "";
+                    history = ExpectedApps.FromHistory(h.Recent(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile")));
+                }
+            }
+            return ExpectedChoice.Pick(device, graphSet, history, ExpectedPrefs.Intune, ExpectedPrefs.History);
         }
 
         // Merges the expected apps into the session. True when what shows of them changed.
@@ -72,6 +85,8 @@ namespace TrackVice
             if (e == null || e.Mode == Modes.Demo || intuneExpectedBusy || !ExpectedPrefs.Intune || g == null || !g.SignedIn) return;
             Session s = e.S;
             if (s.Items.Count == 0) return;
+            // Once the device lists its own apps, Graph is only asked for names it still lacks: a Graph wait changes nothing.
+            if (!ExpectedChoice.GraphNeeded(s, DeviceApps.Set(s))) return;
             ExpectedQuery q = ExpectedQuery.Of(s);
             if (!q.Usable) return;
             bool first = intuneExpectedFor != e;
@@ -111,10 +126,26 @@ namespace TrackVice
             else if (note != null && note != intuneExpectedNote)
             {
                 intuneExpectedNote = note;
-                Status(note + (ExpectedPrefs.History ? " Expected apps come from earlier deployments instead." : ""));
+                // A device that already lists its apps needs no word about Graph.
+                if (!DeviceApps.Known(e.S)) Status(note + " Expected apps come from this device once it has its app list.");
             }
+            OldAgentNote(e);
             RefreshExpectedApps();
             Bind();
+        }
+
+        string oldAgentNoted;
+
+        // An agent before 3.0.5 does not keep the apps assigned to the device: said once per device, in plain words.
+        void OldAgentNote(Engine e)
+        {
+            Session s = e.S;
+            if (e.Mode != Modes.Agent || DeviceApps.Known(s) || string.IsNullOrEmpty(s.AppVersion)) return;
+            Version v;
+            if (!Version.TryParse(s.AppVersion, out v) || v >= new Version(3, 0, 5)) return;
+            if (oldAgentNoted == s.Computer) return;
+            oldAgentNoted = s.Computer;
+            Status("Agent 3.0.5 reads the apps assigned to this device; this device runs agent " + s.AppVersion + ".");
         }
 
         // Forgets what was read for another device or customer.
@@ -124,6 +155,7 @@ namespace TrackVice
             intuneExpectedFor = null;
             intuneExpectedNote = null;
             intuneExpectedUserSeen = false;
+            oldAgentNoted = null;
         }
     }
 }

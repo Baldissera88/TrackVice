@@ -170,6 +170,9 @@ namespace TrackVice
             public string GroupNote;
         }
 
+        // The apps by target (3.0.5): the phases the list shows, and the apps that sit in no phase (waiting, not seen, available).
+        public AppLayout AppsLayout;
+
         // A pill that changes state fades from the old colour to the new one.
         sealed class Fade
         {
@@ -245,16 +248,21 @@ namespace TrackVice
 
         void FoldAll(bool fold)
         {
-            foreach (Phase p in source)
+            List<string> keys = new List<string>();
+            foreach (Phase p in source) keys.Add(p.Key);
+            if (sectionKey != null && !keys.Contains(sectionKey)) keys.Add(sectionKey);
+            foreach (string key in keys)
             {
-                chosen[p.Key] = !fold;
-                if (fold) collapsed.Add(p.Key); else collapsed.Remove(p.Key);
+                chosen[key] = !fold;
+                if (fold) collapsed.Add(key); else collapsed.Remove(key);
             }
             if (!fold && collapsed.Count > 0) collapsed.Clear();
             Rebuild();
             if (FoldsChanged != null) FoldsChanged();
         }
         public Action<ContextMenuStrip, Item> MenuExtras;
+        // The key of the Apps section made for the apps that sit in no phase, when there is no phase of that key.
+        string sectionKey;
 
         int ItemH { get { return Dpi.S(RowSizes.ClassicItem(compact)); } }
         int PhaseH { get { return Dpi.S(RowSizes.ClassicPhase(compact)); } }
@@ -393,50 +401,44 @@ namespace TrackVice
             string keepItem = SelectedItem != null ? SelectedItem.Key : null;
             string keepPhase = SelectedItem == null && SelectedPhase != null ? SelectedPhase.Key : null;
             rows.Clear();
-            // Every app in one Apps section: the apps the ESP waits for are listed there, not under their ESP phase.
-            List<Item> espApps = new List<Item>();
-            Phase appsPhase = null;
+            // The apps sit in their own phase (device apps under Device setup, user apps under Account setup). The apps that sit in
+            // no phase (waiting, not on the device, available) and the apps of unknown target share one section at the end.
+            List<Phase> shown = new List<Phase>();
+            List<Item> extra = new List<Item>();
+            Phase section = null;
+            sectionKey = null;
             int lastEsp = -1, at = 0;
             foreach (Phase p in source)
             {
-                if (p.Key == Phases.IntuneApps) appsPhase = p;
-                if (p.Key == Phases.DeviceSetup || p.Key == Phases.AccountSetup)
-                {
-                    lastEsp = at;
-                    foreach (Item i in p.Items) if (AppGroups.IsApp(i)) espApps.Add(i);
-                }
+                shown.Add(p);
+                if (p.Key == Phases.IntuneApps) section = p;
+                if (p.Key == Phases.DeviceSetup || p.Key == Phases.AccountSetup) lastEsp = at;
                 at++;
             }
-            List<Phase> shown = new List<Phase>();
-            Phase apps = null;
-            if (espApps.Count > 0)
+            if (AppsLayout != null)
             {
-                apps = new Phase();
-                apps.Key = Phases.IntuneApps;
-                apps.Name = appsPhase != null ? appsPhase.Name : Phases.Name(Phases.IntuneApps);
-                apps.Order = appsPhase != null ? appsPhase.Order : 0;
-                apps.Items.AddRange(espApps);
-                if (appsPhase != null) apps.Items.AddRange(appsPhase.Items);
+                extra.AddRange(AppsLayout.Waiting);
+                extra.AddRange(AppsLayout.NotSeen);
+                extra.AddRange(AppsLayout.Available);
             }
-            at = 0;
-            foreach (Phase p in source)
+            if (section == null && extra.Count > 0)
             {
-                if (apps != null && p == appsPhase) shown.Add(apps);
-                else shown.Add(p);
-                if (apps != null && appsPhase == null && at == lastEsp) shown.Add(apps);
-                at++;
+                section = new Phase();
+                section.Key = sectionKey = Phases.IntuneApps;
+                section.Name = Phases.Name(Phases.IntuneApps);
+                shown.Insert(lastEsp >= 0 ? lastEsp + 1 : shown.Count, section);
             }
             foreach (Phase p in shown)
             {
-                bool esp = apps != null && (p.Key == Phases.DeviceSetup || p.Key == Phases.AccountSetup);
                 List<Item> items = new List<Item>();
-                foreach (Item i in p.Items) if ((Filter == null || Filter(i)) && !(esp && AppGroups.IsApp(i))) items.Add(i);
+                foreach (Item i in p.Items) if (Filter == null || Filter(i)) items.Add(i);
+                if (p == section) foreach (Item i in extra) if (Filter == null || Filter(i)) items.Add(i);
                 if (items.Count == 0 && Filter != null) continue;
                 Row h = new Row();
                 h.Phase = p;
                 rows.Add(h);
                 if (collapsed.Contains(p.Key)) continue;
-                if (p.Key == Phases.IntuneApps) items = Grouped(p, items);
+                if (p == section) items = Grouped(p, items);
                 foreach (Item i in items)
                 {
                     if (i == null) continue;
@@ -535,8 +537,9 @@ namespace TrackVice
             List<Item> rest = new List<Item>();
             foreach (Item i in items)
             {
-                string g = AppGroups.Group(i);
-                if (g == null) { rest.Add(i); continue; }
+                string g = AppsLayout != null ? AppGroups.Group(AppsLayout, i) : AppGroups.Group(i);
+                // Apps of unknown target are the section's own: no sub-header says it twice.
+                if (g == null || g == AppGroups.OtherApps) { rest.Add(i); continue; }
                 List<Item> l;
                 if (!by.TryGetValue(g, out l)) { l = new List<Item>(); by[g] = l; }
                 l.Add(i);
@@ -557,7 +560,9 @@ namespace TrackVice
                 h.Phase = p;
                 h.Group = g;
                 h.GroupCount = l.Count;
-                if (g == AppGroups.ExpectedApps) h.GroupNote = l[0].ExpectedSource == ExpectedSources.Intune ? "assigned in Intune" : "usual in earlier deployments";
+                if (g == AppGroups.ExpectedApps) h.GroupNote = l[0].ExpectedSource == ExpectedSources.Intune || l[0].ExpectedSource == ExpectedSources.Device ? "assigned to this device" : "usual in earlier deployments";
+                else if (g == AppGroups.NotOnDevice) h.GroupNote = "required, not on the device";
+                else if (g == AppGroups.InCompanyPortal) h.GroupNote = "not counted";
                 rows.Add(h);
                 foreach (Item i in l)
                 {
@@ -856,15 +861,18 @@ namespace TrackVice
             Font f = T.Num(Fonts.Ui);
             string done = p.Done + " of " + p.Items.Count + " done";
             string failed = p.FailedCount > 0 ? p.FailedCount + " failed" : null;
-            string dur = Txt.Duration(p.Duration(nowUtc));
+            string dur = Txt.Duration(AppsLayout != null ? AppsLayout.Duration(p, nowUtc) : p.Duration(nowUtc));
+            int notSeen = 0;
+            if (AppsLayout != null) AppsLayout.NotSeenBy.TryGetValue(p.Key, out notSeen);
             int bw = Dpi.S(96);
             for (int fit = 0; fit < 3; fit++)
             {
-                bool bar = fit == 0;
+                bool bar = fit == 0 && p.Items.Count > 0;
                 List<string> parts = new List<string>();
                 List<Color> colors = new List<Color>();
-                parts.Add(done); colors.Add(T.Text2);
+                if (p.Items.Count > 0) { parts.Add(done); colors.Add(T.Text2); }
                 if (failed != null) { parts.Add(failed); colors.Add(T.ErrFg); }
+                if (notSeen > 0) { parts.Add(notSeen + " not seen"); colors.Add(T.Text3); }
                 if (dur.Length > 0 && fit < 2) { parts.Add(dur); colors.Add(T.Text3); }
                 int tw = RunsWidth(parts, f);
                 int end = bar ? right - bw - Dpi.S(14) : right;
@@ -1088,20 +1096,21 @@ namespace TrackVice
             return (int)tr.X;
         }
 
-        static string Sub(Item i, Phase p)
+        string Sub(Item i, Phase p)
         {
             List<string> parts = new List<string>();
             if (ExpectedApps.Renamed(i)) parts.Add(i.DisplayName);
             string kindText = ExpectedApps.KindText(i);
             if (!string.IsNullOrEmpty(kindText)) parts.Add(kindText);
             parts.AddRange(AppGroups.Tags(i));
+            if (AppsLayout != null && AppsLayout.AfterSetup.Contains(i) && !parts.Contains(AppPlace.AfterSetupTag)) parts.Add(AppPlace.AfterSetupTag);
             if (i.Expected)
             {
                 parts.Add(i.Get(ExpectedApps.WhyKey));
                 return string.Join(Dot, parts.ToArray());
             }
             // The ESP step Apps says which apps it waits for.
-            string apps = AppGroups.IsAppsStep(i) ? AppGroups.StepText(p, i) : null;
+            string apps = AppGroups.IsAppsStep(i) ? AppGroups.StepText(AppsLayout != null ? AppsLayout.Real(p.Key) ?? p : p, i) : null;
             if (apps != null)
             {
                 parts.Add(apps);

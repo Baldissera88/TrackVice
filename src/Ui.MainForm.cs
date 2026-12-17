@@ -950,7 +950,10 @@ namespace TrackVice
             subtitle.Text = string.Join(" · ", sub.ToArray());
             ShowHeaderDevice(s);
 
-            List<Phase> phases = new List<Phase>(s.OrderedPhases);
+            // The apps by target: head, rail and list all read the same layout.
+            AppLayout layout = AppPlace.Of(s, engine.Now);
+            List<Phase> phases = new List<Phase>(layout.Phases);
+            list.AppsLayout = layout;
             // BindSupport sets the progress, from the expected times it makes again first.
             // The same rule as the new layout: an expected app that has not shown does not hold the deployment open.
             State os = WatchHead.Overall(s, engine.NewsStopped);
@@ -1171,6 +1174,19 @@ namespace TrackVice
             else ShowOverview();
         }
 
+        // A required app the finished deployment did not show: why that can be, in plain words.
+        void NotSeenReasons(RichTextBox r, Item i)
+        {
+            AssignedApp a = DeviceApps.Find(engine.S, i);
+            string when = a != null && a.SeenUtc > DateTime.MinValue ? Txt.LocalTime(a.SeenUtc) : null;
+            string at = when != null ? " at " + when : "";
+            Plain(r, "Required for this device (or its user) in the app list the device got" + at + ", but the device has not shown it. Likely reasons:", Color.Empty, null);
+            Plain(r, "It is only available in Company Portal for this user.", theme.Text2, null);
+            Plain(r, "A requirement rule is not met (it would then show as Not applicable).", theme.Text2, null);
+            Plain(r, "It installs later: the agent checks for apps every hour.", theme.Text2, null);
+            Plain(r, "It is not assigned anymore (the list is from " + (when ?? "earlier") + ").", theme.Text2, null);
+        }
+
         void ShowItem(Item i)
         {
             RichTextBox r = itemDetail;
@@ -1194,7 +1210,14 @@ namespace TrackVice
 
             bool explained = false;
             foreach (Finding f in engine.S.Findings) if (f.ItemKey == i.Key && f.Severity >= 2) explained = true;
-            Section(r, States.IsActive(i.State) ? "Now" : i.Expected ? "Not on the device yet" : "Result");
+            bool notSeen = ExpectedApps.NotSeen(i);
+            Section(r, States.IsActive(i.State) ? "Now" : notSeen ? AppPlace.NotSeenName : i.Expected ? "Not on the device yet" : "Result");
+            if (notSeen) NotSeenReasons(r, i);
+            else if (AppGroups.IsApp(i) && !i.Expected)
+            {
+                string target = AppPlace.TargetOf(engine.S, i);
+                if (target != null) Field(r, "Assigned to", target == AppGroups.User ? "User" : "Device", false);
+            }
             if (!explained && i.ExitCode.HasValue && i.ExitCode.Value != 0) Field(r, i.State == State.Failed ? "Error" : "Exit code", Errors.Describe(i.ExitCode.Value), false);
             string noNet = NetworkOutages.NearItem(engine.S, i);
             if (noNet != null) Plain(r, noNet, theme.WarnFg, null);

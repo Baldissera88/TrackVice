@@ -198,6 +198,7 @@ namespace TrackVice
                 if (s.Direct != null)
                 {
                     s.Direct.TimeUtc = t;
+                    if (s.Direct.Assigned != null) s.Direct.Assigned.SeenUtc = t;
                     b.Obs.Add(s.Direct);
                     continue;
                 }
@@ -291,6 +292,7 @@ namespace TrackVice
         {
             if (name != null && name.Equals("osd", StringComparison.OrdinalIgnoreCase)) return Osd();
             if (name != null && name.Equals("office", StringComparison.OrdinalIgnoreCase)) return Office();
+            if (name != null && name.Equals("apps", StringComparison.OrdinalIgnoreCase)) return Apps();
             return Autopilot();
         }
 
@@ -316,6 +318,9 @@ namespace TrackVice
             string cp = "e7b1d4f8-3c6a-4e2d-a9b5-8f0c1d3e6a07";
             string support = "2f6a9c3e-7b1d-4e8a-b5c2-0d4f6e8a1b08", vcredist = "8c1e4a7f-3d9b-4f2a-9e6c-5b7d0a2c4e09", expenses = "5a9d2c7e-1b4f-4c8a-8d3e-7f0b2c6e9a10";
             string visio = "b3f7e1a9-6c2d-4a5b-9f8e-1d3c5a7b9e11", training = "d1a5c9e3-4f7b-4e2a-8c6d-0b9e3f5a7c12";
+            // Assigned to the device, required, and never shown: the finished demo lists it under "Not on the device".
+            string intranet = "7a2c9e41-6d3b-4f85-b1a0-3e5d7c9f2b13";
+            string printer = "4b8e2d6a-9c1f-4a73-b5d0-6e1a8c3f7d21", whiteboard = "contoso.whiteboard_8wekyb3d8bbwe";
             d.Names[m365] = "Microsoft 365 Apps for enterprise";
             d.Names[vpn] = "Contoso VPN Client 5.2";
             d.Names[zip] = "7-Zip 24.08";
@@ -328,6 +333,7 @@ namespace TrackVice
             d.Names[expenses] = "Contoso Expenses";
             d.Names[visio] = "Microsoft Visio Viewer";
             d.Names[training] = "Contoso Training";
+            d.Names[intranet] = "Contoso Intranet Shortcut";
 
             string prep = @"Device\DevicePreparation\";
             string dev = @"Device\Setup\Apps\Tracking\Sidecar\";
@@ -342,7 +348,10 @@ namespace TrackVice
             // Device setup: the ESP lists what it waits for, and the agent gets the apps of the device
             d.At(3.0).FirstSync("", "SyncFailureTimeout", 60).FirstSyncStart("");
             d.At(3.5).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(m365, d, 3, 2) + "," + Policy(vpn, d, 3, 2) + "," + Policy(zip, d, 3, 2) + ","
-                + Policy(support, d, 3, 2) + "," + Policy(vcredist, d, 0, 2) + "]");
+                + Policy(support, d, 3, 2) + "," + Policy(vcredist, d, 0, 2) + "," + Policy(intranet, d, 3, 2) + "]");
+            // An MSI line-of-business app of the device, which the MDM registry reports.
+            d.At(7.6).Direct(MdmObs("msi:" + printer, printer, "Contoso Label Printer", Kinds.MsiApp, Phases.DeviceSetup, AppGroups.Device, "Device", State.Installing, "MSI: download in progress", "20"));
+            d.At(8.0).Direct(MdmObs("msi:" + printer, printer, "Contoso Label Printer", Kinds.MsiApp, Phases.DeviceSetup, AppGroups.Device, "Device", State.Succeeded, "MSI: installed", "70"));
             d.At(4.1).FirstSync("", "NetworkingDuration", 66);
             d.At(4.2).FirstSync("", "PolicyDuration", 72);
             d.At(4.8).FirstSync("", "CertificatesDuration", 108);
@@ -399,6 +408,9 @@ namespace TrackVice
             AppAfter(d, 22.8, vcredist, new int[] { 100 }, 0.2, 0.4, 25165824);
             AppAfter(d, 23.6, support, new int[] { 40, 100 }, 0.3, 0.8, 41943040);
             AppAfter(d, 29.8, expenses, new int[] { 35, 80, 100 }, 0.2, 5.0, 31457280);
+            // A Store app of the user, through the MDM: it comes after the user apps the ESP waits for.
+            d.At(23.0).Direct(MdmObs("store:" + whiteboard, whiteboard, "Contoso Whiteboard", Kinds.StoreApp, Phases.IntuneApps, AppGroups.User, "User", State.Installing, "Store app: installing", "1"));
+            d.At(25.0).Direct(MdmObs("store:" + whiteboard, whiteboard, "Contoso Whiteboard", Kinds.StoreApp, Phases.IntuneApps, AppGroups.User, "User", State.Succeeded, "Store app: installed", "3"));
             d.At(21.5).Reg(Sid + @"\Setup\Policies\UserPolicies", 2).Reg(user + "Win32App_" + teams + "_1", 1).Reg(user + "Win32App_" + sheet + "_1", 1).Reg(user + "Win32App_" + acrobat + "_1", 1);
             d.At(22.4).Reg(Sid + @"\Setup\Policies\UserPolicies", 3);
             ImeApp(d, 22.6, teams, user + "Win32App_" + teams + "_1", 3, new int[] { 22, 58, 100 }, 0.6, 1.4, "0", 188743680);
@@ -423,16 +435,38 @@ namespace TrackVice
             ExpectedSet ex = new ExpectedSet();
             ex.Source = ExpectedSources.Intune;
             ex.ReadUtc = DateTime.UtcNow;
-            foreach (string id in new string[] { m365, vpn, zip, cp, support, teams, sheet, acrobat, expenses, "7a2c9e41-6d3b-4f85-b1a0-3e5d7c9f2b13" })
+            foreach (string id in new string[] { m365, vpn, zip, cp, support, teams, sheet, acrobat, expenses, intranet })
             {
                 string n;
                 d.Names.TryGetValue(id, out n);
-                ex.Apps.Add(new ExpectedApp { Id = id, Name = n ?? "Contoso Intranet Shortcut" });
+                ex.Apps.Add(new ExpectedApp { Id = id, Name = n });
             }
             d.Expected = ex;
             d.Sort();
             d.StartAt = 30.6 * 60;
             return d;
+        }
+
+        // An app the MDM registry reports (MSI line-of-business or Store), as the agent reads it: the item and the assigned record.
+        static Obs MdmObs(string key, string id, string name, string kind, string phase, string target, string context, State st, string text, string status)
+        {
+            Obs o = new Obs();
+            o.Source = "MDM";
+            o.ItemKey = key;
+            o.ItemName = name;
+            o.ItemKind = kind;
+            o.Origin = Origins.Intune;
+            o.PhaseKey = phase;
+            o.State = st;
+            o.Text = text;
+            o.Evidence = new Evidence(EvidenceKinds.Registry, MdmWatch.Msi + "\\" + id, 0, "Status = " + status);
+            o.AddInfo("ID", id).AddInfo("Context", context).AddInfo(AppGroups.TargetKey, target);
+            o.Assigned = new AssignedApp
+            {
+                Id = id, Name = name, Kind = kind, Source = AssignedSources.Mdm, Context = context, Status = status,
+                SeenUtc = DateTime.UtcNow
+            };
+            return o;
         }
 
         static string Policy(string id, DemoScenario d, int intent, int target)
@@ -486,11 +520,17 @@ namespace TrackVice
 
         // Office comes through the Office CSP, as Intune's Microsoft 365 Apps app installs it, and Intune lists the app under its
         // own name and ID. The deployment ends Done with one Office item.
-        public static DemoScenario Office()
+        public static DemoScenario Office() { return OfficeScenario(false); }
+
+        // The same clean deployment with the apps by target (3.0.5): device and user apps, one that installs after the ESP, one that
+        // is only in Company Portal and one the device never shows. It ends finished, so "Not on the device" and "Available" show.
+        public static DemoScenario Apps() { return OfficeScenario(true); }
+
+        static DemoScenario OfficeScenario(bool apps)
         {
             DemoScenario d = new DemoScenario();
-            d.Name = "office";
-            d.Computer = "CONTOSO-LT0452";
+            d.Name = apps ? "apps" : "office";
+            d.Computer = apps ? "CONTOSO-LT0463" : "CONTOSO-LT0452";
             d.User = "anna.hansen@contoso.com";
             d.Os = "Windows 11 Enterprise 24H2 (26100.7171)";
             d.Info.Add(new Pair("Autopilot profile", "Contoso standard user-driven"));
@@ -504,6 +544,12 @@ namespace TrackVice
             string intune365 = "0d6c3b2a-9e4f-4a1d-8b7c-5e2f1a3d6c21", csp = "8f1e2d3c-4b5a-4c6d-9e7f-0a1b2c3d4e22";
             string zip = "6e2b9d14-7c8a-4b3f-a5d1-9e0f2c6b8d03", vpn = "a1c47e92-0d3b-4f5e-8a6c-2b9d1e4f7a02", cp = "e7b1d4f8-3c6a-4e2d-a9b5-8f0c1d3e6a07";
             string teams = "9b3e5f71-2a4c-4d8e-b6f0-1c7a3e5d9f04";
+            // After the ESP: Remote Support installs later. Never shown: the Intranet shortcut (required). In Company Portal: Training.
+            string support = "2f6a9c3e-7b1d-4e8a-b5c2-0d4f6e8a1b08", intranet = "7a2c9e41-6d3b-4f85-b1a0-3e5d7c9f2b13", training = "d1a5c9e3-4f7b-4e2a-8c6d-0b9e3f5a7c12";
+            string printer = "4b8e2d6a-9c1f-4a73-b5d0-6e1a8c3f7d21";
+            d.Names[support] = "Contoso Remote Support";
+            d.Names[intranet] = "Contoso Intranet Shortcut";
+            d.Names[training] = "Contoso Training";
             d.Names[zip] = "7-Zip 24.08";
             d.Names[vpn] = "Contoso VPN Client 5.2";
             d.Names[cp] = "Company Portal";
@@ -519,7 +565,8 @@ namespace TrackVice
             d.At(2.6).Reg(prep + "SidecarProvisioning", 3);
 
             d.At(3.0).FirstSync("", "SyncFailureTimeout", 60).FirstSyncStart("");
-            d.At(3.5).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(zip, d, 3, 2) + "," + Policy(vpn, d, 3, 2) + "]");
+            d.At(3.5).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(zip, d, 3, 2) + "," + Policy(vpn, d, 3, 2) + (apps ? "," + Policy(support, d, 3, 2) + "," + Policy(intranet, d, 3, 2) : "") + "]");
+            if (apps) d.At(6.8).Direct(MdmObs("msi:" + printer, printer, "Contoso Label Printer", Kinds.MsiApp, Phases.DeviceSetup, AppGroups.Device, "Device", State.Succeeded, "MSI: installed", "70"));
             d.At(4.1).FirstSync("", "NetworkingDuration", 66);
             d.At(4.2).FirstSync("", "PolicyDuration", 72);
             d.At(4.8).FirstSync("", "CertificatesDuration", 108);
@@ -538,13 +585,14 @@ namespace TrackVice
             d.At(15.0).FirstSync("", "ApplicationsDuration", 720);
 
             d.At(16.5).FirstSyncStart(Sid);
-            d.At(16.6).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(teams, d, 3, 1) + "]");
+            d.At(16.6).Line("AppWorkload", "AppWorkload", "[Win32App] Get policies = [" + Policy(teams, d, 3, 1) + (apps ? "," + Policy(training, d, 1, 1) : "") + "]");
             d.At(16.7).FirstSync(Sid, "NetworkingDuration", 12).FirstSync(Sid, "CertificatesDuration", 12);
             d.At(17.2).FirstSync(Sid, "PolicyDuration", 30);
             d.At(16.5).Reg(Sid + @"\Setup\Policies\UserPolicies", 2).Reg(user + "Win32App_" + teams + "_1", 1);
             d.At(17.1).Reg(Sid + @"\Setup\Policies\UserPolicies", 3);
             ImeApp(d, 17.4, teams, user + "Win32App_" + teams + "_1", 3, new int[] { 22, 58, 100 }, 0.6, 1.4, "0", 188743680);
             d.At(21.4).FirstSync(Sid, "ApplicationsDuration", 240);
+            if (apps) AppAfter(d, 22.4, support, new int[] { 40, 100 }, 0.3, 0.8, 41943040);
 
             // Intune lists the app as "Microsoft 365 Apps for Windows 10", with another ID than the Office CSP key.
             ExpectedSet ex = new ExpectedSet();
@@ -555,6 +603,11 @@ namespace TrackVice
             ex.Apps.Add(new ExpectedApp { Id = vpn, Name = d.Names[vpn], Kind = Kinds.Win32App, Target = AppGroups.Device });
             ex.Apps.Add(new ExpectedApp { Id = cp, Name = d.Names[cp], Kind = Kinds.StoreApp, Target = AppGroups.Device });
             ex.Apps.Add(new ExpectedApp { Id = teams, Name = d.Names[teams], Kind = Kinds.Win32App, Target = AppGroups.User });
+            if (apps)
+            {
+                ex.Apps.Add(new ExpectedApp { Id = support, Name = d.Names[support], Kind = Kinds.Win32App, Target = AppGroups.Device });
+                ex.Apps.Add(new ExpectedApp { Id = intranet, Name = d.Names[intranet], Kind = Kinds.Win32App, Target = AppGroups.Device });
+            }
             d.Expected = ex;
             d.Sort();
             d.StartAt = 40 * 60;
