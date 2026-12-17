@@ -942,9 +942,10 @@ namespace TrackVice
                 else g.DrawLines(p, new PointF[] { new PointF(cx + cs / 4f, cy - cs / 2f), new PointF(cx + cs * 3 / 4f, cy), new PointF(cx + cs / 4f, cy + cs / 2f) });
             }
             int nx = cx + cs + Dpi.S(12);
-            Color nameColor = grp != null && grp.Running ? (grp.Bad ? T.ErrFg : T.Accent) : T.Text;
+            bool quiet = grp != null && grp.Quiet;
+            Color nameColor = quiet ? T.Text3 : grp != null && grp.Running ? (grp.Bad ? T.ErrFg : T.Accent) : T.Text;
             string line = en.PhaseLine ?? "";
-            Color lineColor = grp != null && grp.Finished ? T.OkFg : grp != null && grp.Bad ? T.ErrFg : T.Text3;
+            Color lineColor = quiet ? T.Text3 : grp != null && grp.Finished ? T.OkFg : grp != null && grp.Bad ? T.ErrFg : T.Text3;
             int lw = Draw.Measure(line, Fonts.Small).Width + 2;
             int nw = Draw.Measure(en.Phase, Fonts.UiSemibold).Width;
             int room = r.Width - Dpi.S(16) - nx;
@@ -977,7 +978,21 @@ namespace TrackVice
             }
             int nx = x + ts + Dpi.S(12), nwid = Math.Max(Dpi.S(40), right - nx);
             int ny = top + (h - Fonts.UiSemibold.Height - Fonts.Small.Height - Dpi.S(2)) / 2;
-            Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, nwid), Fonts.UiSemibold, new Rectangle(nx, ny, nwid, Fonts.UiSemibold.Height), T.Text, Draw.Line);
+            int nameShown = nwid;
+            if (!string.IsNullOrEmpty(row.Tag))
+            {
+                // A small pill after the name: "after setup".
+                int pw = Draw.Measure(row.Tag, Fonts.Small).Width + Dpi.S(14), ph = Dpi.S(16), gap = Dpi.S(8);
+                int nameW = Draw.Measure(row.Name, Fonts.UiSemibold).Width + 2;
+                if (nameW + gap + pw <= nwid)
+                {
+                    RectangleF pill = new RectangleF(nx + nameW + gap, ny + (Fonts.UiSemibold.Height - ph) / 2f, pw, ph);
+                    Shapes.Fill(g, pill, Dpi.S(8), Theme.Mix(T.Card, T.Text3, 0.12f));
+                    Draw.Text(g, row.Tag, Fonts.Small, Rectangle.Round(pill), T.Text3, Mid);
+                    nameShown = nameW;
+                }
+            }
+            Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, nameShown), Fonts.UiSemibold, new Rectangle(nx, ny, nameShown, Fonts.UiSemibold.Height), T.Text, Draw.Line);
             Draw.Text(g, Fit.Text(row.Sub, Fonts.Small, nwid), Fonts.Small, new Rectangle(nx, ny + Fonts.UiSemibold.Height + Dpi.S(2), nwid, Fonts.Small.Height + 2), T.Text3, Draw.Line);
         }
 
@@ -1011,8 +1026,9 @@ namespace TrackVice
                 return;
             }
             Draw.Text(g, row.Name, Fonts.Ui, new Rectangle(nx, top, nameW, h), T.Text, Draw.Line);
-            if (!string.IsNullOrEmpty(row.Sub))
-                Draw.Text(g, Fit.Text("\u00b7 " + row.Sub, Fonts.Small, room - nameW - Dpi.S(4)), Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), T.Text3, Draw.Line);
+            string meta = string.IsNullOrEmpty(row.Tag) ? row.Sub : string.IsNullOrEmpty(row.Sub) ? row.Tag : row.Tag + " \u00b7 " + row.Sub;
+            if (!string.IsNullOrEmpty(meta))
+                Draw.Text(g, Fit.Text("\u00b7 " + meta, Fonts.Small, room - nameW - Dpi.S(4)), Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), T.Text3, Draw.Line);
         }
 
         int At(Point p)

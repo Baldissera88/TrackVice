@@ -294,6 +294,7 @@ namespace TrackVice
                 foldsFor = w.Computer;
             }
             groups = WatchGroups.Build(s, clock);
+            AppLayout layout = AppPlace.Of(s, clock);
             List<V3ItemList.Entry> entries = new List<V3ItemList.Entry>();
             Item firstFailed = null, firstActive = null, first = null;
             Dictionary<string, bool> inOpen = new Dictionary<string, bool>();
@@ -315,6 +316,7 @@ namespace TrackVice
                     en.GroupKey = g.Key;
                     en.Row = WatchHead.Row(i, clock);
                     en.Row.Sub = RowSub(s, i, en.Row);
+                    if (string.IsNullOrEmpty(en.Row.Tag) && layout.AfterSetup.Contains(i)) en.Row.Tag = AppPlace.AfterSetupTag;
                     entries.Add(en);
                     if (!visible) continue;
                     if (first == null) first = i;
