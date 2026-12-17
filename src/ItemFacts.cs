@@ -2,6 +2,7 @@ namespace TrackVice
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Text;
 
     public sealed class ItemFact
@@ -9,12 +10,55 @@ namespace TrackVice
         public string Label, Value;
     }
 
-    // The facts under the title of the detail panel. Stub for now: no facts.
+    // The facts under the title of the detail panel: started, ended, took, type, phase, source, id, exit code, tries.
     public static class ItemFacts
     {
+        public const int MaxRows = 9;
+
+        static void Add(List<ItemFact> l, string label, string value)
+        {
+            if (string.IsNullOrEmpty(value) || l.Count >= MaxRows) return;
+            ItemFact f = new ItemFact();
+            f.Label = label;
+            f.Value = value;
+            l.Add(f);
+        }
+
         public static List<ItemFact> Of(Session s, Item i, DateTime nowUtc, string mode)
         {
-            return new List<ItemFact>();
+            List<ItemFact> l = new List<ItemFact>();
+            if (i == null) return l;
+            bool final = States.IsFinal(i.State);
+            DateTime? start = i.StartUtc;
+            if (start.HasValue && !i.Expected) Add(l, "Started", Txt.Local(start.Value));
+            DateTime? end = i.EndUtc ?? (final && i.LastUtc > DateTime.MinValue && start.HasValue ? (DateTime?)i.LastUtc : null);
+            if (end.HasValue) Add(l, "Ended", Txt.Local(end.Value));
+            string time = ItemClock.ListTime(i, nowUtc);
+            if (!string.IsNullOrEmpty(time))
+            {
+                string label = final ? "Took" : (i.State == State.Pending || i.State == State.Unknown ? "Waiting for" : "Running for");
+                Add(l, label, time);
+            }
+            Add(l, "Type", ExpectedApps.KindText(i));
+            Phase p = string.IsNullOrEmpty(i.PhaseKey) || s == null ? null : s.FindPhase(i.PhaseKey);
+            if (p != null) Add(l, "Phase", p.Name);
+            string log = null;
+            string lf = i.LogFile;
+            if (!string.IsNullOrEmpty(lf)) log = Txt.FileName(lf);
+            string src = string.IsNullOrEmpty(i.Origin) ? log : (string.IsNullOrEmpty(log) ? i.Origin : i.Origin + " \u00b7 " + log);
+            Add(l, "Source", src);
+            string id = i.Get("ID");
+            if (string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(i.Key) && i.Key.Length > 8)
+            {
+                Guid g;
+                if (Guid.TryParse(i.Key, out g)) id = i.Key;
+            }
+            Add(l, "ID", id);
+            if (i.ExitCode.HasValue) Add(l, "Exit code", i.ExitCode.Value.ToString(CultureInfo.InvariantCulture));
+            if (i.Attempts != null && i.Attempts.Count > 1) Add(l, "Tries", i.Attempts.Count.ToString(CultureInfo.InvariantCulture));
+            if (i.LastUtc > DateTime.MinValue && !i.Expected && (!final || !end.HasValue || i.LastUtc != end.Value))
+                Add(l, DetailClock.LastLabel(mode), Txt.Ago(i.LastUtc, nowUtc));
+            return l;
         }
 
         public static string AsText(List<ItemFact> f)

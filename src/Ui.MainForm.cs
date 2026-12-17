@@ -71,7 +71,11 @@ namespace TrackVice
         readonly TextBox tlSearch = new TextBox();
         readonly FlatButton bProblems = new FlatButton("Errors and warnings", null);
         readonly FlatButton bThisItem = new FlatButton("Selected item only", null);
-        FlatButton bClearFilters;
+        FlatButton bClearFilters, bExpandAll, bCollapseAll;
+        Segmented rowSize;
+        // The device the remembered folds of the list belong to, and whether a picture ignores them.
+        string foldsFor;
+        bool ignoreFolds;
         bool problemsOnly, thisItemOnly;
         int timelineCount = -1;
 
@@ -332,6 +336,28 @@ namespace TrackVice
             fl.Controls.Add(searchField);
             bClearFilters = Small("Clear filters", delegate { search.Text = ""; SetChip(null); });
             fl.Controls.Add(bClearFilters);
+            bExpandAll = Small("Expand all", delegate { list.ExpandAll(); });
+            bCollapseAll = Small("Collapse all", delegate { list.CollapseAll(); });
+            bExpandAll.Margin = new Padding(Dpi.S(12), Dpi.S(2), 0, 0);
+            bCollapseAll.Margin = new Padding(Dpi.S(4), Dpi.S(2), 0, 0);
+            fl.Controls.Add(bExpandAll);
+            fl.Controls.Add(bCollapseAll);
+            rowSize = new Segmented("Comfortable", "Compact");
+            rowSize.Height = Dpi.S(28);
+            rowSize.Margin = new Padding(Dpi.S(12), Dpi.S(1), 0, 0);
+            rowSize.AccessibleName = "Row size";
+            Tip(rowSize, "Row size");
+            WatchPrefs wp = WatchPrefs.Current;
+            list.Compact = wp != null && wp.Compact;
+            rowSize.Selected = list.Compact ? 1 : 0;
+            rowSize.Changed += delegate
+            {
+                list.Compact = rowSize.Selected == 1;
+                if (WatchPrefs.Current != null) WatchPrefs.Current.Compact = list.Compact;
+            };
+            themed.Add(rowSize);
+            fl.Controls.Add(rowSize);
+            list.FoldsChanged += delegate { if (WatchPrefs.Current != null && foldsFor != null) WatchPrefs.Current.SetFolds(foldsFor, list.Chosen); };
             list.SelectionChanged += Safe.Wrap(delegate { ShowSelection(true); });
             list.SpinTick += delegate { rail.Tick(list.Spin); };
             list.MenuExtras = delegate (ContextMenuStrip m, Item it)
@@ -947,6 +973,12 @@ namespace TrackVice
             foreach (StatChip c in new StatChip[] { cItems, cActive, cWaiting, cFailed, cFindings }) c.Invalidate();
 
             rail.SetData(phases, delegate { return engine.Now; });
+            if (!string.IsNullOrEmpty(s.Computer) && !string.Equals(s.Computer, foldsFor, StringComparison.OrdinalIgnoreCase))
+            {
+                // Another device: its own folds (all open when it has none).
+                foldsFor = s.Computer;
+                if (!ignoreFolds) list.SetChosen(WatchPrefs.Current != null ? WatchPrefs.Current.Folds(s.Computer) : null);
+            }
             list.SetData(phases, delegate { return engine.Now; });
             tabs.SetText(TabProgress, "Progress (" + s.Items.Count + ")");
             tabs.SetText(TabTimeline, "Timeline (" + s.Events.Count + ")");
@@ -2075,6 +2107,14 @@ namespace TrackVice
             // A device opened while the screenshot is set up loads later and must not start a second one.
             if (shotStarted) return;
             shotStarted = true;
+            if (start.Rows == "compact" || start.Rows == "comfortable") { rowSize.Selected = start.Rows == "compact" ? 1 : 0; list.Compact = start.Rows == "compact"; }
+            if (start.Groups == "auto" || start.Groups == "open" || start.Groups == "folded")
+            {
+                ignoreFolds = true;
+                list.SetChosen(null);
+                if (start.Groups == "open") list.ExpandAll();
+                else if (start.Groups == "folded") list.CollapseAll();
+            }
             if (start.Tab >= 0) tabs.Selected = start.Tab;
             if (start.Select != null)
             {

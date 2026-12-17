@@ -1230,10 +1230,23 @@ namespace TrackVice
         public readonly FlatButton bLog = new FlatButton("Show log lines", Glyphs.Log);
         WatchHead.Explain info;
         public string EmptyText = "Choose an item to see what happened.";
-#pragma warning disable 0067
         public event Action FoldToggled;
-#pragma warning restore 0067
-        public bool Folded { get; set; }
+        bool folded, intuneOn, logOn, overChevron;
+        readonly ToolTip tip = new ToolTip();
+        public bool Folded
+        {
+            get { return folded; }
+            set
+            {
+                if (folded == value) return;
+                folded = value;
+                UpdateButtons();
+                tip.SetToolTip(this, folded ? "Show details" : "Hide details");
+                AccessibleDescription = folded ? "Details are hidden" : null;
+                Relay();
+                Invalidate();
+            }
+        }
         public static int FoldedWidth { get { return Dpi.S(40); } }
         List<ItemFact> facts;
         public List<ItemFact> Facts { get { return facts; } }
@@ -1248,6 +1261,7 @@ namespace TrackVice
             TabStop = false;
             AccessibleRole = AccessibleRole.Grouping;
             AccessibleName = "Item details";
+            tip.SetToolTip(this, "Hide details");
             foreach (FlatButton b in new FlatButton[] { bCopy, bIntune, bLog })
             {
                 b.Compact = true;
@@ -1265,19 +1279,42 @@ namespace TrackVice
 
         public WatchHead.Explain Info { get { return info; } }
 
+        void UpdateButtons()
+        {
+            bool on = info != null && !folded;
+            bCopy.Visible = on;
+            bIntune.Visible = on && intuneOn;
+            bLog.Visible = on;
+            bLog.Enabled = logOn;
+        }
+
         public void Set(WatchHead.Explain e, bool intune, bool log)
         {
             info = e;
-            bCopy.Visible = e != null;
-            bIntune.Visible = e != null && intune;
-            bLog.Visible = e != null;
-            bLog.Enabled = log;
+            intuneOn = intune;
+            logOn = log;
+            UpdateButtons();
             AccessibleName = e == null ? "Item details" : "Item details: " + e.Title;
             Relay();
             Invalidate();
         }
 
         static int Pad { get { return Dpi.S(18); } }
+        static int ChevSize { get { return Dpi.S(28); } }
+        static int LabelW { get { return Dpi.S(96); } }
+        static int FactRow { get { return Dpi.S(22); } }
+
+        // The title and the top line leave room for the fold chevron.
+        static int HeadW(int inner) { return inner - ChevSize - Dpi.S(6); }
+
+        // A finished item with no finding says only "It finished in 2 min.": the facts say it better, so the box is left out.
+        string WhatShown()
+        {
+            if (info == null || string.IsNullOrEmpty(info.What)) return null;
+            bool plain = info.What.StartsWith("It finished", StringComparison.Ordinal) && info.What.EndsWith(".", StringComparison.Ordinal) && !info.Bad && string.IsNullOrEmpty(info.Todo);
+            if (plain && facts != null && facts.Count > 0) return null;
+            return info.What;
+        }
 
         int BoxH(string label, string text, int w)
         {
@@ -1285,12 +1322,29 @@ namespace TrackVice
             return Dpi.S(14) * 2 + Fonts.SmallSemibold.Height + Dpi.S(6) + Draw.WrapHeight(text, Fonts.Ui, w - Dpi.S(28));
         }
 
+        int FactH(ItemFact f, int inner)
+        {
+            return Math.Max(FactRow, Draw.WrapHeight(f.Value, Fonts.Ui, inner - LabelW) + Dpi.S(4));
+        }
+
+        int FactsH(int inner)
+        {
+            if (facts == null || facts.Count == 0) return 0;
+            int h = 0;
+            for (int n = 0; n < facts.Count && n < ItemFacts.MaxRows; n++) h += FactH(facts[n], inner);
+            return h + Dpi.S(14);
+        }
+
+        bool Rail(int width) { return folded && width < Dpi.S(100); }
+
         public int Measure(int width)
         {
+            if (folded) return Rail(width) ? Dpi.S(160) : FoldedWidth;
             if (info == null) return Dpi.S(120);
             int inner = width - Pad * 2;
-            int h = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, inner) + Dpi.S(14);
-            int a = BoxH("", info.What, inner), b = BoxH("", info.Todo, inner);
+            int h = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
+            h += FactsH(inner);
+            int a = BoxH("", WhatShown(), inner), b = BoxH("", info.Todo, inner);
             h += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
             return h + Dpi.S(40) + Pad;
         }
@@ -1303,10 +1357,11 @@ namespace TrackVice
 
         void Relay()
         {
-            if (info == null || Width <= 0) return;
+            if (info == null || Width <= 0 || folded) return;
             int inner = Width - Pad * 2;
-            int y = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, inner) + Dpi.S(14);
-            int a = BoxH("", info.What, inner), b = BoxH("", info.Todo, inner);
+            int y = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
+            y += FactsH(inner);
+            int a = BoxH("", WhatShown(), inner), b = BoxH("", info.Todo, inner);
             y += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
             int x = Pad, bh = Dpi.S(40), gap = Dpi.S(8);
             foreach (FlatButton bt in new FlatButton[] { bCopy, bIntune, bLog })
@@ -1319,24 +1374,97 @@ namespace TrackVice
             }
         }
 
+        Rectangle ChevRect()
+        {
+            if (Rail(Width)) return new Rectangle((Width - ChevSize) / 2, Dpi.S(8), ChevSize, ChevSize);
+            if (folded) return new Rectangle(Width - ChevSize - Dpi.S(8), (Height - ChevSize) / 2, ChevSize, ChevSize);
+            return new Rectangle(Width - ChevSize - Dpi.S(10), Dpi.S(10), ChevSize, ChevSize);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool over = folded || ChevRect().Contains(e.Location);
+            if (over != overChevron) { overChevron = over; Cursor = over ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            overChevron = false;
+            Cursor = Cursors.Default;
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button == MouseButtons.Left && (folded || ChevRect().Contains(e.Location)) && FoldToggled != null) FoldToggled();
+        }
+
+        void PaintChevron(Graphics g, bool pointLeft)
+        {
+            Rectangle r = ChevRect();
+            if (overChevron) Shapes.Fill(g, new RectangleF(r.X, r.Y, r.Width, r.Height), Dpi.S(8), T.CardAlt);
+            System.Drawing.Drawing2D.SmoothingMode old = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, d = Dpi.S(5), h = Dpi.S(5);
+            Point[] pts = pointLeft
+                ? new Point[] { new Point(cx + d / 2 + 1, cy - h), new Point(cx - d / 2 - 1, cy), new Point(cx + d / 2 + 1, cy + h) }
+                : new Point[] { new Point(cx - d / 2 - 1, cy - h), new Point(cx + d / 2 + 1, cy), new Point(cx - d / 2 - 1, cy + h) };
+            using (Pen p = new Pen(T.Text2, Math.Max(1.5f, Dpi.S(2) * 0.8f))) { p.StartCap = System.Drawing.Drawing2D.LineCap.Round; p.EndCap = System.Drawing.Drawing2D.LineCap.Round; p.LineJoin = System.Drawing.Drawing2D.LineJoin.Round; g.DrawLines(p, pts); }
+            g.SmoothingMode = old;
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : T.Bg);
             V3Look.Card(g, new Rectangle(0, 0, Width, Height), T, T.Card, T.Divider);
-            if (info == null)
+            if (folded)
             {
-                Draw.Text(g, EmptyText, Fonts.Ui, new Rectangle(Pad, Pad, Width - Pad * 2, Fonts.Ui.Height * 2), T.Text3, Draw.Wrap);
+                PaintChevron(g, true);
+                if (Rail(Width))
+                {
+                    System.Drawing.Drawing2D.GraphicsState st = g.Save();
+                    g.TranslateTransform(Width / 2 + Fonts.Small.Height / 2, ChevRect().Bottom + Dpi.S(12));
+                    g.RotateTransform(90);
+                    Draw.Text(g, "Details", Fonts.SmallSemibold, new Rectangle(0, 0, Math.Max(10, Height - ChevRect().Bottom - Dpi.S(24)), Fonts.Small.Height + 2), T.Text3, Draw.Line);
+                    g.Restore(st);
+                }
+                else Draw.Text(g, "Details", Fonts.SmallSemibold, new Rectangle(Pad, (Height - Fonts.Small.Height) / 2, Width - Pad - ChevSize - Dpi.S(16), Fonts.Small.Height + 2), T.Text3, Draw.Line);
                 return;
             }
+            if (info == null)
+            {
+                Draw.Text(g, EmptyText, Fonts.Ui, new Rectangle(Pad, Pad, Width - Pad * 2 - ChevSize - Dpi.S(6), Fonts.Ui.Height * 2), T.Text3, Draw.Wrap);
+                PaintChevron(g, false);
+                return;
+            }
+            PaintChevron(g, false);
             int inner = Width - Pad * 2, y = Pad;
-            Draw.Text(g, info.Where, Fonts.Small, new Rectangle(Pad, y, inner, Fonts.Small.Height + 2), T.Text3, Draw.Line);
+            int hw = HeadW(inner);
+            Draw.Text(g, info.Where, Fonts.Small, new Rectangle(Pad, y, hw, Fonts.Small.Height + 2), T.Text3, Draw.Line);
             y += Fonts.Small.Height + Dpi.S(4);
-            int th = Draw.WrapHeight(info.Title, OvFonts.Section, inner);
-            Draw.Text(g, info.Title, OvFonts.Section, new Rectangle(Pad, y, inner, th), T.Text, Draw.Wrap);
+            int th = Draw.WrapHeight(info.Title, OvFonts.Section, hw);
+            Draw.Text(g, info.Title, OvFonts.Section, new Rectangle(Pad, y, hw, th), T.Text, Draw.Wrap);
             y += th + Dpi.S(14);
-            y = Box(g, y, inner, "WHAT HAPPENED", info.What, info.Bad ? T.ErrFg : T.Text3, info.Bad ? V3Look.Tint(T, T.Card, T.ErrFg, 0.20f, 0.10f) : T.CardAlt);
+            y = PaintFacts(g, y, inner);
+            y = Box(g, y, inner, "WHAT HAPPENED", WhatShown(), info.Bad ? T.ErrFg : T.Text3, info.Bad ? V3Look.Tint(T, T.Card, T.ErrFg, 0.20f, 0.10f) : T.CardAlt);
             Box(g, y, inner, "WHAT TO DO", info.Todo, T.OkFg, T.CardAlt);
+        }
+
+        int PaintFacts(Graphics g, int y, int inner)
+        {
+            if (facts == null || facts.Count == 0) return y;
+            for (int n = 0; n < facts.Count && n < ItemFacts.MaxRows; n++)
+            {
+                ItemFact f = facts[n];
+                int h = FactH(f, inner);
+                Draw.Text(g, f.Label, Fonts.Small, new Rectangle(Pad, y + Dpi.S(2), LabelW - Dpi.S(6), Fonts.Small.Height + 2), T.Text3, Draw.Line);
+                Draw.Text(g, f.Value, Fonts.Ui, new Rectangle(Pad + LabelW, y, inner - LabelW, h), T.Text, Draw.Wrap);
+                y += h;
+            }
+            return y + Dpi.S(14);
         }
 
         int Box(Graphics g, int y, int inner, string label, string text, Color labelColor, Color fill)
