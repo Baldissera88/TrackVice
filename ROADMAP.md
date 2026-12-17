@@ -4,6 +4,15 @@ What is planned for the next version of TrackVice.
 
 Everything released so far is in CHANGELOG.md (latest: TrackVice 3.0.2).
 
+## In the next release: version and updates on the Start page
+
+The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
+
+- **The installed version on the Start page.** A small card on the Start page, in both layouts, shows the version that is installed and its build date, for example "Installed: 3.1.0, 16 December 2026".
+- **A check when TrackVice opens.** TrackVice asks GitHub for the latest release as soon as it opens, and the card shows the answer: "Checking for updates…", "Up to date", "3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "The update check is turned off by your organization".
+- **The same rules as today.** Only published releases, no pre-releases. The setting and the policy `DisableUpdateCheck` still turn the check off, and the check every 6 hours while TrackVice is open stays. Nothing about you or the PC is sent.
+- **One shared part.** The card is made once and used in all the Vice tools, so it looks and works the same everywhere.
+
 ## Next release: version and update status on the start page
 
 The start page shows which version is installed and whether it is the newest one, in the same place and with the same words in every Vice app: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice.
