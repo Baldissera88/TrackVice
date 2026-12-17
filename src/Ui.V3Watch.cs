@@ -71,7 +71,7 @@ namespace TrackVice
                 int right = Details.Folded ? V3ItemDetails.FoldedWidth : 0;
                 int left = right > 0 ? w - right - gap : (w - gap) * 58 / 100;
                 Frame.SetBounds(x, y, left, view);
-                Details.SetBounds(x + left + gap, y, w - left - gap, Math.Min(view, Math.Max(Dpi.S(200), Details.Measure(w - left - gap))));
+                Details.SetBounds(x + left + gap, y, w - left - gap, Details.Folded ? view : Math.Min(view, Math.Max(Dpi.S(200), Details.Measure(w - left - gap))));
                 total = y + view + pad;
             }
             else
@@ -130,7 +130,7 @@ namespace TrackVice
         int wantTab = -1;
         V3WatchState last;
         // A picture with --groups auto ignores what is remembered.
-        bool ignoreFolds;
+        bool ignoreFolds, autoOpening;
         // The groups of the list as built last, and the device whose remembered folds the list holds.
         List<WatchGroup> groups = new List<WatchGroup>();
         string foldsFor;
@@ -157,7 +157,7 @@ namespace TrackVice
             view.TopBar.PhaseClicked += delegate (string key) { Safe.Run(delegate { JumpToPhase(key); }); };
             view.TopBar.FoldToggled += delegate { Safe.Run(delegate { Prefs.TopFolded = !Prefs.TopFolded; view.TopBar.Folded = Prefs.TopFolded; view.Lay(); }); };
             view.Details.FoldToggled += delegate { Safe.Run(delegate { Prefs.DetailsFolded = !Prefs.DetailsFolded; view.Details.Folded = Prefs.DetailsFolded; view.Lay(); }); };
-            view.List.FoldsChanged += delegate { Safe.Run(delegate { if (last != null && last.Computer != null) Prefs.SetFolds(last.Computer, view.List.Chosen); }); };
+            view.List.FoldsChanged += delegate { Safe.Run(delegate { if (!autoOpening && last != null && last.Computer != null) Prefs.SetFolds(last.Computer, view.List.Chosen); }); };
             view.Tabs.RowsChanged += delegate (bool compact) { Safe.Run(delegate { Prefs.Compact = compact; view.List.Compact = compact; view.Tabs.Compact = compact; view.Lay(); }); };
             view.Tabs.ExpandAllClicked += delegate { Safe.Run(delegate { view.List.ExpandAll(); }); };
             view.Tabs.CollapseAllClicked += delegate { Safe.Run(delegate { view.List.CollapseAll(); }); };
@@ -166,10 +166,18 @@ namespace TrackVice
             {
                 WatchHead.Explain e = view.Details.Info;
                 if (e == null || CopyText == null) return;
-                CopyText(e.Title + "\r\n" + (string.IsNullOrEmpty(e.Where) ? "" : e.Where + "\r\n") + (string.IsNullOrEmpty(e.What) ? "" : "What happened: " + e.What + "\r\n") + (string.IsNullOrEmpty(e.Todo) ? "" : "What to do: " + e.Todo));
+                CopyText(e.Title + "\r\n" + (string.IsNullOrEmpty(e.Where) ? "" : e.Where + "\r\n") + FactsText() + (string.IsNullOrEmpty(e.What) ? "" : "What happened: " + e.What + "\r\n") + (string.IsNullOrEmpty(e.Todo) ? "" : "What to do: " + e.Todo));
             });
             view.Details.bIntune.Click += Safe.Wrap(delegate { if (OpenIntune != null) OpenIntune(); });
             view.Details.bLog.Click += Safe.Wrap(delegate { if (OpenItemLog != null && selectedKey != null) OpenItemLog(selectedKey); });
+        }
+
+        // The facts of the panel as "Label: value" lines, each ending a line; "" without facts.
+        string FactsText()
+        {
+            string t = view.Details.Facts != null ? ItemFacts.AsText(view.Details.Facts) : "";
+            if (string.IsNullOrEmpty(t)) return "";
+            return t.EndsWith("\n", StringComparison.Ordinal) ? t : t + "\r\n";
         }
 
         public override string Id { get { return ShellPages.Watch; } }
@@ -286,6 +294,7 @@ namespace TrackVice
             groups = WatchGroups.Build(s, clock);
             List<V3ItemList.Entry> entries = new List<V3ItemList.Entry>();
             Item firstFailed = null, firstActive = null, first = null;
+            Dictionary<string, bool> inOpen = new Dictionary<string, bool>();
             foreach (WatchGroup g in groups)
             {
                 V3ItemList.Entry h = new V3ItemList.Entry();
@@ -295,6 +304,7 @@ namespace TrackVice
                 h.Group = g;
                 h.GroupKey = g.Key;
                 entries.Add(h);
+                bool visible = WatchGroups.IsOpen(g, view.List.Chosen);
                 foreach (Item i in g.Items)
                 {
                     V3ItemList.Entry en = new V3ItemList.Entry();
@@ -304,19 +314,37 @@ namespace TrackVice
                     en.Row = WatchHead.Row(i, clock);
                     en.Row.Sub = RowSub(s, i, en.Row);
                     entries.Add(en);
+                    if (!visible) continue;
                     if (first == null) first = i;
                     if (firstFailed == null && i.State == State.Failed) firstFailed = i;
                     if (firstActive == null && States.IsActive(i.State)) firstActive = i;
+                    inOpen[i.Key] = true;
                 }
             }
             string want = wantItem;
+            bool wantFixed = want != null;
             wantItem = null;
             if (want == null) want = selectedKey;
             if (want == null && SelectedItem != null) want = SelectedItem();
+            // A choice nobody asked for must sit in a group that is open: the details never show a hidden row.
+            if (want != null && wantFixed == false && !inOpen.ContainsKey(want) && s.Find(want) != null && first != null) want = null;
             if (want == null || s.Find(want) == null) want = firstFailed != null ? firstFailed.Key : firstActive != null ? firstActive.Key : first != null ? first.Key : null;
             view.List.EmptyText = s.Items.Count == 0 ? "Items show up here as soon as a deployment starts." : "No items.";
             bool changed = want != selectedKey;
             view.List.SetEntries(entries, want);
+            // Every group is folded and nothing asked for a row: the last group opens, so the details show a row that is in sight.
+            if (want == null && groups.Count > 0)
+            {
+                WatchGroup lastGroup = groups[groups.Count - 1];
+                if (lastGroup.Items.Count > 0)
+                {
+                    want = lastGroup.Items[0].Key;
+                    autoOpening = true;
+                    try { view.List.OpenGroup(lastGroup.Key, false); }
+                    finally { autoOpening = false; }
+                    view.List.SetEntries(entries, want);
+                }
+            }
             selectedKey = want;
             if (want != null) view.List.Select(want, false);
             view.TopBar.SelectedPhase = want != null ? view.List.PhaseOf(want) : null;

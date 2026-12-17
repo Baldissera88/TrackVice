@@ -13,6 +13,7 @@ namespace TrackVice.Tests
             Longname();
             Unchanged();
             Current();
+            Failing();
         }
 
         static void Case()
@@ -64,6 +65,21 @@ namespace TrackVice.Tests
             Session d = V304Data.Done();
             T.Eq("Deployment finished", WatchHead.Title(d, State.Succeeded), "head: done title unchanged");
             T.Eq("Waiting for the next item", WatchHead.Title(V304Data.Done(), State.Pending), "head: pending title unchanged");
+        }
+
+        static void Failing()
+        {
+            Session s = V304Data.UserCase();
+            foreach (Item i in s.Items) if (i.Key == "app:portal") { i.Name = "Contoso Timesheet"; i.State = State.Failed; }
+            V304Data.Add(s, "app:acro", "Adobe Acrobat Reader", Kinds.Win32App, Phases.AccountSetup, State.Installing, 5, null);
+            s.Rebuild();
+            string t = WatchHead.Title(s, State.Installing);
+            T.Check(t.EndsWith("1 failed: Contoso Timesheet \u00b7 waiting for: Adobe Acrobat Reader", StringComparison.Ordinal), "head: failed named, not in waiting (" + t + ")");
+            V304Data.Add(s, "app:f2", "Contoso F2", Kinds.Win32App, Phases.AccountSetup, State.Failed, 5, null);
+            V304Data.Add(s, "app:f3", "Contoso F3", Kinds.Win32App, Phases.AccountSetup, State.Failed, 5, null);
+            s.Rebuild();
+            t = WatchHead.Title(s, State.Installing);
+            T.Check(t.Contains("3 failed: ") && t.Contains(" and 1 more \u00b7 waiting for: Adobe Acrobat Reader"), "head: failed capped at two (" + t + ")");
         }
 
         static void Current()

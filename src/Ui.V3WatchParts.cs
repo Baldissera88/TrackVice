@@ -337,165 +337,6 @@ namespace TrackVice
         }
     }
 
-    // The phases in a row of small cards: a dot, the name, "14 of 15 \u00b7 21 min" and a thin bar. A click selects the phase.
-    public sealed class V3PhaseCards : FlatControl
-    {
-        public readonly List<WatchHead.PhaseCard> Items = new List<WatchHead.PhaseCard>();
-        public string Selected;
-        public event Action<string> Clicked;
-        int focus = -1;
-        readonly HoverFade fade;
-
-        public V3PhaseCards()
-        {
-            TabStop = true;
-            AccessibleRole = AccessibleRole.List;
-            AccessibleName = "Phases";
-            fade = new HoverFade(this);
-        }
-
-        static int Gap { get { return Dpi.S(8); } }
-        static int CardH { get { return Dpi.S(14) * 2 + Fonts.UiSemibold.Height + Dpi.S(4) + Fonts.Small.Height + Dpi.S(10) + Dpi.S(4); } }
-
-        int Cols(int width)
-        {
-            int n = Math.Max(1, Items.Count);
-            int fit = Math.Max(1, (width + Gap) / (Dpi.S(150) + Gap));
-            return Math.Min(n, Math.Min(6, fit));
-        }
-
-        public int Measure(int width)
-        {
-            if (Items.Count == 0) return 0;
-            int cols = Cols(width);
-            int rows = (Items.Count + cols - 1) / cols;
-            return rows * CardH + (rows - 1) * Gap;
-        }
-
-        Rectangle CardRect(int k)
-        {
-            int cols = Cols(Width);
-            int cw = (Width - Gap * (cols - 1)) / cols;
-            int col = k % cols, x = col * (cw + Gap);
-            return new Rectangle(x, (k / cols) * (CardH + Gap), col == cols - 1 ? Width - x : cw, CardH);
-        }
-
-        public void SetItems(List<WatchHead.PhaseCard> l)
-        {
-            Items.Clear();
-            if (l != null) Items.AddRange(l);
-            List<string> names = new List<string>();
-            foreach (WatchHead.PhaseCard c in Items) names.Add(c.Name + ", " + c.Sub);
-            AccessibleName = "Phases: " + string.Join("; ", names.ToArray());
-            Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(Parent != null ? Parent.BackColor : T.Bg);
-            for (int k = 0; k < Items.Count; k++)
-            {
-                WatchHead.PhaseCard c = Items[k];
-                Rectangle r = CardRect(k);
-                Color col = V3Look.Watch(T, c.Level);
-                bool sel = c.Key == Selected;
-                float lit = fade.Of(k);
-                Color fill = Theme.Mix(sel ? Theme.Mix(T.Card, T.Accent, T.IsDark ? 0.12f : 0.06f) : T.Card, T.Hover, lit);
-                Color line = c.Level == WatchHead.Bad ? T.ErrFg : sel ? T.Accent : T.Divider;
-                V3Look.Card(g, r, T, fill, line);
-                int x = r.X + Dpi.S(14), w = r.Width - Dpi.S(28), y = r.Y + Dpi.S(14);
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                int ds = Dpi.S(10);
-                using (SolidBrush b = new SolidBrush(col)) g.FillEllipse(b, x, y + (Fonts.UiSemibold.Height - ds) / 2, ds, ds);
-                Draw.Text(g, c.Name, Fonts.UiSemibold, new Rectangle(x + ds + Dpi.S(8), y, w - ds - Dpi.S(8), Fonts.UiSemibold.Height), T.Text, Draw.Line);
-                y += Fonts.UiSemibold.Height + Dpi.S(4);
-                Draw.Text(g, c.Sub, Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), T.Text3, Draw.Line);
-                y += Fonts.Small.Height + Dpi.S(10);
-                RectangleF track = new RectangleF(x, y, w, Dpi.S(4));
-                Shapes.Fill(g, track, Dpi.S(2), Theme.Mix(fill, T.Text3, 0.35f));
-                float fw = (float)(w * Math.Max(0, Math.Min(100, c.Percent)) / 100.0);
-                if (fw >= Dpi.S(4)) Shapes.Fill(g, new RectangleF(x, y, fw, Dpi.S(4)), Dpi.S(2), col);
-                else if (fw > 0) using (SolidBrush b = new SolidBrush(col)) g.FillRectangle(b, x, y, fw, Dpi.S(4));
-                if (Focused && k == focus) V3Look.Focus(g, r, T);
-            }
-        }
-
-        int At(Point p)
-        {
-            for (int k = 0; k < Items.Count; k++) if (CardRect(k).Contains(p)) return k;
-            return -1;
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            int k = At(e.Location);
-            Cursor = k >= 0 ? Cursors.Hand : Cursors.Default;
-            fade.Set(k >= 0 ? (object)k : null);
-            Invalidate();
-            base.OnMouseMove(e);
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            fade.Set(null);
-            base.OnMouseLeave(e);
-        }
-
-        protected override void OnMouseClick(MouseEventArgs e)
-        {
-            base.OnMouseClick(e);
-            int k = e.Button == MouseButtons.Left ? At(e.Location) : -1;
-            if (k >= 0) { focus = k; Pick(k); }
-        }
-
-        void Pick(int k)
-        {
-            if (k < 0 || k >= Items.Count) return;
-            string key = Items[k].Key;
-            Safe.Run(delegate { if (Clicked != null) Clicked(key); });
-        }
-
-        protected override bool IsInputKey(Keys keyData)
-        {
-            switch (keyData & Keys.KeyCode)
-            {
-                case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down: case Keys.Home: case Keys.End: case Keys.Enter: return true;
-            }
-            return base.IsInputKey(keyData);
-        }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-            if (Items.Count == 0) return;
-            int cols = Cols(Width), k = focus < 0 ? 0 : focus;
-            switch (e.KeyCode)
-            {
-                case Keys.Left: k = Math.Max(0, k - 1); break;
-                case Keys.Right: k = Math.Min(Items.Count - 1, k + 1); break;
-                case Keys.Up: k = Math.Max(0, k - cols); break;
-                case Keys.Down: k = Math.Min(Items.Count - 1, k + cols); break;
-                case Keys.Home: k = 0; break;
-                case Keys.End: k = Items.Count - 1; break;
-                case Keys.Enter: e.Handled = true; Pick(k); return;
-                default: return;
-            }
-            e.Handled = true;
-            focus = k;
-            Invalidate();
-        }
-
-        protected override void OnGotFocus(EventArgs e)
-        {
-            if (focus < 0 && Items.Count > 0) focus = 0;
-            base.OnGotFocus(e);
-            Invalidate();
-        }
-
-        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-    }
-
     // The tabs over the list: Items 68, Timeline 164, Gantt, Findings 2, Session.
     public sealed class V3WatchTabs : FlatControl
     {
@@ -567,21 +408,23 @@ namespace TrackVice
             rows.ApplyTheme(t);
         }
 
-        // From the right: the row size, Collapse all, Expand all. What does not fit next to the tabs is left out.
+        // From the right: the row size, Collapse all, Expand all. When the room is short the row size goes first, then the two buttons.
         void LayTools()
         {
             bool on = toolsShown && selected == 0 && Width > 0;
             int left = names.Count > 0 ? TabRect(names.Count - 1).Right + Dpi.S(16) : Dpi.S(12);
+            int gap = Dpi.S(6);
+            int room = Width - Dpi.S(12) - left;
+            int both = bCollapse.Width + bExpand.Width + gap;
+            bool showRows = on && rows.Width + gap + both <= room;
+            bool showButtons = on && both <= room;
             int x = Width - Dpi.S(12);
-            foreach (Control c in new Control[] { rows, bCollapse, bExpand })
-            {
-                bool fits = on && x - c.Width >= left;
-                c.Visible = fits;
-                if (!fits) { on = false; continue; }
-                x -= c.Width;
-                c.Location = new Point(x, (Height - c.Height) / 2);
-                x -= Dpi.S(6);
-            }
+            rows.Visible = showRows;
+            if (showRows) { x -= rows.Width; rows.Location = new Point(x, (Height - rows.Height) / 2); x -= gap; }
+            bCollapse.Visible = bExpand.Visible = showButtons;
+            if (!showButtons) return;
+            x -= bCollapse.Width; bCollapse.Location = new Point(x, (Height - bCollapse.Height) / 2); x -= gap;
+            x -= bExpand.Width; bExpand.Location = new Point(x, (Height - bExpand.Height) / 2);
         }
 
         public int Selected
@@ -1049,7 +892,7 @@ namespace TrackVice
             int room = r.Width - Dpi.S(16) - nx;
             bool lineFits = lw + Dpi.S(16) + nw <= room;
             int nameW = lineFits ? nw + 2 : room;
-            Draw.Text(g, en.Phase, Fonts.UiSemibold, new Rectangle(nx, r.Top, Math.Max(Dpi.S(20), nameW), r.Height), nameColor, Draw.Line);
+            Draw.Text(g, Fit.Text(en.Phase, Fonts.UiSemibold, Math.Max(Dpi.S(20), nameW)), Fonts.UiSemibold, new Rectangle(nx, r.Top, Math.Max(Dpi.S(20), nameW), r.Height), nameColor, Draw.Line);
             if (lineFits) Draw.Text(g, line, Fonts.Small, new Rectangle(r.Width - Dpi.S(16) - lw, r.Top, lw, r.Height), lineColor, Draw.Line | TextFormatFlags.Right);
             if (c.Focus2 && curHead != null && curHead == en.GroupKey) using (Pen p = new Pen(T.Accent, 2f)) g.DrawRectangle(p, 1, r.Top + 1, r.Width - 3, r.Height - 3);
         }
@@ -1076,8 +919,8 @@ namespace TrackVice
             }
             int nx = x + ts + Dpi.S(12), nwid = Math.Max(Dpi.S(40), right - nx);
             int ny = top + (h - Fonts.UiSemibold.Height - Fonts.Small.Height - Dpi.S(2)) / 2;
-            Draw.Text(g, row.Name, Fonts.UiSemibold, new Rectangle(nx, ny, nwid, Fonts.UiSemibold.Height), T.Text, Draw.Line);
-            Draw.Text(g, row.Sub, Fonts.Small, new Rectangle(nx, ny + Fonts.UiSemibold.Height + Dpi.S(2), nwid, Fonts.Small.Height + 2), T.Text3, Draw.Line);
+            Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, nwid), Fonts.UiSemibold, new Rectangle(nx, ny, nwid, Fonts.UiSemibold.Height), T.Text, Draw.Line);
+            Draw.Text(g, Fit.Text(row.Sub, Fonts.Small, nwid), Fonts.Small, new Rectangle(nx, ny + Fonts.UiSemibold.Height + Dpi.S(2), nwid, Fonts.Small.Height + 2), T.Text3, Draw.Line);
         }
 
         // One line: tile, "name . what it is", chip, time.
@@ -1106,12 +949,12 @@ namespace TrackVice
             int nameW = Draw.Measure(row.Name, Fonts.Ui).Width + 2;
             if (nameW >= room)
             {
-                Draw.Text(g, row.Name, Fonts.Ui, new Rectangle(nx, top, room, h), T.Text, Draw.Line);
+                Draw.Text(g, Fit.Text(row.Name, Fonts.Ui, room), Fonts.Ui, new Rectangle(nx, top, room, h), T.Text, Draw.Line);
                 return;
             }
             Draw.Text(g, row.Name, Fonts.Ui, new Rectangle(nx, top, nameW, h), T.Text, Draw.Line);
             if (!string.IsNullOrEmpty(row.Sub))
-                Draw.Text(g, "\u00b7 " + row.Sub, Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), T.Text3, Draw.Line);
+                Draw.Text(g, Fit.Text("\u00b7 " + row.Sub, Fonts.Small, room - nameW - Dpi.S(4)), Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), T.Text3, Draw.Line);
         }
 
         int At(Point p)

@@ -52,7 +52,8 @@ namespace TrackVice
         // "A, B" or "A, B and 3 more". Real items only; an ESP step is named only when nothing else is open. "" when nothing is open.
         public static string WaitingFor(Session s, Phase p, int max)
         {
-            List<Item> open = OpenItems(s, p);
+            List<Item> open = new List<Item>();
+            foreach (Item i in OpenItems(s, p)) if (i.State != State.Failed) open.Add(i);
             List<Item> real = new List<Item>();
             foreach (Item i in open) if (i.Kind != Kinds.Esp) real.Add(i);
             if (real.Count == 0) real = open;
@@ -63,6 +64,20 @@ namespace TrackVice
             if (real.Count <= show) return string.Join(", ", names.ToArray());
             int more = real.Count - show;
             return string.Join(", ", names.ToArray()) + " and " + more + " more";
+        }
+
+        // "1 failed: A" or "2 failed: A, B" or "3 failed: A, B and 1 more". "" when nothing failed in the phase.
+        public static string FailedPart(Session s, Phase p, int max)
+        {
+            List<Item> bad = new List<Item>();
+            foreach (Item i in OpenItems(s, p)) if (i.State == State.Failed) bad.Add(i);
+            if (bad.Count == 0 || max < 1) return "";
+            int show = Math.Min(max, bad.Count);
+            List<string> names = new List<string>();
+            for (int k = 0; k < show; k++) names.Add(Cut(ExpectedApps.TitleOf(bad[k])));
+            string t = bad.Count + " failed: " + string.Join(", ", names.ToArray());
+            if (bad.Count > show) t += " and " + (bad.Count - show) + " more";
+            return t;
         }
 
         static void Count(Session s, Phase p, out int done, out int total)
@@ -90,6 +105,8 @@ namespace TrackVice
             int done, total;
             Count(s, p, out done, out total);
             string t = p.Name + " \u00b7 " + done + " of " + total;
+            string f = FailedPart(s, p, 2);
+            if (f.Length > 0) t += " \u00b7 " + f;
             string w = WaitingFor(s, p, 2);
             if (w.Length > 0) t += " \u00b7 waiting for: " + w;
             return t;

@@ -502,7 +502,7 @@ namespace TrackVice.Tests
             T.Check(page.Contains("Safe.Wrap(") && page.Contains("Safe.Run("), "Watch handlers are wrapped");
             T.Check(!page.Contains("overall.Progress ="), "the page does not change the hero card");
             int lines = 0;
-            foreach (string cls in new string[] { "class V3WatchHead", "class V3WatchCard", "class V3PhaseCards", "class V3WatchTabs", "class V3ItemDetails" }) if (parts.Contains(cls)) lines++;
+            foreach (string cls in new string[] { "class V3WatchHead", "class V3WatchCard", "class V3WatchTabs", "class V3ItemList", "class V3ItemDetails" }) if (parts.Contains(cls)) lines++;
             T.Eq(5, lines, "the five Watch controls exist");
             T.Check(parts.Contains("AccessibleRole.PageTabList") && parts.Contains("AccessibleRole.List"), "painted controls tell a screen reader what they are");
             T.Check(Read("src/Ui.Hero.cs").Contains("public HeroText HeroWords"), "the hero card gives its words");

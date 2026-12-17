@@ -832,7 +832,7 @@ namespace TrackVice
             int right = r.Right - Dpi.S(16);
             int nw = TextRenderer.MeasureText(p.Name, nameBold, Size.Empty, TextFormatFlags.NoPadding).Width;
             int nameW = Math.Max(Dpi.S(60), Math.Min(nw + 2, (r.Width - x) / 2));
-            TextRenderer.DrawText(g, p.Name, nameBold, new Rectangle(x, r.Y, nameW, r.Height), T.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, Fit.Text(p.Name, nameBold, nameW), nameBold, new Rectangle(x, r.Y, nameW, r.Height), T.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             int px = x + Math.Min(nw, nameW) + Dpi.S(12);
             State st = p.State;
             if (st != State.Unknown)
@@ -996,9 +996,9 @@ namespace TrackVice
             }
 
             TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, ExpectedApps.TitleOf(i), nameFont, new Rectangle(x, r.Y + Dpi.S(8), Math.Max(Dpi.S(40), nameRight - x), nameFont.Height + 2), dim ? T.Text3 : T.Text, tf);
+            TextRenderer.DrawText(g, Fit.Text(ExpectedApps.TitleOf(i), nameFont, Math.Max(Dpi.S(40), nameRight - x)), nameFont, new Rectangle(x, r.Y + Dpi.S(8), Math.Max(Dpi.S(40), nameRight - x), nameFont.Height + 2), dim ? T.Text3 : T.Text, tf);
             Color metaC = i.Expected ? Theme.Mix(under, T.Text3, 0.85f) : T.Text3;
-            TextRenderer.DrawText(g, Sub(i, rows[k].Phase), Fonts.Ui, new Rectangle(x, metaY, Math.Max(Dpi.S(40), metaRight - x), Fonts.Ui.Height + 2), metaC, tf);
+            TextRenderer.DrawText(g, Fit.Text(Sub(i, rows[k].Phase), Fonts.Ui, Math.Max(Dpi.S(40), metaRight - x)), Fonts.Ui, new Rectangle(x, metaY, Math.Max(Dpi.S(40), metaRight - x), Fonts.Ui.Height + 2), metaC, tf);
 
             ItemTail(g, k, r, i, sel, hover, x, right);
         }
@@ -1034,7 +1034,7 @@ namespace TrackVice
             int avail = Math.Max(Dpi.S(40), end - x);
             int nameW = Math.Min(nw, Math.Max(Dpi.S(40), avail * 3 / 5));
             if (nw <= avail - Dpi.S(60)) nameW = nw;
-            TextRenderer.DrawText(g, name, nameFont, new Rectangle(x, r.Y, nameW, r.Height), dim ? T.Text3 : T.Text, tf);
+            TextRenderer.DrawText(g, Fit.Text(name, nameFont, nameW), nameFont, new Rectangle(x, r.Y, nameW, r.Height), dim ? T.Text3 : T.Text, tf);
             int sx = x + nameW + Dpi.S(8);
             if (sx + Dpi.S(30) < end)
             {
@@ -1042,7 +1042,7 @@ namespace TrackVice
                 if (!string.IsNullOrEmpty(sub))
                 {
                     Color metaC = i.Expected ? Theme.Mix(under, T.Text3, 0.85f) : T.Text3;
-                    TextRenderer.DrawText(g, "\u00b7  " + sub, Fonts.Ui, new Rectangle(sx, r.Y, end - sx, r.Height), metaC, tf);
+                    TextRenderer.DrawText(g, Fit.Text("\u00b7  " + sub, Fonts.Ui, end - sx), Fonts.Ui, new Rectangle(sx, r.Y, end - sx, r.Height), metaC, tf);
                 }
             }
             ItemTail(g, k, r, i, sel, hover, x, right);
