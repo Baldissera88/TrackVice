@@ -1,5 +1,20 @@
 # Changelog
 
+## TrackVice 3.0.3
+
+17 December 2026.
+
+TrackVice 3.0.3 shows the installed version and the update state at the top of Overview, in both layouts. The update check runs every time TrackVice opens. No agent update is needed.
+
+**Version and updates on the start page**
+
+- Overview, in both layouts, has a card at the top with the installed version, MSI or exe, and its build date, for example "Installed: 3.0.3 (MSI), 16 December 2026".
+- The card shows the answer of the update check: "Checking for updates…", "Up to date, checked at 08:41", "3.1.0 is ready" with Update and What's new, "GitHub could not be reached" with Check again, "Update check is off" or "Updates are managed by your organization". Check now is on the card.
+- TrackVice checks for updates right after the window opens, also when an earlier check was recent, and then every 6 hours while it is open. Only one check runs at a time.
+- Update on the card looks at the release on GitHub again before it installs, so a release whose files were attached later still installs.
+- What's new on the card shows the notes of the new version.
+- No check in screenshots and demos, as SYSTEM, in Windows PE, during Windows setup or in a task sequence, as before. The policy DisableUpdateCheck turns the check off and the card says so.
+
 ## TrackVice 3.0.2
 
 16 December 2026.
