@@ -131,6 +131,9 @@ namespace TrackVice
         V3WatchState last;
         // A picture with --groups auto ignores what is remembered.
         bool ignoreFolds;
+        // The groups of the list as built last, and the device whose remembered folds the list holds.
+        List<WatchGroup> groups = new List<WatchGroup>();
+        string foldsFor;
 
         static WatchPrefs Prefs
         {
@@ -151,7 +154,7 @@ namespace TrackVice
             view.TopBar.bDiag.Click += Safe.Wrap(delegate { if (CollectDiagnostics != null) CollectDiagnostics(); });
             view.TopBar.bLogs.Click += Safe.Wrap(delegate { if (ShowToolsMenu != null) ShowToolsMenu(view.TopBar.bLogs); });
             view.Tabs.SelectedChanged += Safe.Wrap(delegate { if (SetTab != null) SetTab(view.Tabs.Selected); ShowTab(); });
-            view.TopBar.PhaseClicked += delegate (string key) { Safe.Run(delegate { view.Tabs.Selected = 0; view.List.SelectPhase(key); view.List.FocusList(); }); };
+            view.TopBar.PhaseClicked += delegate (string key) { Safe.Run(delegate { JumpToPhase(key); }); };
             view.TopBar.FoldToggled += delegate { Safe.Run(delegate { Prefs.TopFolded = !Prefs.TopFolded; view.TopBar.Folded = Prefs.TopFolded; view.Lay(); }); };
             view.Details.FoldToggled += delegate { Safe.Run(delegate { Prefs.DetailsFolded = !Prefs.DetailsFolded; view.Details.Folded = Prefs.DetailsFolded; view.Lay(); }); };
             view.List.FoldsChanged += delegate { Safe.Run(delegate { if (last != null && last.Computer != null) Prefs.SetFolds(last.Computer, view.List.Chosen); }); };
@@ -274,8 +277,13 @@ namespace TrackVice
             }
             Session s = w.S;
             DateTime clock = w.NowUtc;
-            if (!ignoreFolds && w.Computer != null) view.List.SetChosen(Prefs.Folds(w.Computer));
-            List<WatchGroup> groups = WatchGroups.Build(s, clock);
+            // The remembered folds are read once per device: what the user does after that lives in the list.
+            if (!ignoreFolds && w.Computer != null && !string.Equals(foldsFor, w.Computer, StringComparison.Ordinal))
+            {
+                view.List.SetChosen(Prefs.Folds(w.Computer));
+                foldsFor = w.Computer;
+            }
+            groups = WatchGroups.Build(s, clock);
             List<V3ItemList.Entry> entries = new List<V3ItemList.Entry>();
             Item firstFailed = null, firstActive = null, first = null;
             foreach (WatchGroup g in groups)
@@ -291,9 +299,10 @@ namespace TrackVice
                 {
                     V3ItemList.Entry en = new V3ItemList.Entry();
                     en.Phase = g.Name;
-                    en.PhaseKey = g.PhaseKey;
+                    en.PhaseKey = i.PhaseKey;
                     en.GroupKey = g.Key;
                     en.Row = WatchHead.Row(i, clock);
+                    en.Row.Sub = RowSub(s, i, en.Row);
                     entries.Add(en);
                     if (first == null) first = i;
                     if (firstFailed == null && i.State == State.Failed) firstFailed = i;
@@ -315,6 +324,27 @@ namespace TrackVice
             ShowDetails(w);
             view.Lay();
             if (changed) view.List.ScrollToSelected();
+        }
+
+        // The line under the name: the ESP step Apps says what it waits for, and "finished: success" is left out of Done rows.
+        static string RowSub(Session s, Item i, WatchHead.ItemRow row)
+        {
+            if (AppGroups.IsAppsStep(i) && !States.IsComplete(i.State))
+            {
+                Phase p = s.Phases.Find(delegate (Phase x) { return x.Key == i.PhaseKey; });
+                string t = AppGroups.StepText(p, i);
+                if (t != null) return "ESP \u00b7 " + t;
+            }
+            return WatchGroups.RowLine(row.Sub, row.Chip);
+        }
+
+        // A click on a phase of the strip: its group opens and shows, and its first failed or first item is chosen.
+        void JumpToPhase(string phaseKey)
+        {
+            view.Tabs.Selected = 0;
+            string target = WatchGroups.TargetOfPhase(groups, phaseKey);
+            if (target != null) view.List.SelectGroup(target);
+            view.List.FocusList();
         }
 
         void ShowDetails(V3WatchState w)
