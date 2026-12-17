@@ -144,7 +144,7 @@ namespace TrackVice.Tests
             T.Eq(State.Installing, s.Find("esp:step:user:S-1-5-21-1:apps").State, "data: the ESP step is Installing");
             T.Check(V304Data.Done().Items.Count > 0 && V304Data.FailedOnly().Items.Count > 0, "data: Done and FailedOnly");
             List<WatchGroup> g = WatchGroups.Build(s, V304Data.Now);
-            T.Eq(7, g.Count, "stub: one group per phase");
+            T.Eq(8, g.Count, "Still running and one group per phase");
             T.Check(WatchGroups.IsOpen(g[0], null), "stub: open by default");
             T.Eq("esp:account", WatchGroups.TargetOfPhase(g, Phases.AccountSetup), "stub: phase target");
             T.Check(WatchSummary.CurrentPhase(s) != null, "stub: current phase");
