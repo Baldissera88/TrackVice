@@ -535,6 +535,14 @@ namespace TrackVice
             Cursor = Cursors.Hand;
         }
 
+        // The apps by target (3.0.5): a phase's time is its ESP time, as the list and the strip show it.
+        public AppLayout AppsLayout;
+
+        TimeSpan? DurationOf(Phase p)
+        {
+            return AppsLayout != null ? AppsLayout.Duration(p, now()) : p.Duration(now());
+        }
+
         public void SetData(IEnumerable<Phase> list, Func<DateTime> clock)
         {
             phases = new List<Phase>(list);
@@ -652,7 +660,7 @@ namespace TrackVice
             Font sf = T.Num(Fonts.Small), bf = Fonts.SmallSemibold;
             string count = p.Done + " of " + p.Items.Count;
             string bad = p.FailedCount > 0 ? p.FailedCount + " failed" : "";
-            string dur = Txt.DurationShort(p.Duration(now()));
+            string dur = Txt.DurationShort(DurationOf(p));
             int room = Math.Max(0, right - sx);
             int cw = Mw(count, sf), bw = Mw(bad, bf), tw = Mw(dur, sf);
             int dw = Mw("\u00b7", sf) + Dpi.S(4) * 2;
@@ -688,7 +696,7 @@ namespace TrackVice
         {
             string s = p.Name + "\n" + p.Done + " of " + p.Items.Count + " done";
             if (p.FailedCount > 0) s += " · " + p.FailedCount + " failed";
-            string dur = Txt.DurationShort(p.Duration(now()));
+            string dur = Txt.DurationShort(DurationOf(p));
             if (!string.IsNullOrEmpty(dur)) s += " · " + dur;
             if (Running(p)) s += "\nRunning now";
             return s;

@@ -99,7 +99,8 @@ namespace TrackVice.Tests
             WatchHead.Explain e = WatchHead.Of(s, ph, Now);
             T.Eq("Contoso Intranet Shortcut", e.Title, "details: title");
             T.Check(!e.Bad, "details: calm");
-            T.Check(e.What.StartsWith("Required for this device (or its user) in the app list the device got at ", StringComparison.Ordinal), "details: " + e.What);
+            // Review fix: the target is known (device), so the words say it.
+            T.Check(e.What.StartsWith("Required for this device in the app list the device got at ", StringComparison.Ordinal), "details: " + e.What);
             T.Check(e.What.Contains("but the device has not shown it. Likely reasons:"), "details: lead");
             T.Check(e.What.Contains("It is only available in Company Portal for this user."), "details: reason 1");
             T.Check(e.What.Contains("A requirement rule is not met (it would then show as Not applicable)."), "details: reason 2");

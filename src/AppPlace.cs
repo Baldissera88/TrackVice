@@ -160,6 +160,18 @@ namespace TrackVice
             l.PhaseOf[i] = key;
         }
 
+        // The hidden registry duplicates of a session (see Duplicates).
+        public static Dictionary<Item, Item> DuplicatesOf(Session s)
+        {
+            return s == null ? new Dictionary<Item, Item>() : Duplicates(s);
+        }
+
+        // The items the lists show: every item but a hidden registry duplicate.
+        public static int VisibleItems(Session s)
+        {
+            return s == null ? 0 : s.Items.Count - DuplicatesOf(s).Count;
+        }
+
         // The IME agent / Store duplicates: a store: item of the registry next to an item with an Intune ID for the same app.
         static Dictionary<Item, Item> Duplicates(Session s)
         {

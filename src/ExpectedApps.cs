@@ -406,11 +406,14 @@ namespace TrackVice
         {
             if (s == null) return false;
             bool any = false;
+            // A registry duplicate of a Store app is hidden in the view: like the head, only its activity counts.
+            Dictionary<Item, Item> dups = AppPlace.DuplicatesOf(s);
             foreach (Item i in s.Items)
             {
                 if (i.Expected || AppGroups.Idle(i)) continue;
-                any = true;
                 if (States.IsActive(i.State)) return false;
+                if (dups.ContainsKey(i)) continue;
+                any = true;
                 if (!States.IsComplete(i.State) && i.State != State.Failed) return false;
             }
             if (!any) return false;
@@ -545,7 +548,8 @@ namespace TrackVice
                         if (!NotSeen(i)) continue;
                         Finding f = new Finding();
                         f.Kind = FindingKinds.ExpectedMissing;
-                        f.Severity = 1;
+                        // Calm, as its group "Not on the device": often only offered in Company Portal, or a requirement rule not met.
+                        f.Severity = 0;
                         f.Title = "Not seen on the device: " + i.Name;
                         f.Message = set.Source == ExpectedSources.Device
                             ? "The app list of the device has it as required for this device or its user, but the device has not shown it. It may only be offered in Company Portal, a requirement rule may not be met, or it may install later."

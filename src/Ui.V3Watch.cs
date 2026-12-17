@@ -354,7 +354,7 @@ namespace TrackVice
             selectedKey = want;
             if (want != null) view.List.Select(want, false);
             view.TopBar.SelectedPhase = want != null ? view.List.PhaseOf(want) : null;
-            view.Tabs.SetTexts("Items " + s.Items.Count, "Timeline " + s.Events.Count, "Gantt", "Findings " + s.Findings.Count, "Session");
+            view.Tabs.SetTexts("Items " + AppPlace.VisibleItems(s), "Timeline " + s.Events.Count, "Gantt", "Findings " + s.Findings.Count, "Session");
             ShowDetails(w);
             view.Lay();
             if (changed) view.List.ScrollToSelected();

@@ -394,7 +394,8 @@ namespace TrackVice.Tests
             T.Eq(expectFinding ? 2 : 0, findings, source + ": findings for the apps that never came");
             if (expectFinding)
             {
-                T.Eq(1, s.Findings[0].Severity, "a warning");
+                // 3.0.5 review: calm (Info), like the group "Not on the device" it belongs to.
+                T.Eq(0, s.Findings[0].Severity, "info, not a warning");
                 T.Check(s.Findings[0].Title.StartsWith("Not seen on the device: ", StringComparison.Ordinal), "it says not seen on the device");
                 T.Check(s.ExpectedText.Contains("2 not seen"), "the line says how many were not seen");
             }

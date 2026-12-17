@@ -67,7 +67,15 @@ namespace TrackVice
             if (s.CountActive > 0) return true;
             if (s.Count(State.Failed) > 0) return false;
             if ((s.GetInfo("Task sequence result") ?? "").Length > 0) return false;
-            return s.CountComplete < s.Items.Count;
+            if (s.CountComplete >= s.Items.Count) return false;
+            // What is left must be an item of the deployment, by the head's own rule: an expected app that does not hold the
+            // deployment open, a required app not seen on a finished one, an app only offered in Company Portal and a hidden
+            // registry duplicate are not. Else a finished deployment read "Taking longer than usual".
+            AppLayout l = AppPlace.Of(s, DateTime.UtcNow);
+            foreach (Phase p in l.Phases)
+                foreach (Item i in p.Items)
+                    if (!States.IsComplete(i.State)) return true;
+            return false;
         }
 
         // How long the reference took from its first item to its last end, when it fits this enrollment.

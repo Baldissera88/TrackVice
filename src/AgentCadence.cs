@@ -295,6 +295,19 @@ namespace TrackVice
                 h = Mix(h, f.Severity);
             }
             h = Mix(h, s.Notes.Count);
+            // The device's app list: a new app or a new intent goes up soon. Its times are left out, so the hourly IME
+            // check-in, which only makes them newer, rides on the next heartbeat instead of an upload of its own.
+            if (s.Assigned != null)
+            {
+                h = Mix(h, s.Assigned.Count);
+                foreach (AssignedApp a in s.Assigned)
+                    if (a != null)
+                    {
+                        h = Mix(h, a.Id);
+                        h = Mix(h, a.Intent);
+                        h = Mix(h, a.Target);
+                    }
+            }
             h = Mix(h, s.Names.Count);
             h = Mix(h, s.Aliases.Count);
             foreach (Pair p in s.Info)

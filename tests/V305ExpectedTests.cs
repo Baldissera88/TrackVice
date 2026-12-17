@@ -291,7 +291,8 @@ namespace TrackVice.Tests
             List<Finding> l = s.Findings.FindAll(delegate (Finding f) { return f.Kind == FindingKinds.ExpectedMissing; });
             T.Eq(1, l.Count, "finding: after the quiet time one finding");
             T.Eq("Not seen on the device: Contoso Intranet Shortcut", l[0].Title, "finding: title");
-            T.Eq(1, l[0].Severity, "finding: severity 1");
+            // Review fix: calm (Info), like its group "Not on the device".
+            T.Eq(0, l[0].Severity, "finding: severity 0 (info)");
             T.Check(l[0].Message.Contains("app list of the device"), "finding: words for the device's own list: " + l[0].Message);
             // A failed deployment: no finding.
             Session f2 = V305Data.UserCase();

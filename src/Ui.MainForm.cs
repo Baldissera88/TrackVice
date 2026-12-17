@@ -961,11 +961,14 @@ namespace TrackVice
             overall.Elapsed = Elapsed();
             overall.Invalidate();
             BindSupport();
-            cItems.Count = s.Items.Count;
+            cItems.Count = AppPlace.VisibleItems(s);
             cActive.Count = s.CountActive;
             // An app the device never showed after the deployment finished is not "waiting": it has its own group.
             int quiet = 0;
             foreach (Item ni in layout.NotSeen) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
+            // Nor is an app only offered in Company Portal, or a hidden registry duplicate.
+            foreach (Item ni in layout.Available) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
+            foreach (Item ni in layout.Duplicates.Keys) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
             cWaiting.Count = Math.Max(0, s.Count(State.Pending) + s.Count(State.Unknown) - quiet);
             cFailed.Count = s.Count(State.Failed);
             int warn = 0;
@@ -978,6 +981,7 @@ namespace TrackVice
             cFailed.Selected = chipFilter == "failed";
             foreach (StatChip c in new StatChip[] { cItems, cActive, cWaiting, cFailed, cFindings }) c.Invalidate();
 
+            rail.AppsLayout = layout;
             rail.SetData(phases, delegate { return engine.Now; });
             if (!string.IsNullOrEmpty(s.Computer) && !string.Equals(s.Computer, foldsFor, StringComparison.OrdinalIgnoreCase))
             {
@@ -986,7 +990,7 @@ namespace TrackVice
                 if (!ignoreFolds) list.SetChosen(WatchPrefs.Current != null ? WatchPrefs.Current.Folds(s.Computer) : null);
             }
             list.SetData(phases, delegate { return engine.Now; });
-            tabs.SetText(TabProgress, "Progress (" + s.Items.Count + ")");
+            tabs.SetText(TabProgress, "Progress (" + AppPlace.VisibleItems(s) + ")");
             tabs.SetText(TabTimeline, "Timeline (" + s.Events.Count + ")");
             tabs.SetText(TabFindings, "Findings (" + s.Findings.Count + ")");
             findings.SetRows(new List<Finding>(s.Findings));
@@ -1180,14 +1184,8 @@ namespace TrackVice
         // A required app the finished deployment did not show: why that can be, in plain words.
         void NotSeenReasons(RichTextBox r, Item i)
         {
-            AssignedApp a = DeviceApps.Find(engine.S, i);
-            string when = a != null && a.SeenUtc > DateTime.MinValue ? Txt.LocalTime(a.SeenUtc) : null;
-            string at = when != null ? " at " + when : "";
-            Plain(r, "Required for this device (or its user) in the app list the device got" + at + ", but the device has not shown it. Likely reasons:", Color.Empty, null);
-            Plain(r, "It is only available in Company Portal for this user.", theme.Text2, null);
-            Plain(r, "A requirement rule is not met (it would then show as Not applicable).", theme.Text2, null);
-            Plain(r, "It installs later: the agent checks for apps every hour.", theme.Text2, null);
-            Plain(r, "It is not assigned anymore (the list is from " + (when ?? "earlier") + ").", theme.Text2, null);
+            Plain(r, WatchHead.NotSeenLead(engine.S, i) + " Likely reasons:", Color.Empty, null);
+            foreach (string why in WatchHead.NotSeenReasons(engine.S, i)) Plain(r, why, theme.Text2, null);
         }
 
         void ShowItem(Item i)

@@ -3,6 +3,7 @@ namespace TrackVice
     using System;
     using System.Collections.Generic;
     using System.Globalization;
+    using System.Text;
 
     // The words of Watch in the new layout: the line over the page, the head card, the phase cards and the rows of the
     // items list. No controls: the new Watch controls only draw what is made here from the same session.
@@ -504,15 +505,44 @@ namespace TrackVice
         // Why a required app may not be on a finished device.
         public static string NotSeenWords(Session s, Item i)
         {
+            StringBuilder b = new StringBuilder(NotSeenLead(s, i)).Append(" Likely reasons:");
+            foreach (string r in NotSeenReasons(s, i)) b.Append("\n\u2022 ").Append(r);
+            return b.ToString();
+        }
+
+        // "Required for this device in the app list the device got at 13:02, but the device has not shown it."
+        public static string NotSeenLead(Session s, Item i)
+        {
             AssignedApp a = DeviceApps.FindIme(s, i);
-            string head = a != null && a.SeenUtc.Year > 2000
-                ? "Required for this device (or its user) in the app list the device got at " + Txt.LocalTime(a.SeenUtc).Substring(0, 5) + ", but the device has not shown it."
-                : "Intune lists it as required for this device (or its user), but the device has not shown it.";
-            return head + " Likely reasons:\n"
-                + "\u2022 It is only available in Company Portal for this user.\n"
-                + "\u2022 A requirement rule is not met (it would then show as Not applicable).\n"
-                + "\u2022 It installs later: the agent checks for apps every hour.\n"
-                + "\u2022 It is not assigned anymore" + (a != null && a.SeenUtc.Year > 2000 ? " (the list is from " + Txt.LocalTime(a.SeenUtc).Substring(0, 5) + ")." : ".");
+            string who = RequiredFor(s, i, a);
+            if (a != null && a.SeenUtc.Year > 2000)
+                return "Required for " + who + " in the app list the device got at " + Txt.LocalTime(a.SeenUtc).Substring(0, 5) + ", but the device has not shown it.";
+            return "Intune lists it as required for " + who + ", but the device has not shown it.";
+        }
+
+        public static string[] NotSeenReasons(Session s, Item i)
+        {
+            AssignedApp a = DeviceApps.FindIme(s, i);
+            return new string[]
+            {
+                "It is only available in Company Portal for this user.",
+                "A requirement rule is not met (it would then show as Not applicable).",
+                "It installs later: the agent checks for apps every hour.",
+                "It is not assigned anymore" + (a != null && a.SeenUtc.Year > 2000 ? " (the list is from " + Txt.LocalTime(a.SeenUtc).Substring(0, 5) + ")." : ".")
+            };
+        }
+
+        // "this device", the user's name, or "this device (or its user)" when the target is not known.
+        static string RequiredFor(Session s, Item i, AssignedApp a)
+        {
+            string t = a != null && (a.Target == AppGroups.Device || a.Target == AppGroups.User) ? a.Target : AppPlace.TargetOf(s, i);
+            if (t == AppGroups.Device) return "this device";
+            if (t == AppGroups.User)
+            {
+                string u = Who.Short(s);
+                return string.IsNullOrEmpty(u) ? "the user of this device" : u;
+            }
+            return "this device (or its user)";
         }
 
         public const string OldAgentWords = "Agents before 3.0.1 do not send the Office CSP retries; update the agent to see why it waits.";
