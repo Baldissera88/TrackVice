@@ -425,7 +425,7 @@ namespace TrackVice
             {
                 section = new Phase();
                 section.Key = sectionKey = Phases.IntuneApps;
-                section.Name = Phases.Name(Phases.IntuneApps);
+                section.Name = AppPlace.OtherAppsName;
                 shown.Insert(lastEsp >= 0 ? lastEsp + 1 : shown.Count, section);
             }
             foreach (Phase p in shown)

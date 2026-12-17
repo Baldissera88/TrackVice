@@ -314,9 +314,9 @@ namespace TrackVice
                     en.Phase = g.Name;
                     en.PhaseKey = i.PhaseKey;
                     en.GroupKey = g.Key;
-                    en.Row = WatchHead.Row(i, clock);
+                    en.Row = WatchHead.Row(i, clock, layout);
                     en.Row.Sub = RowSub(s, i, en.Row);
-                    if (string.IsNullOrEmpty(en.Row.Tag) && layout.AfterSetup.Contains(i)) en.Row.Tag = AppPlace.AfterSetupTag;
+                    if (layout.Available.Contains(i)) en.Row.Sub = ExpectedApps.KindText(i) + " \u00b7 available in Company Portal";
                     entries.Add(en);
                     if (!visible) continue;
                     if (first == null) first = i;

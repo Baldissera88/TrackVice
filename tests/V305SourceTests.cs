@@ -33,13 +33,12 @@ namespace TrackVice.Tests
             Session none = V305Data.OldAgent();
             T.Check(ExpectedChoice.GraphNeeded(none, null), "source: a device without a list asks Graph");
             Session known = V305Data.UserCase();
-            if (DeviceApps.Known(known))
+            T.Check(DeviceApps.Known(known), "source: the user case device has a list");
             {
                 T.Check(!ExpectedChoice.GraphNeeded(known, dev), "source: a device with a named list does not ask Graph");
                 ExpectedSet unnamed = Set(ExpectedSources.Device, "");
                 T.Check(ExpectedChoice.GraphNeeded(known, unnamed), "source: a device list with a missing name asks Graph for names");
             }
-            else Console.WriteLine("V305Source: Graph-need checks for a known device skipped (needs Package A)");
         }
     }
 }

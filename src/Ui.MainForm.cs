@@ -963,7 +963,10 @@ namespace TrackVice
             BindSupport();
             cItems.Count = s.Items.Count;
             cActive.Count = s.CountActive;
-            cWaiting.Count = s.Count(State.Pending) + s.Count(State.Unknown);
+            // An app the device never showed after the deployment finished is not "waiting": it has its own group.
+            int quiet = 0;
+            foreach (Item ni in layout.NotSeen) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
+            cWaiting.Count = Math.Max(0, s.Count(State.Pending) + s.Count(State.Unknown) - quiet);
             cFailed.Count = s.Count(State.Failed);
             int warn = 0;
             foreach (Finding x in s.Findings) if (x.Severity >= 1) warn++;

@@ -1234,6 +1234,25 @@ namespace TrackVice
             return info.What;
         }
 
+        // When the card is shorter than its text (a small window): first "What to do" is left out, then the facts, so the
+        // explanation and the buttons stay in view.
+        int Squeeze()
+        {
+            if (info == null || folded || Height <= 0 || Width <= 0) return 0;
+            if (Need(0) <= Height) return 0;
+            return Need(1) <= Height ? 1 : 2;
+        }
+
+        int Need(int level)
+        {
+            int inner = Width - Pad * 2;
+            int h = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
+            if (level < 2) h += FactsH(inner);
+            int a = BoxH("", WhatShown(), inner), b = level == 0 ? BoxH("", info.Todo, inner) : 0;
+            h += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
+            return h + Dpi.S(40) + Pad;
+        }
+
         int BoxH(string label, string text, int w)
         {
             if (string.IsNullOrEmpty(text)) return 0;
@@ -1278,10 +1297,12 @@ namespace TrackVice
             if (info == null || Width <= 0 || folded) return;
             int inner = Width - Pad * 2;
             int y = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
-            y += FactsH(inner);
-            int a = BoxH("", WhatShown(), inner), b = BoxH("", info.Todo, inner);
+            if (Squeeze() < 2) y += FactsH(inner);
+            int a = BoxH("", WhatShown(), inner), b = BoxH("", Squeeze() == 0 ? info.Todo : null, inner);
             y += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
             int x = Pad, bh = Dpi.S(40), gap = Dpi.S(8);
+            // A card shorter than its text keeps the buttons in view, at the bottom.
+            if (Height > 0 && y + bh + Dpi.S(10) > Height) y = Math.Max(0, Height - bh - Dpi.S(10));
             foreach (FlatButton bt in new FlatButton[] { bCopy, bIntune, bLog })
             {
                 if (!bt.Visible) continue;
@@ -1382,9 +1403,9 @@ namespace TrackVice
             int th = Draw.WrapHeight(info.Title, OvFonts.Section, hw);
             Draw.Text(g, info.Title, OvFonts.Section, new Rectangle(Pad, y, hw, th), T.Text, Draw.Wrap);
             y += th + Dpi.S(14);
-            y = PaintFacts(g, y, inner);
+            if (Squeeze() < 2) y = PaintFacts(g, y, inner);
             y = Box(g, y, inner, "WHAT HAPPENED", WhatShown(), info.Bad ? T.ErrFg : T.Text3, info.Bad ? V3Look.Tint(T, T.Card, T.ErrFg, 0.20f, 0.10f) : T.CardAlt);
-            Box(g, y, inner, "WHAT TO DO", info.Todo, T.OkFg, T.CardAlt);
+            Box(g, y, inner, "WHAT TO DO", Squeeze() == 0 ? info.Todo : null, T.OkFg, T.CardAlt);
         }
 
         int PaintFacts(Graphics g, int y, int inner)

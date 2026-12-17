@@ -2,8 +2,7 @@ namespace TrackVice.Tests
 {
     using System;
 
-    // The demo scenarios show the apps by target (3.0.5). The checks that need the viewer model (Package A) or the IME parser
-    // (Package C) run only once those are in; before that they say so.
+    // The demo scenarios show the apps by target (3.0.5).
     public static class V305DemoTests
     {
         static Engine Play(string name, double minutes)
@@ -74,11 +73,7 @@ namespace TrackVice.Tests
             T.Check(teams != null && AppGroups.Target(teams) == AppGroups.User, "demo apps: Teams is a user app");
             T.Check(Find(s, "Contoso Intranet Shortcut") == null || Find(s, "Contoso Intranet Shortcut").Expected, "demo apps: the Intranet shortcut never arrives");
 
-            if (!DeviceApps.Known(s))
-            {
-                Console.WriteLine("V305Demo: layout checks skipped (need Package A and the IME parser of Package C)");
-                return;
-            }
+            T.Check(DeviceApps.Known(s), "demo apps: the device has its own app list");
             DateTime now = e.Now;
             AppLayout l = AppPlace.Of(s, now);
             T.Eq(1, l.NotSeen.Count, "demo apps: one required app is not on the device");
