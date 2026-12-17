@@ -432,6 +432,14 @@ namespace TrackVice
                     if (c != a.Command) { a.Command = c; n++; }
                 }
             }
+            // Names of the apps the device lists as assigned come from the logs and the registry.
+            if (s.Assigned != null)
+                foreach (AssignedApp a in s.Assigned)
+                {
+                    if (a == null) continue;
+                    string an = Mask(a.Name);
+                    if (an != a.Name) { a.Name = an; n++; }
+                }
             foreach (TEvent e in s.Events)
             {
                 string t = Mask(e.Text);

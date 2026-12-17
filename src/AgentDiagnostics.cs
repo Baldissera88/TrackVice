@@ -23,7 +23,8 @@ namespace TrackVice
         OfficeCsp,
         ClickToRun,
         DesktopAppManagement,
-        OfficeUpdatePolicy
+        OfficeUpdatePolicy,
+        ModernAppManagement
     }
 
     public static class DiagCommands
@@ -36,10 +37,11 @@ namespace TrackVice
         public const string OfficeCspKey = @"HKLM\SOFTWARE\Microsoft\OfficeCSP";
         public const string ClickToRunKey = @"HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration";
         public const string DesktopAppKey = @"HKLM\SOFTWARE\Microsoft\EnterpriseDesktopAppManagement";
+        public const string ModernAppKey = @"HKLM\SOFTWARE\Microsoft\EnterpriseModernAppManagement";
         public const string OfficeUpdateKey = @"HKLM\SOFTWARE\Policies\Microsoft\office\16.0\common\officeupdate";
 
         // The registry keys of apps.txt, in the order of the file.
-        public static readonly DiagTool[] AppKeys = new DiagTool[] { DiagTool.OfficeCsp, DiagTool.ClickToRun, DiagTool.DesktopAppManagement, DiagTool.OfficeUpdatePolicy };
+        public static readonly DiagTool[] AppKeys = new DiagTool[] { DiagTool.OfficeCsp, DiagTool.ClickToRun, DiagTool.DesktopAppManagement, DiagTool.ModernAppManagement, DiagTool.OfficeUpdatePolicy };
 
         // The file name in the Windows system folder.
         public static string Exe(DiagTool t)
@@ -52,6 +54,7 @@ namespace TrackVice
                 case DiagTool.OfficeCsp:
                 case DiagTool.ClickToRun:
                 case DiagTool.DesktopAppManagement:
+                case DiagTool.ModernAppManagement:
                 case DiagTool.OfficeUpdatePolicy: return "reg.exe";
                 case DiagTool.MdmDiagnostics: return "MdmDiagnosticsTool.exe";
                 default: throw new ArgumentException("Not a program TrackVice starts.");
@@ -67,6 +70,7 @@ namespace TrackVice
                 case DiagTool.OfficeCsp: return OfficeCspKey;
                 case DiagTool.ClickToRun: return ClickToRunKey;
                 case DiagTool.DesktopAppManagement: return DesktopAppKey;
+                case DiagTool.ModernAppManagement: return ModernAppKey;
                 case DiagTool.OfficeUpdatePolicy: return OfficeUpdateKey;
                 default: return null;
             }
@@ -83,6 +87,7 @@ namespace TrackVice
                 case DiagTool.OfficeCsp:
                 case DiagTool.ClickToRun:
                 case DiagTool.DesktopAppManagement:
+                case DiagTool.ModernAppManagement:
                 case DiagTool.OfficeUpdatePolicy: return "query \"" + RegKey(t) + "\" /s";
                 case DiagTool.MdmDiagnostics:
                     if (string.IsNullOrEmpty(cabFolder) || cabFolder.IndexOf('"') >= 0) throw new ArgumentException("The folder for the cab cannot be used.");

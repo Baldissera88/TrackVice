@@ -122,6 +122,16 @@ namespace TrackVice
                     o.Evidence = new Evidence(EvidenceKinds.LogLine, l.File, l.LineNo, Txt.Short(l.Raw, 300));
                 }
                 else o.OnlyIfExists = true;
+                // What the device itself lists as assigned. A line with no time of its own leaves no record: a made-up time
+                // would keep an app "current" after it was unassigned.
+                if (l.Utc.HasValue)
+                    o.Assigned = new AssignedApp
+                    {
+                        Id = p.Id, Name = p.Name, Kind = p.Store ? Kinds.StoreApp : Kinds.Win32App,
+                        // A TargetType other than 1 (user) or 2 (device) is a guess: Device.
+                        Target = p.Target ?? AppGroups.Device, Intent = p.Assignment,
+                        Source = AssignedSources.Ime, SeenUtc = l.Utc.Value
+                    };
                 output.Add(o);
             }
             return true;
