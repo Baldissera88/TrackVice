@@ -118,6 +118,9 @@ namespace TrackVice
         public string Select;
         public int Tab = -1;
         public bool Offline;
+        // Watch: "compact" or "comfortable"; "open", "folded" or "auto"; the top and the details folded.
+        public string Rows, Groups;
+        public bool TopFolded, DetailsFolded;
     }
 
     // What the shell gives every page.

@@ -493,6 +493,11 @@ namespace TrackVice
         readonly List<string> names = new List<string>();
         int selected;
         public event EventHandler SelectedChanged;
+#pragma warning disable 0067
+        public event Action ExpandAllClicked, CollapseAllClicked;
+        public event Action<bool> RowsChanged;
+#pragma warning restore 0067
+        public bool ToolsShown, Compact;
 
         public V3WatchTabs()
         {
@@ -637,6 +642,8 @@ namespace TrackVice
         {
             public string Phase, PhaseKey, PhaseLine;
             public WatchHead.ItemRow Row;
+            public WatchGroup Group;
+            public string GroupKey;
         }
 
         sealed class Canvas : FlatControl
@@ -670,6 +677,16 @@ namespace TrackVice
         int hoverIndex = -1;
         public string EmptyText = "No items yet.";
         public event Action<string> SelectionChanged;
+#pragma warning disable 0067
+        public event Action FoldsChanged;
+#pragma warning restore 0067
+        readonly Dictionary<string, bool> chosen = new Dictionary<string, bool>();
+        public bool Compact;
+        public Dictionary<string, bool> Chosen { get { return chosen; } }
+        public void SetChosen(IDictionary<string, bool> c) { chosen.Clear(); if (c != null) foreach (KeyValuePair<string, bool> k in c) chosen[k.Key] = k.Value; }
+        public void OpenGroup(string key, bool scroll) { }
+        public void ExpandAll() { }
+        public void CollapseAll() { }
         Theme theme = Theme.Light();
 
         public V3ItemList()
@@ -921,6 +938,18 @@ namespace TrackVice
         public readonly FlatButton bLog = new FlatButton("Show log lines", Glyphs.Log);
         WatchHead.Explain info;
         public string EmptyText = "Choose an item to see what happened.";
+#pragma warning disable 0067
+        public event Action FoldToggled;
+#pragma warning restore 0067
+        public bool Folded { get; set; }
+        public static int FoldedWidth { get { return Dpi.S(40); } }
+        List<ItemFact> facts;
+        public List<ItemFact> Facts { get { return facts; } }
+        public void Set(WatchHead.Explain e, List<ItemFact> f, bool intune, bool log)
+        {
+            facts = f;
+            Set(e, intune, log);
+        }
 
         public V3ItemDetails()
         {

@@ -163,6 +163,7 @@ namespace TrackVice
             Fonts.Init();
             StartTrace.Mark("fonts");
             SignInMethod.Store = new PrefsSettingStore();
+            WatchPrefs.Current = new WatchPrefs(new PrefsSettingStore());
             try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); } catch (Exception) { }
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
@@ -203,6 +204,10 @@ namespace TrackVice
                 else if (low == "--range" && i + 1 < args.Length) o.Range = args[++i].ToLowerInvariant();
                 else if (low == "--customer" && i + 1 < args.Length) o.Customer = args[++i];
                 else if (low == "--fold") o.Fold = true;
+                else if (low == "--rows" && i + 1 < args.Length) o.Rows = args[++i].ToLowerInvariant();
+                else if (low == "--groups" && i + 1 < args.Length) o.Groups = args[++i].ToLowerInvariant();
+                else if (low == "--top" && i + 1 < args.Length) o.TopFolded = args[++i].ToLowerInvariant() == "fold";
+                else if (low == "--details" && i + 1 < args.Length) o.DetailsFolded = args[++i].ToLowerInvariant() == "fold";
                 else if (low == "--offline") o.Offline = true;
                 else if (low == VersionHost.StateArg && i + 1 < args.Length) o.UpdateState = args[++i].ToLowerInvariant();
                 else if (AppUpdate.IsResumeWatch(a)) o.ResumeWatch = true;
@@ -212,6 +217,7 @@ namespace TrackVice
             }
             // Pictures and demos show made-up Windows paths, not the folder they run from.
             ShownPath.Pretend = o.Demo != null || o.Shot != null;
+            if (o.Shot != null) WatchPrefs.Current.ReadOnly = true;
             StartTrace.Mark("arguments");
             using (MainForm f = new MainForm(o))
             {
@@ -235,6 +241,9 @@ namespace TrackVice
         // The new layout (3.0): --layout new|classic, and for pictures --range, --customer, --fold and --offline.
         public string Layout, Range, Customer;
         public bool Fold, Offline;
+        // Pictures of Watch: --rows compact|comfortable, --groups open|folded|auto, --top fold, --details fold.
+        public string Rows, Groups;
+        public bool TopFolded, DetailsFolded;
         // Set by an update that restarted TrackVice while it watched this device.
         public bool ResumeWatch;
         public string Upload;

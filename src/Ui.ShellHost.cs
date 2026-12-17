@@ -538,6 +538,10 @@ namespace TrackVice
                 r.Select = start.Select;
                 r.Tab = start.Tab;
                 r.Offline = start.Offline;
+                r.Rows = start.Rows;
+                r.Groups = start.Groups;
+                r.TopFolded = start.TopFolded;
+                r.DetailsFolded = start.DetailsFolded;
                 p.Shot(r);
             }
             ActiveControl = null;

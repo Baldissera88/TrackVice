@@ -202,6 +202,15 @@ namespace TrackVice
         public string EmptyText = "Nothing to show yet.";
         public event EventHandler SelectionChanged;
         public event Action<Phase> SpinTick;
+#pragma warning disable 0067
+        public event Action FoldsChanged;
+#pragma warning restore 0067
+        readonly Dictionary<string, bool> chosen = new Dictionary<string, bool>();
+        public bool Compact;
+        public Dictionary<string, bool> Chosen { get { return chosen; } }
+        public void SetChosen(IDictionary<string, bool> c) { chosen.Clear(); if (c != null) foreach (KeyValuePair<string, bool> k in c) chosen[k.Key] = k.Value; }
+        public void ExpandAll() { }
+        public void CollapseAll() { }
         public Action<ContextMenuStrip, Item> MenuExtras;
 
         int ItemH { get { return Dpi.S(56); } }

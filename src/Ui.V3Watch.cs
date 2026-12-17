@@ -10,8 +10,7 @@ namespace TrackVice
     // shown in the same place.
     public sealed class V3WatchView : Panel, IThemed
     {
-        public readonly V3WatchCard Card = new V3WatchCard();
-        public readonly V3PhaseCards Phases = new V3PhaseCards();
+        public readonly V3WatchTop TopBar = new V3WatchTop();
         public readonly V3Frame Frame = new V3Frame();
         public readonly V3WatchTabs Tabs = new V3WatchTabs();
         public readonly V3ItemList List = new V3ItemList();
@@ -36,8 +35,7 @@ namespace TrackVice
             Frame.Controls.Add(area);
             Frame.Controls.Add(Tabs);
             Frame.Padding = new Padding(1);
-            Controls.Add(Card);
-            Controls.Add(Phases);
+            Controls.Add(TopBar);
             Controls.Add(Frame);
             Controls.Add(Details);
             Resize += delegate { Lay(); };
@@ -55,16 +53,9 @@ namespace TrackVice
             int x = Math.Max(pad, (avail - w) / 2);
             int y = pad;
             SuspendLayout();
-            int ch = Card.Measure(w);
-            Card.SetBounds(x, y, w, ch);
-            y += ch + gap;
-            int ph = Phases.Measure(w);
-            Phases.Visible = ph > 0;
-            if (ph > 0)
-            {
-                Phases.SetBounds(x, y, w, ph);
-                y += ph + gap;
-            }
+            int th = TopBar.Measure(w);
+            TopBar.SetBounds(x, y, w, th);
+            y += th + gap;
             bool items = ItemsShown;
             Details.Visible = items;
             int view = Math.Max(Dpi.S(320), ClientSize.Height - y - pad);
@@ -77,7 +68,8 @@ namespace TrackVice
             }
             else if (two)
             {
-                int left = (w - gap) * 58 / 100;
+                int right = Details.Folded ? V3ItemDetails.FoldedWidth : 0;
+                int left = right > 0 ? w - right - gap : (w - gap) * 58 / 100;
                 Frame.SetBounds(x, y, left, view);
                 Details.SetBounds(x + left + gap, y, w - left - gap, Math.Min(view, Math.Max(Dpi.S(200), Details.Measure(w - left - gap))));
                 total = y + view + pad;
@@ -99,8 +91,7 @@ namespace TrackVice
         {
             theme = t;
             BackColor = t.Bg;
-            Card.ApplyTheme(t);
-            Phases.ApplyTheme(t);
+            TopBar.ApplyTheme(t);
             Frame.Th = t;
             Frame.BackColor = t.Card;
             Tabs.ApplyTheme(t);
@@ -138,6 +129,13 @@ namespace TrackVice
         bool active, hosted;
         int wantTab = -1;
         V3WatchState last;
+        // A picture with --groups auto ignores what is remembered.
+        bool ignoreFolds;
+
+        static WatchPrefs Prefs
+        {
+            get { return WatchPrefs.Current ?? (WatchPrefs.Current = new WatchPrefs(new MemorySettingStore())); }
+        }
 
         public V3WatchPage()
         {
@@ -148,12 +146,18 @@ namespace TrackVice
             timer.Interval = 1000;
             timer.Tick += Safe.Wrap(delegate { Refresh(false); });
             head.WatchClicked += Safe.Wrap(delegate { if (ToggleWatch != null) ToggleWatch(); Refresh(true); });
-            view.Card.bTicket.Click += Safe.Wrap(delegate { if (CopyTicket != null) CopyTicket(); });
-            view.Card.bShare.Click += Safe.Wrap(delegate { if (ShareLive != null) ShareLive(); });
-            view.Card.bDiag.Click += Safe.Wrap(delegate { if (CollectDiagnostics != null) CollectDiagnostics(); });
-            view.Card.bLogs.Click += Safe.Wrap(delegate { if (ShowToolsMenu != null) ShowToolsMenu(view.Card.bLogs); });
+            view.TopBar.bTicket.Click += Safe.Wrap(delegate { if (CopyTicket != null) CopyTicket(); });
+            view.TopBar.bShare.Click += Safe.Wrap(delegate { if (ShareLive != null) ShareLive(); });
+            view.TopBar.bDiag.Click += Safe.Wrap(delegate { if (CollectDiagnostics != null) CollectDiagnostics(); });
+            view.TopBar.bLogs.Click += Safe.Wrap(delegate { if (ShowToolsMenu != null) ShowToolsMenu(view.TopBar.bLogs); });
             view.Tabs.SelectedChanged += Safe.Wrap(delegate { if (SetTab != null) SetTab(view.Tabs.Selected); ShowTab(); });
-            view.Phases.Clicked += delegate (string key) { Safe.Run(delegate { view.Tabs.Selected = 0; view.List.SelectPhase(key); view.List.FocusList(); }); };
+            view.TopBar.PhaseClicked += delegate (string key) { Safe.Run(delegate { view.Tabs.Selected = 0; view.List.SelectPhase(key); view.List.FocusList(); }); };
+            view.TopBar.FoldToggled += delegate { Safe.Run(delegate { Prefs.TopFolded = !Prefs.TopFolded; view.TopBar.Folded = Prefs.TopFolded; view.Lay(); }); };
+            view.Details.FoldToggled += delegate { Safe.Run(delegate { Prefs.DetailsFolded = !Prefs.DetailsFolded; view.Details.Folded = Prefs.DetailsFolded; view.Lay(); }); };
+            view.List.FoldsChanged += delegate { Safe.Run(delegate { if (last != null && last.Computer != null) Prefs.SetFolds(last.Computer, view.List.Chosen); }); };
+            view.Tabs.RowsChanged += delegate (bool compact) { Safe.Run(delegate { Prefs.Compact = compact; view.List.Compact = compact; view.Tabs.Compact = compact; view.Lay(); }); };
+            view.Tabs.ExpandAllClicked += delegate { Safe.Run(delegate { view.List.ExpandAll(); }); };
+            view.Tabs.CollapseAllClicked += delegate { Safe.Run(delegate { view.List.CollapseAll(); }); };
             view.List.SelectionChanged += delegate (string key) { Safe.Run(delegate { Picked(key); }); };
             view.Details.bCopy.Click += Safe.Wrap(delegate
             {
@@ -255,10 +259,12 @@ namespace TrackVice
 
         void Build(V3WatchState w)
         {
-            view.Card.Set(w);
+            view.TopBar.Set(w);
+            view.TopBar.Folded = Prefs.TopFolded;
+            view.Details.Folded = Prefs.DetailsFolded;
+            view.List.Compact = view.Tabs.Compact = Prefs.Compact;
             if (w == null || w.S == null)
             {
-                view.Phases.SetItems(null);
                 view.List.EmptyText = "Nothing to show yet.";
                 view.List.SetEntries(null, null);
                 view.Tabs.SetTexts("Items", "Timeline", "Gantt", "Findings", "Session");
@@ -268,22 +274,25 @@ namespace TrackVice
             }
             Session s = w.S;
             DateTime clock = w.NowUtc;
-            List<WatchHead.PhaseCard> cards = WatchHead.Phases(s, clock);
-            view.Phases.SetItems(cards);
+            if (!ignoreFolds && w.Computer != null) view.List.SetChosen(Prefs.Folds(w.Computer));
+            List<WatchGroup> groups = WatchGroups.Build(s, clock);
             List<V3ItemList.Entry> entries = new List<V3ItemList.Entry>();
             Item firstFailed = null, firstActive = null, first = null;
-            foreach (Phase p in s.OrderedPhases)
+            foreach (WatchGroup g in groups)
             {
                 V3ItemList.Entry h = new V3ItemList.Entry();
-                h.Phase = p.Name;
-                h.PhaseKey = p.Key;
-                h.PhaseLine = WatchHead.PhaseLine(p);
+                h.Phase = g.Name;
+                h.PhaseKey = g.PhaseKey;
+                h.PhaseLine = g.Line;
+                h.Group = g;
+                h.GroupKey = g.Key;
                 entries.Add(h);
-                foreach (Item i in p.Items)
+                foreach (Item i in g.Items)
                 {
                     V3ItemList.Entry en = new V3ItemList.Entry();
-                    en.Phase = p.Name;
-                    en.PhaseKey = p.Key;
+                    en.Phase = g.Name;
+                    en.PhaseKey = g.PhaseKey;
+                    en.GroupKey = g.Key;
                     en.Row = WatchHead.Row(i, clock);
                     entries.Add(en);
                     if (first == null) first = i;
@@ -301,10 +310,9 @@ namespace TrackVice
             view.List.SetEntries(entries, want);
             selectedKey = want;
             if (want != null) view.List.Select(want, false);
-            view.Phases.Selected = want != null ? view.List.PhaseOf(want) : null;
+            view.TopBar.SelectedPhase = want != null ? view.List.PhaseOf(want) : null;
             view.Tabs.SetTexts("Items " + s.Items.Count, "Timeline " + s.Events.Count, "Gantt", "Findings " + s.Findings.Count, "Session");
             ShowDetails(w);
-            view.Phases.Invalidate();
             view.Lay();
             if (changed) view.List.ScrollToSelected();
         }
@@ -314,15 +322,14 @@ namespace TrackVice
             if (w == null || w.S == null || selectedKey == null) { view.Details.Set(null, false, false); return; }
             Item i = w.S.Find(selectedKey);
             if (i == null) { view.Details.Set(null, false, false); return; }
-            view.Details.Set(WatchHead.Of(w.S, i, w.NowUtc), w.IntuneKnown, i.LogFile != null);
+            view.Details.Set(WatchHead.Of(w.S, i, w.NowUtc), ItemFacts.Of(w.S, i, w.NowUtc, w.Mode), w.IntuneKnown, i.LogFile != null);
         }
 
         void Picked(string key)
         {
             selectedKey = key;
             if (SelectItem != null) SelectItem(key);
-            view.Phases.Selected = view.List.PhaseOf(key);
-            view.Phases.Invalidate();
+            view.TopBar.SelectedPhase = view.List.PhaseOf(key);
             ShowDetails(last);
             view.Lay();
             RaiseStateChanged();
@@ -338,7 +345,7 @@ namespace TrackVice
             if (t == 0 && SelectedItem != null)
             {
                 string k = SelectedItem();
-                if (k != null && k != selectedKey) { selectedKey = k; view.List.Select(k, true); view.Phases.Selected = view.List.PhaseOf(k); ShowDetails(last); }
+                if (k != null && k != selectedKey) { selectedKey = k; view.List.Select(k, true); view.TopBar.SelectedPhase = view.List.PhaseOf(k); ShowDetails(last); }
             }
             ShowTab();
             RaiseStateChanged();
@@ -382,10 +389,21 @@ namespace TrackVice
         public override void Shot(ShotRequest r)
         {
             active = true;
+            Prefs.ReadOnly = true;
+            if (r != null)
+            {
+                if (r.Rows == "compact" || r.Rows == "comfortable") Prefs.Compact = r.Rows == "compact";
+                if (r.TopFolded) Prefs.TopFolded = true;
+                if (r.DetailsFolded) Prefs.DetailsFolded = true;
+                ignoreFolds = r.Groups == "auto" || r.Groups == "open" || r.Groups == "folded";
+                if (ignoreFolds) view.List.SetChosen(null);
+            }
             if (r != null && r.Tab > 0 && SetTab != null) { SetTab(r.Tab); view.Tabs.Follow(r.Tab); }
             if (r != null && !string.IsNullOrEmpty(r.Select)) wantItem = FindItem(r.Select);
             lastSig = null;
             Refresh(true);
+            if (r != null && r.Groups == "open") view.List.ExpandAll();
+            else if (r != null && r.Groups == "folded") view.List.CollapseAll();
             ExternalTabChanged();
             view.Lay();
         }
