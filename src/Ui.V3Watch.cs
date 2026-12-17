@@ -131,6 +131,8 @@ namespace TrackVice
         V3WatchState last;
         // A picture with --groups auto ignores what is remembered.
         bool ignoreFolds, autoOpening;
+        // The row was chosen by the user: a refresh keeps it, also when its group is folded.
+        bool userPicked;
         // The groups of the list as built last, and the device whose remembered folds the list holds.
         List<WatchGroup> groups = new List<WatchGroup>();
         string foldsFor;
@@ -327,7 +329,9 @@ namespace TrackVice
             if (want == null) want = selectedKey;
             if (want == null && SelectedItem != null) want = SelectedItem();
             // A choice nobody asked for must sit in a group that is open: the details never show a hidden row.
-            if (want != null && wantFixed == false && !inOpen.ContainsKey(want) && s.Find(want) != null && first != null) want = null;
+            bool kept = userPicked && want != null && want == selectedKey && s.Find(want) != null;
+            if (!kept) userPicked = false;
+            if (want != null && !wantFixed && !kept && !inOpen.ContainsKey(want) && s.Find(want) != null && first != null) want = null;
             if (want == null || s.Find(want) == null) want = firstFailed != null ? firstFailed.Key : firstActive != null ? firstActive.Key : first != null ? first.Key : null;
             view.List.EmptyText = s.Items.Count == 0 ? "Items show up here as soon as a deployment starts." : "No items.";
             bool changed = want != selectedKey;
@@ -386,6 +390,7 @@ namespace TrackVice
         void Picked(string key)
         {
             selectedKey = key;
+            userPicked = key != null;
             if (SelectItem != null) SelectItem(key);
             view.TopBar.SelectedPhase = view.List.PhaseOf(key);
             ShowDetails(last);
@@ -403,7 +408,7 @@ namespace TrackVice
             if (t == 0 && SelectedItem != null)
             {
                 string k = SelectedItem();
-                if (k != null && k != selectedKey) { selectedKey = k; view.List.Select(k, true); view.TopBar.SelectedPhase = view.List.PhaseOf(k); ShowDetails(last); }
+                if (k != null && k != selectedKey) { selectedKey = k; userPicked = true; view.List.Select(k, true); view.TopBar.SelectedPhase = view.List.PhaseOf(k); ShowDetails(last); }
             }
             ShowTab();
             RaiseStateChanged();

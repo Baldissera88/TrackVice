@@ -80,20 +80,21 @@ namespace TrackVice
             return t;
         }
 
+        // Every item of the phase, as the phase strip and the group header count them, so the three always agree.
         static void Count(Session s, Phase p, out int done, out int total)
         {
-            done = 0; total = 0;
-            bool holds = ExpectedApps.HoldsOpen(s);
-            foreach (Item i in p.Items)
-            {
-                if (!Counts(s, i, holds)) continue;
-                total++;
-                if (States.IsComplete(i.State)) done++;
-            }
+            done = p.Done;
+            total = p.Items.Count;
         }
 
         // The title of the head while it runs: the phase, its count and what it waits for.
         public static string HeadTitle(Session s, State overall)
+        {
+            return HeadTitle(s, overall, 2, 2);
+        }
+
+        // The same with at most failMax failed and waitMax waiting names.
+        public static string HeadTitle(Session s, State overall, int failMax, int waitMax)
         {
             if (overall != State.Installing) return WatchHead.Title(s, overall);
             Phase p = CurrentPhase(s);
@@ -105,11 +106,34 @@ namespace TrackVice
             int done, total;
             Count(s, p, out done, out total);
             string t = p.Name + " \u00b7 " + done + " of " + total;
-            string f = FailedPart(s, p, 2);
+            string f = FailedPart(s, p, failMax);
             if (f.Length > 0) t += " \u00b7 " + f;
-            string w = WaitingFor(s, p, 2);
+            string w = WaitingFor(s, p, waitMax);
             if (w.Length > 0) t += " \u00b7 waiting for: " + w;
             return t;
+        }
+
+        // The head title in at most maxLines lines: two waiting names, then one ("A and 3 more"), then one failed name, then
+        // cut with an ellipsis. lines tells how many lines a text takes.
+        public static string FitTitle(Session s, State overall, Func<string, int> lines, int maxLines)
+        {
+            List<string> tries = new List<string>();
+            if (overall == State.Installing && s != null)
+            {
+                tries.Add(HeadTitle(s, overall, 2, 2));
+                tries.Add(HeadTitle(s, overall, 2, 1));
+                tries.Add(HeadTitle(s, overall, 1, 1));
+            }
+            else tries.Add(WatchHead.Title(s, overall));
+            return FitLines(tries, lines, maxLines);
+        }
+
+        // The first text that fits in maxLines lines, else the last one cut with an ellipsis.
+        public static string FitLines(List<string> tries, Func<string, int> lines, int maxLines)
+        {
+            if (tries == null || tries.Count == 0) return "";
+            foreach (string t in tries) if (string.IsNullOrEmpty(t) || lines(t) <= maxLines) return t;
+            return RowFit.Ellipsis(tries[tries.Count - 1], maxLines, lines);
         }
 
         // The one line of the folded top: "96 % \u00b7 Account setup \u00b7 ~5 min left".

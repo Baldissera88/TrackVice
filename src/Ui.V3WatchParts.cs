@@ -151,6 +151,11 @@ namespace TrackVice
         public readonly FlatButton bLogs = new FlatButton("Open in LogVice", Glyphs.Log);
         public readonly FlatButton bDiag = new FlatButton("Collect diagnostics", Glyphs.Log);
         string kicker = "", title = "", line = "";
+        // The title is fitted to two lines for the width it gets: fewer names first, then an ellipsis.
+        Session titleSession;
+        State titleState;
+        string fitted;
+        int fittedFor = -1;
         double progress;
         int level;
         bool noNumber;
@@ -192,6 +197,8 @@ namespace TrackVice
             {
                 kicker = "";
                 title = "Nothing to watch yet";
+                titleSession = null;
+                fittedFor = -1;
                 line = "Open a device from Devices, or follow this PC.";
                 progress = 0;
                 noNumber = true;
@@ -215,9 +222,13 @@ namespace TrackVice
             else
             {
                 title = WatchHead.Title(s, o);
+                titleSession = s;
+                titleState = o;
                 line = WatchHead.Line(s, o);
                 if (o == State.Installing && words.Lead.Length > 0) line += " " + words.Lead + (words.Details.Length > 0 ? ", " + words.Details[0] : "") + ".";
             }
+            if (noNumber) titleSession = null;
+            fittedFor = -1;
             progress = Math.Max(0, Math.Min(1, w.Progress));
             glide.To(progress);
             level = WatchHead.OverallLevel(o, noNumber);
@@ -254,10 +265,23 @@ namespace TrackVice
             return Math.Max(Dpi.S(160), w);
         }
 
+        // The title for this text width, in two lines at most.
+        string Title(int tw)
+        {
+            if (fittedFor == tw && fitted != null) return fitted;
+            int one = Math.Max(1, Draw.WrapHeight("Ag", Fonts.Display, tw));
+            Func<string, int> lines = delegate (string t) { return (int)Math.Round(Draw.WrapHeight(t, Fonts.Display, tw) / (double)one); };
+            fitted = titleSession != null
+                ? WatchSummary.FitTitle(titleSession, titleState, lines, 2)
+                : WatchSummary.FitLines(new List<string> { title }, lines, 2);
+            fittedFor = tw;
+            return fitted;
+        }
+
         int TextHeight(int width)
         {
             int tw = TextWidth(width);
-            int h = Fonts.SmallSemibold.Height + Dpi.S(4) + Draw.WrapHeight(title, Fonts.Display, tw) + Dpi.S(6) + Draw.WrapHeight(line, Fonts.Ui, tw);
+            int h = Fonts.SmallSemibold.Height + Dpi.S(4) + Draw.WrapHeight(Title(tw), Fonts.Display, tw) + Dpi.S(6) + Draw.WrapHeight(line, Fonts.Ui, tw);
             return h;
         }
 
@@ -330,8 +354,9 @@ namespace TrackVice
             int y = Wide(Width) ? Math.Max(Pad, (Height - th) / 2) : Pad;
             Draw.Text(g, kicker, Fonts.SmallSemibold, new Rectangle(x, y, tw, Fonts.SmallSemibold.Height + 2), ac, Draw.Line);
             y += Fonts.SmallSemibold.Height + Dpi.S(4);
-            int hh = Draw.WrapHeight(title, Fonts.Display, tw);
-            Draw.Text(g, title, Fonts.Display, new Rectangle(x, y, tw, hh), T.Text, Draw.Wrap);
+            string tt = Title(tw);
+            int hh = Draw.WrapHeight(tt, Fonts.Display, tw);
+            Draw.Text(g, tt, Fonts.Display, new Rectangle(x, y, tw, hh), T.Text, Draw.Wrap);
             y += hh + Dpi.S(6);
             Draw.Text(g, line, Fonts.Ui, new Rectangle(x, y, tw, Draw.WrapHeight(line, Fonts.Ui, tw) + 2), T.Text2, Draw.Wrap);
         }
@@ -349,6 +374,8 @@ namespace TrackVice
         readonly FlatButton bExpand = new FlatButton("Expand all", null);
         readonly FlatButton bCollapse = new FlatButton("Collapse all", null);
         readonly Segmented rows = new Segmented("Comfortable", "Compact");
+        // The row size as one small button when the switch does not fit: it names the size a click goes to.
+        readonly FlatButton bRows = new FlatButton("Compact", null);
         readonly ToolTip tip = new ToolTip();
         bool toolsShown = true, compact, setting;
 
@@ -363,12 +390,18 @@ namespace TrackVice
             get { return compact; }
             set
             {
+                bool was = compact;
                 compact = value;
                 setting = true;
                 rows.Selected = value ? 1 : 0;
                 setting = false;
+                bRows.Text = RowsText(value);
+                bRows.AccessibleName = "Row size: " + (value ? "compact" : "comfortable");
+                if (was != value) LayTools();
             }
         }
+
+        public static string RowsText(bool compact) { return compact ? "Comfortable" : "Compact"; }
 
         public V3WatchTabs()
         {
@@ -397,6 +430,18 @@ namespace TrackVice
             };
             tip.SetToolTip(rows, "Row size");
             Controls.Add(rows);
+            bRows.Quiet = true;
+            bRows.Compact = true;
+            bRows.Height = Dpi.S(30);
+            bRows.AutoWidth();
+            bRows.AccessibleName = "Row size: comfortable";
+            bRows.Click += delegate
+            {
+                Compact = !compact;
+                if (RowsChanged != null) RowsChanged(compact);
+            };
+            tip.SetToolTip(bRows, "Row size");
+            Controls.Add(bRows);
             Resize += delegate { LayTools(); };
         }
 
@@ -405,22 +450,27 @@ namespace TrackVice
             base.ApplyTheme(t);
             bExpand.ApplyTheme(t);
             bCollapse.ApplyTheme(t);
+            bRows.ApplyTheme(t);
             rows.ApplyTheme(t);
         }
 
-        // From the right: the row size, Collapse all, Expand all. When the room is short the row size goes first, then the two buttons.
+        // From the right: the row size, Collapse all, Expand all. When the room is short the row size becomes one small
+        // button and Expand all and Collapse all go first (a header click still folds); the row size is also in Settings > Appearance.
         void LayTools()
         {
             bool on = toolsShown && selected == 0 && Width > 0;
             int left = names.Count > 0 ? TabRect(names.Count - 1).Right + Dpi.S(16) : Dpi.S(12);
             int gap = Dpi.S(6);
             int room = Width - Dpi.S(12) - left;
-            int both = bCollapse.Width + bExpand.Width + gap;
-            bool showRows = on && rows.Width + gap + both <= room;
-            bool showButtons = on && both <= room;
+            // The button fits the longer of its two words, so it does not move when it flips.
+            int toggleW = Math.Max(Draw.Measure(RowsText(true), Fonts.Ui).Width, Draw.Measure(RowsText(false), Fonts.Ui).Width) + Dpi.S(24);
+            int[] plan = WatchTools.Plan(on ? room : -1, rows.Width, toggleW, bExpand.Width, bCollapse.Width, gap);
+            bool showSeg = plan[0] == 2, showToggle = plan[0] == 1, showButtons = plan[1] == 1;
             int x = Width - Dpi.S(12);
-            rows.Visible = showRows;
-            if (showRows) { x -= rows.Width; rows.Location = new Point(x, (Height - rows.Height) / 2); x -= gap; }
+            rows.Visible = showSeg;
+            bRows.Visible = showToggle;
+            if (showSeg) { x -= rows.Width; rows.Location = new Point(x, (Height - rows.Height) / 2); x -= gap; }
+            if (showToggle) { bRows.Width = toggleW; x -= toggleW; bRows.Location = new Point(x, (Height - bRows.Height) / 2); x -= gap; }
             bCollapse.Visible = bExpand.Visible = showButtons;
             if (!showButtons) return;
             x -= bCollapse.Width; bCollapse.Location = new Point(x, (Height - bCollapse.Height) / 2); x -= gap;
@@ -615,8 +665,15 @@ namespace TrackVice
             set
             {
                 if (value == compact) return;
+                // The chosen row (or else the first row in sight) stays where it is on the screen.
+                int y = -AutoScrollPosition.Y, anchor = -1;
+                int sel = selectedKey != null ? IndexOfKey(selectedKey) : -1;
+                if (sel >= 0 && sel < tops.Count && heights[sel] > 0 && tops[sel] >= y && tops[sel] < y + ClientSize.Height) anchor = sel;
+                else for (int k = 0; k < tops.Count; k++) if (heights[k] > 0 && tops[k] + heights[k] > y) { anchor = k; break; }
+                int off = anchor >= 0 ? tops[anchor] - y : 0;
                 compact = value;
-                RelayKeep();
+                Relay();
+                if (anchor >= 0 && anchor < tops.Count) AutoScrollPosition = new Point(0, Math.Max(0, tops[anchor] - off));
                 canvas.Invalidate();
             }
         }
@@ -664,8 +721,9 @@ namespace TrackVice
         public void Select(string key, bool scroll)
         {
             if (key != null && IndexOfKey(key) < 0) return;
+            // A refresh that keeps the same row leaves the keys on a header the user moved to.
+            if (scroll || key != selectedKey) curHead = null;
             selectedKey = key;
-            curHead = null;
             // A jump to an item that sits in a folded group opens the group.
             if (scroll && key != null)
             {
@@ -1101,7 +1159,8 @@ namespace TrackVice
 
         public V3ItemDetails()
         {
-            TabStop = false;
+            // Tab reaches the panel; Enter or Space folds or shows it, like a click on the chevron.
+            TabStop = true;
             AccessibleRole = AccessibleRole.Grouping;
             AccessibleName = "Item details";
             tip.SetToolTip(this, "Hide details");
@@ -1244,10 +1303,26 @@ namespace TrackVice
             if (e.Button == MouseButtons.Left && (folded || ChevRect().Contains(e.Location)) && FoldToggled != null) FoldToggled();
         }
 
+        protected override bool IsInputKey(Keys keyData)
+        {
+            Keys k = keyData & Keys.KeyCode;
+            return k == Keys.Enter || k == Keys.Space || base.IsInputKey(keyData);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if ((e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) && FoldToggled != null) { e.Handled = true; FoldToggled(); }
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
         void PaintChevron(Graphics g, bool pointLeft)
         {
             Rectangle r = ChevRect();
             if (overChevron) Shapes.Fill(g, new RectangleF(r.X, r.Y, r.Width, r.Height), Dpi.S(8), T.CardAlt);
+            if (Focused) Shapes.Stroke(g, new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), Dpi.S(8), T.Accent, 1.5f);
             System.Drawing.Drawing2D.SmoothingMode old = g.SmoothingMode;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, d = Dpi.S(5), h = Dpi.S(5);

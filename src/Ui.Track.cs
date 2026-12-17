@@ -213,7 +213,13 @@ namespace TrackVice
             set
             {
                 if (compact == value) return;
+                // The chosen row (or else the first row in sight) stays where it is on the screen.
+                int anchor = -1, off = 0;
+                if (selected >= 0 && selected < rows.Count && Y(selected) - top >= 0 && Y(selected) - top < Height) anchor = selected;
+                else for (int k = 0, y = 0; k < rows.Count; y += H(k), k++) if (y + H(k) > top) { anchor = k; break; }
+                if (anchor >= 0) off = Y(anchor) - top;
                 compact = value;
+                if (anchor >= 0) top = Y(anchor) - off;
                 ClampTop();
                 Invalidate();
             }

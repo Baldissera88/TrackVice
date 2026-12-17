@@ -2017,6 +2017,12 @@ namespace TrackVice
                 Finder.StuckAfter = TimeSpan.FromMinutes(Settings.StuckMinutes);
                 if (engine != null) { Finder.Run(engine.S, engine.Now, engine.Mode == Modes.Live || engine.Mode == Modes.Demo); Bind(); }
             };
+            d.RowsChanged += delegate
+            {
+                bool c = WatchPrefs.Current != null && WatchPrefs.Current.Compact;
+                list.Compact = c;
+                rowSize.Selected = c ? 1 : 0;
+            };
             d.SidebarChanged += delegate
             {
                 view.Folded = Prefs.GetBool("SidebarFolded", false);

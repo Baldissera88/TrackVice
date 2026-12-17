@@ -338,6 +338,8 @@ namespace TrackVice
     public sealed partial class SettingsDialog : PageForm
     {
         public event EventHandler ThemeChanged, IntervalChanged, StuckChanged, LayoutChanged, SidebarChanged;
+        // The row size of the Watch list changed (Settings > Appearance).
+        public event EventHandler RowsChanged;
         // A subject was shown. The Settings page of the new layout keeps it in its navigation state.
         public event EventHandler PageShown;
         // A setting that changes what is read was changed, so a live session should read the device again.

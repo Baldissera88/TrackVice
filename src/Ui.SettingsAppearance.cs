@@ -5,7 +5,7 @@ namespace TrackVice
     using System.Drawing;
     using System.Windows.Forms;
 
-    // Settings > Appearance: the layout, the range pages start with, and the sidebar.
+    // Settings > Appearance: the layout, the range pages start with, the sidebar and the row size of Watch.
     public sealed partial class SettingsDialog
     {
         // The layout the window shows now, or null to read the saved choice. Set by the window before Settings opens.
@@ -59,6 +59,16 @@ namespace TrackVice
                 if (SidebarChanged != null) SidebarChanged(this, EventArgs.Empty);
             });
             l.Add(Bind("sidebar", new SettingRow(Glyphs2.Apps, "Fold the sidebar", null, fold)));
+
+            Segmented rows = new Segmented("Comfortable", "Compact");
+            rows.AccessibleName = "Row size";
+            rows.Selected = WatchPrefs.Current != null && WatchPrefs.Current.Compact ? 1 : 0;
+            rows.Changed += Safe.Wrap(delegate
+            {
+                if (WatchPrefs.Current != null) WatchPrefs.Current.Compact = rows.Selected == 1;
+                if (RowsChanged != null) RowsChanged(this, EventArgs.Empty);
+            });
+            l.Add(Bind("watchrows", new SettingRow(Glyphs2.Apps, "Row size on Watch", null, rows)));
         }
     }
 }

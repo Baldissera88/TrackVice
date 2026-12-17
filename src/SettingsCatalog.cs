@@ -234,6 +234,8 @@ namespace TrackVice
                 "time range period days today 24 hours 7 days 30 days 90 days 12 months", "TimeRange", "7d"),
             D("sidebar", Appearance, "Fold the sidebar", "Show only the icons of the sidebar. It also folds by itself when the window is narrow.",
                 "Ctrl+B folds or unfolds it in the new layout.", "sidebar fold icons narrow collapse", "SidebarFolded", "0"),
+            D("watchrows", Appearance, "Row size on Watch", "Comfortable rows show two lines per item; compact rows one, so about twice as many fit.",
+                "The same switch is above the item list when there is room.", "row size compact comfortable dense list watch items", "WatchRows", "comfortable"),
 
             // This device
             D("history", ThisDevice, "History to read", "How far back to read logs and event logs.",

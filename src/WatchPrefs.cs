@@ -160,4 +160,22 @@ namespace TrackVice
         public static int ClassicPhase(bool c) { return c ? 36 : 48; }
         public static int ClassicGroup(bool c) { return c ? 28 : 36; }
     }
+
+    // The tools on the right of the Items tab row.
+    public static class WatchTools
+    {
+        // What fits in room: [row size (2 switch, 1 small button, 0 none), Expand all and Collapse all (1 or 0)].
+        // The row size stays longest: the switch, then the small button; a header click still folds one group.
+        // room < 0: nothing.
+        public static int[] Plan(int room, int segW, int toggleW, int expandW, int collapseW, int gap)
+        {
+            if (room < 0) return new int[] { 0, 0 };
+            int both = expandW + gap + collapseW;
+            if (segW + gap + both <= room) return new int[] { 2, 1 };
+            if (toggleW + gap + both <= room) return new int[] { 1, 1 };
+            if (toggleW <= room) return new int[] { 1, 0 };
+            if (both <= room) return new int[] { 0, 1 };
+            return new int[] { 0, 0 };
+        }
+    }
 }
