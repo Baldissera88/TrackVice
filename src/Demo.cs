@@ -243,7 +243,7 @@ namespace TrackVice
             System.Collections.Generic.Dictionary<string, StringBuilder> files = new System.Collections.Generic.Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
             foreach (DemoStep s in sc.Steps)
             {
-                if (s.RegPath != null || s.Event != null) continue;
+                if (s.RegPath != null || s.Event != null || s.Log == null) continue;
                 string path;
                 if (!sc.Paths.TryGetValue(s.Log, out path)) path = s.Log + ".log";
                 string name = path.Substring(path.LastIndexOf('\\') + 1);

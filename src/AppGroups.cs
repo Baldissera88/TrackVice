@@ -151,6 +151,7 @@ namespace TrackVice
 
         public static string StateLabel(Item i)
         {
+            if (TrackVice.ExpectedApps.NotSeen(i)) return TrackVice.ExpectedApps.NotSeenText;
             if (i != null && i.Expected && i.State == State.Pending) return "Expected";
             return Idle(i) ? "Available" : TsPlan.DisabledLabel(i) ?? States.Label(i.State);
         }

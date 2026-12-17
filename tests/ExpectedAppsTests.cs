@@ -347,6 +347,36 @@ namespace TrackVice.Tests
             return n;
         }
 
+        // 3.0.5: a required app not seen once the deployment is finished stays as a placeholder ("Not seen"), but it does not
+        // wait and nothing more is coming: only the placeholders that are not "not seen" are waiting.
+        static int CountWaiting(Session s)
+        {
+            int n = 0;
+            foreach (Item i in s.Items) if (i.Expected && !ExpectedApps.NotSeen(i)) n++;
+            return n;
+        }
+
+        static int CountNotSeen(Session s)
+        {
+            int n = 0;
+            foreach (Item i in s.Items) if (ExpectedApps.NotSeen(i)) n++;
+            return n;
+        }
+
+        // No placeholder anywhere says it waits or is coming: not the model, not the layout, not a chip, pill or state label.
+        static void NothingWaits(Session s, DateTime now, string what)
+        {
+            T.Eq(0, CountWaiting(s), what);
+            T.Eq(0, AppPlace.Of(s, now).Waiting.Count, what + " (the layout has none waiting)");
+            foreach (Item i in s.Items)
+            {
+                if (!i.Expected) continue;
+                T.Eq(ExpectedApps.NotSeenText, WatchHead.Chip(i), what + ": the chip of " + i.Name);
+                T.Eq(ExpectedApps.NotSeenText, ExpectedApps.ChipOf(i), what + ": the classic pill of " + i.Name);
+                T.Eq(ExpectedApps.NotSeenText, AppGroups.StateLabel(i), what + ": the state label of " + i.Name);
+            }
+        }
+
         static void Counting()
         {
             DateTime now = T0;
@@ -387,8 +417,11 @@ namespace TrackVice.Tests
             // Done: everything seen is complete, the user phase was seen, and nothing came for 20 minutes.
             Item user = Add(s, "intune:user", "User app", A4, Phases.AccountSetup, State.Succeeded, now.AddMinutes(-40), now.AddMinutes(-30));
             user.Set(AppGroups.TargetKey, AppGroups.User);
-            ExpectedApps.Merge(s, set, now.AddMinutes(20), true);
-            T.Eq(0, CountExpected(s), source + ": a finished deployment lists no waiting apps");
+            int n = ExpectedApps.Merge(s, set, now.AddMinutes(20), true);
+            NothingWaits(s, now.AddMinutes(20), source + ": a finished deployment lists no waiting apps");
+            // 3.0.5: the required Intune apps that never came stay as "Not seen"; earlier deployments are a hint only.
+            T.Eq(expectFinding ? 2 : 0, n, source + ": Merge returns the not-seen ones");
+            T.Eq(expectFinding ? 2 : 0, CountNotSeen(s), source + ": they are not seen");
             int findings = 0;
             foreach (Finding f in s.Findings) if (f.Kind == FindingKinds.ExpectedMissing) findings++;
             T.Eq(expectFinding ? 2 : 0, findings, source + ": findings for the apps that never came");
@@ -411,7 +444,9 @@ namespace TrackVice.Tests
             Add(s, "intune:bad", "Bad", A4, Phases.IntuneApps, State.Failed, now.AddMinutes(-40), now.AddMinutes(-30));
             ExpectedApps.Merge(s, Intune(A2), now.AddHours(2), true);
             T.Eq(0, s.Findings.Count, "a failed deployment gets no not-installed finding");
-            T.Eq(0, CountExpected(s), "and no waiting apps");
+            NothingWaits(s, now.AddHours(2), "and no waiting apps");
+            // 3.0.5: a failed deployment is finished too: the required app stays, calm, as not seen.
+            T.Eq(1, CountNotSeen(s), "a failed deployment: the required app is not seen");
             // An uninstall that did not happen is not a finding.
             s = Device(now);
             ExpectedSet un = Intune(A2);
@@ -420,8 +455,9 @@ namespace TrackVice.Tests
             T.Eq(0, s.Findings.Count, "an app to remove that was not seen is no finding");
             // A saved session was read once: it is done as it is.
             s = Device(now);
-            ExpectedApps.Merge(s, Intune(A2), now, false);
-            T.Eq(0, CountExpected(s), "a saved session has nothing more coming");
+            T.Eq(1, ExpectedApps.Merge(s, Intune(A2), now, false), "a saved session: one not seen");
+            NothingWaits(s, now, "a saved session has nothing more coming");
+            T.Eq(1, CountNotSeen(s), "a saved session: the app is not seen");
             T.Eq(1, s.Findings.Count, "and says what was never installed");
         }
 
@@ -446,10 +482,20 @@ namespace TrackVice.Tests
             T.Check(!ExpectedApps.IsDone(u, now, true), "10 minutes after the user apps is not yet");
             T.Check(ExpectedApps.IsDone(u, now.AddMinutes(10), true), "15 minutes after the user apps it is");
             // The waiting placeholders themselves do not keep a deployment from being done.
+            // 3.0.5 (one done rule, no quiet time): with the user's apps done the deployment is finished at once, so the app
+            // is not seen, not waiting; IsDone still waits its quiet time for the finding.
             ExpectedApps.Merge(u, Intune(A2), now, true);
-            T.Eq(1, CountExpected(u), "one waits");
-            ExpectedApps.Merge(u, Intune(A2), now.AddMinutes(30), true);
-            T.Eq(0, CountExpected(u), "half an hour later it is given up");
+            NothingWaits(u, now, "the user's apps done: nothing waits");
+            T.Eq(1, CountNotSeen(u), "the user's apps done: the app is not seen");
+            T.Eq(0, u.Findings.Count, "the user's apps done: no finding before the quiet time");
+            // An Autopilot device that waits for its user: the app waits, and when the wait is over it is given up.
+            Session w = Device(now);
+            ExpectedApps.Merge(w, Intune(A2), now, true);
+            T.Eq(1, CountWaiting(w), "one waits");
+            T.Eq(ExpectedApps.NotYetText, ExpectedApps.ChipOf(w.Find(ExpectedApps.Key(new ExpectedApp { Id = A2 }))), "it says not on the device yet");
+            ExpectedApps.Merge(w, Intune(A2), now.AddMinutes(70), true);
+            NothingWaits(w, now.AddMinutes(70), "an hour later it is given up");
+            T.Eq(1, CountNotSeen(w), "an hour later it is not seen");
         }
 
         static void NotSaved()

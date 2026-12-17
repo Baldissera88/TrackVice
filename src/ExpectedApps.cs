@@ -93,6 +93,8 @@ namespace TrackVice
         public const string KindUnknownKey = "Kind unknown";
         public const string UnknownKindText = "App from Intune";
         public const string NotYetText = "Not on the device yet";
+        // The state of a placeholder once the deployment is finished: not waiting, nothing more is coming.
+        public const string NotSeenText = "Not seen";
         // Set on a placeholder that is required but was not seen once the deployment is finished.
         public const string NotSeenKey = "Not seen";
         // Placeholders sort after every item a reader made.
@@ -274,9 +276,10 @@ namespace TrackVice
             return i.Kind;
         }
 
-        // What the state of a placeholder says before the deployment is done.
+        // What the state of a placeholder says: "Not on the device yet" while the deployment runs, "Not seen" once it is finished.
         public static string ChipOf(Item i)
         {
+            if (NotSeen(i)) return NotSeenText;
             return i != null && i.Expected && i.State == State.Pending ? NotYetText : null;
         }
 

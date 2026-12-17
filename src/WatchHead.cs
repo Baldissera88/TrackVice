@@ -355,7 +355,7 @@ namespace TrackVice
         {
             Verdict v = VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
-            if (ExpectedApps.NotSeen(i)) return "Not seen";
+            if (ExpectedApps.NotSeen(i)) return ExpectedApps.NotSeenText;
             string notYet = ExpectedApps.ChipOf(i);
             if (notYet != null) return notYet;
             if (AppGroups.Idle(i)) return "Available";
