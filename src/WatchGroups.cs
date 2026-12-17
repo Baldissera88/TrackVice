@@ -7,6 +7,8 @@ namespace TrackVice
     {
         public string Key, PhaseKey, Name, Line;
         public bool Finished, Running, Bad;
+        // A calm group: Text3 header, no bar, never Bad (Not on the device, Available).
+        public bool Quiet;
         public int Done, Total;
         public readonly List<Item> Items = new List<Item>();
     }

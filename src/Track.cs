@@ -35,6 +35,8 @@ namespace TrackVice
         public bool WeakName;
         public List<Pair> Info;
         public List<Pair> SessionInfo;
+        // An app the device lists as assigned. Kept in the session whether or not the observation has an item.
+        public AssignedApp Assigned;
 
         public long Seq;
 
@@ -78,6 +80,18 @@ namespace TrackVice
             }
             CleanPairs(Info);
             CleanPairs(SessionInfo);
+            if (Assigned != null)
+            {
+                Assigned.Id = Txt.Clean(Assigned.Id, Session.MaxKey, false);
+                Assigned.Name = Txt.Clean(Assigned.Name, Session.MaxName, false);
+                Assigned.Kind = Txt.Clean(Assigned.Kind, 64, false);
+                Assigned.Target = Txt.Clean(Assigned.Target, 64, false);
+                Assigned.Intent = Txt.Clean(Assigned.Intent, 64, false);
+                Assigned.Source = Txt.Clean(Assigned.Source, 64, false);
+                Assigned.Context = Txt.Clean(Assigned.Context, 64, false);
+                Assigned.Status = Txt.Clean(Assigned.Status, 64, false);
+                Assigned.SeenUtc = Txt.Sane(Assigned.SeenUtc);
+            }
         }
 
         static void CleanPairs(List<Pair> l)
@@ -258,6 +272,7 @@ namespace TrackVice
             if (o == null) return;
             o.Clean();
             if (o.SessionInfo != null) foreach (Pair p in o.SessionInfo) S.SetInfo(p.Key, p.Value);
+            if (o.Assigned != null && S.Upsert(o.Assigned)) Changes++;
             Item item = null;
             if (!string.IsNullOrEmpty(o.ItemKey))
             {

@@ -1,5 +1,26 @@
 # Changelog
 
+## TrackVice 3.0.5
+
+17 December 2026.
+
+TrackVice 3.0.5 puts apps where they belong and reads the apps assigned to a device from the device itself. Publish the agent once (Customers > Publish): agent 3.0.5 keeps the list of apps assigned to the device; older agents still work, with Graph as before.
+
+**Apps where they belong**
+
+- Apps assigned to the device are listed under Device setup, and apps assigned to the user under Account setup, in both layouts. An app that installed after the setup ended stays in its group with a small "after setup" tag.
+- Apps that are only available in Company Portal have their own folded group, "Available", and are never counted as missing. The leftover phase for apps with no known target is called "Other apps", and the ESP step is called "Apps (ESP)".
+
+**Assigned apps read from the device**
+
+- The device's own app list (the Intune Management Extension log and the MDM registry) is the main list of expected apps. Graph is used only before the device knows its apps, and for names. A Graph rate limit no longer changes what is expected.
+- Apps from earlier deployments are a hint only: they are never missing and never hold a phase open.
+- Once the deployment is finished, a required app that is not on the device is not "Still running". It moves to "Not on the device", and the phase shows done with "1 not seen". The details explain the likely reasons.
+
+**Known difference**
+
+- The live view keeps the phases of the Enrollment Status Page, so its phase words can differ from the Watch page.
+
 ## TrackVice 3.0.4
 
 17 December 2026.

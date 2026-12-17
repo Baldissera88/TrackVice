@@ -10,6 +10,8 @@ namespace TrackVice
         {
             public string Key, Name, Count, Tip;
             public int Level;
+            // Required apps of this phase that the device has not shown.
+            public int NotSeen;
             public double Percent;
             public bool Current;
         }

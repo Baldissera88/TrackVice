@@ -266,6 +266,8 @@ namespace TrackVice
         public sealed class ItemRow
         {
             public string Key, Icon, Name, Sub, Chip, Time;
+            // A small tag after the name, for example "after setup".
+            public string Tag;
             public int Level;
             public bool Failed;
         }

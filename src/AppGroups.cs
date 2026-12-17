@@ -22,7 +22,9 @@ namespace TrackVice
         public const string Dependencies = "Dependencies";
         public const string Uninstalls = "Uninstall";
         public const string ExpectedApps = "Expected, not on the device yet";
-        public static readonly string[] Order = { DeviceWaits, AccountWaits, DeviceAfter, UserAfter, ExpectedApps, InCompanyPortal, Dependencies, Uninstalls };
+        public const string NotOnDevice = "Not on the device";
+        public const string OtherApps = "Other apps";
+        public static readonly string[] Order = { DeviceWaits, AccountWaits, DeviceAfter, UserAfter, OtherApps, ExpectedApps, NotOnDevice, InCompanyPortal, Dependencies, Uninstalls };
 
         const string ZeroGuid = "00000000-0000-0000-0000-000000000000";
 
@@ -86,6 +88,9 @@ namespace TrackVice
             State s = i.State;
             return s == State.Skipped || s == State.Pending || s == State.Unknown;
         }
+
+        // The group of an item in a view layout (3.0.5 Step 0 stub: Package A follows the layout).
+        public static string Group(AppLayout l, Item i) { return Group(i); }
 
         public static string Group(Item i)
         {

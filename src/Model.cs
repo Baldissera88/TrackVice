@@ -594,10 +594,56 @@ namespace TrackVice
         }
     }
 
+    // Where an assigned app was read from. Only Ime and Mdm are saved; Graph and Earlier are viewer sources.
+    public static class AssignedSources
+    {
+        public const string Ime = "Device-IME", Mdm = "Device-MDM", Graph = "Graph", Earlier = "Earlier";
+    }
+
+    // An app the device itself lists as assigned: the Intune Management Extension app list, or the MDM registry.
+    [DataContract]
+    public sealed class AssignedApp
+    {
+        // Lower case, no braces: the Intune app ID (IME), the MSI product code (MDM MSI) or the package family name (MDM Store).
+        [DataMember] public string Id;
+        [DataMember] public string Name;
+        // Kinds.Win32App, Kinds.MsiApp or Kinds.StoreApp.
+        [DataMember] public string Kind;
+        // AppGroups.Device, AppGroups.User or null.
+        [DataMember] public string Target;
+        // AppGroups.Required, Available, Uninstall, Dependency or null.
+        [DataMember] public string Intent;
+        // AssignedSources.Ime or AssignedSources.Mdm.
+        [DataMember] public string Source;
+        // MDM only: "Device" or "User" (from the registry SID). Null for IME.
+        [DataMember] public string Context;
+        // MDM only: the raw registry Status. Null for IME.
+        [DataMember] public string Status;
+        // The newest time the device listed the app (log line time, or key write time).
+        [DataMember] public DateTime SeenUtc;
+
+        // The key of the item this record belongs to.
+        public string ItemKey
+        {
+            get
+            {
+                string id = (Id ?? "").Trim('{', '}').ToLowerInvariant();
+                if (Source == AssignedSources.Mdm) return (Kind == Kinds.StoreApp ? "store:" : "msi:") + id;
+                return IntuneKeys.App(id);
+            }
+        }
+
+        internal string UpsertKey()
+        {
+            return (Source ?? "") + "|" + (Kind ?? "") + "|" + (Id ?? "") + "|" + (Target ?? "");
+        }
+    }
+
     [DataContract]
     public sealed class Session
     {
         public const int FormatVersion = 1;
+        public const int MaxAssigned = 2000;
 
         [DataMember] public int Format = FormatVersion;
         [DataMember] public string AppVersion;
@@ -620,6 +666,34 @@ namespace TrackVice
         [DataMember] public List<Pair> Aliases = new List<Pair>();
         // Times the agent could not reach the storage; older sessions have none.
         [DataMember] public List<NetOutage> Outages = new List<NetOutage>();
+        // The apps the device lists as assigned (3.0.5 agents). Older sessions have none.
+        [DataMember] public List<AssignedApp> Assigned = new List<AssignedApp>();
+
+        // Adds or updates an assigned app. The key is Source, Kind, Id and Target. True when anything changed.
+        public bool Upsert(AssignedApp a)
+        {
+            if (a == null || string.IsNullOrEmpty(a.Id)) return false;
+            if (Assigned == null) Assigned = new List<AssignedApp>();
+            string key = a.UpsertKey();
+            foreach (AssignedApp e in Assigned)
+            {
+                if (e == null || !string.Equals(e.UpsertKey(), key, StringComparison.OrdinalIgnoreCase)) continue;
+                bool changed = false;
+                if (!string.IsNullOrEmpty(a.Name) && e.Name != a.Name) { e.Name = a.Name; changed = true; }
+                if (e.Intent != a.Intent) { e.Intent = a.Intent; changed = true; }
+                if (e.Context != a.Context) { e.Context = a.Context; changed = true; }
+                if (e.Status != a.Status) { e.Status = a.Status; changed = true; }
+                if (a.SeenUtc > e.SeenUtc) { e.SeenUtc = a.SeenUtc; changed = true; }
+                return changed;
+            }
+            if (Assigned.Count >= MaxAssigned) return false;
+            Assigned.Add(new AssignedApp
+            {
+                Id = a.Id, Name = a.Name, Kind = a.Kind, Target = a.Target, Intent = a.Intent,
+                Source = a.Source, Context = a.Context, Status = a.Status, SeenUtc = a.SeenUtc
+            });
+            return true;
+        }
 
         // "Expected: 9 apps (Intune)", set by ExpectedApps for the viewer. Not saved.
         public string ExpectedText;
@@ -956,6 +1030,7 @@ namespace TrackVice
             if (Names == null) Names = new List<Pair>();
             if (Aliases == null) Aliases = new List<Pair>();
             if (Outages == null) Outages = new List<NetOutage>();
+            if (Assigned == null) Assigned = new List<AssignedApp>();
             Sanitize();
             Rebuild();
         }
@@ -1042,6 +1117,20 @@ namespace TrackVice
             Notes.RemoveAll(delegate (string n) { return n == null; });
             Cap(Notes, MaxEntries, false);
             for (int k = 0; k < Notes.Count; k++) Notes[k] = Txt.Clean(Notes[k], MaxText, true);
+            foreach (AssignedApp a in Assigned) if (a != null) a.Id = Txt.Clean(a.Id, MaxKey, false);
+            Assigned.RemoveAll(delegate (AssignedApp a) { return a == null || string.IsNullOrEmpty(a.Id); });
+            Cap(Assigned, MaxAssigned, false);
+            foreach (AssignedApp a in Assigned)
+            {
+                a.Name = Txt.Clean(a.Name, MaxName, false);
+                a.Kind = Txt.Clean(a.Kind, 64, false);
+                a.Target = Txt.Clean(a.Target, 64, false);
+                a.Intent = Txt.Clean(a.Intent, 64, false);
+                a.Source = Txt.Clean(a.Source, 64, false);
+                a.Context = Txt.Clean(a.Context, 64, false);
+                a.Status = Txt.Clean(a.Status, 64, false);
+                a.SeenUtc = Txt.Sane(a.SeenUtc);
+            }
             Outages.RemoveAll(delegate (NetOutage o) { return o == null; });
             Cap(Outages, MaxEntries, true);
             foreach (NetOutage o in Outages)

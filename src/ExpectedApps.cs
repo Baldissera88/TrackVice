@@ -9,6 +9,8 @@ namespace TrackVice
     {
         public const string Intune = "Intune";
         public const string History = "History";
+        // The apps the device lists as assigned (IME app list).
+        public const string Device = "Device";
     }
 
     // One app the deployment is expected to bring.
@@ -27,6 +29,10 @@ namespace TrackVice
         public string Assignment = AppGroups.Required;
         // From history: in how many of how many earlier deployments the app was seen.
         public int Seen, Of;
+        // AssignedSources word for apps that come from the device; null for the other sources.
+        public string Source;
+        // The newest time the device listed the app.
+        public DateTime SeenUtc;
     }
 
     // The apps a deployment is expected to bring, from Intune or from earlier deployments.
@@ -86,6 +92,8 @@ namespace TrackVice
         public const string KindUnknownKey = "Kind unknown";
         public const string UnknownKindText = "App from Intune";
         public const string NotYetText = "Not on the device yet";
+        // Set on a placeholder that is required but was not seen once the deployment is finished.
+        public const string NotSeenKey = "Not seen";
         // Placeholders sort after every item a reader made.
         public const int OrderBase = 1000000;
         // With nothing new for this long a deployment that watches is taken as done.
@@ -387,6 +395,12 @@ namespace TrackVice
             }
             return false;
         }
+
+        // One rule for "the deployment is finished" (3.0.5 Step 0 stub: the same as IsDone until Package A changes it).
+        public static bool Finished(Session s, DateTime nowUtc, bool watching) { return IsDone(s, nowUtc, watching); }
+
+        // A required app the device has not shown after the deployment finished.
+        public static bool NotSeen(Item i) { return i != null && i.Expected && i.Get(NotSeenKey) != null; }
 
         // The deployment has nothing more to bring: everything that was seen is complete or failed and, when the viewer watches,
         // nothing new has come for a while. An Autopilot device that waits for its user to sign in is not done until the user
