@@ -1,5 +1,34 @@
 # Changelog
 
+## TrackVice 3.0.4
+
+17 December 2026.
+
+TrackVice 3.0.4 makes the Watch page easier to read, in both layouts. The head says what is running, what has not finished is first, and every group opens and folds. No agent update is needed.
+
+**A head that says what runs**
+
+- The head names the phase that is running, with "N failed: …" when items failed and "waiting for: …" for what is still open. It no longer says "Apps" while the Account setup step "Apps" is the one running, and the head and the phase cards agree.
+
+**Groups that open and fold**
+
+- A "Still running" group is first, with failed items on top. Finished phases fold to one line, for example "Device preparation, 2 of 2 done, 56 s".
+- Every group opens and folds with a click on its header or with the keys. Expand all and Collapse all do it for every group. TrackVice remembers it for each device.
+- The phase strip is one row. Click a phase to go to its group and open it.
+
+**Rows you can make smaller**
+
+- Comfortable and Compact rows, in both layouts. Compact rows are one line, so about twice as many fit. The switch is above the list and in Settings > Appearance, "Row size on Watch".
+- "finished: success" is no longer repeated next to Done. Anything other than plain success still says its words.
+- Long text is cut with "…" and not clipped.
+
+**More room for the list**
+
+- The top of the page (head and phase strip) folds into one line with the percent, the phase, the time left and the buttons. TrackVice remembers it.
+- The details panel shows the facts: started, ended, took, type, phase, source, ID, exit code and tries. It folds to the side. Copy details includes the facts.
+- Refresh no longer moves the selection or the keyboard cursor.
+- Screenshots: new flags --rows, --groups, --top and --details.
+
 ## TrackVice 3.0.3
 
 17 December 2026.

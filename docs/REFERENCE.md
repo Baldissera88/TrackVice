@@ -50,13 +50,26 @@ TrackVice reads only. The exceptions are the agent's own folder, task and regist
 |---|---|
 | Overall | How far the deployment has come, its state, how long it has run and how long it still takes. See [Percentage and time left](#percentage-and-time-left) |
 | Counts | Items, in progress, waiting, failed and findings. Click one to filter the list |
-| Phase rail | Each phase as a card with its state, count, time and progress. Click one to jump to it |
-| Progress | Every item under its phase, with a live spinner, download progress, tries, duration and its last event |
-| Details | For the selected item: findings, the result with the error decoded, every attempt, the command line, IDs, its events and the raw log line |
+| Phase rail | Each phase as a small bar with its name and count, in one row. Click one to go to its group and open it |
+| Progress | Every item in a group that opens and folds, with a live spinner, download progress, tries, duration and its last event. See [The Progress list](#the-progress-list) |
+| Details | For the selected item: the facts (started, ended, took, type, phase, source, ID, exit code, tries), findings, the result with the error decoded, every attempt, the command line, its events and the raw log line. It folds to the side |
 | Timeline | Every event from every source, newest first, with a filter for errors and warnings or the selected item |
 | Gantt | One bar per item across time, grouped by phase. See [Gantt](#gantt) |
 | Findings | What needs attention, with what happened, what it means, what to do next and the evidence |
 | Session | The device, the deployment (task sequence, Autopilot profile, tenant, join type, ESP time limit), and every log and key that was read |
+
+### The Progress list
+
+The head says what runs now: the phase, how many of its items are done, "N failed: ..." when items failed and "waiting for: ..." for what is still open. It agrees with the phase bars below it.
+
+![The classic layout with every group folded](images/trackvice-watch-groups.png)
+
+- **Still running** is the first group. It holds the items that have not finished, failed ones on top. Finished phases fold to one line, for example "Device preparation, 2 of 2 done, 2 min".
+- Click a group header to open or fold it. With the keys: Right opens, Left folds (on an item, Left goes to its group), Up, Down, Home, End and Page Up and Down move, Enter and Space open or fold a header. **Expand all** and **Collapse all** do every group at once. TrackVice remembers which groups are open for each device, for the last devices only.
+- **Comfortable** rows have two lines per item, **Compact** rows one, so about twice as many fit. The switch is above the list, and **Settings > Appearance > Row size on Watch** sets it for both layouts. When the window is narrow the switch becomes one small button, and then Expand all and Collapse all go first; a click on a header still folds. "finished: success" is not repeated next to Done; anything other than plain success keeps its words. Long text ends with "…".
+- A refresh does not move the selection or the keyboard cursor.
+
+![Compact rows in the classic layout](images/trackvice-watch-compact.png)
 
 ## What it follows
 
@@ -436,9 +449,13 @@ TrackVice 3.0 has a second layout beside the classic one. It has a sidebar and o
 **The pages.** Every page follows the customer and the time range at the top.
 
 - **Overview** has four cards (Deploying now, Finished, Success rate, Median time) with the change against the period before, a ring for each device that deploys, what needs attention and a bar per customer.
-- **Watch** is the device you follow, with its phases, items and what to do about a failed one. Timeline, Gantt, Findings and Session are tabs of it.
+- **Watch** is the device you follow, with its phases, items and what to do about a failed one. Timeline, Gantt, Findings and Session are tabs of it. The items follow [The Progress list](#the-progress-list): Still running first, groups that open and fold, Expand all and Collapse all, and Comfortable or Compact rows. The head and the phase bars can fold into one line with the percent, the phase, the time left and the buttons (the arrow at the right of the head), and the details panel folds to the side (the arrow on the panel). Both are remembered.
 
 ![The new layout: Watch](images/trackvice-new-watch.png)
+
+![The new layout: Watch with compact rows](images/trackvice-new-watch-compact.png)
+
+![The new layout: Watch with the top and the details folded](images/trackvice-new-watch-folded.png)
 
 - **Devices** lists every device seen in the range in one table. The chips (All, Deploying, Failed, Older agent) and the search narrow it.
 
@@ -452,7 +469,7 @@ TrackVice 3.0 has a second layout beside the classic one. It has a sidebar and o
 
 ![The new layout: Reports](images/trackvice-new-reports.png)
 
-- **Settings** is the Settings window as a page, with the same subjects, search, Changed list and Reset. Appearance has the layout, the start time range and the sidebar.
+- **Settings** is the Settings window as a page, with the same subjects, search, Changed list and Reset. Appearance has the layout, the start time range, the sidebar and the row size on Watch.
 
 ![The new layout: Settings > Appearance](images/trackvice-new-settings.png)
 

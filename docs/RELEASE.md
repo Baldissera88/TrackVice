@@ -226,6 +226,16 @@ xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new
 xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page overview --offline --size 1320x860 --theme vice --shot docs/images/trackvice-new-offline.png
 ```
 
+`--rows compact|comfortable`, `--groups open|folded|auto`, `--top fold` and `--details fold` set the row size, the groups, the folded top and the folded details panel of Watch, in both layouts (`--top` and `--details` only in the new one):
+
+```sh
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page watch --demo autopilot --rows compact --size 1320x887 --theme vice --shot /tmp/watch.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --layout new --page watch --demo autopilot --rows compact --top fold --details fold --size 1320x887 --theme vice --shot /tmp/watch-folded.png
+xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --demo --at 40 --groups folded --size 1400x900 --theme vice --shot /tmp/watch-groups.png
+```
+
+The new-layout window leaves the same dark strip of 27 pixels, so take 1320x887 and crop to 1320x860.
+
 `--select empty` on `overview`, `customers` and `devices` shows a PC with nothing set up, for the empty states. `--update` sets the version card on Overview, in both layouts: `uptodate` (the default, checked at 08:41), `available`, `noinstall` (available, installs managed by the organization), `checking`, `failed`, `off` or `managed`. A picture never asks GitHub. `--demo office` plays a clean Autopilot deployment where Intune's Microsoft 365 Apps app installs Office, for the picture of a finished device; `--select "Microsoft 365"` selects the Office item.
 
 Take the classic pictures too, once without `--layout` and once with `--layout classic`, and compare them with the pictures from the version before: only the Try the new UI button on Overview and the Appearance subject in Settings may differ. Take the new ones in light, dark and vice, at 1320x860 and 900x700, and once with `--scale 125`.

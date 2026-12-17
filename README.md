@@ -21,7 +21,7 @@
 Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this PC**: it needs no setup.
 
 <p>
-  <img alt="Version 3.0.3" src="https://img.shields.io/badge/version-3.0.3-005fb8">
+  <img alt="Version 3.0.4" src="https://img.shields.io/badge/version-3.0.4-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -58,6 +58,11 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 - **3.0.2** needs no agent update.
 - **3.0.3: Version and updates on Overview.** A card at the top shows the installed version and whether an update is ready, in both layouts. TrackVice checks for updates every time it opens, with Check now, Update and What's new on the card.
 - **3.0.3** needs no agent update.
+- **3.0.4: An easier Watch page.** The head says which phase runs and what it waits for. Items that have not finished are first, finished phases fold to one line, and every group opens and folds, with Expand all and Collapse all. Compact rows fit about twice as many items, the top and the details panel can fold, and the details show started, ended, took, type, source and ID. Both layouts, and the choices are remembered.
+
+![Watch in the new layout with compact rows](docs/images/trackvice-new-watch-compact.png)
+
+- **3.0.4** needs no agent update.
 
 ## Quick start
 
