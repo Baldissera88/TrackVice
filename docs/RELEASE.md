@@ -236,6 +236,8 @@ xvfb-run -a -s "-screen 0 1600x1000x24" mono /path/to/TrackVice.exe --demo --at 
 
 The new-layout window leaves the same dark strip of 27 pixels, so take 1320x887 and crop to 1320x860.
 
+`--demo apps` plays a finished deployment with device and user apps, an app after setup, an Available app and an app that is not on the device. The picture `trackvice-new-watch-apps.png` is `--layout new --page watch --demo apps --rows compact --groups open --top fold --select Intranet`, 1320x887 cropped to 1320x860.
+
 `--select empty` on `overview`, `customers` and `devices` shows a PC with nothing set up, for the empty states. `--update` sets the version card on Overview, in both layouts: `uptodate` (the default, checked at 08:41), `available`, `noinstall` (available, installs managed by the organization), `checking`, `failed`, `off` or `managed`. A picture never asks GitHub. `--demo office` plays a clean Autopilot deployment where Intune's Microsoft 365 Apps app installs Office, for the picture of a finished device; `--select "Microsoft 365"` selects the Office item.
 
 Take the classic pictures too, once without `--layout` and once with `--layout classic`, and compare them with the pictures from the version before: only the Try the new UI button on Overview and the Appearance subject in Settings may differ. Take the new ones in light, dark and vice, at 1320x860 and 900x700, and once with `--scale 125`.

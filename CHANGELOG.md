@@ -4,18 +4,31 @@
 
 17 December 2026.
 
-TrackVice 3.0.5 puts apps where they belong and reads the apps assigned to a device from the device itself. Publish the agent once (Customers > Publish): agent 3.0.5 keeps the list of apps assigned to the device; older agents still work, with Graph as before.
+TrackVice 3.0.5 puts apps where they belong and reads the apps assigned to a device from the device itself.
+
+**This release has a new agent: publish the agent once (Publish)**, in the status bar or under Settings > Agents and updates, so the devices send their app list. Agent 3.0.5 keeps the list of apps assigned to the device and its user. Older agents keep working: TrackVice then asks Microsoft Graph for the expected apps, as before.
 
 **Apps where they belong**
 
 - Apps assigned to the device are listed under Device setup, and apps assigned to the user under Account setup, in both layouts. An app that installed after the setup ended stays in its group with a small "after setup" tag.
-- Apps that are only available in Company Portal have their own folded group, "Available", and are never counted as missing. The leftover phase for apps with no known target is called "Other apps", and the ESP step is called "Apps (ESP)".
+- Apps that are only available in Company Portal have their own folded group, "Available", and are never counted as missing.
+- The ESP step is called "Apps (ESP)", and the phase for apps with no known target is called "Other apps".
 
 **Assigned apps read from the device**
 
-- The device's own app list (the Intune Management Extension log and the MDM registry) is the main list of expected apps. Graph is used only before the device knows its apps, and for names. A Graph rate limit no longer changes what is expected.
-- Apps from earlier deployments are a hint only: they are never missing and never hold a phase open.
-- Once the deployment is finished, a required app that is not on the device is not "Still running". It moves to "Not on the device", and the phase shows done with "1 not seen". The details explain the likely reasons.
+- The device's own app list is the main source of expected apps: the Intune Management Extension list, and the MSI and Store app state the agent reads from the MDM registry. Graph is used only before the device knows its apps, and for names.
+- A Graph "wait" or rate limit no longer changes what is expected.
+- Apps from earlier deployments are only a hint: they are never missing and never hold a phase open.
+
+**One rule for a finished deployment**
+
+- A finished deployment never shows "Still running", and no longer says "Taking longer than usual".
+- A required app that was not seen goes to "Not on the device", and the phase shows done with "1 not seen". The details give the likely reasons (only available, a requirement rule not met, installs later, not assigned anymore) and Open in Intune.
+- In Findings it is an Info item, not a warning.
+
+**Demo and screenshots**
+
+- New demo: `--demo apps` ends finished, with device and user apps, an "after setup" app, an Available app and an app that is not on the device.
 
 **Known difference**
 

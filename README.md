@@ -63,6 +63,11 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 ![Watch in the new layout with compact rows](docs/images/trackvice-new-watch-compact.png)
 
 - **3.0.4** needs no agent update.
+- **3.0.5: Apps where they belong, read from the device.** Apps assigned to the device are listed under Device setup, apps assigned to the user under Account setup, with a small "after setup" tag for apps that came later. Apps that are only available in Company Portal are in a folded "Available" group and never count as missing. The expected apps now come from the device's own app list, and Graph is only used before the device knows its apps. A finished deployment never shows "Still running": a required app that was not seen goes to "Not on the device", with the likely reasons and Open in Intune. Both layouts.
+
+![A finished deployment with an app that is not on the device](docs/images/trackvice-new-watch-apps.png)
+
+- **3.0.5 has a new agent: publish the agent once** (Publish in the status bar, or Settings > Agents and updates) so devices send their app list. Older agents keep working.
 
 ## Quick start
 
