@@ -23,8 +23,30 @@ namespace TrackVice.Tests
             Lines();
             SignInValues();
             Inventory();
+            AssignedApps();
             AgentCheckTests.Run();
             HardeningTests.Run();
+        }
+
+        // 3.0.5: the list of assigned apps is in the session only. The masked copy has no secret in a name, the list the
+        // device sends for the list view (the summary) holds none of it, and no SID or link is saved with a record.
+        static void AssignedApps()
+        {
+            Session s = new Session();
+            s.Computer = "CONTOSO-LT0417";
+            s.Upsert(new AssignedApp { Id = "b1000000-0000-4000-8000-000000000001", Name = "Contoso Tool token=AbCdEf123456789", Kind = Kinds.Win32App, Target = AppGroups.User, Intent = AppGroups.Required, Source = AssignedSources.Ime, SeenUtc = Now });
+            s.Upsert(new AssignedApp { Id = "contoso.whiteboard_8wekyb3d8bbwe", Name = "Contoso Whiteboard", Kind = Kinds.StoreApp, Source = AssignedSources.Mdm, Context = "User", Status = "3", SeenUtc = Now });
+            Session c = Secrets.MaskedCopy(s);
+            T.Check(c.Assigned[0].Name.IndexOf("AbCdEf123456789", StringComparison.Ordinal) < 0, "privacy: a secret in an assigned app name is masked");
+            T.Check(c.ToJson().IndexOf("AbCdEf123456789", StringComparison.Ordinal) < 0, "privacy: and is nowhere in the masked session");
+            Dictionary<string, string> m = AgentData.Summary(s, Now, false);
+            foreach (KeyValuePair<string, string> kv in m)
+            {
+                T.Check(kv.Key.IndexOf("assign", StringComparison.OrdinalIgnoreCase) < 0, "privacy: the summary has no assigned key (" + kv.Key + ")");
+                T.Check((kv.Value ?? "").IndexOf("Whiteboard", StringComparison.Ordinal) < 0 && (kv.Value ?? "").IndexOf("Contoso Tool", StringComparison.Ordinal) < 0, "privacy: the summary has no assigned app name (" + kv.Key + ")");
+            }
+            string json = s.ToJson();
+            T.Check(json.IndexOf("S-1-", StringComparison.Ordinal) < 0 && json.IndexOf("http", StringComparison.OrdinalIgnoreCase) < 0, "privacy: no SID and no link in the saved records");
         }
 
         static HistoryRun Run(string id)

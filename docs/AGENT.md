@@ -83,6 +83,7 @@ Setups made before customer codes, with a storage account and links per customer
 - [Masking of secrets](#masking-of-secrets)
 - [Logs from the device](#logs-from-the-device)
 - [The MDM pack](#the-mdm-pack)
+- [Assigned apps (3.0.5 agents)](#assigned-apps-305-agents)
 - [Collect diagnostics](#collect-diagnostics)
 - [Statistics and Compare](#statistics-and-compare)
 - [SCCM task sequences](#sccm-task-sequences)
@@ -730,6 +731,20 @@ The demo device CONTOSO-LT0433 under **Devices > Demos > Devices with the agent*
 
 **Turn it off on the devices that enroll.** Set `$MdmPack = $false` at the top of the platform script, which adds `/no-mdm-pack` to `/agent-install`, or give `/no-mdm-pack` yourself. The agent saves it as `MdmPack` = `0` under `HKLM\SOFTWARE\TrackVice\Agent` and reads it at every start. The script does nothing on a device where the agent is installed already, so a change reaches the devices that enroll after it; on an agent that runs, set the value yourself and it counts from its next start. With it off, the agent sends no pack and does not download PolicyVice, Collect diagnostics brings no event logs or snapshot (the cab still has its own copy of the MDM logs), and the session says it is off, so the finding says so too. The agent in a task sequence (`/agent-start`) sends no pack.
 
+## Assigned apps (3.0.5 agents)
+
+From 3.0.5 the agent also keeps the list of apps that are assigned to the device, as the device itself knows them. The viewer uses it to show each app where it belongs (device or user) and to tell an app that is not on the device from one that never was assigned. It is part of the session the agent uploads, as `Assigned`. No new network call is made and nothing is written to the device.
+
+| Where it comes from | What it gives | How sure it is |
+|---|---|---|
+| The Intune Management Extension logs, the line `Get policies` (Win32 apps and Microsoft Store apps through WinGet) | App ID, name, type, device or user (`TargetType` 2 is device, 1 is user), required, available, uninstall or dependency (`Intent`), and the time of the line | Seen on real devices; Microsoft does not document the log. A `TargetType` other than 1 or 2 is taken as the device, which is a guess. A line without a time gives no record |
+| `HKLM\SOFTWARE\Microsoft\EnterpriseDesktopAppManagement\<SID>\MSI\<product code>` (MSI line-of-business apps) | Product code, name, `Status`, and the context: the all-zero device SID or the system account is the device, any other `S-1-` SID is a user. `AssignmentType` is kept as it is, and only a text value that says required or available gives an intent | The context is where the app installs, not who it is assigned to; the viewer decides the target from the ESP first |
+| `HKLM\SOFTWARE\Microsoft\EnterpriseModernAppManagement\...\AppInstallation\<package family name>` (Store and MSIX apps the MDM installs) | Package family name, `Status` (0 not installed, 1 installing, 2 failed, 3 installed), `LastError`, `ProgressStatus`, and the context | **The layout of this key is not documented by Microsoft.** The agent only reads package keys with a `Status` under a key named `AppInstallation`, down to 6 levels and 500 keys. When the layout is another one, nothing is read and nothing fails. The package inventory under `AppManagement` is never read |
+
+What is saved: app ID, name, type, device or user, intent, source, the raw status and the time. Not saved: download links, user IDs or SIDs (the context is only `Device` or `User`), command lines. At most 2000 records; a record that the device stops listing is not removed, but the viewer treats an IME record that is older than 2 hours as stale. Names are masked like other names ([Masking of secrets](#masking-of-secrets)).
+
+A change in the list makes the agent upload (the count is part of what it compares). Compatibility: an older TrackVice reads a 3.0.5 session and ignores `Assigned`; a 3.0.5 TrackVice reads an older agent's session as an empty list and then places apps as before, with Microsoft Graph for what is expected. Publish the agent once with **Publish agent update** so the devices update.
+
 ## Collect diagnostics
 
 When the logs are not enough, ask a device for more. Watch the device from the list and choose **Collect diagnostics** beside Copy for ticket (it is also under **Vice tools**). TrackVice shows what is collected and where the request is written. The agent then collects:
@@ -741,7 +756,7 @@ When the logs are not enough, ask a device for more. Watch the device from the l
 | The MDM event logs and a PolicyVice snapshot, as in [The MDM pack](#the-mdm-pack). Agents from 2.6.0, unless the MDM pack is turned off | `mdm-admin.evtx`, `mdm-operational.evtx`, `policyvice-snapshot.json` |
 | `dsregcmd /status` | `dsregcmd-status.txt` |
 | The registry keys `Win32Apps` and `SideCarPolicies` under `HKLM\SOFTWARE\Microsoft\IntuneManagementExtension` | `ime-registry.txt` |
-| The Office policy `OfficeCSP`, the Office install settings `ClickToRun`, the MSI app records `EnterpriseDesktopAppManagement` and the Office update policy (3.0.1 agents; secrets and e-mail addresses hidden) | `apps-registry.txt` |
+| The Office policy `OfficeCSP`, the Office install settings `ClickToRun`, the MSI app records `EnterpriseDesktopAppManagement`, the Store and MSIX app records `EnterpriseModernAppManagement` (3.0.5 agents) and the Office update policy (3.0.1 agents; secrets and e-mail addresses hidden) | `apps-registry.txt` |
 | What was left out or skipped, and why | `diagnostics-notes.txt` |
 
 The window follows the request: **Requested**, **Received by the agent**, **Collecting on the device**, **Uploaded**. The agent reads requests every minute while the device deploys and every 10 minutes after, so that is how long Received can take. You can close the window; the progress is in the session the agent uploads. When it is uploaded, **Open in LogVice** downloads and opens the text files and the event logs, **Open in PolicyVice** opens the snapshot when the bundle has one, and **Save zip** saves the zip as the device uploaded it.
@@ -756,7 +771,7 @@ How it works, and why it is safe:
 - The zip goes up with the agent's upload link as `logs/<id>-diagnostics-<request id>.zip`, and is at most 60 MB like the logs. If it would be larger, the cab is left out first, then the log files, and the notes say so.
 - An agent only follows a request while it runs: until the hours after the deployment are over (see [The settings in the code](#the-settings-in-the-code)).
 
-`apps-registry.txt` needs the 3.0.1 agent; older agents leave it out.
+`apps-registry.txt` needs the 3.0.1 agent; older agents leave it out, and agents before 3.0.5 leave out `EnterpriseModernAppManagement`.
 
 Agents older than the TrackVice you run ignore requests. The window then says "This agent is 2.0.11; Collect diagnostics needs 2.1.0 or later" with the real versions; publish the agent update and try again when the device has it.
 

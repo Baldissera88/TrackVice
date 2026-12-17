@@ -680,7 +680,7 @@ namespace TrackVice
             long pct = 0;
             int states = 0;
             foreach (Item i in s.Items) { pct += i.Percent ?? 0; states = states * 31 + (int)i.State; }
-            return s.Items.Count + "|" + s.Events.Count + "|" + s.Findings.Count + "|" + (s.Outages == null ? 0 : s.Outages.Count) + "|" + pct + "|" + states + "|" + s.Computer;
+            return s.Items.Count + "|" + s.Events.Count + "|" + s.Findings.Count + "|" + (s.Outages == null ? 0 : s.Outages.Count) + "|" + pct + "|" + states + "|" + s.Computer + "|" + (s.Assigned == null ? 0 : s.Assigned.Count);
         }
 
         // The few values the list shows, saved with the session so the list needs no download.

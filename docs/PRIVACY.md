@@ -29,7 +29,7 @@ The agent is TrackVice.exe running as SYSTEM during the deployment. It reads; it
 | Kind of network: wired, Wi-Fi, mobile or none | To explain download failures | Yes | No | No |
 | Time zone and clock changes | To show times right | Yes | No | No |
 | Entra device ID, Intune device ID, tenant, Autopilot profile or task sequence name | To match Intune and SCCM | Yes | Tenant and profile | Profile |
-| Apps, policies, scripts and task sequence steps: names, states, exit codes, install command lines, the output and error text of platform scripts, the MDM policy settings, the registry values and Windows events behind them, and the log lines about them | What TrackVice is for: what ran, what failed and why | Yes | Counts and the item running now | Failed items with their text |
+| Apps, policies, scripts and task sequence steps: names, states, exit codes, install command lines, the output and error text of platform scripts, the MDM policy settings, the registry values and Windows events behind them, and the log lines about them. From 3.0.5 also the list of apps assigned to the device and its user, as the Intune Management Extension and the MDM registry keep it: app ID, name, type, device or user, required or available, the MSI product code or the package family name. No download links, user IDs or SIDs are saved with it | What TrackVice is for: what ran, what failed and why | Yes | Counts and the item running now | Failed items with their text |
 | Upload outages and restarts | To tell a network problem from a failure | Yes | Off since | No |
 
 IP addresses, Wi-Fi names (SSIDs) and e-mail addresses are not collected as fields of their own. They can be in log lines and in the log files, because Windows and Intune write them there.

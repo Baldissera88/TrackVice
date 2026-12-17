@@ -102,7 +102,7 @@ namespace TrackVice.Tests
             T.Check(!ime.Contains("OfficeCSP"), "v301 diag: ime-registry.txt has no apps keys");
             int regCalls = 0;
             foreach (string c in runner.Calls) if (c.StartsWith("query \"HKLM\\SOFTWARE\\", StringComparison.Ordinal) && c.EndsWith("\" /s", StringComparison.Ordinal)) regCalls++;
-            T.Eq(6, regCalls, "v301 diag: six registry queries, all read only");
+            T.Eq(7, regCalls, "v301 diag: seven registry queries (3.0.5 added EnterpriseModernAppManagement), all read only");
         }
 
         static void DiagAppsMissing()

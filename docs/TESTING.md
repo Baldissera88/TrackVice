@@ -173,6 +173,15 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 - [ ] What the ESP waits for matches the ESP profile: blocking apps, certificates, Wi-Fi.
 - [ ] Account setup after the user signs in: note anything missing compared with the ESP screen.
 
+### Before release: confirm the Store and MSIX registry layout (3.0.5)
+
+The agent reads `HKLM\SOFTWARE\Microsoft\EnterpriseModernAppManagement` for Store and MSIX apps the MDM installs. Microsoft documents the CSP but not this key, so its layout is not confirmed. Daniel runs this once on a test device, **while a Store or MSIX app installs**:
+
+- [ ] Assign a Microsoft Store app (or an MSIX line-of-business app) to the test user, and start the sync on the device.
+- [ ] While it installs (before it finishes), run as administrator: `reg export "HKLM\SOFTWARE\Microsoft\EnterpriseModernAppManagement" C:\tv\modern.reg /y`. Run it again when the app is installed, to `C:\tv\modern-after.reg`.
+- [ ] Look for a key `...\AppInstallation\<name>_<13 characters>` with a `Status` value, under a SID or `Device` or `User`. Send both files. If the keys are somewhere else, the agent finds nothing (it never fails), and the reader is changed from the files.
+- [ ] With the 3.0.5 agent on that device: the app shows in the session with its state, and under Device setup or Account setup as the target says.
+
 To collect the same data for a parser fix, run this on the device as administrator and send the zip:
 
 ```cmd
@@ -181,6 +190,7 @@ xcopy C:\ProgramData\Microsoft\IntuneManagementExtension\Logs C:\tv\IME\ /e /y
 reg export "HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking" C:\tv\esp.reg /y
 reg export "HKLM\SOFTWARE\Microsoft\IntuneManagementExtension" C:\tv\ime.reg /y
 reg export "HKLM\SOFTWARE\Microsoft\EnterpriseDesktopAppManagement" C:\tv\msi.reg /y
+reg export "HKLM\SOFTWARE\Microsoft\EnterpriseModernAppManagement" C:\tv\modern.reg /y
 reg export "HKLM\SOFTWARE\Microsoft\OfficeCSP" C:\tv\office.reg /y
 wevtutil epl Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin C:\tv\mdm-admin.evtx
 powershell Compress-Archive C:\tv\* C:\tv.zip

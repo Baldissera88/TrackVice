@@ -127,6 +127,11 @@ namespace TrackVice
         public const string Expected = EspWatch.Root + @"\ESPTrackingInfo\Diagnostics";
         public const string Office = @"HKLM\SOFTWARE\Microsoft\OfficeCSP";
         public const string Msi = @"HKLM\SOFTWARE\Microsoft\EnterpriseDesktopAppManagement";
+        // Store and MSIX apps the MDM installs. Microsoft documents the CSP, not this key: the layout is read defensively.
+        public const string Modern = @"HKLM\SOFTWARE\Microsoft\EnterpriseModernAppManagement";
+        public const string AssignmentTypeKey = "Assignment type (registry)";
+        // The most keys and the deepest level the walk under Modern looks at, so an unknown layout cannot make it long.
+        public const int ModernMaxKeys = 500, ModernMaxDepth = 6;
         public const string Scripts = @"HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Policies";
         public const string ClickToRun = @"HKLM\SOFTWARE\Microsoft\Office\ClickToRun\Configuration";
         public const string OfficeUpdatePolicy = @"HKLM\SOFTWARE\Policies\Microsoft\office\16.0\common\officeupdate";
@@ -152,6 +157,7 @@ namespace TrackVice
             try { ReadExpected(reg, nowUtc, list); } catch (Exception) { }
             try { ReadOffice(reg, nowUtc, list); } catch (Exception) { }
             try { ReadMsi(reg, nowUtc, list); } catch (Exception) { }
+            try { ReadModern(reg, nowUtc, list); } catch (Exception) { }
             try { ReadScripts(reg, nowUtc, list); } catch (Exception) { }
             try { ReadWin32Uninstall(reg, nowUtc, list); } catch (Exception) { }
             return list;
@@ -528,7 +534,7 @@ namespace TrackVice
             foreach (string sid in reg.SubKeys(Msi))
             {
                 string root = Msi + "\\" + sid + "\\MSI";
-                bool user = sid.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase);
+                bool user = IsUserSid(sid);
                 foreach (string sub in reg.SubKeys(root))
                 {
                     string path = root + "\\" + sub;
@@ -559,9 +565,92 @@ namespace TrackVice
                         int q = url.IndexOf('?');
                         o.AddInfo("Downloaded from", q > 0 ? url.Substring(0, q) : url);
                     }
+                    string assignType = Str(reg, path, "AssignmentType");
+                    if (assignType != null) o.AddInfo(AssignmentTypeKey, Txt.Short(assignType, 64));
+                    o.Assigned = new AssignedApp
+                    {
+                        Id = code, Name = name, Kind = Kinds.MsiApp, Source = AssignedSources.Mdm, Context = user ? "User" : "Device",
+                        Status = status.ToString(CultureInfo.InvariantCulture), Intent = IntentOfAssignmentType(assignType), SeenUtc = o.TimeUtc
+                    };
                     list.Add(o);
                 }
             }
+        }
+
+        // The device SID (all zeros) and the system account are the device; a real S-1-... SID is a user. Nothing else is read as a user.
+        public static bool IsUserSid(string sid)
+        {
+            if (string.IsNullOrEmpty(sid) || !sid.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)) return false;
+            return !sid.Equals("S-1-5-18", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool IsDeviceSid(string sid)
+        {
+            return !string.IsNullOrEmpty(sid) && (sid.StartsWith("S-0-0-", StringComparison.OrdinalIgnoreCase) || sid.Equals("S-1-5-18", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // How AssignmentType is encoded is not documented: only text that says it is trusted, a number gives nothing.
+        public static string IntentOfAssignmentType(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            if (raw.IndexOf("required", StringComparison.OrdinalIgnoreCase) >= 0) return AppGroups.Required;
+            if (raw.IndexOf("available", StringComparison.OrdinalIgnoreCase) >= 0) return AppGroups.Available;
+            return null;
+        }
+
+        // ---- Store and MSIX apps, installed by the MDM client ----
+
+        // A package family name: the name, "_" and the 13 characters of the publisher hash.
+        static readonly Regex RxPfn = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-]{1,100}_[a-z0-9]{13}$", RegexOptions.Compiled);
+
+        // Only AppInstallation\<package family name> keys with a Status are read: what the MDM is installing or has failed to
+        // install. The inventory of every package (AppManagement) is not an assignment list and is never read. When the key or
+        // its layout is not what this expects, nothing is made.
+        void ReadModern(IRegSource reg, DateTime nowUtc, List<Obs> list)
+        {
+            int visited = 0;
+            WalkModern(reg, Modern, 0, null, false, ref visited, nowUtc, list);
+        }
+
+        void WalkModern(IRegSource reg, string path, int depth, string context, bool parentIsInstall, ref int visited, DateTime nowUtc, List<Obs> list)
+        {
+            string[] subs = reg.SubKeys(path);
+            foreach (string sub in subs)
+            {
+                if (visited >= ModernMaxKeys) return;
+                visited++;
+                if (string.IsNullOrEmpty(sub) || sub.Length > 200 || sub.Equals("AppManagement", StringComparison.OrdinalIgnoreCase)) continue;
+                string child = path + "\\" + sub;
+                string ctx = context;
+                if (IsDeviceSid(sub) || sub.Equals("Device", StringComparison.OrdinalIgnoreCase)) ctx = "Device";
+                else if (IsUserSid(sub) || sub.Equals("User", StringComparison.OrdinalIgnoreCase)) ctx = "User";
+                if (parentIsInstall && RxPfn.IsMatch(sub) && reg.Get(child, "Status") != null) AddModern(reg, child, sub, ctx, nowUtc, list);
+                if (depth + 1 < ModernMaxDepth) WalkModern(reg, child, depth + 1, ctx, sub.Equals("AppInstallation", StringComparison.OrdinalIgnoreCase), ref visited, nowUtc, list);
+            }
+        }
+
+        void AddModern(IRegSource reg, string path, string pfn, string context, DateTime nowUtc, List<Obs> list)
+        {
+            long status = Num(reg, path, "Status", -1), err = Num(reg, path, "LastError", 0), progress = Num(reg, path, "ProgressStatus", -1);
+            if (status < 0 || status > 3) return;
+            string id = pfn.ToLowerInvariant();
+            if (!seen.Add("s|" + id + "|" + context + "|" + status + "|" + err + "|" + progress)) return;
+            State st = status == 0 ? State.Pending : status == 1 ? State.Installing : status == 2 ? State.Failed : State.Succeeded;
+            string word = status == 0 ? "not installed yet" : status == 1 ? "installing" : status == 2 ? "install failed" : "installed";
+            string key = "store:" + id;
+            string name = pfn.Substring(0, pfn.IndexOf('_'));
+            Obs o = Make(When(reg, path, nowUtc), "MDM", key, name, Kinds.StoreApp, Phases.IntuneApps, st,
+                "Store app: " + word + (err != 0 ? ", " + Errors.Short(err) : ""), path, "Status = " + status + ", LastError = " + err);
+            o.WeakName = true;
+            if (status == 1 && progress >= 0 && progress <= 100) o.Percent = (int)progress;
+            if (err != 0 && status == 2) o.ExitCode = unchecked((int)(uint)err);
+            o.AddInfo("ID", id).AddInfo("Package family name", pfn).AddInfo(AppGroups.TargetKey, context == "User" ? AppGroups.User : context == "Device" ? AppGroups.Device : null);
+            o.Assigned = new AssignedApp
+            {
+                Id = id, Name = name, Kind = Kinds.StoreApp, Source = AssignedSources.Mdm, Context = context,
+                Status = status.ToString(CultureInfo.InvariantCulture), SeenUtc = o.TimeUtc
+            };
+            list.Add(o);
         }
 
         // Win32 apps whose detection rule names an MSI product code: is it in Programs and Features? The apps and their codes
