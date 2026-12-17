@@ -204,6 +204,7 @@ namespace TrackVice
                 else if (low == "--customer" && i + 1 < args.Length) o.Customer = args[++i];
                 else if (low == "--fold") o.Fold = true;
                 else if (low == "--offline") o.Offline = true;
+                else if (low == VersionHost.StateArg && i + 1 < args.Length) o.UpdateState = args[++i].ToLowerInvariant();
                 else if (AppUpdate.IsResumeWatch(a)) o.ResumeWatch = true;
                 else if ((low == "/upload" || low == "--upload") && i + 1 < args.Length) o.Upload = args[++i];
                 else if (Directory.Exists(a)) o.Folder = a;
@@ -225,6 +226,8 @@ namespace TrackVice
     public sealed class StartOptions
     {
         public string Demo, Folder, File, Shot, Theme, Select, Page, Remote, Pick;
+        // --update: the state of the version card in a picture (VersionHost.ShotStates).
+        public string UpdateState;
         public double At = -1;
         public int Tab = -1;
         public bool Compact;

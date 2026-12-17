@@ -32,6 +32,9 @@ namespace TrackVice
         public static Action<AppUpdateInfo> Install;
         // Screenshots show this instead of asking GitHub.
         public static AppUpdateInfo Demo;
+        // Set by the main window: the answer of Check now here, and a change of the setting, for the version card.
+        public static Action<AppUpdateInfo> Checked;
+        public static Action SettingChanged;
         static bool wired;
 
         public static void Wire()
@@ -108,8 +111,13 @@ namespace TrackVice
             {
                 Toggle tog = new Toggle();
                 tog.On = AppUpdate.Enabled;
-                tog.Changed += Safe.Wrap(delegate { if (Demo == null) AppUpdate.Enabled = tog.On; });
-                l.Add(new SettingRow(Glyphs2.Sync, "Check for updates", "At every start and every 6 hours while it is open, TrackVice asks GitHub which version is the latest and shows a line in the status bar when there is a newer one. Nothing about you or your devices is sent. Never on the command line, as the agent, in Windows PE, during Windows setup or the ESP, or as SYSTEM. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\TrackVice.", tog));
+                tog.Changed += Safe.Wrap(delegate
+                {
+                    if (Demo != null) return;
+                    AppUpdate.Enabled = tog.On;
+                    if (SettingChanged != null) SettingChanged();
+                });
+                l.Add(new SettingRow(Glyphs2.Sync, "Check for updates", "At every start and every 6 hours while it is open, TrackVice asks GitHub which version is the latest. The card at the top of Overview shows the answer, and the status bar says so when there is a newer one. Nothing about you or your devices is sent. Never on the command line, as the agent, in Windows PE, during Windows setup or the ESP, or as SYSTEM. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\TrackVice.", tog));
             }
 
             FlatButton b = new FlatButton("Check now", null);
@@ -178,6 +186,7 @@ namespace TrackVice
                             shown = res;
                             if (res.Error == null) Last = res;
                             show();
+                            if (Checked != null) Checked(res);
                         });
                     }
                     catch (InvalidOperationException) { }
@@ -442,7 +451,6 @@ namespace TrackVice
         AppUpdateInfo pendingUpdate;
         bool installingUpdate;
         volatile bool updateDeploying;
-        System.Windows.Forms.Timer updateTimer;
 
         // The state of this device now, read fresh each time. Runs on any thread.
         UpdateContext UpdateContextNow()
@@ -548,7 +556,7 @@ namespace TrackVice
             updateDeploying = engine != null && engine.Mode == Modes.Live && UpdateGate.Deploying(engine.S, DateTime.UtcNow);
         }
 
-        // About 8 seconds after the window is shown, then every 6 hours while TrackVice is open. Not waiting for the device to load.
+        // Right after the window is shown, then every 6 hours while TrackVice is open. Not waiting for the device to load.
         void StartUpdateCheck()
         {
             if (start.Shot != null) return;
@@ -580,15 +588,8 @@ namespace TrackVice
                     once.Start();
                 }
             }
-            updateTimer = new System.Windows.Forms.Timer();
-            updateTimer.Interval = (int)AppUpdate.FirstCheckAfter.TotalMilliseconds;
-            updateTimer.Tick += Safe.Wrap(delegate
-            {
-                updateTimer.Interval = (int)AppUpdate.CheckEvery.TotalMilliseconds;
-                if (!AppUpdate.Enabled || installingUpdate) return;
-                AppUpdate.CheckAsync(delegate (AppUpdateInfo r) { UpdateInvoke(delegate { UpdateFound(r); }); });
-            });
-            updateTimer.Start();
+            // At once, then every 6 hours, one check at a time: the version card on Overview runs it and shows the answer.
+            OpenVersionCard();
         }
 
         void UpdateFound(AppUpdateInfo r)

@@ -217,8 +217,9 @@ namespace TrackVice
             }
         }
 
-        // The first check comes this long after the window is shown, then one every CheckEvery while TrackVice stays open.
-        public static readonly TimeSpan FirstCheckAfter = TimeSpan.FromSeconds(8);
+        // The first check comes this long after the window is shown (at once, also when a check of an earlier start was
+        // recent), then one every CheckEvery while TrackVice stays open. The version card runs them (VersionCardModel).
+        public static readonly TimeSpan FirstCheckAfter = TimeSpan.Zero;
         public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
 
         // Given to the new TrackVice after an update, so it follows this device again and turns Watch on.

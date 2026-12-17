@@ -549,6 +549,7 @@ namespace TrackVice
         readonly OverviewTile setup = new OverviewTile("Setup");
         List<string> customers = new List<string>();
         OverviewData data;
+        Vice.Shared.VersionCard versionCard;
         public const int NowRows = 6, RecentRows = 6;
 
         public OverviewPage()
@@ -627,6 +628,20 @@ namespace TrackVice
         static void Cue(TextBox box, string text)
         {
             Draw.Cue(box, text);
+        }
+
+        // The installed version and the update check, under the headline. Set once by the window.
+        public Vice.Shared.VersionCard VersionCard
+        {
+            get { return versionCard; }
+            set
+            {
+                if (versionCard != null || value == null) return;
+                versionCard = value;
+                versionCard.Relayout += delegate { Relayout(); };
+                col.Controls.Add(versionCard);
+                Relayout();
+            }
         }
 
         OverviewTile[] Tiles
@@ -1114,6 +1129,12 @@ namespace TrackVice
             headline.SetBounds(0, y, w - tw, hh);
             if (bTryNew.Visible) bTryNew.SetBounds(w - bTryNew.Width, y + Math.Max(0, (OvFonts.Headline.Height + Dpi.S(2) - bTryNew.Height) / 2), bTryNew.Width, bTryNew.Height);
             y += hh + Dpi.S(16);
+            if (versionCard != null && versionCard.Visible)
+            {
+                int vh = versionCard.Measure(w);
+                versionCard.SetBounds(0, y, w, vh);
+                y += vh + Dpi.S(16);
+            }
             FitSearch(w);
             int bh = Math.Max(Dpi.S(48), bar.GetPreferredSize(new Size(w, 0)).Height);
             bar.SetBounds(0, y, w, bh);
@@ -1197,6 +1218,7 @@ namespace TrackVice
             side.ApplyTheme(t);
             searchField.ApplyTheme(t);
             foreach (OverviewTile x in Tiles) x.ApplyTheme(t);
+            if (versionCard != null) versionCard.Invalidate();
             Invalidate(true);
         }
     }

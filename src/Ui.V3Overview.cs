@@ -671,6 +671,7 @@ namespace TrackVice
         readonly OverviewTile setup = new OverviewTile("Setup");
 
         OverviewData data;
+        Vice.Shared.VersionCard versionCard;
         RangeReport report;
         bool active, shotMode;
         int request;
@@ -719,6 +720,20 @@ namespace TrackVice
             };
         }
 
+
+        // The installed version and the update check, under the headline. Set once by the window.
+        public Vice.Shared.VersionCard VersionCard
+        {
+            get { return versionCard; }
+            set
+            {
+                if (versionCard != null || value == null) return;
+                versionCard = value;
+                versionCard.Relayout += delegate { Relayout(); };
+                col.Controls.Add(versionCard);
+                Relayout();
+            }
+        }
 
         public override string Id { get { return ShellPages.Overview; } }
         public override string Title { get { return "Overview"; } }
@@ -924,6 +939,12 @@ namespace TrackVice
             int hh = headline.Measure(w);
             headline.SetBounds(0, y, w, hh);
             y += hh + Dpi.S(16);
+            if (versionCard != null && versionCard.Visible)
+            {
+                int vh = versionCard.Measure(w);
+                versionCard.SetBounds(0, y, w, vh);
+                y += vh + Dpi.S(16);
+            }
             if (partial.Visible)
             {
                 int ph = partial.Measure(w);
@@ -988,6 +1009,7 @@ namespace TrackVice
             attention.ApplyTheme(t);
             customers.ApplyTheme(t);
             setup.ApplyTheme(t);
+            if (versionCard != null) versionCard.Invalidate();
             Invalidate(true);
         }
 
@@ -1033,6 +1055,7 @@ namespace TrackVice
             p.AttentionClicked += delegate (AttentionTile t) { Safe.Run(delegate { OpenAttention(t); }); };
             p.SetupClicked += delegate (string id) { Safe.Run(delegate { OverviewSetup(id); }); };
             p.ExtraTiles = delegate { return extraTiles; };
+            p.VersionCard = NewVersionCard();
             p.Needs = delegate (string side)
             {
                 SideFacts f = Facts();

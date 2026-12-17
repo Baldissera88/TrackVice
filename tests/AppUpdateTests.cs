@@ -338,7 +338,7 @@ namespace TrackVice.Tests
             T.Check(AppUpdate.LastChecked.HasValue, "the time of the check is kept");
             AppUpdateInfo again = AppUpdate.Check();
             T.Eq(2, calls, "a check right after another still asks: there is no daily limit");
-            T.Check(again.Error == null && AppUpdate.FirstCheckAfter == TimeSpan.FromSeconds(8) && AppUpdate.CheckEvery == TimeSpan.FromHours(6), "first check after 8 seconds, then every 6 hours");
+            T.Check(again.Error == null && AppUpdate.FirstCheckAfter == TimeSpan.Zero && AppUpdate.CheckEvery == TimeSpan.FromHours(6), "first check at once when the window is shown, then every 6 hours");
 
             T.Check(AppUpdate.Enabled, "checking is on by default");
             AppUpdate.Enabled = false;
