@@ -21,9 +21,15 @@ namespace TrackVice
         // The phase that runs now: the first (in phase order) that is Installing, else the first with an item that is not done.
         public static Phase CurrentPhase(Session s)
         {
-            if (s == null) return null;
-            foreach (Phase p in s.OrderedPhases) if (p.State == State.Installing) return p;
-            foreach (Phase p in s.OrderedPhases) if (OpenItems(s, p).Count > 0) return p;
+            return s == null ? null : CurrentPhase(s, AppPlace.Of(s, DateTime.UtcNow));
+        }
+
+        // The same on a layout: the phase is one of the layout's own (view) phases.
+        public static Phase CurrentPhase(Session s, AppLayout l)
+        {
+            if (s == null || l == null) return null;
+            foreach (Phase p in l.Phases) if (p.State == State.Installing) return p;
+            foreach (Phase p in l.Phases) if (OpenItems(s, p).Count > 0) return p;
             return null;
         }
 
@@ -171,8 +177,9 @@ namespace TrackVice
         {
             List<StripCell> l = new List<StripCell>();
             if (s == null) return l;
-            Phase cur = WatchSummary.CurrentPhase(s);
-            foreach (WatchHead.PhaseCard c in WatchHead.Phases(s, nowUtc))
+            AppLayout layout = AppPlace.Of(s, nowUtc);
+            Phase cur = CurrentPhase(s, layout);
+            foreach (WatchHead.PhaseCard c in WatchHead.Phases(s, nowUtc, layout))
             {
                 StripCell x = new StripCell();
                 x.Key = c.Key;
@@ -185,6 +192,7 @@ namespace TrackVice
                 x.Level = c.Level;
                 x.Percent = c.Percent;
                 x.Current = cur != null && cur.Key == c.Key;
+                x.NotSeen = layout.NotSeenIn(c.Key);
                 l.Add(x);
             }
             return l;

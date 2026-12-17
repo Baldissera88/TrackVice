@@ -34,7 +34,8 @@ namespace TrackVice.Tests
             foreach (Item i in s.Items) if (i.Key == "app:portal") i.State = State.Succeeded;
             s.Rebuild();
             string t = WatchHead.Title(s, State.Installing);
-            T.Eq("Account setup \u00b7 17 of 18 \u00b7 waiting for: Apps", t, "head: the ESP step is named when nothing else is open");
+            // 3.0.5: the ESP step is called "Apps (ESP)", so it is not mixed up with the Apps phase and the apps themselves.
+            T.Eq("Account setup \u00b7 17 of 18 \u00b7 waiting for: Apps (ESP)", t, "head: the ESP step is named when nothing else is open");
         }
 
         static void More()

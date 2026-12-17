@@ -254,15 +254,16 @@ namespace TrackVice.Tests
         {
             Session s = Device(62, "office:" + Csp);
             ExpectedSet set = FromIntune(App(Other2, "Contoso Portal"));
+            // 3.0.5: every item is done, so the deployment is finished at once (no 15 quiet minutes): the placeholder is "Not seen".
             T.Eq(1, ExpectedApps.Merge(s, set, Now, true), "PlaceholderNeverHolds: one placeholder");
             State overall = WatchHead.Overall(s, false);
             T.Eq(State.Succeeded, overall, "PlaceholderNeverHolds: done");
             T.Eq(100.0, OverallProgress.Percent(s, Now, null), "PlaceholderNeverHolds: 100 %");
-            T.Eq("63 of 63 items done; 1 expected app not seen on the device.", WatchHead.Line(s, overall), "PlaceholderNeverHolds: line");
+            T.Eq("63 of 63 items done; 1 required app not seen on the device.", WatchHead.Line(s, overall), "PlaceholderNeverHolds: line");
             Item ph = s.Find(ExpectedApps.Key(set.Apps[0]));
             T.Eq("App from Intune", WatchHead.Row(ph, Now).Sub.Split(new string[] { " · " }, StringSplitOptions.None)[0], "PlaceholderNeverHolds: the type is not named");
             T.Check(!WatchHead.Row(ph, Now).Sub.Contains("Win32"), "PlaceholderNeverHolds: not a Win32 app");
-            T.Eq("Not on the device yet", WatchHead.Row(ph, Now).Chip, "PlaceholderNeverHolds: before done the chip says so");
+            T.Eq("Not seen", WatchHead.Row(ph, Now).Chip, "PlaceholderNeverHolds: finished: the chip says not seen (3.0.5)");
             // A failed item still fails the head.
             s.Find("pol1").State = State.Failed;
             T.Eq(State.Failed, WatchHead.Overall(s, false), "PlaceholderNeverHolds: a failure is still a failure");
@@ -273,7 +274,9 @@ namespace TrackVice.Tests
             s.Find("pol2").State = State.Succeeded;
             // After IsDone the finding is the note.
             DateTime later = Now.AddHours(2);
-            T.Eq(0, ExpectedApps.Merge(s, set, later, true), "PlaceholderNeverHolds: done, no placeholder left");
+            // 3.0.5: the placeholder stays, as "Not seen", in its own group; it never holds anything.
+            T.Eq(1, ExpectedApps.Merge(s, set, later, true), "PlaceholderNeverHolds: done, the placeholder stays as not seen");
+            T.Check(ExpectedApps.NotSeen(ph = s.Find(ExpectedApps.Key(set.Apps[0]))), "PlaceholderNeverHolds: marked not seen");
             Finding f = null;
             foreach (Finding x in s.Findings) if (x.Kind == FindingKinds.ExpectedMissing) f = x;
             T.Check(f != null && f.Title.StartsWith("Not seen on the device:", StringComparison.Ordinal), "PlaceholderNeverHolds: finding title");

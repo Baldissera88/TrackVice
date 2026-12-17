@@ -117,13 +117,13 @@ namespace TrackVice
         public static State Overall(Session s, bool newsStopped)
         {
             if (newsStopped) return State.Unknown;
-            // An expected app that has not shown is not an item of the deployment: it never holds the head open.
-            bool holds = ExpectedApps.HoldsOpen(s);
+            // The same layout as the strip and the groups: an expected app that has not shown, a required app not seen on a
+            // finished deployment and an app only offered in Company Portal are not items of the deployment.
+            AppLayout layout = AppPlace.Of(s, DateTime.UtcNow);
             int total = 0, complete = 0;
-            foreach (Phase p in s.OrderedPhases)
+            foreach (Phase p in layout.Phases)
                 foreach (Item i in p.Items)
                 {
-                    if (i.Expected && !holds) continue;
                     total++;
                     if (States.IsComplete(i.State)) complete++;
                 }
@@ -186,13 +186,15 @@ namespace TrackVice
         // "Platform script, exit code 8. 56 of 68 items done; 11 were still waiting when it stopped."
         public static string Line(Session s, State overall)
         {
-            int total = 0, done = 0;
-            int waiting = 0, notSeen = 0;
+            AppLayout layout = AppPlace.Of(s, DateTime.UtcNow);
+            int total = 0, done = 0, waiting = 0, failedItems = 0;
             foreach (Item i in s.Items)
             {
-                if (i.Expected) { if (i.State == State.Pending) notSeen++; continue; }
+                // Not items of the deployment: placeholders, apps only offered in Company Portal, a duplicate of the registry.
+                if (i.Expected || layout.Available.Contains(i) || layout.Duplicates.ContainsKey(i)) continue;
                 total++;
                 if (States.IsComplete(i.State)) done++;
+                if (i.State == State.Failed) failedItems++;
                 if (i.State == State.Pending || i.State == State.Unknown) waiting++;
             }
             if (total == 0) return "Nothing has been seen on this device yet.";
@@ -206,14 +208,17 @@ namespace TrackVice
                     parts.Add(f.ExitCode.HasValue && f.ExitCode.Value != 0 ? what + ", " + Errors.Describe(f.ExitCode.Value) + "." : what + " failed.");
                 }
             }
-            int failedItems = s.Count(State.Failed);
             string count = done + " of " + total + " items done";
             if (failedItems > 0 && overall != State.Failed) count += "; " + failedItems + " failed";
             if (waiting > 0 && overall == State.Failed) count += "; " + waiting + " " + (waiting == 1 ? "was" : "were") + " still waiting when it stopped";
             else if (waiting > 0) count += "; " + waiting + " waiting";
-            // Expected apps the device has not shown are told, not counted as items.
-            if (notSeen > 0 && !ExpectedApps.HoldsOpen(s) && overall != State.Installing && overall != State.Pending)
-                count += "; " + notSeen + " expected " + (notSeen == 1 ? "app" : "apps") + " not seen on the device";
+            // Apps the device has not shown are told, not counted as items.
+            int notSeen = layout.NotSeen.Count;
+            if (notSeen > 0 && overall != State.Installing && overall != State.Pending)
+                count += "; " + notSeen + " required " + (notSeen == 1 ? "app" : "apps") + " not seen on the device";
+            int yet = layout.Waiting.Count;
+            if (yet > 0 && overall != State.Installing && overall != State.Pending)
+                count += "; " + yet + " expected " + (yet == 1 ? "app" : "apps") + " not on the device yet";
             parts.Add(count + ".");
             return string.Join(" ", parts.ToArray());
         }
@@ -234,11 +239,18 @@ namespace TrackVice
             public State State;
         }
 
-        // "14 of 15 \u00b7 21 min", "2 of 3 \u00b7 1 failed", "1 of 1".
+        // "14 of 15 \u00b7 21 min", "2 of 3 \u00b7 1 failed", "1 of 1", "10 of 10 \u00b7 9 min \u00b7 1 not seen".
         public static List<PhaseCard> Phases(Session s, DateTime nowUtc)
         {
+            return Phases(s, nowUtc, AppPlace.Of(s, nowUtc));
+        }
+
+        // The same on a layout: the cards are the layout's phases, in its order.
+        public static List<PhaseCard> Phases(Session s, DateTime nowUtc, AppLayout layout)
+        {
             List<PhaseCard> l = new List<PhaseCard>();
-            foreach (Phase p in s.OrderedPhases)
+            if (layout == null) return l;
+            foreach (Phase p in layout.Phases)
             {
                 PhaseCard c = new PhaseCard();
                 c.Key = p.Key;
@@ -250,9 +262,11 @@ namespace TrackVice
                 if (failed > 0) sub += " \u00b7 " + failed + " failed";
                 else
                 {
-                    TimeSpan? d = p.Duration(nowUtc);
+                    TimeSpan? d = layout.Duration(p, nowUtc);
                     if (d.HasValue && d.Value.TotalSeconds >= 1 && p.State != State.Pending && p.State != State.Unknown) sub += " \u00b7 " + Txt.DurationShort(d);
                 }
+                int notSeen = layout.NotSeenIn(p.Key);
+                if (notSeen > 0) sub += " \u00b7 " + notSeen + " not seen";
                 c.Sub = sub;
                 c.Percent = Math.Round(p.Progress * 100);
                 c.Level = failed > 0 ? Bad : p.State == State.Succeeded || p.State == State.WaitingReboot ? Good : p.State == State.Installing ? Running : Quiet;
@@ -317,6 +331,7 @@ namespace TrackVice
 
         public static int ChipLevel(Item i)
         {
+            if (ExpectedApps.NotSeen(i) || AppGroups.Idle(i)) return Quiet;
             Verdict v = VerdictOf(i);
             return v != null ? v.Level : ChipLevel(i.State);
         }
@@ -339,8 +354,10 @@ namespace TrackVice
         {
             Verdict v = VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            if (ExpectedApps.NotSeen(i)) return "Not seen";
             string notYet = ExpectedApps.ChipOf(i);
             if (notYet != null) return notYet;
+            if (AppGroups.Idle(i)) return "Available";
             if (i.State == State.Failed && i.ExitCode.HasValue && i.ExitCode.Value != 0) return "Failed \u00b7 " + Errors.Short(i.ExitCode);
             if (States.IsActive(i.State) && ItemClock.ShowPercent(i)) return States.Label(i.State) + " " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
             return States.Label(i.State);
@@ -354,7 +371,8 @@ namespace TrackVice
             if (ExpectedApps.Renamed(i)) l.Add(i.DisplayName);
             string kind = ExpectedApps.KindText(i);
             if (!string.IsNullOrEmpty(kind)) l.Add(kind);
-            if (i.Expected) l.Add("not on the device yet");
+            if (ExpectedApps.NotSeen(i)) l.Add("required, not seen");
+            else if (i.Expected) l.Add("not on the device yet");
             Verdict v = VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Sub))
             {
@@ -382,7 +400,14 @@ namespace TrackVice
 
         public static ItemRow Row(Item i, DateTime nowUtc)
         {
+            return Row(i, nowUtc, null);
+        }
+
+        // The same with the layout: an app that installed after its phase ended gets the tag "after setup".
+        public static ItemRow Row(Item i, DateTime nowUtc, AppLayout layout)
+        {
             ItemRow r = new ItemRow();
+            if (layout != null && layout.AfterSetup.Contains(i)) r.Tag = AppPlace.AfterSetupTag;
             r.Key = i.Key;
             r.Icon = Icon(i.Kind);
             r.Name = ExpectedApps.TitleOf(i);
@@ -440,6 +465,12 @@ namespace TrackVice
                 e.What = f.Message;
                 e.Todo = f.Hint;
             }
+            if (ExpectedApps.NotSeen(i))
+            {
+                e.What = NotSeenWords(s, i);
+                e.Todo = "Look at the app's assignment and its install status for this device in Intune (Open in Intune), and sync the device.";
+                return e;
+            }
             string waiting = i.State == State.Pending || i.State == State.Unknown ? WaitingSentence(i, nowUtc) : null;
             if (!string.IsNullOrEmpty(e.What) && waiting != null && v != null) e.What += " " + waiting;
             if (string.IsNullOrEmpty(e.What))
@@ -468,6 +499,20 @@ namespace TrackVice
                 e.Todo = hint ?? (i.LogFile != null ? "Open the log of this item and read the lines around the error." : null);
             }
             return e;
+        }
+
+        // Why a required app may not be on a finished device.
+        public static string NotSeenWords(Session s, Item i)
+        {
+            AssignedApp a = DeviceApps.FindIme(s, i);
+            string head = a != null && a.SeenUtc.Year > 2000
+                ? "Required for this device (or its user) in the app list the device got at " + Txt.LocalTime(a.SeenUtc).Substring(0, 5) + ", but the device has not shown it."
+                : "Intune lists it as required for this device (or its user), but the device has not shown it.";
+            return head + " Likely reasons:\n"
+                + "\u2022 It is only available in Company Portal for this user.\n"
+                + "\u2022 A requirement rule is not met (it would then show as Not applicable).\n"
+                + "\u2022 It installs later: the agent checks for apps every hour.\n"
+                + "\u2022 It is not assigned anymore" + (a != null && a.SeenUtc.Year > 2000 ? " (the list is from " + Txt.LocalTime(a.SeenUtc).Substring(0, 5) + ")." : ".");
         }
 
         public const string OldAgentWords = "Agents before 3.0.1 do not send the Office CSP retries; update the agent to see why it waits.";

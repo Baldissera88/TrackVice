@@ -89,8 +89,33 @@ namespace TrackVice
             return s == State.Skipped || s == State.Pending || s == State.Unknown;
         }
 
-        // The group of an item in a view layout (3.0.5 Step 0 stub: Package A follows the layout).
-        public static string Group(AppLayout l, Item i) { return Group(i); }
+        // The group of an item in a view layout (classic list): Device setup and Account setup apps by their target, after
+        // setup, waiting, not on the device, available in Company Portal, dependencies, uninstalls, and the rest as Other apps.
+        public static string Group(AppLayout l, Item i)
+        {
+            if (i == null || !IsApp(i)) return null;
+            if (l == null) return Group(i);
+            if (l.NotSeen.Contains(i)) return NotOnDevice;
+            if (l.Waiting.Contains(i)) return ExpectedApps;
+            if (l.Available.Contains(i)) return InCompanyPortal;
+            string v;
+            if (!l.PhaseOf.TryGetValue(i, out v)) return Group(i);
+            // An app the ESP tracked follows its phase; the others may be dependencies or removals.
+            if (i.PhaseKey != Phases.DeviceSetup && i.PhaseKey != Phases.AccountSetup)
+            {
+                string a = Assignment(i);
+                if (a == Uninstall) return Uninstalls;
+                if (a == Dependency) return Dependencies;
+            }
+            bool after = l.AfterSetup.Contains(i);
+            if (v == Phases.DeviceSetup) return after ? DeviceAfter : DeviceWaits;
+            if (v == Phases.AccountSetup) return after ? UserAfter : AccountWaits;
+            string t;
+            l.Target.TryGetValue(i, out t);
+            if (t == User) return UserAfter;
+            if (t == Device) return DeviceAfter;
+            return OtherApps;
+        }
 
         public static string Group(Item i)
         {

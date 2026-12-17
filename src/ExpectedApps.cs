@@ -58,6 +58,7 @@ namespace TrackVice
             get
             {
                 if (Source == ExpectedSources.Intune) return "Intune";
+                if (Source == ExpectedSources.Device) return "this device";
                 return "from " + Runs.ToString(CultureInfo.InvariantCulture) + (Runs == 1 ? " earlier deployment" : " earlier deployments");
             }
         }
@@ -253,6 +254,8 @@ namespace TrackVice
         public static string TitleOf(Item i)
         {
             if (i == null) return "";
+            // The ESP's own step "Apps" is told apart from the Apps phase and the apps themselves.
+            if (AppGroups.IsAppsStep(i)) return AppPlace.AppsStepName;
             string n = i.Get(IntuneNameKey);
             return string.IsNullOrEmpty(n) ? i.DisplayName : n;
         }
@@ -382,7 +385,7 @@ namespace TrackVice
         {
             if (s == null) return false;
             bool any = false;
-            foreach (Item i in s.Items) if (i.Expected) { any = true; break; }
+            foreach (Item i in s.Items) if (i.Expected && !NotSeen(i)) { any = true; break; }
             return any && IsEsp(s) && !UserStarted(s);
         }
 
@@ -396,8 +399,25 @@ namespace TrackVice
             return false;
         }
 
-        // One rule for "the deployment is finished" (3.0.5 Step 0 stub: the same as IsDone until Package A changes it).
-        public static bool Finished(Session s, DateTime nowUtc, bool watching) { return IsDone(s, nowUtc, watching); }
+        // One rule for "the deployment is finished": every counted real item is complete or failed (an app only offered in
+        // Company Portal is not counted), and an Autopilot device that waits for its user to sign in has had its user or has waited
+        // UserWait. There is no quiet time to wait for: WatchHead.Overall says Succeeded or Failed by the same rule.
+        public static bool Finished(Session s, DateTime nowUtc, bool watching)
+        {
+            if (s == null) return false;
+            bool any = false;
+            foreach (Item i in s.Items)
+            {
+                if (i.Expected || AppGroups.Idle(i)) continue;
+                any = true;
+                if (States.IsActive(i.State)) return false;
+                if (!States.IsComplete(i.State) && i.State != State.Failed) return false;
+            }
+            if (!any) return false;
+            if (!watching || !IsEsp(s) || UserStarted(s)) return true;
+            DateTime last = LastHeard(s);
+            return last.Year > 2000 && nowUtc - last >= UserWait;
+        }
 
         // A required app the device has not shown after the deployment finished.
         public static bool NotSeen(Item i) { return i != null && i.Expected && i.Get(NotSeenKey) != null; }
@@ -432,7 +452,8 @@ namespace TrackVice
         }
 
         // Adds the placeholders for the expected apps that no reader has shown, or, when the deployment is done, the finding for
-        // the Intune ones that never came. Returns how many placeholders there are. Call it after Finder.Run.
+        // the Intune ones that never came. Returns how many placeholders there are: the ones that wait for the device (not on the device yet), or, on a
+        // finished deployment, the required apps not seen on it (NotSeen). Call it after Finder.Run.
         public static int Merge(Session s, ExpectedSet set, DateTime nowUtc, bool watching)
         {
             Strip(s);
@@ -465,34 +486,23 @@ namespace TrackVice
                 string title = (a.Name ?? "").Trim();
                 if (title.Length > 0 && !string.Equals(title, (m.Name ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) m.Set(IntuneNameKey, title);
             }
-            s.ExpectedText = set.Header;
-            bool done = IsDone(s, nowUtc, watching);
-            if (done)
+            if (set.Source == ExpectedSources.History)
             {
-                bool failed = s.Count(State.Failed) > 0;
-                if (missing.Count > 0) s.ExpectedText += ", " + missing.Count.ToString(CultureInfo.InvariantCulture) + " not seen on the device";
-                if (set.Source != ExpectedSources.Intune || failed) return 0;
-                foreach (ExpectedApp a in missing)
-                {
-                    if (a.Assignment != AppGroups.Required) continue;
-                    Finding f = new Finding();
-                    f.Kind = FindingKinds.ExpectedMissing;
-                    f.Severity = 1;
-                    f.Title = "Not seen on the device: " + a.Name;
-                    f.Message = "Intune lists it as required for this device or its user, but the device has not shown it. Intune's report can be hours behind: look at the app's install status for this device in Intune.";
-                    f.Hint = "If it stays missing, check the assignment filter and the requirement rules of the app in Intune, and sync the device.";
-                    f.TimeUtc = anchor;
-                    s.Findings.Add(f);
-                }
+                // Earlier deployments are a hint only: no placeholder, no finding, nothing holds a phase open.
+                s.ExpectedText = HistoryHint(missing);
                 return 0;
             }
+            s.ExpectedText = set.Header;
+            bool finished = Finished(s, nowUtc, watching);
             int n = 0;
             foreach (ExpectedApp a in missing)
             {
+                // When the deployment is finished only a required app that is not on the device is told, as "not seen".
+                if (finished && a.Assignment != AppGroups.Required) continue;
                 Item i = new Item();
                 i.Key = Key(a);
-                i.Name = a.Name;
-                // The type is only named when Intune said it. The kind stays Win32 app inside, for icons and groups.
+                i.Name = string.IsNullOrEmpty(a.Name) && !string.IsNullOrEmpty(a.Id) ? "App " + a.Id.Trim('{', '}').Substring(0, Math.Min(8, a.Id.Trim('{', '}').Length)) : a.Name;
+                // The type is only named when the source said it. The kind stays Win32 app inside, for icons and groups.
                 i.Kind = string.IsNullOrEmpty(a.Kind) ? Kinds.Win32App : a.Kind;
                 if (string.IsNullOrEmpty(a.Kind)) i.Set(KindUnknownKey, "1");
                 i.Origin = Origins.Intune;
@@ -504,7 +514,8 @@ namespace TrackVice
                 i.Order = OrderBase + n;
                 i.Expected = true;
                 i.ExpectedSource = set.Source;
-                i.Set(WhyKey, Why(a, set));
+                i.Set(WhyKey, Why(a, set, finished));
+                if (finished) i.Set(NotSeenKey, "1");
                 if (!string.IsNullOrEmpty(a.Id)) i.Set("ID", a.Id.Trim('{', '}').ToLowerInvariant());
                 i.Set(AppGroups.AssignmentKey, a.Assignment);
                 i.Set(AppGroups.TargetKey, a.Target);
@@ -524,14 +535,57 @@ namespace TrackVice
                 n++;
             }
             foreach (Phase p in s.Phases) if (p.Key == Phases.IntuneApps) p.Items.Sort(Session.ItemOrder);
+            if (finished)
+            {
+                if (n > 0) s.ExpectedText += ", " + n.ToString(CultureInfo.InvariantCulture) + " not seen on the device";
+                // The finding keeps its own rule: the deployment has been quiet for a while (IsDone).
+                if (IsDone(s, nowUtc, watching) && s.Count(State.Failed) == 0)
+                    foreach (Item i in s.Items)
+                    {
+                        if (!NotSeen(i)) continue;
+                        Finding f = new Finding();
+                        f.Kind = FindingKinds.ExpectedMissing;
+                        f.Severity = 1;
+                        f.Title = "Not seen on the device: " + i.Name;
+                        f.Message = set.Source == ExpectedSources.Device
+                            ? "The app list of the device has it as required for this device or its user, but the device has not shown it. It may only be offered in Company Portal, a requirement rule may not be met, or it may install later."
+                            : "Intune lists it as required for this device or its user, but the device has not shown it. Intune's report can be hours behind: look at the app's install status for this device in Intune.";
+                        f.Hint = "If it stays missing, check the assignment filter and the requirement rules of the app in Intune, and sync the device.";
+                        f.TimeUtc = anchor;
+                        s.Findings.Add(f);
+                    }
+                return n;
+            }
             if (n > 0) s.ExpectedText += ", " + n.ToString(CultureInfo.InvariantCulture) + " not on the device yet";
             return n;
         }
 
+        // "Earlier deployments also had: Update OS, A, B and 2 more". Null when the device has them all.
+        static string HistoryHint(List<ExpectedApp> missing)
+        {
+            if (missing.Count == 0) return null;
+            List<string> names = new List<string>();
+            foreach (ExpectedApp a in missing) if (!string.IsNullOrEmpty(a.Name) && names.Count < 3) names.Add(a.Name);
+            if (names.Count == 0) return null;
+            string t = "Earlier deployments also had: " + string.Join(", ", names.ToArray());
+            if (missing.Count > names.Count) t += " and " + (missing.Count - names.Count).ToString(CultureInfo.InvariantCulture) + " more";
+            return t;
+        }
+
         public static string Why(ExpectedApp a, ExpectedSet set)
         {
+            return Why(a, set, false);
+        }
+
+        public static string Why(ExpectedApp a, ExpectedSet set, bool notSeen)
+        {
+            if (set.Source == ExpectedSources.Device)
+                return notSeen ? "Required in the app list of this device, not seen on the device" : "Assigned in the app list of this device, not on the device yet";
             if (set.Source == ExpectedSources.Intune)
+            {
+                if (notSeen) return "Required in Intune, not seen on the device";
                 return a.Assignment == AppGroups.Uninstall ? "Assigned in Intune to be removed, not seen on the device yet" : "Assigned in Intune, not on the device yet";
+            }
             return "Usually installed (in " + a.Seen.ToString(CultureInfo.InvariantCulture) + " of " + a.Of.ToString(CultureInfo.InvariantCulture) + " earlier deployments)";
         }
     }

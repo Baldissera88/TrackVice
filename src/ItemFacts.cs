@@ -13,7 +13,7 @@ namespace TrackVice
     // The facts under the title of the detail panel: started, ended, took, type, phase, source, id, exit code, tries.
     public static class ItemFacts
     {
-        public const int MaxRows = 9;
+        public const int MaxRows = 11;
 
         static void Add(List<ItemFact> l, string label, string value)
         {
@@ -40,8 +40,36 @@ namespace TrackVice
                 Add(l, label, time);
             }
             Add(l, "Type", ExpectedApps.KindText(i));
-            Phase p = string.IsNullOrEmpty(i.PhaseKey) || s == null ? null : s.FindPhase(i.PhaseKey);
-            if (p != null) Add(l, "Phase", p.Name);
+            AppLayout layout = AppPlace.Of(s, nowUtc);
+            string phase = null;
+            if (layout.NotSeen.Contains(i)) phase = AppPlace.NotSeenName;
+            else if (layout.Available.Contains(i)) phase = AppPlace.AvailableName;
+            else
+            {
+                Phase vp = layout.ViewOf(i);
+                if (vp != null) phase = vp.Name;
+                else
+                {
+                    Phase p = string.IsNullOrEmpty(i.PhaseKey) || s == null ? null : s.FindPhase(i.PhaseKey);
+                    if (p != null) phase = p.Name;
+                }
+            }
+            Add(l, "Phase", phase);
+            if (AppGroups.IsApp(i))
+            {
+                string target = layout.Target.ContainsKey(i) ? layout.Target[i] : null;
+                string word = AppPlace.SourceOf(s, i), from = AppPlace.SourceText(word);
+                if (target != null && from != null) Add(l, "Assigned to", target + " (from " + from + ")");
+                if (layout.AfterSetup.Contains(i))
+                {
+                    Phase rp = layout.Real(layout.PhaseOf[i]);
+                    string why = "Installed after " + (rp != null ? rp.Name : "setup") + " ended";
+                    if (i.PhaseKey == Phases.AccountSetup) why += "; the ESP tracked it in Account setup";
+                    Add(l, "Note", why);
+                }
+                foreach (KeyValuePair<Item, Item> d in layout.Duplicates)
+                    if (d.Value == i) Add(l, "Also seen as", d.Key.DisplayName + " (" + States.Label(d.Key.State) + ", MDM registry)");
+            }
             string log = null;
             string lf = i.LogFile;
             if (!string.IsNullOrEmpty(lf)) log = Txt.FileName(lf);

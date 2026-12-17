@@ -63,7 +63,8 @@ namespace TrackVice.Tests
         static void StripCount()
         {
             Session s = V304Data.UserCase();
-            // An app that has not shown and does not hold the deployment open still counts in the head, as in the strip and the group.
+            // 3.0.5: an app that has not shown and does not hold the deployment open is not counted (it is "waiting" outside the
+            // phases); the head, the strip and the group agree on that.
             Item x = V304Data.Add(s, "app:later", "Contoso Later", Kinds.Win32App, Phases.AccountSetup, State.Pending, 1, null);
             x.Expected = true;
             s.Rebuild();
@@ -74,7 +75,7 @@ namespace TrackVice.Tests
                 {
                     string[] parts = c.Count.Split('/');
                     T.Check(head.StartsWith("Account setup \u00b7 " + parts[0] + " of " + parts[1], StringComparison.Ordinal), "strip: the count of the strip is the count of the head (" + c.Count + " / " + head + ")");
-                    T.Eq("16/19", c.Count, "strip: the app that has not shown counts");
+                    T.Eq("16/18", c.Count, "strip: the app that has not shown does not count (3.0.5)");
                     T.Check(c.Tip.StartsWith("Account setup, " + parts[0] + " of " + parts[1], StringComparison.Ordinal), "strip: the tip has the same count (" + c.Tip + ")");
                 }
         }

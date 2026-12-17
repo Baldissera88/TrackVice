@@ -212,10 +212,11 @@ namespace TrackVice
             return Math.Max(1, h ?? DefaultFor(i));
         }
 
-        // Items that will not take any time: skipped, not applicable.
+        // Items that will not take any time: skipped, not applicable, offered in Company Portal, or required but not seen on a
+        // finished deployment.
         static bool Weightless(Item i)
         {
-            return i.State == State.Skipped || i.State == State.NotApplicable;
+            return i.State == State.Skipped || i.State == State.NotApplicable || AppGroups.Idle(i) || ExpectedApps.NotSeen(i);
         }
 
         // Done or failed: nothing more will happen to it.

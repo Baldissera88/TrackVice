@@ -105,12 +105,11 @@ namespace TrackVice.Tests
         {
             Session s = V305Data.UserCase();
             AppLayout l = AppPlace.Of(s, V305Data.Now);
-            T.Check(l.Phases.Count > 0, "the stub layout holds the real phases");
-            T.Eq(AppGroups.Target(s.Items[0]), AppPlace.TargetOf(s, s.Items[0]), "stub TargetOf = AppGroups.Target");
-            T.Check(!DeviceApps.Known(s), "stub Known is false");
-            T.Check(DeviceApps.Set(s) == null, "stub Set is null");
+            T.Check(l.Phases.Count > 0, "the layout holds phases");
+            // 3.0.5 Package A: the stubs are real now (Known, Set, Group(layout, item) have their own tests in V305ExpectedTests/V305PlaceTests).
+            T.Check(DeviceApps.Known(s), "Known is true for a session with an IME list");
+            T.Check(DeviceApps.Set(s) != null, "Set is the device's set");
             T.Check(!ExpectedApps.NotSeen(s.Items[0]), "NotSeen false on a real item");
-            T.Eq(AppGroups.Group(s.Items[0]), AppGroups.Group(l, s.Items[0]), "stub Group(layout, item) = Group(item)");
             T.Eq("Apps (ESP)", AppPlace.AppsStepName, "name constant");
         }
     }

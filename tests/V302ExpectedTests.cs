@@ -105,6 +105,9 @@ namespace TrackVice.Tests
         static void ExplainWords()
         {
             Session s = Device(3);
+            // 3.0.5: a deployment whose items are all done is finished at once, and the placeholder is then "Not seen". These words are
+            // the ones of an app that is not on the device yet while the deployment still runs: one item runs.
+            s.Find("app2").State = State.Installing;
             ExpectedApps.Merge(s, Set(null), Now, true);
             WatchHead.Explain e = WatchHead.Of(s, Placeholder(s), Now);
             T.Check(e.What.Contains("not shown it yet") && !e.What.Contains("Waiting"), "Explain: " + e.What);
@@ -153,7 +156,8 @@ namespace TrackVice.Tests
             Session s = Device(3);
             ExpectedSet set = Set(Kinds.Win32App);
             T.Eq(1, ExpectedApps.Merge(s, set, Now, true), "Finding: waiting before it is done");
-            T.Eq(0, ExpectedApps.Merge(s, set, Now.AddHours(1), true), "Finding: after it is done the placeholder goes");
+            // 3.0.5: the placeholder is not given up: it stays as "Not seen" (own group), and the finding is the note as before.
+            T.Eq(1, ExpectedApps.Merge(s, set, Now.AddHours(1), true), "Finding: after it is done the placeholder stays as not seen");
             T.Check(s.ExpectedText.Contains("1 not seen on the device"), "Finding: the session text says so: " + s.ExpectedText);
             T.Eq(1, s.Findings.Count, "Finding: one finding");
             T.Eq("Not seen on the device: Contoso Portal", s.Findings[0].Title, "Finding: title");
@@ -171,7 +175,8 @@ namespace TrackVice.Tests
             T.Eq(State.Pending, WatchHead.Overall(s, false), "WaitsForUser: the head waits");
             T.Check(OverallProgress.Percent(s, Now, null) < 100, "WaitsForUser: the figure does not jump to 100");
             // An hour of nothing: Merge gives the apps up and the finding is the note.
-            T.Eq(0, ExpectedApps.Merge(s, Set(null), Now.AddHours(2), true), "WaitsForUser: given up after an hour");
+            // 3.0.5: given up means "not seen": the placeholder stays, but nothing holds the deployment any more.
+            T.Eq(1, ExpectedApps.Merge(s, Set(null), Now.AddHours(2), true), "WaitsForUser: given up after an hour");
             T.Check(!ExpectedApps.HoldsOpen(s), "WaitsForUser: nothing holds it any more");
         }
 
@@ -180,7 +185,7 @@ namespace TrackVice.Tests
             // A saved session of a finished deployment: nothing watches, only the placeholder is open.
             Session s = Device(4);
             ExpectedApps.Merge(s, Set(null), Now, false);
-            T.Eq(0, ExpectedApps.Merge(s, Set(null), Now, false), "Only: a saved session is done at once");
+            T.Eq(1, ExpectedApps.Merge(s, Set(null), Now, false), "Only: a saved session is done at once (3.0.5: the placeholder is not seen)");
             T.Eq(State.Succeeded, WatchHead.Overall(s, false), "Only: the head is done");
             T.Eq(State.Unknown, WatchHead.Overall(new Session(), false), "Only: nothing seen is still unknown");
         }
