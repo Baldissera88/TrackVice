@@ -47,7 +47,7 @@ namespace TrackVice.Tests
                 "IntuneNames.Scripts", "IntuneNames.Apps", "IntuneNames.Remediations", "IntuneNames.Profiles", "Expected.Intune", "Expected.History",
                 "SccmServer", "SccmSite", "SccmEarlierRuns", "LogVicePath", "SignInMethod",
                 NamingPattern.StyleKey, NamingPattern.PrefixKey, NamingPattern.SuffixKey, NamingPattern.TemplatesKey,
-                "Layout", "TimeRange", "SidebarFolded" };
+                "Layout", "TimeRange", "SidebarFolded", "WatchRows" };
             foreach (string k in saved)
             {
                 int n;

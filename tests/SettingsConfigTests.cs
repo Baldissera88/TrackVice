@@ -223,6 +223,7 @@ namespace TrackVice.Tests
             v["Layout"] = "new";
             v["TimeRange"] = "30d";
             v["SidebarFolded"] = "1";
+            v["WatchRows"] = "compact";
             return v;
         }
 
