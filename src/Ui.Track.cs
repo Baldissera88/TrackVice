@@ -202,20 +202,57 @@ namespace TrackVice
         public string EmptyText = "Nothing to show yet.";
         public event EventHandler SelectionChanged;
         public event Action<Phase> SpinTick;
-#pragma warning disable 0067
+        // Raised when the user opens or folds a phase: the window keeps the choice per device.
         public event Action FoldsChanged;
-#pragma warning restore 0067
+        // The user's own choices: phase key -> open. A phase not in here is open.
         readonly Dictionary<string, bool> chosen = new Dictionary<string, bool>();
-        public bool Compact;
+        bool compact;
+        public bool Compact
+        {
+            get { return compact; }
+            set
+            {
+                if (compact == value) return;
+                compact = value;
+                ClampTop();
+                Invalidate();
+            }
+        }
         public Dictionary<string, bool> Chosen { get { return chosen; } }
-        public void SetChosen(IDictionary<string, bool> c) { chosen.Clear(); if (c != null) foreach (KeyValuePair<string, bool> k in c) chosen[k.Key] = k.Value; }
-        public void ExpandAll() { }
-        public void CollapseAll() { }
+
+        // Sets the folds from what was remembered (no event): a phase chosen closed is folded.
+        public void SetChosen(IDictionary<string, bool> c)
+        {
+            chosen.Clear();
+            collapsed.Clear();
+            if (c != null)
+                foreach (KeyValuePair<string, bool> k in c)
+                {
+                    chosen[k.Key] = k.Value;
+                    if (!k.Value) collapsed.Add(k.Key);
+                }
+            Rebuild();
+        }
+
+        public void ExpandAll() { FoldAll(false); }
+        public void CollapseAll() { FoldAll(true); }
+
+        void FoldAll(bool fold)
+        {
+            foreach (Phase p in source)
+            {
+                chosen[p.Key] = !fold;
+                if (fold) collapsed.Add(p.Key); else collapsed.Remove(p.Key);
+            }
+            if (!fold && collapsed.Count > 0) collapsed.Clear();
+            Rebuild();
+            if (FoldsChanged != null) FoldsChanged();
+        }
         public Action<ContextMenuStrip, Item> MenuExtras;
 
-        int ItemH { get { return Dpi.S(56); } }
-        int PhaseH { get { return Dpi.S(48); } }
-        int GroupH { get { return Dpi.S(36); } }
+        int ItemH { get { return Dpi.S(RowSizes.ClassicItem(compact)); } }
+        int PhaseH { get { return Dpi.S(RowSizes.ClassicPhase(compact)); } }
+        int GroupH { get { return Dpi.S(RowSizes.ClassicGroup(compact)); } }
         int BarW { get { return Dpi.S(6); } }
         // Names and sub-headers start here, in line with the item names; the chevron sits over the tiles.
         int TextX { get { return Dpi.S(64); } }
@@ -573,7 +610,7 @@ namespace TrackVice
 
         public void SelectPhase(string key)
         {
-            collapsed.Remove(key);
+            if (collapsed.Remove(key)) { chosen[key] = true; if (FoldsChanged != null) FoldsChanged(); }
             Rebuild();
             for (int k = 0; k < rows.Count; k++)
             {
@@ -871,7 +908,7 @@ namespace TrackVice
         void PaintGroup(Graphics g, Row row, Rectangle r)
         {
             int x = r.X + TextX;
-            Rectangle tr = new Rectangle(x, r.Y + Dpi.S(14), 0, r.Height - Dpi.S(18));
+            Rectangle tr = new Rectangle(x, r.Y + Dpi.S(compact ? 5 : 14), 0, r.Height - Dpi.S(compact ? 8 : 18));
             int nw = TextRenderer.MeasureText(row.Group, Fonts.SmallSemibold, Size.Empty, TextFormatFlags.NoPadding).Width;
             tr.Width = Math.Max(0, Math.Min(nw + 2, r.Right - x - Dpi.S(60)));
             TextRenderer.DrawText(g, row.Group, Fonts.SmallSemibold, tr, T.Text3, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
@@ -895,10 +932,15 @@ namespace TrackVice
                 {
                     Color edge = Focused ? Theme.Mix(under, T.Accent, 0.7f) : Theme.Mix(under, T.Text3, T.IsDark ? 0.3f : 0.35f);
                     Shapes.Stroke(g, new RectangleF(hr.X + 0.5f, hr.Y + 0.5f, hr.Width - 1, hr.Height - 1), rad, edge, 1f);
-                    Shapes.Fill(g, new RectangleF(hr.X + Dpi.S(4), hr.Y + Dpi.S(14), Dpi.S(3), hr.Height - Dpi.S(28)), Dpi.S(1.5f), T.Accent);
+                    Shapes.Fill(g, new RectangleF(hr.X + Dpi.S(4), hr.Y + Dpi.S(compact ? 6 : 14), Dpi.S(3), hr.Height - Dpi.S(compact ? 12 : 28)), Dpi.S(1.5f), T.Accent);
                 }
             }
             bool dim = i.Expected || i.State == State.Skipped || i.State == State.NotApplicable;
+            if (compact)
+            {
+                PaintCompactItem(g, k, r, nowUtc, under, dim);
+                return;
+            }
             int tile = Dpi.S(32);
             ListLook.Tile(g, i, new RectangleF(r.X + Dpi.S(20), r.Y + (r.Height - tile) / 2, tile, tile), T, under);
 
@@ -958,6 +1000,56 @@ namespace TrackVice
             Color metaC = i.Expected ? Theme.Mix(under, T.Text3, 0.85f) : T.Text3;
             TextRenderer.DrawText(g, Sub(i, rows[k].Phase), Fonts.Ui, new Rectangle(x, metaY, Math.Max(Dpi.S(40), metaRight - x), Fonts.Ui.Height + 2), metaC, tf);
 
+            ItemTail(g, k, r, i, sel, hover, x, right);
+        }
+
+        // One line per item (compact rows): the tile, the name and the line after it, the state, the tries and the time.
+        void PaintCompactItem(Graphics g, int k, Rectangle r, DateTime nowUtc, Color under, bool dim)
+        {
+            Item i = rows[k].Item;
+            bool sel = k == selected, hover = k == hot;
+            int tile = Dpi.S(20);
+            ListLook.Tile(g, i, new RectangleF(r.X + Dpi.S(26), r.Y + (r.Height - tile) / 2f, tile, tile), T, under);
+            int x = r.X + TextX;
+            int right = r.Right - Dpi.S(16);
+            Color sc = i.Expected ? T.Text3 : PillColor(i);
+            string dur = ItemClock.ListTime(i, nowUtc);
+            string tries = i.Attempts.Count > 1 ? "\u00d7" + i.Attempts.Count : null;
+            Font num = T.Num(Fonts.Ui);
+            bool wide = r.Width >= WideAt;
+            string st = wide ? StateLook.StateText(i) : StateLook.PillText(i);
+            int need = ListLook.PillWidth(st);
+            int durW = Dpi.S(wide ? 84 : 64);
+            int col = Math.Max(Dpi.S(wide ? 136 : 80), Math.Min(need, Dpi.S(MaxPill)));
+            int pillX = right - durW - Dpi.S(wide ? 48 : 40) - col;
+            int pw = Math.Min(col, need);
+            int ph = Dpi.S(20);
+            ListLook.Pill(g, st, new RectangleF(pillX, r.Y + (r.Height - ph) / 2f, pw, ph), sc, under, T, i.Expected);
+            if (tries != null) Tries(g, i, tries, right - durW - Dpi.S(10), r.Y + r.Height / 2f, under);
+            TextRenderer.DrawText(g, dur, num, new Rectangle(right - durW, r.Y, durW, r.Height), dim ? T.Text3 : T.Text2, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            int end = pillX - Dpi.S(16);
+            TextFormatFlags tf = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            string name = ExpectedApps.TitleOf(i);
+            int nw = TextRenderer.MeasureText(name, nameFont, Size.Empty, TextFormatFlags.NoPadding).Width + 2;
+            int avail = Math.Max(Dpi.S(40), end - x);
+            int nameW = Math.Min(nw, Math.Max(Dpi.S(40), avail * 3 / 5));
+            if (nw <= avail - Dpi.S(60)) nameW = nw;
+            TextRenderer.DrawText(g, name, nameFont, new Rectangle(x, r.Y, nameW, r.Height), dim ? T.Text3 : T.Text, tf);
+            int sx = x + nameW + Dpi.S(8);
+            if (sx + Dpi.S(30) < end)
+            {
+                string sub = Sub(i, rows[k].Phase);
+                if (!string.IsNullOrEmpty(sub))
+                {
+                    Color metaC = i.Expected ? Theme.Mix(under, T.Text3, 0.85f) : T.Text3;
+                    TextRenderer.DrawText(g, "\u00b7  " + sub, Fonts.Ui, new Rectangle(sx, r.Y, end - sx, r.Height), metaC, tf);
+                }
+            }
+            ItemTail(g, k, r, i, sel, hover, x, right);
+        }
+
+        void ItemTail(Graphics g, int k, Rectangle r, Item i, bool sel, bool hover, int x, int right)
+        {
             // A hairline under the row, left out next to a raised or hovered row and above a phase header.
             bool nextLifted = k + 1 < rows.Count && (k + 1 == selected || k + 1 == hot);
             if (!sel && !hover && !nextLifted && !IsPhaseRow(k + 1) && k + 1 < rows.Count)
@@ -1134,8 +1226,11 @@ namespace TrackVice
         void Toggle(int k)
         {
             Phase p = rows[k].Phase;
-            if (!collapsed.Remove(p.Key)) collapsed.Add(p.Key);
+            bool open = !collapsed.Remove(p.Key);
+            if (open) collapsed.Add(p.Key);
+            chosen[p.Key] = !open;
             Rebuild();
+            if (FoldsChanged != null) FoldsChanged();
             for (int i = 0; i < rows.Count; i++) if (IsPhaseRow(i) && rows[i].Phase == p) Select(i);
         }
 
