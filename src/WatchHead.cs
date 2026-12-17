@@ -154,10 +154,7 @@ namespace TrackVice
             }
             if (overall == State.Installing)
             {
-                Item a = null;
-                foreach (Item i in s.Items) if (States.IsActive(i.State) && !i.Expected) { a = i; break; }
-                if (a != null) return ExpectedApps.TitleOf(a);
-                return "Deploying";
+                return WatchSummary.HeadTitle(s, overall);
             }
             if (overall == State.Succeeded) return "Deployment finished";
             if (overall == State.Pending)

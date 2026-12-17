@@ -155,6 +155,8 @@ namespace TrackVice
         int level;
         bool noNumber;
         readonly Hero.Glide glide;
+        readonly V3FoldChevron fold = new V3FoldChevron();
+        public event Action FoldClicked;
 
         public V3WatchCard()
         {
@@ -172,12 +174,16 @@ namespace TrackVice
             }
             bShare.Visible = false;
             bDiag.Visible = false;
+            fold.SetTip("Fold the top");
+            fold.Click += delegate { if (FoldClicked != null) FoldClicked(); };
+            Controls.Add(fold);
         }
 
         public override void ApplyTheme(Theme t)
         {
             base.ApplyTheme(t);
             foreach (FlatButton b in new FlatButton[] { bTicket, bShare, bLogs, bDiag }) b.ApplyTheme(t);
+            fold.ApplyTheme(t);
         }
 
         public void Set(V3WatchState w)
@@ -224,6 +230,8 @@ namespace TrackVice
 
         static int Pad { get { return Dpi.S(20); } }
         static int RingSize { get { return Dpi.S(96); } }
+        // The chevron in the corner: the buttons and the words keep clear of it.
+        static int FoldRoom { get { return Dpi.S(36); } }
         bool Wide(int width) { return width >= Dpi.S(900); }
 
         int ButtonsHeight(int width)
@@ -241,7 +249,7 @@ namespace TrackVice
 
         int TextWidth(int width)
         {
-            int w = width - Pad * 2 - RingSize - Dpi.S(24);
+            int w = width - Pad * 2 - RingSize - Dpi.S(24) - FoldRoom;
             if (Wide(width)) w -= Dpi.S(380) + Dpi.S(24);
             return Math.Max(Dpi.S(160), w);
         }
@@ -269,6 +277,7 @@ namespace TrackVice
 
         void Relay()
         {
+            if (Width > 0) fold.SetBounds(Width - Dpi.S(12) - fold.Width, Dpi.S(12), fold.Width, fold.Height);
             List<FlatButton> bs = VisibleButtons();
             if (bs.Count == 0 || Width <= 0) return;
             int gap = Dpi.S(8), bh = Dpi.S(40);
@@ -277,7 +286,7 @@ namespace TrackVice
             if (Wide(Width))
             {
                 areaW = Dpi.S(380);
-                x0 = Width - Pad - areaW;
+                x0 = Width - Pad - FoldRoom - areaW;
                 y0 = (Height - ButtonsHeight(Width)) / 2;
             }
             else
