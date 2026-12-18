@@ -1127,6 +1127,8 @@ namespace TrackVice
         public bool SignInAgain;
         // The storage account is not there any more: the window offers to set up the storage again.
         public bool StorageGone;
+        // The message for an administrator who must approve the sign-in app, or empty. The window offers to copy it.
+        public string Admin = "";
 
         public string Text
         {
@@ -1251,7 +1253,19 @@ namespace TrackVice
 
         // A sign-in that failed or was cancelled. The card's Retry starts the same sign-in again, so the advice says that,
         // and everything Microsoft's answer says to do (who can give consent, where) is kept. Nothing was changed by it.
-        public static SetupProblem ExplainSignIn(string message, string doing)
+        public static SetupProblem ExplainSignIn(string message, string doing, string adminMessage = null)
+        {
+            SetupProblem p = ExplainSignInText(message, doing);
+            if (!string.IsNullOrEmpty(adminMessage) && AdminConsent.Helps(message))
+            {
+                p.Admin = adminMessage;
+                string todo = p.Do.EndsWith(SignInRetry, StringComparison.Ordinal) ? p.Do.Substring(0, p.Do.Length - SignInRetry.Length).Trim() : p.Do;
+                p.Do = (todo + " Press \"" + AdminConsent.CopyLabel + "\" and send it to an administrator of the tenant. When it is approved, press Retry.").Trim();
+            }
+            return p;
+        }
+
+        static SetupProblem ExplainSignInText(string message, string doing)
         {
             SetupProblem p = new SetupProblem();
             p.What = "Could not " + doing + ".";

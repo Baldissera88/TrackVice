@@ -1,0 +1,71 @@
+namespace TrackVice
+{
+    using System;
+    using System.Globalization;
+    using System.Text;
+
+    // The message for the administrator of a customer's tenant who must approve the sign-in app once. It names the app and the
+    // permissions, and holds a link that asks for the consent on behalf of the organization. Plain text, nothing secret in it.
+    public static class AdminConsent
+    {
+        public const string CopyLabel = "Copy message to admin";
+        public const string Copied = "The message to the administrator is copied. Send it by mail or chat. When it is approved, sign in again.";
+
+        // The link an administrator opens: the sign-in page with the consent asked for, which shows "Consent on behalf of your
+        // organization". The browser ends on http://localhost, which shows no page: the consent is given by then.
+        public static string Link(string tenant, string clientId, string scopes)
+        {
+            string t = string.IsNullOrEmpty(tenant) ? "organizations" : tenant.Trim();
+            string all = ((scopes ?? "").Trim() + " offline_access").Trim();
+            StringBuilder b = new StringBuilder();
+            b.Append("https://login.microsoftonline.com/").Append(Uri.EscapeDataString(t)).Append("/oauth2/v2.0/authorize");
+            b.Append("?client_id=").Append(Uri.EscapeDataString(clientId ?? ""));
+            b.Append("&response_type=code&response_mode=query");
+            b.Append("&redirect_uri=").Append(Uri.EscapeDataString("http://localhost"));
+            b.Append("&scope=").Append(Uri.EscapeDataString(all));
+            b.Append("&prompt=consent");
+            return b.ToString();
+        }
+
+        // The text to send. tenant may be empty (the tenant of the account that signs in).
+        public static string Message(string tenant, string clientId, string scopes)
+        {
+            string app = SetupErrors.AppName(clientId ?? "");
+            string perms = SetupErrors.Permissions(scopes);
+            StringBuilder b = new StringBuilder();
+            b.AppendLine("Hello,");
+            b.AppendLine();
+            b.AppendLine("I use TrackVice to follow Windows installations and Autopilot in your Intune. It signs in with Microsoft's app \"" + app + "\". Your tenant asks an administrator to approve that app before users can sign in with it. Nothing is installed in your tenant, and no app is made there.");
+            b.AppendLine();
+            b.AppendLine("Please approve it once:");
+            b.AppendLine("1. Open this link and sign in as a Global Administrator, Privileged Role Administrator or Cloud Application Administrator:");
+            b.AppendLine(Link(tenant, clientId, scopes));
+            b.AppendLine("2. On the page that lists the permissions, tick \"Consent on behalf of your organization\" and choose Accept.");
+            b.AppendLine("3. The page that opens afterwards can show that localhost cannot be reached. That is expected: the approval is already given.");
+            if (perms.Length > 0)
+            {
+                b.AppendLine();
+                b.AppendLine("The permissions asked for: " + perms + ".");
+            }
+            b.AppendLine();
+            b.AppendLine("You can see the approval in the Microsoft Entra admin center, under Enterprise applications, \"" + app + "\", Permissions, and remove it there.");
+            b.AppendLine();
+            b.Append("Thank you.");
+            return b.ToString();
+        }
+
+        // True when a sign-in error text means that an administrator has to approve the app: a consent error, or a browser
+        // sign-in that was not finished (Microsoft shows the approval page there and does not send the browser back).
+        public static bool Helps(string text)
+        {
+            string s = text ?? "";
+            if (s.Length == 0) return false;
+            int n = SetupErrors.Aadsts(s);
+            if (n == 65001 || n == 90094 || n == 90095 || n == 65004) return true;
+            return s.IndexOf("has not given consent", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("consent_required", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("administrator must approve", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("The sign-in was not finished in", StringComparison.Ordinal) >= 0;
+        }
+    }
+}

@@ -21,7 +21,7 @@
 Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this PC**: it needs no setup.
 
 <p>
-  <img alt="Version 3.0.5" src="https://img.shields.io/badge/version-3.0.5-005fb8">
+  <img alt="Version 3.0.6" src="https://img.shields.io/badge/version-3.0.6-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -68,6 +68,11 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 ![A finished deployment with an app that is not on the device](docs/images/trackvice-new-watch-apps.png)
 
 - **3.0.5 has a new agent: publish the agent once** (Publish in the status bar, or Settings > Agents and updates) so devices send their app list. Older agents keep working.
+- **3.0.6: Easier admin approval.** When a customer's tenant wants an administrator to approve the sign-in app, **Copy message to admin** puts a ready message on the clipboard, with the link and the permissions, and the sign-in step says what happened instead of only timing out.
+
+![The sign-in step with Copy message to admin](docs/images/trackvice-admin-consent.png)
+
+- **3.0.6** needs no agent update.
 
 ## Quick start
 

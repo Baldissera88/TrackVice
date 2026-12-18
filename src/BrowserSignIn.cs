@@ -456,7 +456,8 @@ namespace TrackVice
         {
             string own = SetupErrors.AppName(clientId ?? "").StartsWith("the app registration", StringComparison.Ordinal)
                 ? " If the browser showed AADSTS50011, the app registration has no redirect URI http://localhost under Mobile and desktop applications (Authentication). Add it, or sign in with a code." : "";
-            return "The sign-in was not finished in " + minutes + " minutes. Try again. " + BrowserErrors.CodeHelp + own;
+            return "The sign-in was not finished in " + minutes + " minutes. Try again. " + BrowserErrors.CodeHelp + own
+                + " If the browser said that an administrator must approve the app, an administrator of the tenant can give consent once.";
         }
 
         // True when the app registration has no redirect URI for the browser. The sign-in with a code does not need one.

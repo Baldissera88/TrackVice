@@ -9,13 +9,16 @@ namespace TrackVice
     public sealed class SignInLinks
     {
         readonly List<Control> parts = new List<Control>();
-        Action useCode, another;
+        // The button and the gap before it that copy the message for an administrator. Only shown when Show is given the action.
+        readonly List<Control> adminParts = new List<Control>();
+        Action useCode, another, admin;
 
         public SignInLinks(Panel footer, Func<string, EventHandler, FlatButton> make)
         {
             FlatButton bCode = make("Sign in with a code instead", delegate { Action a = useCode; if (a != null) a(); });
             FlatButton bOther = make("Use another account", delegate { Action a = another; if (a != null) a(); });
-            foreach (FlatButton b in new FlatButton[] { bCode, bOther })
+            FlatButton bAdmin = make(AdminConsent.CopyLabel, delegate { Action a = admin; if (a != null) a(); });
+            foreach (FlatButton b in new FlatButton[] { bCode, bOther, bAdmin })
             {
                 b.Dock = DockStyle.Right;
                 b.Visible = false;
@@ -27,18 +30,22 @@ namespace TrackVice
                 footer.Controls.Add(gap);
                 gap.BringToFront();
                 b.BringToFront();
-                parts.Add(b);
-                parts.Add(gap);
+                List<Control> into = ReferenceEquals(b, bAdmin) ? adminParts : parts;
+                into.Add(b);
+                into.Add(gap);
             }
         }
 
         // Shows the links when d is a sign-in in the browser, else hides them.
-        public void Show(DeviceCode d, Action code, Action otherAccount)
+        // copyAdmin, when given, adds the button that copies the message for an administrator of the tenant.
+        public void Show(DeviceCode d, Action code, Action otherAccount, Action copyAdmin = null)
         {
             bool on = d != null && d.IsBrowser;
             useCode = on ? code : null;
             another = on ? otherAccount : null;
+            admin = on ? copyAdmin : null;
             foreach (Control c in parts) c.Visible = on;
+            foreach (Control c in adminParts) c.Visible = on && copyAdmin != null;
         }
 
         public void Hide()

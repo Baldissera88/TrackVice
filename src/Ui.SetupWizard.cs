@@ -241,6 +241,8 @@ namespace TrackVice
         Action retry;
         bool signInFailed;
         string signInDoing = "";
+        // The message for the administrator of the tenant, for the sign-in that ran last.
+        string signInAdmin = "";
         // The sign-in that failed, so the problem card's Retry starts it again.
         Action signInRetry;
         // Done: the first device, polled while the page shows.
@@ -503,6 +505,14 @@ namespace TrackVice
             if (sel == "devices-both") d.ShotScrollTo("Two parts");
             if (sel.StartsWith("names", StringComparison.Ordinal)) d.DemoNames(sel);
             if (sel == "share-devices-intune") d.ShotScrollTo("How are your devices installed?");
+            // The Intune sign-in that waited for an administrator's approval and timed out: the card with Retry and the message to copy.
+            if (sel == "intune-consent")
+            {
+                d.graphText = ""; d.graphIn = null;
+                d.problem = SetupErrorMap.ExplainSignIn(BrowserErrors.TimedOut(3, GraphClient.DefaultClientId), "sign in to Intune", AdminConsent.Message("contoso.onmicrosoft.com", GraphClient.DefaultClientId, GraphClient.Scope));
+                d.retry = delegate { };
+                d.Rebuild();
+            }
             d.Nav();
             return d;
         }
@@ -511,7 +521,7 @@ namespace TrackVice
         {
             switch (sel)
             {
-                case "signin": case "roles": case "intune": case "status": return SetupWizard.SignIn;
+                case "signin": case "roles": case "intune": case "intune-consent": case "status": return SetupWizard.SignIn;
                 case "names": case "names-taken": case "names-reused":
                 case "storage": case "storage-own": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
@@ -980,7 +990,7 @@ namespace TrackVice
             {
                 signInFailed = false;
                 // The error of the sign-in itself, not what the footer said while it waited (empty: it was cancelled).
-                problem = SetupErrorMap.ExplainSignIn(lastError ?? "", signInDoing);
+                problem = SetupErrorMap.ExplainSignIn(lastError ?? "", signInDoing, signInAdmin);
                 retry = signInRetry;
                 Rebuild();
             }
@@ -1051,6 +1061,12 @@ namespace TrackVice
                 FlatButton r = SmallButton("Retry", delegate { Action a = retry; if (a != null && !busy) a(); });
                 r.Primary = !problem.StorageGone;
                 b.Add(r);
+            }
+            if (problem.Admin.Length > 0)
+            {
+                string text = problem.Admin;
+                FlatButton copy = SmallButton(AdminConsent.CopyLabel, delegate { Menus.Copy(text); note.Say(AdminConsent.Copied, false); });
+                b.Add(copy);
             }
             if (problem.StorageGone && Dest == SetupDestinations.Azure)
             {
@@ -1228,6 +1244,7 @@ namespace TrackVice
             string tid = "";
             signInDoing = customer ? "sign in to " + SetupWords.Whose(OwnOrg) + " Azure" : "sign in to Azure";
             signInRetry = SignInAzure;
+            signInAdmin = AdminConsent.Message(s.Tenant, s.ClientId, s.Scopes);
             SignIn(s, delegate (string text) { armText = text; }, delegate
             {
                 Arm a = ArmApi();
@@ -1276,6 +1293,7 @@ namespace TrackVice
             bool makesGroup = state.Target == SetupWizard.TargetAutopilot || state.Target.Length == 0;
             signInDoing = "sign in to Intune";
             signInRetry = SignInIntune;
+            signInAdmin = AdminConsent.Message(s.Tenant, s.ClientId, s.Scopes);
             SignIn(s, delegate (string text) { graphText = text; }, delegate
             {
                 string token = s.Token();

@@ -45,7 +45,15 @@ namespace TrackVice
         void BrowserLinks(WebSignIn s, DeviceCode d)
         {
             if (s == null) links.Hide();
-            else links.Show(d, delegate { s.UseCode(); }, delegate { s.UseAnotherAccount(); });
+            else links.Show(d, delegate { s.UseCode(); }, delegate { s.UseAnotherAccount(); }, delegate { CopyAdminMessage(s); });
+        }
+
+        // Puts the message for the administrator of the tenant on the clipboard, while the sign-in waits for the approval page.
+        protected void CopyAdminMessage(WebSignIn s)
+        {
+            if (s == null) return;
+            Menus.Copy(AdminConsent.Message(s.Tenant, s.ClientId, s.Scopes));
+            note.Say(AdminConsent.Copied, false);
         }
 
         // The window to the front when the browser has done: the browser was in front while the person signed in.
