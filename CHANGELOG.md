@@ -13,6 +13,7 @@ TrackVice 3.0.6 makes it easier to get a customer's tenant to approve the sign-i
 - Some tenants do not let users sign in with Microsoft Graph Command Line Tools until an administrator has approved it once. The browser then shows "Needs admin approval" and never sends the sign-in back, so TrackVice waited for 3 minutes and said "Could not sign in".
 - The sign-in step has a new button, **Copy message to admin**. It is there while the browser waits, and on the failure card next to Retry. It puts a ready message on the clipboard: what the app is, who can approve it, a link that shows "Consent on behalf of your organization", and the permissions asked for. Send it by mail or chat, and press Retry when it is approved.
 - The text after a timeout now says that an administrator may have to approve the app, and what to do.
+- The message also says that an administrator who does not hold the role all the time can activate it with PIM first, and gives the PowerShell line (`Connect-MgGraph -TenantId ... -Scopes ...`) as the other way to approve.
 - The message holds the tenant and the permission names, and nothing secret.
 
 ## TrackVice 3.0.5

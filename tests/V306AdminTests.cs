@@ -38,6 +38,9 @@ namespace TrackVice.Tests
             T.Check(m.Contains("fabrikam.onmicrosoft.com"), "message link holds the tenant");
             T.Check(m.Contains("localhost"), "message explains localhost");
             T.Check(m.IndexOf("token", StringComparison.OrdinalIgnoreCase) < 0, "message holds no token word");
+            T.Check(m.Contains("PIM"), "message names PIM");
+            T.Check(m.Contains("Connect-MgGraph -TenantId fabrikam.onmicrosoft.com -Scopes \"DeviceManagementManagedDevices.Read.All\""), "message holds the PowerShell line");
+            T.Eq("Connect-MgGraph -TenantId <your tenant> -Scopes \"A.Read\",\"B.Read\"", AdminConsent.PowerShell("", "https://graph.microsoft.com/A.Read https://graph.microsoft.com/B.Read"), "PowerShell line for two scopes");
         }
 
         static void Detection()

@@ -69,3 +69,15 @@ One line per problem: what you see, the usual cause, and the fix. The link at th
 | SmartScreen warns, or WDAC, AppLocker or Smart App Control blocks TrackVice | The files are not code signed | Allow it by hash, or sign it with your own certificate |
 
 More: [AGENT.md, Troubleshooting](AGENT.md#troubleshooting) (every message of the platform script, the agent and Set up a customer), [LIVE.md, Troubleshooting](LIVE.md#troubleshooting) and [Where the logs are](AGENT.md#where-the-logs-are).
+
+## When the tenant asks for an administrator to approve the sign-in
+
+TrackVice reads devices from Intune and needs the permission **DeviceManagementManagedDevices.Read.All** for Microsoft Graph Command Line Tools. Not every tenant has approved it. If you are a Global Administrator you can give it yourself during the sign-in. Otherwise the browser says that an administrator must approve the app, and TrackVice waits until the sign-in times out.
+
+Approve it once for the whole organization. A Global Administrator, Privileged Role Administrator or Cloud Application Administrator can do it:
+
+- **PIM.** If you hold one of those roles through Privileged Identity Management, activate it first, then sign in again in TrackVice and accept "Consent on behalf of your organization".
+- **PowerShell.** Run `Install-Module Microsoft.Graph.Authentication -Scope CurrentUser` if the module is missing, then `Connect-MgGraph -TenantId contoso.onmicrosoft.com -Scopes "DeviceManagementManagedDevices.Read.All"`. Sign in as the administrator, tick "Consent on behalf of your organization" and accept.
+- **Send it.** **Copy message to admin** in the sign-in step puts a message with the link and these steps on the clipboard.
+
+Afterwards everyone in the tenant can sign in to TrackVice without an administrator. Press Retry. "Grant admin consent" on the enterprise app's Permissions page does not add a permission that is not on its list.

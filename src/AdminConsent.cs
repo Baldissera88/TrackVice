@@ -27,6 +27,14 @@ namespace TrackVice
             return b.ToString();
         }
 
+        // The PowerShell line that gives the consent: sign in as the administrator and tick "Consent on behalf of your organization".
+        public static string PowerShell(string tenant, string scopes)
+        {
+            string t = string.IsNullOrEmpty(tenant) || tenant.Trim().Equals("organizations", StringComparison.OrdinalIgnoreCase) ? "<your tenant>" : tenant.Trim();
+            string[] names = SetupErrors.Permissions(scopes).Split(new string[] { ", " }, StringSplitOptions.RemoveEmptyEntries);
+            return "Connect-MgGraph -TenantId " + t + " -Scopes \"" + string.Join("\",\"", names) + "\"";
+        }
+
         // The text to send. tenant may be empty (the tenant of the account that signs in).
         public static string Message(string tenant, string clientId, string scopes)
         {
@@ -47,6 +55,11 @@ namespace TrackVice
                 b.AppendLine();
                 b.AppendLine("The permissions asked for: " + perms + ".");
             }
+            b.AppendLine();
+            b.AppendLine("If you do not hold one of those roles all the time, activate it with PIM (Privileged Identity Management) first.");
+            b.AppendLine("Or approve it in PowerShell instead of the link:");
+            b.AppendLine("  Install-Module Microsoft.Graph.Authentication -Scope CurrentUser   (only if the module is missing)");
+            b.AppendLine("  " + PowerShell(tenant, scopes));
             b.AppendLine();
             b.AppendLine("You can see the approval in the Microsoft Entra admin center, under Enterprise applications, \"" + app + "\", Permissions, and remove it there.");
             b.AppendLine();
