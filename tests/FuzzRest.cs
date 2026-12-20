@@ -241,6 +241,7 @@ namespace TrackVice.Tests
                 this.r = r;
             }
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 if (++Calls > 400) throw new GraphException("too many calls", 429);

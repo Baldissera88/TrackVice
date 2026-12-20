@@ -9,6 +9,10 @@ namespace TrackVice
         // True offers it to everyone again.
         public static bool HostedStorageForNew = false;
 
+        // The Mobile page: status of Android and iOS/iPadOS devices enrolled in Intune. False: the page, its sidebar item and
+        // its command are not offered. It is turned on in release preparation.
+        public static bool Mobile = false;
+
         // The small label on what is shown but not offered yet.
         public const string ComingLater = "Coming later";
 

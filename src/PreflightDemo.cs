@@ -73,6 +73,7 @@ namespace TrackVice
             return r;
         }
 
+        public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
         public Dictionary<string, object> Get(string url)
         {
             if (url == PreflightRun.AppsUrl)

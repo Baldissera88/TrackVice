@@ -53,6 +53,7 @@ namespace TrackVice.Tests
         {
             public int Calls;
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 Calls++;

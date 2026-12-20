@@ -446,6 +446,7 @@ namespace TrackVice.Tests
             public readonly List<string> Deny = new List<string>();
             public readonly List<string> Gone = new List<string>();
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 Asked.Add(url);

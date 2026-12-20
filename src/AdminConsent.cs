@@ -1,6 +1,7 @@
 namespace TrackVice
 {
     using System;
+    using System.Collections.Generic;
     using System.Globalization;
     using System.Text;
 
@@ -35,6 +36,36 @@ namespace TrackVice
             return "Connect-MgGraph -TenantId " + t + " -Scopes \"" + string.Join("\",\"", names) + "\"";
         }
 
+        // True when the scopes are the ones that follow phones and tablets: managed devices, apps and configuration.
+        public static bool AsksForMobile(string scopes)
+        {
+            string s = scopes ?? "";
+            foreach (string need in AppPermissions.MobileScopes())
+                if (s.IndexOf(need, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return true;
+        }
+
+        // What TrackVice is used for, in the first sentence of the message. Phones and tablets are named only when the scopes ask for them.
+        public static string Purpose(string scopes)
+        {
+            if (AsksForMobile(scopes)) return "to follow Windows installations and Autopilot, and the status of phones and tablets, in your Intune. It only reads.";
+            return "to follow Windows installations and Autopilot in your Intune.";
+        }
+
+        // One line per permission: what it is used for. Permissions that TrackVice does not know have no line.
+        public static List<string> UsedFor(string scopes)
+        {
+            bool mobile = AsksForMobile(scopes);
+            List<string> l = new List<string>();
+            foreach (string name in SetupErrors.Permissions(scopes).Split(new string[] { ", " }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                AppPermission p = AppPermissions.Find(name);
+                if (p == null) continue;
+                l.Add(p.Name + ": " + (mobile ? p.Used : p.UsedPlain));
+            }
+            return l;
+        }
+
         // The text to send. tenant may be empty (the tenant of the account that signs in).
         public static string Message(string tenant, string clientId, string scopes)
         {
@@ -43,7 +74,7 @@ namespace TrackVice
             StringBuilder b = new StringBuilder();
             b.AppendLine("Hello,");
             b.AppendLine();
-            b.AppendLine("I use TrackVice to follow Windows installations and Autopilot in your Intune. It signs in with Microsoft's app \"" + app + "\". Your tenant asks an administrator to approve that app before users can sign in with it. Nothing is installed in your tenant, and no app is made there.");
+            b.AppendLine("I use TrackVice " + Purpose(scopes) + " It signs in with Microsoft's app \"" + app + "\". Your tenant asks an administrator to approve that app before users can sign in with it. Nothing is installed in your tenant, and no app is made there.");
             b.AppendLine();
             b.AppendLine("Please approve it once:");
             b.AppendLine("1. Open this link and sign in as a Global Administrator, Privileged Role Administrator or Cloud Application Administrator:");
@@ -54,6 +85,7 @@ namespace TrackVice
             {
                 b.AppendLine();
                 b.AppendLine("The permissions asked for: " + perms + ".");
+                foreach (string line in UsedFor(scopes)) b.AppendLine("  " + line);
             }
             b.AppendLine();
             b.AppendLine("If you do not hold one of those roles all the time, activate it with PIM (Privileged Identity Management) first.");

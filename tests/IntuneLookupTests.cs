@@ -18,6 +18,7 @@ namespace TrackVice.Tests
             public readonly Dictionary<string, string> Answers = new Dictionary<string, string>();
             public readonly List<string> Asked = new List<string>();
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 Asked.Add(url);

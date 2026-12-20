@@ -161,6 +161,9 @@ namespace TrackVice
     public interface IGraph
     {
         Dictionary<string, object> Get(string url);
+        // Asks Graph something with a JSON body ($batch and the report calls). It never changes anything in the tenant:
+        // only reads use it. It goes through the same throttle state and sign-in renewal as Get.
+        Dictionary<string, object> Post(string url, string body);
     }
 
     // Read-only Microsoft Graph sign-in with the device code flow, the same way PolicyVice signs in. The access token is
@@ -177,6 +180,22 @@ namespace TrackVice
         public bool CanReadScripts
         {
             get { return Scopes.IndexOf(ScriptScope, StringComparison.OrdinalIgnoreCase) >= 0; }
+        }
+
+        // The permissions the Mobile page reads with, besides the one for managed devices.
+        public const string MobileAppsScope = "https://graph.microsoft.com/DeviceManagementApps.Read.All";
+        public const string MobileConfigScope = "https://graph.microsoft.com/DeviceManagementConfiguration.Read.All";
+        public const string MobileServiceScope = "https://graph.microsoft.com/DeviceManagementServiceConfig.Read.All";
+
+        // True when the sign-in has the permissions that app and profile status of phones and tablets needs.
+        public bool CanReadMobile
+        {
+            get
+            {
+                return Scopes.IndexOf(Scope, StringComparison.OrdinalIgnoreCase) >= 0
+                    && Scopes.IndexOf(MobileAppsScope, StringComparison.OrdinalIgnoreCase) >= 0
+                    && Scopes.IndexOf(MobileConfigScope, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
         }
 
         public readonly string ClientId;
@@ -403,17 +422,47 @@ namespace TrackVice
         public delegate Dictionary<string, object> Sender(string url, string token, out int status, out string retryAfter);
         public Sender Send = Http.Get;
 
+        // How a call with a body is sent; tests put a fake Graph here.
+        public delegate Dictionary<string, object> BodySender(string url, string token, string body, out int status, out string retryAfter);
+        public BodySender SendBody = Http.PostJson;
+
         // A signed-in client that sends its reads to send. For tests.
         internal static GraphClient ForTest(Sender send)
+        {
+            return ForTest(send, null);
+        }
+
+        internal static GraphClient ForTest(Sender send, BodySender sendBody)
         {
             GraphClient g = new GraphClient(null, null);
             g.access = "test";
             g.expires = DateTime.MaxValue;
             g.Send = send;
+            if (sendBody != null) g.SendBody = sendBody;
             return g;
         }
 
+        public Dictionary<string, object> Post(string url, string body)
+        {
+            return Post(url, body, GraphPriority.Watch);
+        }
+
+        public Dictionary<string, object> Post(string url, string body, GraphPriority priority)
+        {
+            return Call(url, body ?? "{}", true, priority);
+        }
+
         public Dictionary<string, object> Get(string url, GraphPriority priority)
+        {
+            return Call(url, null, false, priority);
+        }
+
+        Dictionary<string, object> Dispatch(string url, string body, bool post, out int status, out string retry)
+        {
+            return post ? SendBody(url, access, body, out status, out retry) : Send(url, access, out status, out retry);
+        }
+
+        Dictionary<string, object> Call(string url, string body, bool post, GraphPriority priority)
         {
             if (!IsGraphUrl(url)) throw new GraphException("TrackVice only sends the sign-in to " + GraphHost + ", not to " + Txt.Short(url, 120) + ".");
             if (access == null && refresh == null) throw new GraphException("Not signed in.");
@@ -421,11 +470,11 @@ namespace TrackVice
             if (access == null || DateTime.UtcNow > expires) Renew();
             int status;
             string retry;
-            Dictionary<string, object> r = Send(url, access, out status, out retry);
+            Dictionary<string, object> r = Dispatch(url, body, post, out status, out retry);
             if (status == 401)
             {
                 Renew();
-                r = Send(url, access, out status, out retry);
+                r = Dispatch(url, body, post, out status, out retry);
             }
             // Throttled: every reader of this sign-in waits (Gate). A short wait is waited here, once, by a Watch read; a
             // longer one, and any wait of a Names read, goes back to the caller, who reads again later.
@@ -435,7 +484,7 @@ namespace TrackVice
             {
                 Throttles++;
                 Gate.Sleep(wait.Value);
-                r = Send(url, access, out status, out retry);
+                r = Dispatch(url, body, post, out status, out retry);
                 wait = TrackVice.RetryAfter.Of(status, retry, Gate.Clock());
                 if (wait.HasValue) Gate.Block(wait.Value);
             }
@@ -588,6 +637,20 @@ namespace TrackVice
             using (Stream s = req.GetRequestStream()) s.Write(body, 0, body.Length);
             int status;
             return Send(req, out status);
+        }
+
+        // A call with a JSON body and the token. For $batch and the report calls, which only read.
+        public static Dictionary<string, object> PostJson(string url, string token, string json, out int status, out string retryAfter)
+        {
+            HttpWebRequest req = Request(url);
+            req.Method = "POST";
+            req.Accept = "application/json";
+            req.ContentType = "application/json";
+            req.Headers[HttpRequestHeader.Authorization] = "Bearer " + token;
+            byte[] body = Encoding.UTF8.GetBytes(json ?? "{}");
+            req.ContentLength = body.Length;
+            using (Stream st = req.GetRequestStream()) st.Write(body, 0, body.Length);
+            return Send(req, out status, out retryAfter);
         }
 
         public static Dictionary<string, object> Get(string url, string token, out int status)

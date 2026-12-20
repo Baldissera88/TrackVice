@@ -203,6 +203,7 @@ namespace TrackVice
             return l;
         }
 
+        public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
         public Dictionary<string, object> Get(string url)
         {
             if (url.StartsWith(IntuneLookup.RemediationsUrl, StringComparison.Ordinal))

@@ -87,6 +87,7 @@ namespace TrackVice
             return D("@odata.type", "#microsoft.graph.enrollmentConfigurationAssignment", "id", Guid.NewGuid().ToString(), "target", t);
         }
 
+        public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
         public Dictionary<string, object> Get(string url)
         {
             if (url == ReadinessCheck.IdentitiesUrl)

@@ -1,0 +1,97 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+
+    // Phones and tablets enrolled in Intune: what the Mobile page shows. Separate from Session and Obs, because a phone has
+    // no deployment timeline. Everything here is read from Microsoft Graph and kept in memory only.
+
+    public enum MobilePlatform { Android, IOS, IPadOS }
+
+    public enum MobileOwner { Unknown, Company, Personal }
+
+    public enum MobileMode
+    {
+        Unknown, AeFullyManaged, AeDedicated, AeWorkProfileCorporate, AeWorkProfilePersonal, AndroidDeviceAdmin,
+        AppleAde, AppleDeviceEnrollment, AppleUserEnrollment
+    }
+
+    public enum MobileState { Unknown, Installed, Pending, Failed, NotInstalled, NotApplicable }
+
+    public enum MobileIntent { Required, Available }
+
+    public enum MobilePolicyKind { Profile, Compliance }
+
+    public enum MobilePolicyState { NotApplicable, Ok, Error, Conflict, NotCompliant, Pending }
+
+    // The groups of the page, in the order shown.
+    public enum MobileGroup { Attention, Waiting, Quiet, Healthy }
+
+    public sealed class MobileDevice
+    {
+        public string Id, Name, OsVersion, Model, Maker, Serial, UserId, Upn, UserName;
+        public MobilePlatform Platform;
+        public MobileOwner Owner;
+        public DateTime? EnrolledUtc, LastSyncUtc;
+        // The compliance state as Intune wrote it.
+        public string Compliance;
+        public MobileMode Mode;
+        // The enrolment profile, when Graph names it.
+        public string Profile;
+        // Null when Graph does not say.
+        public bool? Supervised;
+        public DateTime ReadUtc;
+    }
+
+    public sealed class MobileApp
+    {
+        public string AppId, Name, Kind;
+        public MobileIntent Intent;
+        public MobileState State;
+        public uint? Code;
+        // InstallStateDetail as Intune wrote it.
+        public string Detail;
+        public DateTime? LastUtc;
+    }
+
+    public sealed class MobileSetting
+    {
+        public string Name, Code, Text;
+        public MobilePolicyState State;
+    }
+
+    public sealed class MobilePolicy
+    {
+        public string Id, Name;
+        public MobilePolicyKind Kind;
+        public MobilePolicyState State;
+        public readonly List<MobileSetting> Settings = new List<MobileSetting>();
+        public DateTime? LastUtc;
+    }
+
+    // One phone opened: its facts and the three parts read for it. A part that could not be read adds one line to Problems
+    // (with the permission it needs) and the detail is Partial; it is never an exception to the person.
+    public sealed class MobileDetail
+    {
+        public MobileDevice Device;
+        public readonly List<MobileApp> Apps = new List<MobileApp>();
+        public readonly List<MobilePolicy> Profiles = new List<MobilePolicy>();
+        public readonly List<MobilePolicy> Compliance = new List<MobilePolicy>();
+        public readonly List<string> Problems = new List<string>();
+        public DateTime ReadUtc;
+
+        public bool Partial
+        {
+            get { return Problems.Count > 0; }
+        }
+    }
+
+    public sealed class MobileVerdict
+    {
+        public MobileGroup Group;
+        // One line: why the phone is in this group.
+        public string Reason;
+        // The item to show first: an app or a policy name, or empty.
+        public string Worst;
+    }
+}

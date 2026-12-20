@@ -85,6 +85,7 @@ namespace TrackVice.Tests
             public readonly Dictionary<string, List<Dictionary<string, object>>> Details = new Dictionary<string, List<Dictionary<string, object>>>();
             public int ListReads;
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 string events = IntuneCatalog.EventsUrl;

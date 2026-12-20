@@ -31,6 +31,7 @@ namespace TrackVice.Tests
             readonly IGraph inner;
             public ListOnlyGraph(IGraph g) { inner = g; }
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 if (url != IntuneCatalog.EventsUrl && !url.StartsWith(IntuneCatalog.EventsUrl + "?", StringComparison.Ordinal)) throw new GraphException("Resource not found for the segment.", 400);

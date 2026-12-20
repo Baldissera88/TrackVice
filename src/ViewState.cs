@@ -193,8 +193,15 @@ namespace TrackVice
     public static class ShellPages
     {
         public const string Overview = "overview", Watch = "watch", Devices = "devices", Customers = "customers",
-            Reports = "reports", Settings = "settings";
-        public static readonly string[] All = { Overview, Watch, Devices, Customers, Reports, Settings };
+            Reports = "reports", Settings = "settings", Mobile = "mobile";
+        static readonly string[] Base = { Overview, Watch, Devices, Customers, Reports, Settings };
+        static readonly string[] WithMobile = { Overview, Watch, Devices, Customers, Reports, Settings, Mobile };
+
+        // The pages offered now: Mobile only while Features.Mobile is on.
+        public static string[] All
+        {
+            get { return Features.Mobile ? WithMobile : Base; }
+        }
 
         public static bool Is(string id)
         {

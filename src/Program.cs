@@ -232,6 +232,11 @@ namespace TrackVice
     public sealed class StartOptions
     {
         public string Demo, Folder, File, Shot, Theme, Select, Page, Remote, Pick;
+        // --demo mobile: the made-up phones and tablets.
+        public bool IsMobileDemo
+        {
+            get { return MobileDemo.Is(Demo); }
+        }
         // --update: the state of the version card in a picture (VersionHost.ShotStates).
         public string UpdateState;
         public double At = -1;

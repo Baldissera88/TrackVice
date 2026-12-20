@@ -21,6 +21,7 @@ namespace TrackVice.Tests
             public readonly List<string> Asked = new List<string>();
             public int Refuse = 403;
 
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url)
             {
                 Asked.Add(url);

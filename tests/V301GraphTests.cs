@@ -255,6 +255,7 @@ namespace TrackVice.Tests
 
         sealed class DeniedGraph : IGraph
         {
+            public Dictionary<string, object> Post(string url, string body) { throw new GraphException("POST is not expected here."); }
             public Dictionary<string, object> Get(string url) { throw new GraphException("Access denied.", 403); }
         }
     }

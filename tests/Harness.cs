@@ -27,6 +27,7 @@ namespace TrackVice.Tests
     {
         public static int Main(string[] args)
         {
+            if (args.Length > 0 && args[0].StartsWith("v310")) return V310Groups.Run(args[0]);
             if (args.Length > 0 && args[0].StartsWith("v306")) return V306Groups.Run(args[0]);
             if (args.Length > 0 && args[0].StartsWith("v305")) return V305Groups.Run(args[0]);
             if (args.Length > 0 && args[0].StartsWith("v304")) return V304Groups.Run(args[0]);
@@ -225,6 +226,7 @@ namespace TrackVice.Tests
             V304Groups.RunAll();
             V305Groups.RunAll();
             V306Groups.RunAll();
+            V310Groups.RunAll();
             Vice.Shared.Tests.VersionCardTests.Run(T.Check);
             VersionHostTests.Run();
             Console.WriteLine(T.Passed + " passed, " + T.Failed + " failed");

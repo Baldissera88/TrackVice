@@ -26,18 +26,24 @@ namespace TrackVice
             return i;
         }
 
-        static readonly Item[] items =
+        static readonly Item[] items = Build();
+
+        // The Mobile item sits after Devices, and only while Features.Mobile is on.
+        static Item[] Build()
         {
-            I(ShellPages.Overview, "Overview", Glyphs2.Apps, false),
-            I(ShellPages.Watch, "Watch", Glyphs.Watch, false),
-            I(ShellPages.Devices, "Devices", Glyphs2.Device, false),
-            I(ShellPages.Customers, "Customers", Glyphs2.People, false),
-            I(ShellPages.Reports, "Reports", Glyphs.Log, false),
-            I(Tools, "Vice tools", Glyphs2.Tools, false),
-            I(ShellPages.Settings, "Settings", Glyphs2.Settings, true),
-            I(Help, "Help", Glyphs2.Help, true),
-            I(Fold, "Fold to icons", Glyphs2.Back, true),
-        };
+            List<Item> l = new List<Item>();
+            l.Add(I(ShellPages.Overview, "Overview", Glyphs2.Apps, false));
+            l.Add(I(ShellPages.Watch, "Watch", Glyphs.Watch, false));
+            l.Add(I(ShellPages.Devices, "Devices", Glyphs2.Device, false));
+            if (Features.Mobile) l.Add(I(ShellPages.Mobile, "Mobile", Glyphs2.Device, false));
+            l.Add(I(ShellPages.Customers, "Customers", Glyphs2.People, false));
+            l.Add(I(ShellPages.Reports, "Reports", Glyphs.Log, false));
+            l.Add(I(Tools, "Vice tools", Glyphs2.Tools, false));
+            l.Add(I(ShellPages.Settings, "Settings", Glyphs2.Settings, true));
+            l.Add(I(Help, "Help", Glyphs2.Help, true));
+            l.Add(I(Fold, "Fold to icons", Glyphs2.Back, true));
+            return l.ToArray();
+        }
 
         public static int OpenWidth { get { return Dpi.S(208); } }
         public static int FoldedWidth { get { return Dpi.S(56); } }

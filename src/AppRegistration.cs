@@ -8,6 +8,8 @@ namespace TrackVice
     public sealed class AppPermission
     {
         public string Name, Id, Used;
+        // What it is used for without the phones and tablets: for a message that does not ask for them.
+        public string UsedPlain;
         public bool Write;
     }
 
@@ -22,8 +24,8 @@ namespace TrackVice
         {
             P("DeviceManagementManagedDevices.Read.All", "314874da-47d6-4978-88dc-cf0d37f0bb82", false, "Autopilot in Intune, and finding the device for its profiles"),
             P("DeviceManagementScripts.Read.All", "d32381d8-ee89-4220-9c83-b672aa68d404", false, "Names of platform scripts and remediations"),
-            P("DeviceManagementApps.Read.All", "4edf5f54-4666-44af-9de9-0144fb4b6e8c", false, "Names of apps"),
-            P("DeviceManagementConfiguration.Read.All", "f1493658-876a-4c87-8fa7-edb559b3476a", false, "Configuration profiles of a device"),
+            P("DeviceManagementApps.Read.All", "4edf5f54-4666-44af-9de9-0144fb4b6e8c", false, "Names of apps, and app status on phones and tablets", "Names of apps"),
+            P("DeviceManagementConfiguration.Read.All", "f1493658-876a-4c87-8fa7-edb559b3476a", false, "Configuration profiles of a device, and profile and compliance status on phones and tablets", "Configuration profiles of a device"),
             P("DeviceManagementServiceConfig.Read.All", "8696daa5-bce5-4b2e-83f9-51b6defc4e1e", false, "The check before enrollment: Autopilot devices, profiles and Enrollment Status Pages"),
             P("Device.Read.All", "951183d1-1a61-466f-a6d1-1fde911bfd95", false, "The groups of a device, in the check before enrollment"),
             P("DeviceManagementScripts.ReadWrite.All", "8b9d79d0-ad75-4566-8619-f7500ecfcebe", true, "Add customer and Customer code: adds and assigns the platform script"),
@@ -32,12 +34,28 @@ namespace TrackVice
 
         static AppPermission P(string name, string id, bool write, string used)
         {
+            return P(name, id, write, used, used);
+        }
+
+        static AppPermission P(string name, string id, bool write, string used, string plain)
+        {
             AppPermission p = new AppPermission();
+            p.UsedPlain = plain;
             p.Name = name;
             p.Id = id;
             p.Write = write;
             p.Used = used;
             return p;
+        }
+
+        // The read permissions the Mobile page asks for, as scope addresses: managed devices, apps and configuration.
+        public static List<string> MobileScopes()
+        {
+            List<string> l = new List<string>();
+            l.Add(GraphClient.Scope);
+            l.Add(GraphClient.MobileAppsScope);
+            l.Add(GraphClient.MobileConfigScope);
+            return l;
         }
 
         public static List<AppPermission> Reading()

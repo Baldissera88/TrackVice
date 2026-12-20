@@ -288,6 +288,12 @@ namespace TrackVice
         const string Sid = "S-1-12-1-2841156872-1293587611-3128474290-1572936428";
         public const string FirstSyncKey = EspFirstSync.EnrollmentsKey + @"\5D2E8A41-7C3B-4F9E-A1D6-0B8C4E2F7A13\FirstSync";
 
+        // The made-up phones of --demo mobile, or null for any other name.
+        public static MobileDemo Mobile(string name)
+        {
+            return MobileDemo.Is(name) ? MobileDemo.Get() : null;
+        }
+
         public static DemoScenario Get(string name)
         {
             if (name != null && name.Equals("osd", StringComparison.OrdinalIgnoreCase)) return Osd();
