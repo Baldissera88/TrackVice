@@ -474,7 +474,8 @@ namespace TrackVice
         readonly HashSet<string> reading = new HashSet<string>();
         string lastCustomer;
         bool active, busy, building, shot, detailsFolded, ignoreFolds;
-        int generation;
+        // Which answers of the reads away from the window still count (see MobileTickets).
+        readonly MobileTickets tickets = new MobileTickets();
 
         static MobilePrefs Prefs
         {
@@ -593,7 +594,7 @@ namespace TrackVice
 
         void Cancel()
         {
-            generation++;
+            tickets.Cancel();
             if (loader != null) loader.Cancel();
             loader = null;
             busy = false;
@@ -659,15 +660,16 @@ namespace TrackVice
             model.ErrorText = "";
             model.Loading = model.List == null;
             busy = true;
-            int gen = ++generation;
+            int gen = tickets.NewList();
             MobileLoader l = new MobileLoader(src, model.Verdicts);
             l.ThrottledUntilUtc = host.ThrottledUntilUtc;
             l.Refresh = force;
             loader = l;
-            l.ListRead = delegate (MobileList got) { Post(gen, delegate { OnList(got); }); };
-            l.DetailRead = delegate (string id, MobileDetail d) { Post(gen, delegate { model.SetDetail(id, d); reading.Remove(id); Render(); }); };
-            l.Failed = delegate (string text) { Post(gen, delegate { OnFailed(text); }); };
-            l.Done = delegate { Post(gen, delegate { busy = false; Render(); }); };
+            Func<bool> current = delegate { return tickets.ListCurrent(gen); };
+            l.ListRead = delegate (MobileList got) { Post(current, delegate { OnList(got); }); };
+            l.DetailRead = delegate (string id, MobileDetail d) { Post(current, delegate { model.SetDetail(id, d); reading.Remove(id); Render(); }); };
+            l.Failed = delegate (string text) { Post(current, delegate { OnFailed(text); }); };
+            l.Done = delegate { Post(current, delegate { busy = false; Render(); }); };
             Render();
             if (host.Demo) { l.Run(); return; }
             Thread th = new Thread(delegate () { try { l.Run(); } catch (Exception) { } });
@@ -678,13 +680,13 @@ namespace TrackVice
         }
 
         // Runs on the window thread. A call from an older read (the customer changed, the page was left) is dropped.
-        void Post(int gen, Action a)
+        void Post(Func<bool> current, Action a)
         {
-            if (host.Demo) { if (gen == generation) a(); return; }
+            if (host.Demo) { if (current()) a(); return; }
             if (IsDisposed || !IsHandleCreated) return;
             try
             {
-                BeginInvoke((MethodInvoker)delegate { if (gen == generation) Safe.Run(delegate { a(); }); });
+                BeginInvoke((MethodInvoker)delegate { if (current()) Safe.Run(delegate { a(); }); });
             }
             catch (InvalidOperationException) { }
         }
@@ -739,7 +741,10 @@ namespace TrackVice
             IMobileSource src = host.Source();
             if (src == null) return;
             reading.Add(id);
-            int gen = generation;
+            // A read of the list that starts meanwhile (Refresh, the 5-minute tick) does not drop this answer: only leaving the
+            // page, a customer switch or a sign-out does, and those empty reading too.
+            int ticket = tickets.Detail();
+            Func<bool> current = delegate { return tickets.DetailCurrent(ticket); };
             MobileDevice dev = row.Device;
             MobileLoader l = new MobileLoader(src, model.Verdicts);
             l.Refresh = force;
@@ -753,7 +758,7 @@ namespace TrackVice
             Thread th = new Thread(delegate ()
             {
                 MobileDetail d = l.ReadOne(dev);
-                Post(gen, delegate { reading.Remove(id); if (d != null) model.SetDetail(id, d); Render(); });
+                Post(current, delegate { reading.Remove(id); if (d != null) model.SetDetail(id, d); Render(); });
             });
             th.IsBackground = true;
             th.Name = "TrackVice phone";

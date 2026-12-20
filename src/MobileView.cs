@@ -1181,6 +1181,41 @@ namespace TrackVice
         }
     }
 
+    // Which answers of the reads that run away from the window still count. A new read of the list makes the answers of an
+    // older list read stale, but not the read of one phone that is still running: that answer counts until Cancel (the page is
+    // left, the customer changes, the person signs out). Without that, a refresh during the read of a phone dropped its answer
+    // and the phone stayed "Reading" for good.
+    public sealed class MobileTickets
+    {
+        int list, phone;
+
+        public int NewList()
+        {
+            return ++list;
+        }
+
+        public int Detail()
+        {
+            return phone;
+        }
+
+        public void Cancel()
+        {
+            list++;
+            phone++;
+        }
+
+        public bool ListCurrent(int ticket)
+        {
+            return ticket == list;
+        }
+
+        public bool DetailCurrent(int ticket)
+        {
+            return ticket == phone;
+        }
+    }
+
     // Where the page gets its phones, its verdicts and its demo. The window sets nothing here; tests may replace a part.
     public static class MobileSeam
     {
