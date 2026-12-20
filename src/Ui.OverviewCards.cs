@@ -408,6 +408,14 @@ namespace TrackVice
         public bool HasSources;
         public int Deploying, Attention, AttentionLevel;
         public string Sub = "";
+        // The room kept after the headline for the version chip, which the page places there.
+        public int Reserve;
+
+        // Where the headline text ends: the version chip goes right after it.
+        public int TitleRight
+        {
+            get { return TextWidth(OvFonts.Headline); }
+        }
 
         List<KeyValuePair<string, Color>> Parts()
         {
@@ -439,7 +447,7 @@ namespace TrackVice
         bool Beside(int width)
         {
             if (string.IsNullOrEmpty(Sub)) return true;
-            return TextWidth(OvFonts.Headline) + Dpi.S(32) + Draw.Measure(Sub, Fonts.Ui).Width <= width;
+            return TextWidth(OvFonts.Headline) + Reserve + Dpi.S(32) + Draw.Measure(Sub, Fonts.Ui).Width <= width;
         }
 
         public int Measure(int width)

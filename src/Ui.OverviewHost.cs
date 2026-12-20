@@ -254,7 +254,7 @@ namespace TrackVice
         {
             hooked = true;
             OverviewPage p = overviewPage;
-            p.VersionCard = NewVersionCard();
+            p.SetVersion(NewVersionChip(), NewVersionBar());
             p.OpenDevice += delegate (OverviewDevice o) { Safe.Run(delegate { OpenOverviewDevice(o); }); };
             p.OpenFound += delegate (FoundDevice f) { Safe.Run(delegate { OpenFound(f); }); };
             p.OpenList += delegate (string id, string title, List<FoundDevice> rows) { Safe.Run(delegate { ShowFixedList(id, title, null, rows); }); };

@@ -17,6 +17,8 @@ namespace TrackVice.Tests
             IUpdatePrefs prefs = AppUpdate.Prefs;
             Func<string> gate = AppUpdate.Gate;
             Func<string, string> fetch = AppUpdate.Fetch;
+            Func<UpdateRequest, UpdateReply> send = AppUpdate.Send;
+            string cachePath = AppUpdate.CachePath;
             try
             {
                 Replies();
@@ -31,6 +33,8 @@ namespace TrackVice.Tests
                 AppUpdate.Prefs = prefs;
                 AppUpdate.Gate = gate;
                 AppUpdate.Fetch = fetch;
+                AppUpdate.Send = send;
+                AppUpdate.CachePath = cachePath;
             }
         }
 
@@ -312,11 +316,15 @@ namespace TrackVice.Tests
             MemoryUpdatePrefs prefs = new MemoryUpdatePrefs();
             AppUpdate.Prefs = prefs;
             int calls = 0;
-            AppUpdate.Fetch = delegate (string url)
+            AppUpdate.CachePath = null;
+            AppUpdate.Send = delegate (UpdateRequest q)
             {
                 calls++;
-                T.Eq(AppUpdate.ApiUrl, url, "the check asks releases/latest");
-                return Reply("99.0.0", false, "TrackVice.msi", "TrackVice.exe", "SHA256SUMS.txt");
+                T.Eq(AppUpdate.ApiUrl, q.Url, "the check asks releases/latest");
+                UpdateReply a = new UpdateReply();
+                a.Status = 200;
+                a.Body = Reply("99.0.0", false, "TrackVice.msi", "TrackVice.exe", "SHA256SUMS.txt");
+                return a;
             };
 
             AppUpdate.Gate = delegate { return UpdateGate.NoWindow; };
@@ -347,7 +355,7 @@ namespace TrackVice.Tests
             AppUpdate.Enabled = true;
             T.Check(AppUpdate.Enabled && prefs.Get("UpdateCheck") == null, "turned on again");
 
-            AppUpdate.Fetch = delegate (string url) { throw new System.Net.WebException("offline"); };
+            AppUpdate.Send = delegate (UpdateRequest q) { throw new System.Net.WebException("offline"); };
             AppUpdateInfo off = AppUpdate.Check();
             T.Eq("GitHub could not be reached.", off.Error, "no network is said plainly");
         }

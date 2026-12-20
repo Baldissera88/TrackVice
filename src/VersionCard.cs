@@ -1,7 +1,8 @@
-// The version card of the Vice tools: the installed version and the answer of the update check, on the Start page.
-// This file is the same in every Vice tool. Change it in one, copy it to all, and update the hash in
-// tests/VersionCardTests.cs (sha256sum src/VersionCard.cs src/Ui.VersionCard.cs). What differs per tool is in its
-// own adapter file (VersionHost.cs or Ui.VersionHost.cs). No WinForms here, so the tests of every tool can build it.
+// The version of the Vice tools and the answer of the update check: a small chip after the title of the page, and a slim
+// bar that shows only when a newer release is ready. This file is the same in every Vice tool. Change it in one, copy it
+// to all, and update the hash in tests/VersionCardTests.cs (sha256sum src/VersionCard.cs src/Ui.VersionCard.cs). What
+// differs per tool is in its own adapter file (VersionHost.cs or Ui.VersionHost.cs). No WinForms here, so the tests of
+// every tool can build it.
 namespace Vice.Shared
 {
     using System;
@@ -25,23 +26,25 @@ namespace Vice.Shared
         Resolving
     }
 
-    // What one check found, in the words of the card. The adapter fills it from the tool's own update answer.
+    // What one check found, in the words of the chip. The adapter fills it from the tool's own update answer.
     public sealed class VersionCheck
     {
         public string Latest;
         public bool Newer;
         // Null when GitHub answered. Otherwise the reason, such as "GitHub could not be reached.".
         public string Error;
+        // GitHub only asked the tool to wait (a limit): the chip shows it quietly, not as a failure.
+        public bool Wait;
         public DateTime CheckedUtc;
     }
 
-    // The colours of the card as ARGB values, taken from the tool's theme by the adapter.
+    // The colours as ARGB values, taken from the tool's theme by the adapter.
     public sealed class VersionCardColors
     {
         public int Back, Card, Line, Text, Text2, Accent, OnAccent, Hover, Ok, Warn, Err;
     }
 
-    // What the card needs from the tool. Every member is called on the UI thread.
+    // What the chip and the bar need from the tool. Every member is called on the UI thread.
     public interface IVersionHost
     {
         // "TrackVice".
@@ -55,12 +58,14 @@ namespace Vice.Shared
         VersionCardColors Colors { get; }
         // Why no check may run here at all, or null. Screenshot and demo runs, SYSTEM, Windows PE, setup, a task sequence.
         string Quiet { get; }
-        // The policy DisableUpdateCheck: nothing is asked, the card says the organization manages updates.
+        // The policy DisableUpdateCheck: nothing is asked, the chip says the organization manages updates.
         bool PolicyOff { get; }
         // The policy DisableUpdateInstall (where the tool has it): checks run, Update is not offered.
         bool InstallOff { get; }
         // The setting Check for updates.
         bool CheckOn { get; }
+        // The newest version whose bar the person closed with the X ("3.3.0"), or empty. Kept in the tool's settings.
+        string DismissedVersion { get; set; }
         // Asks GitHub for the latest release. done may be called on any thread, once.
         void CheckNow(Action<VersionCheck> done);
         // Update was pressed for shown. The host looks at the release again (no cache), calls resolved with what it found
@@ -70,9 +75,24 @@ namespace Vice.Shared
         void WhatsNew();
     }
 
-    public enum VersionCardAction { None, Update, WhatsNew, CheckAgain, CheckNow }
+    public enum VersionCardAction { None, Update, WhatsNew, CheckAgain, CheckNow, Dismiss }
 
-    // What the card shows now. Built by VersionCardModel.View, drawn by VersionCard.
+    // The dot in the chip.
+    public enum ChipDot
+    {
+        // No dot: the check is off, managed, or not made here.
+        None,
+        // Green: up to date.
+        Ok,
+        // Grey: the check could not be made.
+        Grey,
+        // Pulsing: a check or a second look is running.
+        Checking,
+        // The accent: a newer release is ready.
+        News
+    }
+
+    // What the chip and the bar show now. Built by VersionCardModel.View, drawn by VersionChip and VersionBar.
     public sealed class VersionCardView
     {
         public VersionCardState State;
@@ -80,14 +100,25 @@ namespace Vice.Shared
         public string Status = "";
         // "Installed: 3.0.3 (MSI), 23 November 2026".
         public string Installed = "";
-        // A second line under the status, or empty: why a check could not run, or that updates are managed.
-        public string Detail = "";
         // 0 quiet, 1 good, 2 news (accent), 3 warning.
         public int Tone;
-        // The buttons from left to right. CheckNow is always the last one.
-        public VersionCardAction[] Actions = new VersionCardAction[0];
-        public bool CheckNowEnabled;
         public bool Busy;
+
+        // The chip: "3.0.3", the dot, and the full state line for the tooltip.
+        public string ChipText = "";
+        public ChipDot Dot;
+        // True when a newer release is ready: the chip uses the accent.
+        public bool ChipNews;
+        public string ChipTip = "";
+        // For screen readers: "TrackVice 3.0.3. Up to date, checked at 08:41".
+        public string ChipName = "";
+
+        // The bar: only when a newer release is ready and the person did not close the bar for it.
+        public bool BarVisible;
+        // "TrackVice 3.1.0 is ready".
+        public string BarText = "";
+        // From left to right: What's new, Update (not when the organization manages installs), Dismiss.
+        public VersionCardAction[] BarActions = new VersionCardAction[0];
 
         public static string Label(VersionCardAction a)
         {
@@ -97,18 +128,13 @@ namespace Vice.Shared
                 case VersionCardAction.WhatsNew: return "What's new";
                 case VersionCardAction.CheckAgain: return "Check again";
                 case VersionCardAction.CheckNow: return "Check now";
+                case VersionCardAction.Dismiss: return "Not now";
                 default: return "";
             }
         }
-
-        // For screen readers: the whole card as one sentence.
-        public string Spoken
-        {
-            get { return Status + ". " + Installed + "." + (Detail.Length > 0 ? " " + Detail : ""); }
-        }
     }
 
-    // The state of the card and when it checks: at once when the window opens, then every 6 hours, one check at a time.
+    // The state of the chip and when it checks: at once when the window opens, then every 6 hours, one check at a time.
     public sealed class VersionCardModel
     {
         public static readonly TimeSpan Every = TimeSpan.FromHours(6);
@@ -116,10 +142,13 @@ namespace Vice.Shared
         readonly IVersionHost host;
         // The clock. Replaced in the tests.
         public Func<DateTime> UtcNow = delegate { return DateTime.UtcNow; };
-        // Runs a callback of the host on the UI thread. The card sets it; the tests run it at once.
+        // Runs a callback of the host on the UI thread. The driver sets it; the tests run it at once.
         public Action<Action> Post = delegate (Action a) { a(); };
-        // Called on the UI thread when the card must be drawn again.
+        // Called on the UI thread when the chip or the bar must be drawn again.
         public event Action Changed;
+
+        // True while the running check was asked for by the person (Check now, Check again); false for the automatic ones.
+        public bool Manual;
 
         public VersionCardState State = VersionCardState.NotChecked;
         public VersionCheck Last;
@@ -184,12 +213,13 @@ namespace Vice.Shared
             VersionCardState g = Gate(manual);
             if (g != VersionCardState.NotChecked)
             {
-                // With the setting turned off later, the answer of the last check stays on the card.
+                // With the setting turned off later, the answer of the last check stays.
                 State = g == VersionCardState.Off && Last != null && Last.Error == null ? Answer(Last) : g;
                 Raise();
                 return false;
             }
             inFlight = true;
+            Manual = manual;
             started = UtcNow();
             State = VersionCardState.Checking;
             int gen = ++generation;
@@ -266,7 +296,7 @@ namespace Vice.Shared
             return true;
         }
 
-        // The host learned of a check it ran itself (Settings > Updates): the card shows the same answer.
+        // The host learned of a check it ran itself (Settings > Updates): the chip shows the same answer.
         public void Learned(VersionCheck r)
         {
             if (r == null || inFlight) return;
@@ -284,7 +314,57 @@ namespace Vice.Shared
                 case VersionCardAction.WhatsNew: host.WhatsNew(); break;
                 case VersionCardAction.CheckAgain:
                 case VersionCardAction.CheckNow: CheckNow(); break;
+                case VersionCardAction.Dismiss: Dismiss(); break;
             }
+        }
+
+        // The X of the bar: the bar stays away until a version newer than this one is ready.
+        public bool Dismiss()
+        {
+            if (Last == null || string.IsNullOrEmpty(Last.Latest) || (State != VersionCardState.Available && State != VersionCardState.Resolving)) return false;
+            host.DismissedVersion = Last.Latest;
+            Raise();
+            return true;
+        }
+
+        // True when the bar of latest was closed: dismissed is the same version or a newer one. Numbers are compared part by
+        // part (3.3.0 hides 3.3.0, not 3.3.1, and 3.10.0 is newer than 3.9.0); text that is no version hides only itself.
+        public static bool IsDismissed(string dismissed, string latest)
+        {
+            if (string.IsNullOrEmpty(dismissed) || string.IsNullOrEmpty(latest)) return false;
+            int c = CompareVersions(dismissed, latest);
+            if (c == int.MinValue) return string.Equals(dismissed.Trim(), latest.Trim(), StringComparison.OrdinalIgnoreCase);
+            return c >= 0;
+        }
+
+        // Negative when a is older than b, 0 when equal, positive when newer; int.MinValue when either is no version.
+        public static int CompareVersions(string a, string b)
+        {
+            int[] x = Parts(a), y = Parts(b);
+            if (x == null || y == null) return int.MinValue;
+            for (int k = 0; k < Math.Max(x.Length, y.Length); k++)
+            {
+                int p = k < x.Length ? x[k] : 0, q = k < y.Length ? y[k] : 0;
+                if (p != q) return p < q ? -1 : 1;
+            }
+            return 0;
+        }
+
+        static int[] Parts(string v)
+        {
+            if (v == null) return null;
+            v = v.Trim();
+            if (v.StartsWith("v", StringComparison.OrdinalIgnoreCase)) v = v.Substring(1);
+            string[] t = v.Split('.');
+            if (t.Length == 0 || t.Length > 4) return null;
+            int[] r = new int[t.Length];
+            for (int k = 0; k < t.Length; k++)
+            {
+                if (t[k].Length == 0 || t[k].Length > 6) return null;
+                foreach (char ch in t[k]) if (ch < '0' || ch > '9') return null;
+                r[k] = int.Parse(t[k], CultureInfo.InvariantCulture);
+            }
+            return r;
         }
 
         void Raise()
@@ -323,41 +403,42 @@ namespace Vice.Shared
             VersionCardView v = new VersionCardView();
             v.State = state;
             v.Installed = InstalledText(host.Version, host.IsMsi, host.BuildDate);
-            v.CheckNowEnabled = state != VersionCardState.Managed && state != VersionCardState.Quiet && state != VersionCardState.Checking && state != VersionCardState.Resolving;
+            v.ChipText = host.Version ?? "";
+            string tip = null;
             switch (state)
             {
                 case VersionCardState.Checking:
                     v.Status = "Checking for updates\u2026";
                     v.Busy = true;
+                    v.Dot = ChipDot.Checking;
                     break;
                 case VersionCardState.Resolving:
                     v.Status = "Looking at " + (last != null ? last.Latest : "the release") + " again\u2026";
                     v.Busy = true;
                     v.Tone = 2;
+                    v.Dot = ChipDot.Checking;
+                    v.ChipNews = true;
                     break;
                 case VersionCardState.UpToDate:
                     v.Status = "Up to date, checked at " + ClockText(last != null && last.CheckedUtc != default(DateTime) ? last.CheckedUtc : DateTime.UtcNow);
                     v.Tone = 1;
+                    v.Dot = ChipDot.Ok;
                     break;
                 case VersionCardState.Available:
                     v.Status = (last != null ? last.Latest : "A new version") + " is ready";
                     v.Tone = 2;
-                    if (host.InstallOff)
-                    {
-                        v.Detail = "Updates are managed by your organization.";
-                        v.Actions = new VersionCardAction[] { VersionCardAction.WhatsNew, VersionCardAction.CheckNow };
-                    }
-                    else v.Actions = new VersionCardAction[] { VersionCardAction.Update, VersionCardAction.WhatsNew, VersionCardAction.CheckNow };
-                    return v;
+                    v.Dot = ChipDot.News;
+                    v.ChipNews = true;
+                    break;
                 case VersionCardState.Failed:
                     string err = last != null ? Plain(last.Error) : "";
-                    v.Status = err.Length == 0 || err.IndexOf("reached", StringComparison.OrdinalIgnoreCase) >= 0 ? "GitHub could not be reached" : err;
-                    v.Tone = 3;
-                    v.Actions = new VersionCardAction[] { VersionCardAction.CheckAgain };
-                    return v;
+                    v.Status = err.Length == 0 ? "GitHub could not be reached" : err;
+                    v.Tone = last != null && last.Wait ? 0 : 3;
+                    v.Dot = ChipDot.Grey;
+                    tip = v.Status + ".";
+                    break;
                 case VersionCardState.Off:
                     v.Status = "Update check is off";
-                    v.Detail = "Turn on Check for updates in Settings, or press Check now.";
                     break;
                 case VersionCardState.Managed:
                     v.Status = "Updates are managed by your organization";
@@ -369,7 +450,17 @@ namespace Vice.Shared
                     v.Status = "Not checked yet";
                     break;
             }
-            v.Actions = new VersionCardAction[] { VersionCardAction.CheckNow };
+            v.ChipTip = tip ?? v.Status;
+            v.ChipName = (host.Product ?? "") + " " + (host.Version ?? "") + ". " + v.ChipTip;
+
+            bool ready = (state == VersionCardState.Available || state == VersionCardState.Resolving) && last != null && !string.IsNullOrEmpty(last.Latest);
+            if (ready && !IsDismissed(host.DismissedVersion, last.Latest))
+            {
+                v.BarVisible = true;
+                v.BarText = v.Busy ? v.Status : (host.Product ?? "") + " " + last.Latest + " is ready" + (host.InstallOff ? ". Your organization manages updates." : "");
+                if (host.InstallOff) v.BarActions = new VersionCardAction[] { VersionCardAction.WhatsNew, VersionCardAction.Dismiss };
+                else v.BarActions = new VersionCardAction[] { VersionCardAction.WhatsNew, VersionCardAction.Update, VersionCardAction.Dismiss };
+            }
             return v;
         }
     }
