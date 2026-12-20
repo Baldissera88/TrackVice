@@ -180,10 +180,13 @@ namespace TrackVice
 
             // 4. Healthy.
             v.Group = MobileGroup.Healthy;
-            if (comp == "compliant") v.Reason = full ? "Everything is fine." : "Compliant and checked in.";
+            // A phone whose apps, profiles or compliance could not all be read is not called fine: only what was read is.
+            bool partial = full && detail.Problems.Count > 0;
+            if (comp == "compliant") v.Reason = full && !partial ? "Everything is fine." : partial ? "Nothing wrong in what was read." : "Compliant and checked in.";
             else if (comp == "configmanager") v.Reason = "Compliance is judged by Configuration Manager.";
             else v.Reason = "No compliance result yet.";
             if (!full) v.Reason += " Apps and profiles not looked at.";
+            else if (partial) v.Reason += " Some parts could not be read.";
             v.SinceUtc = last;
             return v;
         }
