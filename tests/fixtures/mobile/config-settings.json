@@ -1,0 +1,6 @@
+{
+  "value": [
+    { "setting": "ios.restrictions.allowAppStore", "settingName": "Block App Store", "instanceDisplayName": "Block App Store", "state": "error", "errorCode": "0x87D1FDE8", "errorDescription": "Needs a supervised device" },
+    { "setting": "ios.restrictions.allowCamera", "settingName": "Block camera", "state": "compliant", "errorCode": "0" }
+  ]
+}

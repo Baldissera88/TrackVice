@@ -1,0 +1,62 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#deviceManagement/managedDevices(id,deviceName)",
+  "@odata.nextLink": "https://graph.microsoft.com/beta/deviceManagement/managedDevices?$skiptoken=PAGE2",
+  "value": [
+    {
+      "id": "00000000-0000-0000-0000-000000000a01",
+      "deviceName": "CON-IPH-0142",
+      "operatingSystem": "iOS",
+      "osVersion": "18.2",
+      "model": "iPhone 15",
+      "manufacturer": "Apple",
+      "serialNumber": "F2LXDEMO0001",
+      "userId": "00000000-0000-0000-0000-0000000000b1",
+      "userPrincipalName": "anna.hansen@contoso.com",
+      "userDisplayName": "Anna Hansen",
+      "managedDeviceOwnerType": "company",
+      "enrolledDateTime": "2026-12-12T09:14:00Z",
+      "lastSyncDateTime": "2026-12-20T12:02:11Z",
+      "complianceState": "compliant",
+      "deviceEnrollmentType": "appleBulkWithUser",
+      "managementAgent": "mdm",
+      "enrollmentProfileName": "Contoso iPhone ADE",
+      "isSupervised": true
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000a02",
+      "deviceName": "CON-AND-0031",
+      "operatingSystem": "Android",
+      "osVersion": "15",
+      "model": "Pixel 8",
+      "manufacturer": "Google",
+      "serialNumber": "R5CTDEMO0002",
+      "userId": "00000000-0000-0000-0000-0000000000b2",
+      "userPrincipalName": "jonas.berg@contoso.com",
+      "userDisplayName": "Jonas Berg",
+      "managedDeviceOwnerType": "company",
+      "enrolledDateTime": "2026-11-03T08:00:00Z",
+      "lastSyncDateTime": "2026-12-20T09:30:00Z",
+      "complianceState": "noncompliant",
+      "deviceEnrollmentType": "androidEnterpriseFullyManaged",
+      "managementAgent": "googleCloudDevicePolicyController"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000a03",
+      "deviceName": "CON-IPD-0007",
+      "operatingSystem": "iPadOS",
+      "osVersion": "18.1",
+      "model": "iPad Air (5th generation)",
+      "manufacturer": "Apple",
+      "serialNumber": "DMPDEMO0003",
+      "userId": "",
+      "userPrincipalName": "",
+      "userDisplayName": "",
+      "managedDeviceOwnerType": "company",
+      "enrolledDateTime": "2026-12-20T11:20:00Z",
+      "lastSyncDateTime": "2026-12-20T11:55:00Z",
+      "complianceState": "unknown",
+      "deviceEnrollmentType": "appleBulkWithoutUser",
+      "managementAgent": "mdm"
+    }
+  ]
+}

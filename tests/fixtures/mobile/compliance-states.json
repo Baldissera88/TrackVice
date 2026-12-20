@@ -1,0 +1,9 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#deviceManagement/managedDevices('00000000-0000-0000-0000-000000000a02')/deviceCompliancePolicyStates",
+  "value": [
+    { "id": "00000000-0000-0000-0000-00000000d001", "displayName": "Contoso Android baseline", "platformType": "androidEnterprise", "state": "nonCompliant", "settingCount": 6, "version": 3, "userPrincipalName": "jonas.berg@contoso.com" },
+    { "id": "00000000-0000-0000-0000-00000000d002", "displayName": "Contoso encryption", "platformType": "androidEnterprise", "state": "compliant", "settingCount": 1, "version": 1 },
+    { "id": "00000000-0000-0000-0000-00000000d003", "displayName": "Contoso grace policy", "platformType": "androidEnterprise", "state": "inGracePeriod", "settingCount": 2, "version": 1 },
+    { "id": "00000000-0000-0000-0000-00000000d004", "displayName": "Contoso brand new state", "state": "somethingNew" }
+  ]
+}

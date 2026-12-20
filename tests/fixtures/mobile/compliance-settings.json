@@ -1,0 +1,6 @@
+{
+  "value": [
+    { "id": "s1", "setting": "DeviceCompliancePolicy.MinOSVersion", "settingName": "Minimum OS version", "instanceDisplayName": "Minimum OS version", "state": "nonCompliant", "errorCode": "0", "errorDescription": "", "userPrincipalName": "jonas.berg@contoso.com" },
+    { "id": "s2", "setting": "DeviceCompliancePolicy.Encryption", "settingName": "Require encryption", "state": "compliant", "errorCode": "0" }
+  ]
+}
