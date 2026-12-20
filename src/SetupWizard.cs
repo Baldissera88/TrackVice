@@ -1059,6 +1059,16 @@ namespace TrackVice
         // or 0 when it could not ask. Nothing is changed.
         public static List<PreflightLine> IntuneRead(string token, Func<int> probe)
         {
+            return IntuneRead(token, probe, false);
+        }
+
+        public const string MobileAppsScope = "DeviceManagementApps.Read.All";
+        public const string MobileConfigScope = "DeviceManagementConfiguration.Read.All";
+
+        // With mobile on, the account is also checked for reading phones and tablets: consent for the apps and configuration
+        // permissions (a line of its own), and the role to read devices, apps and configuration.
+        public static List<PreflightLine> IntuneRead(string token, Func<int> probe, bool mobile)
+        {
             List<PreflightLine> l = new List<PreflightLine>();
             Dictionary<string, object> claims = Claims(token);
             bool knowsScopes = claims != null && Http.Str(claims, "scp") != null;
@@ -1069,13 +1079,29 @@ namespace TrackVice
             else
                 l.Add(Line("consent", knowsScopes ? PreflightState.Ok : PreflightState.Unknown, "Consent to read devices",
                     knowsScopes ? "The tenant has given consent." : "The sign-in does not say which permissions it has. The device list finds out.", "", ""));
+            if (mobile)
+            {
+                List<string> lacking = new List<string>();
+                if (knowsScopes)
+                    foreach (string sc in new string[] { MobileAppsScope, MobileConfigScope })
+                        if (!HasScope(claims, sc)) lacking.Add(sc);
+                if (!knowsScopes)
+                    l.Add(Line("mobile", PreflightState.Unknown, "Consent to read phones and tablets",
+                        "The sign-in does not say which permissions it has. The phones page finds out.", "", ""));
+                else if (lacking.Count == 0)
+                    l.Add(Line("mobile", PreflightState.Ok, "Consent to read phones and tablets", "The tenant has given consent to read the apps and profiles of phones and tablets.", "", ""));
+                else
+                    l.Add(Line("mobile", PreflightState.Missing, "Consent to read phones and tablets",
+                        "The sign-in came back without " + string.Join(" and ", lacking.ToArray()) + ".",
+                        "admin consent for " + string.Join(" and ", lacking.ToArray()) + " for the app Microsoft Graph Command Line Tools", SetupNeeds.ConsentWho));
+            }
             int status = 0;
             if (probe != null)
             {
                 try { status = probe(); }
                 catch (Exception) { status = 0; }
             }
-            const string askRole = "an Intune role that can read devices, such as Read Only Operator";
+            string askRole = mobile ? "an Intune role that can read devices, apps and configuration, such as Read Only Operator" : "an Intune role that can read devices, such as Read Only Operator";
             if (status == 403)
                 l.Add(Line("role", PreflightState.Missing, "Read devices in Intune", "Intune refused to show devices to your account.", askRole, SetupNeeds.IntuneRoleWho));
             else if (status == 200)
@@ -1107,7 +1133,9 @@ namespace TrackVice
                     n++;
                 }
             if (n == 0) return "";
-            b.Append("It is for TrackVice, which follows Windows deployments with Autopilot and task sequences.");
+            bool phones = false;
+            foreach (PreflightLine x in lines) if (x.State == PreflightState.Missing && x.Id == "mobile") phones = true;
+            b.Append("It is for TrackVice, which follows Windows deployments with Autopilot and task sequences" + (phones ? ", and the status of phones and tablets." : "."));
             return b.ToString();
         }
 
