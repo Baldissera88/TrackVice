@@ -834,8 +834,34 @@ namespace TrackVice
             v.Sections.Add(AppsSection(det, d.Platform));
             v.Sections.Add(PolicySection("profiles", "Configuration profiles", det.Profiles, "No configuration profiles are assigned."));
             v.Sections.Add(PolicySection("compliance", "Compliance policies", det.Compliance, "No compliance policies are assigned."));
+            // A part that could not be read is not "none assigned": its section says it was not read (the reason is below).
+            foreach (MobileSection s in v.Sections)
+                if (s.Items.Count == 0 && NotRead(det, s.Key)) { s.Empty = NotReadText; s.Open = true; }
             foreach (string p in det.Problems) if (!string.IsNullOrEmpty(p)) v.Problems.Add(Txt.Clean(p, 300, false));
             return v;
+        }
+
+        public const string NotReadText = "Not read. The reason is under the lists.";
+
+        // The first words of the line MobileDetail.Problems has for a part that could not be read (GraphMobileSource), per section.
+        static readonly string[][] NotReadStarts =
+        {
+            new string[] { "apps", "App status not read" },
+            new string[] { "profiles", "Configuration profiles not read" },
+            new string[] { "compliance", "Compliance not read" },
+        };
+
+        // True when the part of the section could not be read, or the phone could not be read at all.
+        static bool NotRead(MobileDetail det, string key)
+        {
+            foreach (string p in det.Problems)
+            {
+                if (string.IsNullOrEmpty(p)) continue;
+                if (p.StartsWith("The phone could not be read", StringComparison.Ordinal) || p.StartsWith("No phone was chosen", StringComparison.Ordinal)) return true;
+                foreach (string[] k in NotReadStarts)
+                    if (k[0] == key && p.StartsWith(k[1], StringComparison.Ordinal)) return true;
+            }
+            return false;
         }
 
         static void Fact(MobileDetailView v, string label, string value)

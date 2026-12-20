@@ -11,6 +11,7 @@ namespace TrackVice.Tests
         {
             Tickets();
             PartialNotFine();
+            SectionsNotRead();
         }
 
         static readonly DateTime Now = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
@@ -76,6 +77,54 @@ namespace TrackVice.Tests
         static MobileDevice MobileDeviceNoCompliance()
         {
             return Dev("2", "unknown");
+        }
+
+        static MobileSection Section(MobileDetailView v, string key)
+        {
+            foreach (MobileSection s in v.Sections) if (s.Key == key) return s;
+            return null;
+        }
+
+        static void SectionsNotRead()
+        {
+            MobileViewModel m = new MobileViewModel(null);
+            MobileList l = new MobileList();
+            l.Devices.Add(Dev("1", "compliant"));
+            l.Devices.Add(Dev("2", "compliant"));
+            l.Devices.Add(Dev("3", "compliant"));
+            l.ReadUtc = Now;
+            m.SetList(l, Now);
+
+            MobileDetail apps = new MobileDetail();
+            apps.Problems.Add("App status not read: the sign-in needs DeviceManagementApps.Read.All.");
+            MobilePolicy p = new MobilePolicy();
+            p.Id = "p1";
+            p.Name = "Contoso iOS restrictions";
+            p.State = MobilePolicyState.Ok;
+            apps.Profiles.Add(p);
+            m.SetDetail("1", apps);
+            MobileDetailView v = m.Detail("1");
+            T.Eq(MobileViewModel.NotReadText, Section(v, "apps").Empty, "sections: apps not read do not say none are assigned");
+            T.Check(Section(v, "apps").Open, "sections: a section not read is open, so it is seen");
+            T.Eq("No compliance policies are assigned.", Section(v, "compliance").Empty, "sections: a part that was read keeps its own words");
+            T.Eq(1, Section(v, "profiles").Items.Count, "sections: profiles read are listed");
+            T.Check(m.CopyDetails("1").IndexOf("No required apps are assigned", StringComparison.Ordinal) < 0, "sections: Copy details does not claim no apps either");
+
+            MobileDetail all = new MobileDetail();
+            all.Problems.Add("The phone could not be read: an unexpected error.");
+            m.SetDetail("2", all);
+            v = m.Detail("2");
+            foreach (string k in new string[] { "apps", "profiles", "compliance" })
+                T.Eq(MobileViewModel.NotReadText, Section(v, k).Empty, "sections: a phone not read at all says so in " + k);
+
+            MobileDetail cfg = new MobileDetail();
+            cfg.Problems.Add("Configuration profiles not read: Microsoft Graph asked to wait. Reads again at 12:05.");
+            cfg.Problems.Add("Compliance not read: Microsoft Graph asked to wait. Reads again at 12:05.");
+            m.SetDetail("3", cfg);
+            v = m.Detail("3");
+            T.Eq(MobileViewModel.NotReadText, Section(v, "profiles").Empty, "sections: profiles not read");
+            T.Eq(MobileViewModel.NotReadText, Section(v, "compliance").Empty, "sections: compliance not read");
+            T.Eq("No required apps are assigned.", Section(v, "apps").Empty, "sections: apps read and empty say none are assigned");
         }
     }
 }
