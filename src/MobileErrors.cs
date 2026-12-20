@@ -94,9 +94,19 @@ namespace TrackVice
             Entry e = Find(source, want, code, null);
             if (e == null) e = Find(source, MobileErrorPlatform.Any, code, null);
             if (e != null && e.Verified) return Make(Hex(code), e.Plain, e.Advice, true);
-            string shared = e == null ? ErrorBase.Meaning(code) : null;
+            string shared = e == null && SharedWithPhones(code) ? ErrorBase.Meaning(code) : null;
             if (shared != null) return Make(Hex(code), shared, "Open the device in Intune for more.", true);
             return Raw(Hex(code), source, platform);
+        }
+
+        // The codes of ErrorBase that mean the same on a phone: Win32 errors as HRESULT (0x8007xxxx) and HTTP answers
+        // (0x8019xxxx). Not the codes of the Windows agents (0x87Dxxxxx of the Intune Management Extension and Configuration
+        // Manager, about detection rules, .intunewin content and distribution points) nor the exit codes of Windows Installer:
+        // on a phone they are not confirmed, so they show as the raw code with "see Intune".
+        public static bool SharedWithPhones(uint code)
+        {
+            uint high = code & 0xFFFF0000;
+            return high == 0x80070000 || high == 0x80190000;
         }
 
         // For text codes: InstallStateDetail, compliance states.

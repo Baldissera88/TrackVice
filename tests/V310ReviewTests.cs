@@ -12,6 +12,7 @@ namespace TrackVice.Tests
             Tickets();
             PartialNotFine();
             SectionsNotRead();
+            WindowsCodesNotExplained();
         }
 
         static readonly DateTime Now = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
@@ -83,6 +84,29 @@ namespace TrackVice.Tests
         {
             foreach (MobileSection s in v.Sections) if (s.Key == key) return s;
             return null;
+        }
+
+        static void WindowsCodesNotExplained()
+        {
+            MobileApp a = new MobileApp();
+            a.Name = "Contoso Outlook";
+            a.State = MobileState.Failed;
+            foreach (uint code in new uint[] { 0x87D00607, 0x87D30065, 0x87D00324, 1603 })
+            {
+                a.Code = code;
+                MobileErrorText t = MobileErrors.ForApp(a, MobilePlatform.IOS);
+                T.Check(!t.Explained && t.Plain.IndexOf("see Intune", StringComparison.Ordinal) >= 0, "codes: a Windows agent code on a phone is not explained: " + MobileErrors.Hex(code) + " " + t.Plain);
+            }
+            a.Code = 0x80070005;
+            T.Check(MobileErrors.ForApp(a, MobilePlatform.Android).Explained, "codes: a shared Win32 HRESULT is still explained");
+            a.Code = 0x87D11388;
+            T.Check(MobileErrors.ForApp(a, MobilePlatform.IOS).Explained, "codes: a confirmed phone code is still explained");
+            a.Code = 0x87D1041C;
+            MobileErrorText x = MobileErrors.ForApp(a, MobilePlatform.Android);
+            T.Check(x.Explained && x.Plain.IndexOf("detection rule", StringComparison.Ordinal) < 0, "codes: the phone table wins over the Windows words for the same code");
+            MobileSetting s = new MobileSetting();
+            s.Code = "0x87D00213";
+            T.Check(!MobileErrors.ForSetting(s, MobilePlatform.IOS).Explained, "codes: a ConfigMgr code on a phone setting is not explained");
         }
 
         static void SectionsNotRead()
