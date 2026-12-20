@@ -93,5 +93,9 @@ namespace TrackVice
         public string Reason;
         // The item to show first: an app or a policy name, or empty.
         public string Worst;
+        // False when only the list data was judged (compliance, check-in and enrolment age); apps and profiles were not looked at.
+        public bool HasDetail;
+        // When the oldest problem began, for sorting inside a group. Null when not known.
+        public DateTime? SinceUtc;
     }
 }
