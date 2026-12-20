@@ -23,7 +23,7 @@ TrackVice 3.1.0 "Mobile" shows the phones and tablets of a customer, read from I
 
 **What it needs**
 
-- Three read permissions in Microsoft Graph: apps (`DeviceManagementApps.Read.All`), configuration (`DeviceManagementConfiguration.Read.All`) and, to name enrolment profiles, service configuration (`DeviceManagementServiceConfig.Read.All`). There is no write permission.
+- Two more read permissions in Microsoft Graph, besides the one for devices: apps (`DeviceManagementApps.Read.All`) and configuration (`DeviceManagementConfiguration.Read.All`). There is no write permission.
 - **Existing customers see a new consent once**, the first time Mobile is opened. Windows features keep working with the old consent, and nothing is asked until Mobile is used. In a tenant where users may consent, the user sees one more consent page. In a tenant that needs an administrator, the browser shows "Needs admin approval": an admin can approve it, and **Copy message to admin** (from 3.0.6) puts the request on the clipboard, now naming the phone permissions. Press Retry when it is approved.
 - When the sign-in lacks the permissions, Mobile says so and offers **Sign in again** and **Copy message to admin**. When Intune refuses to show devices, it offers **Copy request** for an Intune role such as Read Only Operator.
 - Set up a customer: the Intune sign-in step has a new switch, **Phones and tablets**, off by default. On, that sign-in also asks for the extra read permissions, "What your account can do" checks them and the Intune role, and the Done step says so.
