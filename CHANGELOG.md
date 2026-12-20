@@ -4,6 +4,41 @@
 
 20 December 2026.
 
+TrackVice 3.1.0 "Mobile" shows the phones and tablets of a customer, read from Intune.
+
+**No new agent is needed.** Nothing is installed on phones and tablets, and the Windows agent did not change.
+
+**Not yet tested on a live tenant.** There was no test tenant for this release. The Microsoft Graph reports for apps and profiles on a phone, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation and from made-up test data, and have not been tried against a real Intune. Parts that cannot be read are shown as "not read" and never as fine. Error codes that are not certain are shown as the code with "see Intune". Please check the page against the Intune admin center on your first customer, and tell me what is different.
+
+**The Mobile page**
+
+- New page **Mobile** (Ctrl+7) in the new layout, and **Devices > Phones and tablets in Intune...** in the classic layout. It is the same control in both. It shows Android and iOS/iPadOS devices that are enrolled in Intune.
+- It only reads. Nothing is installed on a phone, nothing is changed in Intune, and nothing about phones is saved or uploaded: what was read stays in memory until you sign out, switch customer or close TrackVice.
+- Phones and tablets are grouped as Needs attention, Waiting, Not checked in and Healthy, with a count and a filter chip on each group and one short line that says why. A search finds a phone by name, user, serial number or model. Rows are comfortable (two lines) or compact (one line). The page follows the customer filter and ignores the time range, because status has no period.
+- Choose a phone to see its enrolment, last check-in and compliance, and its apps, configuration profiles and compliance policies with the failed ones first. A failed profile names the setting to blame. **Copy details** puts that one phone's facts on the clipboard; it holds no secret.
+- It is status, not live progress: a phone reports to Intune every few hours, so every value says when it was read.
+- TrackVice reads the list first, then the details of up to 25 phones that wait or need attention, at low priority. When Microsoft Graph asks to wait, the phones already read stay on screen and the page says when it reads again.
+- A phone that was only read from the list is judged on compliance, last check-in and enrolment age, and says that apps and profiles were not looked at. Explained error codes are in plain words only when the meaning is certain.
+- Only layout choices are kept (row size, open groups, folded top), never a name or an ID.
+
+**What it needs**
+
+- Three read permissions in Microsoft Graph: apps (`DeviceManagementApps.Read.All`), configuration (`DeviceManagementConfiguration.Read.All`) and, to name enrolment profiles, service configuration (`DeviceManagementServiceConfig.Read.All`). There is no write permission.
+- **Existing customers see a new consent once**, the first time Mobile is opened. Windows features keep working with the old consent, and nothing is asked until Mobile is used. In a tenant where users may consent, the user sees one more consent page. In a tenant that needs an administrator, the browser shows "Needs admin approval": an admin can approve it, and **Copy message to admin** (from 3.0.6) puts the request on the clipboard, now naming the phone permissions. Press Retry when it is approved.
+- When the sign-in lacks the permissions, Mobile says so and offers **Sign in again** and **Copy message to admin**. When Intune refuses to show devices, it offers **Copy request** for an Intune role such as Read Only Operator.
+- Set up a customer: the Intune sign-in step has a new switch, **Phones and tablets**, off by default. On, that sign-in also asks for the extra read permissions, "What your account can do" checks them and the Intune role, and the Done step says so.
+
+**Updates**
+
+- Before it installs, the update window waits while another installation is running (it says "Waiting for another installation to finish..."), checks every 2 seconds and waits up to 10 minutes. If Windows Installer still answers that it is busy, it waits and tries again up to 3 more times, at least 30 seconds apart. After that it says "Another installation kept Windows Installer busy for 10 minutes" and TrackVice starts again; select Update to try again. Close stops the update. The installer file stays open and checked during the wait, so the file that was checked is the file that is installed. An update to this version is still run by the older TrackVice, which does not wait: select Update again if it says another installation is running.
+- The update check says why it failed (no internet, a proxy that asks for a sign-in, a connection that was not trusted, GitHub did not answer in time, or the status GitHub gave), and Settings > Updates shows the exact status with "Last tried".
+- The update check uses far fewer calls to GitHub. It asks whether the release changed since the last answer, which is not counted against GitHub's limit, and checks only when asked or every 6 hours. When GitHub asks TrackVice to wait (60 calls an hour for each public address), TrackVice keeps the last answer, waits for the time given, and meanwhile reads the release page of github.com. Check now always tries.
+- Overview: the version is a small chip after the title, and a slim bar shows only when a new version is ready (as in the other Vice tools). Settings > Updates has a Version row.
+
+**Demo and screenshots**
+
+- `--demo mobile` shows 142 made-up Contoso phones and tablets, in the new layout (`--layout new --page mobile --demo mobile`) and the classic one (`--remote mobile`). It turns the page on for that run. `--pick`, `--rows`, `--groups`, `--top`, `--details` and `--select signin|consent|norole|empty|error|loading|throttled` set what it shows.
+
 ## TrackVice 3.0.6
 
 18 December 2026.
