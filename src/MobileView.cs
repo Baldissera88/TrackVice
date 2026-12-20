@@ -1,0 +1,1257 @@
+namespace TrackVice
+{
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.Text;
+    using System.Threading;
+
+    // The view model of the Mobile page, for both layouts (the page of the new layout and the classic dialog). Nothing here
+    // draws: it turns what IMobileSource read into rows, group headers with counts, the status strip, the states of the
+    // page, the sections of one phone and the text of Copy details. Everything is kept in memory only.
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // SEAM. The page needs a verdict per phone, an age text and a note for an app error. The integration pass replaces the
+    // default below with the real classes (MobileVerdict, the age text helper, MobileErrors). Only this interface and
+    // SimpleMobileVerdicts are temporary; the rest of this file stays.
+    // ---------------------------------------------------------------------------------------------------------------
+    public interface IMobileVerdicts
+    {
+        // The group and the one-line reason of a phone. detail is null until the phone was opened or prefetched.
+        MobileVerdict Of(MobileDevice device, MobileDetail detail, DateTime nowUtc);
+
+        // "2 h ago", "9 days ago", "never".
+        string Age(DateTime? utc, DateTime nowUtc);
+
+        // The sentence after the name of a failed app ("the device was busy"), or the raw code with "see Intune" when the
+        // code is not known. Empty when there is nothing to add.
+        string AppNote(MobileApp app);
+    }
+
+    // The default of the seam: groups by compliance, check-in age and enrolment age, and names failed apps and profiles.
+    public sealed class SimpleMobileVerdicts : IMobileVerdicts
+    {
+        public static readonly TimeSpan NotCheckedIn = TimeSpan.FromDays(7), NewlyEnrolled = TimeSpan.FromHours(24);
+
+        public MobileVerdict Of(MobileDevice d, MobileDetail detail, DateTime nowUtc)
+        {
+            MobileVerdict v = new MobileVerdict();
+            v.Reason = "";
+            v.Worst = "";
+            if (d == null) { v.Group = MobileGroup.Healthy; return v; }
+            if (detail != null)
+            {
+                foreach (MobileApp a in detail.Apps)
+                    if (a.State == MobileState.Failed && a.Intent == MobileIntent.Required)
+                    {
+                        string note = AppNote(a);
+                        v.Group = MobileGroup.Attention;
+                        v.Worst = a.Name ?? "";
+                        v.Reason = (a.Name ?? "An app") + " failed" + (note.Length > 0 ? ": " + note : ".");
+                        return v;
+                    }
+                foreach (MobilePolicy p in detail.Profiles)
+                    if (p.State == MobilePolicyState.Error || p.State == MobilePolicyState.Conflict)
+                    {
+                        v.Group = MobileGroup.Attention;
+                        v.Worst = p.Name ?? "";
+                        v.Reason = (p.Name ?? "A profile") + (p.State == MobilePolicyState.Conflict ? " has a conflict." : " has an error.");
+                        return v;
+                    }
+                foreach (MobilePolicy p in detail.Compliance)
+                    if (p.State == MobilePolicyState.NotCompliant || p.State == MobilePolicyState.Error || p.State == MobilePolicyState.Conflict)
+                    {
+                        string setting = "";
+                        foreach (MobileSetting s in p.Settings)
+                            if (s.State == MobilePolicyState.NotCompliant || s.State == MobilePolicyState.Error || s.State == MobilePolicyState.Conflict) { setting = s.Name ?? ""; break; }
+                        v.Group = MobileGroup.Attention;
+                        v.Worst = p.Name ?? "";
+                        v.Reason = "Not compliant" + (setting.Length > 0 ? ": " + setting + "." : ".");
+                        return v;
+                    }
+            }
+            string c = (d.Compliance ?? "").Trim().ToLowerInvariant();
+            if (c == "noncompliant" || c == "conflict" || c == "error")
+            {
+                v.Group = MobileGroup.Attention;
+                v.Reason = c == "noncompliant" ? "Not compliant." : c == "conflict" ? "Compliance conflict." : "Compliance error.";
+                return v;
+            }
+            if (detail != null)
+            {
+                int pending = 0;
+                foreach (MobileApp a in detail.Apps) if (a.State == MobileState.Pending && a.Intent == MobileIntent.Required) pending++;
+                foreach (MobilePolicy p in detail.Profiles) if (p.State == MobilePolicyState.Pending) pending++;
+                if (pending > 0)
+                {
+                    v.Group = MobileGroup.Waiting;
+                    v.Reason = pending + (pending == 1 ? " item pending." : " items pending.");
+                    return v;
+                }
+            }
+            if (c == "ingraceperiod")
+            {
+                v.Group = MobileGroup.Waiting;
+                v.Reason = "In the grace period for compliance.";
+                return v;
+            }
+            if (d.EnrolledUtc.HasValue && nowUtc - d.EnrolledUtc.Value < NewlyEnrolled && nowUtc >= d.EnrolledUtc.Value)
+            {
+                v.Group = MobileGroup.Waiting;
+                v.Reason = "Enrolled " + Age(d.EnrolledUtc, nowUtc) + ".";
+                return v;
+            }
+            if (!d.LastSyncUtc.HasValue || nowUtc - d.LastSyncUtc.Value > NotCheckedIn)
+            {
+                v.Group = MobileGroup.Quiet;
+                v.Reason = d.LastSyncUtc.HasValue ? "No check-in for " + Days(nowUtc - d.LastSyncUtc.Value) + "." : "Never checked in.";
+                return v;
+            }
+            v.Group = MobileGroup.Healthy;
+            v.Reason = c == "compliant" ? "Compliant." : "";
+            return v;
+        }
+
+        static string Days(TimeSpan t)
+        {
+            int n = (int)t.TotalDays;
+            return n + (n == 1 ? " day" : " days");
+        }
+
+        public string Age(DateTime? utc, DateTime nowUtc)
+        {
+            if (!utc.HasValue) return "never";
+            TimeSpan t = nowUtc - utc.Value;
+            if (t.TotalMinutes < 1) return "just now";
+            if (t.TotalMinutes < 60) return (int)t.TotalMinutes + " min ago";
+            if (t.TotalHours < 48) return (int)t.TotalHours + " h ago";
+            return (int)t.TotalDays + " days ago";
+        }
+
+        public string AppNote(MobileApp a)
+        {
+            if (a == null) return "";
+            if (a.Code.HasValue) return "Intune code 0x" + a.Code.Value.ToString("X8", CultureInfo.InvariantCulture) + ", see Intune.";
+            return Txt.Clean(a.Detail ?? "", 200, false);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+
+    // The words of the page that more than one place needs.
+    public static class MobileText
+    {
+        public const string PageTitle = "Mobile", MenuEntry = "Phones and tablets in Intune\u2026";
+        public const string Intro = "Phones check in with Intune every few hours. What you see is the last thing Intune heard.";
+        public const string SearchCue = "Search phones\u2026";
+        public const string ToggleTitle = "Phones and tablets";
+        public const string ToggleText = "Also read the status of Android and iOS/iPadOS devices. Asks for two more read permissions.";
+
+        public static string GroupName(MobileGroup g)
+        {
+            switch (g)
+            {
+                case MobileGroup.Attention: return "Needs attention";
+                case MobileGroup.Waiting: return "Waiting";
+                case MobileGroup.Quiet: return "Not checked in";
+                default: return "Healthy";
+            }
+        }
+
+        public static string GroupKey(MobileGroup g)
+        {
+            switch (g)
+            {
+                case MobileGroup.Attention: return "attention";
+                case MobileGroup.Waiting: return "waiting";
+                case MobileGroup.Quiet: return "quiet";
+                default: return "healthy";
+            }
+        }
+
+        public static bool KeyGroup(string key, out MobileGroup g)
+        {
+            g = MobileGroup.Healthy;
+            foreach (MobileGroup x in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy })
+                if (GroupKey(x) == key) { g = x; return true; }
+            return false;
+        }
+
+        public static string PlatformName(MobilePlatform p)
+        {
+            return p == MobilePlatform.IOS ? "iOS" : p == MobilePlatform.IPadOS ? "iPadOS" : "Android";
+        }
+
+        // The short word for the enrolment type, for a row.
+        public static string ModeShort(MobileMode m)
+        {
+            switch (m)
+            {
+                case MobileMode.AeFullyManaged: return "Fully managed";
+                case MobileMode.AeDedicated: return "Dedicated";
+                case MobileMode.AeWorkProfileCorporate: return "Work profile";
+                case MobileMode.AeWorkProfilePersonal: return "Personal work profile";
+                case MobileMode.AndroidDeviceAdmin: return "Device admin";
+                case MobileMode.AppleAde: return "ADE";
+                case MobileMode.AppleDeviceEnrollment: return "Company Portal";
+                case MobileMode.AppleUserEnrollment: return "User enrolment";
+                default: return "";
+            }
+        }
+
+        // The full words, for the details.
+        public static string ModeLong(MobileMode m)
+        {
+            switch (m)
+            {
+                case MobileMode.AeFullyManaged: return "Android Enterprise, fully managed";
+                case MobileMode.AeDedicated: return "Android Enterprise, dedicated device";
+                case MobileMode.AeWorkProfileCorporate: return "Android Enterprise, work profile on a company device";
+                case MobileMode.AeWorkProfilePersonal: return "Android Enterprise, work profile on a personal device";
+                case MobileMode.AndroidDeviceAdmin: return "Android device administrator";
+                case MobileMode.AppleAde: return "Automated Device Enrollment";
+                case MobileMode.AppleDeviceEnrollment: return "Device enrolment with Company Portal";
+                case MobileMode.AppleUserEnrollment: return "User enrolment";
+                default: return "";
+            }
+        }
+
+        public static string OwnerText(MobileOwner o)
+        {
+            return o == MobileOwner.Company ? "Company owned" : o == MobileOwner.Personal ? "Personal" : "";
+        }
+
+        public static string Count(int n, string one, string many)
+        {
+            return n.ToString("N0", CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+        }
+    }
+
+    // One phone as a row of the list. The three lines cut with an ellipsis for the room the page has.
+    public sealed class MobileRow
+    {
+        public MobileDevice Device;
+        public MobileVerdict Verdict;
+        public MobileGroup Group;
+        public string Id, Name, Facts, User, Mode, Age, Reason;
+
+        // "iPhone 15 · iOS 18.2".
+        public string FactsLine(int max)
+        {
+            return Txt.Short(Facts, max);
+        }
+
+        // The one line of a compact row: name, facts, user, age and reason.
+        public string CompactLine(int max)
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append(Name);
+            if (Facts.Length > 0) b.Append(" \u00b7 ").Append(Facts);
+            b.Append(" \u00b7 ").Append(User);
+            b.Append(" \u00b7 ").Append(Age);
+            if (Reason.Length > 0) b.Append(" \u00b7 ").Append(Reason);
+            return Txt.Short(b.ToString(), max);
+        }
+
+        // The second line of a comfortable row.
+        public string ReasonLine(int max)
+        {
+            return Txt.Short(Reason, max);
+        }
+    }
+
+    // A line of the list: a group header or a row.
+    public sealed class MobileEntry
+    {
+        public bool IsHeader;
+        public MobileGroup Group;
+        public string GroupKey, Title, Line;
+        public int Count;
+        public bool Open;
+        public MobileRow Row;
+    }
+
+    public sealed class MobileChip
+    {
+        public MobileGroup Group;
+        public string Id, Label;
+        public int Count;
+        public bool On;
+    }
+
+    // What the page shows instead of the list.
+    public enum MobilePageKind { Ready, NotSignedIn, ConsentMissing, NoRole, Loading, Empty, Error }
+
+    public enum MobileCardKind { Problem, Waiting, Note }
+
+    public sealed class MobileStateCard
+    {
+        public MobilePageKind Kind;
+        public MobileCardKind Tone;
+        public string Title, Text;
+        // Button ids, in order: see MobileButtons.
+        public readonly List<string> Buttons = new List<string>();
+        // For the Loading card: skeleton rows instead of the list.
+        public bool Skeleton;
+    }
+
+    public static class MobileButtons
+    {
+        public const string SignIn = "signin", SignInAgain = "signin-again", CopyAdmin = "copy-admin", CopyRequest = "copy-request",
+            Cancel = "cancel", OpenIntune = "open-intune", ReadAgain = "read-again", CopyDetails = "copy-details";
+
+        public static string Label(string id)
+        {
+            switch (id)
+            {
+                case SignIn: return "Sign in";
+                case SignInAgain: return "Sign in again";
+                case CopyAdmin: return AdminConsent.CopyLabel;
+                case CopyRequest: return "Copy request";
+                case Cancel: return "Cancel";
+                case OpenIntune: return "Open in Intune";
+                case ReadAgain: return "Read again";
+                case CopyDetails: return "Copy details";
+                default: return id;
+            }
+        }
+    }
+
+    // The permissions and the messages of the consent-missing and no-role cards.
+    public static class MobileConsent
+    {
+        // The scopes of a sign-in with the mobile ones added, as one string (the space-separated form a sign-in uses).
+        public static string ScopesWith(string current)
+        {
+            StringBuilder b = new StringBuilder((current ?? "").Trim());
+            foreach (string need in AppPermissions.MobileScopes())
+                if ((current ?? "").IndexOf(need, StringComparison.OrdinalIgnoreCase) < 0) b.Append(b.Length > 0 ? " " : "").Append(need);
+            return b.ToString();
+        }
+
+        // The scopes to add to the sign-in on Sign in again: only the ones it does not have.
+        public static List<string> Missing(string current)
+        {
+            List<string> l = new List<string>();
+            foreach (string need in AppPermissions.MobileScopes())
+                if ((current ?? "").IndexOf(need, StringComparison.OrdinalIgnoreCase) < 0) l.Add(need);
+            return l;
+        }
+
+        // The message for the administrator (Copy message to admin): built from the scopes, with the mobile ones included.
+        public static string AdminText(string tenant, string clientId, string currentScopes)
+        {
+            return AdminConsent.Message(tenant, clientId, ScopesWith(currentScopes));
+        }
+
+        public static string Names()
+        {
+            List<string> l = new List<string>();
+            foreach (string s in AppPermissions.MobileScopes())
+            {
+                int slash = s.LastIndexOf('/');
+                l.Add(slash >= 0 ? s.Substring(slash + 1) : s);
+            }
+            return string.Join(", ", l.ToArray());
+        }
+
+        // The short message to whoever gives the Intune role (Copy request).
+        public static string RoleRequest(string account, string customer)
+        {
+            return "To follow the phones and tablets of " + (string.IsNullOrEmpty(customer) ? "this organization" : customer) + " in TrackVice I need, for "
+                + (string.IsNullOrEmpty(account) ? "my account" : account) + ", an Intune role that can read devices, apps and configuration, such as Read Only Operator. TrackVice only reads.";
+        }
+    }
+
+    // One item of a section of the details: an app, a profile or a compliance policy.
+    public enum MobileItemTone { Bad, Wait, Ok, Quiet }
+
+    public sealed class MobileItem
+    {
+        public string Name, Status, Code, Note;
+        public MobileItemTone Tone;
+    }
+
+    public sealed class MobileSection
+    {
+        public string Key, Title, Summary, Empty;
+        // Open by default when something in it needs a look.
+        public bool Open;
+        public readonly List<MobileItem> Items = new List<MobileItem>();
+    }
+
+    public sealed class MobileDetailView
+    {
+        public string Id, Title, Sub, Note;
+        public readonly List<KeyValuePair<string, string>> Facts = new List<KeyValuePair<string, string>>();
+        public readonly List<MobileSection> Sections = new List<MobileSection>();
+        public readonly List<string> Problems = new List<string>();
+        // The apps, profiles and compliance are not read yet.
+        public bool Loading;
+    }
+
+    public sealed class MobileViewModel
+    {
+        public const int ListFreshMinutes = 5, DetailFreshMinutes = 10, SameDeviceSeconds = 30;
+
+        public const string ChipAll = "";
+
+        readonly IMobileVerdicts verdicts;
+        readonly Dictionary<string, MobileDetail> details = new Dictionary<string, MobileDetail>();
+        readonly Dictionary<string, bool> open = new Dictionary<string, bool>();
+        MobileList list;
+        List<MobileRow> rows = new List<MobileRow>();
+
+        public bool Compact;
+        public string Customer = "";
+        // False until the sign-in of the customer exists. The page then asks to sign in.
+        public bool SignedIn = true;
+        // True while the list is read the first time (or again with nothing to show).
+        public bool Loading;
+        // A cleaned sentence when the whole read failed.
+        public string ErrorText = "";
+        // The sign-in's scopes, to tell a missing permission from other trouble on the apps and profiles.
+        public string Account = "";
+        // For tests: the local time of a UTC time.
+        public Func<DateTime, DateTime> Local = delegate (DateTime utc) { return utc.ToLocalTime(); };
+        // The chip that filters (a group key) or "" for none.
+        public string Chip = ChipAll;
+        public string Search = "";
+        public string Selected;
+        public DateTime NowUtc = DateTime.UtcNow;
+
+        public MobileViewModel(IMobileVerdicts verdicts)
+        {
+            this.verdicts = verdicts ?? new SimpleMobileVerdicts();
+        }
+
+        public MobileList List { get { return list; } }
+        public IMobileVerdicts Verdicts { get { return verdicts; } }
+
+        // ---------- data ----------
+
+        // The list as read. Keeps what the details already have for phones that are still there.
+        public void SetList(MobileList l, DateTime nowUtc)
+        {
+            NowUtc = nowUtc;
+            list = l;
+            Loading = false;
+            ErrorText = "";
+            if (l != null)
+            {
+                List<string> gone = new List<string>();
+                HashSet<string> ids = new HashSet<string>();
+                foreach (MobileDevice d in l.Devices) if (d != null && !string.IsNullOrEmpty(d.Id)) ids.Add(d.Id);
+                foreach (string k in details.Keys) if (!ids.Contains(k)) gone.Add(k);
+                foreach (string k in gone) details.Remove(k);
+            }
+            Rebuild();
+        }
+
+        public void SetDetail(string id, MobileDetail d)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            if (d == null) details.Remove(id); else details[id] = d;
+            Rebuild();
+        }
+
+        public MobileDetail DetailOf(string id)
+        {
+            MobileDetail d;
+            return id != null && details.TryGetValue(id, out d) ? d : null;
+        }
+
+        // Everything goes: sign-out and customer switch.
+        public void Clear()
+        {
+            list = null;
+            details.Clear();
+            rows = new List<MobileRow>();
+            Selected = null;
+            Loading = false;
+            ErrorText = "";
+        }
+
+        public void Rebuild()
+        {
+            rows = new List<MobileRow>();
+            if (list == null) return;
+            foreach (MobileDevice d in list.Devices)
+            {
+                if (d == null || string.IsNullOrEmpty(d.Id)) continue;
+                MobileDetail det = DetailOf(d.Id);
+                MobileVerdict v = verdicts.Of(d, det, NowUtc);
+                if (v == null) { v = new MobileVerdict(); v.Group = MobileGroup.Healthy; }
+                MobileRow r = new MobileRow();
+                r.Device = d;
+                r.Verdict = v;
+                r.Group = v.Group;
+                r.Id = d.Id;
+                r.Name = Clean(d.Name, "(no name)");
+                string model = Clean(d.Model, Clean(d.Maker, ""));
+                string os = MobileText.PlatformName(d.Platform) + (string.IsNullOrEmpty(d.OsVersion) ? "" : " " + Clean(d.OsVersion, ""));
+                r.Facts = model.Length > 0 ? model + " \u00b7 " + os : os;
+                r.User = UserOf(d);
+                r.Mode = MobileText.ModeShort(d.Mode);
+                r.Age = verdicts.Age(d.LastSyncUtc, NowUtc);
+                r.Reason = Clean(v.Reason, "");
+                rows.Add(r);
+            }
+            rows.Sort(delegate (MobileRow a, MobileRow b)
+            {
+                int c = ((int)a.Group).CompareTo((int)b.Group);
+                if (c != 0) return c;
+                // Inside a group the phone that waited longest comes first; ties by name.
+                DateTime ta = a.Device.LastSyncUtc ?? DateTime.MinValue, tb = b.Device.LastSyncUtc ?? DateTime.MinValue;
+                c = a.Group == MobileGroup.Healthy ? 0 : ta.CompareTo(tb);
+                if (c != 0) return c;
+                return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        static string Clean(string s, string fallback)
+        {
+            string c = Txt.Clean(s, Session.MaxName, false);
+            if (c != null) c = c.Trim();
+            return string.IsNullOrEmpty(c) ? fallback : c;
+        }
+
+        static string UserOf(MobileDevice d)
+        {
+            string n = Clean(d.UserName, "");
+            if (n.Length > 0) return n;
+            string u = Clean(d.Upn, "");
+            return u.Length > 0 ? u : "(no user)";
+        }
+
+        // ---------- the list ----------
+
+        public List<MobileRow> AllRows { get { return rows; } }
+
+        public int Total { get { return rows.Count; } }
+
+        static bool Has(string hay, string needle)
+        {
+            return hay != null && hay.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Name, user (name and UPN), serial and model (and maker).
+        public static bool Matches(MobileRow r, string text)
+        {
+            string t = (text ?? "").Trim();
+            if (t.Length == 0) return true;
+            MobileDevice d = r.Device;
+            return Has(d.Name, t) || Has(d.UserName, t) || Has(d.Upn, t) || Has(d.Serial, t) || Has(d.Model, t) || Has(d.Maker, t);
+        }
+
+        List<MobileRow> Searched()
+        {
+            List<MobileRow> l = new List<MobileRow>();
+            foreach (MobileRow r in rows) if (Matches(r, Search)) l.Add(r);
+            return l;
+        }
+
+        // The rows the page shows: the search, then the chip. Fold state is not applied (see Entries).
+        public List<MobileRow> Visible()
+        {
+            List<MobileRow> l = new List<MobileRow>();
+            foreach (MobileRow r in Searched())
+                if (Chip.Length == 0 || MobileText.GroupKey(r.Group) == Chip) l.Add(r);
+            return l;
+        }
+
+        // The chips of the strip, in the order of the groups. Counts follow the search, so they match what is found.
+        public List<MobileChip> Chips()
+        {
+            int[] n = new int[4];
+            foreach (MobileRow r in Searched()) n[(int)r.Group]++;
+            List<MobileChip> l = new List<MobileChip>();
+            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy })
+            {
+                MobileChip c = new MobileChip();
+                c.Group = g;
+                c.Id = MobileText.GroupKey(g);
+                c.Label = MobileText.GroupName(g);
+                c.Count = n[(int)g];
+                c.On = Chip == c.Id;
+                l.Add(c);
+            }
+            return l;
+        }
+
+        // A click on a chip filters to its group; a click on the chip that is on shows every group again.
+        public void ClickChip(string id)
+        {
+            Chip = Chip == id ? ChipAll : (id ?? ChipAll);
+        }
+
+        // "Android 88 · iOS 40 · iPadOS 14", over every phone of the customer.
+        public string PlatformLine()
+        {
+            int a = 0, i = 0, p = 0;
+            foreach (MobileRow r in rows)
+            {
+                if (r.Device.Platform == MobilePlatform.Android) a++;
+                else if (r.Device.Platform == MobilePlatform.IPadOS) p++;
+                else i++;
+            }
+            List<string> parts = new List<string>();
+            if (a > 0) parts.Add("Android " + a);
+            if (i > 0) parts.Add("iOS " + i);
+            if (p > 0) parts.Add("iPadOS " + p);
+            return string.Join(" \u00b7 ", parts.ToArray());
+        }
+
+        // ---------- groups and folds ----------
+
+        public static bool OpenByDefault(MobileGroup g)
+        {
+            return g == MobileGroup.Attention || g == MobileGroup.Waiting;
+        }
+
+        // The group is shown open: the user's choice, else the default. A search opens every group it found something in.
+        public bool IsOpen(MobileGroup g)
+        {
+            if ((Search ?? "").Trim().Length > 0) return true;
+            bool v;
+            if (open.TryGetValue(MobileText.GroupKey(g), out v)) return v;
+            return OpenByDefault(g);
+        }
+
+        public void Toggle(MobileGroup g)
+        {
+            open[MobileText.GroupKey(g)] = !IsOpen(g);
+        }
+
+        public void SetOpen(MobileGroup g, bool value)
+        {
+            open[MobileText.GroupKey(g)] = value;
+        }
+
+        public void ExpandAll()
+        {
+            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy }) open[MobileText.GroupKey(g)] = true;
+        }
+
+        public void CollapseAll()
+        {
+            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy }) open[MobileText.GroupKey(g)] = false;
+        }
+
+        // The remembered choices (MobilePrefs.Groups), and the choices to remember.
+        public void LoadFolds(IDictionary<string, bool> saved)
+        {
+            open.Clear();
+            if (saved != null) foreach (KeyValuePair<string, bool> k in saved) open[k.Key] = k.Value;
+        }
+
+        public Dictionary<string, bool> Folds()
+        {
+            return new Dictionary<string, bool>(open);
+        }
+
+        // The header and the rows of each group that has rows. A folded group is its header only.
+        public List<MobileEntry> Entries()
+        {
+            List<MobileEntry> l = new List<MobileEntry>();
+            List<MobileRow> vis = Visible();
+            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy })
+            {
+                List<MobileRow> mine = vis.FindAll(delegate (MobileRow r) { return r.Group == g; });
+                if (mine.Count == 0) continue;
+                MobileEntry h = new MobileEntry();
+                h.IsHeader = true;
+                h.Group = g;
+                h.GroupKey = MobileText.GroupKey(g);
+                h.Title = MobileText.GroupName(g);
+                h.Count = mine.Count;
+                h.Open = IsOpen(g);
+                h.Line = HeaderLine(g, mine);
+                l.Add(h);
+                if (!h.Open) continue;
+                foreach (MobileRow r in mine)
+                {
+                    MobileEntry e = new MobileEntry();
+                    e.Group = g;
+                    e.GroupKey = h.GroupKey;
+                    e.Row = r;
+                    l.Add(e);
+                }
+            }
+            return l;
+        }
+
+        // Only Not checked in says more than its count: how long the phones were quiet.
+        string HeaderLine(MobileGroup g, List<MobileRow> mine)
+        {
+            if (g != MobileGroup.Quiet) return "";
+            int min = int.MaxValue, max = -1, never = 0;
+            foreach (MobileRow r in mine)
+            {
+                if (!r.Device.LastSyncUtc.HasValue) { never++; continue; }
+                int days = Math.Max(0, (int)(NowUtc - r.Device.LastSyncUtc.Value).TotalDays);
+                if (days < min) min = days;
+                if (days > max) max = days;
+            }
+            if (max < 0) return "never checked in";
+            string span = min == max ? "last check-in " + min + (min == 1 ? " day ago" : " days ago") : "last check-in " + min + " to " + max + " days ago";
+            return never > 0 ? span + ", " + never + " never" : span;
+        }
+
+        // The phone the details show: the choice if it is still among the found phones, else the first row shown.
+        public MobileRow SelectedRow()
+        {
+            List<MobileRow> vis = Visible();
+            foreach (MobileRow r in vis) if (r.Id == Selected) return r;
+            foreach (MobileEntry e in Entries()) if (!e.IsHeader) { Selected = e.Row.Id; return e.Row; }
+            if (vis.Count > 0) { Selected = vis[0].Id; return vis[0]; }
+            Selected = null;
+            return null;
+        }
+
+        public MobileRow RowOf(string id)
+        {
+            foreach (MobileRow r in rows) if (r.Id == id) return r;
+            return null;
+        }
+
+        // The first phone whose name, user or serial has the text, for --pick.
+        public MobileRow Find(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            foreach (MobileRow r in rows) if (Has(r.Name, text) || Has(r.Device.Serial, text) || Has(r.User, text)) return r;
+            return null;
+        }
+
+        // ---------- the strip and the states ----------
+
+        // "Read 14:02", or "" before the first read.
+        public string ReadLine()
+        {
+            if (list == null || list.ReadUtc == DateTime.MinValue) return "";
+            return "Read " + Local(list.ReadUtc).ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        // The line over the list while Graph asked to wait. The phones already read stay on the page.
+        public string ThrottleLine()
+        {
+            if (list == null || !list.Throttled) return "";
+            string at = list.WaitUntilUtc > DateTime.MinValue ? " Reads again at " + Local(list.WaitUntilUtc).ToString("HH:mm", CultureInfo.InvariantCulture) + "." : "";
+            return "Microsoft Graph asked to wait." + at;
+        }
+
+        // A line for a list that holds only a part of the phones, and for a problem of the list that did not stop it.
+        public string PartialLine()
+        {
+            if (list == null) return "";
+            List<string> l = new List<string>();
+            if (list.Partial && !list.Throttled) l.Add("Only a part of the phones was read.");
+            foreach (string p in list.Problems) if (!string.IsNullOrEmpty(p)) l.Add(Txt.Clean(p, 300, false));
+            return string.Join(" ", l.ToArray());
+        }
+
+        // The state of the page: Ready, or the card that takes the place of the list (see PLAN, section 4).
+        public MobilePageKind Kind
+        {
+            get
+            {
+                if (!SignedIn) return MobilePageKind.NotSignedIn;
+                if (list == null) return Loading ? MobilePageKind.Loading : ErrorText.Length > 0 ? MobilePageKind.Error : MobilePageKind.Loading;
+                if (list.NeedsScope) return MobilePageKind.ConsentMissing;
+                if (list.NoRole) return MobilePageKind.NoRole;
+                if (list.Devices.Count == 0)
+                {
+                    if (list.Throttled) return MobilePageKind.Loading;
+                    if (list.Problems.Count > 0) return MobilePageKind.Error;
+                    return MobilePageKind.Empty;
+                }
+                return MobilePageKind.Ready;
+            }
+        }
+
+        public MobileStateCard Card()
+        {
+            MobilePageKind k = Kind;
+            if (k == MobilePageKind.Ready) return null;
+            MobileStateCard c = new MobileStateCard();
+            c.Kind = k;
+            string who = string.IsNullOrEmpty(Customer) ? "this customer" : Customer;
+            switch (k)
+            {
+                case MobilePageKind.NotSignedIn:
+                    c.Tone = MobileCardKind.Note;
+                    c.Title = "Not signed in";
+                    c.Text = "Sign in to the customer's Intune to see its phones and tablets.";
+                    c.Buttons.Add(MobileButtons.SignIn);
+                    break;
+                case MobilePageKind.ConsentMissing:
+                    c.Tone = MobileCardKind.Waiting;
+                    c.Title = "Two more permissions are needed";
+                    c.Text = "To see app and profile status, the sign-in needs two more read permissions: " + MobileConsent.Names() + ". Sign in again to ask for them. If the tenant needs an administrator to approve, copy the message and send it. TrackVice only reads.";
+                    c.Buttons.Add(MobileButtons.SignInAgain);
+                    c.Buttons.Add(MobileButtons.CopyAdmin);
+                    break;
+                case MobilePageKind.NoRole:
+                    c.Tone = MobileCardKind.Problem;
+                    c.Title = "Intune does not show devices to this account";
+                    c.Text = "Intune refused to show devices to your account. Ask for an Intune role such as Read Only Operator.";
+                    c.Buttons.Add(MobileButtons.CopyRequest);
+                    break;
+                case MobilePageKind.Loading:
+                    c.Tone = MobileCardKind.Waiting;
+                    c.Title = "Reading phones from Intune\u2026";
+                    c.Text = list != null && list.Throttled ? ThrottleLine() : "This can take a minute for a customer with many phones.";
+                    c.Skeleton = true;
+                    c.Buttons.Add(MobileButtons.Cancel);
+                    break;
+                case MobilePageKind.Empty:
+                    c.Tone = MobileCardKind.Note;
+                    c.Title = "No phones or tablets";
+                    c.Text = "No Android or iOS/iPadOS devices are enrolled in Intune for " + who + ".";
+                    c.Buttons.Add(MobileButtons.OpenIntune);
+                    break;
+                default:
+                    c.Tone = MobileCardKind.Problem;
+                    c.Title = "The phones could not be read";
+                    c.Text = ErrorText.Length > 0 ? ErrorText : (list != null && list.Problems.Count > 0 ? Txt.Clean(list.Problems[0], 300, false) : "Intune did not answer.");
+                    c.Buttons.Add(MobileButtons.ReadAgain);
+                    c.Buttons.Add(MobileButtons.CopyDetails);
+                    break;
+            }
+            return c;
+        }
+
+        // The text of Copy details for a card of the Error state: what failed, no secrets.
+        public string ErrorDetails()
+        {
+            StringBuilder b = new StringBuilder();
+            b.Append("TrackVice, phones and tablets").Append("\r\n");
+            b.Append("Customer: ").Append(string.IsNullOrEmpty(Customer) ? "(none)" : Customer).Append("\r\n");
+            if (ErrorText.Length > 0) b.Append("Problem: ").Append(ErrorText).Append("\r\n");
+            if (list != null) foreach (string p in list.Problems) if (!string.IsNullOrEmpty(p)) b.Append("Problem: ").Append(Txt.Clean(p, 300, false)).Append("\r\n");
+            return b.ToString().TrimEnd('\r', '\n');
+        }
+
+        // ---------- cache rules ----------
+
+        public bool ListIsFresh(DateTime nowUtc)
+        {
+            return list != null && list.ReadUtc != DateTime.MinValue && nowUtc - list.ReadUtc < TimeSpan.FromMinutes(ListFreshMinutes);
+        }
+
+        public bool DetailIsFresh(string id, DateTime nowUtc)
+        {
+            MobileDetail d = DetailOf(id);
+            return d != null && nowUtc - d.ReadUtc < TimeSpan.FromMinutes(DetailFreshMinutes);
+        }
+
+        // Refresh this phone: never sooner than 30 s after the last read of the same phone.
+        public bool MayReadAgain(string id, DateTime nowUtc)
+        {
+            MobileDetail d = DetailOf(id);
+            return d == null || nowUtc - d.ReadUtc >= TimeSpan.FromSeconds(SameDeviceSeconds);
+        }
+
+        // ---------- the details of one phone ----------
+
+        public MobileDetailView Detail(string id)
+        {
+            MobileRow row = RowOf(id);
+            if (row == null) return null;
+            MobileDevice d = row.Device;
+            MobileDetail det = DetailOf(id);
+            MobileDetailView v = new MobileDetailView();
+            v.Id = id;
+            v.Title = row.Name;
+            List<string> sub = new List<string>();
+            string model = Clean(d.Model, Clean(d.Maker, ""));
+            if (model.Length > 0) sub.Add(model);
+            sub.Add(MobileText.PlatformName(d.Platform) + (string.IsNullOrEmpty(d.OsVersion) ? "" : " " + Clean(d.OsVersion, "")));
+            string owner = MobileText.OwnerText(d.Owner);
+            if (owner.Length > 0) sub.Add(owner);
+            if (d.Supervised == true) sub.Add("Supervised");
+            v.Sub = string.Join(" \u00b7 ", sub.ToArray());
+            string upn = Clean(d.Upn, "");
+            string name = Clean(d.UserName, "");
+            string user = name.Length > 0 && upn.Length > 0 ? name + " (" + upn + ")" : name.Length > 0 ? name : upn.Length > 0 ? upn : "No user";
+            Fact(v, "User", user);
+            Fact(v, "Enrolled", EnrolledText(d));
+            Fact(v, "Check-in", CheckInText(d));
+            string comp = Clean(d.Compliance, "");
+            if (comp.Length > 0) Fact(v, "Compliance", ComplianceText(comp));
+            string serial = Clean(d.Serial, "");
+            Fact(v, "Serial", serial.Length > 0 ? serial : "Not reported for this enrolment type");
+            if (det == null)
+            {
+                v.Loading = true;
+                v.Note = "Reading the apps, profiles and compliance\u2026";
+                return v;
+            }
+            v.Sections.Add(AppsSection(det));
+            v.Sections.Add(PolicySection("profiles", "Configuration profiles", det.Profiles, "No configuration profiles are assigned."));
+            v.Sections.Add(PolicySection("compliance", "Compliance policies", det.Compliance, "No compliance policies are assigned."));
+            foreach (string p in det.Problems) if (!string.IsNullOrEmpty(p)) v.Problems.Add(Txt.Clean(p, 300, false));
+            return v;
+        }
+
+        static void Fact(MobileDetailView v, string label, string value)
+        {
+            v.Facts.Add(new KeyValuePair<string, string>(label, value));
+        }
+
+        string EnrolledText(MobileDevice d)
+        {
+            if (!d.EnrolledUtc.HasValue) return "Not reported";
+            List<string> p = new List<string>();
+            p.Add(Local(d.EnrolledUtc.Value).ToString("d MMM HH:mm", CultureInfo.InvariantCulture));
+            string mode = MobileText.ModeLong(d.Mode);
+            if (mode.Length > 0) p.Add(mode);
+            string prof = Clean(d.Profile, "");
+            if (prof.Length > 0) p.Add("profile \"" + prof + "\"");
+            return string.Join(", ", p.ToArray());
+        }
+
+        string CheckInText(MobileDevice d)
+        {
+            if (!d.LastSyncUtc.HasValue) return "Never";
+            DateTime local = Local(d.LastSyncUtc.Value), today = Local(NowUtc);
+            string when = local.Date == today.Date ? local.ToString("HH:mm", CultureInfo.InvariantCulture) + " today" : local.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+            return when + ", " + verdicts.Age(d.LastSyncUtc, NowUtc);
+        }
+
+        static string ComplianceText(string raw)
+        {
+            switch (raw.ToLowerInvariant())
+            {
+                case "compliant": return "Compliant";
+                case "noncompliant": return "Not compliant";
+                case "ingraceperiod": return "In the grace period";
+                case "conflict": return "Conflict";
+                case "error": return "Error";
+                case "unknown": return "Unknown";
+                case "configmanager": return "Managed by Configuration Manager";
+                default: return raw;
+            }
+        }
+
+        MobileSection AppsSection(MobileDetail det)
+        {
+            MobileSection s = new MobileSection();
+            s.Key = "apps";
+            s.Title = "Apps (required)";
+            s.Empty = "No required apps are assigned.";
+            List<KeyValuePair<int, MobileItem>> items = new List<KeyValuePair<int, MobileItem>>();
+            int failed = 0, pending = 0, ok = 0, available = 0, other = 0;
+            foreach (MobileApp a in det.Apps)
+            {
+                if (a.Intent != MobileIntent.Required) { available++; continue; }
+                MobileItem it = new MobileItem();
+                it.Name = Clean(a.Name, "(app)");
+                it.Code = a.Code.HasValue ? "0x" + a.Code.Value.ToString("X8", CultureInfo.InvariantCulture) : "";
+                int rank;
+                switch (a.State)
+                {
+                    case MobileState.Failed: it.Tone = MobileItemTone.Bad; it.Status = "Failed"; it.Note = verdicts.AppNote(a); rank = 0; failed++; break;
+                    case MobileState.Pending: it.Tone = MobileItemTone.Wait; it.Status = "Pending"; it.Note = ""; rank = 1; pending++; break;
+                    case MobileState.Installed: it.Tone = MobileItemTone.Ok; it.Status = "Installed"; it.Note = ""; rank = 3; ok++; break;
+                    case MobileState.NotInstalled: it.Tone = MobileItemTone.Wait; it.Status = "Not installed"; it.Note = ""; rank = 2; other++; break;
+                    case MobileState.NotApplicable: it.Tone = MobileItemTone.Quiet; it.Status = "Not applicable"; it.Note = ""; rank = 4; break;
+                    default: it.Tone = MobileItemTone.Quiet; it.Status = "Unknown"; it.Note = ""; rank = 4; other++; break;
+                }
+                items.Add(new KeyValuePair<int, MobileItem>(rank, it));
+            }
+            SortStable(items);
+            foreach (KeyValuePair<int, MobileItem> k in items) s.Items.Add(k.Value);
+            List<string> sum = new List<string>();
+            if (failed > 0) sum.Add(failed + " failed");
+            if (pending > 0) sum.Add(pending + " pending");
+            if (other > 0) sum.Add(other + " not installed");
+            if (ok > 0) sum.Add(ok + (failed + pending + other == 0 ? " installed" : " installed"));
+            if (sum.Count == 0 && items.Count > 0) sum.Add(items.Count + " in all");
+            if (available > 0) sum.Add(available + " available");
+            s.Summary = string.Join(", ", sum.ToArray());
+            s.Open = failed + pending + other > 0;
+            return s;
+        }
+
+        MobileSection PolicySection(string key, string title, List<MobilePolicy> policies, string empty)
+        {
+            MobileSection s = new MobileSection();
+            s.Key = key;
+            s.Title = title;
+            s.Empty = empty;
+            List<KeyValuePair<int, MobileItem>> items = new List<KeyValuePair<int, MobileItem>>();
+            int bad = 0, wait = 0, ok = 0;
+            foreach (MobilePolicy p in policies)
+            {
+                MobileItem it = new MobileItem();
+                it.Name = Clean(p.Name, "(policy)");
+                it.Code = "";
+                it.Note = "";
+                int rank;
+                switch (p.State)
+                {
+                    case MobilePolicyState.Error: it.Tone = MobileItemTone.Bad; it.Status = "Error"; rank = 0; bad++; break;
+                    case MobilePolicyState.Conflict: it.Tone = MobileItemTone.Bad; it.Status = "Conflict"; rank = 0; bad++; break;
+                    case MobilePolicyState.NotCompliant: it.Tone = MobileItemTone.Bad; it.Status = "Not compliant"; rank = 0; bad++; break;
+                    case MobilePolicyState.Pending: it.Tone = MobileItemTone.Wait; it.Status = "Pending"; rank = 1; wait++; break;
+                    case MobilePolicyState.Ok: it.Tone = MobileItemTone.Ok; it.Status = key == "compliance" ? "Compliant" : "OK"; rank = 2; ok++; break;
+                    default: it.Tone = MobileItemTone.Quiet; it.Status = "Not applicable"; rank = 3; break;
+                }
+                if (it.Tone == MobileItemTone.Bad)
+                {
+                    // The setting to blame comes first, with its code.
+                    foreach (MobileSetting st in p.Settings)
+                    {
+                        if (st.State != MobilePolicyState.Error && st.State != MobilePolicyState.Conflict && st.State != MobilePolicyState.NotCompliant) continue;
+                        string name = Clean(st.Name, "");
+                        string text = Clean(st.Text, "");
+                        string code = Clean(st.Code, "");
+                        it.Note = "Setting: " + (name.Length > 0 ? name : "not named") + (text.Length > 0 ? " (" + text + ")" : "") + ".";
+                        if (code.Length > 0) it.Code = code;
+                        break;
+                    }
+                }
+                items.Add(new KeyValuePair<int, MobileItem>(rank, it));
+            }
+            SortStable(items);
+            foreach (KeyValuePair<int, MobileItem> k in items) s.Items.Add(k.Value);
+            List<string> sum = new List<string>();
+            if (bad > 0) sum.Add(bad + (key == "compliance" ? " not compliant" : " with a problem"));
+            if (wait > 0) sum.Add(wait + " pending");
+            if (ok > 0) sum.Add(ok + (bad + wait == 0 ? " ok" : " ok"));
+            if (sum.Count == 0 && items.Count > 0) sum.Add(items.Count + " in all");
+            s.Summary = string.Join(", ", sum.ToArray());
+            s.Open = bad + wait > 0;
+            return s;
+        }
+
+        // Failed first: by rank, and in the order read inside a rank.
+        static void SortStable(List<KeyValuePair<int, MobileItem>> l)
+        {
+            List<KeyValuePair<int, MobileItem>> r = new List<KeyValuePair<int, MobileItem>>();
+            foreach (KeyValuePair<int, MobileItem> k in l)
+            {
+                int at = r.Count;
+                while (at > 0 && r[at - 1].Key > k.Key) at--;
+                r.Insert(at, k);
+            }
+            l.Clear();
+            l.AddRange(r);
+        }
+
+        // ---------- Copy details ----------
+
+        // The facts of one phone as plain "Label: value" lines. No token, no password, nothing the sign-in holds.
+        public string CopyDetails(string id)
+        {
+            MobileDetailView v = Detail(id);
+            if (v == null) return "";
+            MobileRow row = RowOf(id);
+            StringBuilder b = new StringBuilder();
+            b.Append(v.Title).Append("\r\n");
+            b.Append(v.Sub).Append("\r\n");
+            b.Append("Group: ").Append(MobileText.GroupName(row.Group));
+            if (row.Reason.Length > 0) b.Append(". ").Append(row.Reason);
+            b.Append("\r\n");
+            foreach (KeyValuePair<string, string> f in v.Facts) b.Append(f.Key).Append(": ").Append(f.Value).Append("\r\n");
+            MobileDetail det = DetailOf(id);
+            foreach (MobileSection s in v.Sections)
+            {
+                b.Append("\r\n").Append(s.Title);
+                if (s.Summary.Length > 0) b.Append(": ").Append(s.Summary);
+                b.Append("\r\n");
+                if (s.Items.Count == 0) b.Append("  ").Append(s.Empty).Append("\r\n");
+                foreach (MobileItem it in s.Items)
+                {
+                    b.Append("  ").Append(it.Name).Append(": ").Append(it.Status);
+                    if (it.Code.Length > 0) b.Append(" ").Append(it.Code);
+                    b.Append("\r\n");
+                    if (it.Note.Length > 0) b.Append("    ").Append(it.Note).Append("\r\n");
+                }
+            }
+            if (v.Problems.Count > 0)
+            {
+                b.Append("\r\nNot read:\r\n");
+                foreach (string p in v.Problems) b.Append("  ").Append(p).Append("\r\n");
+            }
+            if (det != null) b.Append("\r\nRead ").Append(det.ReadUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC");
+            else b.Append("\r\nApps and profiles were not read yet.");
+            return b.ToString().TrimEnd('\r', '\n');
+        }
+    }
+
+    // Reads the list, then the details of the phones that most likely need a look, away from the window. The result stays
+    // in what the page shows: a throttle or a failure of one phone never removes what was read before.
+    public sealed class MobileLoader
+    {
+        // At most this many phones are read ahead, Waiting first, then Needs attention.
+        public const int PrefetchMax = 25;
+
+        readonly IMobileSource source;
+        readonly IMobileVerdicts verdicts;
+        volatile bool cancelled;
+
+        // SEAM for package A: the time until which Graph asked every reader to wait (the gate), or MinValue. Null: not known.
+        public Func<DateTime> ThrottledUntilUtc;
+        public Func<DateTime> Now = delegate { return DateTime.UtcNow; };
+
+        // Called on the reading thread; the page hands them to the window thread (Start does it with marshal).
+        public Action<MobileList> ListRead;
+        public Action<string, MobileDetail> DetailRead;
+        public Action<string> Failed;
+        public Action Done;
+
+        // True when the read ahead stopped because Graph asked to wait.
+        public bool StoppedByThrottle { get; private set; }
+
+        public MobileLoader(IMobileSource source, IMobileVerdicts verdicts)
+        {
+            this.source = source;
+            this.verdicts = verdicts ?? new SimpleMobileVerdicts();
+        }
+
+        public void Cancel()
+        {
+            cancelled = true;
+        }
+
+        public bool Cancelled { get { return cancelled; } }
+
+        // The phones to read ahead: Waiting first, then Needs attention, at most max, in the order of the list.
+        public static List<MobileDevice> PrefetchOrder(MobileList list, IMobileVerdicts verdicts, DateTime nowUtc, int max)
+        {
+            List<MobileDevice> waiting = new List<MobileDevice>(), attention = new List<MobileDevice>();
+            if (list != null)
+                foreach (MobileDevice d in list.Devices)
+                {
+                    if (d == null || string.IsNullOrEmpty(d.Id)) continue;
+                    MobileVerdict v = verdicts.Of(d, null, nowUtc);
+                    if (v == null) continue;
+                    if (v.Group == MobileGroup.Waiting) waiting.Add(d);
+                    else if (v.Group == MobileGroup.Attention) attention.Add(d);
+                }
+            List<MobileDevice> r = new List<MobileDevice>();
+            r.AddRange(waiting);
+            r.AddRange(attention);
+            if (r.Count > max) r.RemoveRange(max, r.Count - max);
+            return r;
+        }
+
+        // A detail that says Graph asked to wait.
+        public static bool SaysWait(MobileDetail d)
+        {
+            if (d == null) return false;
+            foreach (string p in d.Problems)
+            {
+                if (p == null) continue;
+                if (p.IndexOf("asked to wait", StringComparison.OrdinalIgnoreCase) >= 0 || p.IndexOf("throttl", StringComparison.OrdinalIgnoreCase) >= 0 || p.IndexOf("too many requests", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
+        bool Waiting()
+        {
+            if (ThrottledUntilUtc == null) return false;
+            DateTime t;
+            try { t = ThrottledUntilUtc(); }
+            catch (Exception) { return false; }
+            return t > Now();
+        }
+
+        // The whole read, on the calling thread: the list, then the read ahead. Callbacks are called here.
+        public void Run()
+        {
+            StoppedByThrottle = false;
+            MobileList list;
+            try { list = source.ReadList(); }
+            catch (Exception ex)
+            {
+                if (Failed != null) Failed(Txt.Clean(ex.Message, 300, false) ?? "The phones could not be read.");
+                if (Done != null) Done();
+                return;
+            }
+            if (cancelled) { if (Done != null) Done(); return; }
+            if (list == null) list = new MobileList();
+            if (ListRead != null) ListRead(list);
+            if (list.Throttled || list.NeedsScope || list.NoRole || list.Devices.Count == 0) { StoppedByThrottle = list.Throttled; if (Done != null) Done(); return; }
+            DateTime now = Now();
+            foreach (MobileDevice d in PrefetchOrder(list, verdicts, now, PrefetchMax))
+            {
+                if (cancelled) break;
+                if (Waiting()) { StoppedByThrottle = true; break; }
+                MobileDetail det;
+                try { det = source.ReadDetail(d); }
+                catch (Exception) { continue; }
+                if (cancelled) break;
+                if (det != null && DetailRead != null) DetailRead(d.Id, det);
+                if (SaysWait(det)) { StoppedByThrottle = true; break; }
+            }
+            if (Done != null) Done();
+        }
+
+        // One phone, now: when the person opens it or asks for a refresh of it.
+        public MobileDetail ReadOne(MobileDevice d)
+        {
+            try { return source.ReadDetail(d); }
+            catch (Exception) { return null; }
+        }
+
+        // Runs Run on a background thread of low priority. marshal hands a callback to the window thread (BeginInvoke).
+        public Thread Start(Action<Action> marshal)
+        {
+            Action<Action> post = marshal ?? delegate (Action a) { a(); };
+            Action<MobileList> lr = ListRead;
+            Action<string, MobileDetail> dr = DetailRead;
+            Action<string> fl = Failed;
+            Action dn = Done;
+            ListRead = delegate (MobileList l) { post(delegate { if (!cancelled && lr != null) lr(l); }); };
+            DetailRead = delegate (string id, MobileDetail d) { post(delegate { if (!cancelled && dr != null) dr(id, d); }); };
+            Failed = delegate (string t) { post(delegate { if (!cancelled && fl != null) fl(t); }); };
+            Done = delegate { post(delegate { if (dn != null) dn(); }); };
+            Thread th = new Thread(delegate ()
+            {
+                try { Run(); }
+                catch (Exception) { }
+            });
+            th.IsBackground = true;
+            th.Name = "TrackVice phones";
+            th.Priority = ThreadPriority.BelowNormal;
+            th.Start();
+            return th;
+        }
+    }
+
+    // The wizard's switch for phones and tablets (the Intune sign-in step) and the lines it adds. Off by default.
+    public static class MobileWizard
+    {
+        // SEAM for package A: the "What your account can do" lines for phones and tablets (the consent line and the role
+        // line), made from the token and a probe. Left null until A's method is wired; then the lines are not added.
+        public static Func<string, Func<int>, List<PreflightLine>> Lines;
+
+        // The scopes of the read sign-in: the usual one, and the mobile ones only when the switch is on.
+        public static string ReadScopes(string baseScope, bool on)
+        {
+            return on ? MobileConsent.ScopesWith(baseScope) : baseScope;
+        }
+
+        public static List<PreflightLine> LinesFor(bool on, string token, Func<int> probe)
+        {
+            List<PreflightLine> l = new List<PreflightLine>();
+            if (!on || Lines == null) return l;
+            try
+            {
+                List<PreflightLine> got = Lines(token, probe);
+                if (got != null) l.AddRange(got);
+            }
+            catch (Exception) { }
+            return l;
+        }
+
+        // The line of the Done step.
+        public static string Summary(bool on)
+        {
+            return "Phones and tablets: " + (on ? "on" : "off");
+        }
+    }
+}
