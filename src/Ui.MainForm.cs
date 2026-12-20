@@ -1951,6 +1951,7 @@ namespace TrackVice
         {
             sccmCatalog = null;
             agentCatalog = null;
+            ForgetMobile();
             if (e.KeepSignIn) return;
             intuneCatalog = null;
             graph = null;
@@ -2070,6 +2071,7 @@ namespace TrackVice
                 SignedOut = false;
                 graph = null;
                 intuneCatalog = null;
+                ForgetMobile();
                 ForgetIntuneNames();
                 agentNames.Forget(IntuneKey);
                 Status("Signed out of Intune. The kept names are deleted.");

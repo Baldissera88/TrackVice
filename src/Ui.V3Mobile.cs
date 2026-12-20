@@ -545,7 +545,7 @@ namespace TrackVice
             details.bIntune.Click += Safe.Wrap(delegate { if (this.host.OpenIntune != null) this.host.OpenIntune(model.Selected); });
             details.bSignIn.Click += Safe.Wrap(delegate { if (this.host.SignIn != null) this.host.SignIn(); });
             tick.Interval = 30000;
-            tick.Tick += Safe.Wrap(delegate { if (active && !busy && !shot && !retry.Enabled && !model.ListIsFresh(DateTime.UtcNow)) Refresh(false); });
+            tick.Tick += Safe.Wrap(delegate { if (active && !shot && model.List != null && this.host.SignedIn != null && !this.host.SignedIn()) { Forget(); return; } if (active && !busy && !shot && !retry.Enabled && !model.ListIsFresh(DateTime.UtcNow)) Refresh(false); });
             retry.Tick += Safe.Wrap(delegate { retry.Stop(); if (active) Refresh(true); });
             Resize += delegate { LayoutAll(); };
         }
@@ -606,12 +606,18 @@ namespace TrackVice
             Cancel();
             model.Clear();
             Render();
+            // After the window has finished the sign-out or the switch that called this, the page reads for what is there now.
+            if (active && !shot && IsHandleCreated)
+            {
+                try { BeginInvoke((MethodInvoker)delegate { Safe.Run(delegate { if (active) Refresh(true); }); }); }
+                catch (InvalidOperationException) { }
+            }
         }
 
         public void CustomerChanged()
         {
             string c = host.Customer != null ? host.Customer() : "";
-            if (c != lastCustomer) { Forget(); if (active) Refresh(true); }
+            if (c != lastCustomer) Forget();
         }
 
         public bool FocusSearch()

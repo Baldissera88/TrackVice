@@ -63,8 +63,9 @@ namespace TrackVice
             MobileHost h = new MobileHost();
             bool demo = start.IsMobileDemo;
             h.Demo = demo;
-            h.Customer = delegate { return demo ? "Contoso" : (CustomerUi.CurrentName ?? ""); };
-            h.SignedIn = delegate { return demo || (graph != null && graph.SignedIn); };
+            h.Customer = delegate { return demo ? "Contoso" : MobileCustomer(); };
+            // The sign-in is the one of the customer in use: a page filtered to another customer asks to sign in (which switches).
+            h.SignedIn = delegate { return demo || (graph != null && graph.SignedIn && MobileCustomerInUse()); };
             h.ConsentMissing = delegate { return graph != null && graph.SignedIn && !graph.CanReadMobile; };
             h.Source = delegate
             {
@@ -97,11 +98,37 @@ namespace TrackVice
             return h;
         }
 
+        // The customer the page shows: the one the customer filter names, else the customer in use.
+        string MobileCustomer()
+        {
+            string f = view != null ? view.Customer : null;
+            return !string.IsNullOrEmpty(f) ? f : (CustomerUi.CurrentName ?? "");
+        }
+
+        bool MobileCustomerInUse()
+        {
+            return string.Equals(MobileCustomer(), CustomerUi.CurrentName ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+
         // Signs in to Intune with the permissions of the Mobile page added: the same sign-in dialog as for the pre-flight check.
         // The page reads again when the window is back.
         void MobileSignIn()
         {
             if (start.IsMobileDemo) return;
+            // A page filtered to another customer: that customer becomes the one in use first, with its own sign-in if it has one.
+            if (!MobileCustomerInUse())
+            {
+                Customer c = CustomerUi.Book.Find(MobileCustomer());
+                if (c != null) CustomerUi.Switch(c);
+            }
+            if (graph == null || !graph.SignedIn || !graph.CanReadMobile) MobileSignInDialog();
+            if (lastMobileDialog != null) { lastMobileDialog.Panel.Refresh(true); return; }
+            IShellPage p = activePage;
+            if (p != null && p.Id == ShellPages.Mobile) p.RefreshNow(true);
+        }
+
+        void MobileSignInDialog()
+        {
             using (RemoteDialog r = new RemoteDialog(RemoteDialog.Intune, theme, null, null, false))
             {
                 r.Text = "Sign in for phones and tablets";
@@ -113,9 +140,18 @@ namespace TrackVice
                 graph = r.Graph;
                 KeepSignIn(graph);
             }
-            if (lastMobileDialog != null) { lastMobileDialog.Panel.Refresh(true); return; }
-            IShellPage p = activePage;
-            if (p != null && p.Id == ShellPages.Mobile) p.RefreshNow(true);
+        }
+
+        // Sign-out and customer switch: the phones that were read go from memory.
+        void ForgetMobile()
+        {
+            IShellPage p;
+            if (shellPages.TryGetValue(ShellPages.Mobile, out p))
+            {
+                V3MobilePage mp = p as V3MobilePage;
+                if (mp != null) mp.Panel.Forget();
+            }
+            if (lastMobileDialog != null) lastMobileDialog.Panel.Forget();
         }
 
         IShellPage MakeMobilePage()
