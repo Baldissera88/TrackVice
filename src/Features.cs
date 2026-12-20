@@ -11,7 +11,7 @@ namespace TrackVice
 
         // The Mobile page: status of Android and iOS/iPadOS devices enrolled in Intune. False: the page, its sidebar item and
         // its command are not offered. It is turned on in release preparation.
-        public static bool Mobile = false;
+        public static bool Mobile = true;
 
         // The small label on what is shown but not offered yet.
         public const string ComingLater = "Coming later";

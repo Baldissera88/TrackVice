@@ -113,16 +113,16 @@ namespace TrackVice.Tests
 
         static void FlagOff()
         {
-            T.Check(!Features.Mobile, "Features.Mobile is off");
-            T.Check(!ShellPages.Is(ShellPages.Mobile), "flag off: the Mobile page is not a page");
-            T.Eq(6, ShellPages.All.Length, "flag off: six pages");
-            Features.Mobile = true;
+            T.Check(Features.Mobile, "Features.Mobile is on");
+            T.Check(ShellPages.Is(ShellPages.Mobile), "flag on: the Mobile page is a page");
+            T.Eq(7, ShellPages.All.Length, "flag on: seven pages");
+            Features.Mobile = false;
             try
             {
-                T.Check(ShellPages.Is(ShellPages.Mobile), "flag on: the Mobile page is a page");
-                T.Eq(7, ShellPages.All.Length, "flag on: seven pages");
+                T.Check(!ShellPages.Is(ShellPages.Mobile), "flag off: the Mobile page is not a page");
+                T.Eq(6, ShellPages.All.Length, "flag off: six pages");
             }
-            finally { Features.Mobile = false; }
+            finally { Features.Mobile = true; }
         }
 
         static List<BatchRequest> Calls(int n)
