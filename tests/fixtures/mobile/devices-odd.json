@@ -1,0 +1,30 @@
+{
+  "value": [
+    {
+      "id": "00000000-0000-0000-0000-000000000c01",
+      "deviceName": "WOO-AND-0900",
+      "operatingSystem": "Android",
+      "osVersion": 15,
+      "model": "Tab Active5",
+      "manufacturer": "Samsung",
+      "managedDeviceOwnerType": "somethingNew",
+      "enrolledDateTime": "not a date",
+      "lastSyncDateTime": "9100-06-01T00:00:00Z",
+      "complianceState": "brandNewState",
+      "deviceEnrollmentType": "androidEnterpriseFutureMode",
+      "managementAgent": "futureAgent",
+      "isSupervised": "maybe"
+    },
+    { "id": "00000000-0000-0000-0000-000000000c02", "deviceName": "NOR-WIN-0001", "operatingSystem": "Windows", "model": "Latitude 7440" },
+    { "deviceName": "ADA-IPH-NOID", "operatingSystem": "iOS" },
+    "not an object",
+    null,
+    {
+      "id": "00000000-0000-0000-0000-000000000c03",
+      "operatingSystem": "iOS",
+      "model": "iPad Pro 11-inch",
+      "serialNumber": "NWDEMO0004",
+      "deviceName": "Bad\u0007Name\u202Eevil"
+    }
+  ]
+}

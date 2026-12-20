@@ -1,0 +1,9 @@
+{
+  "value": [
+    { "id": "00000000-0000-0000-0000-00000000e001", "displayName": "Contoso iOS restrictions", "platformType": "iOS", "state": "error", "settingCount": 12, "version": 2 },
+    { "id": "00000000-0000-0000-0000-00000000e002", "displayName": "Contoso Wi-Fi", "platformType": "iOS", "state": "compliant", "settingCount": 4, "version": 1 },
+    { "id": "00000000-0000-0000-0000-00000000e003", "displayName": "Contoso VPN", "platformType": "iOS", "state": "conflict", "settingCount": 3, "version": 1 },
+    { "id": "00000000-0000-0000-0000-00000000e004", "displayName": "Contoso passcode", "platformType": "iOS", "state": "notApplicable", "settingCount": 5, "version": 1 },
+    { "id": "00000000-0000-0000-0000-00000000e005", "displayName": "Contoso email", "platformType": "iOS", "state": "nonCompliant", "settingCount": 5, "version": 1 }
+  ]
+}

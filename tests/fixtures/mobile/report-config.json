@@ -1,0 +1,8 @@
+{
+  "TotalRowCount": 2,
+  "Schema": [ { "Column": "PolicyId" }, { "Column": "PolicyName" }, { "Column": "PolicyStatus" } ],
+  "Values": [
+    ["00000000-0000-0000-0000-00000000e101", "Contoso iOS settings catalog", "Succeeded"],
+    ["00000000-0000-0000-0000-00000000e002", "Contoso Wi-Fi", "Succeeded"]
+  ]
+}

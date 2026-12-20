@@ -1,0 +1,41 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#deviceManagement/managedDevices(id,deviceName)",
+  "value": [
+    {
+      "id": "00000000-0000-0000-0000-000000000a04",
+      "deviceName": "FAB-AND-0102",
+      "operatingSystem": "Android",
+      "osVersion": "14",
+      "model": "Galaxy S23",
+      "manufacturer": "Samsung",
+      "serialNumber": "",
+      "userId": "00000000-0000-0000-0000-0000000000b4",
+      "userPrincipalName": "mette.kjaer@fabrikam.com",
+      "userDisplayName": "Mette Kjaer",
+      "managedDeviceOwnerType": "personal",
+      "enrolledDateTime": "2026-10-01T10:00:00Z",
+      "lastSyncDateTime": "0001-01-01T00:00:00Z",
+      "complianceState": "compliant",
+      "deviceEnrollmentType": "userEnrollment",
+      "managementAgent": "googleCloudDevicePolicyController"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000a05",
+      "deviceName": "FAB-IPH-0200",
+      "operatingSystem": "iOS",
+      "osVersion": "17.6",
+      "model": "iPhone 13",
+      "manufacturer": "Apple",
+      "serialNumber": "",
+      "userId": "00000000-0000-0000-0000-0000000000b5",
+      "userPrincipalName": "peter.moller@fabrikam.com",
+      "userDisplayName": "Peter Moller",
+      "managedDeviceOwnerType": "personal",
+      "enrolledDateTime": "2026-09-15T07:45:00Z",
+      "lastSyncDateTime": "2026-12-19T18:00:00Z",
+      "complianceState": "inGracePeriod",
+      "deviceEnrollmentType": "appleUserEnrollment",
+      "managementAgent": "mdm"
+    }
+  ]
+}

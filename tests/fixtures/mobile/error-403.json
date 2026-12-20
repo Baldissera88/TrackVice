@@ -1,0 +1,1 @@
+{ "error": { "code": "Forbidden", "message": "Application is not authorized to perform this operation. Application must have one of the following scopes: DeviceManagementManagedDevices.Read.All" } }

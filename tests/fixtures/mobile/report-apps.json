@@ -1,0 +1,19 @@
+{
+  "TotalRowCount": 4,
+  "Schema": [
+    { "Column": "ApplicationId", "PropertyType": "String" },
+    { "Column": "DisplayName", "PropertyType": "String" },
+    { "Column": "AppInstallState", "PropertyType": "String" },
+    { "Column": "InstallStateDetail", "PropertyType": "String" },
+    { "Column": "ErrorCode", "PropertyType": "Int64" },
+    { "Column": "HexErrorCode", "PropertyType": "String" },
+    { "Column": "AssignmentIntent", "PropertyType": "String" },
+    { "Column": "LastModifiedDateTime", "PropertyType": "DateTime" }
+  ],
+  "Values": [
+    ["00000000-0000-0000-0000-00000000f001", "Contoso Outlook", "Failed", "iosAppStoreUpdateFailToInstall", -2016341112, "0x87D11388", "requiredInstall", "2026-12-20T10:00:00Z"],
+    ["00000000-0000-0000-0000-00000000f002", "Contoso Teams", "Pending", "", 0, "", "requiredInstall", "2026-12-20T10:05:00Z"],
+    ["00000000-0000-0000-0000-00000000f003", "Contoso Portal", "Installed", "", 0, "", "requiredInstall", "2026-12-19T08:00:00Z"],
+    ["00000000-0000-0000-0000-00000000f004", "Fabrikam Notes", "Installed", "", 0, "", "availableInstall", "2026-12-18T08:00:00Z"]
+  ]
+}
