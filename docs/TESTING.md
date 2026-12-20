@@ -443,6 +443,25 @@ Use a device with the agent of this version, a test policy that fails on purpose
 6. **Turned off.** Install the agent with `$MdmPack = $false` in the platform script. `HKLM\SOFTWARE\TrackVice\Agent` has `MdmPack` = `0`, `agent.log` says "The MDM pack is turned off.", no pack is uploaded, Collect diagnostics has no event logs or snapshot, and the text under the finding says the pack is turned off.
 7. **Rights.** While a pack is made, `C:\Program Files\TrackVice Agent\diagnostics-tmp` and the folders in it are readable by SYSTEM and administrators only. No PolicyVice process is left running afterwards.
 
+## 34. Phones and tablets (TrackVice 3.1.0)
+
+Needs a test customer with Intune, at least one Android Enterprise device (fully managed, and a work profile), and one iPhone or iPad (ADE, and Company Portal or User Enrollment). One required app that installs, one that fails, one profile with an error. Compare every line with the Intune admin center. The report calls for apps, profiles, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation and have not been tried on a live tenant, so this is the first test of them.
+
+1. **Off by default.** Set up a customer, Intune sign-in step: the switch **Phones and tablets** is off. Sign in with it off: the sign-in asks for no apps or configuration permission. Turn it on for another customer: the sign-in asks for them, "What your account can do" has a line for them and the role, and the Done step says "Phones and tablets: on".
+2. **An existing customer.** Open Mobile (Ctrl+7, or Devices > Phones and tablets in Intune in the classic layout) for a customer signed in without the switch: the page says the permissions are missing, with **Sign in again** and **Copy message to admin**. Sign in again: one new consent page (or "Needs admin approval" when the tenant needs an administrator, then **Copy message to admin**, approval and Retry). Windows pages still work before and after.
+3. **No role.** With an account that has no Intune role: the page says Intune refused, with **Copy request**.
+4. **The list.** Every Android and iOS/iPadOS device of the customer is there, and the counts of the chips add up. iPads are listed (check whether Intune reports them as iOS or iPadOS). The platform, OS version, model, user, owner and enrolment type match Intune. Check each enrolment type: Android fully managed, dedicated, corporate work profile, personal work profile, Apple ADE, Company Portal, User Enrollment. Note any shown as Unknown.
+5. **The groups.** A phone with a failed app or error profile or not compliant is in Needs attention. A phone enrolled less than 24 hours ago, or with a pending app, is in Waiting. A phone with no check-in for 7 days is in Not checked in. The line under each phone says why.
+6. **One phone: apps.** Choose the phone with the failed app: the app is first, with its state and code. Compare the install state of every app with Intune (Managed apps on the device). **Verify the report endpoints:** the apps report, the install-state numbers and the error codes. If a part shows "not read", note the status code and the line, and compare with the Network tab of the admin center for the same blade.
+7. **One phone: profiles and compliance.** The failed profile names the setting to blame. Compare with Device configuration and Device compliance in Intune. Check a Settings catalog profile: it may be missing from the list, which is a known gap.
+8. **Error codes.** A code that is explained says what it means in plain words, and is right. A code that is not certain shows as the code with "see Intune".
+9. **Throttling.** Open many phones quickly or press Refresh often: when Microsoft Graph asks to wait, what is shown stays and the page says when it reads again. No error dialog.
+10. **Memory only.** Sign out, or switch customer: the phones are gone from the page. Look in `%LOCALAPPDATA%\TrackVice` and `HKCU\Software\TrackVice`: no phone name, serial number or ID, only layout choices. Nothing about phones is in a saved session, the live view or a report.
+11. **Copy details.** For one phone: the clipboard has its facts and no secret.
+12. **Layouts and themes.** The same in the new layout and the classic dialog, Vice and Light, comfortable and compact rows, 125 % scale and a 900 pixel wide window. Row size follows Watch until you choose one for Mobile.
+13. **No agent update.** Windows devices keep working with the old agent.
+14. **The update wait.** Start an update while another installation runs (for example start an MSI): the update window says "Waiting for another installation to finish...", and installs when it is done, or says "Another installation kept Windows Installer busy for 10 minutes" and TrackVice starts again.
+
 ## What to send back
 
 For anything wrong: a screenshot, the session (Save > Collect the session and its logs in a zip), and which log line TrackVice should have read differently.

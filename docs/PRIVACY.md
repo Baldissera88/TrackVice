@@ -92,6 +92,21 @@ A device knows platform scripts, remediations and some apps by ID only. When Tra
 | Who can write | Only TrackVice: with the account key, or its own write link on your PC. The agents' upload link and the customer code cannot write in `trackvice-web`. The page still treats it as untrusted text and falls back to the ID when it is missing or not valid |
 | Kept | Until Stop all live links or Turn off deletes it, or TrackVice writes it again |
 
+## Phones and tablets (3.1)
+
+The Mobile page reads the Android and iOS/iPadOS devices of the customer you sign in to. Nothing is installed on a phone, and no agent is involved.
+
+| | |
+|---|---|
+| What | Device name, model, OS version, serial number, user name (UPN) and display name, enrolment type and profile, last check-in, compliance, and the assigned apps and profiles with their states and error codes |
+| From | Microsoft Graph, with the signed-in administrator's own Intune rights. Read only |
+| Where | The memory of the TrackVice window only. Nothing is written to disk and nothing is uploaded |
+| How long | Until you sign out, switch customer or close TrackVice. The list is read again after 5 minutes and one phone after 10 minutes |
+| Who sees it | The person at that PC. **Copy details** puts the facts of one phone on the clipboard, only when you press it |
+| Personal devices | Only what Intune already shows for them: the assigned apps and policies, no list of personal apps |
+
+Phones are not in TrackVice Live, the customer report, Reports, the exports or the anonymous usage data. TrackVice keeps only layout choices for the page (row size, open groups, folded top), never a name or an ID.
+
 ## History records
 
 From 2.9.2 the agent writes one small record of each finished deployment next to the uploads, so Statistics and reports reach back a year after the sessions and logs are deleted.

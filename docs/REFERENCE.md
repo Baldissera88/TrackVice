@@ -17,6 +17,7 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 - [Watch, save and share](#watch-save-and-share)
 - [Settings](#settings) and [Updates](#updates)
 - [The new layout](#the-new-layout)
+- [Phones and tablets (Mobile)](#phones-and-tablets-mobile)
 - [Command line](#command-line)
 - [Keyboard](#keyboard)
 - [Privacy and safety](#privacy-and-safety)
@@ -481,12 +482,40 @@ TrackVice 3.0 has a second layout beside the classic one. It has a sidebar and o
 
 | Key | Action in the new layout |
 |---|---|
-| Ctrl+1 to Ctrl+6 | Overview, Watch, Devices, Customers, Reports, Settings |
+| Ctrl+1 to Ctrl+7 | Overview, Watch, Devices, Customers, Reports, Settings, Mobile |
 | Ctrl+B | Fold or unfold the sidebar |
 | Ctrl+F | Search on the page, or the search at the top |
 | F5 | Read the page again |
 
 The administrator policy **Layout** (`Classic` or `New`, under `HKLM\SOFTWARE\Policies\TrackVice`) fixes the layout for everyone. Settings then says **Locked**, and the buttons that switch layouts are not shown. `TrackVice.exe --layout new` and `--layout classic` choose the layout for one run, and a policy still wins.
+
+## Phones and tablets (Mobile)
+
+**Mobile** (Ctrl+7 in the new layout, **Devices > Phones and tablets in Intune...** in the classic layout) shows the Android and iOS/iPadOS devices enrolled in Intune for the customer in use. It is the same control in both layouts. Nothing is installed on a phone: TrackVice reads Microsoft Graph with your own sign-in, only reads, and keeps what it read in memory ([PRIVACY.md](PRIVACY.md#phones-and-tablets-31)). It is status, not live progress: a phone reports to Intune every few hours, so every value is as of the time Intune last heard from it. The page follows the customer filter and ignores the time range.
+
+![The Mobile page in the new layout](images/trackvice-new-mobile.png)
+
+**The groups.** Needs attention (a failed app, a profile with an error or conflict, a phone that is not compliant), Waiting (an app or profile that is pending, a grace period, enrolled less than 24 hours ago), Not checked in (no check-in for 7 days) and Healthy. Each has a count and a chip that filters. The search finds a phone by name, user, serial number or model. Rows are comfortable (two lines) or compact (one line, cut with an ellipsis), and the row size follows Watch until you choose one for Mobile. Groups open and fold, with Expand all and Collapse all, and the top strip and the details panel fold.
+
+![Compact rows](images/trackvice-new-mobile-compact.png)
+
+**One phone.** Choose a phone to see its enrolment (the type and the profile), last check-in, compliance, and its apps, configuration profiles and compliance policies with the failed ones first. A failed profile names the setting to blame. **Copy details** puts that phone's facts on the clipboard, with no secret. **Refresh this** reads that one phone again, never sooner than 30 seconds after the last read.
+
+![A phone selected](images/trackvice-new-mobile-detail.png)
+
+![The light theme](images/trackvice-new-mobile-light.png)
+
+![The classic layout](images/trackvice-mobile-classic.png)
+
+**How it reads.** TrackVice reads the list first (in pages, with a cap), then the details of up to 25 phones that wait or need attention, at low priority. A phone that was only read from the list is judged on compliance, last check-in and enrolment age, and says that its apps and profiles were not looked at. When Microsoft Graph asks to wait, what is read stays on screen and the page says when it reads again. The list is kept for 5 minutes and one phone for 10 minutes, in memory, and cleared on sign-out and customer switch.
+
+**What it needs.** Besides `DeviceManagementManagedDevices.Read.All`, two read permissions: `DeviceManagementApps.Read.All` and `DeviceManagementConfiguration.Read.All`, and an Intune role that can read devices, apps and configuration, such as Read Only Operator. In **Set up a customer**, the Intune sign-in step has the switch **Phones and tablets** (off by default); on, the sign-in asks for them. A customer that was set up before has consent for fewer permissions: the first time Mobile is opened, the sign-in asks again. In a tenant where users may consent, the user sees one more consent page. In a tenant that needs an administrator, the browser says "Needs admin approval": an administrator approves it once, and **Copy message to admin** puts the request, with the permissions, on the clipboard. Windows features keep working with the old consent.
+
+![Mobile when the sign-in lacks the permissions](images/trackvice-mobile-consent.png)
+
+**When a part cannot be read.** A part that Intune or Graph does not give (for example app status without the apps permission, or a report that answers in another shape) is one line, "not read", with the permission it needs, never "none" or "fine". A phone with a part not read is not called healthy. An error code is explained in plain words only when the meaning is certain; any other shows as the code with "see Intune".
+
+**Not yet tested on a live tenant.** The Graph reports for apps and profiles, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation and from made-up test data. Check the page against the Intune admin center on a first customer and report what differs.
 
 ## Command line
 
@@ -495,6 +524,11 @@ TrackVice.exe                          Watch this device
 TrackVice.exe <session.json>           Open a saved session
 TrackVice.exe <folder>                 Read a folder of logs, such as a CCM Logs folder or a collected bundle
 TrackVice.exe --demo [osd]             Play the Autopilot demo, or with osd the task sequence demo
+TrackVice.exe --layout new --page mobile --demo mobile
+                                       The Mobile page with 142 made-up Contoso phones and tablets. --pick <phone>,
+                                       --rows compact, --groups fold|open, --top fold, --details fold and
+                                       --select signin|consent|norole|empty|error|loading|throttled set what it shows.
+                                       --demo mobile --remote mobile is the classic window
 TrackVice.exe --wall [/upload <location>]
                                        Start in the wall view. Without /upload it uses the location of the customer in use
 TrackVice.exe --layout new|classic     Start in the new layout or the classic one, for this run only. A policy still wins
@@ -590,7 +624,7 @@ The exit code is 0 when done, 1 on an error and 2 when failed items were found (
 | Ctrl+C | Copy the selected row |
 | Ctrl+, | Settings |
 | F1 | About and the command line |
-| Ctrl+1 to Ctrl+6, Ctrl+B | The new layout only: go to a page, fold the sidebar. See [The new layout](#the-new-layout) |
+| Ctrl+1 to Ctrl+7, Ctrl+B | The new layout only: go to a page, fold the sidebar. See [The new layout](#the-new-layout) |
 | Esc | Clear the search, or close a page |
 
 ## Privacy and safety

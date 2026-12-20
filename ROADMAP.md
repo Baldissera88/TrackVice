@@ -14,6 +14,14 @@ The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice
 - **Update looks again on click**, so a release whose files were attached after it was published still installs.
 - **The same rules as today.** Only published releases, no pre-releases or drafts. The setting **Check for updates** and the policy `DisableUpdateCheck` stay in charge. Nothing about you or the PC is sent, only the request for the latest release. No check on the command line, in demo and screenshot runs, as SYSTEM, in Windows PE, during Windows setup or in a task sequence.
 
+## Mobile, next steps
+
+Mobile is read only in 3.1. Planned next:
+
+- **Sync now** for a phone, to ask Intune to check it in. It needs the write permission `DeviceManagementManagedDevices.PrivilegedOperations.All`, so it comes behind its own opt-in, and the page stays read only until it is turned on.
+- **Test against live tenants.** The reports for apps and profiles on phones, the Android enrolment types and the error codes are written from Microsoft's documentation and are checked and corrected as real tenants show what they send.
+- **Setting-level detail** for Settings catalog profiles, and the names of enrolment profiles.
+
 ## 1. First use in a few minutes: Quick start
 
 A first-time user goes from install to watching a first deployment in four steps, with no choices that have a good default.

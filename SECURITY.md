@@ -48,6 +48,10 @@ What is collected about devices and people, where it is kept and for how long, a
 
 What remains open, by design: someone who controls the GitHub release can hold back a newer release, and someone who controls the PolicyVice release on GitHub controls the PolicyVice.exe the agent runs as SYSTEM for the MDM pack, since its `SHA256SUMS.txt` comes from the same release (turn the pack off with `/no-mdm-pack`, or install PolicyVice on the devices yourself); sessions are not signed by the device, so anyone with a customer's upload link or token can write a made-up session (task sequence sessions have names derived from the hardware); the upload token of your own web server cannot be told apart per device; and the hourly reporting of Status through Intune depends on Intune.
 
+## Phones and tablets
+
+Mobile reads phones and tablets from Microsoft Graph with the permissions `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All` and `DeviceManagementConfiguration.Read.All`. They are read permissions only: TrackVice cannot change, sync, wipe or retire a phone. Nothing about phones is written to disk or uploaded, see [PRIVACY.md](docs/PRIVACY.md#phones-and-tablets-31). A later Sync now button would need its own write permission and its own opt-in.
+
 ## TrackVice Live
 
 [TrackVice Live](docs/LIVE.md) (2.8) shares a web page that follows a device, or every device of a customer, through a link. It runs in the customer's own storage account only; there is no server of ours.

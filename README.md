@@ -33,13 +33,24 @@ TrackVice shows every phase and every step, app, update and policy of a deployme
 
 **On this page:** [What's new in 3.0](#whats-new-in-30) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [Earlier versions](#earlier-versions) · [License](#license)
 
+## What's new in 3.1
+
+**3.1.0 "Mobile".** A new page, **Mobile** (Ctrl+7, or Devices > Phones and tablets in Intune in the classic layout), shows the Android and iOS/iPadOS devices of a customer, read from Intune. Nothing is installed on a phone, it only reads, and nothing about phones is saved or uploaded. No agent update is needed.
+
+<img src="docs/images/trackvice-new-mobile.png" width="760" alt="The Mobile page: phones and tablets grouped as Needs attention, Waiting, Not checked in and Healthy">
+
+- **Phones and tablets, grouped.** Needs attention, Waiting, Not checked in and Healthy, each with a count and one line that says why. Choose a phone to see its enrolment, check-in, compliance, apps, configuration profiles and compliance policies. A failed profile names the setting to blame.
+- **Set up a customer** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
+- **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
+- **Not yet tested on a live tenant.** The Graph reports for apps and profiles on phones, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation. A part that cannot be read shows as "not read". See the [changelog](CHANGELOG.md).
+
 ## What's new in 3.0
 
 TrackVice 3.0 has a second layout to try, beside the classic one. The classic layout stays the default and works as before. **Try the new UI** on Overview, **Settings > Appearance** or the policy **Layout** switch it, with nothing read again. No agent update is needed.
 
 <img src="docs/images/trackvice-new-overview.png" width="760" alt="The new Overview: cards for the time range, a ring for each device that deploys, what needs attention and the customers">
 
-- **A sidebar and one time range.** Overview, Watch, Devices, Customers and Reports, with Back and Forward, search, a customer filter and one range (Today to Last 12 months) for every page. Ctrl+1 to Ctrl+6 go to the pages and Ctrl+B folds the sidebar.
+- **A sidebar and one time range.** Overview, Watch, Devices, Customers and Reports, with Back and Forward, search, a customer filter and one range (Today to Last 12 months) for every page. Ctrl+1 to Ctrl+6 go to the pages (3.1 adds Mobile, Ctrl+7) and Ctrl+B folds the sidebar.
 - **Overview** shows what deploys now, what finished, the success rate and the median time against the period before, and what needs attention.
 - **Devices** lists every device seen in the range in one table, with chips for Deploying, Failed and Older agent.
 - **Customers** has a card for each customer with its storage, agents, live view, how long data is kept and the first thing to fix.
@@ -198,6 +209,12 @@ When the agent sees MDM errors, it sends an MDM pack by itself: the device's MDM
 
 ![Statistics for devices with the agent](docs/images/trackvice-stats.png)
 
+### Phones and tablets (Mobile)
+
+**Mobile** (Ctrl+7) shows the Android and iOS/iPadOS devices that are enrolled in Intune, read from Microsoft Graph with your own sign-in. It follows the customer filter. Phones are grouped as Needs attention, Waiting, Not checked in and Healthy; choose one to see its apps, profiles and compliance. It is status, not live progress: a phone reports to Intune every few hours. Read only, kept in memory only. See [REFERENCE.md](docs/REFERENCE.md#phones-and-tablets-mobile) and [PRIVACY.md](docs/PRIVACY.md#phones-and-tablets-31).
+
+<img src="docs/images/trackvice-new-mobile-detail.png" width="760" alt="A phone selected on the Mobile page, with its enrolment, apps and profiles">
+
 ### Names from Intune
 
 A device knows platform scripts, remediations and some apps by ID only. **Devices > Names from Intune** reads the names from Intune, so a script that shows as "Platform script" with the start of its ID gets its real name. Each lookup is its own switch, with its own read permission, and the sign-in asks only for the ones you tick. The names are kept for each customer, and read again once a day.
@@ -271,6 +288,7 @@ TrackVice only reads, except where you press a button that creates something. Th
 |---|---|---|---|
 | Follow this PC | None | None | Run as administrator to see everything |
 | Autopilot in Intune (the list) | None | `DeviceManagementManagedDevices.Read.All` | An Intune role that can read devices |
+| Phones and tablets (Mobile) | None | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementConfiguration.Read.All` | An Intune role that can read devices, apps and configuration, such as Read Only Operator |
 | Names from Intune: scripts and remediations | None | `DeviceManagementScripts.Read.All` | Each lookup is its own switch |
 | Names from Intune: apps | None | `DeviceManagementApps.Read.All` | |
 | Names from Intune: configuration profiles | None | `DeviceManagementConfiguration.Read.All` | |
