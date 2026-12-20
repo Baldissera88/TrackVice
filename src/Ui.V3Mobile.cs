@@ -605,6 +605,7 @@ namespace TrackVice
         {
             Cancel();
             model.Clear();
+            if (!host.Demo) MobileSeam.Forget();
             Render();
             // After the window has finished the sign-out or the switch that called this, the page reads for what is there now.
             if (active && !shot && IsHandleCreated)
@@ -661,6 +662,7 @@ namespace TrackVice
             int gen = ++generation;
             MobileLoader l = new MobileLoader(src, model.Verdicts);
             l.ThrottledUntilUtc = host.ThrottledUntilUtc;
+            l.Refresh = force;
             loader = l;
             l.ListRead = delegate (MobileList got) { Post(gen, delegate { OnList(got); }); };
             l.DetailRead = delegate (string id, MobileDetail d) { Post(gen, delegate { model.SetDetail(id, d); reading.Remove(id); Render(); }); };
@@ -740,6 +742,7 @@ namespace TrackVice
             int gen = generation;
             MobileDevice dev = row.Device;
             MobileLoader l = new MobileLoader(src, model.Verdicts);
+            l.Refresh = force;
             if (host.Demo)
             {
                 MobileDetail d = l.ReadOne(dev);
@@ -797,6 +800,8 @@ namespace TrackVice
                 if (n.Length == 0) n = model.PartialLine();
                 note.Text = n;
                 foldLine.Text = FoldText();
+                string nd = model.NoDetailLine();
+                intro.Text = MobilePageText.Intro + (nd.Length > 0 ? " " + nd + "." : "");
                 if (ready)
                 {
                     MobileRow sel = model.SelectedRow();

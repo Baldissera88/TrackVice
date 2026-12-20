@@ -85,6 +85,8 @@ namespace TrackVice
             h.OpenIntune = delegate (string id)
             {
                 if (demo) { Status("Demo: Intune is not opened."); return; }
+                // One phone opens its device page. With no phone the plain portal opens: the address of the devices-by-platform
+                // page (.../Microsoft_Intune_Devices/DevicesMenu/~/mobileDevices) is not verified, so it is not used.
                 string link = PortalLinks.Intune(id) ?? "https://intune.microsoft.com/";
                 OpenLink(link);
             };

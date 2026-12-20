@@ -1253,7 +1253,7 @@ namespace TrackVice
                 // The keys of the new layout are listed only there; the classic list stays as it was.
                 if (LayoutKeys)
                 {
-                    keys.Add(new string[] { "Ctrl+1 to Ctrl+6", "Overview, Watch, Devices, Customers, Reports, Settings" });
+                    keys.Add(new string[] { Features.Mobile ? "Ctrl+1 to Ctrl+7" : "Ctrl+1 to Ctrl+6", Features.Mobile ? "Overview, Watch, Devices, Customers, Reports, Settings, Mobile" : "Overview, Watch, Devices, Customers, Reports, Settings" });
                     keys.Add(new string[] { "Ctrl+B", "Fold or unfold the sidebar" });
                 }
                 keys.Add(new string[] { "Ctrl+C", "Copy the selected row" });

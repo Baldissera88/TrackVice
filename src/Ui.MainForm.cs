@@ -2260,7 +2260,7 @@ namespace TrackVice
 
         // ---------- window ----------
 
-        // The keys of the new layout: the page first, then Ctrl+1 to Ctrl+6 and Ctrl+B. Classic has none of them.
+        // The keys of the new layout: the page first, then Ctrl+1 to Ctrl+7 and Ctrl+B. Classic has none of them.
         bool NewLayoutKey(Keys keyData)
         {
             if (activePage != null && activePage.HandleKey(keyData)) return true;

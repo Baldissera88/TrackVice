@@ -1314,9 +1314,7 @@ namespace TrackVice
             {
                 string token = s.Token();
                 Func<int> probe = delegate { return web.Send(WebCall.Json("GET", read ? SetupWizard.DevicesProbe : SetupWizard.ScriptsProbe, token, null)).Status; };
-                lines = read ? SetupPreflight.IntuneRead(token, probe) : SetupPreflight.Intune(token, probe, makesGroup);
-                // The line of A for phones and tablets, through the hook (nothing is added while it is not wired).
-                if (read) lines.AddRange(MobileWizard.LinesFor(mobileAsked, token, probe));
+                lines = read ? MobileWizard.Lines(mobileAsked, token, probe) : SetupPreflight.Intune(token, probe, makesGroup);
             }, delegate
             {
                 intuneLines = lines;

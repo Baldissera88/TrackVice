@@ -10,129 +10,40 @@ namespace TrackVice
     // draws: it turns what IMobileSource read into rows, group headers with counts, the status strip, the states of the
     // page, the sections of one phone and the text of Copy details. Everything is kept in memory only.
 
-    // ---------------------------------------------------------------------------------------------------------------
-    // SEAM. The page needs a verdict per phone, an age text and a note for an app error. The integration pass replaces the
-    // default below with the real classes (MobileVerdict, the age text helper, MobileErrors). Only this interface and
-    // SimpleMobileVerdicts are temporary; the rest of this file stays.
-    // ---------------------------------------------------------------------------------------------------------------
+    // The verdict, the age text and the note for a failed app: one small interface so the page can be tested with its own
+    // rules, and the real one (MobileVerdicts) is what the page uses.
     public interface IMobileVerdicts
     {
         // The group and the one-line reason of a phone. detail is null until the phone was opened or prefetched.
         MobileVerdict Of(MobileDevice device, MobileDetail detail, DateTime nowUtc);
 
-        // "2 h ago", "9 days ago", "never".
+        // "2 h ago", "9 days ago".
         string Age(DateTime? utc, DateTime nowUtc);
 
-        // The sentence after the name of a failed app ("the device was busy"), or the raw code with "see Intune" when the
-        // code is not known. Empty when there is nothing to add.
-        string AppNote(MobileApp app);
+        // The sentence after the name of a failed app, or the raw code with "see Intune" when the code is not confirmed.
+        string AppNote(MobileApp app, MobilePlatform platform);
     }
 
-    // The default of the seam: groups by compliance, check-in age and enrolment age, and names failed apps and profiles.
-    public sealed class SimpleMobileVerdicts : IMobileVerdicts
+    // The real rules: MobileJudge for the group, MobileAge for the words, MobileErrors for the codes.
+    public sealed class MobileVerdicts : IMobileVerdicts
     {
-        public static readonly TimeSpan NotCheckedIn = TimeSpan.FromDays(7), NewlyEnrolled = TimeSpan.FromHours(24);
+        // Added by MobileJudge to the reason of a phone that was judged on the list alone. The page says it once instead.
+        public const string NotLookedAt = " Apps and profiles not looked at.";
 
         public MobileVerdict Of(MobileDevice d, MobileDetail detail, DateTime nowUtc)
         {
-            MobileVerdict v = new MobileVerdict();
-            v.Reason = "";
-            v.Worst = "";
-            if (d == null) { v.Group = MobileGroup.Healthy; return v; }
-            if (detail != null)
-            {
-                foreach (MobileApp a in detail.Apps)
-                    if (a.State == MobileState.Failed && a.Intent == MobileIntent.Required)
-                    {
-                        string note = AppNote(a);
-                        v.Group = MobileGroup.Attention;
-                        v.Worst = a.Name ?? "";
-                        v.Reason = (a.Name ?? "An app") + " failed" + (note.Length > 0 ? ": " + note : ".");
-                        return v;
-                    }
-                foreach (MobilePolicy p in detail.Profiles)
-                    if (p.State == MobilePolicyState.Error || p.State == MobilePolicyState.Conflict)
-                    {
-                        v.Group = MobileGroup.Attention;
-                        v.Worst = p.Name ?? "";
-                        v.Reason = (p.Name ?? "A profile") + (p.State == MobilePolicyState.Conflict ? " has a conflict." : " has an error.");
-                        return v;
-                    }
-                foreach (MobilePolicy p in detail.Compliance)
-                    if (p.State == MobilePolicyState.NotCompliant || p.State == MobilePolicyState.Error || p.State == MobilePolicyState.Conflict)
-                    {
-                        string setting = "";
-                        foreach (MobileSetting s in p.Settings)
-                            if (s.State == MobilePolicyState.NotCompliant || s.State == MobilePolicyState.Error || s.State == MobilePolicyState.Conflict) { setting = s.Name ?? ""; break; }
-                        v.Group = MobileGroup.Attention;
-                        v.Worst = p.Name ?? "";
-                        v.Reason = "Not compliant" + (setting.Length > 0 ? ": " + setting + "." : ".");
-                        return v;
-                    }
-            }
-            string c = (d.Compliance ?? "").Trim().ToLowerInvariant();
-            if (c == "noncompliant" || c == "conflict" || c == "error")
-            {
-                v.Group = MobileGroup.Attention;
-                v.Reason = c == "noncompliant" ? "Not compliant." : c == "conflict" ? "Compliance conflict." : "Compliance error.";
-                return v;
-            }
-            if (detail != null)
-            {
-                int pending = 0;
-                foreach (MobileApp a in detail.Apps) if (a.State == MobileState.Pending && a.Intent == MobileIntent.Required) pending++;
-                foreach (MobilePolicy p in detail.Profiles) if (p.State == MobilePolicyState.Pending) pending++;
-                if (pending > 0)
-                {
-                    v.Group = MobileGroup.Waiting;
-                    v.Reason = pending + (pending == 1 ? " item pending." : " items pending.");
-                    return v;
-                }
-            }
-            if (c == "ingraceperiod")
-            {
-                v.Group = MobileGroup.Waiting;
-                v.Reason = "In the grace period for compliance.";
-                return v;
-            }
-            if (d.EnrolledUtc.HasValue && nowUtc - d.EnrolledUtc.Value < NewlyEnrolled && nowUtc >= d.EnrolledUtc.Value)
-            {
-                v.Group = MobileGroup.Waiting;
-                v.Reason = "Enrolled " + Age(d.EnrolledUtc, nowUtc) + ".";
-                return v;
-            }
-            if (!d.LastSyncUtc.HasValue || nowUtc - d.LastSyncUtc.Value > NotCheckedIn)
-            {
-                v.Group = MobileGroup.Quiet;
-                v.Reason = d.LastSyncUtc.HasValue ? "No check-in for " + Days(nowUtc - d.LastSyncUtc.Value) + "." : "Never checked in.";
-                return v;
-            }
-            v.Group = MobileGroup.Healthy;
-            v.Reason = c == "compliant" ? "Compliant." : "";
-            return v;
-        }
-
-        static string Days(TimeSpan t)
-        {
-            int n = (int)t.TotalDays;
-            return n + (n == 1 ? " day" : " days");
+            return MobileJudge.Judge(d, detail, nowUtc);
         }
 
         public string Age(DateTime? utc, DateTime nowUtc)
         {
-            if (!utc.HasValue) return "never";
-            TimeSpan t = nowUtc - utc.Value;
-            if (t.TotalMinutes < 1) return "just now";
-            if (t.TotalMinutes < 60) return (int)t.TotalMinutes + " min ago";
-            if (t.TotalHours < 48) return (int)t.TotalHours + " h ago";
-            return (int)t.TotalDays + " days ago";
+            return MobileAge.Text(utc, nowUtc);
         }
 
-        public string AppNote(MobileApp a)
+        public string AppNote(MobileApp app, MobilePlatform platform)
         {
-            if (a == null) return "";
-            if (a.Code.HasValue) return "Intune code 0x" + a.Code.Value.ToString("X8", CultureInfo.InvariantCulture) + ", see Intune.";
-            return Txt.Clean(a.Detail ?? "", 200, false);
+            if (app == null) return "";
+            return Txt.Clean(MobileErrors.ForApp(app, platform).Line, 200, false) ?? "";
         }
     }
 
@@ -428,7 +339,7 @@ namespace TrackVice
 
         public MobileViewModel(IMobileVerdicts verdicts)
         {
-            this.verdicts = verdicts ?? new SimpleMobileVerdicts();
+            this.verdicts = verdicts ?? new MobileVerdicts();
         }
 
         public MobileList List { get { return list; } }
@@ -501,6 +412,9 @@ namespace TrackVice
                 r.Mode = MobilePageText.ModeShort(d.Mode);
                 r.Age = verdicts.Age(d.LastSyncUtc, NowUtc);
                 r.Reason = Clean(v.Reason, "");
+                // A phone judged on the list alone says so in the reason; the page says it once (NoDetailLine).
+                if (!v.HasDetail && r.Reason.EndsWith(MobileVerdicts.NotLookedAt.Trim(), StringComparison.Ordinal))
+                    r.Reason = r.Reason.Substring(0, r.Reason.Length - MobileVerdicts.NotLookedAt.Trim().Length).TrimEnd();
                 rows.Add(r);
             }
             rows.Sort(delegate (MobileRow a, MobileRow b)
@@ -589,6 +503,15 @@ namespace TrackVice
         public void ClickChip(string id)
         {
             Chip = Chip == id ? ChipAll : (id ?? ChipAll);
+        }
+
+        public const string NoDetailText = "Apps and profiles are read when you open a phone";
+
+        // The one quiet line of the page when some phone was judged on compliance, check-in and enrolment age only.
+        public string NoDetailLine()
+        {
+            foreach (MobileRow r in rows) if (!r.Verdict.HasDetail) return NoDetailText;
+            return "";
         }
 
         // "Android 88 · iOS 40 · iPadOS 14", over every phone of the customer.
@@ -894,7 +817,7 @@ namespace TrackVice
                 v.Note = "Reading the apps, profiles and compliance\u2026";
                 return v;
             }
-            v.Sections.Add(AppsSection(det));
+            v.Sections.Add(AppsSection(det, d.Platform));
             v.Sections.Add(PolicySection("profiles", "Configuration profiles", det.Profiles, "No configuration profiles are assigned."));
             v.Sections.Add(PolicySection("compliance", "Compliance policies", det.Compliance, "No compliance policies are assigned."));
             foreach (string p in det.Problems) if (!string.IsNullOrEmpty(p)) v.Problems.Add(Txt.Clean(p, 300, false));
@@ -941,7 +864,7 @@ namespace TrackVice
             }
         }
 
-        MobileSection AppsSection(MobileDetail det)
+        MobileSection AppsSection(MobileDetail det, MobilePlatform platform)
         {
             MobileSection s = new MobileSection();
             s.Key = "apps";
@@ -958,7 +881,7 @@ namespace TrackVice
                 int rank;
                 switch (a.State)
                 {
-                    case MobileState.Failed: it.Tone = MobileItemTone.Bad; it.Status = "Failed"; it.Note = verdicts.AppNote(a); rank = 0; failed++; break;
+                    case MobileState.Failed: it.Tone = MobileItemTone.Bad; it.Status = "Failed"; it.Note = verdicts.AppNote(a, platform); rank = 0; failed++; break;
                     case MobileState.Pending: it.Tone = MobileItemTone.Wait; it.Status = "Pending"; it.Note = ""; rank = 1; pending++; break;
                     case MobileState.Installed: it.Tone = MobileItemTone.Ok; it.Status = "Installed"; it.Note = ""; rank = 3; ok++; break;
                     case MobileState.NotInstalled: it.Tone = MobileItemTone.Wait; it.Status = "Not installed"; it.Note = ""; rank = 2; other++; break;
@@ -1109,13 +1032,16 @@ namespace TrackVice
         public Action<string> Failed;
         public Action Done;
 
+        // True when the person asked to read again: a source that keeps what it read (MobileCache) then reads anew.
+        public bool Refresh;
+
         // True when the read ahead stopped because Graph asked to wait.
         public bool StoppedByThrottle { get; private set; }
 
         public MobileLoader(IMobileSource source, IMobileVerdicts verdicts)
         {
             this.source = source;
-            this.verdicts = verdicts ?? new SimpleMobileVerdicts();
+            this.verdicts = verdicts ?? new MobileVerdicts();
         }
 
         public void Cancel()
@@ -1171,7 +1097,7 @@ namespace TrackVice
         {
             StoppedByThrottle = false;
             MobileList list;
-            try { list = source.ReadList(); }
+            try { list = ReadListNow(); }
             catch (Exception ex)
             {
                 if (Failed != null) Failed(Txt.Clean(ex.Message, 300, false) ?? "The phones could not be read.");
@@ -1188,7 +1114,7 @@ namespace TrackVice
                 if (cancelled) break;
                 if (Waiting()) { StoppedByThrottle = true; break; }
                 MobileDetail det;
-                try { det = source.ReadDetail(d); }
+                try { det = ReadDetailNow(d, false); }
                 catch (Exception) { continue; }
                 if (cancelled) break;
                 if (det != null && DetailRead != null) DetailRead(d.Id, det);
@@ -1200,8 +1126,20 @@ namespace TrackVice
         // One phone, now: when the person opens it or asks for a refresh of it.
         public MobileDetail ReadOne(MobileDevice d)
         {
-            try { return source.ReadDetail(d); }
+            try { return ReadDetailNow(d, Refresh); }
             catch (Exception) { return null; }
+        }
+
+        MobileList ReadListNow()
+        {
+            MobileCache c = source as MobileCache;
+            return c != null ? c.ReadList(Refresh) : source.ReadList();
+        }
+
+        MobileDetail ReadDetailNow(MobileDevice d, bool refresh)
+        {
+            MobileCache c = source as MobileCache;
+            return c != null ? c.ReadDetail(d, refresh) : source.ReadDetail(d);
         }
 
         // Runs Run on a background thread of low priority. marshal hands a callback to the window thread (BeginInvoke).
@@ -1229,44 +1167,67 @@ namespace TrackVice
         }
     }
 
-    // SEAM: the pieces the integration pass swaps. Until then the page uses the simple verdicts and its own made-up phones,
-    // and a real sign-in has no source (the page says so).
+    // Where the page gets its phones, its verdicts and its demo. The window sets nothing here; tests may replace a part.
     public static class MobileSeam
     {
-        // Package A: the source over Microsoft Graph for a sign-in. Null until it is wired.
-        public static Func<IGraph, IMobileSource> GraphSource;
+        static readonly object sync = new object();
+        static IGraph cachedFor;
+        static MobileCache cache;
+        static MobileDemo demo;
 
-        // Package B: the made-up phones of --demo mobile.
-        public static Func<IMobileSource> DemoSource = delegate { return new MobileViewDemo(); };
+        // The reader over Microsoft Graph for a sign-in, kept in memory for that sign-in so the list (5 minutes) and one phone
+        // (10 minutes) are not read again at every look. A new sign-in gets a new one.
+        public static Func<IGraph, IMobileSource> GraphSource = delegate (IGraph g)
+        {
+            lock (sync)
+            {
+                if (cache == null || !object.ReferenceEquals(cachedFor, g))
+                {
+                    cache = new MobileCache(new GraphMobileSource(g));
+                    cachedFor = g;
+                }
+                return cache;
+            }
+        };
 
-        // Package B: the verdicts, ages and error notes.
-        public static Func<IMobileVerdicts> Verdicts = delegate { return new SimpleMobileVerdicts(); };
+        // The made-up phones of --demo mobile.
+        public static Func<IMobileSource> DemoSource = delegate
+        {
+            lock (sync)
+            {
+                if (demo == null) demo = MobileDemo.Get();
+                return demo.Source();
+            }
+        };
+
+        public static Func<IMobileVerdicts> Verdicts = delegate { return new MobileVerdicts(); };
+
+        // Sign-out and customer switch: what was read about phones goes.
+        public static void Forget()
+        {
+            lock (sync)
+            {
+                if (cache != null) cache.Clear();
+                cache = null;
+                cachedFor = null;
+            }
+        }
     }
 
     // The wizard's switch for phones and tablets (the Intune sign-in step) and the lines it adds. Off by default.
     public static class MobileWizard
     {
-        // SEAM for package A: the "What your account can do" lines for phones and tablets (the consent line and the role
-        // line), made from the token and a probe. Left null until A's method is wired; then the lines are not added.
-        public static Func<string, Func<int>, List<PreflightLine>> Lines;
-
         // The scopes of the read sign-in: the usual one, and the mobile ones only when the switch is on.
         public static string ReadScopes(string baseScope, bool on)
         {
             return on ? MobileConsent.ScopesWith(baseScope) : baseScope;
         }
 
-        public static List<PreflightLine> LinesFor(bool on, string token, Func<int> probe)
+        // The "What your account can do" lines of the Intune read sign-in; with the switch on they include the lines for phones
+        // and tablets (consent for apps and configuration, and the role).
+        public static List<PreflightLine> Lines(bool on, string token, Func<int> probe)
         {
-            List<PreflightLine> l = new List<PreflightLine>();
-            if (!on || Lines == null) return l;
-            try
-            {
-                List<PreflightLine> got = Lines(token, probe);
-                if (got != null) l.AddRange(got);
-            }
-            catch (Exception) { }
-            return l;
+            return SetupPreflight.IntuneRead(token, probe, on);
         }
 
         // The line of the Done step.

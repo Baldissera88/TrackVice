@@ -28,7 +28,7 @@ namespace TrackVice.Tests
 
         static MobileViewModel Model()
         {
-            MobileViewModel m = new MobileViewModel(new SimpleMobileVerdicts());
+            MobileViewModel m = new MobileViewModel(new MobileVerdicts());
             m.Local = delegate (DateTime d) { return d; };
             m.Customer = "Contoso";
             m.SetList(V310ViewData.List(), Now);
@@ -197,7 +197,7 @@ namespace TrackVice.Tests
             d.Device = m.RowOf("1").Device;
             d.ReadUtc = Now;
             d.Apps.Add(V310ViewData.App("Teams", MobileState.Installed, null));
-            d.Apps.Add(V310ViewData.App("Outlook", MobileState.Failed, 0x87D11388u));
+            d.Apps.Add(V310ViewData.App("Outlook", MobileState.Failed, 0x87D13B64u));
             d.Apps.Add(V310ViewData.App("Authenticator", MobileState.Pending, null));
             d.Profiles.Add(V310ViewData.Policy("Wi-Fi", MobilePolicyKind.Profile, MobilePolicyState.Ok, null));
             d.Profiles.Add(V310ViewData.Policy("iOS restrictions", MobilePolicyKind.Profile, MobilePolicyState.Error, "Block App Store"));
@@ -210,15 +210,15 @@ namespace TrackVice.Tests
             T.Eq("Outlook", apps.Items[0].Name, "detail: the failed app is first");
             T.Eq("Authenticator", apps.Items[1].Name, "detail: pending next");
             T.Eq("Teams", apps.Items[2].Name, "detail: installed last");
-            T.Eq("0x87D11388", apps.Items[0].Code, "detail: the raw code is shown");
-            T.Check(apps.Items[0].Note.Contains("Intune code 0x87D11388") && apps.Items[0].Note.Contains("see Intune"), "detail: an unverified code is the raw code with see Intune");
+            T.Eq("0x87D13B64", apps.Items[0].Code, "detail: the raw code is shown");
+            T.Check(apps.Items[0].Note.Contains("Intune code 0x87D13B64") && apps.Items[0].Note.Contains("see Intune"), "detail: an unverified code is the raw code with see Intune");
             T.Eq("1 failed, 1 pending, 1 installed", apps.Summary, "detail: apps summary");
             T.Check(apps.Open && !v.Sections[2].Open, "detail: sections with a problem are open, a quiet one is folded");
             T.Eq("iOS restrictions", v.Sections[1].Items[0].Name, "detail: the failed profile is first");
             T.Eq("Setting: Block App Store (needs a supervised device).", v.Sections[1].Items[0].Note, "detail: the profile names the setting to blame");
             T.Eq(1, v.Problems.Count, "detail: a part that was not read is one line");
             // The detail changes the group: the failed app puts the phone under Needs attention with its reason.
-            T.Eq("Outlook failed: Intune code 0x87D11388, see Intune.", m.RowOf("1").Reason, "detail: the reason names the failed app");
+            T.Check(m.RowOf("1").Reason.StartsWith("Outlook failed. Intune code 0x87D13B64, see Intune.", StringComparison.Ordinal), "detail: the reason names the failed app");
         }
 
         static void CopyDetails()
@@ -262,7 +262,7 @@ namespace TrackVice.Tests
         static void Loader()
         {
             V310ViewData.Source src = new V310ViewData.Source();
-            MobileLoader l = new MobileLoader(src, new SimpleMobileVerdicts());
+            MobileLoader l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
             int lists = 0, details = 0;
             bool done = false;
@@ -277,7 +277,7 @@ namespace TrackVice.Tests
             // At most 25.
             MobileList big = new MobileList();
             for (int i = 0; i < 60; i++) big.Devices.Add(V310ViewData.Phone("b" + i, "CON-B-" + i, MobilePlatform.Android, "Pixel 8", "Anna Hansen", "noncompliant", 2, 90));
-            T.Eq(25, MobileLoader.PrefetchOrder(big, new SimpleMobileVerdicts(), Now, MobileLoader.PrefetchMax).Count, "loader: at most 25 phones are read ahead");
+            T.Eq(25, MobileLoader.PrefetchOrder(big, new MobileVerdicts(), Now, MobileLoader.PrefetchMax).Count, "loader: at most 25 phones are read ahead");
         }
 
         static void LoaderStops()
@@ -293,7 +293,7 @@ namespace TrackVice.Tests
                 if (n == 2) x.Problems.Add("Microsoft Graph asked to wait. Reads again at 14:05.");
                 return x;
             };
-            MobileLoader l = new MobileLoader(src, new SimpleMobileVerdicts());
+            MobileLoader l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
             int got = 0;
             l.DetailRead = delegate (string id, MobileDetail d) { got++; };
@@ -301,7 +301,7 @@ namespace TrackVice.Tests
             T.Check(l.StoppedByThrottle && src.Read.Count == 2 && got == 2, "loader: stops on the first wait and keeps what it read");
             // The gate says wait before the first phone.
             src = new V310ViewData.Source();
-            l = new MobileLoader(src, new SimpleMobileVerdicts());
+            l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
             l.ThrottledUntilUtc = delegate { return Now.AddMinutes(2); };
             l.Run();
@@ -309,12 +309,12 @@ namespace TrackVice.Tests
             // A list that is throttled reads nothing ahead.
             src = new V310ViewData.Source();
             src.Answer.Throttled = true;
-            l = new MobileLoader(src, new SimpleMobileVerdicts());
+            l = new MobileLoader(src, new MobileVerdicts());
             l.Run();
             T.Check(src.Read.Count == 0 && l.StoppedByThrottle, "loader: a throttled list reads no details");
             // Cancel stops it.
             src = new V310ViewData.Source();
-            l = new MobileLoader(src, new SimpleMobileVerdicts());
+            l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
             l.DetailRead = delegate (string id, MobileDetail d) { l.Cancel(); };
             l.Run();
@@ -322,7 +322,7 @@ namespace TrackVice.Tests
             // A source that throws gives one failure, not an exception.
             src = new V310ViewData.Source();
             src.Throws = true;
-            l = new MobileLoader(src, new SimpleMobileVerdicts());
+            l = new MobileLoader(src, new MobileVerdicts());
             string failed = null;
             l.Failed = delegate (string t) { failed = t; };
             l.Run();
@@ -346,13 +346,9 @@ namespace TrackVice.Tests
             T.Eq(GraphClient.Scope, MobileWizard.ReadScopes(GraphClient.Scope, false), "wizard: off asks for the usual scope only");
             string on = MobileWizard.ReadScopes(GraphClient.Scope, true);
             T.Check(on.Contains(GraphClient.MobileAppsScope) && on.Contains(GraphClient.MobileConfigScope) && on.StartsWith(GraphClient.Scope, StringComparison.Ordinal), "wizard: on adds the mobile scopes after the usual one");
-            MobileWizard.Lines = null;
-            T.Eq(0, MobileWizard.LinesFor(true, "t", null).Count, "wizard: no hook, no lines");
-            MobileWizard.Lines = delegate (string t, Func<int> p) { throw new InvalidOperationException("x"); };
-            T.Eq(0, MobileWizard.LinesFor(true, "t", null).Count, "wizard: a failing hook adds nothing");
-            MobileWizard.Lines = delegate (string t, Func<int> p) { return new List<PreflightLine>(); };
-            T.Eq(0, MobileWizard.LinesFor(false, "t", null).Count, "wizard: off never calls the hook");
-            MobileWizard.Lines = null;
+            List<PreflightLine> off = MobileWizard.Lines(false, "t", null), onl = MobileWizard.Lines(true, "t", null);
+            T.Check(off.FindIndex(delegate (PreflightLine x) { return x.Id == "mobile"; }) < 0, "wizard: off has no phones line");
+            T.Check(onl.FindIndex(delegate (PreflightLine x) { return x.Id == "mobile"; }) >= 0, "wizard: on adds the phones line from the preflight");
             T.Eq("Phones and tablets: on", MobileWizard.Summary(true), "wizard: the Done line when on");
             T.Eq("Phones and tablets: off", MobileWizard.Summary(false), "wizard: the Done line when off");
         }
