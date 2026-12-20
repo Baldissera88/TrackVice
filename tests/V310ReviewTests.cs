@@ -13,6 +13,7 @@ namespace TrackVice.Tests
             PartialNotFine();
             SectionsNotRead();
             WindowsCodesNotExplained();
+            DetailKeptWhileWaiting();
         }
 
         static readonly DateTime Now = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
@@ -84,6 +85,54 @@ namespace TrackVice.Tests
         {
             foreach (MobileSection s in v.Sections) if (s.Key == key) return s;
             return null;
+        }
+
+        sealed class Waits : IMobileSource
+        {
+            public bool Wait;
+            public int Reads;
+            public MobileList ReadList() { return new MobileList(); }
+            public MobileDetail ReadDetail(MobileDevice device)
+            {
+                Reads++;
+                MobileDetail d = new MobileDetail();
+                d.Device = device;
+                if (Wait)
+                {
+                    d.Problems.Add("Compliance not read: Microsoft Graph asked to wait. Reads again at 12:05.");
+                    d.Problems.Add("App status not read: Microsoft Graph asked to wait. Reads again at 12:05.");
+                    return d;
+                }
+                MobileApp a = new MobileApp();
+                a.AppId = "app1";
+                a.Name = "Contoso Outlook";
+                a.State = MobileState.Installed;
+                d.Apps.Add(a);
+                return d;
+            }
+        }
+
+        static void DetailKeptWhileWaiting()
+        {
+            Waits w = new Waits();
+            DateTime now = Now;
+            MobileCache c = new MobileCache(w);
+            c.Clock = delegate { return now; };
+            MobileDevice d = Dev("1", "compliant");
+            MobileDetail good = c.ReadDetail(d, false);
+            now = now.AddSeconds(31);
+            w.Wait = true;
+            MobileDetail got = c.ReadDetail(d, true);
+            T.Eq(2, w.Reads, "wait: Refresh this asked Graph again");
+            T.Check(object.ReferenceEquals(good, got) && got.Apps.Count == 1, "wait: a throttled read of a phone keeps what was read before");
+            now = now.AddSeconds(31);
+            T.Check(object.ReferenceEquals(good, c.ReadDetail(d, true)), "wait: and the next one too, while Graph still asks to wait");
+            MobileDevice other = Dev("2", "compliant");
+            MobileDetail first = c.ReadDetail(other, false);
+            T.Check(first.Problems.Count == 2 && first.Apps.Count == 0, "wait: a phone with nothing kept shows that it was not read");
+            w.Wait = false;
+            now = now.AddSeconds(31);
+            T.Eq(1, c.ReadDetail(d, true).Apps.Count, "wait: after the wait it reads again");
         }
 
         static void WindowsCodesNotExplained()

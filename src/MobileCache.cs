@@ -99,12 +99,22 @@ namespace TrackVice
             if (d != null)
                 lock (sync)
                 {
+                    // Graph asked to wait and nothing came back: what was read before stays, and is not replaced by a phone
+                    // with every part "not read".
+                    MobileDetail before;
+                    if (OnlyWait(d) && details.TryGetValue(device.Id, out before)) return before;
                     details[device.Id] = d;
                     detailAt[device.Id] = Clock();
                     // A phone with a part that could not be read is read again at the next ask after the minimum.
                     detailTtl[device.Id] = d.Partial ? MinReread : DetailAge;
                 }
             return d;
+        }
+
+        // A phone read that brought nothing but the request of Microsoft Graph to wait.
+        static bool OnlyWait(MobileDetail d)
+        {
+            return d.Apps.Count == 0 && d.Profiles.Count == 0 && d.Compliance.Count == 0 && MobileLoader.SaysWait(d);
         }
 
         // How old the kept list is, or null when none is kept.
