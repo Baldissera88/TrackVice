@@ -58,6 +58,47 @@ namespace TrackVice
             return r;
         }
 
+        // The reason of a failed check, the rest of the line, and under it the exact status for a ticket.
+        public static string FailedText(AppUpdateInfo r, string rest)
+        {
+            string s = r.Error + rest;
+            if (!string.IsNullOrEmpty(r.Detail)) s += "\r\nDetails: " + r.Detail;
+            return s;
+        }
+
+        // " Last tried 10:05." after a check that failed, with the day when it was not today. Empty when the last try worked.
+        public static string TriedText(AppUpdateInfo r)
+        {
+            DateTime? t = null;
+            if (r != null) { if (r.Error != null && r.TriedUtc != default(DateTime)) t = r.TriedUtc; }
+            else if (Demo == null) t = AppUpdate.LastFailedTry;
+            if (!t.HasValue) return "";
+            DateTime local = DateTime.SpecifyKind(t.Value, DateTimeKind.Utc).ToLocalTime();
+            return " Last tried " + (local.Date == DateTime.Now.Date ? local.ToString("HH:mm", CultureInfo.InvariantCulture) : local.ToString("d MMMM HH:mm", CultureInfo.CurrentCulture)) + ".";
+        }
+
+        // The made-up answer of a picture: a failed check in the state that --update names, with the last good check the day before.
+        public static AppUpdateInfo DemoFailed(string state)
+        {
+            AppUpdateInfo r = new AppUpdateInfo();
+            DateTime day = DateTime.Now.Date;
+            r.CheckedUtc = day.AddDays(-1).AddHours(8).AddMinutes(41).ToUniversalTime();
+            r.TriedUtc = day.AddHours(10).AddMinutes(5).ToUniversalTime();
+            if (state == "waiting")
+            {
+                r.Wait = true;
+                r.RetryUtc = day.AddHours(10).AddMinutes(42).ToUniversalTime();
+                r.Error = UpdateReasons.WaitText(r.RetryUtc);
+                r.Detail = "ProtocolError 403 rate limit";
+            }
+            else
+            {
+                r.Error = UpdateReasons.NotTrusted;
+                r.Detail = "TrustFailure";
+            }
+            return r;
+        }
+
         static string WhenText(DateTime utc)
         {
             return utc.ToLocalTime().ToString("d MMMM yyyy HH:mm", CultureInfo.CurrentCulture);
@@ -117,8 +158,12 @@ namespace TrackVice
                     AppUpdate.Enabled = tog.On;
                     if (SettingChanged != null) SettingChanged();
                 });
-                l.Add(new SettingRow(Glyphs2.Sync, "Check for updates", "At every start and every 6 hours while it is open, TrackVice asks GitHub which version is the latest. The card at the top of Overview shows the answer, and the status bar says so when there is a newer one. Nothing about you or your devices is sent. Never on the command line, as the agent, in Windows PE, during Windows setup or the ESP, or as SYSTEM. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\TrackVice.", tog));
+                l.Add(new SettingRow(Glyphs2.Sync, "Check for updates", "At every start and every 6 hours while it is open, TrackVice asks GitHub which version is the latest. The chip after the title of Overview shows the answer, and the status bar says so when there is a newer one. Nothing about you or your devices is sent. Never on the command line, as the agent, in Windows PE, during Windows setup or the ESP, or as SYSTEM. Administrators can turn it off for everyone with the DWORD DisableUpdateCheck = 1 under HKLM\\SOFTWARE\\Policies\\TrackVice.", tog));
             }
+
+            // What is installed: the version, how it was installed and when it was built. The chip on Overview opens here.
+            bool msi = Demo != null ? true : AppUpdate.IsInstalled;
+            l.Add(new SettingRow(Glyphs.Info, "Version", Vice.Shared.VersionCardModel.InstalledText(Program.Version, msi, Program.BuildDate), null));
 
             FlatButton b = new FlatButton("Check now", null);
             b.Compact = true;
@@ -133,8 +178,8 @@ namespace TrackVice
                 string when = last.HasValue ? " Last checked " + WhenText(last.Value) + "." : " Not checked yet.";
                 if (blocked != null && !policy) { desc = blocked + " Releases are published on " + AppUpdate.ReleasesUrl + "."; text = "Check now"; }
                 else if (policy) { desc = "Releases are published on " + AppUpdate.ReleasesUrl + "."; text = "Check now"; }
-                else if (r == null) { desc = "You have TrackVice " + Program.Version + "." + when + " Releases are published on " + AppUpdate.ReleasesUrl + "."; text = "Check now"; }
-                else if (r.Error != null) { desc = r.Error + when + " Releases are published on " + AppUpdate.ReleasesUrl + "."; text = "Check now"; }
+                else if (r == null) { desc = "You have TrackVice " + Program.Version + "." + when + TriedText(null) + " Releases are published on " + AppUpdate.ReleasesUrl + "."; text = "Check now"; }
+                else if (r.Error != null) { desc = FailedText(r, when + TriedText(r) + " Releases are published on " + AppUpdate.ReleasesUrl + "."); text = "Check now"; }
                 else if (r.Newer)
                 {
                     bool can = Demo != null || r.CanInstall;
@@ -190,7 +235,7 @@ namespace TrackVice
                         });
                     }
                     catch (InvalidOperationException) { }
-                });
+                }, true);
             });
             b.ApplyTheme(theme);
             show();
@@ -351,6 +396,7 @@ namespace TrackVice
         readonly BusyBar bar;
         readonly Theme theme;
         bool done;
+        volatile bool allowStop, stopRequested;
 
         public UpdaterForm(string version, Theme t)
         {
@@ -410,8 +456,25 @@ namespace TrackVice
             Draw.Follow(this, delegate { return theme; });
             FormClosing += delegate (object s, FormClosingEventArgs e)
             {
-                if (!done && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+                if (done || e.CloseReason != CloseReason.UserClosing) return;
+                e.Cancel = true;
+                // While the update waits for another installation, Close stops it. The window stays until TrackVice has started again.
+                if (allowStop && !stopRequested)
+                {
+                    stopRequested = true;
+                    status.Text = "Stopping the update\u2026";
+                }
             };
+        }
+
+        public void AllowStop(bool on)
+        {
+            allowStop = on;
+        }
+
+        public bool StopRequested
+        {
+            get { return stopRequested; }
         }
 
         public void Status(string text)
@@ -716,6 +779,7 @@ namespace TrackVice
             {
                 case "updates":
                     if (start.Select == "latest") { demo.Newer = false; demo.Latest = Program.Version; }
+                    if (start.UpdateState == "waiting" || start.UpdateState == "untrusted") demo = UpdatesUi.DemoFailed(start.UpdateState);
                     UpdatesUi.Demo = demo;
                     SettingsDialog sd = new SettingsDialog(theme, SettingsCatalog.Updates);
                     return sd;

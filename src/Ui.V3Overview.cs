@@ -671,7 +671,8 @@ namespace TrackVice
         readonly OverviewTile setup = new OverviewTile("Setup");
 
         OverviewData data;
-        Vice.Shared.VersionCard versionCard;
+        Vice.Shared.VersionChip versionChip;
+        Vice.Shared.VersionBar versionBar;
         RangeReport report;
         bool active, shotMode;
         int request;
@@ -721,18 +722,17 @@ namespace TrackVice
         }
 
 
-        // The installed version and the update check, under the headline. Set once by the window.
-        public Vice.Shared.VersionCard VersionCard
+        // The version chip after the headline and the bar for a newer release under it. Set once by the window.
+        public void SetVersion(Vice.Shared.VersionChip chip, Vice.Shared.VersionBar bar)
         {
-            get { return versionCard; }
-            set
-            {
-                if (versionCard != null || value == null) return;
-                versionCard = value;
-                versionCard.Relayout += delegate { Relayout(); };
-                col.Controls.Add(versionCard);
-                Relayout();
-            }
+            if (versionChip != null || chip == null || bar == null) return;
+            versionChip = chip;
+            versionBar = bar;
+            chip.Relayout += delegate { Relayout(); };
+            bar.Relayout += delegate { Relayout(); };
+            col.Controls.Add(chip);
+            col.Controls.Add(bar);
+            Relayout();
         }
 
         public override string Id { get { return ShellPages.Overview; } }
@@ -936,13 +936,22 @@ namespace TrackVice
             int half = two ? (w - gap) / 2 : w;
             int y = 0;
             col.SuspendLayout();
+            if (versionChip != null) headline.Reserve = versionChip.Measure().Width + Dpi.S(12);
             int hh = headline.Measure(w);
             headline.SetBounds(0, y, w, hh);
-            y += hh + Dpi.S(16);
-            if (versionCard != null && versionCard.Visible)
+            if (versionChip != null)
             {
-                int vh = versionCard.Measure(w);
-                versionCard.SetBounds(0, y, w, vh);
+                Size cs = versionChip.Measure();
+                headline.Reserve = cs.Width + Dpi.S(12);
+                int cx = Math.Min(headline.TitleRight + Dpi.S(12), w - cs.Width);
+                versionChip.SetBounds(Math.Max(0, cx), y + Math.Max(0, (OvFonts.Headline.Height - cs.Height) / 2), cs.Width, cs.Height);
+                versionChip.BringToFront();
+            }
+            y += hh + Dpi.S(16);
+            if (versionBar != null && versionBar.Wanted)
+            {
+                int vh = versionBar.Measure(w);
+                versionBar.SetBounds(0, y, w, vh);
                 y += vh + Dpi.S(16);
             }
             if (partial.Visible)
@@ -1009,7 +1018,7 @@ namespace TrackVice
             attention.ApplyTheme(t);
             customers.ApplyTheme(t);
             setup.ApplyTheme(t);
-            if (versionCard != null) versionCard.Invalidate();
+            if (versionChip != null) { versionChip.Invalidate(); versionBar.Invalidate(); }
             Invalidate(true);
         }
 
@@ -1055,7 +1064,7 @@ namespace TrackVice
             p.AttentionClicked += delegate (AttentionTile t) { Safe.Run(delegate { OpenAttention(t); }); };
             p.SetupClicked += delegate (string id) { Safe.Run(delegate { OverviewSetup(id); }); };
             p.ExtraTiles = delegate { return extraTiles; };
-            p.VersionCard = NewVersionCard();
+            p.SetVersion(NewVersionChip(), NewVersionBar());
             p.Needs = delegate (string side)
             {
                 SideFacts f = Facts();

@@ -25,6 +25,12 @@ namespace TrackVice
         public string SigUrl;
         public string Notes;
         public DateTime CheckedUtc;
+        // For a failed check: the exact reason for Settings (such as "ProtocolError 403 rate limit"), when TrackVice tried,
+        // and whether GitHub only asked it to wait (Wait, with the time of the next try in RetryUtc), which is not an error.
+        public string Detail;
+        public DateTime TriedUtc;
+        public bool Wait;
+        public DateTime RetryUtc;
 
         // An MSI install takes the MSI, a copy run from a folder the exe. Both need SHA256SUMS.txt, and its signature
         // when this TrackVice has a release key.
@@ -181,8 +187,17 @@ namespace TrackVice
         // Says why no check or download may happen now, or null. Unless the window sets it, nothing may happen.
         public static Func<string> Gate = delegate { return UpdateGate.NoWindow; };
 
-        // Reads a URL as text. Replaced in the tests.
+        // Reads a URL as text, for the download counts. Replaced in the tests.
         public static Func<string, string> Fetch = FetchText;
+
+        // Asks GitHub for the update check. Throws a WebException when there is no answer at all. Replaced in the tests.
+        public static Func<UpdateRequest, UpdateReply> Send = SendRequest;
+
+        // The clock. Replaced in the tests.
+        public static Func<DateTime> UtcNow = delegate { return DateTime.UtcNow; };
+
+        // The page that redirects to the latest release; it does not use the API, so it is not counted against its limit.
+        public const string LatestPageUrl = ReleasesUrl + "/latest";
 
         public static bool HandedOff;
 
@@ -273,34 +288,200 @@ namespace TrackVice
             return c;
         }
 
-        public static void CheckAsync(Action<AppUpdateInfo> done)
+        // manual: Check now, or a look before Update. An automatic check keeps still while GitHub has asked TrackVice to wait.
+        public static void CheckAsync(Action<AppUpdateInfo> done, bool manual)
         {
             ThreadPool.QueueUserWorkItem(delegate
             {
-                AppUpdateInfo r = Check();
+                AppUpdateInfo r = Check(manual);
                 if (done != null) done(r);
             });
         }
 
+        // Where the answer of releases/latest is kept with its ETag. Null: nowhere. Replaced in the tests.
+        public static string CachePath = DefaultCachePath();
+
+        static string DefaultCachePath()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return string.IsNullOrEmpty(local) ? null : Path.Combine(Path.Combine(local, "TrackVice"), "update-latest.txt");
+        }
+
+        static DateTime? ReadTicks(string name)
+        {
+            long ticks;
+            string s = Prefs.Get(name);
+            if (string.IsNullOrEmpty(s) || !long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out ticks)) return null;
+            try { return new DateTime(ticks, DateTimeKind.Utc); }
+            catch (ArgumentException) { return null; }
+        }
+
+        static void WriteTicks(string name, DateTime? value)
+        {
+            Prefs.Set(name, value.HasValue ? value.Value.Ticks.ToString(CultureInfo.InvariantCulture) : null);
+        }
+
+        // Until when GitHub has asked TrackVice to wait, or null.
+        public static DateTime? WaitUntil
+        {
+            get { return ReadTicks("UpdateWaitUntil"); }
+            set { WriteTicks("UpdateWaitUntil", value); }
+        }
+
+        // When the last check failed, the time of that try; null when the last try worked.
+        public static DateTime? LastFailedTry
+        {
+            get { return ReadTicks("UpdateTried"); }
+            set { WriteTicks("UpdateTried", value); }
+        }
+
         public static AppUpdateInfo Check()
+        {
+            return Check(true);
+        }
+
+        public static AppUpdateInfo Check(bool manual)
         {
             AppUpdateInfo r = new AppUpdateInfo();
             string blocked = Blocked;
             if (blocked != null) { r.Error = blocked; return r; }
+            DateTime now = UtcNow();
+            DateTime? until = WaitUntil;
+            if (UpdateReasons.ShouldSkip(until, now, manual))
+            {
+                // No call to GitHub: the answer kept from the last one when there is one, otherwise the wait.
+                UpdateCache kept = UpdateCache.Load(CachePath);
+                if (kept != null)
+                {
+                    Parse(kept.Body, Program.Version, r);
+                    r.CheckedUtc = kept.SavedUtc;
+                    if (r.Error == null) return r;
+                    r = new AppUpdateInfo();
+                }
+                r.Wait = true;
+                r.RetryUtc = until.Value;
+                r.Error = UpdateReasons.WaitText(until.Value);
+                r.Detail = "Waiting until " + UpdateReasons.Clock(until.Value);
+                return r;
+            }
+            UpdateFailure f;
+            int code = 0;
             try
             {
-                string json = Fetch(ApiUrl);
-                Parse(json, Program.Version, r);
-                r.CheckedUtc = DateTime.UtcNow;
-                Prefs.Set("UpdateChecked", r.CheckedUtc.Ticks.ToString(CultureInfo.InvariantCulture));
+                UpdateCache cache = UpdateCache.Load(CachePath);
+                UpdateRequest q = new UpdateRequest();
+                q.Url = ApiUrl;
+                q.Accept = "application/vnd.github+json";
+                if (cache != null) { q.IfNoneMatch = cache.ETag; q.IfModifiedSince = cache.LastModified; }
+                UpdateReply a = Send(q);
+                if (a.Status == 200 || (a.Status == 304 && cache != null))
+                {
+                    string json = a.Status == 200 ? a.Body : cache.Body;
+                    if (a.Status == 200) UpdateCache.Save(CachePath, a.ETag, a.LastModified, json, now);
+                    else UpdateCache.Save(CachePath, cache.ETag, cache.LastModified, json, now);
+                    // With no call left, the next try waits for the reset; otherwise an old wait is over.
+                    if (a.RateRemaining != null && a.RateRemaining.Trim() == "0") WaitUntil = UpdateReasons.RetryAt(a.RateReset, a.RetryAfter, now);
+                    else if (WaitUntil.HasValue) WaitUntil = null;
+                    Parse(json, Program.Version, r);
+                    r.CheckedUtc = now;
+                    if (r.Error != null) { RecordTry(r, now); return r; }
+                    RecordChecked(r);
+                    return r;
+                }
+                code = a.Status;
+                f = UpdateReasons.ForReply(a, now);
             }
-            catch (WebException ex)
+            catch (WebException ex) { f = UpdateReasons.ForException(ex); }
+            catch (Exception ex) { f = UpdateReasons.ForException(ex); }
+            if (f.Wait) WaitUntil = f.RetryUtc;
+            if (code == 403 || code == 429)
             {
-                HttpWebResponse hr = ex.Response as HttpWebResponse;
-                r.Error = hr != null && hr.StatusCode == HttpStatusCode.NotFound ? "No release has been published yet." : "GitHub could not be reached.";
+                // The API is limited or blocked: the release page of github.com says the same without it.
+                AppUpdateInfo alt = CheckPages(now);
+                if (alt != null && (alt.Error == null || alt.Latest != null)) return alt;
             }
-            catch (Exception) { r.Error = "GitHub could not be reached."; }
+            r.Error = f.Text;
+            r.Detail = f.Detail;
+            r.Wait = f.Wait;
+            r.RetryUtc = f.RetryUtc;
+            RecordTry(r, now);
             return r;
+        }
+
+        static void RecordChecked(AppUpdateInfo r)
+        {
+            Prefs.Set("UpdateChecked", r.CheckedUtc.Ticks.ToString(CultureInfo.InvariantCulture));
+            LastFailedTry = null;
+        }
+
+        static void RecordTry(AppUpdateInfo r, DateTime now)
+        {
+            r.TriedUtc = now;
+            LastFailedTry = now;
+        }
+
+        // The latest release without the API: github.com/<repo>/releases/latest redirects to the tag, and the files of a
+        // release have fixed addresses. Pre-releases do not come through it. Null when it does not work either.
+        static AppUpdateInfo CheckPages(DateTime now)
+        {
+            try
+            {
+                UpdateRequest q = new UpdateRequest();
+                q.Url = LatestPageUrl;
+                q.Accept = "text/html";
+                q.NoRedirect = true;
+                UpdateReply a = Send(q);
+                if (a.Status < 300 || a.Status > 399) return null;
+                string tag = UpdateReasons.TagFromLocation(LatestPageUrl, a.Location);
+                if (tag == null) return null;
+                AppUpdateInfo r = new AppUpdateInfo();
+                r.Latest = tag.TrimStart('v', 'V');
+                r.Url = ReleasesUrl + "/tag/" + tag;
+                r.Prerelease = r.Latest.IndexOf('-') >= 0;
+                r.Newer = !r.Prerelease && IsNewer(r.Latest, Program.Version);
+                r.MsiUrl = UpdateReasons.AssetUrl(tag, MsiName);
+                r.ExeUrl = UpdateReasons.AssetUrl(tag, ExeName);
+                if (r.Newer)
+                {
+                    // SHA256SUMS.txt (and its signature) are added last: a release without them is still being published.
+                    r.SumsUrl = Exists(UpdateReasons.AssetUrl(tag, SumsName));
+                    r.SigUrl = Exists(UpdateReasons.AssetUrl(tag, ReleaseSignature.SigName));
+                    r.Notes = NotesFromChangelog(tag, r.Latest);
+                }
+                r.CheckedUtc = now;
+                r.Detail = "github.com";
+                RecordChecked(r);
+                return r;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // The address when the file is there (a HEAD that is not an error), otherwise null.
+        static string Exists(string url)
+        {
+            if (url == null) return null;
+            UpdateRequest h = new UpdateRequest();
+            h.Url = url;
+            h.Head = true;
+            h.NoRedirect = true;
+            UpdateReply s = Send(h);
+            return s.Status >= 200 && s.Status < 400 ? url : null;
+        }
+
+        // The section of this version in CHANGELOG.md at its tag, or null: the release page has the notes then.
+        static string NotesFromChangelog(string tag, string version)
+        {
+            try
+            {
+                UpdateRequest n = new UpdateRequest();
+                n.Url = UpdateReasons.ChangelogUrl(tag);
+                UpdateReply a = Send(n);
+                if (a.Status != 200 || string.IsNullOrEmpty(a.Body)) return null;
+                string notes = UpdateReasons.NotesFromChangelog(a.Body, version);
+                if (string.IsNullOrEmpty(notes)) return null;
+                return notes.Length > MaxNotes ? notes.Substring(0, MaxNotes) : notes;
+            }
+            catch (Exception) { return null; }
         }
 
         static readonly Regex RxTag = new Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
@@ -410,6 +591,55 @@ namespace TrackVice
         static string FetchText(string url)
         {
             return GitHubFiles.FetchText(url);
+        }
+
+        static UpdateReply SendRequest(UpdateRequest q)
+        {
+            string url = q.Url;
+            for (int hop = 0; hop <= GitHubFiles.MaxRedirects; hop++)
+            {
+                HttpWebRequest req = GitHubFiles.Request(url, 10000);
+                if (q.Accept != null) req.Accept = q.Accept;
+                if (q.Head) req.Method = "HEAD";
+                if (!string.IsNullOrEmpty(q.IfNoneMatch)) req.Headers[HttpRequestHeader.IfNoneMatch] = q.IfNoneMatch;
+                DateTime since;
+                if (!string.IsNullOrEmpty(q.IfModifiedSince) && DateTime.TryParse(q.IfModifiedSince, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out since)) req.IfModifiedSince = since;
+                HttpWebResponse resp;
+                try { resp = (HttpWebResponse)req.GetResponse(); }
+                catch (WebException ex)
+                {
+                    resp = ex.Response as HttpWebResponse;
+                    if (resp == null) throw;
+                }
+                using (resp)
+                {
+                    UpdateReply a = new UpdateReply();
+                    a.Status = (int)resp.StatusCode;
+                    a.Reason = resp.StatusDescription;
+                    a.ETag = resp.Headers["ETag"];
+                    a.LastModified = resp.Headers["Last-Modified"];
+                    a.Location = resp.Headers["Location"];
+                    a.RateRemaining = resp.Headers["X-RateLimit-Remaining"];
+                    a.RateReset = resp.Headers["X-RateLimit-Reset"];
+                    a.RetryAfter = resp.Headers["Retry-After"];
+                    if (a.Status >= 300 && a.Status <= 399 && a.Status != 304)
+                    {
+                        if (q.NoRedirect) return a;
+                        url = GitHubFiles.NextUrl(url, a.Location);
+                        continue;
+                    }
+                    if (!q.Head && a.Status != 304)
+                    {
+                        try
+                        {
+                            using (Stream s = resp.GetResponseStream()) a.Body = GitHubFiles.ReadText(s, a.Status == 200 ? GitHubFiles.MaxText : 65536);
+                        }
+                        catch (Exception) { if (a.Status == 200) throw; }
+                    }
+                    return a;
+                }
+            }
+            throw new WebException("GitHub sent too many redirects.");
         }
 
         static void Download(string url, string path, Action<int> progress)
@@ -712,6 +942,9 @@ namespace TrackVice
         void Status(string text);
         void Problem(string text);
         void Finish();
+        // While TrackVice waits for another installation, Close in the window stops the update instead of being ignored.
+        void AllowStop(bool on);
+        bool StopRequested { get; }
     }
 
     // The helper started with --apply-update: waits for TrackVice to close, installs the MSI or replaces the exe, and starts TrackVice again.
@@ -723,6 +956,16 @@ namespace TrackVice
         readonly string[] reopen;
         public readonly string Version;
         public int Result = 1;
+        // The wait for Windows Installer and the run of msiexec, replaced in the tests. Hold keeps the checked MSI open.
+        public Func<bool> Busy = InstallerWait.MutexBusy;
+        public Func<DateTime> Now = delegate { return DateTime.UtcNow; };
+        public Action<int> Sleep = delegate (int ms) { Thread.Sleep(ms); };
+        public TimeSpan WaitLimit = InstallerWait.Limit, RetryGap = InstallerWait.RetryGap;
+        public Func<IDisposable> Hold;
+        public Func<int> RunMsi;
+        // Starts TrackVice again: null when it started, else what to say. Replaced in the tests.
+        public Func<string> StartAgain;
+        IUpdateProgress progress;
 
         public UpdateJob(string[] args)
         {
@@ -737,10 +980,29 @@ namespace TrackVice
             reopen = new string[Math.Max(0, args.Length - 5)];
             Array.Copy(args, 5, reopen, 0, reopen.Length);
             Version = AppUpdate.FolderVersion(file);
+            Hold = delegate { return AppUpdate.OpenChecked(file, hash); };
+            RunMsi = StartMsiexec;
+            StartAgain = StartTrackVice;
+        }
+
+        string StartTrackVice()
+        {
+            try
+            {
+                StringBuilder a = new StringBuilder();
+                foreach (string p in reopen) if (!string.IsNullOrEmpty(p)) a.Append(' ').Append(LogViceLink.Quote(p));
+                System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo(target, a.ToString().Trim());
+                start.UseShellExecute = false;
+                start.WorkingDirectory = Path.GetDirectoryName(target);
+                System.Diagnostics.Process.Start(start);
+                return null;
+            }
+            catch (Exception ex) { return "TrackVice could not start again: " + ex.Message; }
         }
 
         public void Run(IUpdateProgress ui)
         {
+            progress = ui;
             string problem = null;
             try
             {
@@ -761,7 +1023,7 @@ namespace TrackVice
                 CloseOthers();
                 if (msi)
                 {
-                    ui.Status("Installing TrackVice" + (Version != null ? " " + Version : "") + ". Windows asks for administrator rights.");
+                    ui.Status(InstallingText());
                     problem = InstallMsi();
                 }
                 else
@@ -771,19 +1033,13 @@ namespace TrackVice
                 }
             }
             catch (Exception ex) { problem = "The update stopped: " + ex.Message; }
-            if (problem != null) ui.Problem(problem);
+            // A stop in the window is the person's choice: no message, TrackVice just starts again.
+            bool stopped = ui.StopRequested;
+            if (problem != null && !stopped) ui.Problem(problem);
             ui.Status("Starting TrackVice…");
-            try
-            {
-                StringBuilder a = new StringBuilder();
-                foreach (string p in reopen) if (!string.IsNullOrEmpty(p)) a.Append(' ').Append(LogViceLink.Quote(p));
-                System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo(target, a.ToString().Trim());
-                start.UseShellExecute = false;
-                start.WorkingDirectory = Path.GetDirectoryName(target);
-                System.Diagnostics.Process.Start(start);
-            }
-            catch (Exception ex) { ui.Problem("TrackVice could not start again: " + ex.Message); }
-            Result = problem == null ? 0 : 1;
+            string again = StartAgain();
+            if (again != null) ui.Problem(again);
+            Result = problem == null && !stopped ? 0 : 1;
             ui.Finish();
         }
 
@@ -820,33 +1076,99 @@ namespace TrackVice
             catch (Exception) { }
         }
 
-        // /qn: Windows Installer shows no window of its own, so the only window is this helper. QUIETCLOSE=1: TrackVice is
-        // closed by the helper already, and the MSI then skips its own step for that, which opens a console window.
+        string InstallingText()
+        {
+            return "Installing TrackVice" + (Version != null ? " " + Version : "") + ". Windows asks for administrator rights.";
+        }
+
+        // The text of a Windows Installer exit code, or null when it went well (0, restart needed, restart started).
+        public static string ExitProblem(int code, string log)
+        {
+            if (code == 1618) return "Another installation is running. Try again when it has finished.";
+            if (code != 0 && code != 3010 && code != 1641)
+                return "The installation ended with code " + code + ". The installer log is " + log + ".";
+            return null;
+        }
+
+        bool Stop()
+        {
+            return progress != null && progress.StopRequested;
+        }
+
+        void Show(string text)
+        {
+            if (progress != null) progress.Status(text);
+        }
+
+        // Waits while another installation runs. Shows the wait while it lasts.
+        WaitResult WaitForInstaller(out bool shown)
+        {
+            bool told = false;
+            WaitResult w = InstallerWait.Wait(Busy, Now, Sleep, Stop, WaitLimit, delegate
+            {
+                told = true;
+                if (progress != null) progress.AllowStop(true);
+                Show(InstallerWait.WaitText);
+            });
+            shown = told;
+            return w;
+        }
+
+        string Ended(string text)
+        {
+            if (progress != null) progress.AllowStop(false);
+            return text;
+        }
+
+        // Waits while another installation runs, then runs msiexec. On 1618 it waits again and tries again, up to Retries times,
+        // RetryGap apart. The MSI stays open and checked through all of it, so the one that was checked is the one installed.
         string InstallMsi()
         {
             string log = Path.Combine(Path.GetDirectoryName(file), "install.log");
             try
             {
-                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
-                    "/i " + LogViceLink.Quote(file) + " /qn /norestart QUIETCLOSE=1 /l*v " + LogViceLink.Quote(log));
-                psi.UseShellExecute = true;
-                psi.Verb = "runas";
-                // Held open for reading only until msiexec has finished, so the checked MSI is the one installed.
-                using (FileStream held = AppUpdate.OpenChecked(file, hash))
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+                using (IDisposable held = Hold())
                 {
-                    p.WaitForExit();
-                    int code = p.ExitCode;
-                    if (code == 1618) return "Another installation is running. Try again when it has finished.";
-                    if (code != 0 && code != 3010 && code != 1641)
-                        return "The installation ended with code " + code + ". The installer log is " + log + ".";
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        bool shown;
+                        WaitResult w = WaitForInstaller(out shown);
+                        if (w == WaitResult.Stopped) return Ended(InstallerWait.StoppedText);
+                        if (w == WaitResult.TimedOut) return Ended(InstallerWait.BusyFailure);
+                        if (shown)
+                        {
+                            if (progress != null) progress.AllowStop(false);
+                            Show(InstallingText());
+                        }
+                        int code = RunMsi();
+                        if (code != 1618) return ExitProblem(code, log);
+                        if (attempt >= InstallerWait.Retries) return Ended(InstallerWait.BusyFailure);
+                        if (progress != null) progress.AllowStop(true);
+                        Show(InstallerWait.WaitText);
+                        if (!InstallerWait.Pause(RetryGap, Now, Sleep, Stop)) return Ended(InstallerWait.StoppedText);
+                    }
                 }
-                return null;
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
                 return ex.NativeErrorCode == 1223 ? "The update was not installed, because administrator rights were not given." : "The installer could not start: " + ex.Message;
+            }
+        }
+
+        // /qn: Windows Installer shows no window of its own, so the only window is this helper. QUIETCLOSE=1: TrackVice is
+        // closed by the helper already, and the MSI then skips its own step for that, which opens a console window.
+        int StartMsiexec()
+        {
+            string log = Path.Combine(Path.GetDirectoryName(file), "install.log");
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe"),
+                "/i " + LogViceLink.Quote(file) + " /qn /norestart QUIETCLOSE=1 /l*v " + LogViceLink.Quote(log));
+            psi.UseShellExecute = true;
+            psi.Verb = "runas";
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+            {
+                p.WaitForExit();
+                return p.ExitCode;
             }
         }
 

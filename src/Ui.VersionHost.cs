@@ -6,7 +6,7 @@ namespace TrackVice
     using System.Windows.Forms;
     using Vice.Shared;
 
-    // The version card on Overview, in both layouts: TrackVice's side of src/VersionCard.cs and src/Ui.VersionCard.cs.
+    // The version chip and the update bar on Overview, in both layouts: TrackVice's side of src/VersionCard.cs and src/Ui.VersionCard.cs.
     public sealed partial class MainForm
     {
         VersionCardDriver versionDriver;
@@ -26,13 +26,26 @@ namespace TrackVice
             }
         }
 
-        VersionCard NewVersionCard()
+        // One chip and one bar for each page; both show the one model of the window.
+        VersionChip NewVersionChip()
         {
-            VersionCard c = new VersionCard(VersionDriver.Model);
-            c.Font = Fonts.Ui;
+            VersionChip c = new VersionChip(VersionDriver.Model);
+            c.Font = Fonts.Small;
             c.UiScale = Dpi.Scale;
+            c.Animate = start.Shot == null;
+            c.Activated += delegate { OpenSettings(SettingsCatalog.Updates, null); };
             return c;
         }
+
+        VersionBar NewVersionBar()
+        {
+            VersionBar b = new VersionBar(VersionDriver.Model);
+            b.Font = Fonts.Ui;
+            b.UiScale = Dpi.Scale;
+            return b;
+        }
+
+        const string DismissedKey = "UpdateBarDismissed";
 
         // The check at once when the window is shown, then every 6 hours. Not in a picture: it shows its made-up state.
         void OpenVersionCard()
@@ -98,6 +111,18 @@ namespace TrackVice
 
             public bool CheckOn { get { return AppUpdate.Enabled; } }
 
+            // The newest version whose bar was closed. A picture never reads or writes it.
+            string shotDismissed;
+            public string DismissedVersion
+            {
+                get { return f.start.Shot != null ? shotDismissed : AppUpdate.Prefs.Get(DismissedKey); }
+                set
+                {
+                    if (f.start.Shot != null) shotDismissed = value;
+                    else AppUpdate.Prefs.Set(DismissedKey, string.IsNullOrEmpty(value) ? null : value);
+                }
+            }
+
             public void CheckNow(Action<VersionCheck> done)
             {
                 UpdatesUi.Wire();
@@ -107,7 +132,7 @@ namespace TrackVice
                 {
                     f.UpdateInvoke(delegate { f.UpdateFound(r); });
                     done(VersionHost.ToCard(r));
-                });
+                }, f.versionDriver != null && f.versionDriver.Model.Manual);
             }
 
             // Looks at the release again, then installs what it found, as the status bar's Install does.

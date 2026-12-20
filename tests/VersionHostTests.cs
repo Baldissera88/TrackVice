@@ -34,6 +34,9 @@ namespace TrackVice.Tests
             T.Check(c.Latest == "3.1.0" && c.Newer && c.Error == null && c.CheckedUtc.Hour == 7, "card: a newer release");
             c = VersionHost.ToCard(Info(null, true, "GitHub could not be reached."));
             T.Check(!c.Newer && c.Error == "GitHub could not be reached.", "card: an error is never news");
+            AppUpdateInfo wait = Info(null, false, UpdateReasons.WaitText(new DateTime(2026, 12, 16, 9, 42, 0, DateTimeKind.Utc)));
+            wait.Wait = true;
+            T.Check(VersionHost.ToCard(wait).Wait && !VersionHost.ToCard(Info(null, false, "GitHub could not be reached.")).Wait, "card: a limit of GitHub is a wait, not a failure");
         }
 
         static void Pick()
@@ -77,6 +80,7 @@ namespace TrackVice.Tests
             public bool PolicyOff { get { return false; } }
             public bool InstallOff { get { return false; } }
             public bool CheckOn { get { return true; } }
+            public string DismissedVersion { get { return ""; } set { } }
             public void CheckNow(Action<VersionCheck> done) { }
             public void Install(VersionCheck shown, Action<VersionCheck> resolved) { }
             public void WhatsNew() { }
@@ -85,17 +89,23 @@ namespace TrackVice.Tests
         static void Shots()
         {
             DateTime day = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Local);
-            string[] want = { "Checking for updates\u2026", "Up to date, checked at 08:41", "3.1.0 is ready", "GitHub could not be reached", "Update check is off", "Updates are managed by your organization", "3.1.0 is ready" };
+            string[] want = { "Checking for updates\u2026", "Up to date, checked at 08:41", "3.1.0 is ready", "GitHub could not be reached", "Update check is off", "Updates are managed by your organization", "3.1.0 is ready", "GitHub asked TrackVice to wait. It checks again after 10:42", "The connection to GitHub was not trusted. A proxy that inspects HTTPS may be in the way" };
             for (int k = 0; k < VersionHost.ShotStates.Length; k++)
             {
                 VersionCardModel m = new VersionCardModel(new Host());
                 VersionHost.Shot(m, VersionHost.ShotStates[k], "3.0.3", day);
-                T.Eq(want[k], m.View().Status, "picture of the card: " + VersionHost.ShotStates[k]);
+                T.Eq(want[k], m.View().Status, "picture of the chip: " + VersionHost.ShotStates[k]);
             }
+            VersionCardModel rd = new VersionCardModel(new Host());
+            VersionHost.Shot(rd, "ready", "3.0.3", day);
+            VersionCardModel of = new VersionCardModel(new Host());
+            VersionHost.Shot(of, "offline", "3.0.3", day);
+            T.Check(rd.State == VersionCardState.Available && rd.View().BarVisible && rd.View().BarText.EndsWith("3.1.0 is ready"), "picture of the bar: ready");
+            T.Check(of.State == VersionCardState.Failed && of.View().Dot == ChipDot.Grey, "picture of the chip: offline");
             VersionCardModel d = new VersionCardModel(new Host());
             VersionHost.Shot(d, null, "3.0.3", day);
-            T.Check(d.State == VersionCardState.UpToDate, "picture of the card: up to date when no state is given");
-            T.Check(VersionHost.NextMinor("3.0.3") == "3.1.0" && VersionHost.NextMinor("x") == "3.1.0" && VersionHost.NextMinor("4.9.1") == "4.10.0", "picture of the card: the next version");
+            T.Check(d.State == VersionCardState.UpToDate, "picture of the chip: up to date when no state is given");
+            T.Check(VersionHost.NextMinor("3.0.3") == "3.1.0" && VersionHost.NextMinor("x") == "3.1.0" && VersionHost.NextMinor("4.9.1") == "4.10.0", "picture of the chip: the next version");
         }
 
         static string Src(string name)
@@ -105,8 +115,9 @@ namespace TrackVice.Tests
 
         static void Wired()
         {
-            T.Check(Src("Ui.OverviewHost.cs").Contains("p.VersionCard = NewVersionCard();"), "card on the classic Overview");
-            T.Check(Src("Ui.V3Overview.cs").Contains("p.VersionCard = NewVersionCard();"), "card on the new Overview");
+            T.Check(Src("Ui.OverviewHost.cs").Contains("p.SetVersion(NewVersionChip(), NewVersionBar());"), "chip and bar on the classic Overview");
+            T.Check(Src("Ui.V3Overview.cs").Contains("p.SetVersion(NewVersionChip(), NewVersionBar());"), "chip and bar on the new Overview");
+            T.Check(Src("Ui.VersionHost.cs").Contains("OpenSettings(SettingsCatalog.Updates, null)"), "the chip opens Settings > Updates");
             string up = Src("Ui.AppUpdate.cs");
             T.Check(up.Contains("OpenVersionCard();") && !up.Contains("FirstCheckAfter.TotalMilliseconds"), "the check at open is the card's, with no delay");
             T.Check(Src("Ui.VersionHost.cs").Contains("if (start.Shot != null) return;"), "no check in a picture");
