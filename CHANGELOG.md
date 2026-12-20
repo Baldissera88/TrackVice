@@ -1,5 +1,9 @@
 # Changelog
 
+## TrackVice 3.1.0
+
+20 December 2026.
+
 ## TrackVice 3.0.6
 
 18 December 2026.
