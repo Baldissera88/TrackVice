@@ -415,6 +415,7 @@ namespace TrackVice
                 // A phone judged on the list alone says so in the reason; the page says it once (NoDetailLine).
                 if (!v.HasDetail && r.Reason.EndsWith(MobileVerdicts.NotLookedAt.Trim(), StringComparison.Ordinal))
                     r.Reason = r.Reason.Substring(0, r.Reason.Length - MobileVerdicts.NotLookedAt.Trim().Length).TrimEnd();
+                r.Reason = ListReason(r.Reason);
                 rows.Add(r);
             }
             rows.Sort(delegate (MobileRow a, MobileRow b)
@@ -427,6 +428,19 @@ namespace TrackVice
                 if (c != 0) return c;
                 return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
             });
+        }
+
+        // The reason on a row is the first two sentences (the item and what is wrong with it) and the count of more problems.
+        // The advice that follows is in the details of the phone.
+        static string ListReason(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            string tail = "";
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(s, @" (\d+ more problems?\.)$");
+            if (m.Success) { tail = " " + m.Groups[1].Value; s = s.Substring(0, m.Index); }
+            string[] parts = s.Split(new string[] { ". " }, StringSplitOptions.None);
+            if (parts.Length <= 2) return s + tail;
+            return parts[0] + ". " + (parts[1].EndsWith(".", StringComparison.Ordinal) ? parts[1] : parts[1] + ".") + tail;
         }
 
         static string Clean(string s, string fallback)
