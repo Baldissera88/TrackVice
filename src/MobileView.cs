@@ -141,6 +141,8 @@ namespace TrackVice
     // The words of the page that more than one place needs.
     public static class MobileText
     {
+        // The phone glyph of the icon font (Segoe MDL2 Assets, CellPhone), for the sidebar and the palette.
+        public const string Glyph = "\uE8EA";
         public const string PageTitle = "Mobile", MenuEntry = "Phones and tablets in Intune\u2026";
         public const string Intro = "Phones check in with Intune every few hours. What you see is the last thing Intune heard.";
         public const string SearchCue = "Search phones\u2026";
@@ -344,15 +346,17 @@ namespace TrackVice
             return AdminConsent.Message(tenant, clientId, ScopesWith(currentScopes));
         }
 
+        // The two permissions the page needs besides the one for managed devices, as "A and B".
         public static string Names()
         {
             List<string> l = new List<string>();
             foreach (string s in AppPermissions.MobileScopes())
             {
+                if (string.Equals(s, GraphClient.Scope, StringComparison.OrdinalIgnoreCase)) continue;
                 int slash = s.LastIndexOf('/');
                 l.Add(slash >= 0 ? s.Substring(slash + 1) : s);
             }
-            return string.Join(", ", l.ToArray());
+            return string.Join(" and ", l.ToArray());
         }
 
         // The short message to whoever gives the Intune role (Copy request).
@@ -410,6 +414,8 @@ namespace TrackVice
         public bool Loading;
         // A cleaned sentence when the whole read failed.
         public string ErrorText = "";
+        // True when the sign-in is known to lack the mobile permissions: the page asks for them before it reads.
+        public bool ConsentMissing;
         // The sign-in's scopes, to tell a missing permission from other trouble on the apps and profiles.
         public string Account = "";
         // For tests: the local time of a UTC time.
@@ -756,6 +762,7 @@ namespace TrackVice
             get
             {
                 if (!SignedIn) return MobilePageKind.NotSignedIn;
+                if (ConsentMissing) return MobilePageKind.ConsentMissing;
                 if (list == null) return Loading ? MobilePageKind.Loading : ErrorText.Length > 0 ? MobilePageKind.Error : MobilePageKind.Loading;
                 if (list.NeedsScope) return MobilePageKind.ConsentMissing;
                 if (list.NoRole) return MobilePageKind.NoRole;
@@ -1220,6 +1227,20 @@ namespace TrackVice
             th.Start();
             return th;
         }
+    }
+
+    // SEAM: the pieces the integration pass swaps. Until then the page uses the simple verdicts and its own made-up phones,
+    // and a real sign-in has no source (the page says so).
+    public static class MobileSeam
+    {
+        // Package A: the source over Microsoft Graph for a sign-in. Null until it is wired.
+        public static Func<IGraph, IMobileSource> GraphSource;
+
+        // Package B: the made-up phones of --demo mobile.
+        public static Func<IMobileSource> DemoSource = delegate { return new MobileViewDemo(); };
+
+        // Package B: the verdicts, ages and error notes.
+        public static Func<IMobileVerdicts> Verdicts = delegate { return new SimpleMobileVerdicts(); };
     }
 
     // The wizard's switch for phones and tablets (the Intune sign-in step) and the lines it adds. Off by default.

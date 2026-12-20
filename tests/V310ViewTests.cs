@@ -165,6 +165,12 @@ namespace TrackVice.Tests
             T.Check(m.Kind == MobilePageKind.Error && m.Card().Text == "The sign-in was refused.", "states: a failed read is the error card");
             m.SetList(V310ViewData.List(), Now);
             T.Check(m.Kind == MobilePageKind.Ready && m.Card() == null, "states: with phones there is no card");
+            m.ConsentMissing = true;
+            T.Check(m.Kind == MobilePageKind.ConsentMissing && m.Card().Text.Contains("DeviceManagementApps.Read.All and DeviceManagementConfiguration.Read.All"), "states: a sign-in known to lack the permissions asks before it reads, and names two of them");
+            T.Check(!m.Card().Text.Contains("ManagedDevices"), "states: the consent card does not name the permission the sign-in already has");
+            m.ConsentMissing = false;
+            m.SignedIn = false;
+            T.Check(m.Kind == MobilePageKind.NotSignedIn, "states: not signed in comes before everything");
         }
 
         static void Throttle()

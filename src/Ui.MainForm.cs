@@ -2164,6 +2164,7 @@ namespace TrackVice
                 try { ShotShell(); }
                 catch (Exception ex) { Console.Error.WriteLine("Shot page failed: " + ex); }
             }
+            else if (start.Page == "mobile" && start.IsMobileDemo) page = MobileDialog.ForShot(theme, MakeMobileHost(), start.Pick);
             else if (SettingsDialog.IsShotPage(start.Page)) page = SettingsDialog.ForShot(theme, start.Page, start.Select);
             else if (start.Page == "about") page = new AboutDialog(theme);
             else if (start.Page == "palette") ShotPalette();
@@ -2269,6 +2270,7 @@ namespace TrackVice
                 case Keys.Control | Keys.D4: ShowShellPage(ShellPages.Customers, null, true); return true;
                 case Keys.Control | Keys.D5: ShowShellPage(ShellPages.Reports, null, true); return true;
                 case Keys.Control | Keys.D6: ShowShellPage(ShellPages.Settings, null, true); return true;
+                case Keys.Control | Keys.D7: if (Features.Mobile) ShowShellPage(ShellPages.Mobile, null, true); return Features.Mobile;
                 case Keys.Control | Keys.B: ToggleSidebar(); return true;
                 case Keys.Control | Keys.D: ShowShellPage(ShellPages.Devices, null, true); return true;
                 case Keys.Control | Keys.F:

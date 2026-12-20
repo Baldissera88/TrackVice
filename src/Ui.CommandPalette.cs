@@ -624,6 +624,13 @@ namespace TrackVice
                 p.Glyph = Glyphs.Log;
                 p.Hint = "Ctrl+5";
                 l.Add(p);
+                if (Features.Mobile)
+                {
+                    p = Entry(CommandGroups.Pages, "Mobile", "Phones and tablets in Intune: what needs attention, and the apps, profiles and compliance of each", "phones tablets android iphone ipad intune mobile", delegate { ShowShellPage(ShellPages.Mobile, null, true); });
+                    p.Glyph = MobileText.Glyph;
+                    p.Hint = "Ctrl+7";
+                    l.Add(p);
+                }
             }
             if (LayoutChoice.CanSwitch(layoutPolicy))
             {

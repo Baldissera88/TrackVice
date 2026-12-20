@@ -164,6 +164,8 @@ namespace TrackVice
             StartTrace.Mark("fonts");
             SignInMethod.Store = new PrefsSettingStore();
             WatchPrefs.Current = new WatchPrefs(new PrefsSettingStore());
+            // The Mobile page keeps layout choices only; its row size follows Watch until it has its own.
+            MobilePrefs.Current = new MobilePrefs(new PrefsSettingStore(), delegate { return WatchPrefs.Current != null && WatchPrefs.Current.Compact; });
             try { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); } catch (Exception) { }
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
@@ -215,9 +217,13 @@ namespace TrackVice
                 else if (Directory.Exists(a)) o.Folder = a;
                 else if (a.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && File.Exists(a)) o.File = a;
             }
+            // --demo mobile (and --remote mobile, the classic window) turns the Mobile page on for this run, whatever Features.Mobile
+            // says, so pictures can be taken before the page is offered to everyone. It reads made-up phones only: no network.
+            if (o.Remote == "mobile") { o.Remote = null; o.Page = "mobile"; if (o.Demo == null) o.Demo = MobileDemo.Name; }
+            if (o.IsMobileDemo) Features.Mobile = true;
             // Pictures and demos show made-up Windows paths, not the folder they run from.
             ShownPath.Pretend = o.Demo != null || o.Shot != null;
-            if (o.Shot != null) WatchPrefs.Current.ReadOnly = true;
+            if (o.Shot != null) { WatchPrefs.Current.ReadOnly = true; MobilePrefs.Current.ReadOnly = true; }
             StartTrace.Mark("arguments");
             using (MainForm f = new MainForm(o))
             {

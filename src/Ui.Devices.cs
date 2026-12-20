@@ -348,6 +348,7 @@ namespace TrackVice
             Menus.Add(m, "Overview  (Alt+Home)", delegate { GoHome(true); });
             Menus.Add(m, "Recent devices and search…", delegate { OpenRecentList(""); });
             Menus.Add(m, "Get started…", delegate { OpenGetStartedPage(); });
+            if (Features.Mobile && side != DeviceSides.Sccm) Menus.Add(m, MobileText.MenuEntry, delegate { OpenMobileDialog(); });
             Menus.Separator(m);
 
             ToolStripMenuItem demos = null;

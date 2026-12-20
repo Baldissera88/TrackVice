@@ -200,6 +200,7 @@ namespace TrackVice
                 case ShellPages.Customers: p = MakeCustomersPage(); break;
                 case ShellPages.Reports: p = MakeReportsPage(); break;
                 case ShellPages.Settings: p = MakeSettingsPage(); break;
+                case ShellPages.Mobile: p = MakeMobilePage(); break;
                 default: return null;
             }
             if (p == null) return null;
@@ -535,7 +536,7 @@ namespace TrackVice
             if (p != null)
             {
                 ShotRequest r = new ShotRequest();
-                r.Select = start.Select;
+                r.Select = start.Page == ShellPages.Mobile && start.Pick != null ? start.Pick : start.Select;
                 r.Tab = start.Tab;
                 r.Offline = start.Offline;
                 r.Rows = start.Rows;

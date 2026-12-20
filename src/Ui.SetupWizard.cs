@@ -211,6 +211,15 @@ namespace TrackVice
         // How long the customer's storage keeps sessions and logs, and Live view summaries (Retention).
         readonly Segmented sKeep, sKeepLive;
         readonly FlatButton bArm, bGraph, bSkipIntune, bChange, bSearch, bAdvanced, bTenant;
+        // Phones and tablets (3.1): also ask the Intune sign-in for the permissions of the Mobile page. Off by default, kept only for this window.
+        readonly Toggle gMobile;
+        // The last Intune sign-in of this window asked for the permissions of the Mobile page.
+        bool mobileSignIn;
+
+        bool MobileAsked
+        {
+            get { return mobileSignIn; }
+        }
         WebSignIn armIn, graphIn;
         string armText = "", graphText = "";
         List<AzureSubscription> subs;
@@ -293,6 +302,9 @@ namespace TrackVice
             sKeepLive.Changed += Safe.Wrap(delegate { state.LiveKeepDays = Retention.LiveChoices[sKeepLive.Selected]; });
             bArm = Button("Sign in", delegate { SignInAzure(); });
             bGraph = Button("Sign in", delegate { SignInIntune(); });
+            gMobile = Kept(new Toggle());
+            gMobile.AccessibleName = MobileText.ToggleTitle;
+            gMobile.Changed += delegate { if (!IntuneReady) return; Rebuild(); Nav(); };
             bSkipIntune = Button("Skip: I use a task sequence", delegate { SkipIntune(); });
             bChange = Button("Change", delegate { changing = !changing; if (!changing) TakeChanges(); Rebuild(); Nav(); });
             bSearch = Button("Search", delegate { SearchGroups(); });
@@ -1181,6 +1193,8 @@ namespace TrackVice
                 string desc = graphText.Length > 0 ? graphText : who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "") + " " + SignInText.For(null);
                 ButtonStrip strip = IntuneReady || tenantOpen ? new ButtonStrip(bGraph) : new ButtonStrip(bGraph, bTenant);
                 l.Add(Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip));
+                if (Features.Mobile && Dest == SetupDestinations.Intune)
+                    l.Add(Row(Glyphs2.Device, MobileText.ToggleTitle, MobileText.ToggleText + (IntuneReady && gMobile.On && !MobileAsked ? " Choose Sign in again to ask for them." : ""), gMobile));
                 if (tenantOpen && !IntuneReady) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there. Empty: the tenant of your account.", tTenant));
                 if (Dest == SetupDestinations.Azure && !IntuneReady)
                     l.Add(Row(Glyphs2.Help, "No Intune here?", "For task sequences in SCCM, skip this. Nothing is changed in Intune then.", bSkipIntune));
@@ -1284,7 +1298,9 @@ namespace TrackVice
             if (busy && pending != null && graphIn != null && !graphIn.SignedIn) { ShowCode(pending); return; }
             if (busy) return;
             bool read = Dest == SetupDestinations.Intune;
-            WebSignIn s = SignIns.Get(web, null, tTenant.Text.Trim(), read ? GraphClient.Scope : IntuneSetup.Scopes);
+            bool mobileAsked = read && Features.Mobile && gMobile.On;
+            mobileSignIn = mobileAsked;
+            WebSignIn s = SignIns.Get(web, null, tTenant.Text.Trim(), read ? MobileWizard.ReadScopes(GraphClient.Scope, mobileAsked) : IntuneSetup.Scopes);
             graphIn = s;
             problem = null;
             found = null;
@@ -1299,6 +1315,8 @@ namespace TrackVice
                 string token = s.Token();
                 Func<int> probe = delegate { return web.Send(WebCall.Json("GET", read ? SetupWizard.DevicesProbe : SetupWizard.ScriptsProbe, token, null)).Status; };
                 lines = read ? SetupPreflight.IntuneRead(token, probe) : SetupPreflight.Intune(token, probe, makesGroup);
+                // The line of A for phones and tablets, through the hook (nothing is added while it is not wired).
+                if (read) lines.AddRange(MobileWizard.LinesFor(mobileAsked, token, probe));
             }, delegate
             {
                 intuneLines = lines;
@@ -2232,6 +2250,8 @@ namespace TrackVice
                 list.Primary = true;
                 string next = run.Work != null ? run.Work.Next + " " : "";
                 l.Add(new StatusCard(StatusCard.Kinds.Good, state.Customer + " is set up", next + "Choose " + state.Customer + " at the top, then open Autopilot in Intune to see its devices.", list));
+                if (Features.Mobile && Dest == SetupDestinations.Intune)
+                    l.Add(Row(Glyphs2.Device, MobileWizard.Summary(mobileSignIn), mobileSignIn ? "Mobile in the sidebar shows the phones and tablets of " + state.Customer + ". It only reads." : "The sign-in did not ask for it. Mobile in the sidebar asks the first time it is opened.", null));
             }
             else if (state.FirstDeviceSeen)
             {
