@@ -159,7 +159,9 @@ namespace TrackVice.Tests
             i.Next.Throttled = true;
             i.Next.WaitUntilUtc = c.Now.AddSeconds(60);
             MobileList got = m.ReadList(true);
-            T.Check(object.ReferenceEquals(good, got), "failure: a throttle with nothing read gives back what was kept");
+            T.Check(object.ReferenceEquals(good.Devices, got.Devices), "failure: a throttle with nothing read gives back the phones that were kept");
+            T.Check(got.Throttled && got.WaitUntilUtc == c.Now.AddSeconds(60), "failure: and says Graph asked to wait, until when, so the page shows it and reads again then");
+            T.Check(!good.Throttled, "failure: the kept list itself is not marked as throttled");
             i.Next = new MobileList();
             i.Next.Devices.Add(Dev("a"));
             i.Next.Partial = true;

@@ -63,9 +63,24 @@ namespace TrackVice
                     listAt = Clock();
                     listTtl = l.Partial ? MinReread : ListAge;
                 }
-                else if (kept != null && l != null && l.Throttled && l.Devices.Count == 0) return kept;
+                else if (kept != null && l != null && l.Throttled && l.Devices.Count == 0) return KeptWhileWaiting(kept, l);
             }
             return l;
+        }
+
+        // The phones kept from before, said to be what Graph's wait left: the page then keeps them, shows the wait and reads
+        // again when it is over. The kept list itself is not changed.
+        static MobileList KeptWhileWaiting(MobileList kept, MobileList throttled)
+        {
+            MobileList r = new MobileList();
+            r.Devices = kept.Devices;
+            r.Problems = new List<string>(kept.Problems);
+            foreach (string p in throttled.Problems) if (!r.Problems.Contains(p)) r.Problems.Add(p);
+            r.Throttled = true;
+            r.WaitUntilUtc = throttled.WaitUntilUtc;
+            r.Partial = kept.Partial;
+            r.ReadUtc = kept.ReadUtc;
+            return r;
         }
 
         public MobileDetail ReadDetail(MobileDevice device, bool refresh)
