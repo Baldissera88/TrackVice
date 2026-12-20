@@ -62,7 +62,7 @@ namespace TrackVice
         }
 
         readonly Canvas canvas = new Canvas();
-        List<MobileEntry> entries = new List<MobileEntry>();
+        List<MobileLine> entries = new List<MobileLine>();
         readonly List<int> tops = new List<int>();
         readonly List<int> heights = new List<int>();
         string selectedId;
@@ -104,9 +104,9 @@ namespace TrackVice
 
         public void FocusList() { canvas.Focus(); }
 
-        public void SetEntries(List<MobileEntry> l, string select)
+        public void SetEntries(List<MobileLine> l, string select)
         {
-            entries = l ?? new List<MobileEntry>();
+            entries = l ?? new List<MobileLine>();
             selectedId = select;
             if (curHead.HasValue && IndexOfHead(curHead.Value) < 0) curHead = null;
             RelayKeep();
@@ -138,7 +138,7 @@ namespace TrackVice
             int y = 0;
             tops.Clear();
             heights.Clear();
-            foreach (MobileEntry e in entries)
+            foreach (MobileLine e in entries)
             {
                 int h = e.IsHeader ? HeadH : RowH;
                 tops.Add(y);
@@ -204,7 +204,7 @@ namespace TrackVice
                 int top = tops[k], h = heights[k];
                 if (top + h < clip.Top) continue;
                 if (top > clip.Bottom) break;
-                MobileEntry en = entries[k];
+                MobileLine en = entries[k];
                 Rectangle r = new Rectangle(0, top, c.Width, h);
                 if (en.IsHeader) { PaintHead(g, T, c, en, k, r); continue; }
                 MobileRow row = en.Row;
@@ -221,7 +221,7 @@ namespace TrackVice
             }
         }
 
-        void PaintHead(Graphics g, Theme T, Canvas c, MobileEntry en, int k, Rectangle r)
+        void PaintHead(Graphics g, Theme T, Canvas c, MobileLine en, int k, Rectangle r)
         {
             Color fill = T.CardAlt;
             if (k == hoverIndex) fill = Theme.Mix(fill, T.Hover, 0.7f);
@@ -389,7 +389,7 @@ namespace TrackVice
                     {
                         e.Handled = true;
                         if (cur < 0) break;
-                        MobileEntry en = entries[cur];
+                        MobileLine en = entries[cur];
                         MobileGroup grp = en.Group;
                         bool open = en.IsHeader ? en.Open : true;
                         bool want = e.KeyCode == Keys.Right;
@@ -487,13 +487,13 @@ namespace TrackVice
             this.dialog = dialog;
             model = new MobileViewModel(MobileSeam.Verdicts());
             DoubleBuffered = true;
-            AccessibleName = MobileText.PageTitle;
-            title.Text = MobileText.PageTitle;
+            AccessibleName = MobilePageText.PageTitle;
+            title.Text = MobilePageText.PageTitle;
             title.Font = Fonts.Display;
             title.AutoSize = false;
             customer.Font = Fonts.Heading;
             intro.Font = Fonts.Ui;
-            intro.Text = MobileText.Intro;
+            intro.Text = MobilePageText.Intro;
             readLine.Font = Fonts.Small;
             platforms.Font = Fonts.Small;
             foldLine.Font = Fonts.Small;
@@ -501,7 +501,7 @@ namespace TrackVice
             foreach (Label l in new Label[] { title, customer, intro, readLine, platforms, foldLine, note }) { l.AutoSize = false; l.AutoEllipsis = true; Controls.Add(l); }
             search.BorderStyle = BorderStyle.FixedSingle;
             search.Font = Fonts.Ui;
-            Draw.Cue(search, MobileText.SearchCue);
+            Draw.Cue(search, MobilePageText.SearchCue);
             search.AccessibleName = "Search phones";
             Controls.Add(search);
             bRefresh.Outline = true;
@@ -552,7 +552,7 @@ namespace TrackVice
 
         void AddChip(MobileGroup g, int tone)
         {
-            V3Chip c = new V3Chip(MobileText.GroupKey(g), MobileText.GroupName(g), tone);
+            V3Chip c = new V3Chip(MobilePageText.GroupKey(g), MobilePageText.GroupName(g), tone);
             c.Click += Safe.Wrap(delegate { model.ClickChip(c.ChipId); Render(); });
             chips.Add(c);
             Controls.Add(c);
@@ -1096,7 +1096,7 @@ namespace TrackVice
 
         public V3MobilePage(MobileHost host)
         {
-            AccessibleName = MobileText.PageTitle;
+            AccessibleName = MobilePageText.PageTitle;
             panel = new MobilePanel(host, false);
             panel.Dock = DockStyle.Fill;
             Controls.Add(panel);
@@ -1105,7 +1105,7 @@ namespace TrackVice
         public MobilePanel Panel { get { return panel; } }
 
         public override string Id { get { return ShellPages.Mobile; } }
-        public override string Title { get { return MobileText.PageTitle; } }
+        public override string Title { get { return MobilePageText.PageTitle; } }
         public override bool UsesTimeRange { get { return false; } }
         public override bool UsesCustomerFilter { get { return true; } }
 

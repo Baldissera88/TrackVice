@@ -35,7 +35,7 @@ namespace TrackVice
             l.Add(I(ShellPages.Overview, "Overview", Glyphs2.Apps, false));
             l.Add(I(ShellPages.Watch, "Watch", Glyphs.Watch, false));
             l.Add(I(ShellPages.Devices, "Devices", Glyphs2.Device, false));
-            if (Features.Mobile) l.Add(I(ShellPages.Mobile, "Mobile", MobileText.Glyph, false));
+            if (Features.Mobile) l.Add(I(ShellPages.Mobile, "Mobile", MobilePageText.Glyph, false));
             l.Add(I(ShellPages.Customers, "Customers", Glyphs2.People, false));
             l.Add(I(ShellPages.Reports, "Reports", Glyphs.Log, false));
             l.Add(I(Tools, "Vice tools", Glyphs2.Tools, false));

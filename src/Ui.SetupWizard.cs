@@ -303,7 +303,7 @@ namespace TrackVice
             bArm = Button("Sign in", delegate { SignInAzure(); });
             bGraph = Button("Sign in", delegate { SignInIntune(); });
             gMobile = Kept(new Toggle());
-            gMobile.AccessibleName = MobileText.ToggleTitle;
+            gMobile.AccessibleName = MobilePageText.ToggleTitle;
             gMobile.Changed += delegate { if (!IntuneReady) return; Rebuild(); Nav(); };
             bSkipIntune = Button("Skip: I use a task sequence", delegate { SkipIntune(); });
             bChange = Button("Change", delegate { changing = !changing; if (!changing) TakeChanges(); Rebuild(); Nav(); });
@@ -1194,7 +1194,7 @@ namespace TrackVice
                 ButtonStrip strip = IntuneReady || tenantOpen ? new ButtonStrip(bGraph) : new ButtonStrip(bGraph, bTenant);
                 l.Add(Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip));
                 if (Features.Mobile && Dest == SetupDestinations.Intune)
-                    l.Add(Row(Glyphs2.Device, MobileText.ToggleTitle, MobileText.ToggleText + (IntuneReady && gMobile.On && !MobileAsked ? " Choose Sign in again to ask for them." : ""), gMobile));
+                    l.Add(Row(Glyphs2.Device, MobilePageText.ToggleTitle, MobilePageText.ToggleText + (IntuneReady && gMobile.On && !MobileAsked ? " Choose Sign in again to ask for them." : ""), gMobile));
                 if (tenantOpen && !IntuneReady) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there. Empty: the tenant of your account.", tTenant));
                 if (Dest == SetupDestinations.Azure && !IntuneReady)
                     l.Add(Row(Glyphs2.Help, "No Intune here?", "For task sequences in SCCM, skip this. Nothing is changed in Intune then.", bSkipIntune));

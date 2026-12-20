@@ -139,7 +139,7 @@ namespace TrackVice
     // ---------------------------------------------------------------------------------------------------------------
 
     // The words of the page that more than one place needs.
-    public static class MobileText
+    public static class MobilePageText
     {
         // The phone glyph of the icon font (Segoe MDL2 Assets, CellPhone), for the sidebar and the palette.
         public const string Glyph = "\uE8EA";
@@ -263,7 +263,7 @@ namespace TrackVice
     }
 
     // A line of the list: a group header or a row.
-    public sealed class MobileEntry
+    public sealed class MobileLine
     {
         public bool IsHeader;
         public MobileGroup Group;
@@ -495,10 +495,10 @@ namespace TrackVice
                 r.Id = d.Id;
                 r.Name = Clean(d.Name, "(no name)");
                 string model = Clean(d.Model, Clean(d.Maker, ""));
-                string os = MobileText.PlatformName(d.Platform) + (string.IsNullOrEmpty(d.OsVersion) ? "" : " " + Clean(d.OsVersion, ""));
+                string os = MobilePageText.PlatformName(d.Platform) + (string.IsNullOrEmpty(d.OsVersion) ? "" : " " + Clean(d.OsVersion, ""));
                 r.Facts = model.Length > 0 ? model + " \u00b7 " + os : os;
                 r.User = UserOf(d);
-                r.Mode = MobileText.ModeShort(d.Mode);
+                r.Mode = MobilePageText.ModeShort(d.Mode);
                 r.Age = verdicts.Age(d.LastSyncUtc, NowUtc);
                 r.Reason = Clean(v.Reason, "");
                 rows.Add(r);
@@ -562,7 +562,7 @@ namespace TrackVice
         {
             List<MobileRow> l = new List<MobileRow>();
             foreach (MobileRow r in Searched())
-                if (Chip.Length == 0 || MobileText.GroupKey(r.Group) == Chip) l.Add(r);
+                if (Chip.Length == 0 || MobilePageText.GroupKey(r.Group) == Chip) l.Add(r);
             return l;
         }
 
@@ -576,8 +576,8 @@ namespace TrackVice
             {
                 MobileChip c = new MobileChip();
                 c.Group = g;
-                c.Id = MobileText.GroupKey(g);
-                c.Label = MobileText.GroupName(g);
+                c.Id = MobilePageText.GroupKey(g);
+                c.Label = MobilePageText.GroupName(g);
                 c.Count = n[(int)g];
                 c.On = Chip == c.Id;
                 l.Add(c);
@@ -620,28 +620,28 @@ namespace TrackVice
         {
             if ((Search ?? "").Trim().Length > 0) return true;
             bool v;
-            if (open.TryGetValue(MobileText.GroupKey(g), out v)) return v;
+            if (open.TryGetValue(MobilePageText.GroupKey(g), out v)) return v;
             return OpenByDefault(g);
         }
 
         public void Toggle(MobileGroup g)
         {
-            open[MobileText.GroupKey(g)] = !IsOpen(g);
+            open[MobilePageText.GroupKey(g)] = !IsOpen(g);
         }
 
         public void SetOpen(MobileGroup g, bool value)
         {
-            open[MobileText.GroupKey(g)] = value;
+            open[MobilePageText.GroupKey(g)] = value;
         }
 
         public void ExpandAll()
         {
-            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy }) open[MobileText.GroupKey(g)] = true;
+            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy }) open[MobilePageText.GroupKey(g)] = true;
         }
 
         public void CollapseAll()
         {
-            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy }) open[MobileText.GroupKey(g)] = false;
+            foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy }) open[MobilePageText.GroupKey(g)] = false;
         }
 
         // The remembered choices (MobilePrefs.Groups), and the choices to remember.
@@ -657,19 +657,19 @@ namespace TrackVice
         }
 
         // The header and the rows of each group that has rows. A folded group is its header only.
-        public List<MobileEntry> Entries()
+        public List<MobileLine> Entries()
         {
-            List<MobileEntry> l = new List<MobileEntry>();
+            List<MobileLine> l = new List<MobileLine>();
             List<MobileRow> vis = Visible();
             foreach (MobileGroup g in new MobileGroup[] { MobileGroup.Attention, MobileGroup.Waiting, MobileGroup.Quiet, MobileGroup.Healthy })
             {
                 List<MobileRow> mine = vis.FindAll(delegate (MobileRow r) { return r.Group == g; });
                 if (mine.Count == 0) continue;
-                MobileEntry h = new MobileEntry();
+                MobileLine h = new MobileLine();
                 h.IsHeader = true;
                 h.Group = g;
-                h.GroupKey = MobileText.GroupKey(g);
-                h.Title = MobileText.GroupName(g);
+                h.GroupKey = MobilePageText.GroupKey(g);
+                h.Title = MobilePageText.GroupName(g);
                 h.Count = mine.Count;
                 h.Open = IsOpen(g);
                 h.Line = HeaderLine(g, mine);
@@ -677,7 +677,7 @@ namespace TrackVice
                 if (!h.Open) continue;
                 foreach (MobileRow r in mine)
                 {
-                    MobileEntry e = new MobileEntry();
+                    MobileLine e = new MobileLine();
                     e.Group = g;
                     e.GroupKey = h.GroupKey;
                     e.Row = r;
@@ -709,7 +709,7 @@ namespace TrackVice
         {
             List<MobileRow> vis = Visible();
             foreach (MobileRow r in vis) if (r.Id == Selected) return r;
-            foreach (MobileEntry e in Entries()) if (!e.IsHeader) { Selected = e.Row.Id; return e.Row; }
+            foreach (MobileLine e in Entries()) if (!e.IsHeader) { Selected = e.Row.Id; return e.Row; }
             if (vis.Count > 0) { Selected = vis[0].Id; return vis[0]; }
             Selected = null;
             return null;
@@ -873,8 +873,8 @@ namespace TrackVice
             List<string> sub = new List<string>();
             string model = Clean(d.Model, Clean(d.Maker, ""));
             if (model.Length > 0) sub.Add(model);
-            sub.Add(MobileText.PlatformName(d.Platform) + (string.IsNullOrEmpty(d.OsVersion) ? "" : " " + Clean(d.OsVersion, "")));
-            string owner = MobileText.OwnerText(d.Owner);
+            sub.Add(MobilePageText.PlatformName(d.Platform) + (string.IsNullOrEmpty(d.OsVersion) ? "" : " " + Clean(d.OsVersion, "")));
+            string owner = MobilePageText.OwnerText(d.Owner);
             if (owner.Length > 0) sub.Add(owner);
             if (d.Supervised == true) sub.Add("Supervised");
             v.Sub = string.Join(" \u00b7 ", sub.ToArray());
@@ -911,7 +911,7 @@ namespace TrackVice
             if (!d.EnrolledUtc.HasValue) return "Not reported";
             List<string> p = new List<string>();
             p.Add(Local(d.EnrolledUtc.Value).ToString("d MMM HH:mm", CultureInfo.InvariantCulture));
-            string mode = MobileText.ModeLong(d.Mode);
+            string mode = MobilePageText.ModeLong(d.Mode);
             if (mode.Length > 0) p.Add(mode);
             string prof = Clean(d.Profile, "");
             if (prof.Length > 0) p.Add("profile \"" + prof + "\"");
@@ -1058,7 +1058,7 @@ namespace TrackVice
             StringBuilder b = new StringBuilder();
             b.Append(v.Title).Append("\r\n");
             b.Append(v.Sub).Append("\r\n");
-            b.Append("Group: ").Append(MobileText.GroupName(row.Group));
+            b.Append("Group: ").Append(MobilePageText.GroupName(row.Group));
             if (row.Reason.Length > 0) b.Append(". ").Append(row.Reason);
             b.Append("\r\n");
             foreach (KeyValuePair<string, string> f in v.Facts) b.Append(f.Key).Append(": ").Append(f.Value).Append("\r\n");

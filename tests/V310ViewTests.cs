@@ -35,15 +35,15 @@ namespace TrackVice.Tests
             return m;
         }
 
-        static List<MobileEntry> Heads(MobileViewModel m)
+        static List<MobileLine> Heads(MobileViewModel m)
         {
-            return m.Entries().FindAll(delegate (MobileEntry e) { return e.IsHeader; });
+            return m.Entries().FindAll(delegate (MobileLine e) { return e.IsHeader; });
         }
 
         static void Groups()
         {
             MobileViewModel m = Model();
-            List<MobileEntry> h = Heads(m);
+            List<MobileLine> h = Heads(m);
             T.Eq(4, h.Count, "groups: four headers");
             T.Eq("Needs attention", h[0].Title, "groups: attention first");
             T.Eq(2, h[0].Count, "groups: two need attention");
@@ -109,7 +109,7 @@ namespace TrackVice.Tests
             T.Eq(2, m.Chips()[0].Count + m.Chips()[2].Count, "search: chip counts follow the search");
             // A search opens the folded group it found something in.
             m.Search = "Sofie";
-            List<MobileEntry> e = m.Entries();
+            List<MobileLine> e = m.Entries();
             T.Eq(2, e.Count, "search: a folded group opens for a hit (header and row)");
         }
 
