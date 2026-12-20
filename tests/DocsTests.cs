@@ -130,7 +130,9 @@ namespace TrackVice.Tests
                 DeviceSides.Name(DeviceSides.Intune), DeviceSides.Name(DeviceSides.Sccm),
                 "Demos", "Get started", "Overview", "Recent devices", "Use this enrollment as the reference", "Clear the reference",
                 // Not TrackVice's menu: the Intune admin center has a Devices page too.
-                "Scripts and remediations"
+                "Scripts and remediations",
+                // The classic Devices menu entry of the Mobile page (3.1), added by the main window.
+                "Phones and tablets in Intune"
             };
             foreach (string side in new string[] { DeviceSides.Intune, DeviceSides.Sccm })
                 foreach (DeviceMenuEntry e in DeviceMenu.For(side))

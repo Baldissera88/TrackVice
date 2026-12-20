@@ -290,7 +290,7 @@ namespace TrackVice.Tests
             string ov = Src("Ui.Overview.cs");
             T.Check(ov.Contains("Control[] items = { bCustomer, side, searchField, bSearch, bRefresh, bThisPc, bReport };"), "the classic Overview toolbar has the 2.9.2 items");
             T.Check(ov.Contains("col.Controls.Add(bTryNew);"), "Try the new UI sits at the top right of the page");
-            T.Check(Regex.IsMatch(ov, @"int tw = bTryNew\.Visible \? bTryNew\.Width \+ Dpi\.S\(16\) : 0;\s*int hh = headline\.Measure\(w - tw\);"), "the headline leaves room for the Try button");
+            T.Check(Regex.IsMatch(ov, @"int tw = bTryNew\.Visible \? bTryNew\.Width \+ Dpi\.S\(16\) : 0;(\s*if \(versionChip != null\)[^\n]*)?\s*int hh = headline\.Measure\(w - tw\);"), "the headline leaves room for the Try button");
             string pages = Src("Ui.Pages.cs");
             int keys = pages.IndexOf("if (LayoutKeys)", StringComparison.Ordinal);
             T.Check(keys > 0 && pages.IndexOf("Ctrl+1 to Ctrl+6", StringComparison.Ordinal) > keys, "the new layout keys are listed only in the new layout");

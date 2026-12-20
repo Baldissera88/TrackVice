@@ -160,7 +160,7 @@ namespace TrackVice.Tests
         {
             foreach (string id in ShellPages.All) T.Check(ShellPages.Is(id), "page id " + id);
             T.Check(!ShellPages.Is("x") && !ShellPages.Is(null) && !ShellPages.Is("Overview"), "unknown page ids");
-            T.Eq(6, ShellPages.All.Length, "six pages");
+            T.Eq(Features.Mobile ? 7 : 6, ShellPages.All.Length, "six pages, seven with Mobile");
             T.Eq("overview", ShellPages.ClassicPlaceOf(ShellPages.Overview), "overview place");
             T.Eq("device", ShellPages.ClassicPlaceOf(ShellPages.Watch), "watch place");
             T.Eq("overview", ShellPages.ClassicPlaceOf(ShellPages.Settings), "settings place");
@@ -360,7 +360,7 @@ namespace TrackVice.Tests
             T.Check(mf.Contains("void AfterSettings(SettingsDialog d)") && mf.Contains("void WireSettings(SettingsDialog d)") && mf.Contains("d.ShowDialog(this);\n                AfterSettings(d);"), "the classic Settings dialog uses WireSettings and AfterSettings");
             T.Check(mf.Contains("ShowShellPage(ShellPages.Settings, ShellPages.SettingsState("), "OpenSettings goes to the Settings page in the new layout");
             T.Check(host.Contains("ShotShell()") && mf.Contains("if (NewLayout && ShellPages.Is(start.Page))") && mf.Contains("try { ShotShell(); }"), "--layout new --page shows the page");
-            T.Check(host.Contains("r.Offline = start.Offline;") && host.Contains("r.Select = start.Select;"), "the shot request carries --select, --tab and --offline");
+            T.Check(host.Contains("r.Offline = start.Offline;") && host.Contains("start.Pick : start.Select;"), "the shot request carries --select, --tab and --offline");
         }
 
         static void Cache()

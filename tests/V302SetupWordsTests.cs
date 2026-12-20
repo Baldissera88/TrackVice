@@ -159,6 +159,8 @@ namespace TrackVice.Tests
             int quick = r.IndexOf("\n## Quick start\n", StringComparison.Ordinal);
             int earlier = r.IndexOf("\n## Earlier versions\n", StringComparison.Ordinal);
             T.Check(start > 0 && start < news && news < quick && quick < earlier, "docs: README order: start, what's new in 3.0, quick start, earlier versions");
+            int news31 = r.IndexOf("\n## What's new in 3.1\n", StringComparison.Ordinal);
+            if (news31 > 0 && news31 < news) news = news31;
             string first = news > 0 ? r.Substring(0, news) : r;
             T.Check(first.Contains("images/trackvice-autopilot.png") && first.Contains("docs/QUICKSTART.md") && first.Contains("Set up a customer"), "docs: the first screen has a picture, the quick start and Set up a customer");
             T.Check(first.Split('\n').Length < 45, "docs: the first screen is short (" + first.Split('\n').Length + " lines)");
