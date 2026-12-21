@@ -407,9 +407,11 @@ namespace TrackVice
             string rt;
             lock (gate) rt = refresh;
             if (rt == null) throw new GraphException("The sign-in has expired. Sign in again.");
-            Dictionary<string, object> r = Http.Post(Authority + "token",
-                "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(rt) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"));
-            if (!Take(r)) throw new GraphException("The sign-in has expired. Sign in again. (" + (Http.Str(r, "error_description") ?? Http.Str(r, "error") ?? "no token") + ")");
+            int status;
+            string retry;
+            Dictionary<string, object> r = SendForm(Authority + "token",
+                "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(rt) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"), out status, out retry);
+            if (!Take(r)) throw TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
         }
 
         public Dictionary<string, object> Get(string url)
@@ -427,6 +429,10 @@ namespace TrackVice
         // How a call with a body is sent; tests put a fake Graph here.
         public delegate Dictionary<string, object> BodySender(string url, string token, string body, out int status, out string retryAfter);
         public BodySender SendBody = Http.PostJson;
+
+        // How the sign-in is renewed; tests put a fake sign-in service here.
+        public delegate Dictionary<string, object> FormSender(string url, string form, out int status, out string retryAfter);
+        public FormSender SendForm = Http.Post;
 
         // A signed-in client that sends its reads to send. For tests.
         internal static GraphClient ForTest(Sender send)
@@ -642,14 +648,20 @@ namespace TrackVice
 
         public static Dictionary<string, object> Post(string url, string form)
         {
+            int status;
+            string retry;
+            return Post(url, form, out status, out retry);
+        }
+
+        public static Dictionary<string, object> Post(string url, string form, out int status, out string retryAfter)
+        {
             HttpWebRequest req = Request(url);
             req.Method = "POST";
             req.ContentType = "application/x-www-form-urlencoded";
             byte[] body = Encoding.UTF8.GetBytes(form);
             req.ContentLength = body.Length;
             using (Stream s = req.GetRequestStream()) s.Write(body, 0, body.Length);
-            int status;
-            return Send(req, out status);
+            return Send(req, out status, out retryAfter);
         }
 
         // A call with a JSON body and the token. For $batch and the report calls, which only read.
@@ -680,12 +692,6 @@ namespace TrackVice
             req.Accept = "application/json";
             req.Headers[HttpRequestHeader.Authorization] = "Bearer " + token;
             return Send(req, out status, out retryAfter);
-        }
-
-        static Dictionary<string, object> Send(HttpWebRequest req, out int status)
-        {
-            string retry;
-            return Send(req, out status, out retry);
         }
 
         // Returns the JSON body also for error responses, which carry the error code.

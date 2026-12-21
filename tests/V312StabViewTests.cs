@@ -15,6 +15,82 @@ namespace TrackVice.Tests
             Selection();
             Order();
             Cue();
+            Renewal();
+            History();
+        }
+
+        // S-14: a sign-in service that is busy is no expired sign-in.
+        static void Renewal()
+        {
+            int posts = 0, status = 503;
+            string retry = "17", error = null;
+            GraphClient g = GraphClient.Resume(null, null, null, "refresh", "ada@contoso.com");
+            g.Send = delegate (string url, string token, out int st, out string ra)
+            {
+                st = 200; ra = null;
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["token"] = token;
+                return d;
+            };
+            g.SendForm = delegate (string url, string form, out int st, out string ra)
+            {
+                posts++;
+                st = status; ra = retry;
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                if (error != null) d["error"] = error;
+                if (status == 200) d["access_token"] = "new";
+                return d;
+            };
+            GraphException ex = Fails(g);
+            T.Check(ex is GraphWaitException && ex.Status == 503 && ex.RetryAfter == TimeSpan.FromSeconds(17), "renewal: HTTP 503 asks to wait as long as the service says");
+            T.Check(!ex.Message.Contains("Sign in again") && g.SignedIn && g.RefreshToken == "refresh", "renewal: and the sign-in is kept");
+            status = 500; retry = null; error = "server_error";
+            ex = Fails(g);
+            T.Check(ex is GraphWaitException && ex.RetryAfter == TimeSpan.FromSeconds(60), "renewal: an error of the service itself is one to wait for too");
+            status = 429; error = null;
+            T.Check(Fails(g) is GraphWaitException, "renewal: so is HTTP 429");
+            status = 400; error = "invalid_grant";
+            ex = Fails(g);
+            T.Check(!(ex is GraphWaitException) && ex.Message == "The sign-in has expired. Sign in again. (invalid_grant)", "renewal: an expired sign-in still says so");
+            error = "interaction_required";
+            T.Check(Fails(g).Message.Contains("Sign in again"), "renewal: also when Microsoft wants the user");
+            status = 200; error = null;
+            T.Check((string)g.Get("https://graph.microsoft.com/v1.0/me")["token"] == "new" && posts == 6, "renewal: the next read works without a new sign-in");
+        }
+
+        static GraphException Fails(GraphClient g)
+        {
+            try { g.Get("https://graph.microsoft.com/v1.0/me"); }
+            catch (GraphException ex) { return ex; }
+            return new GraphException("no error");
+        }
+
+        // S-17: Back and Forward do not keep the devices that were opened before.
+        static void History()
+        {
+            NavHistory nav = new NavHistory();
+            object current = null;
+            List<WeakReference> all = new List<WeakReference>();
+            for (int i = 0; i < 10; i++) current = Visit(nav, all, i);
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            int alive = all.FindAll(delegate (WeakReference w) { return w.IsAlive; }).Count;
+            // The collector of Mono may keep the last one or two that are still on the stack.
+            T.Check(nav.Count == 10 && alive <= 3, "back: 10 devices were opened, and their sessions are let go (" + alive + " left)");
+            T.Check(nav.Current.IsShowing(current) && !nav.Current.IsShowing(new object()) && !nav.Current.IsShowing(null), "back: the one that is shown is known");
+            T.Check(!nav.Back().IsShowing(current) && nav.Current.Target.Device == "PC8", "back: an earlier one is opened again from what is kept of it");
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static object Visit(NavHistory nav, List<WeakReference> all, int i)
+        {
+            object engine = new byte[1024 * 1024];
+            all.Add(new WeakReference(engine));
+            RecentDevice r = new RecentDevice();
+            r.Source = RecentSources.Agent; r.Device = "PC" + i; r.Id = "sessions/" + i;
+            NavEntry n = NavEntry.ForDevice(r, r.Device);
+            n.Shows(engine);
+            nav.Visit(n);
+            return engine;
         }
 
         // S-07: the selected row is found by its key; when it is gone, none is selected.
