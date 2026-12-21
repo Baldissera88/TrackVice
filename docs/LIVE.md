@@ -167,7 +167,7 @@ A link looks like `https://<account>.blob.core.windows.net/trackvice-web/live/in
 
 With live view on, Check my setup adds:
 
-- **Live view page**: the page in storage is the one of this TrackVice, an older 2.8 page (Update), or changed outside TrackVice (Replace).
+- **Live view page**: the page in storage is the one of this TrackVice, the page of an older version (Update), or changed outside TrackVice (Replace). TrackVice reads the page itself for this. A page that is not the one of the version it names is a warning, and so is one that says it is newer than this TrackVice: it is not replaced, so update TrackVice on this PC and check again.
 - **agent/live.json**: signed with this PC's update key, live view on, and when the agents' upload link ends (a warning 60 days before).
 - **Live view containers and access policies**, and the cleanup rule: read with the account key, so **Check** in Customers > Live view signs in and checks them, with the storage firewall.
 - **Agents that write the live view**: how many devices of the last 7 days run an agent older than 2.8.

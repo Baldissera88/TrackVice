@@ -28,6 +28,7 @@ namespace TrackVice.Tests
             V312SecADiagTests.Run();
             V312SecAPageTests.Run();
             V312SecAClipTests.Run();
+            V312SecADocsTests.Run();
             V312SecAFileTests.Run();
             string ui = File.ReadAllText(Path.Combine("src", "Ui.V3Mobile.cs"));
             T.Check(ui.Contains("search.HandleCreated += delegate { Draw.Cue(search, MobilePageText.SearchCue); };"), "the search hint is set when the box has its handle");
