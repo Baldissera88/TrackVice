@@ -696,11 +696,56 @@ namespace TrackVice
     // A folder of logs: a CCM Logs folder, IME logs, or a collected bundle. Every known log in it is read once.
     public static class FolderReader
     {
+        // A link to a folder above itself would go round for ever.
+        const int MaxDepth = 40;
+
+        // Every file in the folder and under it. A folder that Windows does not let this user read, or whose path is too
+        // long, is left out and named in skipped; the folder itself must be readable, else this throws.
+        public static List<FileInfo> Files(string folder, out List<string> skipped)
+        {
+            List<FileInfo> files = new List<FileInfo>();
+            skipped = new List<string>();
+            Walk(new DirectoryInfo(folder), 0, files, skipped);
+            return files;
+        }
+
+        static void Walk(DirectoryInfo d, int depth, List<FileInfo> files, List<string> skipped)
+        {
+            DirectoryInfo[] under;
+            try
+            {
+                files.AddRange(d.GetFiles());
+                under = d.GetDirectories();
+            }
+            catch (Exception)
+            {
+                if (depth == 0) throw;
+                skipped.Add(d.FullName);
+                return;
+            }
+            foreach (DirectoryInfo u in under)
+            {
+                if (depth >= MaxDepth) skipped.Add(u.FullName);
+                else Walk(u, depth + 1, files, skipped);
+            }
+        }
+
+        // Null when nothing was left out.
+        public static string SkippedText(List<string> skipped)
+        {
+            if (skipped.Count == 0) return null;
+            string named = string.Join(", ", skipped.GetRange(0, Math.Min(3, skipped.Count)).ToArray());
+            if (skipped.Count > 3) named += " and " + (skipped.Count - 3).ToString(CultureInfo.InvariantCulture) + " more";
+            return (skipped.Count == 1 ? "A folder" : "Some folders") + " could not be read and " + (skipped.Count == 1 ? "was" : "were") + " left out: " + named + ".";
+        }
+
         public static Batch Read(string folder, TimeZoneInfo zone)
         {
             Batch b = new Batch();
             List<FileInfo> files = new List<FileInfo>();
-            foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("*", SearchOption.AllDirectories))
+            List<string> skipped;
+            List<FileInfo> all = Files(folder, out skipped);
+            foreach (FileInfo f in all)
             {
                 string ext = f.Extension.ToLowerInvariant();
                 if (ext != ".log" && ext != ".lo_") continue;
@@ -731,19 +776,22 @@ namespace TrackVice
             foreach (string dir in DirsWith(files, LogParser.ImeLogs))
                 foreach (KeyValuePair<string, string> kv in ImeLogParser.NamesFromFolder(dir)) names[kv.Key] = kv.Value;
             b.Names = names;
-            int regs = ReadRegistryExports(folder, names, b);
+            int regs = ReadRegistryExports(all, names, b);
+            string left = SkippedText(skipped);
+            if (left != null) b.Notes.Add(left);
             if (files.Count == 0 && regs == 0) b.Notes.Add("No logs TrackVice reads were found in " + folder + ". It reads smsts.log, AppEnforce.log, AppDiscovery.log, AppIntentEval.log, execmgr.log, CAS.log, UpdatesDeployment.log, UpdatesHandler.log and the Intune Management Extension logs.");
             return b;
         }
 
         // Registry exports (.reg) in the folder are read like the registry of the device they came from.
-        static int ReadRegistryExports(string folder, Dictionary<string, string> names, Batch b)
+        static int ReadRegistryExports(List<FileInfo> all, Dictionary<string, string> names, Batch b)
         {
             MemoryRegistry mem = new MemoryRegistry();
             DateTime now = DateTime.MinValue;
             int n = 0;
-            foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("*.reg", SearchOption.AllDirectories))
+            foreach (FileInfo f in all)
             {
+                if (!string.Equals(f.Extension, ".reg", StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
                     mem.Clock = f.LastWriteTimeUtc;

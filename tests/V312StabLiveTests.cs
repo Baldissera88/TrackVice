@@ -17,6 +17,34 @@ namespace TrackVice.Tests
             EventTime();
             SlowWmi();
             LateClient();
+            ClosedFolder();
+        }
+
+        // S-15: one folder that cannot be read does not stop the others. A path that goes too deep stands in for one without
+        // rights: the tests can run as an administrator, who may read everything.
+        static void ClosedFolder()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "tv-stab-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(dir, "a", "b"));
+                File.WriteAllText(Path.Combine(dir, "x.reg"), "Windows Registry Editor Version 5.00\r\n");
+                File.WriteAllText(Path.Combine(dir, "a", "b", "AppEnforce.log"), "");
+                List<string> skipped;
+                T.Check(FolderReader.Files(dir, out skipped).Count == 2 && skipped.Count == 0, "folder: every file under it");
+                string deep = dir;
+                for (int i = 0; i < 45; i++) deep = Path.Combine(deep, "d");
+                Directory.CreateDirectory(deep);
+                T.Check(FolderReader.Files(dir, out skipped).Count == 2 && skipped.Count == 1, "folder: what goes too deep is left out");
+                Batch b = FolderReader.Read(dir, TimeZoneInfo.Utc);
+                T.Check(b.Sources.Count == 2 && b.Notes.Exists(delegate (string s) { return s.StartsWith("A folder could not be read and was left out: ", StringComparison.Ordinal); }), "folder: the other logs are read, and the note names the folder");
+                bool threw = false;
+                try { FolderReader.Read(Path.Combine(dir, "none"), TimeZoneInfo.Utc); }
+                catch (DirectoryNotFoundException) { threw = true; }
+                T.Check(threw, "folder: a folder that is not there is still an error");
+                T.Eq("Some folders could not be read and were left out: a, b, c and 1 more.", FolderReader.SkippedText(new List<string>(new string[] { "a", "b", "c", "d" })), "folder: a long list is cut");
+            }
+            finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
         }
 
         static WmiStates One(string name)
