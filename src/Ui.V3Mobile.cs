@@ -725,7 +725,9 @@ namespace TrackVice
                 explain.Text = model.ExplainLine();
                 foldLine.Text = FoldText();
                 string nd = model.NoDetailLine();
-                intro.Text = MobilePageText.Intro + (nd.Length > 0 ? " " + nd + "." : "");
+                introShort = nd.Length > 0 ? nd + "." : MobilePageText.Intro;
+                introFull = nd.Length > 0 ? MobilePageText.Intro + " " + introShort : introShort;
+                bRefresh.Enabled = !busy;
                 if (ready)
                 {
                     MobileRow sel = model.SelectedRow();
@@ -738,6 +740,15 @@ namespace TrackVice
                 LayoutAll();
             }
             finally { building = false; }
+        }
+
+        // The line under the title, and what is left of it in a short window: what the marks stand on.
+        string introFull = MobilePageText.Intro, introShort = MobilePageText.Intro;
+
+        // The height a line of text needs in a label, which keeps a little room at its sides.
+        static int TextHeight(string text, Font f, int w)
+        {
+            return Draw.WrapHeight(text, f, w - Dpi.S(8)) + Dpi.S(2);
         }
 
         string FoldText()
@@ -871,9 +882,25 @@ namespace TrackVice
                 foldLine.TextAlign = ContentAlignment.MiddleLeft;
             }
             y += rowH;
+            // A short window gives its height to the phones: first the line that explains the numbers goes, then the bar with
+            // the row size, and the text under the title keeps its last sentence.
+            int bottom = Height - Dpi.S(dialog ? 12 : 16);
+            bool beside = w >= Dpi.S(900);
+            int introH = Math.Max(Dpi.S(22), TextHeight(introFull, Fonts.Ui, w));
+            int explainH = explain.Text.Length > 0 ? Math.Max(Dpi.S(20), TextHeight(explain.Text, Fonts.Small, w)) + Dpi.S(6) : Dpi.S(4);
+            int above = y + (top ? Dpi.S(4) : introH + Dpi.S(4) + chips[0].Height + Dpi.S(6) + explainH) + (note.Text.Length > 0 ? Dpi.S(28) : 0);
+            int level = ready ? MobileFit.Level((bottom - above) * 100 / Dpi.S(100), top ? 0 : explainH * 100 / Dpi.S(100), beside) : 0;
+            tools.Visible = level < 2;
+            details.Tight = level == 2 && !beside;
             // Row 2: what the page shows.
             intro.Visible = ready && !top;
-            if (intro.Visible) { intro.SetBounds(pad, y, w, Dpi.S(22)); y += Dpi.S(26); }
+            if (intro.Visible)
+            {
+                intro.Text = level == 2 ? introShort : introFull;
+                if (level == 2) introH = Math.Max(Dpi.S(22), TextHeight(introShort, Fonts.Ui, w));
+                intro.SetBounds(pad, y, w, introH);
+                y += introH + Dpi.S(4);
+            }
             // Row 3: the chips and the platforms.
             bool strip = ready && !top;
             foreach (V3Chip c in chips) c.Visible = strip;
@@ -887,20 +914,18 @@ namespace TrackVice
                 else platforms.Visible = false;
                 y += chips[0].Height + Dpi.S(6);
             }
-            explain.Visible = strip && explain.Text.Length > 0;
+            explain.Visible = strip && explain.Text.Length > 0 && level == 0;
             if (explain.Visible)
             {
-                int eh = Math.Max(Dpi.S(20), Draw.WrapHeight(explain.Text, Fonts.Small, w) + 2);
                 explain.AutoEllipsis = false;
-                explain.SetBounds(pad, y, w, eh);
-                y += eh + Dpi.S(6);
+                explain.SetBounds(pad, y, w, explainH - Dpi.S(6));
+                y += explainH;
             }
             else if (strip) y += Dpi.S(4);
             note.Visible = ready && note.Text.Length > 0;
             if (note.Visible) { note.SetBounds(pad, y, w, Dpi.S(22)); y += Dpi.S(28); }
             else if (!strip) y += Dpi.S(4);
             else y += 0;
-            int bottom = Height - Dpi.S(dialog ? 12 : 16);
             int bh = Math.Max(Dpi.S(160), bottom - y);
             bool body = ready;
             frame.Visible = body;
@@ -917,9 +942,8 @@ namespace TrackVice
             }
             if (body)
             {
-                bool two = w >= Dpi.S(900);
-                int gap = Dpi.S(16);
-                if (two)
+                int gap = Dpi.S(details.Tight ? 8 : 16);
+                if (beside)
                 {
                     int dw = detailsFolded ? MobileDetailPanel.FoldedWidth : Math.Max(Dpi.S(340), (w - gap) * 40 / 100);
                     int lw = w - dw - gap;
@@ -928,7 +952,7 @@ namespace TrackVice
                 }
                 else
                 {
-                    int lh = detailsFolded ? bh - Dpi.S(56) - gap : bh * 52 / 100;
+                    int lh = detailsFolded ? bh - Dpi.S(56) - gap : bh * (details.Tight ? 45 : 52) / 100;
                     frame.SetBounds(pad, y, w, lh);
                     details.SetBounds(pad, y + lh + gap, w, bh - lh - gap);
                 }
