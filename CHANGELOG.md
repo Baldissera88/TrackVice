@@ -29,7 +29,7 @@ TrackVice 3.1.2 makes TrackVice safer and more stable, and Mobile says more exac
 
 **Sign-in and customers**
 
-- A kept Intune sign-in is used only for the customer and the tenant it was made for. Renaming a customer moves everything that is kept for it, and a new customer never gets what an earlier one with the same name left.
+- A kept Intune sign-in is used only for the customer and the tenant it was made for. Renaming a customer moves its sign-in, customer code, links and names, and a new customer never gets what an earlier one with the same name left.
 - For a customer without a tenant, the browser asks which account to use. TrackVice asks before it takes another tenant than before.
 - Sign out ends reads that still run, so the sign-in is not kept again. Sign out everywhere also signs out of the Key Vault and deletes the names read from Intune.
 - **Copy message to admin** has a new link that asks for approval only.
