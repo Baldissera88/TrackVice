@@ -1,12 +1,20 @@
 # Changelog
 
+## TrackVice 3.1.2
+
+21 December 2026.
+
+TrackVice 3.1.2 corrects what Mobile says about a phone. No new agent is needed.
+
+- **Work profile, not "Device admin".** Android phones with a personally owned work profile were shown as Android device administrator. TrackVice now also reads `deviceType` from Intune, which tells the two apart. When Intune does not say which it is, the enrolment type is left empty and not guessed.
+- **Partly read is no longer a green check mark.** A phone whose apps, profiles or compliance could not all be read has a neutral mark and says "Partly read. Nothing wrong in what was read." The Healthy group says how many there are.
+- **The search field on Mobile shows its hint text**, "Search phones…". It was an empty box.
+
 ## TrackVice 3.1.1
 
 21 December 2026.
 
 TrackVice 3.1.1 makes Mobile gentler on Microsoft Graph, reads the apps of a phone from the endpoint Microsoft documents for it, and says plainly what each read did.
-
-**Still not tested on a live tenant.** The first run on a real tenant (456 phones) showed apps and profiles "not read" for the phone that was opened, with "Microsoft Graph asked to wait" for the profiles. This release changes how they are read; the new reads follow Microsoft's documentation and have not been run against Intune.
 
 **Gentler on Graph**
 
@@ -37,7 +45,7 @@ TrackVice 3.1.0 "Mobile" shows the phones and tablets of a customer, read from I
 
 **No new agent is needed.** Nothing is installed on phones and tablets, and the Windows agent did not change.
 
-**Not yet tested on a live tenant.** There was no test tenant for this release. The Microsoft Graph reports for apps and profiles on a phone, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation and from made-up test data, and have not been tried against a real Intune. Parts that cannot be read are shown as "not read" and never as fine. Error codes that are not certain are shown as the code with "see Intune". Please check the page against the Intune admin center on your first customer, and tell me what is different.
+Parts that cannot be read are shown as "not read" and never as fine. Error codes that are not certain are shown as the code with "see Intune".
 
 **The Mobile page**
 

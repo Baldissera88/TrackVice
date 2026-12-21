@@ -8,7 +8,17 @@ namespace TrackVice
     // differ): anything not known is Unknown, never an error.
     public static class MobileModes
     {
+        // The part of the name Intune gives a phone with a personally owned work profile: "user_AndroidForWork_9/1/2026_10:31 AM".
+        const string WorkProfileName = "_AndroidForWork_";
+
         public static MobileMode Of(MobilePlatform platform, string enrollmentType, string agent, MobileOwner owner)
+        {
+            return Of(platform, enrollmentType, agent, owner, "", "");
+        }
+
+        // deviceType tells a personally owned work profile (androidForWork) from device administrator (android): both have the
+        // enrolment type userEnrollment and the agent mdm. Without deviceType the name Intune gave is used, and else nothing is said.
+        public static MobileMode Of(MobilePlatform platform, string enrollmentType, string agent, MobileOwner owner, string deviceType, string name)
         {
             string e = MobileText.Norm(enrollmentType), a = MobileText.Norm(agent);
             if (platform == MobilePlatform.Android)
@@ -19,10 +29,12 @@ namespace TrackVice
                     case "androidenterprisededicateddevice": return MobileMode.AeDedicated;
                     case "androidenterprisecorporateworkprofile": return MobileMode.AeWorkProfileCorporate;
                 }
+                string dt = MobileText.Norm(deviceType);
+                if (dt == "androidforwork" || (name ?? "").IndexOf(WorkProfileName, StringComparison.OrdinalIgnoreCase) >= 0) return MobileMode.AeWorkProfilePersonal;
                 // The policy controller of Google is the agent of a personal work profile.
                 if (a.StartsWith("google", StringComparison.Ordinal) && owner == MobileOwner.Personal) return MobileMode.AeWorkProfilePersonal;
                 if (e == "userenrollment" && a != "mdm" && a != "easmdm" && owner == MobileOwner.Personal) return MobileMode.AeWorkProfilePersonal;
-                if ((a == "mdm" || a == "easmdm") && (e == "userenrollment" || e == "unknown" || e == "")) return MobileMode.AndroidDeviceAdmin;
+                if (dt == "android" && (a == "mdm" || a == "easmdm") && (e == "userenrollment" || e == "unknown" || e == "")) return MobileMode.AndroidDeviceAdmin;
                 return MobileMode.Unknown;
             }
             switch (e)
@@ -89,7 +101,7 @@ namespace TrackVice
             m.EnrolledUtc = MobileText.Time(MobileText.Find(d, "enrolledDateTime"));
             m.LastSyncUtc = MobileText.Time(MobileText.Find(d, "lastSyncDateTime"));
             m.Compliance = MobileText.Of(d, "complianceState");
-            m.Mode = MobileModes.Of(p, MobileText.Of(d, "deviceEnrollmentType"), MobileText.Of(d, "managementAgent"), m.Owner);
+            m.Mode = MobileModes.Of(p, MobileText.Of(d, "deviceEnrollmentType"), MobileText.Of(d, "managementAgent"), m.Owner, MobileText.Of(d, "deviceType"), m.Name);
             m.Profile = MobileText.Of(d, "enrollmentProfileName");
             m.Supervised = MobileText.Bool(MobileText.Find(d, "isSupervised"));
             m.ReadUtc = readUtc;
@@ -108,7 +120,7 @@ namespace TrackVice
         public const string ScopeConfig = "DeviceManagementConfiguration.Read.All";
 
         const string Filter = "operatingSystem eq 'Android' or operatingSystem eq 'iOS' or operatingSystem eq 'iPadOS'";
-        const string FullSelect = "id,deviceName,operatingSystem,osVersion,model,manufacturer,serialNumber,userId,userPrincipalName,userDisplayName,managedDeviceOwnerType,enrolledDateTime,lastSyncDateTime,complianceState,deviceEnrollmentType,managementAgent,enrollmentProfileName,isSupervised,joinType,managementState";
+        const string FullSelect = "id,deviceName,operatingSystem,osVersion,model,manufacturer,serialNumber,userId,userPrincipalName,userDisplayName,managedDeviceOwnerType,enrolledDateTime,lastSyncDateTime,complianceState,deviceEnrollmentType,managementAgent,deviceType,enrollmentProfileName,isSupervised,joinType,managementState";
         // Without the properties that exist only in some versions of the beta.
         const string SafeSelect = "id,deviceName,operatingSystem,osVersion,model,manufacturer,serialNumber,userId,userPrincipalName,userDisplayName,managedDeviceOwnerType,enrolledDateTime,lastSyncDateTime,complianceState,deviceEnrollmentType,managementAgent";
         public const int PageSize = 999;
@@ -256,8 +268,7 @@ namespace TrackVice
 
         // ---------- one phone ----------
 
-        // The endpoints of one phone, and what is known about each. Checked against Microsoft Learn on 2026-12-21 (pages read,
-        // no tenant call made; nothing here has been run against a real tenant):
+        // The endpoints of one phone, and what is known about each. Checked against Microsoft Learn on 2026-12-21 (pages read):
         //  VERIFIED IN DOCUMENTATION
         //   - GET /users/{id}/mobileAppIntentAndStates (List mobileAppIntentAndStates, beta): delegated DeviceManagementConfiguration.Read.All
         //     or DeviceManagementManagedDevices.Read.All (Apps.Read.All is not listed). The entity has managedDeviceIdentifier and

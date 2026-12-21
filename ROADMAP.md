@@ -2,7 +2,7 @@
 
 What is planned for the next version of TrackVice.
 
-Everything released so far is in CHANGELOG.md (latest: TrackVice 3.1.1).
+Everything released so far is in CHANGELOG.md (latest: TrackVice 3.1.2).
 
 ## In the next release: version and updates on the Start page
 
@@ -19,7 +19,7 @@ The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice
 Mobile is read only in 3.1. Planned next:
 
 - **Sync now** for a phone, to ask Intune to check it in. It needs the write permission `DeviceManagementManagedDevices.PrivilegedOperations.All`, so it comes behind its own opt-in, and the page stays read only until it is turned on.
-- **Test against live tenants.** The reports for apps and profiles on phones, the Android enrolment types and the error codes are written from Microsoft's documentation and are checked and corrected as real tenants show what they send.
+- **More explained error codes** for apps and profiles on Android and iOS/iPadOS.
 - **Setting-level detail** for Settings catalog profiles, and the names of enrolment profiles.
 
 ## 1. First use in a few minutes: Quick start

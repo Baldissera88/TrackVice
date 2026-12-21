@@ -21,7 +21,7 @@
 Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this PC**: it needs no setup.
 
 <p>
-  <img alt="Version 3.1.1" src="https://img.shields.io/badge/version-3.1.1-005fb8">
+  <img alt="Version 3.1.2" src="https://img.shields.io/badge/version-3.1.2-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -42,7 +42,7 @@ TrackVice shows every phase and every step, app, update and policy of a deployme
 - **Phones and tablets, grouped.** Needs attention, Waiting, Not checked in and Healthy, each with a count and one line that says why. Choose a phone to see its enrolment, check-in, compliance, apps, configuration profiles and compliance policies. A failed profile names the setting to blame.
 - **Set up a customer** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
-- **Not yet tested on a live tenant.** The Graph reports for apps and profiles on phones, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation. A part that cannot be read shows as "not read". See the [changelog](CHANGELOG.md).
+- **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](CHANGELOG.md).
 
 ## What's new in 3.0
 

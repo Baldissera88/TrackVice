@@ -101,6 +101,8 @@ namespace TrackVice
         public string Cause = "";
         // False when only the list data was judged (compliance, check-in and enrolment age); apps and profiles were not looked at.
         public bool HasDetail;
+        // Nothing wrong in what was read, but a part of the phone could not be read: it is not shown as fine.
+        public bool Partial;
         // When the oldest problem began, for sorting inside a group. Null when not known.
         public DateTime? SinceUtc;
     }

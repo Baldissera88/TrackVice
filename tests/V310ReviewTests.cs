@@ -59,13 +59,13 @@ namespace TrackVice.Tests
             v = MobileJudge.Judge(d, part, Now);
             T.Eq(MobileGroup.Healthy, v.Group, "partial: still Healthy, nothing wrong was found");
             T.Check(v.Reason.IndexOf("Everything is fine", StringComparison.Ordinal) < 0, "partial: a phone with a part not read is not called fine: " + v.Reason);
-            T.Check(v.Reason.IndexOf("could not be read", StringComparison.Ordinal) >= 0, "partial: the reason says a part could not be read");
+            T.Check(v.Reason.IndexOf("Partly read", StringComparison.Ordinal) >= 0, "partial: the reason says a part could not be read");
 
             MobileDetail none = new MobileDetail();
             none.Device = d;
             none.Problems.Add("The phone could not be read: an unexpected error.");
             v = MobileJudge.Judge(MobileDeviceNoCompliance(), none, Now);
-            T.Check(v.Reason.IndexOf("could not be read", StringComparison.Ordinal) >= 0, "partial: also without a compliance result");
+            T.Check(v.Reason.IndexOf("Partly read", StringComparison.Ordinal) >= 0, "partial: also without a compliance result");
 
             MobileViewModel m = new MobileViewModel(null);
             MobileList l = new MobileList();

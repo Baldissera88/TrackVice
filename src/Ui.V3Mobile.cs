@@ -189,6 +189,17 @@ namespace TrackVice
             return g == MobileGroup.Attention ? T.ErrFg : g == MobileGroup.Waiting ? T.WarnFg : g == MobileGroup.Healthy ? T.OkFg : T.Text3;
         }
 
+        // A phone that was only partly read has a neutral mark, not the green one.
+        static Color Tone(Theme T, MobileRow row)
+        {
+            return row.Verdict.Partial ? T.Text3 : Tone(T, row.Group);
+        }
+
+        static string Symbol(MobileRow row)
+        {
+            return row.Verdict.Partial ? "?" : Symbol(row.Group);
+        }
+
         void PaintAll(Graphics g, Rectangle clip, Canvas c)
         {
             Theme T = c.Th;
@@ -257,10 +268,10 @@ namespace TrackVice
         {
             int top = r.Top, h = r.Height;
             int ts = Dpi.S(32), x = Dpi.S(16);
-            Color tone = Tone(T, row.Group);
+            Color tone = Tone(T, row);
             RectangleF tile = new RectangleF(x, top + (h - ts) / 2f, ts, ts);
             Shapes.Fill(g, tile, ts / 2f, Theme.Mix(T.Card, tone, T.IsDark ? 0.24f : 0.14f));
-            Draw.Text(g, Symbol(row.Group), Fonts.UiSemibold, Rectangle.Round(tile), tone, Mid);
+            Draw.Text(g, Symbol(row), Fonts.UiSemibold, Rectangle.Round(tile), tone, Mid);
             int right = r.Width - Dpi.S(16);
             int ageW = Dpi.S(84);
             // The first line holds the name, the facts, the user, the enrolment and the age; the reason has the second line.
@@ -271,7 +282,7 @@ namespace TrackVice
             int nx = x + ts + Dpi.S(12);
             int avail = right - nx;
             bool showUser = avail > Dpi.S(420), showMode = avail > Dpi.S(560);
-            int modeW = showMode ? Dpi.S(116) : 0, userW = showUser ? Dpi.S(150) : 0;
+            int modeW = showMode ? Dpi.S(136) : 0, userW = showUser ? Dpi.S(150) : 0;
             if (showMode) { Draw.Text(g, Fit.Text(row.Mode, Fonts.Small, modeW), Fonts.Small, new Rectangle(right - modeW, line1, modeW, l1h), T.Text3, Draw.Line); right -= modeW + Dpi.S(8); }
             if (showUser) { Draw.Text(g, Fit.Text(row.User, Fonts.Ui, userW), Fonts.Ui, new Rectangle(right - userW, line1, userW, l1h), T.Text2, Draw.Line); right -= userW + Dpi.S(12); }
             int nwid = Math.Max(Dpi.S(40), right - nx);
@@ -294,7 +305,7 @@ namespace TrackVice
         {
             int top = r.Top, h = r.Height;
             int x = Dpi.S(16), d = Dpi.S(10);
-            Color tone = Tone(T, row.Group);
+            Color tone = Tone(T, row);
             using (SolidBrush b = new SolidBrush(tone)) g.FillEllipse(b, x + Dpi.S(4), top + (h - d) / 2, d, d);
             int right = r.Width - Dpi.S(16);
             int nx = x + Dpi.S(30);
@@ -505,7 +516,8 @@ namespace TrackVice
             foreach (Label l in new Label[] { title, customer, intro, readLine, platforms, foldLine, note, explain }) { l.AutoSize = false; l.AutoEllipsis = true; Controls.Add(l); }
             search.BorderStyle = BorderStyle.FixedSingle;
             search.Font = Fonts.Ui;
-            Draw.Cue(search, MobilePageText.SearchCue);
+            // The hint text needs the window handle, and is lost when the handle is made again.
+            search.HandleCreated += delegate { Draw.Cue(search, MobilePageText.SearchCue); };
             search.AccessibleName = "Search phones";
             Controls.Add(search);
             bRefresh.Outline = true;

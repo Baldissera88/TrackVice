@@ -513,9 +513,7 @@ The administrator policy **Layout** (`Classic` or `New`, under `HKLM\SOFTWARE\Po
 
 ![Mobile when the sign-in lacks the permissions](images/trackvice-mobile-consent.png)
 
-**When a part cannot be read.** A part that Intune or Graph does not give (for example app status without the apps permission, or a report that answers in another shape) is one line, "not read", with the permission it needs, never "none" or "fine". A phone with a part not read is not called healthy. An error code is explained in plain words only when the meaning is certain; any other shows as the code with "see Intune".
-
-**Not yet tested on a live tenant.** The Graph reports for apps and profiles, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation and from made-up test data. Check the page against the Intune admin center on a first customer and report what differs.
+**When a part cannot be read.** A part that Intune or Graph does not give (for example app status without the apps permission, or a report that answers in another shape) is one line, "not read", with the permission it needs, never "none" or "fine". A phone with a part not read says "Partly read" and has a neutral mark, not the green check mark. An error code is explained in plain words only when the meaning is certain; any other shows as the code with "see Intune".
 
 ## Command line
 

@@ -267,7 +267,7 @@ namespace TrackVice.Tests
             T.Eq(MobileMode.AeDedicated, MobileModes.Of(MobilePlatform.Android, "AndroidEnterpriseDedicatedDevice", "", MobileOwner.Company), "mode: dedicated, any case");
             T.Eq(MobileMode.AeWorkProfileCorporate, MobileModes.Of(MobilePlatform.Android, "androidEnterpriseCorporateWorkProfile", "", MobileOwner.Company), "mode: corporate work profile");
             T.Eq(MobileMode.AeWorkProfilePersonal, MobileModes.Of(MobilePlatform.Android, "userEnrollment", "googleCloudDevicePolicyController", MobileOwner.Personal), "mode: personal work profile");
-            T.Eq(MobileMode.AndroidDeviceAdmin, MobileModes.Of(MobilePlatform.Android, "userEnrollment", "mdm", MobileOwner.Personal), "mode: device administrator");
+            T.Eq(MobileMode.AndroidDeviceAdmin, MobileModes.Of(MobilePlatform.Android, "userEnrollment", "mdm", MobileOwner.Personal, "android", "Phone"), "mode: device administrator");
             T.Eq(MobileMode.Unknown, MobileModes.Of(MobilePlatform.Android, "somethingNew", "other", MobileOwner.Unknown), "mode: unknown Android");
             T.Eq(MobileMode.AppleAde, MobileModes.Of(MobilePlatform.IOS, "appleBulkWithUser", "mdm", MobileOwner.Company), "mode: ADE with user");
             T.Eq(MobileMode.AppleAde, MobileModes.Of(MobilePlatform.IPadOS, "appleBulkWithoutUser", "mdm", MobileOwner.Company), "mode: ADE without user");

@@ -629,10 +629,16 @@ namespace TrackVice
             return l;
         }
 
-        // Only Not checked in says more than its count: how long the phones were quiet.
+        // What a group says next to its count: the causes, how long the phones were quiet, or how many were only partly read.
         string HeaderLine(MobileGroup g, List<MobileRow> mine)
         {
             if (g == MobileGroup.Attention || g == MobileGroup.Waiting) return CauseLine(mine);
+            if (g == MobileGroup.Healthy)
+            {
+                int partly = 0;
+                foreach (MobileRow r in mine) if (r.Verdict.Partial) partly++;
+                return partly > 0 ? partly.ToString("N0", CultureInfo.InvariantCulture) + " partly read" : "";
+            }
             if (g != MobileGroup.Quiet) return "";
             int min = int.MaxValue, max = -1, never = 0;
             foreach (MobileRow r in mine)
