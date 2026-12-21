@@ -140,6 +140,9 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 - [ ] An update to a version that cannot start (blocked by AppLocker) is put back within 3 minutes, and `update-failed.txt` names it.
 - [ ] On an ARM64 device the agent is in `C:\Program Files\TrackVice Agent` and its key in `HKLM\SOFTWARE\TrackVice\Agent`.
 - [ ] The task's permissions (`schtasks /Query /TN "TrackVice Agent" /XML`) have the SecurityDescriptor; standard users cannot change the task or the folder.
+- [ ] As a standard user, `schtasks /Run /TN "TrackVice Agent"` and `schtasks /End /TN "TrackVice Agent"` are refused. The same on a device where 3.1.1 updated itself to this version: `agent.log` says users can now only read the task, and the agent goes on running.
+- [ ] A Win32 app with `/agent-install /customer-file <name>.customer` installs the agent, and `tv1:` is not in the Intune Management Extension logs.
+- [ ] On a test device, as a standard user, look for `tv1:` in the event log Microsoft-Windows-PowerShell/Operational after the platform script ran, and note the result: it has not been confirmed on a device.
 - [ ] Reset an Autopilot device of the test tenant. The script runs during device setup, and the device shows in the list. Note when, compared with the ESP, and whether device preparation is in the session.
 - [ ] The script's output in Intune, or `IntuneManagementExtension.log`, says the TrackVice version and that the agent is installed.
 - [ ] After a restart the device continues as the same row in the list. Watching it shows the same items as TrackVice run on it.
@@ -346,7 +349,8 @@ For existing setups. Use a test subscription and a test tenant.
 - [ ] The saved script is a copy of `agent/Install-TrackViceAgent-Links.ps1` with the links, the SHA-256 and `$MaxAgeHours`, and installs the agent on a test device.
 - [ ] The Intune part adds the platform script **TrackVice agent**, 64-bit, system context, assigned to the chosen group.
 - [ ] After Finish, the customer is in Settings > Customers and **Devices with the TrackVice agent** connects without a new link.
-- [ ] `agent/New-TrackViceCustomer.ps1` with the same values makes the same storage, links and script.
+- [ ] `agent/New-TrackViceCustomer.ps1` with the same values makes the same storage, links and script. The links carry `si=` and no `se=`; the four access policies are on the two containers.
+- [ ] The same script again on that account changes no policy and gives links that work. With the end of `upload` and `viewer` set to a past date, the old links give 403 within 30 seconds, and the next run makes `upload-2` and `viewer-2`.
 - [ ] An account without a role on the subscription gets a message that says what it may not do.
 
 ## 26. Welcome and Getting started
@@ -382,6 +386,8 @@ Use a PC where the previous release is installed with the MSI, and a copy of the
 6. Set `DisableUpdateCheck` = 1 (DWORD) under `HKLM\SOFTWARE\Policies\TrackVice`: Settings > Updates says it is turned off by your organization, and no connection to `api.github.com` is made.
 7. As the agent, at Shift+F10 during the ESP and in a task sequence: no connection to `api.github.com`.
 8. The release has `SHA256SUMS.txt`, and its hashes match `Get-FileHash` of the MSI, the exe and the three scripts.
+9. Install an update once from a TrackVice that runs as administrator. While it downloads, `C:\Windows\Temp` has a folder `TrackVice-update-<version>-<32 characters>`; a prompt of the same user without administrator rights cannot open it or add a file. TrackVice installs and opens again, and the folder is gone after about 11 minutes, or at the next start as administrator. The same with another installation running, so that it waits.
+10. As administrator, get LogVice from TrackVice: it installs, and its folder under `C:\Windows\Temp` is gone afterwards.
 
 ## 29. Task sequences in SCCM: one row per run
 

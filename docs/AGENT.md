@@ -900,13 +900,15 @@ Use this when you want the Enrollment Status Page to track the agent, or when sc
 
 | | |
 |---|---|
-| Content | `TrackVice.exe`, packed as .intunewin |
-| Install command | `TrackVice.exe /agent-install /customer "<customer code>"`, or with links `/upload "<upload link>"` |
+| Content | `TrackVice.exe` and a file with the customer code, such as `Contoso.customer`, packed as .intunewin |
+| Install command | `TrackVice.exe /agent-install /customer-file Contoso.customer`, or with links `/upload "<upload link>"` |
 | Uninstall command | `"%ProgramFiles%\TrackVice Agent\TrackVice.exe" /agent-remove` |
 | Install behavior | System |
 | Detection rule | File `%ProgramFiles%\TrackVice Agent\TrackVice.exe` exists |
 
-No download and no hash check are needed, because the exe is in the package. With a customer code the agent then updates itself from Hosted storage. The install command holds the code, so it is readable by Intune administrators like the script. The 24-hour check is in the script only, so assign the app to new devices only.
+No download and no hash check are needed, because the exe is in the package. With a customer code the agent then updates itself from Hosted storage. The 24-hour check is in the script only, so assign the app to new devices only.
+
+**Why the file.** The Intune Management Extension writes install commands to its log on the device, and the users of the device can often read that log. With `/customer-file` only the file name is in it. The name takes letters, digits, `-` and `_` and ends with `.customer`; the file holds the code as text and is next to `TrackVice.exe`. Someone who can open the unpacked package on the device while it installs can still read the code. `/customer "<customer code>"` in the install command still works, and apps you have now go on working; what a code gives is under [What is uploaded, and security](#what-is-uploaded-and-security).
 
 ## Alternative: no Azure at all
 
@@ -920,7 +922,7 @@ The upload location can also be a folder or a share:
 TrackVice.exe /agent-install /upload "\\server\share\TrackVice"
 ```
 
-The agent writes as the device's computer account, so the share has to allow that. This fits domain-joined devices and testing, not Autopilot devices on the internet. In the list, enter the same folder as the upload location.
+The agent writes as the device's computer account, so the share has to allow that. This fits domain-joined devices and testing, not Autopilot devices on the internet. In the list, enter the same folder as the upload location. A folder on the device itself is for testing: the agent writes there as SYSTEM, so use one that only administrators can write to. It does not write through links in the folder.
 
 ### In New customer
 
@@ -982,6 +984,8 @@ The Azure sign-in needs the same roles as [Hosted storage](#who-signs-in-and-wha
 ```powershell
 .\New-TrackViceCustomer.ps1 -CustomerName Contoso -SubscriptionId <subscription id> -ResourceGroupName rg-trackvice
 ```
+
+The links are signed with stored access policies, as the ones TrackVice makes: `upload` and `viewer` on `trackvice`, `agent-read` and `agent-publish` on `trackvice-agent`. To stop a link, set the end of its policy to a past date in the Azure portal; it stops within 30 seconds. Keep the policy, so that its name is not used again. When the containers have valid policies already, the script signs the links with those again and changes none, so links in use keep working and `-LinkDays` is not used. Links made with the script of 3.1.1 or older have no policy: they work until they expire, or until the account key is rotated.
 
 Its other parameters are `-TenantId`, `-StorageAccountName`, `-Location` (default westeurope), `-RetentionDays` (30), `-LinkDays` (365), `-ExePath`, `-Alert`, `-MaxAgeHours` (24), `-UpdateKey` and `-OutputPath`. `Get-Help .\New-TrackViceCustomer.ps1 -Detailed` describes them.
 
@@ -1300,7 +1304,8 @@ One file per device session, `sessions/<id>.json.gz`, in the same format as a sa
 | The publish link and the signing key | Together they put a version on every device that trusts the key. The key is on your PC only, encrypted for your Windows account. Someone who can write to `trackvice-agent` cannot make the devices run anything else, since the script and the agent check the signature, the size and the SHA-256 |
 | The download link | With links only: can only download `TrackVice.exe` |
 | On the device | The upload link, the alert link, the update key, the update link and the customer name, when there are any, are saved under `HKLM\SOFTWARE\TrackVice\Agent`, readable by administrators and SYSTEM only, and removed when the agent ends. In a task sequence nothing is saved there |
-| In Intune | The script, with the customer code or the links, is readable by Intune administrators. |
+| In Intune | The script, with the customer code or the links, is readable by Intune administrators. On the device, Windows PowerShell can write the text of the script, with the code in it, to its event log (Microsoft-Windows-PowerShell/Operational), and the Intune Management Extension writes the install command of a Win32 app to its log. The users of that device can often read both |
+| When a code may be known | Someone with the code can add uploads, also made-up ones, and post to the alert channel. They cannot read or list sessions or logs, and cannot make a device run anything. **Customer code > New links** stops the upload link in it; then update the script in Intune, the Win32 app or the task sequence package. Links without an access policy work until they expire |
 | In SCCM | With the code in the package (the default of **Add the agent to a task sequence**), the code is a file in the package: readable by whoever may read the package on a distribution point, and from the task sequence cache by administrators and SYSTEM only. With the code in the command line, the task sequence and `smsts.log` hold it: readable by anyone who can read task sequences, and by the users of the device |
 | Your own web server | The upload token is in the customer code, as the upload link is: it can only add files under `sessions/` and `logs/`. The viewer token stays on your PC. The nginx configuration holds both: keep it like a password |
 | The agent links | The Read link and the publish link of `trackvice-agent`. Made by this version of TrackVice they are signed with access policies, and **New agent links** stops them; made before, they work until they expire |
