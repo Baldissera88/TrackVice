@@ -577,6 +577,37 @@ namespace TrackVice
             Done(before, "Removed " + c.Name + ".");
         }
 
+        // Runs work that takes seconds away from the window, which is locked but still drawn meanwhile.
+        T Slow<T>(string text, Func<T> work)
+        {
+            T result = default(T);
+            Exception error = null;
+            note.Say(text, false);
+            Cursor was = Cursor;
+            Cursor = Cursors.WaitCursor;
+            Enabled = false;
+            try
+            {
+                System.Threading.Thread th = new System.Threading.Thread(delegate ()
+                {
+                    try { result = work(); }
+                    catch (Exception ex) { error = ex; }
+                });
+                th.IsBackground = true;
+                th.Start();
+                while (!th.Join(30)) Application.DoEvents();
+            }
+            finally
+            {
+                Enabled = true;
+                Cursor = was;
+            }
+            note.Say("", false);
+            if (error is InvalidDataException) throw new InvalidDataException(error.Message);
+            if (error != null) throw new InvalidOperationException(error.Message, error);
+            return result;
+        }
+
         void Export()
         {
             if (book.Count == 0) { note.Say("There are no customers to export.", true); return; }
@@ -594,7 +625,12 @@ namespace TrackVice
                 d.Title = "Export customers";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string json = book.Export(links.On);
-                if (protect) File.WriteAllBytes(d.FileName, CustomerFile.Seal(json, password));
+                if (protect)
+                {
+                    string pw = password;
+                    byte[] locked = Slow("Locking the file with the password. This takes a few seconds...", delegate { return CustomerFile.Seal(json, pw); });
+                    File.WriteAllBytes(d.FileName, locked);
+                }
                 else File.WriteAllText(d.FileName, json, new System.Text.UTF8Encoding(false));
                 password = null;
                 note.Say(links.On
@@ -621,7 +657,8 @@ namespace TrackVice
                     {
                         string password = CustomerPasswordDialog.Ask(this, theme, false);
                         if (password == null) return;
-                        json = CustomerFile.Open(data, password);
+                        string pw = password;
+                        json = Slow("Opening the file with the password. This takes a few seconds...", delegate { return CustomerFile.Open(data, pw); });
                         password = null;
                     }
                     else json = System.Text.Encoding.UTF8.GetString(data);

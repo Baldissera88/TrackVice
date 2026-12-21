@@ -10,7 +10,9 @@ namespace TrackVice
     public static class CustomerFile
     {
         public const int MinPassword = 8;
-        public const int Iterations = 200000;
+        // For new files. The count is in the file, so files made with the 200,000 of 3.1.1 and earlier still open, and those
+        // versions open the new ones. It takes a few seconds: call Seal and Open away from the window.
+        public const int Iterations = 1300000;
         public const string Extension = ".tvcustomers";
         public const string WrongMessage = "The password is wrong or the file has been changed.";
         const byte Version = 1;
@@ -32,11 +34,16 @@ namespace TrackVice
 
         public static byte[] Seal(string json, string password)
         {
+            return Seal(json, password, Iterations);
+        }
+
+        internal static byte[] Seal(string json, string password, int rounds)
+        {
             string problem = PasswordProblem(password);
             if (problem != null) throw new ArgumentException(problem);
             byte[] salt = Random(SaltLen), iv = Random(IvLen);
             byte[] encKey, macKey;
-            Keys(password, salt, Iterations, out encKey, out macKey);
+            Keys(password, salt, rounds, out encKey, out macKey);
             byte[] cipher;
             using (Aes aes = Aes.Create())
             {
@@ -52,7 +59,7 @@ namespace TrackVice
             byte[] body = new byte[HeaderLen + SaltLen + IvLen + cipher.Length];
             body[0] = (byte)'T'; body[1] = (byte)'V'; body[2] = (byte)'C'; body[3] = (byte)'F';
             body[4] = Version;
-            body[5] = (byte)(Iterations >> 24); body[6] = (byte)((Iterations >> 16) & 255); body[7] = (byte)((Iterations >> 8) & 255); body[8] = (byte)(Iterations & 255);
+            body[5] = (byte)(rounds >> 24); body[6] = (byte)((rounds >> 16) & 255); body[7] = (byte)((rounds >> 8) & 255); body[8] = (byte)(rounds & 255);
             Buffer.BlockCopy(salt, 0, body, HeaderLen, SaltLen);
             Buffer.BlockCopy(iv, 0, body, HeaderLen + SaltLen, IvLen);
             Buffer.BlockCopy(cipher, 0, body, HeaderLen + SaltLen + IvLen, cipher.Length);

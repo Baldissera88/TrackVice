@@ -329,7 +329,7 @@ namespace TrackVice.Tests
 
         static byte[] Sealed()
         {
-            byte[] b = CustomerFile.Seal("{\"Kind\":\"TrackVice customers\"}", "correct horse");
+            byte[] b = CustomerFile.Seal("{\"Kind\":\"TrackVice customers\"}", "correct horse", 200000);
             return b;
         }
     }
