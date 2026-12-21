@@ -70,15 +70,111 @@ namespace TrackVice
 
         public MobileDetailCanvas()
         {
-            TabStop = false;
+            TabStop = true;
             AccessibleRole = AccessibleRole.Grouping;
             AccessibleName = "Phone details";
         }
 
+        // The section the keys are on, by its place in the view.
+        int cursor;
+        // Asks the panel around it: show this part (a top and a height), or go to a place in pages (-1 up, 1 down) or to an end.
+        public event Action<int, int> ShowPart;
+        public event Action<Keys> ScrollKey;
+
+        protected override AccessibleObject CreateAccessibilityInstance()
+        {
+            PaintedAccessible a = new PaintedAccessible(this, AccessibleRole.Grouping);
+            a.ItemRole = AccessibleRole.OutlineItem;
+            a.Count = delegate { return Heads; };
+            a.ItemName = delegate (int i) { return MobileMarks.SaySection(view.Sections[i], IsOpen(view.Sections[i])); };
+            a.ItemBounds = delegate (int i) { return i < hits.Count ? hits[i].Key : Rectangle.Empty; };
+            a.ItemSelected = delegate (int i) { return i == cursor; };
+            a.Pick = delegate (int i) { cursor = i; Toggle(i); };
+            a.FocusedItem = delegate { return Heads == 0 ? -1 : cursor; };
+            a.ValueText = delegate { return MobileMarks.SayDetails(view, IsOpen); };
+            return a;
+        }
+
+        // The section heads that are painted: none while the phone is read.
+        int Heads { get { return view == null || view.Loading ? 0 : view.Sections.Count; } }
+
+        void Toggle(int i)
+        {
+            if (i < 0 || i >= Heads) return;
+            MobileSection s = view.Sections[i];
+            Over[s.Key] = !IsOpen(s);
+            Invalidate();
+            if (SectionToggled != null) SectionToggled(s.Key);
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.NameChange, i);
+        }
+
+        void GoTo(int i)
+        {
+            cursor = i;
+            Invalidate();
+            // The places of the heads for the folds as they are now.
+            Run(null, Width);
+            if (i < hits.Count && ShowPart != null) ShowPart(hits[i].Key.Top, hits[i].Key.Height);
+            if (IsHandleCreated) AccessibilityNotifyClients(AccessibleEvents.Focus, i);
+        }
+
+        protected override bool IsInputKey(Keys k)
+        {
+            switch (k & Keys.KeyCode)
+            {
+                case Keys.Up: case Keys.Down: case Keys.Left: case Keys.Right: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: case Keys.Enter: case Keys.Space: return true;
+            }
+            return base.IsInputKey(k);
+        }
+
+        // Up and Down go from section to section, Enter and Space open or fold one, Left folds and Right opens it. Page Up,
+        // Page Down, Home and End scroll; so do Up and Down past the first and the last section.
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            int n = Heads;
+            cursor = Math.Max(0, Math.Min(cursor, n - 1));
+            switch (e.KeyCode)
+            {
+                case Keys.Up:
+                    e.Handled = true;
+                    if (cursor > 0) GoTo(cursor - 1); else if (ScrollKey != null) ScrollKey(Keys.Up);
+                    break;
+                case Keys.Down:
+                    e.Handled = true;
+                    if (cursor + 1 < n) GoTo(cursor + 1); else if (ScrollKey != null) ScrollKey(Keys.Down);
+                    break;
+                case Keys.Left:
+                case Keys.Right:
+                    e.Handled = true;
+                    if (n > 0 && IsOpen(view.Sections[cursor]) != (e.KeyCode == Keys.Right)) { Toggle(cursor); GoTo(cursor); }
+                    break;
+                case Keys.Enter:
+                case Keys.Space:
+                    e.Handled = true;
+                    if (n > 0) { Toggle(cursor); GoTo(cursor); }
+                    break;
+                case Keys.PageUp:
+                case Keys.PageDown:
+                case Keys.Home:
+                case Keys.End:
+                    e.Handled = true;
+                    if (ScrollKey != null) ScrollKey(e.KeyCode);
+                    break;
+            }
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
         public MobileDetailView View
         {
             get { return view; }
-            set { view = value; }
+            set
+            {
+                if (value == null || view == null || value.Id != view.Id) cursor = 0;
+                view = value;
+            }
         }
 
         public bool IsOpen(MobileSection s)
@@ -114,7 +210,7 @@ namespace TrackVice
         // Lays out (g null) or paints; returns the height.
         int Run(Graphics g, int w)
         {
-            if (g != null) hits.Clear();
+            hits.Clear();
             if (view == null) return Dpi.S(40);
             int pad = Dpi.S(Pad), y = Dpi.S(4), inner = w - pad * 2;
             if (!string.IsNullOrEmpty(view.Sub))
@@ -151,9 +247,9 @@ namespace TrackVice
                 if (g != null) using (Pen p = new Pen(T.Divider)) g.DrawLine(p, pad, y, w - pad, y);
                 int hh = Dpi.S(36);
                 bool open = IsOpen(s);
+                hits.Add(new KeyValuePair<Rectangle, string>(new Rectangle(0, y, w, hh), s.Key));
                 if (g != null)
                 {
-                    hits.Add(new KeyValuePair<Rectangle, string>(new Rectangle(0, y, w, hh), s.Key));
                     PaintChevron(g, pad + Dpi.S(2), y + hh / 2, open);
                     int sumW = Draw.Measure(s.Summary, Fonts.Small).Width + 2;
                     int tw = Draw.Measure(s.Title, Fonts.UiSemibold).Width + 2;
@@ -254,6 +350,10 @@ namespace TrackVice
         {
             e.Graphics.Clear(T.Card);
             Run(e.Graphics, Width);
+            // The focus: a frame around the section the keys are on, or around all of it while there is no section.
+            if (!Focused || view == null) return;
+            Rectangle f = cursor < hits.Count ? hits[cursor].Key : ClientRectangle;
+            using (Pen p = new Pen(T.Accent, 2f)) e.Graphics.DrawRectangle(p, f.X + Dpi.S(4), f.Y + 2, f.Width - Dpi.S(8), f.Height - 4);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -268,15 +368,16 @@ namespace TrackVice
         {
             base.OnMouseClick(e);
             if (e.Button != MouseButtons.Left || view == null) return;
-            foreach (KeyValuePair<Rectangle, string> h in hits)
-                if (h.Key.Contains(e.Location))
-                {
-                    foreach (MobileSection s in view.Sections) if (s.Key == h.Value) Over[s.Key] = !IsOpen(s);
-                    Invalidate();
-                    if (SectionToggled != null) SectionToggled(h.Value);
-                    return;
-                }
+            Focus();
+            for (int i = 0; i < hits.Count; i++)
+                if (hits[i].Key.Contains(e.Location)) { cursor = i; Toggle(i); return; }
         }
+    }
+
+    // A scrolling panel that stays where it is when the control in it gets the focus. Windows Forms would scroll to the top of it.
+    sealed class StillPanel : Panel
+    {
+        protected override Point ScrollToControl(Control activeControl) { return DisplayRectangle.Location; }
     }
 
     // The details of the chosen phone, at the right of the list: the name, what it is, the facts, the sections, and the
@@ -292,7 +393,7 @@ namespace TrackVice
         public readonly FlatButton bSignIn = new FlatButton("Sign in again", null);
         public readonly MobileFoldButton Fold = new MobileFoldButton("Hide details");
         readonly MobileDetailCanvas canvas = new MobileDetailCanvas();
-        readonly Panel scroll = new Panel();
+        readonly StillPanel scroll = new StillPanel();
         readonly Panel foot = new Panel();
         readonly Panel head = new Panel();
         Theme theme = Theme.Light();
@@ -313,7 +414,7 @@ namespace TrackVice
             head.Height = Dpi.S(52);
             head.Paint += delegate (object s, PaintEventArgs e) { PaintHead(e.Graphics); };
             head.Controls.Add(Fold);
-            head.Resize += delegate { Fold.Location = new Point(head.Width - Fold.Width - Dpi.S(10), Dpi.S(10)); };
+            head.Resize += delegate { Fold.Location = new Point(head.Width - Fold.Width - Dpi.S(10), Dpi.S(10)); LayFoot(); };
             Fold.Click += delegate { if (FoldToggled != null) FoldToggled(this, EventArgs.Empty); };
             scroll.Dock = DockStyle.Fill;
             scroll.AutoScroll = true;
@@ -334,6 +435,17 @@ namespace TrackVice
             bDiag.Visible = false;
             foot.Resize += delegate { LayFoot(); };
             canvas.SectionToggled += delegate { Relay(); };
+            canvas.ShowPart += delegate (int top, int height)
+            {
+                int y = -scroll.AutoScrollPosition.Y, view = scroll.ClientSize.Height;
+                if (top < y) ScrollBody(top);
+                else if (top + height > y + view) ScrollBody(top + height - view);
+            };
+            canvas.ScrollKey += delegate (Keys k)
+            {
+                int y = -scroll.AutoScrollPosition.Y, view = scroll.ClientSize.Height, line = Dpi.S(40), page = Math.Max(line, view - line);
+                ScrollBody(k == Keys.Home ? 0 : k == Keys.End ? canvas.Height : k == Keys.PageUp ? y - page : k == Keys.PageDown ? y + page : k == Keys.Up ? y - line : y + line);
+            };
             Controls.Add(scroll);
             Controls.Add(foot);
             Controls.Add(head);
@@ -349,12 +461,28 @@ namespace TrackVice
                 folded = value;
                 Fold.Direction = folded ? 0 : 1;
                 Fold.AccessibleName = folded ? "Show details" : "Hide details";
-                scroll.Visible = foot.Visible = !folded;
+                scroll.Visible = !folded;
+                foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bDiag, bRefresh, bSignIn }) b.Visible = !folded && Wanted(b);
+                LayFoot();
                 head.Invalidate();
                 head.Height = folded ? Dpi.S(52) : Dpi.S(52);
                 if (!folded) Relay();
                 Invalidate();
             }
+        }
+
+        void ScrollBody(int y)
+        {
+            scroll.AutoScrollPosition = new Point(0, Math.Max(0, Math.Min(y, canvas.Height - scroll.ClientSize.Height)));
+        }
+
+        bool tight;
+
+        // In a short window the buttons sit beside the name, so the details keep their room.
+        public bool Tight
+        {
+            get { return tight; }
+            set { if (tight == value) return; tight = value; LayFoot(); head.Invalidate(); }
         }
 
         public string ShownId { get { return shownId; } }
@@ -377,9 +505,9 @@ namespace TrackVice
             view = v;
             canvas.View = v;
             bool on = v != null;
-            bIntune.Visible = bCopy.Visible = bRefresh.Visible = on;
-            bDiag.Visible = on && v.DiagText.Length > 0;
-            bSignIn.Visible = on && NeedsConsent(v);
+            foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bRefresh }) Want(b, on);
+            Want(bDiag, on && v.DiagText.Length > 0);
+            Want(bSignIn, on && NeedsConsent(v));
             LayFoot();
             Relay();
             head.Invalidate();
@@ -408,13 +536,33 @@ namespace TrackVice
 
         void LayFoot()
         {
-            int x = Dpi.S(12), y = (foot.Height - bIntune.Height) / 2;
-            foreach (FlatButton b in new FlatButton[] { bCopy, bDiag, bRefresh, bSignIn, bIntune })
+            FlatButton[] all = new FlatButton[] { bCopy, bDiag, bRefresh, bSignIn, bIntune };
+            int need = 0;
+            foreach (FlatButton b in all) if (Wanted(b)) need += b.Width + Dpi.S(8);
+            headButtons = tight && !folded && view != null && need > 0 && head.Width - Dpi.S(16) - Dpi.S(50) - need >= Dpi.S(80) ? need : 0;
+            Panel into = headButtons > 0 ? head : foot;
+            foreach (FlatButton b in all) if (b.Parent != into) into.Controls.Add(b);
+            foot.Visible = !folded && headButtons == 0;
+            int x = headButtons > 0 ? head.Width - Dpi.S(50) - need : Dpi.S(12), y = (into.Height - bIntune.Height) / 2;
+            foreach (FlatButton b in all)
             {
-                if (!b.Visible) continue;
+                if (!Wanted(b)) continue;
                 b.Location = new Point(x, y);
                 x += b.Width + Dpi.S(8);
             }
+        }
+
+        // The width the buttons take in the head; 0 when they are at the foot.
+        int headButtons;
+        readonly HashSet<FlatButton> wanted = new HashSet<FlatButton>();
+
+        // Visible of a control is false while its parent is hidden, so what is wanted is kept here.
+        bool Wanted(FlatButton b) { return wanted.Contains(b); }
+
+        void Want(FlatButton b, bool on)
+        {
+            if (on) wanted.Add(b); else wanted.Remove(b);
+            b.Visible = on && !folded;
         }
 
         public void ApplyTheme(Theme t)
@@ -438,7 +586,8 @@ namespace TrackVice
                 Draw.Text(g, EmptyText, Fonts.Ui, new Rectangle(pad, 0, head.Width - pad - Dpi.S(50), head.Height), theme.Text3, Draw.Line);
                 return;
             }
-            Draw.Text(g, Fit.Text(view.Title, Fonts.Heading, head.Width - pad - Dpi.S(50)), Fonts.Heading, new Rectangle(pad, 0, head.Width - pad - Dpi.S(50), head.Height), theme.Text, Draw.Line);
+            int tw = head.Width - pad - Dpi.S(50) - headButtons;
+            Draw.Text(g, Fit.Text(view.Title, Fonts.Heading, tw), Fonts.Heading, new Rectangle(pad, 0, tw, head.Height), theme.Text, Draw.Line);
         }
 
         public void SetEmpty(string text)

@@ -595,6 +595,7 @@ namespace TrackVice
         void Show(List<CustomerCard> cards, IList<Customer> customers)
         {
             laying = true;
+            int kept = -scroll.AutoScrollPosition.Y;
             scroll.SuspendLayout();
             foreach (CustomerCardView v in views) { scroll.Controls.Remove(v); v.Dispose(); }
             views.Clear();
@@ -626,6 +627,8 @@ namespace TrackVice
             scroll.ResumeLayout(false);
             laying = false;
             LayoutCards();
+            // Taking the old cards out can move the page to the top.
+            if (kept > 0 && -scroll.AutoScrollPosition.Y != kept) scroll.AutoScrollPosition = new Point(0, kept);
             ApplyHighlight(false);
         }
 
@@ -654,7 +657,9 @@ namespace TrackVice
             }
             int cols = avail >= Dpi.S(900) ? 2 : 1;
             int w = (avail - gap * (cols - 1)) / cols;
-            int top = Dpi.S(4);
+            // Placed where the page is scrolled to, so a refresh does not move it.
+            int off = scroll.AutoScrollPosition.Y;
+            int top = Dpi.S(4) + off;
             scroll.SuspendLayout();
             for (int i = 0; i < views.Count; i += cols)
             {
@@ -666,7 +671,7 @@ namespace TrackVice
                 top += h + gap;
             }
             scroll.ResumeLayout(false);
-            scroll.AutoScrollMinSize = new Size(0, top + Dpi.S(24));
+            scroll.AutoScrollMinSize = new Size(0, top - off + Dpi.S(24));
             foreach (CustomerCardView v in views) v.PerformLayout();
         }
 

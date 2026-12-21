@@ -35,54 +35,18 @@ namespace TrackVice
     }
 
     // The phones list: group headers that open and fold, and rows of two lines or one.
-    sealed class MobileListView : Panel, IThemed
+    sealed class MobileListView : RowListPanel
     {
-        sealed class Canvas : FlatControl
-        {
-            public MobileListView Owner;
-
-            public Canvas()
-            {
-                TabStop = true;
-                AccessibleRole = AccessibleRole.List;
-                AccessibleName = "Phones and tablets";
-            }
-
-            public Theme Th { get { return T; } }
-            public bool Focus2 { get { return Focused; } }
-
-            protected override void OnPaint(PaintEventArgs e) { Owner.PaintAll(e.Graphics, e.ClipRectangle, this); }
-            protected override void OnMouseMove(MouseEventArgs e) { Owner.HoverAt(e.Location, this); base.OnMouseMove(e); }
-            protected override void OnMouseLeave(EventArgs e) { Owner.HoverEnd(this); base.OnMouseLeave(e); }
-            protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left) Owner.ClickAt(e.Location); }
-            protected override bool IsInputKey(Keys k) { return Owner.InputKey(k) || base.IsInputKey(k); }
-            protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); Owner.Key(e); }
-            protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-            protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-        }
-
-        readonly Canvas canvas = new Canvas();
         List<MobileLine> entries = new List<MobileLine>();
-        readonly List<int> tops = new List<int>();
-        readonly List<int> heights = new List<int>();
         string selectedId;
         MobileGroup? curHead;
-        int hoverIndex = -1;
         bool compact;
-        Theme theme = Theme.Light();
-        public string EmptyText = "No phones match.";
         public event Action<string> SelectionChanged;
         public event Action<MobileGroup> HeaderClicked;
 
-        public MobileListView()
+        public MobileListView() : base("Phones and tablets")
         {
-            AutoScroll = true;
-            DoubleBuffered = true;
-            canvas.Owner = this;
-            canvas.Dock = DockStyle.Top;
-            Controls.Add(canvas);
-            ThemedScroll.Attach(this, delegate { return theme; });
-            Resize += delegate { Relay(); };
+            EmptyText = "No phones match.";
         }
 
         public bool Compact
@@ -92,32 +56,42 @@ namespace TrackVice
             {
                 if (value == compact) return;
                 compact = value;
-                RelayKeep();
-                canvas.Invalidate();
+                Relay();
             }
         }
 
-        int HeadH { get { return Dpi.S(RowSizes.NewHead(compact)); } }
-        int RowH { get { return Dpi.S(compact ? 34 : 62); } }
+        protected override int Rows { get { return entries.Count; } }
+
+        protected override int HeightOf(int k)
+        {
+            return Dpi.S(entries[k].IsHeader ? RowSizes.NewHead(compact) : compact ? 34 : 62);
+        }
+
+        protected override bool IsChosen(int k)
+        {
+            return !entries[k].IsHeader && entries[k].Row.Id == selectedId;
+        }
+
+        protected override string Say(int k)
+        {
+            return entries[k].IsHeader ? MobileMarks.SayHead(entries[k]) : MobileMarks.Say(entries[k].Row);
+        }
 
         public string SelectedId { get { return selectedId; } }
-
-        public void FocusList() { canvas.Focus(); }
 
         public void SetEntries(List<MobileLine> l, string select)
         {
             entries = l ?? new List<MobileLine>();
             selectedId = select;
             if (curHead.HasValue && IndexOfHead(curHead.Value) < 0) curHead = null;
-            RelayKeep();
-            canvas.Invalidate();
+            Relay();
         }
 
         public void Select(string id, bool scroll)
         {
             selectedId = id;
             curHead = null;
-            canvas.Invalidate();
+            Invalidate();
             if (scroll && id != null) ScrollTo(IndexOfRow(id));
         }
 
@@ -133,53 +107,6 @@ namespace TrackVice
             return -1;
         }
 
-        int Total()
-        {
-            int y = 0;
-            tops.Clear();
-            heights.Clear();
-            foreach (MobileLine e in entries)
-            {
-                int h = e.IsHeader ? HeadH : RowH;
-                tops.Add(y);
-                heights.Add(h);
-                y += h;
-            }
-            return y;
-        }
-
-        void Relay()
-        {
-            int total = Total();
-            canvas.Height = Math.Max(total, 1);
-            AutoScrollMinSize = new Size(0, total);
-            PerformLayout();
-        }
-
-        void RelayKeep()
-        {
-            int y = -AutoScrollPosition.Y;
-            Relay();
-            if (y > 0) AutoScrollPosition = new Point(0, y);
-        }
-
-        void ScrollTo(int k)
-        {
-            if (k < 0 || k >= tops.Count) return;
-            int top = tops[k], h = heights[k];
-            int view = ClientSize.Height, y = -AutoScrollPosition.Y;
-            if (top >= y && top + h <= y + view) return;
-            AutoScrollPosition = new Point(0, Math.Max(0, top - (view - h) / 2));
-        }
-
-        public void ApplyTheme(Theme t)
-        {
-            theme = t;
-            BackColor = t.Card;
-            canvas.ApplyTheme(t);
-            Invalidate(true);
-        }
-
         // ---------- painting ----------
 
         const TextFormatFlags Mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
@@ -189,53 +116,33 @@ namespace TrackVice
             return g == MobileGroup.Attention ? T.ErrFg : g == MobileGroup.Waiting ? T.WarnFg : g == MobileGroup.Healthy ? T.OkFg : T.Text3;
         }
 
-        // A phone that was only partly read has a neutral mark, not the green one.
+        // Only a phone that was read in full and is fine has the green mark (MobileMarks).
         static Color Tone(Theme T, MobileRow row)
         {
-            return row.Verdict.Partial ? T.Text3 : Tone(T, row.Group);
+            return MobileMarks.Neutral(row.Verdict) ? T.Text3 : Tone(T, row.Group);
         }
 
-        static string Symbol(MobileRow row)
+        protected override void PaintRow(Graphics g, int k, Rectangle r, bool hot)
         {
-            return row.Verdict.Partial ? "?" : Symbol(row.Group);
+            MobileLine en = entries[k];
+            if (en.IsHeader) { PaintHead(g, en, r, hot); return; }
+            MobileRow row = en.Row;
+            bool sel = row.Id == selectedId;
+            Color fill = row.Group == MobileGroup.Attention ? V3Look.Tint(T, T.Card, T.ErrFg, 0.14f, 0.07f) : T.Card;
+            if (sel) fill = Theme.Mix(fill, T.Accent, T.IsDark ? 0.14f : 0.08f);
+            else if (hot) fill = Theme.Mix(fill, T.Hover, 0.7f);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
+            using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, r.Top, r.Width, r.Top);
+            if (sel) using (SolidBrush b = new SolidBrush(T.Accent)) g.FillRectangle(b, 0, r.Top, Dpi.S(3), r.Height);
+            if (compact) PaintCompact(g, row, r, fill);
+            else PaintComfortable(g, row, r, fill);
+            if (Focused && sel && !curHead.HasValue) PaintFocus(g, r);
         }
 
-        void PaintAll(Graphics g, Rectangle clip, Canvas c)
-        {
-            Theme T = c.Th;
-            g.Clear(T.Card);
-            if (entries.Count == 0)
-            {
-                Draw.Text(g, EmptyText, Fonts.Ui, new Rectangle(Dpi.S(16), Dpi.S(16), c.Width - Dpi.S(32), Fonts.Ui.Height + 2), T.Text3, Draw.Line);
-                return;
-            }
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            for (int k = 0; k < entries.Count; k++)
-            {
-                int top = tops[k], h = heights[k];
-                if (top + h < clip.Top) continue;
-                if (top > clip.Bottom) break;
-                MobileLine en = entries[k];
-                Rectangle r = new Rectangle(0, top, c.Width, h);
-                if (en.IsHeader) { PaintHead(g, T, c, en, k, r); continue; }
-                MobileRow row = en.Row;
-                bool sel = row.Id == selectedId;
-                Color fill = row.Group == MobileGroup.Attention ? V3Look.Tint(T, T.Card, T.ErrFg, 0.14f, 0.07f) : T.Card;
-                if (sel) fill = Theme.Mix(fill, T.Accent, T.IsDark ? 0.14f : 0.08f);
-                else if (k == hoverIndex) fill = Theme.Mix(fill, T.Hover, 0.7f);
-                using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
-                using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, top, r.Width, top);
-                if (sel) using (SolidBrush b = new SolidBrush(T.Accent)) g.FillRectangle(b, 0, top, Dpi.S(3), h);
-                if (compact) PaintCompact(g, T, row, r);
-                else PaintComfortable(g, T, row, r);
-                if (c.Focus2 && sel && !curHead.HasValue) using (Pen p = new Pen(T.Accent, 2f)) g.DrawRectangle(p, 1, top + 1, r.Width - 3, h - 3);
-            }
-        }
-
-        void PaintHead(Graphics g, Theme T, Canvas c, MobileLine en, int k, Rectangle r)
+        void PaintHead(Graphics g, MobileLine en, Rectangle r, bool hot)
         {
             Color fill = T.CardAlt;
-            if (k == hoverIndex) fill = Theme.Mix(fill, T.Hover, 0.7f);
+            if (hot) fill = Theme.Mix(fill, T.Hover, 0.7f);
             using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
             using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, r.Top, r.Width, r.Top);
             int cs = Dpi.S(10), cx = Dpi.S(16), cy = r.Top + r.Height / 2;
@@ -256,57 +163,68 @@ namespace TrackVice
             int nameW = lineFits ? tw : Math.Max(Dpi.S(20), room);
             Draw.Text(g, Fit.Text(title, Fonts.UiSemibold, nameW), Fonts.UiSemibold, new Rectangle(nx, r.Top, nameW, r.Height), nameColor, Draw.Line);
             if (lineFits) Draw.Text(g, en.Line, Fonts.Small, new Rectangle(r.Width - Dpi.S(16) - lw, r.Top, lw, r.Height), T.Text3, Draw.Line | TextFormatFlags.Right);
-            if (c.Focus2 && curHead.HasValue && curHead.Value == en.Group) using (Pen p = new Pen(T.Accent, 2f)) g.DrawRectangle(p, 1, r.Top + 1, r.Width - 3, r.Height - 3);
+            if (Focused && curHead.HasValue && curHead.Value == en.Group) PaintFocus(g, r);
         }
 
-        static string Symbol(MobileGroup g)
-        {
-            return g == MobileGroup.Attention ? "!" : g == MobileGroup.Waiting ? "\u2026" : g == MobileGroup.Healthy ? "\u2713" : "\u2013";
-        }
-
-        void PaintComfortable(Graphics g, Theme T, MobileRow row, Rectangle r)
+        void PaintComfortable(Graphics g, MobileRow row, Rectangle r, Color fill)
         {
             int top = r.Top, h = r.Height;
             int ts = Dpi.S(32), x = Dpi.S(16);
             Color tone = Tone(T, row);
             RectangleF tile = new RectangleF(x, top + (h - ts) / 2f, ts, ts);
-            Shapes.Fill(g, tile, ts / 2f, Theme.Mix(T.Card, tone, T.IsDark ? 0.24f : 0.14f));
-            Draw.Text(g, Symbol(row), Fonts.UiSemibold, Rectangle.Round(tile), tone, Mid);
+            if (MobileMarks.Ring(row.Verdict))
+            {
+                float rw1 = Math.Max(1.5f, Dpi.S(3) / 2f);
+                using (Pen p = new Pen(tone, rw1)) g.DrawEllipse(p, tile.X + rw1 / 2, tile.Y + rw1 / 2, tile.Width - rw1, tile.Height - rw1);
+            }
+            else Shapes.Fill(g, tile, ts / 2f, Theme.Mix(T.Card, tone, T.IsDark ? 0.24f : 0.14f));
+            Draw.Text(g, MobileMarks.Symbol(row.Verdict), Fonts.UiSemibold, Rectangle.Round(tile), tone, Mid);
+            // Readable on the colour of the row: a chosen row and a row in Needs attention are not the colour of the card.
+            Color soft = Theme.Readable(T.Text3, fill), plain = Theme.Readable(T.Text2, fill);
             int right = r.Width - Dpi.S(16);
             int ageW = Dpi.S(84);
             // The first line holds the name, the facts, the user, the enrolment and the age; the reason has the second line.
             int line1 = top + (h - Fonts.UiSemibold.Height - Fonts.Small.Height - Dpi.S(3)) / 2;
             int l1h = Fonts.UiSemibold.Height;
-            Draw.Text(g, row.Age, Fonts.Ui, new Rectangle(right - ageW, line1, ageW, l1h), T.Text2, Draw.Line | TextFormatFlags.Right);
+            Draw.Text(g, row.Age, Fonts.Ui, new Rectangle(right - ageW, line1, ageW, l1h), plain, Draw.Line | TextFormatFlags.Right);
             right -= ageW + Dpi.S(12);
             int nx = x + ts + Dpi.S(12);
             int avail = right - nx;
             bool showUser = avail > Dpi.S(420), showMode = avail > Dpi.S(560);
             int modeW = showMode ? Dpi.S(136) : 0, userW = showUser ? Dpi.S(150) : 0;
-            if (showMode) { Draw.Text(g, Fit.Text(row.Mode, Fonts.Small, modeW), Fonts.Small, new Rectangle(right - modeW, line1, modeW, l1h), T.Text3, Draw.Line); right -= modeW + Dpi.S(8); }
-            if (showUser) { Draw.Text(g, Fit.Text(row.User, Fonts.Ui, userW), Fonts.Ui, new Rectangle(right - userW, line1, userW, l1h), T.Text2, Draw.Line); right -= userW + Dpi.S(12); }
+            if (showMode) { Draw.Text(g, Fit.Text(row.Mode, Fonts.Small, modeW), Fonts.Small, new Rectangle(right - modeW, line1, modeW, l1h), soft, Draw.Line); right -= modeW + Dpi.S(8); }
+            if (showUser) { Draw.Text(g, Fit.Text(row.User, Fonts.Ui, userW), Fonts.Ui, new Rectangle(right - userW, line1, userW, l1h), plain, Draw.Line); right -= userW + Dpi.S(12); }
             int nwid = Math.Max(Dpi.S(40), right - nx);
             int nameW = Draw.Measure(row.Name, Fonts.UiSemibold).Width + 2;
             Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, Math.Min(nameW, nwid)), Fonts.UiSemibold, new Rectangle(nx, line1, Math.Min(nameW, nwid), Fonts.UiSemibold.Height), T.Text, Draw.Line);
             int fx = nx + nameW + Dpi.S(10);
             if (fx + Dpi.S(40) < nx + nwid)
-                Draw.Text(g, Fit.Text(row.Facts, Fonts.Small, nx + nwid - fx), Fonts.Small, new Rectangle(fx, line1, nx + nwid - fx, Fonts.UiSemibold.Height), T.Text3, Draw.Line);
+                Draw.Text(g, Fit.Text(row.Facts, Fonts.Small, nx + nwid - fx), Fonts.Small, new Rectangle(fx, line1, nx + nwid - fx, Fonts.UiSemibold.Height), soft, Draw.Line);
             string reason = row.Reason.Length > 0 ? row.Reason : "";
             if (reason.Length > 0)
             {
-                Color rc = row.Group == MobileGroup.Attention ? Theme.Readable(T.ErrFg, T.Card) : T.Text2;
+                Color rc = row.Group == MobileGroup.Attention ? Theme.Readable(T.ErrFg, fill) : plain;
                 // The reason uses the width of the name and the columns of the user and the mode as well.
                 int rw = r.Width - Dpi.S(16) - nx;
                 Draw.Text(g, Fit.Text(reason, Fonts.Small, rw), Fonts.Small, new Rectangle(nx, line1 + Fonts.UiSemibold.Height + Dpi.S(3), rw, Fonts.Small.Height + 2), rc, Draw.Line);
             }
         }
 
-        void PaintCompact(Graphics g, Theme T, MobileRow row, Rectangle r)
+        void PaintCompact(Graphics g, MobileRow row, Rectangle r, Color fill)
         {
             int top = r.Top, h = r.Height;
             int x = Dpi.S(16), d = Dpi.S(10);
             Color tone = Tone(T, row);
-            using (SolidBrush b = new SolidBrush(tone)) g.FillEllipse(b, x + Dpi.S(4), top + (h - d) / 2, d, d);
+            Color soft = Theme.Readable(T.Text3, fill), plain = Theme.Readable(T.Text2, fill);
+            // A dot, a ring for a phone judged on the list alone, and the sign itself for one partly read or without a result.
+            Rectangle dot = new Rectangle(x + Dpi.S(4), top + (h - d) / 2, d, d);
+            if (MobileMarks.Ring(row.Verdict))
+            {
+                float pw = Math.Max(1.5f, Dpi.S(3) / 2f);
+                using (Pen p = new Pen(tone, pw)) g.DrawEllipse(p, dot.X + pw / 2, dot.Y + pw / 2, d - pw, d - pw);
+            }
+            else if (MobileMarks.Neutral(row.Verdict)) Draw.Text(g, MobileMarks.Symbol(row.Verdict), Fonts.UiSemibold, new Rectangle(dot.X - Dpi.S(6), top, d + Dpi.S(12), h), soft, Mid);
+            else using (SolidBrush b = new SolidBrush(tone)) g.FillEllipse(b, dot);
             int right = r.Width - Dpi.S(16);
             int nx = x + Dpi.S(30);
             int room = Math.Max(Dpi.S(60), right - nx);
@@ -315,77 +233,53 @@ namespace TrackVice
             int cx = nx + nameW + Dpi.S(10);
             int metaW = Math.Max(0, Math.Min((right - cx) * 38 / 100, Dpi.S(300)));
             string meta = row.Facts + " \u00b7 " + row.User;
-            if (metaW > Dpi.S(60)) { Draw.Text(g, Fit.Text(meta, Fonts.Small, metaW), Fonts.Small, new Rectangle(cx, top, metaW, h), T.Text3, Draw.Line); cx += metaW + Dpi.S(10); }
+            if (metaW > Dpi.S(60)) { Draw.Text(g, Fit.Text(meta, Fonts.Small, metaW), Fonts.Small, new Rectangle(cx, top, metaW, h), soft, Draw.Line); cx += metaW + Dpi.S(10); }
             int ageW = Dpi.S(78);
-            if (right - cx > ageW + Dpi.S(30)) { Draw.Text(g, row.Age, Fonts.Small, new Rectangle(cx, top, ageW, h), T.Text2, Draw.Line); cx += ageW + Dpi.S(8); }
+            if (right - cx > ageW + Dpi.S(30)) { Draw.Text(g, row.Age, Fonts.Small, new Rectangle(cx, top, ageW, h), plain, Draw.Line); cx += ageW + Dpi.S(8); }
             int rw = right - cx;
             if (rw > Dpi.S(30) && row.Reason.Length > 0)
-                Draw.Text(g, Fit.Text(row.Reason, Fonts.Small, rw), Fonts.Small, new Rectangle(cx, top, rw, h), row.Group == MobileGroup.Attention ? Theme.Readable(T.ErrFg, T.Card) : T.Text2, Draw.Line);
+                Draw.Text(g, Fit.Text(row.Reason, Fonts.Small, rw), Fonts.Small, new Rectangle(cx, top, rw, h), row.Group == MobileGroup.Attention ? Theme.Readable(T.ErrFg, fill) : plain, Draw.Line);
         }
 
         // ---------- mouse and keys ----------
 
-        int At(Point p)
+        protected override void Press(int k)
         {
-            for (int k = 0; k < entries.Count; k++) if (p.Y >= tops[k] && p.Y < tops[k] + heights[k]) return k;
-            return -1;
-        }
-
-        void HoverAt(Point p, Canvas c)
-        {
-            int k = At(p);
-            c.Cursor = k >= 0 ? Cursors.Hand : Cursors.Default;
-            if (k != hoverIndex) { hoverIndex = k; c.Invalidate(); }
-        }
-
-        void HoverEnd(Canvas c)
-        {
-            if (hoverIndex != -1) { hoverIndex = -1; c.Invalidate(); }
-        }
-
-        void ClickAt(Point p)
-        {
-            int k = At(p);
-            if (k < 0) return;
-            canvas.Focus();
-            if (entries[k].IsHeader) { curHead = entries[k].Group; Safe.Run(delegate { if (HeaderClicked != null) HeaderClicked(entries[k].Group); }); }
-            else Choose(entries[k].Row.Id);
+            MobileLine en = entries[k];
+            if (en.IsHeader) { curHead = en.Group; Safe.Run(delegate { if (HeaderClicked != null) HeaderClicked(en.Group); }); }
+            else Choose(en.Row.Id);
+            SayFocus();
         }
 
         void Choose(string id)
         {
             curHead = null;
-            if (id == selectedId) { canvas.Invalidate(); return; }
+            Invalidate();
+            if (id == selectedId) return;
             selectedId = id;
-            canvas.Invalidate();
             Safe.Run(delegate { if (SelectionChanged != null) SelectionChanged(id); });
         }
 
-        bool InputKey(Keys keyData)
+        protected override int CursorRow
         {
-            switch (keyData & Keys.KeyCode)
+            get
             {
-                case Keys.Up: case Keys.Down: case Keys.Left: case Keys.Right: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: case Keys.Enter: case Keys.Space: return true;
+                if (curHead.HasValue) return IndexOfHead(curHead.Value);
+                return selectedId == null ? -1 : IndexOfRow(selectedId);
             }
-            return false;
-        }
-
-        int Cursor_()
-        {
-            if (curHead.HasValue) return IndexOfHead(curHead.Value);
-            return selectedId == null ? -1 : IndexOfRow(selectedId);
         }
 
         void GoTo(int k)
         {
             if (k < 0 || k >= entries.Count) return;
-            if (entries[k].IsHeader) { curHead = entries[k].Group; canvas.Invalidate(); ScrollTo(k); }
+            if (entries[k].IsHeader) { curHead = entries[k].Group; Invalidate(); ScrollTo(k); }
             else { Choose(entries[k].Row.Id); ScrollTo(k); }
+            SayFocus();
         }
 
-        void Key(KeyEventArgs e)
+        protected override void Key(KeyEventArgs e)
         {
-            int cur = Cursor_();
+            int cur = CursorRow;
             int n = entries.Count;
             switch (e.KeyCode)
             {
@@ -405,7 +299,7 @@ namespace TrackVice
                         bool open = en.IsHeader ? en.Open : true;
                         bool want = e.KeyCode == Keys.Right;
                         if (en.IsHeader && open != want) { curHead = grp; HeaderClicked(grp); }
-                        else if (!en.IsHeader && !want) { curHead = grp; canvas.Invalidate(); GoTo(IndexOfHead(grp)); }
+                        else if (!en.IsHeader && !want) { GoTo(IndexOfHead(grp)); }
                         break;
                     }
                 case Keys.Enter:
@@ -831,7 +725,9 @@ namespace TrackVice
                 explain.Text = model.ExplainLine();
                 foldLine.Text = FoldText();
                 string nd = model.NoDetailLine();
-                intro.Text = MobilePageText.Intro + (nd.Length > 0 ? " " + nd + "." : "");
+                introShort = nd.Length > 0 ? nd + "." : MobilePageText.Intro;
+                introFull = nd.Length > 0 ? MobilePageText.Intro + " " + introShort : introShort;
+                bRefresh.Enabled = !busy;
                 if (ready)
                 {
                     MobileRow sel = model.SelectedRow();
@@ -844,6 +740,15 @@ namespace TrackVice
                 LayoutAll();
             }
             finally { building = false; }
+        }
+
+        // The line under the title, and what is left of it in a short window: what the marks stand on.
+        string introFull = MobilePageText.Intro, introShort = MobilePageText.Intro;
+
+        // The height a line of text needs in a label, which keeps a little room at its sides.
+        static int TextHeight(string text, Font f, int w)
+        {
+            return Draw.WrapHeight(text, f, w - Dpi.S(8)) + Dpi.S(2);
         }
 
         string FoldText()
@@ -977,9 +882,25 @@ namespace TrackVice
                 foldLine.TextAlign = ContentAlignment.MiddleLeft;
             }
             y += rowH;
+            // A short window gives its height to the phones: first the line that explains the numbers goes, then the bar with
+            // the row size, and the text under the title keeps its last sentence.
+            int bottom = Height - Dpi.S(dialog ? 12 : 16);
+            bool beside = w >= Dpi.S(900);
+            int introH = Math.Max(Dpi.S(22), TextHeight(introFull, Fonts.Ui, w));
+            int explainH = explain.Text.Length > 0 ? Math.Max(Dpi.S(20), TextHeight(explain.Text, Fonts.Small, w)) + Dpi.S(6) : Dpi.S(4);
+            int above = y + (top ? Dpi.S(4) : introH + Dpi.S(4) + chips[0].Height + Dpi.S(6) + explainH) + (note.Text.Length > 0 ? Dpi.S(28) : 0);
+            int level = ready ? MobileFit.Level((bottom - above) * 100 / Dpi.S(100), top ? 0 : explainH * 100 / Dpi.S(100), beside) : 0;
+            tools.Visible = level < 2;
+            details.Tight = level == 2 && !beside;
             // Row 2: what the page shows.
             intro.Visible = ready && !top;
-            if (intro.Visible) { intro.SetBounds(pad, y, w, Dpi.S(22)); y += Dpi.S(26); }
+            if (intro.Visible)
+            {
+                intro.Text = level == 2 ? introShort : introFull;
+                if (level == 2) introH = Math.Max(Dpi.S(22), TextHeight(introShort, Fonts.Ui, w));
+                intro.SetBounds(pad, y, w, introH);
+                y += introH + Dpi.S(4);
+            }
             // Row 3: the chips and the platforms.
             bool strip = ready && !top;
             foreach (V3Chip c in chips) c.Visible = strip;
@@ -993,20 +914,18 @@ namespace TrackVice
                 else platforms.Visible = false;
                 y += chips[0].Height + Dpi.S(6);
             }
-            explain.Visible = strip && explain.Text.Length > 0;
+            explain.Visible = strip && explain.Text.Length > 0 && level == 0;
             if (explain.Visible)
             {
-                int eh = Math.Max(Dpi.S(20), Draw.WrapHeight(explain.Text, Fonts.Small, w) + 2);
                 explain.AutoEllipsis = false;
-                explain.SetBounds(pad, y, w, eh);
-                y += eh + Dpi.S(6);
+                explain.SetBounds(pad, y, w, explainH - Dpi.S(6));
+                y += explainH;
             }
             else if (strip) y += Dpi.S(4);
             note.Visible = ready && note.Text.Length > 0;
             if (note.Visible) { note.SetBounds(pad, y, w, Dpi.S(22)); y += Dpi.S(28); }
             else if (!strip) y += Dpi.S(4);
             else y += 0;
-            int bottom = Height - Dpi.S(dialog ? 12 : 16);
             int bh = Math.Max(Dpi.S(160), bottom - y);
             bool body = ready;
             frame.Visible = body;
@@ -1023,9 +942,8 @@ namespace TrackVice
             }
             if (body)
             {
-                bool two = w >= Dpi.S(900);
-                int gap = Dpi.S(16);
-                if (two)
+                int gap = Dpi.S(details.Tight ? 8 : 16);
+                if (beside)
                 {
                     int dw = detailsFolded ? MobileDetailPanel.FoldedWidth : Math.Max(Dpi.S(340), (w - gap) * 40 / 100);
                     int lw = w - dw - gap;
@@ -1034,7 +952,7 @@ namespace TrackVice
                 }
                 else
                 {
-                    int lh = detailsFolded ? bh - Dpi.S(56) - gap : bh * 52 / 100;
+                    int lh = detailsFolded ? bh - Dpi.S(56) - gap : bh * (details.Tight ? 45 : 52) / 100;
                     frame.SetBounds(pad, y, w, lh);
                     details.SetBounds(pad, y + lh + gap, w, bh - lh - gap);
                 }

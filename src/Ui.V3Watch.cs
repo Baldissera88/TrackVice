@@ -52,9 +52,11 @@ namespace TrackVice
             int gap = Dpi.S(16);
             int x = Math.Max(pad, (avail - w) / 2);
             int y = pad;
+            // The page itself scrolls in a small window: the controls are placed where it is scrolled to.
+            int off = AutoScrollPosition.Y;
             SuspendLayout();
             int th = TopBar.Measure(w);
-            TopBar.SetBounds(x, y, w, th);
+            TopBar.SetBounds(x, y + off, w, th);
             y += th + gap;
             bool items = ItemsShown;
             Details.Visible = items;
@@ -63,24 +65,24 @@ namespace TrackVice
             int total;
             if (!items)
             {
-                Frame.SetBounds(x, y, w, view);
+                Frame.SetBounds(x, y + off, w, view);
                 total = y + view + pad;
             }
             else if (two)
             {
                 int right = Details.Folded ? V3ItemDetails.FoldedWidth : 0;
                 int left = right > 0 ? w - right - gap : (w - gap) * 58 / 100;
-                Frame.SetBounds(x, y, left, view);
-                Details.SetBounds(x + left + gap, y, w - left - gap, Details.Folded ? view : Math.Min(view, Math.Max(Dpi.S(200), Details.Measure(w - left - gap))));
+                Frame.SetBounds(x, y + off, left, view);
+                Details.SetBounds(x + left + gap, y + off, w - left - gap, Details.Folded ? view : Math.Min(view, Math.Max(Dpi.S(200), Details.Measure(w - left - gap))));
                 total = y + view + pad;
             }
             else
             {
                 int lh = Dpi.S(380);
-                Frame.SetBounds(x, y, w, lh);
+                Frame.SetBounds(x, y + off, w, lh);
                 y += lh + gap;
                 int dh = Details.Measure(w);
-                Details.SetBounds(x, y, w, dh);
+                Details.SetBounds(x, y + off, w, dh);
                 total = y + dh + pad;
             }
             AutoScrollMinSize = new Size(0, total);

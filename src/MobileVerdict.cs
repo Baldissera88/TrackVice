@@ -203,6 +203,8 @@ namespace TrackVice
             // A phone whose apps, profiles or compliance could not all be read is not called fine: only what was read is.
             bool partial = full && detail.Problems.Count > 0;
             v.Partial = partial;
+            // Reasons to hold back the green mark, the weightiest first.
+            v.Mark = comp != "compliant" && comp != "configmanager" ? MobileMark.NoResult : partial ? MobileMark.Partial : !full ? MobileMark.ListOnly : MobileMark.Fine;
             if (comp == "compliant") v.Reason = full && !partial ? "Everything is fine." : partial ? "Partly read. Nothing wrong in what was read." : "Compliant and checked in.";
             else if (comp == "configmanager") v.Reason = (partial ? "Partly read. " : "") + "Compliance is judged by Configuration Manager.";
             else v.Reason = (partial ? "Partly read. " : "") + "No compliance result yet.";

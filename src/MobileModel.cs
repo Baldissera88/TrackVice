@@ -27,6 +27,11 @@ namespace TrackVice
     // The groups of the page, in the order shown.
     public enum MobileGroup { Attention, Waiting, Quiet, Healthy }
 
+    // The mark of a phone in Healthy (the other groups ignore it). Fine: everything was read and is fine. ListOnly: compliant
+    // and checked in, but its apps and profiles were not read. Partial: a part could not be read. NoResult: Intune has no
+    // compliance result for it.
+    public enum MobileMark { Fine, ListOnly, Partial, NoResult }
+
     public sealed class MobileDevice
     {
         public string Id, Name, OsVersion, Model, Maker, Serial, UserId, Upn, UserName;
@@ -103,6 +108,8 @@ namespace TrackVice
         public bool HasDetail;
         // Nothing wrong in what was read, but a part of the phone could not be read: it is not shown as fine.
         public bool Partial;
+        // The mark of a phone in Healthy. Only Fine may be green.
+        public MobileMark Mark;
         // When the oldest problem began, for sorting inside a group. Null when not known.
         public DateTime? SinceUtc;
     }
