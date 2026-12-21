@@ -1,7 +1,6 @@
 namespace TrackVice
 {
     using System;
-    using System.Text;
     using System.Threading;
 
     // Reads and writes the deployment history (history.json, up to 32 MB) away from the window's thread, so a large
@@ -10,30 +9,33 @@ namespace TrackVice
     public sealed class HistoryLoader
     {
         readonly Func<DeploymentHistory> read;
-        readonly Func<string, bool> write;
+        readonly Func<DeploymentHistory, bool> write;
         readonly object gate = new object();
         DeploymentHistory loaded;
         bool loading, ready, saving, again;
         DeploymentHistory againFrom;
         readonly ManualResetEvent idle = new ManualResetEvent(true);
 
-        public HistoryLoader(Func<DeploymentHistory> read, Func<string, bool> write)
+        public HistoryLoader(Func<DeploymentHistory> read, Func<string, bool> write) : this(read, delegate (DeploymentHistory h) { return write(h.ToJson()); })
+        {
+        }
+
+        HistoryLoader(Func<DeploymentHistory> read, Func<DeploymentHistory, bool> write)
         {
             this.read = read;
             this.write = write;
         }
 
-        // The history of this PC from its usual place. A write replaces the file in one step (LocalFiles.Write).
+        // The history of this PC from its usual place.
         public static HistoryLoader ForThisPc()
         {
-            string path = DeploymentHistory.DefaultPath;
-            return new HistoryLoader(
-                delegate { return DeploymentHistory.Load(path); },
-                delegate (string json)
-                {
-                    try { LocalFiles.Write(path, json, new UTF8Encoding(false)); return true; }
-                    catch (Exception) { return false; }
-                });
+            return ForPath(DeploymentHistory.DefaultPath);
+        }
+
+        // A write takes in what the file holds and replaces it in one step (DeploymentHistory.Save).
+        public static HistoryLoader ForPath(string path)
+        {
+            return new HistoryLoader(delegate { return DeploymentHistory.Load(path); }, delegate (DeploymentHistory h) { return h.Save(path); });
         }
 
         public bool Ready
@@ -97,7 +99,7 @@ namespace TrackVice
             while (true)
             {
                 bool ok = false;
-                try { ok = write(h.ToJson()); }
+                try { ok = write(h); }
                 catch (Exception) { }
                 if (!ok && failed != null)
                 {

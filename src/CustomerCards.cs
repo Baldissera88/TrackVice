@@ -114,7 +114,9 @@ namespace TrackVice
             }
             if (!k.HasStorage && Customer.Blank(c.SccmServer))
             {
-                fix.Add("No storage is set for this customer. Add it to see devices.");
+                fix.Add(c.UnreadLink != null
+                    ? "Windows could not decrypt the saved storage link. It is kept: start TrackVice again, or enter the link again."
+                    : "No storage is set for this customer. Add it to see devices.");
                 if (action == CardAction.None) { action = CardAction.Edit; actionText = "Edit customer"; }
             }
             k.ToFix = fix.Count;

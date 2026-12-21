@@ -224,7 +224,7 @@ namespace TrackVice
         // Writes the HTML, and the PDF next to it when asked and Edge is there. Returns what to tell the user.
         public static string Save(string html, string htmlPath, bool pdf, out string openPath)
         {
-            File.WriteAllText(htmlPath, html, new UTF8Encoding(false));
+            LocalFiles.Export(htmlPath, html, new UTF8Encoding(false));
             openPath = htmlPath;
             if (!pdf) return "Saved " + htmlPath;
             string pdfPath = Path.ChangeExtension(htmlPath, ".pdf");

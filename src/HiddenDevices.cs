@@ -24,21 +24,22 @@ namespace TrackVice
 
     // Devices hidden from the dashboard, per customer. Nothing is deleted: the device is left out of Overview, Devices,
     // Reports and the counts of the customer card, and Show again brings it back. Kept on this PC in
-    // %LOCALAPPDATA%\TrackVice\hidden-devices.json; a missing or unreadable file means nothing is hidden.
+    // %LOCALAPPDATA%\TrackVice\hidden-devices.json; a missing file means nothing is hidden, and so does an
+    // unreadable one until it can be read again (KeptFile).
     public sealed class HiddenDevices
     {
         public const string DocKind = "TrackVice hidden devices";
         public const int MaxPerCustomer = 20000;
-        readonly string path;
+        const long MaxFile = 8 * 1024 * 1024;
         readonly object gate = new object();
-        Dictionary<string, HashSet<string>> map;
+        readonly KeptFile<Dictionary<string, HashSet<string>>> file;
 
         static HiddenDevices shared;
 
         // With no path the list lives in memory only, for the demo and the tests.
         public HiddenDevices(string path)
         {
-            this.path = path;
+            file = new KeptFile<Dictionary<string, HashSet<string>>>(path, MaxFile, new UTF8Encoding(false), Empty, Parse, Format);
         }
 
         public static string DefaultPath
@@ -53,28 +54,28 @@ namespace TrackVice
             set { shared = value; }
         }
 
-        void Ensure()
+        static Dictionary<string, HashSet<string>> Empty()
         {
-            if (map != null) return;
-            map = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            if (string.IsNullOrEmpty(path)) return;
-            try
-            {
-                if (!File.Exists(path) || new FileInfo(path).Length > 8 * 1024 * 1024) return;
-                HiddenDoc doc;
-                using (FileStream f = File.OpenRead(path)) doc = (HiddenDoc)new DataContractJsonSerializer(typeof(HiddenDoc)).ReadObject(f);
-                if (doc == null || doc.Kind != DocKind || doc.Customers == null) return;
-                foreach (HiddenCustomerDoc c in doc.Customers)
-                {
-                    if (c == null || string.IsNullOrEmpty(c.Customer) || c.Devices == null) continue;
-                    HashSet<string> s = SetOf(c.Customer, true);
-                    foreach (string d in c.Devices) if (!string.IsNullOrEmpty(d) && s.Count < MaxPerCustomer) s.Add(d.Trim());
-                }
-            }
-            catch (Exception) { map.Clear(); }
+            return new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         }
 
-        HashSet<string> SetOf(string customer, bool make)
+        // Null for a text that is no list of hidden devices.
+        static Dictionary<string, HashSet<string>> Parse(string text)
+        {
+            HiddenDoc doc;
+            using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(text))) doc = (HiddenDoc)new DataContractJsonSerializer(typeof(HiddenDoc)).ReadObject(ms);
+            if (doc == null || doc.Kind != DocKind || doc.Customers == null) return null;
+            Dictionary<string, HashSet<string>> map = Empty();
+            foreach (HiddenCustomerDoc c in doc.Customers)
+            {
+                if (c == null || string.IsNullOrEmpty(c.Customer) || c.Devices == null) continue;
+                HashSet<string> s = SetOf(map, c.Customer, true);
+                foreach (string d in c.Devices) if (!string.IsNullOrEmpty(d) && s.Count < MaxPerCustomer) s.Add(d.Trim());
+            }
+            return map;
+        }
+
+        static HashSet<string> SetOf(Dictionary<string, HashSet<string>> map, string customer, bool make)
         {
             string key = (customer ?? "").Trim();
             HashSet<string> s;
@@ -85,28 +86,23 @@ namespace TrackVice
             return s;
         }
 
-        void Save()
+        static string Format(Dictionary<string, HashSet<string>> map)
         {
-            if (string.IsNullOrEmpty(path)) return;
-            try
+            HiddenDoc doc = new HiddenDoc();
+            foreach (KeyValuePair<string, HashSet<string>> kv in map)
             {
-                HiddenDoc doc = new HiddenDoc();
-                foreach (KeyValuePair<string, HashSet<string>> kv in map)
-                {
-                    if (kv.Value.Count == 0) continue;
-                    HiddenCustomerDoc c = new HiddenCustomerDoc();
-                    c.Customer = kv.Key;
-                    c.Devices.AddRange(kv.Value);
-                    c.Devices.Sort(StringComparer.OrdinalIgnoreCase);
-                    doc.Customers.Add(c);
-                }
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    new DataContractJsonSerializer(typeof(HiddenDoc)).WriteObject(ms, doc);
-                    LocalFiles.Write(path, Encoding.UTF8.GetString(ms.ToArray()), new UTF8Encoding(false));
-                }
+                if (kv.Value.Count == 0) continue;
+                HiddenCustomerDoc c = new HiddenCustomerDoc();
+                c.Customer = kv.Key;
+                c.Devices.AddRange(kv.Value);
+                c.Devices.Sort(StringComparer.OrdinalIgnoreCase);
+                doc.Customers.Add(c);
             }
-            catch (Exception) { }
+            using (MemoryStream ms = new MemoryStream())
+            {
+                new DataContractJsonSerializer(typeof(HiddenDoc)).WriteObject(ms, doc);
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
         }
 
         public bool Is(string customer, string device)
@@ -114,8 +110,7 @@ namespace TrackVice
             if (string.IsNullOrEmpty(device)) return false;
             lock (gate)
             {
-                Ensure();
-                HashSet<string> s = SetOf(customer, false);
+                HashSet<string> s = SetOf(file.State, customer, false);
                 return s != null && s.Contains(device.Trim());
             }
         }
@@ -124,8 +119,7 @@ namespace TrackVice
         {
             lock (gate)
             {
-                Ensure();
-                HashSet<string> s = SetOf(customer, false);
+                HashSet<string> s = SetOf(file.State, customer, false);
                 return s == null ? 0 : s.Count;
             }
         }
@@ -134,9 +128,8 @@ namespace TrackVice
         {
             lock (gate)
             {
-                Ensure();
                 int n = 0;
-                foreach (HashSet<string> s in map.Values) n += s.Count;
+                foreach (HashSet<string> s in file.State.Values) n += s.Count;
                 return n;
             }
         }
@@ -146,8 +139,7 @@ namespace TrackVice
         {
             lock (gate)
             {
-                Ensure();
-                HashSet<string> s = SetOf(customer, false);
+                HashSet<string> s = SetOf(file.State, customer, false);
                 List<string> l = s == null ? new List<string>() : new List<string>(s);
                 l.Sort(StringComparer.OrdinalIgnoreCase);
                 return l;
@@ -158,14 +150,18 @@ namespace TrackVice
         public int Hide(string customer, IEnumerable<string> devices)
         {
             if (string.IsNullOrEmpty((customer ?? "").Trim()) || devices == null) return 0;
+            List<string> names = new List<string>(devices);
             lock (gate)
             {
-                Ensure();
-                HashSet<string> s = SetOf(customer, true);
                 int n = 0;
-                foreach (string d in devices)
-                    if (!string.IsNullOrEmpty(d) && d.Trim().Length > 0 && s.Count < MaxPerCustomer && s.Add(d.Trim())) n++;
-                if (n > 0) Save();
+                file.Change(delegate (Dictionary<string, HashSet<string>> map)
+                {
+                    n = 0;
+                    HashSet<string> s = SetOf(map, customer, true);
+                    foreach (string d in names)
+                        if (!string.IsNullOrEmpty(d) && d.Trim().Length > 0 && s.Count < MaxPerCustomer && s.Add(d.Trim())) n++;
+                    return n > 0;
+                });
                 return n;
             }
         }
@@ -174,14 +170,18 @@ namespace TrackVice
         public int Show(string customer, IEnumerable<string> devices)
         {
             if (devices == null) return 0;
+            List<string> names = new List<string>(devices);
             lock (gate)
             {
-                Ensure();
-                HashSet<string> s = SetOf(customer, false);
-                if (s == null) return 0;
                 int n = 0;
-                foreach (string d in devices) if (d != null && s.Remove(d.Trim())) n++;
-                if (n > 0) Save();
+                file.Change(delegate (Dictionary<string, HashSet<string>> map)
+                {
+                    n = 0;
+                    HashSet<string> s = SetOf(map, customer, false);
+                    if (s == null) return false;
+                    foreach (string d in names) if (d != null && s.Remove(d.Trim())) n++;
+                    return n > 0;
+                });
                 return n;
             }
         }
@@ -193,15 +193,20 @@ namespace TrackVice
             if (a.Length == 0 || b.Length == 0 || string.Equals(a, b, StringComparison.Ordinal)) return 0;
             lock (gate)
             {
-                Ensure();
-                HashSet<string> old = SetOf(a, false);
-                if (old == null || old.Count == 0) return 0;
-                List<string> moving = new List<string>(old);
-                map.Remove(a);
-                HashSet<string> into = SetOf(b, true);
-                foreach (string d in moving) if (into.Count < MaxPerCustomer) into.Add(d);
-                Save();
-                return moving.Count;
+                int n = 0;
+                file.Change(delegate (Dictionary<string, HashSet<string>> map)
+                {
+                    n = 0;
+                    HashSet<string> old = SetOf(map, a, false);
+                    if (old == null || old.Count == 0) return false;
+                    List<string> moving = new List<string>(old);
+                    map.Remove(a);
+                    HashSet<string> into = SetOf(map, b, true);
+                    foreach (string d in moving) if (into.Count < MaxPerCustomer) into.Add(d);
+                    n = moving.Count;
+                    return true;
+                });
+                return n;
             }
         }
 

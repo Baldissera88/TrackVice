@@ -13,6 +13,9 @@ namespace TrackVice
         public string Name = "";
         // The SAS link of the storage container or a folder. It is a credential.
         public string AgentLocation = "";
+        // The encrypted link as it is stored, when Windows could not decrypt it now. It is written back as it is for as
+        // long as no other link is entered: it can work again later, such as after a password reset.
+        internal string UnreadLink;
         public string Tenant = "";
         public string GraphClientId = "";
         public string SccmServer = "";
@@ -88,6 +91,12 @@ namespace TrackVice
         // Null when nothing has been saved yet.
         string Read();
         void Write(string document);
+    }
+
+    // A storage that can keep a document that is no list of customers under another name before it is written over.
+    public interface ICustomerAside
+    {
+        void KeepAside(string document);
     }
 
     // Encrypts the credential parts of a customer before they are stored.
@@ -307,6 +316,10 @@ namespace TrackVice
         readonly ICustomerProtector protector;
         readonly List<Customer> list = new List<Customer>();
         string current;
+        // The document as it was last read or written here, and what each customer and the one in use were then. Save
+        // tells from them what was changed in this window, and what another TrackVice window changed.
+        string known, knownCurrent, storedCurrent;
+        readonly Dictionary<string, string> knownCustomers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public CustomerBook(ICustomerStorage storage, ICustomerProtector protector)
         {
@@ -392,8 +405,19 @@ namespace TrackVice
             string p = NameProblem(d.Name, c);
             if (p != null) throw new ArgumentException(p);
             bool wasCurrent = current != null && string.Equals(current, c.Name, StringComparison.OrdinalIgnoreCase);
+            string unread = d.AgentLocation.Length > 0 ? null : d.UnreadLink ?? c.UnreadLink;
+            Take(c, d);
+            c.UnreadLink = unread;
+            if (wasCurrent) current = c.Name;
+            return c;
+        }
+
+        // Every detail of d, on the same object: the windows that show c keep it.
+        static void Take(Customer c, Customer d)
+        {
             c.Name = d.Name;
             c.AgentLocation = d.AgentLocation;
+            c.UnreadLink = d.UnreadLink;
             c.Tenant = d.Tenant;
             c.GraphClientId = d.GraphClientId;
             c.SccmServer = d.SccmServer;
@@ -405,8 +429,6 @@ namespace TrackVice
             c.Names = CustomerNames.Checked(d.Names);
             c.KeepDays = d.KeepDays;
             c.LiveKeepDays = d.LiveKeepDays;
-            if (wasCurrent) current = c.Name;
-            return c;
         }
 
         public bool Remove(string name)
@@ -423,38 +445,120 @@ namespace TrackVice
         {
             list.Clear();
             current = null;
+            known = knownCurrent = storedCurrent = null;
+            knownCustomers.Clear();
             string doc = storage.Read();
             if (string.IsNullOrEmpty(doc)) return false;
             CustomerDocument d = Parse(doc);
-            if (d.Customers != null)
-            {
-                foreach (CustomerRecord r in d.Customers)
-                {
-                    Customer c = FromRecord(r);
-                    if (r != null && !string.IsNullOrEmpty(r.AgentLocationProtected))
-                    {
-                        try { c.AgentLocation = protector.Unprotect(r.AgentLocationProtected); }
-                        catch (Exception) { c.AgentLocation = ""; }
-                    }
-                    if (c.Name.Length == 0 || Find(c.Name) != null) continue;
-                    list.Add(c);
-                }
-            }
+            list.AddRange(Stored(d));
             SetCurrent(d.Current);
+            Remember(doc, current);
             return true;
         }
 
+        // The customers of a saved document.
+        List<Customer> Stored(CustomerDocument d)
+        {
+            List<Customer> l = new List<Customer>();
+            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (d.Customers == null) return l;
+            foreach (CustomerRecord r in d.Customers)
+            {
+                Customer c = FromRecord(r);
+                if (r != null && !string.IsNullOrEmpty(r.AgentLocationProtected))
+                {
+                    try { c.AgentLocation = protector.Unprotect(r.AgentLocationProtected); }
+                    catch (Exception)
+                    {
+                        c.AgentLocation = "";
+                        c.UnreadLink = r.AgentLocationProtected;
+                    }
+                }
+                if (c.Name.Length == 0 || !names.Add(c.Name)) continue;
+                l.Add(c);
+            }
+            return l;
+        }
+
+        // The document is read again first, so customers that another TrackVice window added, changed or removed since are
+        // taken over; a customer changed in both windows is saved as it is here. Throws when the document cannot be read:
+        // nothing is written over what is not known.
         public void Save()
         {
-            CustomerDocument d = NewDocument();
-            d.Current = Current == null ? null : Current.Name;
-            foreach (Customer c in All)
+            using (DataLock.Enter("customers", 2000))
             {
-                CustomerRecord r = ToRecord(c);
-                if (c.AgentLocation.Length > 0) r.AgentLocationProtected = protector.Protect(c.AgentLocation);
-                d.Customers.Add(r);
+                string wanted = current;
+                bool chosen = !string.Equals(current, knownCurrent, StringComparison.OrdinalIgnoreCase);
+                string there = storage.Read();
+                if (!string.IsNullOrEmpty(there) && there != known)
+                {
+                    CustomerDocument other = null;
+                    try { other = Parse(there); }
+                    catch (InvalidDataException) { }
+                    if (other != null) Merge(other);
+                    else
+                    {
+                        ICustomerAside aside = storage as ICustomerAside;
+                        if (aside != null) aside.KeepAside(there);
+                    }
+                }
+                // The one in use of the other window stays in the document when this window did not choose another one.
+                Customer use = Current;
+                if (!chosen || (wanted != null && Find(wanted) == null)) use = Find(storedCurrent) ?? use;
+                CustomerDocument d = NewDocument();
+                d.Current = use == null ? null : use.Name;
+                foreach (Customer c in All)
+                {
+                    CustomerRecord r = ToRecord(c);
+                    if (c.AgentLocation.Length > 0) r.AgentLocationProtected = protector.Protect(c.AgentLocation);
+                    else r.AgentLocationProtected = Empty(c.UnreadLink);
+                    d.Customers.Add(r);
+                }
+                string doc = Write(d);
+                storage.Write(doc);
+                // Windows may refuse the write: then what was changed here still counts as changed at the next save.
+                if (storage.Read() != doc) return;
+                foreach (Customer c in list) if (c.AgentLocation.Length > 0) c.UnreadLink = null;
+                Remember(doc, d.Current);
             }
-            storage.Write(Write(d));
+        }
+
+        void Remember(string doc, string stored)
+        {
+            known = doc;
+            storedCurrent = stored;
+            knownCurrent = current;
+            knownCustomers.Clear();
+            foreach (Customer c in list) knownCustomers[c.Name] = Text(c);
+        }
+
+        // Everything that is saved of a customer, to see whether it changed. It holds the link: it stays in memory.
+        static string Text(Customer c)
+        {
+            CustomerDocument d = NewDocument();
+            CustomerRecord r = ToRecord(c);
+            r.AgentLocation = Empty(c.AgentLocation);
+            r.AgentLocationProtected = c.AgentLocation.Length > 0 ? null : Empty(c.UnreadLink);
+            d.Customers.Add(r);
+            return Write(d);
+        }
+
+        void Merge(CustomerDocument other)
+        {
+            Dictionary<string, Customer> theirs = new Dictionary<string, Customer>(StringComparer.OrdinalIgnoreCase);
+            foreach (Customer t in Stored(other)) theirs[t.Name] = t;
+            foreach (Customer c in new List<Customer>(list))
+            {
+                string was;
+                // Added, renamed or changed here.
+                if (!knownCustomers.TryGetValue(c.Name, out was) || was != Text(c)) continue;
+                Customer t;
+                if (theirs.TryGetValue(c.Name, out t)) Take(c, t);
+                else Remove(c.Name);
+            }
+            foreach (Customer t in theirs.Values)
+                if (Find(t.Name) == null && !knownCustomers.ContainsKey(t.Name)) list.Add(t);
+            storedCurrent = other.Current;
         }
 
         // On first run, the single set of values TrackVice kept before becomes the customer Default.

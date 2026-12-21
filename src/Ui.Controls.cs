@@ -769,6 +769,10 @@ namespace TrackVice
         public Action<ContextMenuStrip, T> MenuExtras;
         // Shown in the grid when it has no rows.
         public string EmptyText;
+        // For lists whose rows are new objects at every read: what tells that two are the same (KeptRow).
+        public Func<T, string> KeyOf;
+        readonly KeptRow keptRow = new KeptRow();
+        bool settling;
         int menuCol = -1;
         int hotRow = -1;
 
@@ -882,7 +886,12 @@ namespace TrackVice
                 }
                 catch (Exception ex) { Safe.Report(ex); }
             };
-            Grid.SelectionChanged += delegate { RaiseSelection(); };
+            Grid.SelectionChanged += delegate
+            {
+                if (settling) return;
+                if (Current != null) keptRow.Forget();
+                RaiseSelection();
+            };
             Grid.DataError += delegate (object s, DataGridViewDataErrorEventArgs e) { e.ThrowException = false; };
         }
 
@@ -997,8 +1006,49 @@ namespace TrackVice
             get { return rows; }
         }
 
+        // The row that was selected went away with the last read. None is selected then, and a page does not choose one.
+        public bool SelectedIsGone
+        {
+            get { return keptRow.Gone; }
+        }
+
+        // The user asked for other rows (a search, a chip): the row that is gone does not matter any more.
+        public void ForgetSelected()
+        {
+            keptRow.Forget();
+        }
+
+        // SetRows for rows that are new objects at every read. The selected row and the place of the scroll bar stay.
+        void SetRowsByKey(List<T> list)
+        {
+            T was = Current;
+            string key = was == null ? null : KeyOf(was);
+            int top = Grid.FirstDisplayedScrollingRowIndex, old = Grid.RowCount;
+            settling = true;
+            try
+            {
+                rows = list ?? new List<T>();
+                Sort();
+                if (rows.Count < old) Grid.Rows.Clear();
+                if (Grid.RowCount != rows.Count) Grid.RowCount = rows.Count;
+                int at = keptRow.Find(key, rows.Count, delegate (int i) { return KeyOf(rows[i]); });
+                if (at >= 0) Select(rows[at]);
+                else if (keptRow.Gone)
+                {
+                    Grid.CurrentCell = null;
+                    Grid.ClearSelection();
+                }
+                if ((at >= 0 || keptRow.Gone) && top >= 0 && rows.Count > 0) Grid.FirstDisplayedScrollingRowIndex = Math.Min(top, rows.Count - 1);
+            }
+            catch (InvalidOperationException) { }
+            finally { settling = false; }
+            Grid.Invalidate();
+            RaiseSelection();
+        }
+
         public void SetRows(List<T> list)
         {
+            if (KeyOf != null) { SetRowsByKey(list); return; }
             T keep = Current;
             rows = list ?? new List<T>();
             Sort();
@@ -1036,19 +1086,11 @@ namespace TrackVice
             }
             keyed.Sort(delegate (KeyValuePair<string, T> a, KeyValuePair<string, T> b)
             {
-                int c = Natural(a.Key, b.Key);
+                int c = CellOrder.Compare(a.Key, b.Key);
                 return desc ? -c : c;
             });
             rows = new List<T>(rows.Count);
             foreach (KeyValuePair<string, T> kv in keyed) rows.Add(kv.Value);
-        }
-
-        static int Natural(string a, string b)
-        {
-            double x, y;
-            if (double.TryParse(a, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out x) &&
-                double.TryParse(b, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out y)) return x.CompareTo(y);
-            return string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
         public T Current

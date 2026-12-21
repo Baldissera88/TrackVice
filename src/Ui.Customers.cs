@@ -7,10 +7,20 @@ namespace TrackVice
     using System.Windows.Forms;
 
     // The customer document of this Windows user, kept with the other settings in the registry.
-    public sealed class PrefsCustomerStorage : ICustomerStorage
+    public sealed class PrefsCustomerStorage : ICustomerStorage, ICustomerAside
     {
-        public string Read() { return Prefs.Get("Customers", null); }
+        // Throws when the registry cannot be read: that is not the same as no customers.
+        public string Read()
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Prefs.Path))
+            {
+                object v = k == null ? null : k.GetValue("Customers");
+                return v == null ? null : Convert.ToString(v);
+            }
+        }
+
         public void Write(string document) { Prefs.Set("Customers", document); }
+        public void KeepAside(string document) { Prefs.Set("Customers.broken", document); }
     }
 
     public sealed class CustomerSwitch : EventArgs
@@ -61,6 +71,11 @@ namespace TrackVice
             Customer before = Book.Current == null ? null : Book.Current.Copy();
             Book.SetCurrent(c.Name);
             Book.Save();
+            if (Book.Find(c.Name) == null)
+            {
+                Book.SetCurrent(before == null ? null : before.Name);
+                throw new InvalidOperationException(c.Name + " was removed in another TrackVice window.");
+            }
             ToPrefs(c);
             bool keep = Customer.SameSignIn(before, c);
             bool other = before == null || !string.Equals(before.Name, c.Name, StringComparison.OrdinalIgnoreCase);
@@ -123,7 +138,9 @@ namespace TrackVice
             Prefs.Set("GraphTenant", c.Tenant.Length == 0 ? null : c.Tenant);
             Prefs.Set("SccmServer", c.SccmServer.Length == 0 ? null : c.SccmServer);
             Prefs.Set("SccmSite", c.SccmSite.Length == 0 ? null : c.SccmSite);
-            Secret.Save("AgentStore", c.AgentLocation);
+            // A link that Windows could not decrypt now stays as it is stored. It is encrypted the same way here.
+            if (c.AgentLocation.Length == 0 && c.UnreadLink != null) Prefs.Set("AgentStore", c.UnreadLink);
+            else Secret.Save("AgentStore", c.AgentLocation);
         }
 
         // Where the agents upload to, without the SAS token.
@@ -572,8 +589,8 @@ namespace TrackVice
                 d.Title = "Export customers";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string json = book.Export(links.On);
-                if (protect) File.WriteAllBytes(d.FileName, CustomerFile.Seal(json, password));
-                else File.WriteAllText(d.FileName, json, new System.Text.UTF8Encoding(false));
+                if (protect) LocalFiles.Export(d.FileName, CustomerFile.Seal(json, password));
+                else LocalFiles.Export(d.FileName, json, new System.Text.UTF8Encoding(false));
                 password = null;
                 note.Say(links.On
                     ? "Exported " + book.Count + " customer" + (book.Count == 1 ? "" : "s") + " with the storage links, locked with the password. Keep the file safe."

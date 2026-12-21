@@ -338,6 +338,7 @@ namespace TrackVice
     public static class Prefs
     {
         const string Key = @"Software\TrackVice";
+        public const string Path = Key;
 
         public static string Location
         {

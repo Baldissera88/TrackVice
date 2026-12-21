@@ -226,16 +226,15 @@ namespace TrackVice
     {
         public const int MaxLength = 200;
         const string Header = "#TrackVice device notes 1";
-        readonly string path;
         readonly object gate = new object();
-        Dictionary<string, string> notes;
+        readonly KeptFile<Dictionary<string, string>> file;
 
         // The notes the window uses, so lists can show them.
         public static DeviceNotes Current;
 
         public DeviceNotes(string path)
         {
-            this.path = path;
+            file = new KeptFile<Dictionary<string, string>>(path, 0, Encoding.UTF8, Empty, Parse, Format);
         }
 
         public static string DefaultPath
@@ -255,15 +254,14 @@ namespace TrackVice
             if (string.IsNullOrEmpty(device)) return "";
             lock (gate)
             {
-                Ensure();
                 string v;
-                return notes.TryGetValue(device.Trim(), out v) ? v : "";
+                return file.State.TryGetValue(device.Trim(), out v) ? v : "";
             }
         }
 
         public int Count
         {
-            get { lock (gate) { Ensure(); return notes.Count; } }
+            get { lock (gate) return file.State.Count; }
         }
 
         // An empty note removes it.
@@ -274,10 +272,12 @@ namespace TrackVice
             string n = Clean(note);
             lock (gate)
             {
-                Ensure();
-                if (n.Length == 0) notes.Remove(d);
-                else notes[d] = n;
-                Save();
+                file.Change(delegate (Dictionary<string, string> notes)
+                {
+                    if (n.Length == 0) return notes.Remove(d);
+                    notes[d] = n;
+                    return true;
+                });
             }
         }
 
@@ -291,38 +291,33 @@ namespace TrackVice
             return t.Length <= MaxLength ? t : t.Substring(0, MaxLength).TrimEnd();
         }
 
-        void Ensure()
+        static Dictionary<string, string> Empty()
         {
-            if (notes != null) return;
-            notes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (path == null) return;
-            try
-            {
-                if (!File.Exists(path)) return;
-                foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
-                {
-                    if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
-                    string[] p = line.Split('\t');
-                    if (p.Length < 2) continue;
-                    string d = Clean(p[0]), n = Clean(p[1]);
-                    if (d.Length > 0 && n.Length > 0) notes[d] = n;
-                }
-            }
-            catch (Exception) { }
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
 
-        void Save()
+        // Null for a text that is no list of notes at all, such as a file of zeros after a power loss.
+        static Dictionary<string, string> Parse(string text)
         {
-            if (path == null) return;
-            try
+            Dictionary<string, string> notes = Empty();
+            foreach (string line in text.Split(new string[] { "\r\n", "\n", "\r" }, StringSplitOptions.None))
             {
-                StringBuilder b = new StringBuilder(Header).Append("\r\n");
-                List<string> keys = new List<string>(notes.Keys);
-                keys.Sort(StringComparer.OrdinalIgnoreCase);
-                foreach (string k in keys) b.Append(k).Append('\t').Append(notes[k]).Append("\r\n");
-                LocalFiles.Write(path, b.ToString(), Encoding.UTF8);
+                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                string[] p = line.Split('\t');
+                if (p.Length < 2) continue;
+                string d = Clean(p[0]), n = Clean(p[1]);
+                if (d.Length > 0 && n.Length > 0) notes[d] = n;
             }
-            catch (Exception) { }
+            return notes.Count == 0 && !text.StartsWith("#", StringComparison.Ordinal) ? null : notes;
+        }
+
+        static string Format(Dictionary<string, string> notes)
+        {
+            StringBuilder b = new StringBuilder(Header).Append("\r\n");
+            List<string> keys = new List<string>(notes.Keys);
+            keys.Sort(StringComparer.OrdinalIgnoreCase);
+            foreach (string k in keys) b.Append(k).Append('\t').Append(notes[k]).Append("\r\n");
+            return b.ToString();
         }
     }
 }

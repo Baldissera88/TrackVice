@@ -502,8 +502,8 @@ namespace TrackVice
                 d.Filter = html ? "HTML report (*.html)|*.html" : "CSV (*.csv)|*.csv";
                 d.FileName = "TrackVice check before enrollment " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + (html ? ".html" : ".csv");
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                if (html) File.WriteAllText(d.FileName, Report.ReadinessHtml(results, source ?? "Intune", DateTime.UtcNow), Encoding.UTF8);
-                else File.WriteAllText(d.FileName, ReadyLines.ToCsv(results), new UTF8Encoding(true));
+                if (html) LocalFiles.Export(d.FileName, Report.ReadinessHtml(results, source ?? "Intune", DateTime.UtcNow), Encoding.UTF8);
+                else LocalFiles.Export(d.FileName, ReadyLines.ToCsv(results), new UTF8Encoding(true));
                 Status("Saved " + d.FileName);
                 if (html)
                 {

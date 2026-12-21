@@ -507,7 +507,7 @@ namespace TrackVice
                 d.Filter = "CSV (*.csv)|*.csv";
                 d.FileName = "TrackVice statistics " + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".csv";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                File.WriteAllText(d.FileName, stats.ToCsv() + "\r\n" + stats.RunsToCsv(), new UTF8Encoding(true));
+                LocalFiles.Export(d.FileName, stats.ToCsv() + "\r\n" + stats.RunsToCsv(), new UTF8Encoding(true));
                 Status("Saved " + d.FileName);
             }
         }

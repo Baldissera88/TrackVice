@@ -1329,7 +1329,7 @@ namespace TrackVice
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    File.WriteAllText(d.FileName, SettingsTransfer.Export(store, Program.Version));
+                    LocalFiles.Export(d.FileName, SettingsTransfer.Export(store, Program.Version), new System.Text.UTF8Encoding(false));
                     Safe.Say("Settings saved to " + d.FileName + ".");
                 }
                 catch (Exception ex) { Safe.Say("The settings could not be saved: " + ex.Message); }

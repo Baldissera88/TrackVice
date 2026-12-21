@@ -169,7 +169,8 @@ namespace TrackVice
         public void Save(byte[] privateBlob)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllBytes(path, ProtectedData.Protect(privateBlob, Entropy, DataProtectionScope.CurrentUser));
+            // In one step: half a key could not sign the next agent update, and the agents trust no other key.
+            LocalFiles.Write(path, ProtectedData.Protect(privateBlob, Entropy, DataProtectionScope.CurrentUser));
         }
     }
 

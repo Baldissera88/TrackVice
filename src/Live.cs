@@ -7,6 +7,7 @@ namespace TrackVice
     using System.IO;
     using System.Management;
     using System.Text;
+    using System.Threading;
     using Microsoft.Win32;
 
     // One log file and the parser that reads it.
@@ -45,7 +46,10 @@ namespace TrackVice
         readonly MdmWatch mdm = new MdmWatch();
         readonly EspFirstSync firstSync = new EspFirstSync();
         readonly RemediationWatch remediations = new RemediationWatch();
-        readonly WmiWatch wmi = new WmiWatch();
+        readonly LateRead<WmiStates> wmiReads = new LateRead<WmiStates>();
+        // How ConfigMgr WMI is read, and how long one read of the device waits for it. Tests set their own.
+        public Func<DateTime, WmiStates> WmiRead = new WmiWatch().Read;
+        public TimeSpan WmiTimeout = TimeSpan.FromSeconds(20);
         readonly EventWatch events = new EventWatch();
         readonly FactWatch facts = new FactWatch();
         readonly LiveRegistry reg = new LiveRegistry();
@@ -269,15 +273,13 @@ namespace TrackVice
             Cost.Add(ReadCost.Registry, spent);
             if (UseWmi && (reads == 1 || reads % 3 == 0))
             {
-                Exception err;
-                List<Obs> w = null;
-                List<Pair> al = null;
-                if (Guard.Run(delegate { w = wmi.Read(nowUtc, out al); }, TimeSpan.FromSeconds(20), out err))
+                bool late;
+                foreach (WmiStates w in wmiReads.Run(delegate { return WmiRead(nowUtc); }, WmiTimeout, out late))
                 {
-                    if (w != null) b.Obs.AddRange(w);
-                    if (al != null) b.Aliases.AddRange(al);
+                    b.Obs.AddRange(w.Obs);
+                    b.Aliases.AddRange(w.Aliases);
                 }
-                else b.Notes.Add("The ConfigMgr client WMI did not answer within 20 seconds, so application states from WMI were skipped.");
+                if (late) b.Notes.Add("The ConfigMgr client WMI did not answer within 20 seconds. Application states from WMI follow when it does.");
             }
             Cost.Add(ReadCost.Wmi, spent);
             if (UseEvents)
@@ -292,7 +294,7 @@ namespace TrackVice
                     events.RestartFloor = RestartFloor(b.Obs, nowUtc);
                     try { events.Server = EventWatch.IsServer(reg); } catch (Exception) { }
                 }
-                try { b.Obs.AddRange(events.Read(reads == 1 ? SinceUtc : (DateTime?)null)); }
+                try { b.Obs.AddRange(events.Read(SinceUtc)); }
                 catch (Exception) { }
             }
             Cost.Add(ReadCost.Events, spent);
@@ -328,26 +330,88 @@ namespace TrackVice
         }
     }
 
+    // What one read of ConfigMgr WMI gave.
+    public sealed class WmiStates
+    {
+        public readonly List<Obs> Obs = new List<Obs>();
+        public readonly List<Pair> Aliases = new List<Pair>();
+    }
+
+    // Runs a read that can take long, or hang, on a thread of its own. Only one runs at a time, and what a read gave after
+    // its time was up comes with a later call instead of being lost.
+    public sealed class LateRead<TResult> where TResult : class
+    {
+        readonly object gate = new object();
+        readonly List<TResult> done = new List<TResult>();
+        bool running;
+
+        // late: this read was not ready within timeout. False while an earlier one still runs: no second one is started.
+        public List<TResult> Run(Func<TResult> read, TimeSpan timeout, out bool late)
+        {
+            late = false;
+            bool start;
+            lock (gate)
+            {
+                start = !running;
+                running = true;
+            }
+            if (start)
+            {
+                Thread t = new Thread(delegate ()
+                {
+                    TResult r = null;
+                    try { r = read(); }
+                    catch (Exception) { }
+                    lock (gate)
+                    {
+                        if (r != null) done.Add(r);
+                        running = false;
+                    }
+                });
+                t.IsBackground = true;
+                t.Name = "TrackVice WMI reader";
+                t.Start();
+                late = !t.Join(timeout);
+            }
+            lock (gate)
+            {
+                List<TResult> l = new List<TResult>(done);
+                done.Clear();
+                return l;
+            }
+        }
+    }
+
     // ConfigMgr client WMI, root\ccm\ClientSDK: applications, programs and software updates, with their evaluation state.
     public sealed class WmiWatch
     {
         readonly Dictionary<string, string> last = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, bool> aliased = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        bool absent;
-
-        public List<Obs> Read(DateTime nowUtc, out List<Pair> aliases)
+        // The ConfigMgr client can be installed while TrackVice runs, as Autopilot does: it is looked for again after this.
+        public static readonly TimeSpan LookAgain = TimeSpan.FromMinutes(2);
+        DateTime? absentUtc;
+        // Tests put their own here.
+        internal Func<ManagementScope> Connect = delegate
         {
-            List<Obs> list = new List<Obs>();
-            List<Pair> al = new List<Pair>();
-            aliases = al;
-            if (absent) return list;
-            ManagementScope scope = new ManagementScope(@"\\.\root\ccm\ClientSDK");
-            try { scope.Connect(); }
+            ManagementScope s = new ManagementScope(@"\\.\root\ccm\ClientSDK");
+            s.Connect();
+            return s;
+        };
+
+        public WmiStates Read(DateTime nowUtc)
+        {
+            WmiStates r = new WmiStates();
+            List<Obs> list = r.Obs;
+            List<Pair> al = r.Aliases;
+            if (absentUtc.HasValue && nowUtc >= absentUtc.Value && nowUtc - absentUtc.Value < LookAgain) return r;
+            ManagementScope scope;
+            try { scope = Connect(); }
             catch (Exception)
             {
-                absent = true;
-                return list;
+                absentUtc = nowUtc;
+                return r;
             }
+            absentUtc = null;
             EnumerationOptions opt = new EnumerationOptions();
             opt.Timeout = TimeSpan.FromSeconds(15);
             opt.ReturnImmediately = false;
@@ -390,7 +454,7 @@ namespace TrackVice
                 x.Evidence = new Evidence(EvidenceKinds.Wmi, "root\\ccm\\ClientSDK:CCM_SoftwareUpdate", 0, "UpdateID=" + uid + ", EvaluationState=" + ev);
                 Add(list, x);
             });
-            return list;
+            return r;
         }
 
         void Add(List<Obs> list, Obs o)
@@ -561,17 +625,23 @@ namespace TrackVice
             return list;
         }
 
+        // The events of the filter after the last record that was read. Before any was found, those from sinceUtc on: a
+        // channel without one in that time would else be read from its start, with events from months ago.
+        public static string QueryText(string filter, long after, DateTime? sinceUtc)
+        {
+            StringBuilder q = new StringBuilder("*[System[");
+            q.Append(filter);
+            if (after > 0) q.Append(" and (EventRecordID>").Append(after.ToString(CultureInfo.InvariantCulture)).Append(")");
+            else if (sinceUtc.HasValue) q.Append(" and TimeCreated[@SystemTime>='").Append(sinceUtc.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)).Append("']");
+            return q.Append("]]").ToString();
+        }
+
         void ReadChannel(string channel, string source, string what, DateTime? sinceUtc, List<Obs> list)
         {
             bool errorsOnly = what != "all", policy = what == "errors+policy";
             long after;
             lastRecord.TryGetValue(channel, out after);
-            StringBuilder q = new StringBuilder("*[System[");
-            q.Append(AutopilotEvents.Filter(channel, errorsOnly ? what : "all"));
-            if (after > 0) q.Append(" and (EventRecordID>").Append(after.ToString(CultureInfo.InvariantCulture)).Append(")");
-            else if (sinceUtc.HasValue) q.Append(" and TimeCreated[@SystemTime>='").Append(sinceUtc.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)).Append("']");
-            q.Append("]]");
-            EventLogQuery query = new EventLogQuery(channel, PathType.LogName, q.ToString());
+            EventLogQuery query = new EventLogQuery(channel, PathType.LogName, QueryText(AutopilotEvents.Filter(channel, errorsOnly ? what : "all"), after, sinceUtc));
             int n = 0;
             using (EventLogReader r = new EventLogReader(query))
             {
@@ -626,11 +696,56 @@ namespace TrackVice
     // A folder of logs: a CCM Logs folder, IME logs, or a collected bundle. Every known log in it is read once.
     public static class FolderReader
     {
+        // A link to a folder above itself would go round for ever.
+        const int MaxDepth = 40;
+
+        // Every file in the folder and under it. A folder that Windows does not let this user read, or whose path is too
+        // long, is left out and named in skipped; the folder itself must be readable, else this throws.
+        public static List<FileInfo> Files(string folder, out List<string> skipped)
+        {
+            List<FileInfo> files = new List<FileInfo>();
+            skipped = new List<string>();
+            Walk(new DirectoryInfo(folder), 0, files, skipped);
+            return files;
+        }
+
+        static void Walk(DirectoryInfo d, int depth, List<FileInfo> files, List<string> skipped)
+        {
+            DirectoryInfo[] under;
+            try
+            {
+                files.AddRange(d.GetFiles());
+                under = d.GetDirectories();
+            }
+            catch (Exception)
+            {
+                if (depth == 0) throw;
+                skipped.Add(d.FullName);
+                return;
+            }
+            foreach (DirectoryInfo u in under)
+            {
+                if (depth >= MaxDepth) skipped.Add(u.FullName);
+                else Walk(u, depth + 1, files, skipped);
+            }
+        }
+
+        // Null when nothing was left out.
+        public static string SkippedText(List<string> skipped)
+        {
+            if (skipped.Count == 0) return null;
+            string named = string.Join(", ", skipped.GetRange(0, Math.Min(3, skipped.Count)).ToArray());
+            if (skipped.Count > 3) named += " and " + (skipped.Count - 3).ToString(CultureInfo.InvariantCulture) + " more";
+            return (skipped.Count == 1 ? "A folder" : "Some folders") + " could not be read and " + (skipped.Count == 1 ? "was" : "were") + " left out: " + named + ".";
+        }
+
         public static Batch Read(string folder, TimeZoneInfo zone)
         {
             Batch b = new Batch();
             List<FileInfo> files = new List<FileInfo>();
-            foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("*", SearchOption.AllDirectories))
+            List<string> skipped;
+            List<FileInfo> all = Files(folder, out skipped);
+            foreach (FileInfo f in all)
             {
                 string ext = f.Extension.ToLowerInvariant();
                 if (ext != ".log" && ext != ".lo_") continue;
@@ -661,19 +776,22 @@ namespace TrackVice
             foreach (string dir in DirsWith(files, LogParser.ImeLogs))
                 foreach (KeyValuePair<string, string> kv in ImeLogParser.NamesFromFolder(dir)) names[kv.Key] = kv.Value;
             b.Names = names;
-            int regs = ReadRegistryExports(folder, names, b);
+            int regs = ReadRegistryExports(all, names, b);
+            string left = SkippedText(skipped);
+            if (left != null) b.Notes.Add(left);
             if (files.Count == 0 && regs == 0) b.Notes.Add("No logs TrackVice reads were found in " + folder + ". It reads smsts.log, AppEnforce.log, AppDiscovery.log, AppIntentEval.log, execmgr.log, CAS.log, UpdatesDeployment.log, UpdatesHandler.log and the Intune Management Extension logs.");
             return b;
         }
 
         // Registry exports (.reg) in the folder are read like the registry of the device they came from.
-        static int ReadRegistryExports(string folder, Dictionary<string, string> names, Batch b)
+        static int ReadRegistryExports(List<FileInfo> all, Dictionary<string, string> names, Batch b)
         {
             MemoryRegistry mem = new MemoryRegistry();
             DateTime now = DateTime.MinValue;
             int n = 0;
-            foreach (FileInfo f in new DirectoryInfo(folder).GetFiles("*.reg", SearchOption.AllDirectories))
+            foreach (FileInfo f in all)
             {
+                if (!string.Equals(f.Extension, ".reg", StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
                     mem.Clock = f.LastWriteTimeUtc;

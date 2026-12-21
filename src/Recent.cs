@@ -83,7 +83,9 @@ namespace TrackVice
         const string Header = "#TrackVice recent devices 1";
         readonly string path;
         readonly object gate = new object();
-        List<RecentDevice> list;
+        readonly KeptFile<List<RecentDevice>> file;
+        // Entries of the file were too old or too many: it is written again without them.
+        bool trimmed;
 
         // The list the window uses, so Forget a device changes the same one the window saves.
         public static RecentStore Current;
@@ -91,6 +93,7 @@ namespace TrackVice
         public RecentStore(string path)
         {
             this.path = path;
+            file = new KeptFile<List<RecentDevice>>(path, MaxFile, Encoding.UTF8, delegate { return new List<RecentDevice>(); }, Read, FormatAll);
         }
 
         public static string DefaultPath
@@ -110,9 +113,8 @@ namespace TrackVice
             {
                 lock (gate)
                 {
-                    Ensure();
                     List<RecentDevice> l = new List<RecentDevice>();
-                    foreach (RecentDevice d in list) l.Add(d.Copy());
+                    foreach (RecentDevice d in Devices()) l.Add(d.Copy());
                     Order(l);
                     return l;
                 }
@@ -123,9 +125,8 @@ namespace TrackVice
         {
             lock (gate)
             {
-                Ensure();
-                foreach (RecentDevice d in list) if (d.Key == key) return d.Copy();
-                return null;
+                RecentDevice d = Find(Devices(), key);
+                return d == null ? null : d.Copy();
             }
         }
 
@@ -141,27 +142,30 @@ namespace TrackVice
         // Adds the device, or updates it when it is there. A pin stays. Returns the entry as kept.
         public RecentDevice Touch(RecentDevice d)
         {
-            RecentDevice clean = Clean(d);
-            if (clean == null) return null;
+            RecentDevice given = Clean(d);
+            if (given == null) return null;
             lock (gate)
             {
-                Ensure();
-                RecentDevice have = null;
-                foreach (RecentDevice x in list) if (x.Key == clean.Key) { have = x; break; }
-                if (have != null)
+                RecentDevice kept = null;
+                file.Change(delegate (List<RecentDevice> list)
                 {
-                    clean.Pinned = have.Pinned;
-                    if (clean.Serial.Length == 0) clean.Serial = have.Serial;
-                    if (clean.User.Length == 0) clean.User = have.User;
-                    if (clean.Profile.Length == 0) clean.Profile = have.Profile;
-                    if (clean.AgentVersion.Length == 0) clean.AgentVersion = have.AgentVersion;
-                    if (clean.StateText.Length == 0) { clean.StateText = have.StateText; clean.State = have.State; }
-                    list.Remove(have);
-                }
-                list.Add(clean);
-                Trim();
-                Save();
-                return clean.Copy();
+                    RecentDevice clean = given.Copy(), have = Find(list, given.Key);
+                    if (have != null)
+                    {
+                        clean.Pinned = have.Pinned;
+                        if (clean.Serial.Length == 0) clean.Serial = have.Serial;
+                        if (clean.User.Length == 0) clean.User = have.User;
+                        if (clean.Profile.Length == 0) clean.Profile = have.Profile;
+                        if (clean.AgentVersion.Length == 0) clean.AgentVersion = have.AgentVersion;
+                        if (clean.StateText.Length == 0) { clean.StateText = have.StateText; clean.State = have.State; }
+                        list.Remove(have);
+                    }
+                    list.Add(clean);
+                    Trim(list);
+                    kept = clean;
+                    return true;
+                });
+                return kept.Copy();
             }
         }
 
@@ -169,27 +173,33 @@ namespace TrackVice
         {
             lock (gate)
             {
-                Ensure();
-                foreach (RecentDevice x in list)
+                return file.Change(delegate (List<RecentDevice> list)
                 {
-                    if (x.Key != key) continue;
+                    RecentDevice x = Find(list, key);
+                    if (x == null) return false;
                     x.Pinned = on;
-                    Trim();
-                    Save();
+                    Trim(list);
                     return true;
-                }
-                return false;
+                });
             }
         }
 
         public bool Remove(string key)
         {
+            return RemoveAll(delegate (RecentDevice x) { return x.Key == key; }) > 0;
+        }
+
+        int RemoveAll(Predicate<RecentDevice> which)
+        {
             lock (gate)
             {
-                Ensure();
-                int n = list.RemoveAll(delegate (RecentDevice x) { return x.Key == key; });
-                if (n > 0) Save();
-                return n > 0;
+                int n = 0;
+                file.Change(delegate (List<RecentDevice> list)
+                {
+                    n = list.RemoveAll(which);
+                    return n > 0;
+                });
+                return n;
             }
         }
 
@@ -197,12 +207,15 @@ namespace TrackVice
         {
             lock (gate)
             {
-                list = new List<RecentDevice>();
-                Save();
+                file.Change(delegate (List<RecentDevice> list)
+                {
+                    list.Clear();
+                    return true;
+                });
             }
         }
 
-        void Trim()
+        void Trim(List<RecentDevice> list)
         {
             Order(list);
             int unpinned = 0;
@@ -226,13 +239,7 @@ namespace TrackVice
         {
             if (string.IsNullOrEmpty(device) || device.Trim().Length == 0) return 0;
             string d = device.Trim();
-            lock (gate)
-            {
-                Ensure();
-                int n = list.RemoveAll(delegate (RecentDevice x) { return string.Equals(x.Device, d, StringComparison.OrdinalIgnoreCase); });
-                if (n > 0) Save();
-                return n;
-            }
+            return RemoveAll(delegate (RecentDevice x) { return string.Equals(x.Device, d, StringComparison.OrdinalIgnoreCase); });
         }
 
         // The entries of some devices of one customer. With count set, nothing is removed. Returns how many.
@@ -241,15 +248,9 @@ namespace TrackVice
             if (devices == null || devices.Count == 0) return 0;
             HashSet<string> names = new HashSet<string>(devices, StringComparer.OrdinalIgnoreCase);
             string c = (customer ?? "").Trim();
-            lock (gate)
-            {
-                Ensure();
-                Predicate<RecentDevice> mine = delegate (RecentDevice x) { return string.Equals((x.Customer ?? "").Trim(), c, StringComparison.OrdinalIgnoreCase) && names.Contains((x.Device ?? "").Trim()); };
-                if (count) return list.FindAll(mine).Count;
-                int n = list.RemoveAll(mine);
-                if (n > 0) Save();
-                return n;
-            }
+            Predicate<RecentDevice> mine = delegate (RecentDevice x) { return string.Equals((x.Customer ?? "").Trim(), c, StringComparison.OrdinalIgnoreCase) && names.Contains((x.Device ?? "").Trim()); };
+            if (count) { lock (gate) return Devices().FindAll(mine).Count; }
+            return RemoveAll(mine);
         }
 
         // What is kept: no line breaks or tabs, nothing that looks like a secret, and never a link with a key in it.
@@ -282,25 +283,30 @@ namespace TrackVice
             return Txt.Short(Secrets.Mask(b.ToString().Trim()), 300);
         }
 
-        void Ensure()
+        // The devices as they are kept. The caller holds the lock.
+        List<RecentDevice> Devices()
         {
-            if (list != null) return;
-            list = new List<RecentDevice>();
-            if (path == null) return;
-            try
+            List<RecentDevice> list = file.State;
+            if (!trimmed) return list;
+            trimmed = false;
+            file.Change(delegate { return true; });
+            return file.State;
+        }
+
+        // Null for a text that is no list of recent devices at all, such as a file of zeros after a power loss.
+        List<RecentDevice> Read(string text)
+        {
+            List<RecentDevice> list = new List<RecentDevice>();
+            foreach (string line in text.Split(new string[] { "\r\n", "\n", "\r" }, StringSplitOptions.None))
             {
-                if (!System.IO.File.Exists(path)) return;
-                if (new FileInfo(path).Length > MaxFile) return;
-                foreach (string line in System.IO.File.ReadAllLines(path, Encoding.UTF8))
-                {
-                    RecentDevice d = Parse(line);
-                    if (d != null && Find(list, d.Key) == null) list.Add(d);
-                }
-                int before = list.Count;
-                Trim();
-                if (list.Count < before) Save();
+                RecentDevice d = Parse(line);
+                if (d != null && Find(list, d.Key) == null) list.Add(d);
             }
-            catch (Exception) { }
+            if (list.Count == 0 && !text.StartsWith("#", StringComparison.Ordinal)) return null;
+            int before = list.Count;
+            Trim(list);
+            if (list.Count < before) trimmed = true;
+            return list;
         }
 
         static RecentDevice Find(List<RecentDevice> l, string key)
@@ -342,16 +348,11 @@ namespace TrackVice
             return string.IsNullOrEmpty(d.AgentVersion) ? line : line + "\t" + d.AgentVersion;
         }
 
-        void Save()
+        static string FormatAll(List<RecentDevice> list)
         {
-            if (path == null) return;
-            try
-            {
-                StringBuilder b = new StringBuilder(Header).Append("\r\n");
-                foreach (RecentDevice d in list) b.Append(Format(d)).Append("\r\n");
-                LocalFiles.Write(path, b.ToString(), Encoding.UTF8);
-            }
-            catch (Exception) { }
+            StringBuilder b = new StringBuilder(Header).Append("\r\n");
+            foreach (RecentDevice d in list) b.Append(Format(d)).Append("\r\n");
+            return b.ToString();
         }
 
         // The state of a session in a few words, for the list.
@@ -549,6 +550,20 @@ namespace TrackVice
         // For a list: what it holds, such as "recent" or the key of a tile.
         public string ListId;
         public object Tag;
+        // For a device: what follows it. Held weakly: only the one that is shown is ever shown again from it, the others
+        // are opened anew from Target, and 50 of them with their whole sessions would fill the memory.
+        WeakReference shown;
+
+        public void Shows(object engine)
+        {
+            shown = engine == null ? null : new WeakReference(engine);
+        }
+
+        public bool IsShowing(object engine)
+        {
+            return engine != null && shown != null && ReferenceEquals(shown.Target, engine);
+        }
+
         // For a page of the new layout: its id, and the small state it is shown again with.
         public string PageId, State;
 

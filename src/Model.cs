@@ -907,11 +907,13 @@ namespace TrackVice
             ExpectedHold hold = ExpectedApps.Detach(this);
             try
             {
-                using (FileStream fs = File.Create(path))
-                using (System.Xml.XmlDictionaryWriter w = JsonReaderWriterFactory.CreateJsonWriter(fs, Encoding.UTF8, true, true, "  "))
+                LocalFiles.Export(path, delegate (Stream fs)
                 {
-                    Serializer().WriteObject(w, this);
-                }
+                    using (System.Xml.XmlDictionaryWriter w = JsonReaderWriterFactory.CreateJsonWriter(fs, Encoding.UTF8, false, true, "  "))
+                    {
+                        Serializer().WriteObject(w, this);
+                    }
+                });
             }
             finally { ExpectedApps.Attach(this, hold); }
         }

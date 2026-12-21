@@ -55,8 +55,7 @@ namespace TrackVice
         {
             if (box == null) return;
             if (string.IsNullOrEmpty(box.AccessibleName) && !string.IsNullOrEmpty(text)) box.AccessibleName = text.TrimEnd('…', '.');
-            try { if (box.IsHandleCreated) SendMessage(box.Handle, 0x1501, (IntPtr)1, text ?? ""); }
-            catch (Exception) { }
+            CueText.Set(box, text, delegate (TextBox b, string t) { SendMessage(b.Handle, 0x1501, (IntPtr)1, t); });
         }
 
         // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later). A grid's own
