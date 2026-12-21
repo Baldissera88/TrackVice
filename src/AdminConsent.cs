@@ -12,19 +12,19 @@ namespace TrackVice
         public const string CopyLabel = "Copy message to admin";
         public const string Copied = "The message to the administrator is copied. Send it by mail or chat. When it is approved, sign in again.";
 
-        // The link an administrator opens: the sign-in page with the consent asked for, which shows "Consent on behalf of your
-        // organization". The browser ends on http://localhost, which shows no page: the consent is given by then.
+        // The link an administrator opens: Microsoft's page for consent on behalf of the organization. The browser ends on
+        // http://localhost, which shows no page: the consent is given by then. The address there says only that it was given
+        // and in which tenant. It holds no sign-in code, so a picture of it can be sent on.
         public static string Link(string tenant, string clientId, string scopes)
         {
             string t = string.IsNullOrEmpty(tenant) ? "organizations" : tenant.Trim();
             string all = ((scopes ?? "").Trim() + " offline_access").Trim();
             StringBuilder b = new StringBuilder();
-            b.Append("https://login.microsoftonline.com/").Append(Uri.EscapeDataString(t)).Append("/oauth2/v2.0/authorize");
+            b.Append("https://login.microsoftonline.com/").Append(Uri.EscapeDataString(t)).Append("/v2.0/adminconsent");
             b.Append("?client_id=").Append(Uri.EscapeDataString(clientId ?? ""));
-            b.Append("&response_type=code&response_mode=query");
             b.Append("&redirect_uri=").Append(Uri.EscapeDataString("http://localhost"));
             b.Append("&scope=").Append(Uri.EscapeDataString(all));
-            b.Append("&prompt=consent");
+            b.Append("&state=trackvice");
             return b.ToString();
         }
 
@@ -79,7 +79,7 @@ namespace TrackVice
             b.AppendLine("Please approve it once:");
             b.AppendLine("1. Open this link and sign in as a Global Administrator, Privileged Role Administrator or Cloud Application Administrator:");
             b.AppendLine(Link(tenant, clientId, scopes));
-            b.AppendLine("2. On the page that lists the permissions, tick \"Consent on behalf of your organization\" and choose Accept.");
+            b.AppendLine("2. On the page that lists the permissions, choose Accept. If it shows \"Consent on behalf of your organization\", tick that first.");
             b.AppendLine("3. The page that opens afterwards can show that localhost cannot be reached. That is expected: the approval is already given.");
             if (perms.Length > 0)
             {
