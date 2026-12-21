@@ -12,8 +12,10 @@ namespace TrackVice.Tests
         public static void Run()
         {
             string a = new string('a', 64), b = new string('b', 64);
+            // The page of 2.8.0 as it was released.
+            const string Page280 = "38d2f945a5a2beb279d8733caff461999704c32282693faf045e814f35c0524e";
             T.Eq(CheckLevel.Good, LiveViewCheck.PageLine(true, a, a, "2.8.0", a, "2.8.0", null).Level, "check: the page of this TrackVice");
-            CheckLine older = LiveViewCheck.PageLine(true, b, b, "2.8.0", a, "2.8.1", null);
+            CheckLine older = LiveViewCheck.PageLine(true, Page280, Page280, "2.8.0", a, "2.8.1", null);
             T.Check(older.Level == CheckLevel.Warn && older.Detail.StartsWith("A newer page is available") && older.Action == "Update", "check: an older 2.8.x page: Update");
             CheckLine changed = LiveViewCheck.PageLine(true, b, a, "2.8.0", a, "2.8.0", null);
             T.Check(changed.Level == CheckLevel.Bad && changed.Detail.StartsWith("The live view page was changed outside TrackVice") && changed.Action == "Replace", "check: a changed page: Replace");

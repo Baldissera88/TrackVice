@@ -245,7 +245,7 @@ namespace TrackVice
             bool published = LiveViewPage.Publish(web, own, page, nowUtc);
             r.PageUrl = LiveViewSas.PageUrl(acct.BlobEndpoint, acct.Name, r.Policies.Page, acct.Key);
             r.Done.Add(published ? "Published the live view page " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion)
-                : "Kept the live view page in storage: a newer TrackVice published it. Update TrackVice on this PC");
+                : "Kept the live view page in storage: it says it is newer than this TrackVice, which cannot check it. Update TrackVice on this PC");
             if (LiveViewNames.Write(web, acct, nowUtc)) r.Done.Add("Wrote " + LiveViewNames.Blob + ": the names of scripts, remediations and apps read from Intune, for the page");
             Step(step, "Publishing agent/live.json...");
             DateTime st = LiveViewSas.Start(nowUtc);
@@ -284,7 +284,18 @@ namespace TrackVice
         // The page when the one in storage is not this TrackVice's. True when it was published.
         public static bool EnsurePage(IWeb web, OwnStorage own, byte[] page, DateTime nowUtc)
         {
-            LivePageState st = LiveViewPage.Check(web, own, nowUtc);
+            string warning;
+            return EnsurePage(web, own, page, nowUtc, out warning);
+        }
+
+        // Reads the page itself, not only what its metadata says. warning: a newer page was kept, which this TrackVice cannot
+        // check. A newer page that is not even what its own metadata says was changed: no link is made to it.
+        public static bool EnsurePage(IWeb web, OwnStorage own, byte[] page, DateTime nowUtc, out string warning)
+        {
+            LivePageState st = LiveViewPage.Read(web, own, nowUtc);
+            warning = LiveViewPage.NewerNote(st, page);
+            if (warning != null && st.Actual != st.Sha256)
+                throw new SetupException("The live view page in storage was changed outside TrackVice, so nothing was made. It says it is newer than this TrackVice, so it is not replaced. " + LiveViewPage.OffAndOn);
             if (!LiveViewPage.NeedsUpdate(st, page)) return false;
             return LiveViewPage.Publish(web, own, page, nowUtc);
         }
@@ -298,7 +309,8 @@ namespace TrackVice
             LiveViewPolicies p = LiveViewAccess.Policies(web, own, nowUtc);
             if (p.Dev == null || p.Page == null) throw new SetupException("Live view is not fully set up in " + acct.Name + ". Turn on live view again: the links made before keep working.");
             links.Seen(p);
-            if (page != null) EnsurePage(web, own, page, nowUtc);
+            string warning = null;
+            if (page != null) EnsurePage(web, own, page, nowUtc, out warning);
             LiveViewNames.Write(web, acct, nowUtc);
             bool readers = Readers(web, own, p, nowUtc);
             bool old = !t.AgentReady;
@@ -317,6 +329,7 @@ namespace TrackVice
             LiveLink l = new LiveLink();
             l.Id = f.Id;
             l.Scope = "device";
+            l.PageWarning = warning;
             l.Did = did;
             l.Sid = t.Sid;
             l.Device = LiveViewText.Clean(t.Device ?? "", LiveViewContract.CapDevice);
@@ -340,12 +353,14 @@ namespace TrackVice
             string policy = slot == "a" ? p.CustA : p.CustB;
             if (policy == null || p.Page == null) throw new SetupException("Live view is not fully set up in " + acct.Name + ". Turn on live view again.");
             links.Seen(p);
+            // Before the link in the slot is stopped: a page that was changed makes no new one.
+            string warning = null;
+            if (page != null) EnsurePage(web, own, page, nowUtc, out warning);
             if (links.Slot(slot, nowUtc, null) != null)
             {
                 policy = LiveViewAccess.StopCustomerSlot(web, own, slot[0], nowUtc, Gen(links, slot == "a" ? LiveViewAccess.CustA : LiveViewAccess.CustB));
                 links.Seen(policy);
             }
-            if (page != null) EnsurePage(web, own, page, nowUtc);
             LiveViewNames.Write(web, acct, nowUtc);
             LiveViewPolicies now = LiveViewAccess.Policies(web, own, nowUtc);
             bool readers = Readers(web, own, now, nowUtc);
@@ -359,6 +374,7 @@ namespace TrackVice
             LiveLink l = new LiveLink();
             l.Id = f.Id;
             l.Scope = "customer";
+            l.PageWarning = warning;
             l.Slot = slot;
             l.Policy = policy;
             l.CreatedUtc = LiveViewSettings.Whole(nowUtc);
@@ -492,9 +508,10 @@ namespace TrackVice
                 }
                 try
                 {
-                    bool done = LiveViewService.EnsurePage(web, a.Own(), page, nowUtc);
+                    string warning;
+                    bool done = LiveViewService.EnsurePage(web, a.Own(), page, nowUtc, out warning);
                     LiveViewNames.Write(web, a, nowUtc);
-                    lines.Add("Live view page of " + c.Name + ": " + (done ? "published " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion) + " before the agent." : "already the page of this TrackVice."));
+                    lines.Add("Live view page of " + c.Name + ": " + (done ? "published " + (LiveViewPage.VersionOf(page) ?? LiveViewContract.PageVersion) + " before the agent." : warning ?? "already the page of this TrackVice."));
                 }
                 catch (Exception ex) { lines.Add("Live view page of " + c.Name + ": not updated: " + ex.Message); }
                 finally { a.Key = ""; }

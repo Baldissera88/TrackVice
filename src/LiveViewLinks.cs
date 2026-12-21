@@ -12,6 +12,8 @@ namespace TrackVice
         public string Id = "", Scope = "device", Did, Sid, Device, Slot, Policy = "", Note = "", Link = "";
         public DateTime CreatedUtc, ExpiresUtc;
         public bool Old;
+        // What to tell about the page when the link was made. Not kept.
+        public string PageWarning;
 
         public bool IsDevice
         {

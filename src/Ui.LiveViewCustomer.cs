@@ -359,12 +359,13 @@ namespace TrackVice
 
         void ReplacePage()
         {
+            bool done = false;
             WithKey("Publishing the page...", delegate (Arm arm, LiveViewAccount a)
             {
-                LiveViewPage.Publish(web, a.Own(), x.Page, DateTime.UtcNow);
+                done = LiveViewPage.Publish(web, a.Own(), x.Page, DateTime.UtcNow);
                 LiveViewAccess.RenewPage(web, a.Own(), DateTime.UtcNow, 0);
                 LiveViewNames.Write(web, a, DateTime.UtcNow);
-            }, delegate { checkLines = null; note.Say("Published the page of this TrackVice.", false); });
+            }, delegate { checkLines = null; note.Say(done ? "Published the page of this TrackVice." : "The page was not replaced: it says it is newer than this TrackVice. Update TrackVice on this PC. " + LiveViewPage.OffAndOn, !done); });
         }
 
         void TurnOff()
@@ -432,7 +433,7 @@ namespace TrackVice
             {
                 made = k;
                 tNote.Text = "";
-                note.Say("The link is ready. It works within 30 seconds.", false);
+                note.Say("The link is ready. It works within 30 seconds." + (k.PageWarning != null ? " " + k.PageWarning : ""), k.PageWarning != null);
             });
         }
 
