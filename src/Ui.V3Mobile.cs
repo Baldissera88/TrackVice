@@ -456,7 +456,7 @@ namespace TrackVice
             details.bIntune.Click += Safe.Wrap(delegate { if (this.host.OpenIntune != null) this.host.OpenIntune(model.Selected); });
             details.bSignIn.Click += Safe.Wrap(delegate { if (this.host.SignIn != null) this.host.SignIn(); });
             tick.Interval = 30000;
-            tick.Tick += Safe.Wrap(delegate { if (active && !shot && model.List != null && this.host.SignedIn != null && !this.host.SignedIn()) { Forget(); return; } if (active && !busy && !shot && !retry.Enabled && !model.ListIsFresh(DateTime.UtcNow)) Refresh(false); });
+            tick.Tick += Safe.Wrap(delegate { if (active && !shot && model.List != null && this.host.SignedIn != null && !this.host.SignedIn()) { Forget(); return; } if (active && !busy && !shot && !retry.Enabled && !model.ListIsFresh(DateTime.UtcNow)) Refresh(false); if (active && !shot && model.AgeDetails(DateTime.UtcNow)) Render(); else if (active && !shot && model.Kind == MobilePageKind.Ready) ReadOneIfNeeded(false); });
             retry.Tick += Safe.Wrap(delegate { retry.Stop(); if (active) Refresh(true); });
             Resize += delegate { LayoutAll(); };
         }
@@ -580,6 +580,8 @@ namespace TrackVice
             l.DetailRead = delegate (string id, MobileDetail d) { Post(current, delegate { model.SetDetail(id, d); reading.Remove(id); Render(); }); };
             l.Failed = delegate (string text) { Post(current, delegate { OnFailed(text); }); };
             l.Done = delegate { Post(current, delegate { busy = false; Render(); }); };
+            // Refresh and F5 are for the open phone too.
+            if (force) ReadOneIfNeeded(true);
             Render();
             if (host.Demo) { l.Run(); return; }
             Thread th = new Thread(delegate () { try { l.Run(); } catch (Exception) { } });
@@ -644,13 +646,13 @@ namespace TrackVice
             string id = model.Selected;
             if (id == null || reading.Contains(id)) return;
             DateTime now = DateTime.UtcNow;
-            if (!force && model.DetailIsFresh(id, now)) return;
-            if (force && !model.MayReadAgain(id, now)) return;
+            if (!model.ShouldRead(id, now, force)) return;
             MobileRow row = model.RowOf(id);
             if (row == null || host.Source == null) return;
             IMobileSource src = host.Source();
             if (src == null) return;
             reading.Add(id);
+            model.Tried(id, now);
             // A read of the list that starts meanwhile (Refresh, the 5-minute tick) does not drop this answer: only leaving the
             // page, a customer switch or a sign-out does, and those empty reading too.
             int ticket = tickets.Detail();
@@ -670,7 +672,7 @@ namespace TrackVice
             Thread th = new Thread(delegate ()
             {
                 MobileDetail d = l.ReadOne(dev);
-                Post(current, delegate { reading.Remove(id); model.ClearWaiting(id); if (d != null) model.SetDetail(id, d); Render(); });
+                Post(current, delegate { reading.Remove(id); model.Tried(id, DateTime.UtcNow); model.ClearWaiting(id); if (d != null) model.SetDetail(id, d); Render(); });
             });
             th.IsBackground = true;
             th.Name = "TrackVice phone";
@@ -681,7 +683,7 @@ namespace TrackVice
         {
             string id = model.Selected;
             if (id == null) return;
-            if (!model.MayReadAgain(id, DateTime.UtcNow)) { if (host.Status != null) host.Status("This phone was read a moment ago."); return; }
+            if (!model.MayReadAgain(id, DateTime.UtcNow)) { if (host.Status != null) host.Status(model.NotYetText(id, DateTime.UtcNow)); return; }
             ReadOneIfNeeded(true);
             Render();
         }

@@ -384,11 +384,30 @@ namespace TrackVice
             return id != null && details.TryGetValue(id, out d) ? d : null;
         }
 
+        // A phone that was read is judged on its apps and profiles for this long; after that on the list alone. It is a little
+        // more than DetailFreshMinutes, so the open phone, which is read again then, does not leave its group and come back.
+        public static readonly TimeSpan DetailCounts = TimeSpan.FromMinutes(DetailFreshMinutes) + TimeSpan.FromSeconds(45);
+
+        static bool IsOld(MobileDetail d, DateTime nowUtc)
+        {
+            return d != null && d.ReadUtc != DateTime.MinValue && nowUtc - d.ReadUtc > DetailCounts;
+        }
+
+        // Time went on: phones whose details became too old are judged again. True when that changed something.
+        public bool AgeDetails(DateTime nowUtc)
+        {
+            foreach (MobileRow r in rows)
+                if (!r.Verdict.Stale && IsOld(DetailOf(r.Id), nowUtc)) { NowUtc = nowUtc; Rebuild(); return true; }
+            return false;
+        }
+
         // Everything goes: sign-out and customer switch.
         public void Clear()
         {
             list = null;
             details.Clear();
+            tried.Clear();
+            waits.Clear();
             rows = new List<MobileRow>();
             Selected = null;
             Loading = false;
@@ -403,8 +422,10 @@ namespace TrackVice
             {
                 if (d == null || string.IsNullOrEmpty(d.Id)) continue;
                 MobileDetail det = DetailOf(d.Id);
-                MobileVerdict v = verdicts.Of(d, det, NowUtc);
+                bool old = IsOld(det, NowUtc);
+                MobileVerdict v = verdicts.Of(d, old ? null : det, NowUtc);
                 if (v == null) { v = new MobileVerdict(); v.Group = MobileGroup.Healthy; }
+                v.Stale = old;
                 MobileRow r = new MobileRow();
                 r.Device = d;
                 r.Verdict = v;
@@ -422,6 +443,7 @@ namespace TrackVice
                 // A phone judged on the list alone says so in the reason; the page says it once (NoDetailLine).
                 if (!v.HasDetail && r.Reason.EndsWith(MobileVerdicts.NotLookedAt.Trim(), StringComparison.Ordinal))
                     r.Reason = r.Reason.Substring(0, r.Reason.Length - MobileVerdicts.NotLookedAt.Trim().Length).TrimEnd();
+                if (old) r.Reason += " Apps and profiles last read " + TimeText(det.ReadUtc) + ".";
                 r.Reason = ListReason(r.Reason);
                 rows.Add(r);
             }
@@ -836,20 +858,51 @@ namespace TrackVice
 
         public bool ListIsFresh(DateTime nowUtc)
         {
+            // Graph asked to wait, or the last read failed: the list is not read again before the time that was set then.
+            if (list != null && list.WaitUntilUtc > DateTime.MinValue) return nowUtc < list.WaitUntilUtc;
             return list != null && list.ReadUtc != DateTime.MinValue && nowUtc - list.ReadUtc < TimeSpan.FromMinutes(ListFreshMinutes);
         }
 
         public bool DetailIsFresh(string id, DateTime nowUtc)
         {
             MobileDetail d = DetailOf(id);
+            // A read that Graph asked to wait for is due when the wait is over.
+            if (d != null && d.WaitUntilUtc.HasValue) return nowUtc < d.WaitUntilUtc.Value;
             return d != null && nowUtc - d.ReadUtc < TimeSpan.FromMinutes(DetailFreshMinutes);
         }
 
-        // Refresh this phone: never sooner than 30 s after the last read of the same phone.
+        // Refresh this phone: never sooner than 30 s after the last read or attempt of the same phone, and never before the time
+        // Graph asked to wait until.
         public bool MayReadAgain(string id, DateTime nowUtc)
         {
             MobileDetail d = DetailOf(id);
+            if (d != null && d.WaitUntilUtc.HasValue && nowUtc < d.WaitUntilUtc.Value) return false;
+            DateTime at;
+            if (id != null && tried.TryGetValue(id, out at) && nowUtc - at < TimeSpan.FromSeconds(SameDeviceSeconds)) return false;
             return d == null || nowUtc - d.ReadUtc >= TimeSpan.FromSeconds(SameDeviceSeconds);
+        }
+
+        // Why MayReadAgain says no.
+        public string NotYetText(string id, DateTime nowUtc)
+        {
+            MobileDetail d = DetailOf(id);
+            if (d != null && d.WaitUntilUtc.HasValue && nowUtc < d.WaitUntilUtc.Value) return WaitNote(d.WaitUntilUtc.Value);
+            return "This phone was read a moment ago.";
+        }
+
+        // When a read of a phone last began or ended, whatever came of it.
+        readonly Dictionary<string, DateTime> tried = new Dictionary<string, DateTime>();
+
+        public void Tried(string id, DateTime nowUtc)
+        {
+            if (!string.IsNullOrEmpty(id)) tried[id] = nowUtc;
+        }
+
+        // The page draws often, and every time asks whether the open phone must be read: yes when it was not read or is old
+        // (or when the person asks), and it may be read.
+        public bool ShouldRead(string id, DateTime nowUtc, bool asked)
+        {
+            return (asked || !DetailIsFresh(id, nowUtc)) && MayReadAgain(id, nowUtc);
         }
 
         // ---------- the details of one phone ----------
@@ -889,6 +942,7 @@ namespace TrackVice
                 if (waits.TryGetValue(id, out w0) && w0 > NowUtc) v.Note = WaitNote(w0);
                 return v;
             }
+            if (det.ReadUtc != DateTime.MinValue) Fact(v, "Details", ReadText(det));
             v.Sections.Add(AppsSection(det, d.Platform));
             v.Sections.Add(PolicySection("profiles", "Configuration profiles", det.Profiles, "No configuration profiles are assigned."));
             v.Sections.Add(PolicySection("compliance", "Compliance policies", det.Compliance, "No compliance policies are assigned."));
@@ -900,7 +954,22 @@ namespace TrackVice
             v.DiagText = det.Diag.Count > 0 ? MobileDiag.Copy(det.Diag) : "";
             DateTime until;
             if (waits.TryGetValue(id, out until) && until > NowUtc) v.Note = WaitNote(until);
+            else if (det.WaitUntilUtc.HasValue && det.WaitUntilUtc.Value > NowUtc) v.Note = WaitNote(det.WaitUntilUtc.Value);
             return v;
+        }
+
+        // "Apps and profiles read 14:02".
+        string ReadText(MobileDetail det)
+        {
+            bool apps = !NotRead(det, "apps"), profiles = !NotRead(det, "profiles");
+            return "Apps and profiles " + (apps && profiles ? "read " : apps || profiles ? "partly read " : "not read, asked for ") + TimeText(det.ReadUtc);
+        }
+
+        // "14:02", with the day in front when it is not today.
+        string TimeText(DateTime utc)
+        {
+            DateTime local = Local(utc);
+            return local.ToString(local.Date == Local(NowUtc).Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
         }
 
         // The reads whose failure the person needs to see. Not the name of the enrolment profile, and not a report that came when
@@ -1174,9 +1243,6 @@ namespace TrackVice
         // A wait that Graph asks for during the read of the phone that was opened is waited for here, once, up to this long.
         public static readonly TimeSpan MaxAutoWait = TimeSpan.FromMinutes(2);
 
-        // One phone is read at a time, whoever asks (the read ahead or a phone the person opened).
-        static readonly object ReadLock = new object();
-
         readonly IMobileSource source;
         readonly IMobileVerdicts verdicts;
         volatile bool cancelled;
@@ -1247,6 +1313,11 @@ namespace TrackVice
             return false;
         }
 
+        static bool NoAnswer(MobileDetail d)
+        {
+            return d != null && d.Diag.Count > 0 && d.Diag.TrueForAll(delegate (MobileDiagLine l) { return l.Status == 0; });
+        }
+
         bool Waiting()
         {
             if (ThrottledUntilUtc == null) return false;
@@ -1288,6 +1359,8 @@ namespace TrackVice
                 if (cancelled) break;
                 if (det != null && DetailRead != null) DetailRead(d.Id, det);
                 if (SaysWait(det)) { StoppedByThrottle = true; break; }
+                // The connection is gone: the next phone would wait for nothing too.
+                if (NoAnswer(det)) break;
             }
             if (Done != null) Done();
         }
@@ -1342,7 +1415,8 @@ namespace TrackVice
 
         MobileDetail ReadDetailNow(MobileDevice d, bool refresh)
         {
-            lock (ReadLock)
+            // One phone of a sign-in is read at a time, whoever asks (the read ahead or a phone the person opened).
+            lock (source)
             {
                 MobileCache c = source as MobileCache;
                 return c != null ? c.ReadDetail(d, refresh) : source.ReadDetail(d);
@@ -1438,7 +1512,9 @@ namespace TrackVice
             lock (sync)
             {
                 if (demo == null) demo = MobileDemo.Get();
-                return demo.Source();
+                DemoMobileSource s = demo.Source();
+                s.Clock = delegate { return DateTime.UtcNow; };
+                return s;
             }
         };
 
