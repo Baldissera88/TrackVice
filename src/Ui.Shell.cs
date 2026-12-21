@@ -98,7 +98,8 @@ namespace TrackVice
             brand.Location = new Point(folded ? (FoldedWidth - brand.Width) / 2 : Dpi.S(20), Dpi.S(14));
         }
 
-        int RowH { get { return Dpi.S(44); } }
+        // Lower rows in a short window, so the items at the bottom never lie over the ones at the top.
+        int RowH { get { return Math.Max(Dpi.S(20), Math.Min(Dpi.S(44), (Height - FirstTop - Dpi.S(10)) / items.Length)); } }
 
         int FirstTop { get { return Dpi.S(14) + brand.Height + Dpi.S(18); } }
 
@@ -181,7 +182,7 @@ namespace TrackVice
                 if (sel)
                 {
                     Shapes.Fill(g, r, Dpi.S(8), Theme.Mix(T.Bg, T.Accent, T.IsDark ? 0.22f : 0.13f));
-                    Shapes.Fill(g, new RectangleF(r.X, r.Y + Dpi.S(10), Dpi.S(3), r.Height - Dpi.S(20)), 1.5f, T.Accent);
+                    Shapes.Fill(g, new RectangleF(r.X, r.Y + r.Height / 4, Dpi.S(3), r.Height - r.Height / 4 * 2), 1.5f, T.Accent);
                 }
                 else if (i == hot) Shapes.Fill(g, r, Dpi.S(8), T.Hover);
                 Color fg = sel ? T.Text : T.Text2;
@@ -206,7 +207,7 @@ namespace TrackVice
                         Draw.Glyph(g, items[i].Glyph, new Rectangle(x - Dpi.S(2), r.Y, Dpi.S(20), r.Height), sel ? T.Accent : fg);
                         x += Dpi.S(30);
                     }
-                    bool sub = items[i].Id == ShellPages.Watch && watchSub.Length > 0;
+                    bool sub = items[i].Id == ShellPages.Watch && watchSub.Length > 0 && r.Height >= Dpi.S(34);
                     if (sub)
                     {
                         int h = r.Height / 2 + Dpi.S(2);
