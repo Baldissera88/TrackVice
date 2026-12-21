@@ -485,9 +485,54 @@ namespace TrackVice
 
         void OpenOverviewDevice(OverviewDevice o)
         {
+            CatalogSource cs = o.Source as CatalogSource;
+            if (cs != null && cs.MustConnect) { ConnectAndOpen(o, cs); return; }
             IRemoteCatalog c = null;
             try { c = o.Source != null ? o.Source.Catalog : null; }
             catch (Exception ex) { Status("Could not open " + o.D.Device + ": " + ex.Message); return; }
+            OpenOverviewDevice(o, c);
+        }
+
+        // The device is listed from the kept list, and its source is not connected yet. Connecting to an SMS Provider can
+        // take 45 seconds, so it happens off the UI thread. When another device was opened meanwhile, that one stays.
+        void ConnectAndOpen(OverviewDevice o, CatalogSource cs)
+        {
+            bool fromHistory = navigating;
+            Engine was = engine;
+            int req = ++connectReq;
+            Status("Connecting, to open " + o.D.Device + "\u2026");
+            busyBar.Running = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                IRemoteCatalog c = null;
+                Exception err = null;
+                try { c = cs.Catalog; }
+                catch (Exception ex) { err = ex; }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            if (req != connectReq) return;
+                            busyBar.Running = false;
+                            if (engine != was) return;
+                            if (err != null) { Status("Could not open " + o.D.Device + ": " + err.Message); return; }
+                            navigating = fromHistory;
+                            try { OpenOverviewDevice(o, c); }
+                            finally { navigating = false; }
+                            UpdateNav();
+                        });
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
+        int connectReq;
+
+        void OpenOverviewDevice(OverviewDevice o, IRemoteCatalog c)
+        {
             if (c == null) { Status(o.D.Device + " is made-up demo data and has nothing behind it to open."); return; }
             watchedCustomer = string.IsNullOrEmpty(o.Customer) ? null : o.Customer;
             demoOpen = overviewDemo;

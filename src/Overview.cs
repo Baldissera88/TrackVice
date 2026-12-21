@@ -29,7 +29,7 @@ namespace TrackVice
         readonly string customer, kind;
         readonly Func<IRemoteCatalog> make;
         readonly object gate = new object();
-        IRemoteCatalog catalog;
+        volatile IRemoteCatalog catalog;
 
         public CatalogSource(string customer, string kind, Func<IRemoteCatalog> make)
         {
@@ -70,6 +70,13 @@ namespace TrackVice
                     return catalog;
                 }
             }
+        }
+
+        // True when Catalog has to connect first, or waits for a read that connects: up to 45 seconds for an SMS Provider
+        // that does not answer. Never waits itself. The window asks this before it uses Catalog.
+        public bool MustConnect
+        {
+            get { return catalog == null && make != null; }
         }
 
         public List<RemoteDeployment> List(DateTime sinceUtc)
