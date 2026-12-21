@@ -16,6 +16,13 @@
     An existing storage account is used as it is. Other lifecycle rules on it are kept.
     The account key is only used to sign the links; it is not written anywhere.
 
+    The links are signed with stored access policies, as TrackVice makes them: upload and viewer on
+    trackvice, agent-read and agent-publish on trackvice-agent. Setting the end of a
+    policy to a past date stops its links within 30 seconds; keep the policy itself, so that its name is
+    not used again. When the containers have valid policies of TrackVice already, the links are signed with
+    those again and no policy is changed, so links in use keep working. A link made by an earlier version
+    of this script has no policy and works until it expires.
+
     The output object holds the links. The viewer link can read every session: paste it into
     TrackVice > Devices > Devices with the TrackVice agent, and keep it like a password.
 
@@ -41,7 +48,8 @@
     Sessions and logs older than this are deleted. Default: 30.
 
 .PARAMETER LinkDays
-    How long the links are valid. Default: 365.
+    How long the links are valid. Default: 365. Not used when the containers have valid policies already:
+    their end counts, and LinksExpire in the output shows it.
 
 .PARAMETER ExePath
     The TrackVice.exe the devices download. Default: TrackVice.exe in the folder above this script.
@@ -136,6 +144,71 @@ function Set-ScriptValue {
     return $Text.Substring(0, $value.Index) + $Literal + $Text.Substring($value.Index + $value.Length)
 }
 
+# 1 for upload, 2 for upload-2 and so on, 0 for a policy with another name.
+function Get-PolicyNumber {
+    param([string]$Id, [string]$Name)
+    if ($Id -ceq $Name) { return 1 }
+    if ($Id -cmatch ('^' + [regex]::Escape($Name) + '-([0-9]{1,7})$')) {
+        $number = [int]$Matches[1]
+        if ($number -gt 1) { return $number }
+    }
+    return 0
+}
+
+function Test-PolicyValid {
+    param($Policy)
+    if (-not $Policy) { return $false }
+    if (-not $Policy.ExpiryTime) { return $true }
+    return ([datetimeoffset]$Policy.ExpiryTime).UtcDateTime -gt (Get-Date).ToUniversalTime()
+}
+
+# The two stored access policies the links of a container are signed with: the newest pair when it is valid, or a new
+# pair with the next number. The policies that ended keep their number, so a link that was stopped does not come back.
+function Get-LinkPolicy {
+    param([string]$Container, [string[]]$Name, [string[]]$Permission, [datetime]$Start, [datetime]$Expiry, $Context)
+    $have = @(Get-AzStorageContainerStoredAccessPolicy -Container $Container -Context $Context | Where-Object { $_ })
+    $last = 0
+    $newest = @{}
+    foreach ($n in $Name) {
+        $best = 0
+        foreach ($policy in $have) {
+            $number = Get-PolicyNumber -Id $policy.Policy -Name $n
+            if ($number -gt $best) {
+                $best = $number
+                $newest[$n] = $policy
+            }
+        }
+        if ($best -gt $last) { $last = $best }
+    }
+    $firstValid = Test-PolicyValid -Policy $newest[$Name[0]]
+    $secondValid = Test-PolicyValid -Policy $newest[$Name[1]]
+    if ($firstValid -ne $secondValid) {
+        throw "The container $Container has links of TrackVice that are in use, but not both of $($Name[0]) and $($Name[1]). No link was made. To replace them, set the end of its TrackVice access policies to a past date in the Azure portal, which stops those links, then run this again."
+    }
+    if ($firstValid) {
+        Write-Verbose "The container $Container has access policies of TrackVice. The links are signed with them again."
+        $end = $Expiry
+        foreach ($n in $Name) {
+            if ($newest[$n].ExpiryTime) {
+                $policyEnd = ([datetimeoffset]$newest[$n].ExpiryTime).UtcDateTime
+                if ($policyEnd -lt $end) { $end = $policyEnd }
+            }
+        }
+        return [pscustomobject]@{ First = $newest[$Name[0]].Policy; Second = $newest[$Name[1]].Policy; Expiry = $end }
+    }
+    if ($have.Count -gt 3) {
+        throw "The container $Container has $($have.Count) access policies. Azure allows 5 in all, and TrackVice needs 2. Remove some in the Azure portal, but keep the TrackVice policies with the highest number."
+    }
+    $suffix = ''
+    if ($last -gt 0) { $suffix = '-' + ($last + 1) }
+    $made = foreach ($i in 0, 1) {
+        $id = $Name[$i] + $suffix
+        New-AzStorageContainerStoredAccessPolicy -Container $Container -Policy $id -Permission $Permission[$i] -StartTime $Start -ExpiryTime $Expiry -Context $Context | Out-Null
+        $id
+    }
+    return [pscustomobject]@{ First = $made[0]; Second = $made[1]; Expiry = $Expiry }
+}
+
 if (-not $StorageAccountName) { $StorageAccountName = Get-SuggestedName -Name $CustomerName }
 if (-not $OutputPath) {
     $safeName = $CustomerName -replace '[^A-Za-z0-9_-]', ''
@@ -224,13 +297,18 @@ $sha256 = (Get-FileHash -Path $ExePath -Algorithm SHA256).Hash
 # Links. The start is a few minutes back, so a device whose clock is slightly behind can use them at once.
 $start = (Get-Date).ToUniversalTime().AddMinutes(-15)
 $expiry = (Get-Date).ToUniversalTime().AddDays($LinkDays)
-$sas = @{ StartTime = $start; ExpiryTime = $expiry; Protocol = 'HttpsOnly'; Context = $context; FullUri = $true }
-$uploadLink = New-AzStorageContainerSASToken -Name $sessionsContainer -Permission 'cw' @sas
-$viewerLink = New-AzStorageContainerSASToken -Name $sessionsContainer -Permission 'rl' @sas
-$downloadLink = New-AzStorageBlobSASToken -Container $agentContainer -Blob 'TrackVice.exe' -Permission 'r' @sas
+$sessionsPolicy = Get-LinkPolicy -Container $sessionsContainer -Name 'upload', 'viewer' -Permission 'cw', 'rl' -Start $start -Expiry $expiry -Context $context
+$agentPolicy = Get-LinkPolicy -Container $agentContainer -Name 'agent-read', 'agent-publish' -Permission 'r', 'cw' -Start $start -Expiry $expiry -Context $context
+$expiry = $sessionsPolicy.Expiry
+if ($agentPolicy.Expiry -lt $expiry) { $expiry = $agentPolicy.Expiry }
+# The permissions, the start and the end are in the policies, so they are not in the links.
+$sas = @{ Protocol = 'HttpsOnly'; Context = $context; FullUri = $true }
+$uploadLink = New-AzStorageContainerSASToken -Name $sessionsContainer -Policy $sessionsPolicy.First @sas
+$viewerLink = New-AzStorageContainerSASToken -Name $sessionsContainer -Policy $sessionsPolicy.Second @sas
+$downloadLink = New-AzStorageBlobSASToken -Container $agentContainer -Blob 'TrackVice.exe' -Policy $agentPolicy.First @sas
 $updateLink = ''
 if ($UpdateKey) {
-    $updateLink = New-AzStorageContainerSASToken -Name $agentContainer -Permission 'r' @sas
+    $updateLink = New-AzStorageContainerSASToken -Name $agentContainer -Policy $agentPolicy.First @sas
 }
 
 # The filled platform script.
