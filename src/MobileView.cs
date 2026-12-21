@@ -105,6 +105,7 @@ namespace TrackVice
                 case MobileMode.AeWorkProfileCorporate: return "Work profile";
                 case MobileMode.AeWorkProfilePersonal: return "Personal work profile";
                 case MobileMode.AndroidDeviceAdmin: return "Device admin";
+                case MobileMode.AndroidAosp: return "AOSP";
                 case MobileMode.AppleAde: return "ADE";
                 case MobileMode.AppleDeviceEnrollment: return "Company Portal";
                 case MobileMode.AppleUserEnrollment: return "User enrolment";
@@ -122,6 +123,7 @@ namespace TrackVice
                 case MobileMode.AeWorkProfileCorporate: return "Android Enterprise, work profile on a company device";
                 case MobileMode.AeWorkProfilePersonal: return "Android Enterprise, work profile on a personal device";
                 case MobileMode.AndroidDeviceAdmin: return "Android device administrator";
+                case MobileMode.AndroidAosp: return "Android Open Source Project (AOSP)";
                 case MobileMode.AppleAde: return "Automated Device Enrollment";
                 case MobileMode.AppleDeviceEnrollment: return "Device enrolment with Company Portal";
                 case MobileMode.AppleUserEnrollment: return "User enrolment";
@@ -634,11 +636,7 @@ namespace TrackVice
         {
             if (g == MobileGroup.Attention || g == MobileGroup.Waiting) return CauseLine(mine);
             if (g == MobileGroup.Healthy)
-            {
-                int partly = 0;
-                foreach (MobileRow r in mine) if (r.Verdict.Partial) partly++;
-                return partly > 0 ? partly.ToString("N0", CultureInfo.InvariantCulture) + " partly read" : "";
-            }
+                return MobileGroups.HealthyLine(mine.ConvertAll(delegate (MobileRow r) { return r.Verdict; }));
             if (g != MobileGroup.Quiet) return "";
             int min = int.MaxValue, max = -1, never = 0;
             foreach (MobileRow r in mine)
@@ -877,7 +875,7 @@ namespace TrackVice
             string name = Clean(d.UserName, "");
             string user = name.Length > 0 && upn.Length > 0 ? name + " (" + upn + ")" : name.Length > 0 ? name : upn.Length > 0 ? upn : "No user";
             Fact(v, "User", user);
-            Fact(v, "Enrolled", EnrolledText(d));
+            Fact(v, "Enrolled", EnrolledText(d, det));
             Fact(v, "Check-in", CheckInText(d));
             string comp = Clean(d.Compliance, "");
             if (comp.Length > 0) Fact(v, "Compliance", ComplianceText(comp));
@@ -898,11 +896,26 @@ namespace TrackVice
             foreach (MobileSection s in v.Sections)
                 if (s.Items.Count == 0 && NotRead(det, s.Key)) { s.Empty = NotReadText; s.Open = true; }
             foreach (string p in det.Problems) if (!string.IsNullOrEmpty(p)) v.Problems.Add(Txt.Clean(p, 300, false));
-            foreach (string p in MobileDiag.PlainFailed(det.Diag)) v.Diagnostics.Add(Txt.Clean(p, 600, false));
+            foreach (string p in MobileDiag.PlainFailed(Shown(det.Diag))) v.Diagnostics.Add(Txt.Clean(p, 600, false));
             v.DiagText = det.Diag.Count > 0 ? MobileDiag.Copy(det.Diag) : "";
             DateTime until;
             if (waits.TryGetValue(id, out until) && until > NowUtc) v.Note = WaitNote(until);
             return v;
+        }
+
+        // The reads whose failure the person needs to see. Not the name of the enrolment profile, and not a report that came when
+        // it was asked for alone. Copy diagnostics has them all.
+        static List<MobileDiagLine> Shown(List<MobileDiagLine> all)
+        {
+            List<MobileDiagLine> l = new List<MobileDiagLine>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                string part = all[i].Part;
+                if (part == GraphMobileSource.ProfilePart) continue;
+                if (part == GraphMobileSource.ReportPart && all.FindIndex(i + 1, delegate (MobileDiagLine x) { return x.Part == part && x.Ok; }) >= 0) continue;
+                l.Add(all[i]);
+            }
+            return l;
         }
 
         // For tests and the page: when a read of this phone waits for Graph, and the words for it.
@@ -938,6 +951,7 @@ namespace TrackVice
         {
             new string[] { "apps", "App status not read" },
             new string[] { "profiles", "Configuration profiles not read" },
+            new string[] { "profiles", "Settings catalog profiles not read" },
             new string[] { "compliance", "Compliance not read" },
         };
 
@@ -959,14 +973,14 @@ namespace TrackVice
             v.Facts.Add(new KeyValuePair<string, string>(label, value));
         }
 
-        string EnrolledText(MobileDevice d)
+        string EnrolledText(MobileDevice d, MobileDetail det)
         {
             if (!d.EnrolledUtc.HasValue) return "Not reported";
             List<string> p = new List<string>();
             p.Add(Local(d.EnrolledUtc.Value).ToString("d MMM HH:mm", CultureInfo.InvariantCulture));
             string mode = MobilePageText.ModeLong(d.Mode);
             if (mode.Length > 0) p.Add(mode);
-            string prof = Clean(d.Profile, "");
+            string prof = Clean(d.Profile, det != null ? Clean(det.EnrollmentProfile, "") : "");
             if (prof.Length > 0) p.Add("profile \"" + prof + "\"");
             return string.Join(", ", p.ToArray());
         }
@@ -1001,22 +1015,25 @@ namespace TrackVice
             s.Title = "Apps (required)";
             s.Empty = "No required apps are assigned.";
             List<KeyValuePair<int, MobileItem>> items = new List<KeyValuePair<int, MobileItem>>();
-            int failed = 0, pending = 0, ok = 0, available = 0, other = 0;
+            int failed = 0, pending = 0, ok = 0, available = 0, other = 0, unknown = 0, removed = 0;
             foreach (MobileApp a in det.Apps)
             {
-                if (a.Intent != MobileIntent.Required) { available++; continue; }
+                MobileAppStand stand = MobileAppStands.Of(a);
+                if (stand == MobileAppStand.NotCounted) { available++; continue; }
+                bool remove = a.Intent == MobileIntent.Removal;
                 MobileItem it = new MobileItem();
                 it.Name = Clean(a.Name, "(app)");
                 it.Code = a.Code.HasValue ? "0x" + a.Code.Value.ToString("X8", CultureInfo.InvariantCulture) : "";
                 int rank;
-                switch (a.State)
+                switch (stand)
                 {
-                    case MobileState.Failed: it.Tone = MobileItemTone.Bad; it.Status = "Failed"; it.Note = verdicts.AppNote(a, platform); rank = 0; failed++; break;
-                    case MobileState.Pending: it.Tone = MobileItemTone.Wait; it.Status = "Pending"; it.Note = ""; rank = 1; pending++; break;
-                    case MobileState.Installed: it.Tone = MobileItemTone.Ok; it.Status = "Installed"; it.Note = ""; rank = 3; ok++; break;
-                    case MobileState.NotInstalled: it.Tone = MobileItemTone.Wait; it.Status = "Not installed"; it.Note = ""; rank = 2; other++; break;
-                    case MobileState.NotApplicable: it.Tone = MobileItemTone.Quiet; it.Status = "Not applicable"; it.Note = ""; rank = 4; break;
-                    default: it.Tone = MobileItemTone.Quiet; it.Status = "Unknown"; it.Note = ""; rank = 4; other++; break;
+                    case MobileAppStand.Failed: it.Tone = MobileItemTone.Bad; it.Status = remove ? "Removal failed" : "Failed"; it.Note = verdicts.AppNote(a, platform); rank = 0; failed++; break;
+                    case MobileAppStand.Pending: it.Tone = MobileItemTone.Wait; it.Status = remove ? "Removal pending" : "Pending"; it.Note = ""; rank = 1; pending++; break;
+                    case MobileAppStand.Installed: it.Tone = MobileItemTone.Ok; it.Status = "Installed"; it.Note = ""; rank = 3; ok++; break;
+                    case MobileAppStand.Removed: it.Tone = MobileItemTone.Ok; it.Status = "Removed"; it.Note = ""; rank = 3; removed++; break;
+                    case MobileAppStand.NotInstalled: it.Tone = MobileItemTone.Wait; it.Status = "Not installed"; it.Note = ""; rank = 2; other++; break;
+                    case MobileAppStand.NotApplicable: it.Tone = MobileItemTone.Quiet; it.Status = "Not applicable"; it.Note = ""; rank = 4; break;
+                    default: it.Tone = MobileItemTone.Wait; it.Status = "Unknown"; it.Note = ""; rank = 2; unknown++; break;
                 }
                 items.Add(new KeyValuePair<int, MobileItem>(rank, it));
             }
@@ -1026,11 +1043,13 @@ namespace TrackVice
             if (failed > 0) sum.Add(failed + " failed");
             if (pending > 0) sum.Add(pending + " pending");
             if (other > 0) sum.Add(other + " not installed");
-            if (ok > 0) sum.Add(ok + (failed + pending + other == 0 ? " installed" : " installed"));
+            if (unknown > 0) sum.Add(unknown + " unknown");
+            if (ok > 0) sum.Add(ok + " installed");
+            if (removed > 0) sum.Add(removed + " removed");
             if (sum.Count == 0 && items.Count > 0) sum.Add(items.Count + " in all");
             if (available > 0) sum.Add(available + " available");
             s.Summary = string.Join(", ", sum.ToArray());
-            s.Open = failed + pending + other > 0;
+            s.Open = failed + pending + other + unknown > 0;
             return s;
         }
 
@@ -1041,7 +1060,7 @@ namespace TrackVice
             s.Title = title;
             s.Empty = empty;
             List<KeyValuePair<int, MobileItem>> items = new List<KeyValuePair<int, MobileItem>>();
-            int bad = 0, wait = 0, ok = 0;
+            int bad = 0, notCompliant = 0, wait = 0, ok = 0, unknown = 0;
             foreach (MobilePolicy p in policies)
             {
                 MobileItem it = new MobileItem();
@@ -1053,9 +1072,10 @@ namespace TrackVice
                 {
                     case MobilePolicyState.Error: it.Tone = MobileItemTone.Bad; it.Status = "Error"; rank = 0; bad++; break;
                     case MobilePolicyState.Conflict: it.Tone = MobileItemTone.Bad; it.Status = "Conflict"; rank = 0; bad++; break;
-                    case MobilePolicyState.NotCompliant: it.Tone = MobileItemTone.Bad; it.Status = "Not compliant"; rank = 0; bad++; break;
+                    case MobilePolicyState.NotCompliant: it.Tone = MobileItemTone.Bad; it.Status = "Not compliant"; rank = 0; bad++; notCompliant++; break;
                     case MobilePolicyState.Pending: it.Tone = MobileItemTone.Wait; it.Status = "Pending"; rank = 1; wait++; break;
                     case MobilePolicyState.Ok: it.Tone = MobileItemTone.Ok; it.Status = key == "compliance" ? "Compliant" : "OK"; rank = 2; ok++; break;
+                    case MobilePolicyState.Unknown: it.Tone = MobileItemTone.Quiet; it.Status = "Unknown"; rank = 1; unknown++; break;
                     default: it.Tone = MobileItemTone.Quiet; it.Status = "Not applicable"; rank = 3; break;
                 }
                 if (it.Tone == MobileItemTone.Bad)
@@ -1077,12 +1097,14 @@ namespace TrackVice
             SortStable(items);
             foreach (KeyValuePair<int, MobileItem> k in items) s.Items.Add(k.Value);
             List<string> sum = new List<string>();
-            if (bad > 0) sum.Add(bad + (key == "compliance" ? " not compliant" : " with a problem"));
+            if (notCompliant > 0) sum.Add(notCompliant + " not compliant");
+            if (bad > notCompliant) sum.Add((bad - notCompliant) + " with a problem");
             if (wait > 0) sum.Add(wait + " pending");
-            if (ok > 0) sum.Add(ok + (bad + wait == 0 ? " ok" : " ok"));
+            if (unknown > 0) sum.Add(unknown + " unknown");
+            if (ok > 0) sum.Add(ok + " ok");
             if (sum.Count == 0 && items.Count > 0) sum.Add(items.Count + " in all");
             s.Summary = string.Join(", ", sum.ToArray());
-            s.Open = bad + wait > 0;
+            s.Open = bad + wait + unknown > 0;
             return s;
         }
 

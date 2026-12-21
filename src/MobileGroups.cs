@@ -119,6 +119,12 @@ namespace TrackVice
         static string LineOf(MobileGroupInfo g, DateTime nowUtc)
         {
             if (g.Count == 0) return "";
+            if (g.Group == MobileGroup.Healthy)
+            {
+                List<MobileVerdict> l = new List<MobileVerdict>();
+                foreach (MobileEntry e in g.Entries) l.Add(e.Verdict);
+                return HealthyLine(l);
+            }
             if (g.Group == MobileGroup.Quiet)
             {
                 int lo = int.MaxValue, hi = -1;
@@ -133,6 +139,23 @@ namespace TrackVice
                 return lo == hi ? "last check-in " + lo + " days ago" : "last check-in " + lo + " to " + hi + " days ago";
             }
             return "";
+        }
+
+        // "125 not opened, 2 not read lately, 3 partly read": how many of Healthy were not judged on everything.
+        public static string HealthyLine(List<MobileVerdict> verdicts)
+        {
+            int unopened = 0, old = 0, partly = 0;
+            foreach (MobileVerdict v in verdicts)
+            {
+                if (v.Stale) old++;
+                else if (!v.HasDetail) unopened++;
+                else if (v.Partial) partly++;
+            }
+            List<string> l = new List<string>();
+            if (unopened > 0) l.Add(unopened.ToString("N0", CultureInfo.InvariantCulture) + " not opened");
+            if (old > 0) l.Add(old.ToString("N0", CultureInfo.InvariantCulture) + " not read lately");
+            if (partly > 0) l.Add(partly.ToString("N0", CultureInfo.InvariantCulture) + " partly read");
+            return string.Join(", ", l.ToArray());
         }
 
         public static MobileCounts Count(List<MobileGroupInfo> groups, List<MobileDevice> devices)

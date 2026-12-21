@@ -73,7 +73,7 @@ namespace TrackVice.Tests
             T.Check(h.IsHeader && h.Group == MobileGroup.Attention && h.Count == 7, "header: seven phones need attention");
             T.Eq("5 not compliant, 2 with a failed app", h.Line, "header: the group says what put the phones there, most first");
             foreach (MobileLine e in lines) if (!e.IsHeader && e.Group == MobileGroup.Attention) T.Check(e.Row.Reason.Length > 0 && e.Row.Cause.Length > 0, "header: every row of the group has its reason");
-            T.Eq("", lines[lines.Count - 1].IsHeader ? lines[lines.Count - 1].Line : "", "header: Healthy has no line");
+            T.Eq("3 not opened", lines[lines.Count - 1].Line, "header: Healthy says how many phones were not opened");
             T.Eq("", MobileViewModel.CauseLine(new List<MobileRow>()), "header: an empty group says nothing");
         }
 
