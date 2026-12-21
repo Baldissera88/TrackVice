@@ -319,15 +319,26 @@ namespace TrackVice.Tests
                 catch (SocketException) { T.Check(true, "flow: the listener is closed"); }
 
                 // The state is wrong.
-                BrowserLogin.Opener = Browser(delegate (string r, string st) { return "/?code=EVIL&state=other"; }, null, answers);
                 answers.Clear();
+                string good = null, back = null;
+                Func<string, bool> evil = Browser(delegate (string r, string st) { back = r; good = "/?code=C&state=" + st; return "/?code=EVIL&state=other"; }, null, answers);
+                BrowserLogin.Opener = evil;
                 w = new FakeWeb();
                 s = new WebSignIn(w, Client, Tenant, Scope);
                 d = s.Begin();
                 string msg = null;
-                try { s.Wait(d, new ManualResetEvent(false)); } catch (SetupException ex) { msg = ex.Message; }
-                T.Check(msg != null && msg.Contains("did not belong to this sign-in") && !s.SignedIn, "flow: a wrong state fails the sign-in");
-                T.Check(w.Last("grant_type=authorization_code") == null, "flow: nothing is redeemed after a wrong state");
+                bool early = false;
+                Thread later = new Thread(delegate ()
+                {
+                    for (int i = 0; i < 100 && answers.Count < 2; i++) Thread.Sleep(20);
+                    early = s.SignedIn || w.Last("grant_type=authorization_code") != null;
+                    try { Fetch(back, good); } catch (Exception) { }
+                });
+                later.IsBackground = true;
+                later.Start();
+                s.Wait(d, new ManualResetEvent(false));
+                T.Check(!early, "flow: nothing is redeemed after a wrong state, and the sign-in still waits");
+                T.Check(s.SignedIn && Encoding.UTF8.GetString(w.Last("grant_type=authorization_code").Body).Contains("&code=C&"), "flow: the right answer after it signs in");
                 // The fake browser notes its answer on its own thread, a moment after the sign-in has it.
                 for (int waited = 0; waited < 100 && answers.Count < 2; waited++) Thread.Sleep(20);
                 T.Check(answers.Count == 2 && answers[1].StartsWith("HTTP/1.1 400") && answers[1].Contains("The sign-in did not work"), "flow: the browser shows an error page");
