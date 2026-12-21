@@ -127,7 +127,7 @@ namespace TrackVice
                 e.Apply(e.Poll());
                 Session s = e.S;
                 Reference r = Get(CustomerUi.CurrentName);
-                File.WriteAllText(html, Report.ShipHtml(s, e.Now, r), new UTF8Encoding(false));
+                LocalFiles.Export(html, Report.ShipHtml(s, e.Now, r), new UTF8Encoding(false));
                 ShipVerdict v = ShipCheck.Judge(s, r == null ? null : ReferenceCheck.Check(s, e.Now, r));
                 Console.WriteLine(s.Computer + ": " + v.Headline + ".");
                 if (r == null) Console.WriteLine("  No reference is set for the customer " + CustomerName(CustomerUi.CurrentName) + ".");
@@ -352,7 +352,7 @@ namespace TrackVice
                 d.FileName = FileStem + "-ready-to-ship.html";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 Session s = engine.S;
-                File.WriteAllText(d.FileName, Report.ShipHtml(s, engine.Now, r), new UTF8Encoding(false));
+                LocalFiles.Export(d.FileName, Report.ShipHtml(s, engine.Now, r), new UTF8Encoding(false));
                 ShipVerdict v = ShipCheck.Judge(s, r == null ? null : ReferenceCheck.Check(s, engine.Now, r));
                 Status("Saved " + d.FileName + ". " + v.Headline + "." + (r == null ? " No reference is set for " + ReferenceCustomerText + "." : ""));
                 OpenFile(d.FileName);

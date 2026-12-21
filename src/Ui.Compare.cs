@@ -342,7 +342,7 @@ namespace TrackVice
                 d.Filter = "CSV (*.csv)|*.csv";
                 d.FileName = "TrackVice compare " + Stem(sum.NameA) + " " + Stem(sum.NameB) + ".csv";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                File.WriteAllText(d.FileName, SessionDiff.ToCsv(rows, sum), new UTF8Encoding(true));
+                LocalFiles.Export(d.FileName, SessionDiff.ToCsv(rows, sum), new UTF8Encoding(true));
                 status.Text = "Saved " + d.FileName;
             }
         }

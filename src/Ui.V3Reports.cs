@@ -863,7 +863,7 @@ namespace TrackVice
             if (r == null || r.Rows.Count == 0) return;
             string path = AskCsvPath("TrackVice-deployments-" + DateTime.Now.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture) + ".csv");
             if (path == null) return;
-            File.WriteAllText(path, DataExport.RangeCsv(r.Rows, DateTime.UtcNow), new UTF8Encoding(true));
+            LocalFiles.Export(path, DataExport.RangeCsv(r.Rows, DateTime.UtcNow), new UTF8Encoding(true));
             Status("Saved " + r.Rows.Count + (r.Rows.Count == 1 ? " deployment to " : " deployments to ") + path + (r.Partial ? ". The list is partial: older records are missing." : "."));
         }
 
@@ -874,7 +874,7 @@ namespace TrackVice
             if (path == null) return;
             DateTime now = DateTime.UtcNow;
             string html = Report.FleetHtml(r.Fleet(), r.Range.Label, now);
-            File.WriteAllText(path, html, new UTF8Encoding(false));
+            LocalFiles.Export(path, html, new UTF8Encoding(false));
             Status("Saved the fleet report to " + path + (r.Partial ? ". It is partial: older records are missing." : "."));
             OpenFile(path);
         }

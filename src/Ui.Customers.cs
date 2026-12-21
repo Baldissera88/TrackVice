@@ -572,8 +572,8 @@ namespace TrackVice
                 d.Title = "Export customers";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string json = book.Export(links.On);
-                if (protect) File.WriteAllBytes(d.FileName, CustomerFile.Seal(json, password));
-                else File.WriteAllText(d.FileName, json, new System.Text.UTF8Encoding(false));
+                if (protect) LocalFiles.Export(d.FileName, CustomerFile.Seal(json, password));
+                else LocalFiles.Export(d.FileName, json, new System.Text.UTF8Encoding(false));
                 password = null;
                 note.Say(links.On
                     ? "Exported " + book.Count + " customer" + (book.Count == 1 ? "" : "s") + " with the storage links, locked with the password. Keep the file safe."

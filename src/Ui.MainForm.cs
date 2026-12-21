@@ -1864,7 +1864,7 @@ namespace TrackVice
                 d.Filter = "HTML report (*.html)|*.html";
                 d.FileName = FileStem + ".html";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                File.WriteAllText(d.FileName, Report.Html(engine.S, engine.Now), Encoding.UTF8);
+                LocalFiles.Export(d.FileName, Report.Html(engine.S, engine.Now), Encoding.UTF8);
                 Status("Saved " + d.FileName);
                 OpenFile(d.FileName);
             }
