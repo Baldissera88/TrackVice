@@ -20,6 +20,7 @@ namespace TrackVice.Tests
             T.Check(ps.Contains("-Name '" + AgentAccess.Read + "', '" + AgentAccess.Publish + "' -Permission '" + AgentAccess.ReadPerms + "', '" + AgentAccess.PublishPerms + "'"), "script links: and on trackvice-agent");
             T.Check(!ps.Contains("Remove-AzStorageContainerStoredAccessPolicy") && !ps.Contains("Set-AzStorageContainerStoredAccessPolicy"), "script links: policies in use are not removed or changed");
             T.Check(ps.Contains("'-' + ($last + 1)"), "script links: new policies get the next number");
+            T.Check(ps.Contains("$end = [datetime]::MaxValue") && ps.Contains("LinksExpire    = $expiry"), "script links: links signed again show the end of their policies");
             int depth = 0;
             bool bad = false;
             foreach (char c in ps) { if (c == '{') depth++; else if (c == '}') { depth--; bad |= depth < 0; } }

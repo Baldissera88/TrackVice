@@ -187,7 +187,7 @@ function Get-LinkPolicy {
     }
     if ($firstValid) {
         Write-Verbose "The container $Container has access policies of TrackVice. The links are signed with them again."
-        $end = $Expiry
+        $end = [datetime]::MaxValue
         foreach ($n in $Name) {
             if ($newest[$n].ExpiryTime) {
                 $policyEnd = ([datetimeoffset]$newest[$n].ExpiryTime).UtcDateTime
