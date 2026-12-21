@@ -779,7 +779,7 @@ namespace TrackVice
             string url = msi ? r.MsiUrl : r.ExeUrl;
             string name = msi ? MsiName : ExeName;
             if (url == null || r.SumsUrl == null) throw new InvalidOperationException("This release has no " + (url == null ? name : SumsName) + " to install automatically. Download it from the release page.");
-            string dir = NewWorkFolder(UpdatesRoot, r.Latest);
+            string dir = UpdateFolder.New(r.Latest);
             string sumsPath = Path.Combine(dir, SumsName);
             string file = Path.Combine(dir, name);
             Download(r.SumsUrl, sumsPath, null);
@@ -865,7 +865,7 @@ namespace TrackVice
         }
 
         // Opens the file so that it cannot be changed while it is used, after checking it still has the hash it was
-        // checked against when it was downloaded. The folder is the user's, so anything running as the user could
+        // checked against when it was downloaded. The folder is often the user's, so anything running as the user could
         // otherwise swap it before Windows asks for administrator rights to install it.
         public static FileStream OpenChecked(string file, string hash)
         {
@@ -894,6 +894,7 @@ namespace TrackVice
         {
             bool msi = file.EndsWith(".msi", StringComparison.OrdinalIgnoreCase);
             string dir = Path.GetDirectoryName(file);
+            UpdateFolder.Require(dir);
             string helper = Path.Combine(dir, "TrackVice-updater.exe");
             File.Copy(Program.Location, helper, true);
             System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(helper, HelperArgs(file, hash, Program.Location, System.Diagnostics.Process.GetCurrentProcess().Id, reopen));
@@ -922,6 +923,11 @@ namespace TrackVice
         {
             try
             {
+                if (UpdateFolder.Elevated())
+                {
+                    UpdateFolder.CleanUpAdmin(Path.GetDirectoryName(Program.Location), DateTime.UtcNow);
+                    return;
+                }
                 string root = UpdatesRoot;
                 if (!Directory.Exists(root)) return;
                 string mine = Path.GetDirectoryName(Program.Location) ?? "";

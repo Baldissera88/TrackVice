@@ -223,6 +223,8 @@ namespace TrackVice
         public void Put(string name, byte[] data, Dictionary<string, string> meta)
         {
             string path = PathOf(name);
+            // Before a folder is made as well: it would be made on the other side of a link.
+            CheckNoLinks(path);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             foreach (string p in new string[] { path, path + ".tmp", path + ".meta", path + ".meta.tmp" }) CheckNoLinks(p);
             StringBuilder sb = new StringBuilder();
@@ -244,7 +246,13 @@ namespace TrackVice
         }
 
         // How a file is written. Tests put a full disk in its place.
-        public static Action<string, byte[]> WriteBytes = File.WriteAllBytes;
+        public static Action<string, byte[]> WriteBytes = WriteNew;
+
+        // Only a file that is not there yet: one that someone puts at the name after the check is not written to.
+        static void WriteNew(string path, byte[] data)
+        {
+            using (FileStream f = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) f.Write(data, 0, data.Length);
+        }
 
         // Writes beside the file and swaps, so a reader never sees half a file.
         static void Replace(string path, byte[] data)
@@ -1468,6 +1476,7 @@ namespace TrackVice
                     // Tells the update helper that this version starts (see AgentUpdate.StartedFile).
                     AgentUpdate.MarkStarted(InstallDir, Program.Version);
                     LockFolder(InstallDir, false);
+                    AgentTaskAccess.Narrow(new WinTaskAccess(), Log);
                     // After the mark: an update helper that waits in the old folder sees this version start first.
                     MoveLegacy();
                 }

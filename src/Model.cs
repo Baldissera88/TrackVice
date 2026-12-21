@@ -922,6 +922,19 @@ namespace TrackVice
         // The most objects one session may hold, so a small file of empty entries cannot fill the memory.
         public const int MaxObjects = 10 * 1000 * 1000;
 
+        // The objects a session of this many bytes may hold. TrackVice writes every member of an entry, so a session has
+        // at least 9 bytes for each object, and a real one 30 or more. Text with far more entries than that is not one
+        // TrackVice wrote, and it is refused early instead of after millions of objects.
+        public static int ObjectLimit(long bytes)
+        {
+            return (int)Math.Min(MaxObjects, 200000 + Math.Max(0, bytes) / 8);
+        }
+
+        // A session unpacks to 10 to 40 times its upload. Above FreeUnpackedBytes, one that unpacks to more than
+        // MaxUnpackRatio times its size is refused.
+        public const int MaxUnpackRatio = 200;
+        public const int FreeUnpackedBytes = 8 * 1024 * 1024;
+
         static string TooLarge()
         {
             return "The session is larger than " + (MaxJsonBytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MB.";
@@ -961,9 +974,11 @@ namespace TrackVice
             {
                 byte[] buf = new byte[81920];
                 int n;
+                long most = Math.Max(FreeUnpackedBytes, (long)data.Length * MaxUnpackRatio);
                 while ((n = gz.Read(buf, 0, buf.Length)) > 0)
                 {
                     if (o.Length + n > MaxJsonBytes) throw new InvalidDataException(TooLarge());
+                    if (o.Length + n > most) throw new InvalidDataException("It unpacks to far more than a session does.");
                     o.Write(buf, 0, n);
                 }
                 o.Position = 0;
@@ -985,7 +1000,7 @@ namespace TrackVice
             q.MaxNameTableCharCount = MaxJsonBytes;
             Session s;
             using (System.Xml.XmlDictionaryReader r = JsonReaderWriterFactory.CreateJsonReader(json, q))
-                s = (Session)Serializer().ReadObject(r);
+                s = (Session)Serializer(ObjectLimit(json.Length)).ReadObject(r);
             if (s == null) throw new InvalidDataException("The text holds no session.");
             s.Fix();
             return s;
@@ -1162,10 +1177,15 @@ namespace TrackVice
 
         static DataContractJsonSerializer Serializer()
         {
+            return Serializer(MaxObjects);
+        }
+
+        static DataContractJsonSerializer Serializer(int objects)
+        {
             DataContractJsonSerializerSettings s = new DataContractJsonSerializerSettings();
             s.DateTimeFormat = new DateTimeFormat("yyyy'-'MM'-'dd'T'HH':'mm':'ss'.'fffK");
             s.UseSimpleDictionaryFormat = true;
-            s.MaxItemsInObjectGraph = MaxObjects;
+            s.MaxItemsInObjectGraph = objects;
             return new DataContractJsonSerializer(typeof(Session), s);
         }
     }

@@ -527,7 +527,8 @@ namespace TrackVice
         public static int Bundle(Session s, string zipPath, string[][] extra, bool maskLogs, bool plainOnly)
         {
             string tmp = Path.Combine(Path.GetTempPath(), "TrackVice-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tmp);
+            // The agent does this as SYSTEM in Windows\Temp, where a new folder inherits that every user may add files to it.
+            ToolGet.CreatePrivateFolder(tmp);
             int files = 0;
             try
             {
