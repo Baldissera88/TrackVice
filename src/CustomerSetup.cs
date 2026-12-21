@@ -91,9 +91,11 @@ namespace TrackVice
         // The most of an answer that is read. The answers of the setup are small JSON documents.
         public const int MaxReply = 32 * 1024 * 1024;
 
-        // A call with a token or a signed link is not sent on to where a redirect points: the answer is returned as it is.
+        // Only a plain read is sent on to where a redirect points. A call with a body (a sign-in's token request has the
+        // refresh token there), a token or a signed link is not: the answer is returned as it is.
         public static bool Follows(WebCall call)
         {
+            if (call.Body != null || (call.Method != "GET" && call.Method != "HEAD")) return false;
             if (call.Headers.ContainsKey("Authorization")) return false;
             string u = call.Url ?? "";
             int q = u.IndexOf('?');
