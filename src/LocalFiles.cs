@@ -17,31 +17,121 @@ namespace TrackVice
         // when it could not be written; the old file is then as it was.
         public static void Write(string path, string text, Encoding encoding)
         {
-            string dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string tmp = path + ".tmp";
             byte[] pre = encoding.GetPreamble(), body = encoding.GetBytes(text ?? "");
-            using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            Write(path, delegate (Stream s)
             {
-                fs.Write(pre, 0, pre.Length);
-                fs.Write(body, 0, body.Length);
-                fs.Flush(true);
-            }
-            if (!File.Exists(path))
-            {
-                File.Move(tmp, path);
-                return;
-            }
-            try { File.Replace(tmp, path, null); }
-            catch (PlatformNotSupportedException) { Swap(tmp, path); }
-            // A file system without a replace in one step, such as some network shares.
-            catch (IOException) { Swap(tmp, path); }
+                s.Write(pre, 0, pre.Length);
+                s.Write(body, 0, body.Length);
+            });
         }
 
-        static void Swap(string tmp, string path)
+        // The same for bytes.
+        public static void Write(string path, byte[] bytes)
         {
-            File.Delete(path);
-            File.Move(tmp, path);
+            Write(path, delegate (Stream s) { s.Write(bytes, 0, bytes.Length); });
+        }
+
+        static void Write(string path, Action<Stream> fill)
+        {
+            Put(path, path + ".tmp", true, fill);
+        }
+
+        // A file the user chose, such as a session or a report: when the disk is full or the share goes away while it is
+        // written, the file that was there before stays as it was and the half one goes.
+        public static void Export(string path, Action<Stream> fill)
+        {
+            Put(path, path + ".trackvice.tmp", false, fill);
+        }
+
+        public static void Export(string path, string text, Encoding encoding)
+        {
+            byte[] pre = encoding.GetPreamble(), body = encoding.GetBytes(text ?? "");
+            Export(path, delegate (Stream s)
+            {
+                s.Write(pre, 0, pre.Length);
+                s.Write(body, 0, body.Length);
+            });
+        }
+
+        public static void Export(string path, byte[] bytes)
+        {
+            Export(path, delegate (Stream s) { s.Write(bytes, 0, bytes.Length); });
+        }
+
+        // keep: a new file that could not get its name stays as tmp when there is no other one, and Read finds it.
+        static void Put(string path, string tmp, bool keep, Action<Stream> fill)
+        {
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            bool made = false, had = !Missing(path);
+            try
+            {
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
+                {
+                    made = true;
+                    fill(fs);
+                    fs.Flush(true);
+                }
+                if (!File.Exists(path)) File.Move(tmp, path);
+                else
+                {
+                    try { File.Replace(tmp, path, null); }
+                    catch (PlatformNotSupportedException) { Swap(tmp, path); }
+                    // A file system without a replace in one step, such as some network shares.
+                    catch (IOException) { Swap(tmp, path); }
+                }
+            }
+            catch (Exception)
+            {
+                // The new text is only taken away while the old file is there: else it is the last copy.
+                if (made && (File.Exists(path) || (!had && !keep))) { try { File.Delete(tmp); } catch (Exception) { } }
+                throw;
+            }
+        }
+
+        // The old file is moved aside first and only deleted once the new one is in its place. Deleting it first loses it
+        // when another program still holds it open: Windows then keeps the name taken, and the new file cannot get it.
+        internal static void Swap(string tmp, string path)
+        {
+            if (!File.Exists(path)) { File.Move(tmp, path); return; }
+            string old = path + ".trackvice.old";
+            File.Delete(old);
+            File.Move(path, old);
+            try { File.Move(tmp, path); }
+            catch (Exception)
+            {
+                try { File.Move(old, path); } catch (Exception) { }
+                throw;
+            }
+            try { File.Delete(old); } catch (Exception) { }
+        }
+
+        // True only when Windows says there is no such file. File.Exists also says false when it may not look.
+        public static bool Missing(string path)
+        {
+            try { File.GetAttributes(path); return false; }
+            catch (FileNotFoundException) { return true; }
+            catch (DirectoryNotFoundException) { return true; }
+        }
+
+        // Read, which also says why there is no text: no file, one that could not be read now (tried a few times, for a
+        // virus scan or a backup that holds it for a moment), or one larger than maxBytes (0: no limit). Never throws.
+        public static KeptRead TryRead(string path, long maxBytes, Func<string, bool> valid, int tries, out string text)
+        {
+            text = null;
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    if (maxBytes > 0 && !Missing(path) && new FileInfo(path).Length > maxBytes) return KeptRead.Unusable;
+                    text = Read(path, maxBytes > 0 ? maxBytes : long.MaxValue, valid);
+                    if (text != null) return KeptRead.Read;
+                    if (Missing(path)) return KeptRead.Missing;
+                }
+                catch (Exception) { }
+                if (i + 1 >= tries) return KeptRead.Failed;
+                System.Threading.Thread.Sleep(50);
+            }
         }
 
         // The text of path, or null when there is none. When path is missing but a complete new file was left next to it
@@ -49,7 +139,7 @@ namespace TrackVice
         // taken, once valid says it is whole.
         public static string Read(string path, long maxBytes, Func<string, bool> valid)
         {
-            if (File.Exists(path)) return new FileInfo(path).Length > maxBytes ? null : File.ReadAllText(path, Encoding.UTF8);
+            if (!Missing(path)) return new FileInfo(path).Length > maxBytes ? null : File.ReadAllText(path, Encoding.UTF8);
             string tmp = path + ".tmp";
             if (!File.Exists(tmp) || new FileInfo(tmp).Length > maxBytes) return null;
             string text = File.ReadAllText(tmp, Encoding.UTF8);

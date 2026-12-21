@@ -311,6 +311,21 @@ namespace TrackVice
         // Adds a deployment, or replaces the one with the same id. Keeps the newest MaxPerKey of its key. True when changed.
         public bool Add(HistoryRun r)
         {
+            if (!Put(r)) return false;
+            Dirty = true;
+            return true;
+        }
+
+        // Takes the runs of a history read from the file. They are saved already, so this one does not become dirty.
+        internal void Merge(DeploymentHistory saved)
+        {
+            List<HistoryRun> runs = new List<HistoryRun>();
+            lock (saved.gate) foreach (List<HistoryRun> l in saved.byKey.Values) runs.AddRange(l);
+            foreach (HistoryRun r in runs) Put(r);
+        }
+
+        bool Put(HistoryRun r)
+        {
             if (!Sane(r)) return false;
             string key = KeyOf(r.Customer, r.Kind, r.Profile);
             lock (gate)
@@ -338,7 +353,6 @@ namespace TrackVice
                 l.Add(r);
                 l.Sort(delegate (HistoryRun a, HistoryRun b) { return b.EndUtc.CompareTo(a.EndUtc); });
                 if (l.Count > MaxPerKey) l.RemoveRange(MaxPerKey, l.Count - MaxPerKey);
-                Dirty = true;
                 return true;
             }
         }
@@ -560,13 +574,15 @@ namespace TrackVice
         }
 
         // Never throws: a missing or unreadable file is an empty history. A file that is there but broken is moved aside
-        // (history.json.broken-<time>), so what it held is not overwritten by the next save.
+        // (history.json.broken-<time>), so what it held is not overwritten by the next save. A file that could not be read
+        // now stays where it is, and Save takes in what it holds.
         public static DeploymentHistory Load(string path)
         {
             try
             {
                 if (string.IsNullOrEmpty(path)) return new DeploymentHistory();
-                string text = LocalFiles.Read(path, MaxFileBytes, delegate (string t) { return TryFromJson(t) != null; });
+                string text;
+                LocalFiles.TryRead(path, MaxFileBytes, delegate (string t) { return TryFromJson(t) != null; }, 4, out text);
                 if (string.IsNullOrWhiteSpace(text)) return new DeploymentHistory();
                 DeploymentHistory h = TryFromJson(text);
                 if (h != null) return h;
@@ -576,17 +592,37 @@ namespace TrackVice
             catch (Exception) { return new DeploymentHistory(); }
         }
 
-        // The old file is replaced in one step, so a failed write keeps it. False when it could not be saved.
+        // The old file is replaced in one step, so a failed write keeps it. The file is read again first: runs that another
+        // window saved, or that could not be read at the start, are taken in. False when it could not be saved, also when
+        // the file is there but cannot be read now: nothing is written over it.
         public bool Save(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
             try
             {
-                LocalFiles.Write(path, ToJson(), new UTF8Encoding(false));
-                Dirty = false;
-                return true;
+                using (DataLock l = DataLock.Enter(Path.GetFileName(path), 10000))
+                {
+                    if (l == null) return false;
+                    string text;
+                    KeptRead r = LocalFiles.TryRead(path, MaxFileBytes, delegate (string t) { return TryFromJson(t) != null; }, 4, out text);
+                    if (r == KeptRead.Failed) return false;
+                    if (r == KeptRead.Read && !string.IsNullOrWhiteSpace(text))
+                    {
+                        DeploymentHistory saved = TryFromJson(text);
+                        if (saved != null) Merge(saved);
+                        else r = KeptRead.Unusable;
+                    }
+                    if (r == KeptRead.Unusable && LocalFiles.SetAside(path, DateTime.UtcNow) == null && !LocalFiles.Missing(path)) return false;
+                    Dirty = false;
+                    LocalFiles.Write(path, ToJson(), new UTF8Encoding(false));
+                    return true;
+                }
             }
-            catch (Exception) { return false; }
+            catch (Exception)
+            {
+                Dirty = true;
+                return false;
+            }
         }
     }
 }
