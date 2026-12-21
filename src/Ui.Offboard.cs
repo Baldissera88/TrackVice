@@ -479,7 +479,7 @@ namespace TrackVice
             VaultSignIn s = new VaultSignIn(web, t, cur != null && GraphClient.IsGuid(cur.GraphClientId) ? cur.GraphClientId : null, null);
             string hint = set.Get("VaultAccount");
             if (Pkce.IsHint(hint)) s.LoginHint = hint;
-            s.TokenChanged = delegate (string rt) { secrets.Save("VaultToken", rt); };
+            SignInKeeper.FollowVault(s, delegate (string rt) { secrets.Save("VaultToken", rt); });
             vaultSigning = true;
             vaultText = "Starting the sign-in...";
             Rebuild();
@@ -564,19 +564,22 @@ namespace TrackVice
                 IUpdateKeyStore keys = YourStorageUi.Keys;
                 x.UpdateKey = delegate { return UpdateKeys.Load(keys); };
                 Vault(x);
-                x.ForgetExtra = delegate (string name)
-                {
-                    try { CustomerWaysUi.Remove(name); } catch (Exception) { }
-                    try { new NameCache(NameCache.DefaultFolder).Delete(name); } catch (Exception) { }
-                    try { new NameCache(NameCache.DefaultFolder).Delete(AgentNameCache.FileKey(name)); } catch (Exception) { }
-                    try { MainForm.agentNames.Forget(name); } catch (Exception) { }
-                    try { MainForm.AgentSeen.Forget(name); } catch (Exception) { }
-                    try { new ReferenceStore(new FolderReferenceFiles()).Clear(name); } catch (Exception) { }
-                    SignIns.ClearGraph();
-                };
+                x.ForgetExtra = ForgetHere;
             }
             before = book.Current == null ? null : book.Current.Copy();
             return OffboardCustomer.Build(x);
+        }
+
+        // What this PC keeps for a customer besides its secrets and settings. The sign-in in use ends first.
+        internal static void ForgetHere(string name)
+        {
+            SignInKeeper.Close(name);
+            try { CustomerWaysUi.Remove(name); } catch (Exception) { }
+            try { MainForm.agentNames.Forget(name); } catch (Exception) { }
+            try { MainForm.AgentSeen.Forget(name); } catch (Exception) { }
+            // The names read from Intune, the device lists of Overview and the reference.
+            try { CustomerLocal.ClearFiles(LocalData.Root, name); } catch (Exception) { }
+            SignIns.ClearGraph();
         }
 
         // The site of the customer, when its server was trusted and answers within 45 seconds.
@@ -614,7 +617,7 @@ namespace TrackVice
             Customer cur = book.Current;
             VaultSignIn s = new VaultSignIn(web, t, cur != null && GraphClient.IsGuid(cur.GraphClientId) ? cur.GraphClientId : null, null);
             s.Resume(rt, settings.Get("VaultAccount"));
-            s.TokenChanged = delegate (string token) { secrets.Save("VaultToken", token); };
+            SignInKeeper.FollowVault(s, delegate (string token) { secrets.Save("VaultToken", token); });
             vaultIn = s;
             x.VaultToken = s.Token;
         }

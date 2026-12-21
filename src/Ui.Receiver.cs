@@ -38,7 +38,7 @@ namespace TrackVice
             tName.Leave += delegate { if (tFolder.Text.Trim().Length == 0 && tName.Text.Trim().Length > 0) tFolder.Text = ReceiverCustomerRun.FolderFor(tName.Text); };
             bMake = Button("Make", delegate { Make(); });
             bMake.Primary = true;
-            bCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Nginx) ? "Copied the configuration. It holds both tokens." : "The configuration could not be copied.", false); });
+            bCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Nginx, true) ? "Copied the configuration. It holds both tokens." : "The configuration could not be copied.", false); });
             bSave = Button("Save…", delegate { SaveConfig(); });
             bDocker = Button("Save for Docker\u2026", delegate { SaveDocker(); });
             bQuota = Button("Copy", delegate { note.Say(Menus.Copy(ReceiverLinks.QuotaCommands(run.Root, ReceiverLinks.DefaultQuotaGb)) ? "Copied the commands." : "The commands could not be copied.", false); });
@@ -46,7 +46,7 @@ namespace TrackVice
             bGraph = Button("Sign in", delegate { SignInIntune(); });
             bAdd = Button("Set up a customer", delegate { AddCustomer(); });
             bAdd.Primary = true;
-            bScriptCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Run.Script) ? "Copied the script. It holds the customer code." : "The script could not be copied.", false); });
+            bScriptCopy = Button("Copy", delegate { note.Say(Menus.Copy(run.Run.Script, true) ? "Copied the script. It holds the customer code." : "The script could not be copied.", false); });
             bScriptSave = Button("Save the script (holds the code)\u2026", delegate { SaveScript(); });
             Add(body);
             Rebuild();

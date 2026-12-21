@@ -20,13 +20,13 @@ namespace TrackVice.Tests
         static void LinkParts()
         {
             string l = AdminConsent.Link("contoso.onmicrosoft.com", GraphClient.DefaultClientId, Scope);
-            T.Check(l.StartsWith("https://login.microsoftonline.com/contoso.onmicrosoft.com/oauth2/v2.0/authorize?", StringComparison.Ordinal), "link goes to the tenant");
+            T.Check(l.StartsWith("https://login.microsoftonline.com/contoso.onmicrosoft.com/v2.0/adminconsent?", StringComparison.Ordinal), "link goes to the tenant");
             T.Check(l.IndexOf("client_id=" + GraphClient.DefaultClientId, StringComparison.Ordinal) >= 0, "link names the app");
-            T.Check(l.IndexOf("prompt=consent", StringComparison.Ordinal) >= 0, "link asks for consent");
+            T.Check(l.IndexOf("response_type", StringComparison.Ordinal) < 0 && l.IndexOf("/authorize", StringComparison.Ordinal) < 0, "link asks for consent only, not for a sign-in code");
             T.Check(l.IndexOf("redirect_uri=http%3A%2F%2Flocalhost", StringComparison.Ordinal) >= 0, "link returns to localhost");
             T.Check(l.IndexOf("DeviceManagementManagedDevices.Read.All", StringComparison.Ordinal) >= 0, "link holds the permission");
             T.Check(l.IndexOf("offline_access", StringComparison.Ordinal) >= 0, "link holds offline_access");
-            T.Check(AdminConsent.Link("", GraphClient.DefaultClientId, Scope).Contains("/organizations/oauth2/"), "empty tenant uses organizations");
+            T.Check(AdminConsent.Link("", GraphClient.DefaultClientId, Scope).Contains("/organizations/v2.0/adminconsent?"), "empty tenant uses organizations");
         }
 
         static void MessageParts()

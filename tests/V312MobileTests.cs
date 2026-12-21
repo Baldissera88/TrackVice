@@ -28,6 +28,16 @@ namespace TrackVice.Tests
             V312StabCustomersTests.Run();
             V312StabLiveTests.Run();
             V312StabViewTests.Run();
+            V312SecASignOutTests.Run();
+            V312SecACustomerTests.Run();
+            V312SecAConsentTests.Run();
+            V312SecAListsTests.Run();
+            V312SecANetTests.Run();
+            V312SecADiagTests.Run();
+            V312SecAPageTests.Run();
+            V312SecAClipTests.Run();
+            V312SecADocsTests.Run();
+            V312SecAFileTests.Run();
             string ui = File.ReadAllText(Path.Combine("src", "Ui.V3Mobile.cs"));
             T.Check(ui.Contains("search.HandleCreated += delegate { Draw.Cue(search, MobilePageText.SearchCue); };"), "the search hint is set when the box has its handle");
             T.Check(!ui.Contains("Symbol(row.Group), Fonts") && !ui.Contains("Color tone = Tone(T, row.Group)"), "rows use the mark of the row, not of the group");

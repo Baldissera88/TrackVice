@@ -469,7 +469,7 @@ namespace TrackVice
 
     // ---------- the sign-in in the browser ----------
 
-    public enum BrowserOutcome { Answer, Cancelled, Timeout, SwitchToCode, AnotherAccount, BadState }
+    public enum BrowserOutcome { Answer, Cancelled, Timeout, SwitchToCode, AnotherAccount }
 
     // One sign-in in the browser: a listener on this PC, the address to open and what comes back.
     public sealed class BrowserLogin : IDisposable
@@ -569,10 +569,11 @@ namespace TrackVice
                     Send(c, 404, "<!DOCTYPE html><title>TrackVice</title>");
                     return null;
                 }
+                // Any page or program on this PC can send this, so it does not end the sign-in: the right answer may still come.
                 if (a.Kind == LoopbackKind.BadState)
                 {
-                    Send(c, 400, BrowserPage.Html(AppName, false, "The answer did not belong to this sign-in. Go back to " + AppName + " and sign in again."));
-                    return BrowserOutcome.BadState;
+                    Send(c, 400, BrowserPage.Html(AppName, false, "The answer did not belong to this sign-in. " + AppName + " still waits for the right one: go on in the other tab, or start the sign-in again."));
+                    return null;
                 }
                 if (a.Error != null)
                 {
@@ -687,6 +688,11 @@ namespace TrackVice
             return c;
         }
 
+        static bool AnyTenant(string t)
+        {
+            return string.Equals(t, "organizations", StringComparison.OrdinalIgnoreCase) || string.Equals(t, "common", StringComparison.OrdinalIgnoreCase);
+        }
+
         DeviceCode StartBrowser(bool selectAccount, out string problem)
         {
             problem = null;
@@ -695,9 +701,12 @@ namespace TrackVice
             r.Tenant = tenant;
             r.ClientId = clientId;
             r.Scopes = scopes + " offline_access";
-            r.LoginHint = LoginHint ?? SignInHints.Get(kind);
+            // Without a tenant the account decides whose devices are read, so the last account is not offered: it may be the one
+            // of another customer. The browser asks instead.
+            bool open = kind == "graph" && AnyTenant(tenant);
+            r.LoginHint = LoginHint ?? (open ? null : SignInHints.Get(kind));
             r.DomainHint = DomainHint;
-            r.SelectAccount = selectAccount;
+            r.SelectAccount = selectAccount || open;
             BrowserLogin login;
             try { login = new BrowserLogin(r); }
             catch (Exception)
@@ -769,8 +778,6 @@ namespace TrackVice
                         throw new OperationCanceledException();
                     case BrowserOutcome.Timeout:
                         throw h.Fail(BrowserErrors.TimedOut(Math.Max(1, login.TimeoutSeconds / 60), clientId));
-                    case BrowserOutcome.BadState:
-                        throw h.Fail("The answer in the browser did not belong to this sign-in. Try again.");
                     case BrowserOutcome.SwitchToCode:
                         ToCode(h, cancel, null);
                         return;

@@ -20,18 +20,21 @@ namespace TrackVice
     {
         public string Device = "";
         public int Recent;
+        // Rows in the device lists kept for Overview.
+        public int ListRows;
         public bool Note;
         public readonly List<string> LogFolders = new List<string>();
 
         public bool Any
         {
-            get { return Recent > 0 || Note || LogFolders.Count > 0; }
+            get { return Recent > 0 || ListRows > 0 || Note || LogFolders.Count > 0; }
         }
 
         public string Text()
         {
             List<string> l = new List<string>();
             if (Recent > 0) l.Add(Recent + (Recent == 1 ? " entry" : " entries") + " in the recent devices");
+            if (ListRows > 0) l.Add(ListRows + (ListRows == 1 ? " row" : " rows") + " in the device lists of Overview");
             if (Note) l.Add("its note");
             if (LogFolders.Count > 0) l.Add(LogFolders.Count + (LogFolders.Count == 1 ? " copy" : " copies") + " of its logs");
             return l.Count == 0 ? "Nothing about " + Device + " is kept on this PC." : string.Join(", ", l.ToArray());
@@ -61,7 +64,7 @@ namespace TrackVice
             l.Add(Item(root, "notes.txt", false, "Your notes per device name", "Until you clear the note"));
             l.Add(Item(root, "Logs", true, "Log files downloaded from devices, unmasked where the agent ran with /raw-logs, and MDM packs, whose event logs and snapshot are never masked", DeviceLogs.KeepDays + " days"));
             l.Add(Item(root, "Names", true, "Names of apps, scripts and profiles read from Intune, per customer", "Until you sign out of that customer"));
-            l.Add(Item(root, "OverviewLists", true, "The last good device list of each customer for Overview: device names, users, serial numbers and states, no links or keys", OverviewListCache.MaxAge.Days + " days"));
+            l.Add(Item(root, "OverviewLists", true, "The last good device list of each customer for Overview: device names, users, serial numbers and states, no links or keys", OverviewListCache.MaxAge.Days + " days after it was last read; removed at the next start. Removed with the customer"));
             l.Add(Item(root, "References", true, "The reference deployment of each customer", "Until you remove it"));
             l.Add(Item(root, "task-sequence-copies", true, "Copies of task sequences before TrackVice changed them, for Undo", "Until you delete them"));
             l.Add(Item(root, "receiver", true, "Your own web server: the nginx configuration and Docker files you saved, with the upload and viewer tokens", "Until you delete them"));
@@ -106,10 +109,16 @@ namespace TrackVice
             return (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
         }
 
-        // At start, in the background: log copies older than their days, and downloads.log beyond its year. Never throws.
         public static int Tidy(string root, DateTime nowUtc)
         {
-            int n = 0;
+            return Tidy(root, null, nowUtc);
+        }
+
+        // At start, in the background: log copies older than their days, downloads.log beyond its year, and device lists that
+        // are too old or of a customer that is not here any more (customers: the names now, null when not known). Never throws.
+        public static int Tidy(string root, ICollection<string> customers, DateTime nowUtc)
+        {
+            int n = new OverviewListCache(Path.Combine(root, "OverviewLists")).Tidy(customers, nowUtc);
             try { n += DeviceLogs.Remove(Path.Combine(root, "Logs"), nowUtc); }
             catch (Exception) { }
             try { if (TrimDownloadLog(Path.Combine(root, DownloadLog), nowUtc.ToLocalTime())) n++; }
@@ -149,6 +158,20 @@ namespace TrackVice
             foreach (string x in keep) b.Append(x).Append("\r\n");
             LocalFiles.Write(path, b.ToString(), new UTF8Encoding(false));
             return true;
+        }
+
+        // With the device lists kept for Overview.
+        public static ForgetPlan Plan(string device, RecentStore recent, DeviceNotes notes, string logsRoot, OverviewListCache lists)
+        {
+            ForgetPlan p = Plan(device, recent, notes, logsRoot);
+            if (lists != null) p.ListRows = lists.RemoveEverywhere(p.Device, true);
+            return p;
+        }
+
+        public static List<string> Forget(ForgetPlan p, RecentStore recent, DeviceNotes notes, string logsRoot, OverviewListCache lists)
+        {
+            if (p != null && lists != null) lists.RemoveEverywhere(p.Device, false);
+            return Forget(p, recent, notes, logsRoot);
         }
 
         // What Forget would remove for this device name. Reads only.

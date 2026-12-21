@@ -98,6 +98,30 @@ namespace TrackVice
             catch (Exception) { }
         }
 
+        // What is kept under one name is kept under another from now on, in place of what was there.
+        public void Rename(string from, string to)
+        {
+            try
+            {
+                string a = PathOf(from), b = PathOf(to);
+                if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return;
+                File.Delete(b);
+                if (File.Exists(a)) File.Move(a, b);
+            }
+            catch (Exception) { }
+        }
+
+        // Every names file of this folder (Sign out everywhere).
+        public void DeleteAll()
+        {
+            try
+            {
+                if (!Directory.Exists(folder)) return;
+                foreach (string f in Directory.GetFiles(folder)) { try { File.Delete(f); } catch (Exception) { } }
+            }
+            catch (Exception) { }
+        }
+
         // IDs in a session that still show as an ID because their name is not known: platform scripts, apps and remediations.
         public static List<string> Unknown(Session s, Dictionary<string, string> known)
         {

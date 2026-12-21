@@ -84,7 +84,14 @@ namespace TrackVice
         public readonly List<MobilePolicy> Compliance = new List<MobilePolicy>();
         public readonly List<string> Problems = new List<string>();
         // What each read of this phone did: endpoint, status, Graph's code and words (see MobileDiag).
-        public readonly List<MobileDiagLine> Diag = new List<MobileDiagLine>();
+        // The list knows its phone, so the phone's own names are taken out of Graph's words when they are shown or copied.
+        public readonly MobileDiagLines Diag;
+
+        public MobileDetail()
+        {
+            Diag = new MobileDiagLines(this);
+        }
+
         // Set when Graph asked to wait during this read: the time it may be read again.
         public DateTime? WaitUntilUtc;
         public DateTime ReadUtc;

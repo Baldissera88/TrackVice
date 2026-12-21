@@ -6,6 +6,8 @@ namespace TrackVice.Tests
     public static class CustomerFileTests
     {
         const string Pw = "correct horse 42";
+        // The rounds of 3.1.1 and earlier: these files must go on opening. New ones take seconds each (V312SecAFileTests).
+        const int Old = 200000;
 
         static string TryOpen(byte[] data, string pw)
         {
@@ -16,11 +18,11 @@ namespace TrackVice.Tests
         public static void Run()
         {
             string json = "{\"customers\":[{\"name\":\"Contoso\"}]}";
-            byte[] sealedData = CustomerFile.Seal(json, Pw);
+            byte[] sealedData = CustomerFile.Seal(json, Pw, Old);
             T.Check(CustomerFile.IsSealed(sealedData), "sealed file has the magic");
             T.Check(!CustomerFile.IsSealed(System.Text.Encoding.UTF8.GetBytes(json)), "plain json is not sealed");
             T.Eq(json, CustomerFile.Open(sealedData, Pw), "round trip");
-            T.Eq("Kunde æøå", CustomerFile.Open(CustomerFile.Seal("Kunde æøå", Pw), Pw), "round trip of text with non-ASCII");
+            T.Eq("Kunde æøå", CustomerFile.Open(CustomerFile.Seal("Kunde æøå", Pw, Old), Pw), "round trip of text with non-ASCII");
             T.Check(System.Text.Encoding.UTF8.GetString(sealedData).IndexOf("Contoso") < 0, "text is not readable in the file");
             T.Eq(CustomerFile.WrongMessage, TryOpen(sealedData, "another password"), "wrong password");
             T.Eq(CustomerFile.WrongMessage, TryOpen(sealedData, ""), "empty password");
@@ -47,7 +49,7 @@ namespace TrackVice.Tests
             T.Check(CustomerFile.PasswordProblem("1234567") != null, "password problem for 7 characters");
             T.Check(CustomerFile.PasswordProblem("12345678") == null, "no problem for 8 characters");
 
-            byte[] again = CustomerFile.Seal(json, Pw);
+            byte[] again = CustomerFile.Seal(json, Pw, Old);
             bool same = again.Length == sealedData.Length;
             if (same) { same = true; for (int i = 0; i < again.Length; i++) if (again[i] != sealedData[i]) { same = false; break; } }
             T.Check(!same, "two seals of the same data differ");
@@ -59,7 +61,7 @@ namespace TrackVice.Tests
             T.Check(!CustomerFile.IsSealed(System.Text.Encoding.UTF8.GetBytes(plain)), "plain export is not sealed");
             T.Check(book.Import(plain) != null, "plain export imports");
             string linked = book.Export(true);
-            T.Eq(linked, CustomerFile.Open(CustomerFile.Seal(linked, Pw), Pw), "sealed export round trip");
+            T.Eq(linked, CustomerFile.Open(CustomerFile.Seal(linked, Pw, Old), Pw), "sealed export round trip");
         }
     }
 }

@@ -152,7 +152,7 @@ namespace TrackVice
         {
             try
             {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                NetSafety.UseStrongTls();
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
                 req.Method = "POST";
                 req.ContentType = "application/json; charset=utf-8";

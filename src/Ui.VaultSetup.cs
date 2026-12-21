@@ -85,7 +85,7 @@ namespace TrackVice
             IWeb web = new HttpWeb();
             VaultSignIn s = new VaultSignIn(web, target, clientId, null);
             s.Resume(rt, settings.Get("VaultAccount"));
-            s.TokenChanged = delegate (string t) { tokens.Save("VaultToken", t); };
+            SignInKeeper.FollowVault(s, delegate (string t) { tokens.Save("VaultToken", t); });
             Cursor was = owner.Cursor;
             try
             {

@@ -503,7 +503,7 @@ namespace TrackVice
             {
                 made = k;
                 x.SaveLinks();
-                note.Say("The link is ready. It works within 30 seconds.", false);
+                note.Say("The link is ready. It works within 30 seconds." + (k.PageWarning != null ? " " + k.PageWarning : ""), k.PageWarning != null);
             }, null);
         }
     }

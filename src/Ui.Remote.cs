@@ -457,6 +457,15 @@ namespace TrackVice
                     {
                         if (attempt != mine) return;
                         WindowFront.Bring(this);
+                        string ask = isDemo ? null : SignInKeeper.OtherTenantQuestion(new PrefsSettingStore(), CustomerUi.CurrentName ?? CustomerBook.DefaultName, Prefs.Get("GraphTenant", ""), g);
+                        if (ask != null && MessageBox.Show(this, ask, "Another tenant", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                        {
+                            g.Close();
+                            if (Graph == g) Graph = null;
+                            signIn.Show(SignInPanel.Start);
+                            Status("Not signed in: the account is in another tenant.");
+                            return;
+                        }
                         Catalog = IntuneStatusUi.For(g);
                         CustomerUi.Remember(delegate (Customer cu) { cu.Tenant = Prefs.Get("GraphTenant", ""); cu.GraphClientId = Prefs.Get("GraphClientId", ""); });
                         codeText.Text = string.IsNullOrEmpty(g.Account) ? "Signed in to Intune, read-only." : "Signed in as " + g.Account + ", read-only.";

@@ -139,7 +139,7 @@ namespace TrackVice
                     delegate
                     {
                         int n = 0;
-                        foreach (string name in names) { OffboardLocal.Forget(b, sec, set, name, null); n++; }
+                        foreach (string name in names) { OffboardLocal.Forget(b, sec, set, name, l ? RemoveCustomerDialog.ForgetHere : (Action<string>)null); n++; }
                         return "Forgot " + n + (n == 1 ? " customer" : " customers") + (l ? "" : " (demo: nothing on this PC was changed)");
                     });
                 f.AfterAll = true;
@@ -174,6 +174,7 @@ namespace TrackVice
         string DeleteSettings()
         {
             SignIns.Clear();
+            if (live) SignInKeeper.CloseAll();
             if (!live) return "Deleted the settings (demo: nothing on this PC was changed)";
             Prefs.Reset();
             // Nothing is written again before TrackVice closes, such as the window position when it closes.

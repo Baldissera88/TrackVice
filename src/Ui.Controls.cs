@@ -101,12 +101,19 @@ namespace TrackVice
             if (m.Items.Count > 0 && !(m.Items[m.Items.Count - 1] is ToolStripSeparator)) m.Items.Add(new ToolStripSeparator());
         }
 
+        // Text that gives access, such as a viewer link or a customer code, is kept out of the clipboard history of Windows.
         public static bool Copy(string text)
+        {
+            return Copy(text, SecretClip.Holds(text));
+        }
+
+        public static bool Copy(string text, bool secret)
         {
             if (string.IsNullOrEmpty(text)) return false;
             try
             {
-                Clipboard.SetText(text);
+                if (secret) Clipboard.SetDataObject(SecretClip.Data(text), true);
+                else Clipboard.SetText(text);
                 Safe.Say("Copied to the clipboard.");
                 return true;
             }

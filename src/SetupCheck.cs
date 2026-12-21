@@ -615,11 +615,20 @@ namespace TrackVice
             if (error != null) return CheckLine.Make(Page, CheckLevel.Unknown, "Live view page", "The page could not be read: " + SetupCheck.Plain(error.Message), "Live view…", DoLiveView);
             if (!there) return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", "There is no live view page in the customer's storage, so links show nothing. Replace publishes the one of this TrackVice.", "Replace", DoPage);
             if (actual == embeddedSha) return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + (metaVersion ?? embeddedVersion) + " is the one built into this TrackVice.", null, null);
-            if (actual != null && metaSha != null && actual == metaSha.ToLowerInvariant())
+            string says = Txt.Short(Txt.Clean(metaVersion ?? "", 40, false) ?? "", 20);
+            bool newer = LiveViewPage.CompareVersions(metaVersion, embeddedVersion) > 0, whole = actual != null && metaSha != null && actual == metaSha.ToLowerInvariant();
+            // A newer page is never replaced from here, and this version cannot know it: what the page says of itself is no proof.
+            if (newer)
+                return whole
+                    ? CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "The page says it is " + says + ", newer than this TrackVice, so it cannot be checked here. Update TrackVice on this PC and check again. " + LiveViewPage.OffAndOn, "Live view\u2026", DoLiveView)
+                    : CheckLine.Make(Page, CheckLevel.Bad, "Live view page", "The live view page was changed outside TrackVice. It says it is " + says + ", newer than this TrackVice, so it is not replaced from here. " + LiveViewPage.OffAndOn, "Live view\u2026", DoLiveView);
+            if (whole)
             {
+                if (!LiveViewPage.IsReleased(metaVersion, actual))
+                    return CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "The page says it is " + (says.Length > 0 ? says : "of no version") + ", but it is not the page of that version. Replace it before you share links.", "Replace", DoPage);
                 if (SemVer.IsValid(metaVersion) && SemVer.IsValid(embeddedVersion) && SemVer.Compare(metaVersion, embeddedVersion) < 0)
                     return CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "A newer page is available: the page in storage is " + metaVersion + ", this TrackVice has " + embeddedVersion + ".", "Update", DoPage);
-                return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + metaVersion + " was published by another TrackVice" + (SemVer.IsValid(metaVersion) && SemVer.Compare(metaVersion, embeddedVersion) > 0 ? ", newer than this one" : "") + ".", null, null);
+                return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + metaVersion + " was published by another TrackVice.", null, null);
             }
             return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", "The live view page was changed outside TrackVice. Replace it before you share links.", "Replace", DoPage);
         }

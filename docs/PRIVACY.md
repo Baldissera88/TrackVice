@@ -101,8 +101,8 @@ The Mobile page reads the Android and iOS/iPadOS devices of the customer you sig
 | What | Device name, model, OS version, serial number, user name (UPN) and display name, enrolment type and profile, last check-in, compliance, and the assigned apps and profiles with their states and error codes |
 | From | Microsoft Graph, with the signed-in administrator's own Intune rights. Read only |
 | Where | The memory of the TrackVice window only. Nothing is written to disk and nothing is uploaded |
-| How long | Until you sign out, switch customer or close TrackVice. The list is read again after 5 minutes and one phone after 10 minutes |
-| Who sees it | The person at that PC. **Copy details** puts the facts of one phone on the clipboard, only when you press it |
+| How long | Until you sign out (also with **Sign out everywhere**), switch customer or close TrackVice. The list is read again after 5 minutes and one phone after 10 minutes |
+| Who sees it | The person at that PC. **Copy details** puts the facts of one phone on the clipboard, with its user and serial number, only when you press it. **Copy diagnostics** holds the reads of one phone with Microsoft Graph's own words; the phone's name, user and serial number, IDs, e-mail addresses and tokens are taken out |
 | Personal devices | Only what Intune already shows for them: the assigned apps and policies, no list of personal apps |
 
 Phones are not in TrackVice Live, the customer report, Reports, the exports or the anonymous usage data. TrackVice keeps only layout choices for the page (row size, open groups, folded top), never a name or an ID.
@@ -156,7 +156,8 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 | Settings, window size, theme, the SCCM server and site, the name for "Prepared by" in reports | No |
 | Customers: name, tenant, app (client) ID, SCCM server, notes | No |
 | The viewer link of each customer, the customer codes, Hosted storage (account, key, agent links), the agent links of other places | Yes |
-| The Intune sign-in of each customer: a refresh token (encrypted), and beside it the account name (UPN), app, tenant and permissions | The token, yes |
+| The Intune sign-in of each customer: a refresh token (encrypted), and beside it the account name (UPN), app, tenant, tenant ID and permissions. Until you sign out of that customer, remove it or give it another tenant | The token, yes |
+| The Key Vault sign-in, when you use a vault: a refresh token (encrypted), and beside it the account name and the login host. Until you sign out of the vault or use **Sign out everywhere** | The token, yes |
 
 **In `%LOCALAPPDATA%\TrackVice`**:
 
@@ -164,14 +165,20 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 |---|---|---|
 | `history.json` | Times of finished deployments per customer and profile, for the time left. From 2.2.1 it holds no device names: each deployment is kept as a hash | The newest 20 per profile |
 | `recent.txt` | Recent devices: name, serial number, user, profile and state | Up to 100 that are not pinned. A device that is not pinned leaves the list 90 days after it was last opened |
+| `hidden-devices.json` | Names of the devices you hid from the dashboard, per customer | Until you show them again, or **Clean up** removes them |
+| `OverviewLists` | The last good device list of each customer for Overview, up to 5,000 rows: device name, user, serial number, profile, state and times. No links or keys. Not encrypted | 7 days after it was last read: a list that is older is not used, and is deleted at the next start of TrackVice. Deleted with the customer, and a device's rows with **Forget a device** |
 | `notes.txt` | Your notes per device name | Until you clear the note |
 | `Logs\<device>-<id>` | Log files downloaded with **Logs from the device** or Collect diagnostics, and the MDM pack (`<device>-<id>-mdm`) opened from a finding | 30 days after the download; removed at the next start or download |
-| `Names` | Names of apps, scripts, remediations and profiles read from Intune, per customer, also those read for sessions from the agent (2.9.1, a file of their own per customer), and which of them the agent uploads of the last 7 days named by ID, for the live view names file | Until you sign out of that customer, Offboard it, or Settings > Data and privacy > Kept names and logs > Delete |
-| `References` | The reference deployment of each customer, with the name of the device it came from | Until you remove it |
+| `Names` | Names of apps, scripts, remediations and profiles read from Intune, per customer, also those read for sessions from the agent (2.9.1, a file of their own per customer), and which of them the agent uploads of the last 7 days named by ID, for the live view names file | Until you sign out of that customer or use **Sign out everywhere**, remove the customer, change its tenant, or Settings > Data and privacy > Kept names and logs > Delete |
+| `References` | The reference deployment of each customer, with the name of the device it came from | Until you remove it or the customer |
 | `task-sequence-copies` | Task sequences as they were before TrackVice changed them, for Undo | Until you delete them |
 | `receiver` | The nginx configuration and Docker files of Your own web server, when you save them there: they hold the upload and viewer tokens | Until you delete them; delete your copy once they are on the server |
 | `downloads.log` | A line per download: time, Windows user, customer, item and file name | 365 days, at most 5,000 lines |
 | `agent-update-key.bin` | The private update key, encrypted for your Windows account | Until you delete it |
+
+A customer that gets another name keeps all of this under the new name, and nothing stays under the old one. A new customer starts with nothing, also when an earlier one had its name.
+
+**On the clipboard**, a link that gives access, a customer code or a token that you copy is marked so that Windows keeps it out of the clipboard history (Win+V) and does not send it to your other devices. It stays on the clipboard until you copy something else.
 
 **Files you save** (a session, a customer report, a CSV of Export data, a log zip, a script with a customer code) are where you save them. Copy for ticket, reports and bug reports mask secrets; they keep device and user names. Export data writes the user of each enrollment in `Enrollments.csv`. Export CSV in Statistics also lists the enrollments that come from history records, with no user. A customers file (Export in Settings > Customers) holds the days each customer's data is kept, not the data.
 
@@ -197,7 +204,7 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 
 ### One device
 
-1. **On your PC**: Security check of this PC > **Forget a device on this PC**. It removes the device from the recent devices, its note and the copies of its logs. `history.json` holds no device name. A reference made from the device stays until you remove the reference.
+1. **On your PC**: Security check of this PC > **Forget a device on this PC**. It removes the device from the recent devices and the device lists of Overview, its note and the copies of its logs. While its uploads are still in the storage, or its status messages in SCCM, the next read of Overview lists it again: do step 2 first. `history.json` holds no device name. A device you hid stays in `hidden-devices.json` until you show it again. A reference made from the device stays until you remove the reference.
 2. **In the storage**: the uploads are deleted by the lifecycle rule 30 days after they last changed. To delete them now in Hosted storage, with the Azure CLI signed in (`az login`) as someone with **Storage Blob Data Contributor** on the account:
 
    ```powershell
@@ -222,7 +229,7 @@ Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browse
 - **Storage**: the access policies are removed first, so every link of the customer stops within 30 seconds (uploads, the viewer link, the update and publish links, and TrackVice Live: device and customer links, live view off as **Turn off** does it). Then, only when ticked: in Hosted storage the customer's container `tv-<customer>` with its data and history records, never the account; in customer storage the history records (**Delete the history records**, ticked at first), the storage account TrackVice made, and `rg-trackvice`. An account is offered only when it holds nothing but TrackVice's containers (`trackvice`, `trackvice-agent`, `trackvice-live`, `trackvice-web`) and no file shares, queues or tables; the page lists its containers with their sizes. `rg-trackvice` is offered only when it holds nothing but that account. When one holds something else, the page says what and keeps it.
 - **Intune**: the platform script **TrackVice agent** (found by its name and the ID this PC saved) and its assignments, the remediation **TrackVice status** when its script is TrackVice's, and the group **TrackVice - Autopilot devices** only when TrackVice made it (its description, mail nickname and rule) and it is empty or nothing else is assigned to it, with its member count. A group someone else made is never deleted, nor anything in a tenant that another customer on this PC also uses.
 - **Configuration Manager**: the steps **TrackVice agent (WinPE)** and **(Windows)** in the task sequences (a copy of each task sequence is kept first, as for Undo) and then the package **TrackVice agent**, when no other step uses it. When the site cannot be reached, the window lists what to do in the console.
-- **This PC**: the customer, its customer code, links, live view links, publish link, kept Intune sign-in, names and reference. Its secret in the Key Vault only when you tick it, because other PCs get their customers from the vault.
+- **This PC**: the customer, its customer code, links, live view links, publish link, kept Intune sign-in, names, device lists of Overview and reference. Its secret in the Key Vault only when you tick it, because other PCs get their customers from the vault.
 
 Before anything runs you type the customer's name, and a summary lists what is deleted in Azure and Intune. Each step then runs on its own: one that fails does not stop the others, **Retry** runs it again, and forgetting the customer on this PC waits until every step before it worked. **Copy** puts a report of every step on the clipboard, with links hidden. Running it again is safe: what is gone is reported as gone.
 
@@ -248,7 +255,7 @@ By hand: Security check of this PC > **Sign out everywhere**, Settings > Agents 
 | Not send the MDM pack, for all devices of a place | **Publish agent update** > **Send the MDM pack** off > **Save to the places**. Agents from 2.6.0 that read their updates there follow it within 10 minutes, also the ones that run already. Collect diagnostics then also leaves out the event logs and the snapshot |
 | Not send the MDM pack, on the devices that enroll | `$MdmPack = $false` at the top of the platform script, or `/no-mdm-pack` with `/agent-install` (saved as `MdmPack = 0` under `HKLM\SOFTWARE\TrackVice\Agent`) |
 | Not keep the account key on your PC | Settings > Agents and updates: **Ask for Azure sign-in when adding a customer** |
-| Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, or Sign out everywhere |
+| Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, for the customer in use: the sign-in and the names read with it are deleted, and a read that still runs is ended. **Sign out everywhere** (Security check of this PC) does it for every customer, and signs out of the Key Vault |
 | No update check | Settings > Updates, or for everyone the DWORD `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\TrackVice` |
 
 The agent has no switch to leave out the user or the serial number, and the log zip cannot be turned off. `/no-mask` and `/raw-logs` upload more, not less; `/no-mdm-pack` uploads less.
@@ -265,7 +272,7 @@ Off until you turn it on. TrackVice asks once, in a window of its own; closing i
 
 - **What is sent**, once a day, for each day TrackVice was used: the TrackVice version, the Windows build and version, the .NET release, the theme, the language of Windows, MSI or exe, which features were used and how often (for example Overview, the wall, a device watched through the agent or Intune, LogVice or PolicyVice opened, Set up a customer started and finished), how many customers are saved as a range (0, 1, 2-5, 6-20, 21+), the kinds of place they send to (azure, share, web, intune) and the ways devices were set up (intune, ts). After a crash, the type of the error and the names of the TrackVice functions it went through, not its message.
 - **What is never sent:** the name of a customer, device, user, tenant or storage account, an address, a link, a serial number, a path or a line of a log. A message can only hold names from a fixed list, and every value is cut down to letters, digits and a few signs before it is sent.
-- **The install ID** is a random number made when you turn usage data on. It is not made from anything on the PC and is deleted when you turn usage data off; turning it on again makes a new one.
+- **The install ID** is a random number made when you turn usage data on, and is sent with each message, so the messages of one PC can be told to belong together (pseudonymous data in the words of the GDPR). It is not made from anything on the PC and is deleted when you turn usage data off; turning it on again makes a new one.
 - **Where it goes:** Azure Application Insights of the author, in the EU, over HTTPS. Every message asks the service not to keep the address of the PC. Data is kept for 90 days.
 - **Only the TrackVice window** sends. The command line and the agent on a device never count and never send, and nothing is sent as SYSTEM, in Windows PE, during Windows setup or the ESP, while a task sequence runs, or from a screenshot run.
 - **See it yourself:** Settings > Data and privacy > What is sent shows the next message exactly as it is sent, with Copy the text.

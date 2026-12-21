@@ -166,6 +166,7 @@ namespace TrackVice
         public bool ReleaseKey;
         // The customers with an Intune sign-in kept on this PC.
         public List<string> SignedIn = new List<string>();
+        public bool VaultSignedIn;
         public bool StorageSetUp, StorageKeyKept;
     }
 
@@ -262,12 +263,22 @@ namespace TrackVice
         public static CheckLine SignInLine(PcFacts f)
         {
             int n = f.SignedIn == null ? 0 : f.SignedIn.Count;
+            if (n == 0 && f.VaultSignedIn)
+                return CheckLine.Make(SignedIn, CheckLevel.Good, "A Key Vault sign-in is kept", "Encrypted for your Windows account; it reads your customers from the vault without a new sign-in. No Intune sign-in is kept.", "Sign out everywhere", DoSignOutAll);
             if (n == 0)
                 return CheckLine.Make(SignedIn, CheckLevel.Good, "No Intune sign-in is kept", "TrackVice asks for a sign-in when it needs one.", "", "");
             List<string> names = new List<string>();
             foreach (string c in f.SignedIn) names.Add(Txt.Short(Txt.Clean(c, 200, false) ?? "", 60));
             return CheckLine.Make(SignedIn, CheckLevel.Good, "Intune sign-ins kept for " + n + (n == 1 ? " customer" : " customers"),
                 AclFacts.Names(names) + ". Encrypted for your Windows account; they read Intune without a new sign-in. Sign out everywhere deletes them all on this PC.", "Sign out everywhere", DoSignOutAll);
+        }
+
+        // The question before Sign out everywhere: what goes.
+        public static string SignOutAllQuestion(PcFacts f)
+        {
+            int n = f.SignedIn == null ? 0 : f.SignedIn.Count;
+            string what = n > 0 ? "the kept Intune sign-ins of " + n + (n == 1 ? " customer" : " customers") + ", the names read from Intune" + (f.VaultSignedIn ? " and the Key Vault sign-in" : "") : "the Key Vault sign-in and the names read from Intune";
+            return "Delete " + what + " on this PC? The next read asks for a new sign-in. Nothing changes in the tenants.";
         }
 
         public static CheckLine ElevatedLine(PcFacts f)
@@ -312,11 +323,12 @@ namespace TrackVice
     }
 
     // The Intune sign-ins kept per customer in the settings of this Windows user: GraphToken|<customer> (encrypted) with
-    // GraphScopes|, GraphAccount|, GraphClient| and GraphTenantOf| beside it.
+    // GraphScopes|, GraphAccount|, GraphClient|, GraphTenantOf| (the tenant it was asked for) and GraphTid| (the ID of the
+    // tenant it is in, 3.1.2) beside it.
     public static class SavedSignIns
     {
         public const string Token = "GraphToken|";
-        public static readonly string[] Parts = { "GraphToken|", "GraphScopes|", "GraphAccount|", "GraphClient|", "GraphTenantOf|" };
+        public static readonly string[] Parts = { "GraphToken|", "GraphScopes|", "GraphAccount|", "GraphClient|", "GraphTenantOf|", "GraphTid|" };
 
         // The customers with a kept sign-in, from the names of the values.
         public static List<string> Customers(IEnumerable<string> valueNames)
@@ -369,6 +381,7 @@ namespace TrackVice
             f.Elevated = elevated;
             f.ReleaseKey = ReleaseSignature.Configured;
             f.SignedIn = SavedSignIns.Customers(prefNames);
+            if (prefNames != null) foreach (string p in prefNames) if (p == SignInKeeper.VaultToken) f.VaultSignedIn = true;
             f.StorageSetUp = storageSetUp;
             f.StorageKeyKept = storageKeyKept;
             return f;

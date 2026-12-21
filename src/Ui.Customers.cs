@@ -45,8 +45,26 @@ namespace TrackVice
                 book = new CustomerBook(new PrefsCustomerStorage(), new DpapiProtector());
                 try { book.Load(); } catch (Exception) { }
                 try { book.Migrate(Legacy()); } catch (Exception) { }
+                book.Added = ClearLeftovers;
                 return book;
             }
+        }
+
+        // A new customer starts with nothing of an earlier one that had its name.
+        static void ClearLeftovers(string name)
+        {
+            try { CustomerLocal.Clear(new PrefsSecrets(), new PrefsSettingStore(), LocalData.Root, name); }
+            catch (Exception) { }
+            MainForm.agentNames.Clear();
+            MainForm.AgentSeen.Clear();
+        }
+
+        // The tenant and the app the customer in use signs in with.
+        public static void SignInOf(out string tenant, out string client)
+        {
+            Customer c = Book.Current ?? Legacy();
+            tenant = c.Tenant ?? "";
+            client = c.GraphClientId ?? "";
         }
 
         public static string CurrentName
@@ -116,7 +134,11 @@ namespace TrackVice
                 {
                     Customer d = new Customer();
                     d.Name = CustomerBook.DefaultName;
-                    c = Book.Add(d);
+                    // Default is also the name of what was kept before there was a customer: that stays.
+                    Action<string> added = Book.Added;
+                    Book.Added = null;
+                    try { c = Book.Add(d); }
+                    finally { Book.Added = added; }
                     Book.SetCurrent(c.Name);
                 }
                 if (c == null) return;
@@ -572,6 +594,37 @@ namespace TrackVice
             Done(before, "Removed " + c.Name + ".");
         }
 
+        // Runs work that takes seconds away from the window, which is locked but still drawn meanwhile.
+        T Slow<T>(string text, Func<T> work)
+        {
+            T result = default(T);
+            Exception error = null;
+            note.Say(text, false);
+            Cursor was = Cursor;
+            Cursor = Cursors.WaitCursor;
+            Enabled = false;
+            try
+            {
+                System.Threading.Thread th = new System.Threading.Thread(delegate ()
+                {
+                    try { result = work(); }
+                    catch (Exception ex) { error = ex; }
+                });
+                th.IsBackground = true;
+                th.Start();
+                while (!th.Join(30)) Application.DoEvents();
+            }
+            finally
+            {
+                Enabled = true;
+                Cursor = was;
+            }
+            note.Say("", false);
+            if (error is InvalidDataException) throw new InvalidDataException(error.Message);
+            if (error != null) throw new InvalidOperationException(error.Message, error);
+            return result;
+        }
+
         void Export()
         {
             if (book.Count == 0) { note.Say("There are no customers to export.", true); return; }
@@ -589,7 +642,12 @@ namespace TrackVice
                 d.Title = "Export customers";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string json = book.Export(links.On);
-                if (protect) LocalFiles.Export(d.FileName, CustomerFile.Seal(json, password));
+                if (protect)
+                {
+                    string pw = password;
+                    byte[] locked = Slow("Locking the file with the password. This takes a few seconds...", delegate { return CustomerFile.Seal(json, pw); });
+                    LocalFiles.Export(d.FileName, locked);
+                }
                 else LocalFiles.Export(d.FileName, json, new System.Text.UTF8Encoding(false));
                 password = null;
                 note.Say(links.On
@@ -616,7 +674,8 @@ namespace TrackVice
                     {
                         string password = CustomerPasswordDialog.Ask(this, theme, false);
                         if (password == null) return;
-                        json = CustomerFile.Open(data, password);
+                        string pw = password;
+                        json = Slow("Opening the file with the password. This takes a few seconds...", delegate { return CustomerFile.Open(data, pw); });
                         password = null;
                     }
                     else json = System.Text.Encoding.UTF8.GetString(data);

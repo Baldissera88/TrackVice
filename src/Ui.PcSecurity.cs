@@ -132,7 +132,7 @@ namespace TrackVice
             if (find.Parent != p) p.Controls.Add(find);
             forgetBox.Location = new Point(0, 0);
             find.Location = new Point(forgetBox.Width + Dpi.S(8), 0);
-            l.Add(Row(Glyphs2.Device, "Device name", "Removes the device from the recent devices, its note and the copies of its logs on this PC. Its uploads in the storage are deleted by the storage's lifecycle rule; docs/PRIVACY.md says how to delete them now.", p));
+            l.Add(Row(Glyphs2.Device, "Device name", "Removes the device from the recent devices and the device lists of Overview, its note and the copies of its logs on this PC. Its uploads in the storage are deleted by the storage's lifecycle rule; docs/PRIVACY.md says how to delete them now.", p));
             if (plan != null)
             {
                 FlatButton go = plan.Any ? SmallButton("Forget", delegate { ForgetDevice(); }) : null;
@@ -199,12 +199,9 @@ namespace TrackVice
             switch (line.ActionId)
             {
                 case PcSecurity.DoSignOutAll:
-                    if (demo) { note.Say("Deletes the kept Intune sign-ins of every customer on this PC.", false); break; }
-                    if (MessageBox.Show(this, "Delete the kept Intune sign-ins of " + facts.SignedIn.Count + (facts.SignedIn.Count == 1 ? " customer" : " customers") + " on this PC? The next Intune read asks for a new sign-in. Nothing changes in the tenants.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) break;
-                    int n = 0;
-                    foreach (string v in SavedSignIns.Values(PrefNames())) { Prefs.Set(v, null); n++; }
-                    SignIns.Clear();
-                    MainForm.SignedOut = true;
+                    if (demo) { note.Say("Deletes the kept Intune sign-ins of every customer on this PC, the Key Vault sign-in and the names read from Intune.", false); break; }
+                    if (MessageBox.Show(this, PcSecurity.SignOutAllQuestion(facts), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) break;
+                    int n = MainForm.SignOutEverywhere(PrefNames());
                     note.Say(n > 0 ? "Signed out everywhere on this PC." : "No sign-in was kept.", false);
                     RunChecks();
                     break;
@@ -247,7 +244,7 @@ namespace TrackVice
                 plan.Note = true;
                 plan.LogFolders.Add(Path.Combine(DeviceLogs.Root, d + "-6d9a1f0e"));
             }
-            else plan = LocalData.Plan(d, recent, DeviceNotes.Current, DeviceLogs.Root);
+            else plan = LocalData.Plan(d, recent, DeviceNotes.Current, DeviceLogs.Root, new OverviewListCache(OverviewListCache.DefaultFolder));
             Rebuild();
         }
 
@@ -258,7 +255,7 @@ namespace TrackVice
             if (MessageBox.Show(this, "Remove " + plan.Text() + " of " + plan.Device + " from this PC?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             ForgetPlan p = plan;
             List<string> left = null;
-            Work("Forgetting " + p.Device + "...", delegate { left = LocalData.Forget(p, recent, DeviceNotes.Current, DeviceLogs.Root); }, delegate
+            Work("Forgetting " + p.Device + "...", delegate { left = LocalData.Forget(p, recent, DeviceNotes.Current, DeviceLogs.Root, new OverviewListCache(OverviewListCache.DefaultFolder)); }, delegate
             {
                 plan = null;
                 note.Say(left.Count == 0 ? p.Device + " is forgotten on this PC." : left.Count + " folder(s) could not be deleted. A log may be open in another program.", left.Count > 0);
@@ -278,14 +275,7 @@ namespace TrackVice
                 d.ShowDialog(this);
                 after = d.After;
             }
-            if (SignedOut)
-            {
-                SignedOut = false;
-                graph = null;
-                intuneCatalog = null;
-                ForgetIntuneNames();
-                Status("Signed out of Intune for every customer on this PC.");
-            }
+            if (DropSignIn()) Status("Signed out of Intune for every customer on this PC, and of the Key Vault.");
             if (after == PcSecurity.DoStorage) OpenSettings(SettingsCatalog.Storage, null);
         }
 
@@ -293,7 +283,11 @@ namespace TrackVice
         void TidyLocalData()
         {
             if (start.Shot != null) return;
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate { LocalData.Tidy(LocalData.Root, DateTime.UtcNow); });
+            // Default is what lists are kept under before there is a customer.
+            List<string> names = new List<string>();
+            names.Add(CustomerBook.DefaultName);
+            foreach (Customer c in CustomerUi.Book.All) names.Add(c.Name);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { LocalData.Tidy(LocalData.Root, names, DateTime.UtcNow); });
         }
     }
 }

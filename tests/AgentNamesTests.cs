@@ -281,9 +281,11 @@ namespace TrackVice.Tests
             T.Check(LayoutTests.Src("src/Ui.Settings.cs").Contains("MainForm.agentNames.Clear(); MainForm.AgentSeen.Clear();"), "Delete kept names clears memory too");
             string main = LayoutTests.Src("src/Ui.MainForm.cs");
             T.Check(main.Contains("if (err == null) AgentNamesOnLoad(e);"), "an opened session gets the names");
-            T.Check(main.Contains("agentNames.Forget(IntuneKey);"), "Sign out forgets them");
-            T.Check(LayoutTests.Src("src/Ui.Names.cs").Contains("Delete(AgentNameCache.FileKey(key))"), "Sign out deletes the file");
-            T.Check(LayoutTests.Src("src/Ui.Offboard.cs").Contains("Delete(AgentNameCache.FileKey(name))"), "Offboard deletes the file");
+            string names = LayoutTests.Src("src/Ui.Names.cs");
+            T.Check(names.Contains("agentNames.Forget(key);"), "Sign out forgets them");
+            // Both delete the files with SignInKeeper.DeleteNames (V312SecASignOutTests).
+            T.Check(names.Contains("SignInKeeper.SignOut("), "Sign out deletes the file");
+            T.Check(LayoutTests.Src("src/Ui.Offboard.cs").Contains("CustomerLocal.ClearFiles("), "Offboard deletes the file");
         }
     }
 }

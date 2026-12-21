@@ -204,8 +204,11 @@ namespace TrackVice
         public readonly string Tenant;
         string access, refresh;
         DateTime expires;
+        bool closed;
         readonly object gate = new object();
         public string Account;
+        // The ID of the tenant the token is for, once it is known. A sign-in stays in one tenant.
+        public string TenantId;
 
         public GraphClient(string clientId, string tenant)
         {
@@ -224,6 +227,36 @@ namespace TrackVice
         public string RefreshToken
         {
             get { lock (gate) return refresh; }
+        }
+
+        // Hands the refresh token to save now and at every renewal, until Detach or Close.
+        public void Follow(Action<string> save)
+        {
+            lock (gate)
+            {
+                if (closed) return;
+                TokenChanged = save;
+                if (!string.IsNullOrEmpty(refresh)) save(refresh);
+            }
+        }
+
+        // The sign-in goes on working, for a device that is still watched, but its new tokens are not kept any more.
+        public void Detach()
+        {
+            lock (gate) TokenChanged = null;
+        }
+
+        // Signed out: the tokens are gone, and a renewal that is under way is refused when its answer comes. Take holds the
+        // same lock while it saves a token, so nothing is written after this returns.
+        public void Close()
+        {
+            lock (gate)
+            {
+                closed = true;
+                access = refresh = null;
+                TokenChanged = null;
+            }
+            browser.Cancel();
         }
 
         // A sign-in kept from an earlier start. The first call to Graph gets a fresh access token with it.
@@ -371,7 +404,13 @@ namespace TrackVice
             if (string.IsNullOrEmpty(token)) return false;
             lock (gate)
             {
+                if (closed) return false;
+                string tid = AddCustomerRun.TenantOf(token);
+                if (!GraphClient.IsGuid(tid)) tid = null;
+                if (tid != null && TenantId != null && !string.Equals(tid, TenantId, StringComparison.OrdinalIgnoreCase)) return false;
+                if (tid != null) TenantId = tid;
                 access = token;
+                if (Account == null) Account = AccountFrom(token);
                 string rt = Http.Str(r, "refresh_token");
                 if (!string.IsNullOrEmpty(rt) && rt != refresh)
                 {
@@ -383,7 +422,6 @@ namespace TrackVice
                 // A lifetime the answer made huge or negative would overflow the date, or keep a token past its end.
                 expires = DateTime.UtcNow.AddSeconds(Math.Max(0, Math.Min(e ?? 3600, 86400)) - 120);
             }
-            if (Account == null) Account = AccountFrom(token);
             return true;
         }
 
@@ -405,13 +443,19 @@ namespace TrackVice
         void Renew()
         {
             string rt;
-            lock (gate) rt = refresh;
+            lock (gate)
+            {
+                if (closed) throw new GraphException("Signed out. Sign in again.");
+                rt = refresh;
+            }
             if (rt == null) throw new GraphException("The sign-in has expired. Sign in again.");
             int status;
             string retry;
             Dictionary<string, object> r = SendForm(Authority + "token",
                 "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(rt) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"), out status, out retry);
-            if (!Take(r)) throw TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
+            if (Take(r)) return;
+            lock (gate) if (closed) throw new GraphException("Signed out. Sign in again.");
+            throw TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
         }
 
         public Dictionary<string, object> Get(string url)
