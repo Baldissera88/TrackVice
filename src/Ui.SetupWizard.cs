@@ -2264,6 +2264,8 @@ namespace TrackVice
                 l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Waiting for the first device…", pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress. Open the device list turns on then. You can close this window: the device list shows it too.",
                     SmallButton("Check now", delegate { Poll(); }), waitList));
             }
+            if (Features.Mobile && !(intuneOnly && Dest == SetupDestinations.Intune))
+                l.Add(Row(Glyphs2.Device, "Phones and tablets", "Open Mobile in the sidebar. It asks for its own sign-in the first time, and it only reads.", null));
             List<string> steps = SetupWizard.TestSteps(state);
             const string first = "Test on one device first";
             if (steps.Count > 0 && steps[0].StartsWith(first, StringComparison.Ordinal))

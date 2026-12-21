@@ -4,11 +4,56 @@
 
 21 December 2026.
 
-TrackVice 3.1.2 corrects what Mobile says about a phone. No new agent is needed.
+TrackVice 3.1.2 makes TrackVice safer and more stable, and Mobile says more exactly what it knows.
 
-- **Work profile, not "Device admin".** Android phones with a personally owned work profile were shown as Android device administrator. TrackVice now also reads `deviceType` from Intune, which tells the two apart. When Intune does not say which it is, the enrolment type is left empty and not guessed.
-- **Partly read is no longer a green check mark.** A phone whose apps, profiles or compliance could not all be read has a neutral mark and says "Partly read. Nothing wrong in what was read." The Healthy group says how many there are.
-- **The search field on Mobile shows its hint text**, "Search phones…". It was an empty box.
+**Publish the agent once.** Everything on your PC works right away. Devices get the corrections of the agent (marked "agent" below) after **Publish agent update**. Older agents go on working.
+
+**Mobile**
+
+- The apps of a phone are read from the entry of that phone, also for phones without a user, and the profiles report asks for the phone with the columns that the report uses. An error or a conflict in a profile no longer shows as "Not applicable".
+- A phone in Healthy has the green mark only when its apps, profiles and compliance were all read and are fine. A grey ring means "compliant, not opened yet", a question mark "partly read" and a dash "no compliance result". The group says how many there are.
+- Details older than 10 minutes no longer decide the group. The details say when they were read, and Refresh reads the open phone too.
+- When Microsoft Graph asks to wait, TrackVice makes one new attempt after the wait. Before, an open phone could keep the page busy the whole time.
+- One failed refresh no longer empties the list. The phones stay, a line says what failed, and TrackVice tries again after a minute.
+- An Android phone with a personally owned work profile was shown as "Device admin". It says "Personal work profile" now.
+- An app that was removed as asked is no longer shown as missing.
+- **Copy diagnostics** takes out the phone's name, user and serial number, also when they are in Graph's own words.
+
+**Lists and keyboard**
+
+- Mobile and Watch show lists of any length. Before, Windows cut them off after a few hundred rows.
+- Watch and Customers no longer jump when they refresh. The chosen row stays chosen in Devices, the device list and Findings, and if the device is gone, nothing is chosen.
+- Every search field shows its hint text.
+- The details of a phone can be opened, folded and scrolled with the keyboard, and a screen reader reads the lists and the details.
+- Small windows and high scaling keep room for the details. Text on a chosen row is easier to read.
+
+**Sign-in and customers**
+
+- A kept Intune sign-in is used only for the customer and the tenant it was made for. Renaming a customer moves everything that is kept for it, and a new customer never gets what an earlier one with the same name left.
+- For a customer without a tenant, the browser asks which account to use. TrackVice asks before it takes another tenant than before.
+- Sign out ends reads that still run, so the sign-in is not kept again. Sign out everywhere also signs out of the Key Vault and deletes the names read from Intune.
+- **Copy message to admin** has a new link that asks for approval only.
+- A busy sign-in service is no longer shown as an expired sign-in, and a stray answer in the browser no longer ends a sign-in.
+- Customers files with a password are harder to guess, and take a few seconds to make or open. Older files still open.
+- Copied links and customer codes stay out of the Windows clipboard history.
+
+**Stability**
+
+- Notes, pinned and hidden devices, the deployment history and storage links are no longer lost when a file is locked or cannot be decrypted for a moment. Two TrackVice windows keep each other's changes.
+- Opening an SCCM device while the site is away no longer freezes the window.
+- This PC no longer shows events from months ago (agent).
+- ConfigMgr app states are no longer lost after a slow answer, and show when the client is installed after TrackVice started (agent).
+- A folder of logs opens even if one subfolder cannot be read. Saving over an old file keeps the old one if the save fails.
+- An upload that is not a real session is refused much faster.
+
+**Security and privacy**
+
+- When TrackVice runs as administrator, updates and the LogVice and PolicyVice downloads use a new folder that only administrators can write to.
+- Users of a device can read the agent's scheduled task but no longer start it, and the temporary folder for the log zip is private (agent).
+- The device lists of Overview are deleted after 7 days, with their customer, and with Forget a device.
+- The live view page is checked by its content when you make a link and in Check my setup. A page that TrackVice does not know is a warning.
+- New-TrackViceCustomer.ps1 makes links that can be stopped, as TrackVice does.
+- [PRIVACY.md](docs/PRIVACY.md) and [SECURITY.md](SECURITY.md) list everything that is kept on the PC, and say where a customer code can be read on a device.
 
 ## TrackVice 3.1.1
 

@@ -40,7 +40,7 @@ TrackVice shows every phase and every step, app, update and policy of a deployme
 <img src="docs/images/trackvice-new-mobile.png" width="760" alt="The Mobile page: phones and tablets grouped as Needs attention, Waiting, Not checked in and Healthy">
 
 - **Phones and tablets, grouped.** Needs attention, Waiting, Not checked in and Healthy, each with a count and one line that says why. Choose a phone to see its enrolment, check-in, compliance, apps, configuration profiles and compliance policies. A failed profile names the setting to blame.
-- **Set up a customer** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
+- **Set up a customer** with **No agent: Intune only** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. With an agent, Mobile asks for them itself the first time it is opened. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
 - **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](CHANGELOG.md).
 
