@@ -292,7 +292,7 @@ namespace TrackVice
                     events.RestartFloor = RestartFloor(b.Obs, nowUtc);
                     try { events.Server = EventWatch.IsServer(reg); } catch (Exception) { }
                 }
-                try { b.Obs.AddRange(events.Read(reads == 1 ? SinceUtc : (DateTime?)null)); }
+                try { b.Obs.AddRange(events.Read(SinceUtc)); }
                 catch (Exception) { }
             }
             Cost.Add(ReadCost.Events, spent);
@@ -561,17 +561,23 @@ namespace TrackVice
             return list;
         }
 
+        // The events of the filter after the last record that was read. Before any was found, those from sinceUtc on: a
+        // channel without one in that time would else be read from its start, with events from months ago.
+        public static string QueryText(string filter, long after, DateTime? sinceUtc)
+        {
+            StringBuilder q = new StringBuilder("*[System[");
+            q.Append(filter);
+            if (after > 0) q.Append(" and (EventRecordID>").Append(after.ToString(CultureInfo.InvariantCulture)).Append(")");
+            else if (sinceUtc.HasValue) q.Append(" and TimeCreated[@SystemTime>='").Append(sinceUtc.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)).Append("']");
+            return q.Append("]]").ToString();
+        }
+
         void ReadChannel(string channel, string source, string what, DateTime? sinceUtc, List<Obs> list)
         {
             bool errorsOnly = what != "all", policy = what == "errors+policy";
             long after;
             lastRecord.TryGetValue(channel, out after);
-            StringBuilder q = new StringBuilder("*[System[");
-            q.Append(AutopilotEvents.Filter(channel, errorsOnly ? what : "all"));
-            if (after > 0) q.Append(" and (EventRecordID>").Append(after.ToString(CultureInfo.InvariantCulture)).Append(")");
-            else if (sinceUtc.HasValue) q.Append(" and TimeCreated[@SystemTime>='").Append(sinceUtc.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)).Append("']");
-            q.Append("]]");
-            EventLogQuery query = new EventLogQuery(channel, PathType.LogName, q.ToString());
+            EventLogQuery query = new EventLogQuery(channel, PathType.LogName, QueryText(AutopilotEvents.Filter(channel, errorsOnly ? what : "all"), after, sinceUtc));
             int n = 0;
             using (EventLogReader r = new EventLogReader(query))
             {

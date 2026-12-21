@@ -475,16 +475,11 @@ namespace TrackVice
             return o;
         }
 
-        // Reads the restart events from the System log: only their IDs, from sinceUtc on the first read and new records after it.
+        // Reads the restart events from the System log: only their IDs, from sinceUtc on until one was found, and new records after it.
         public List<Obs> Read(DateTime? sinceUtc)
         {
-            StringBuilder q = new StringBuilder("*[System[(");
-            q.Append(Restarts.Filter()).Append(")");
-            if (lastRecord > 0) q.Append(" and (EventRecordID>").Append(lastRecord.ToString(CultureInfo.InvariantCulture)).Append(")");
-            else if (sinceUtc.HasValue) q.Append(" and TimeCreated[@SystemTime>='").Append(sinceUtc.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)).Append("']");
-            q.Append("]]");
             List<SysEvent> list = new List<SysEvent>();
-            EventLogQuery query = new EventLogQuery(Restarts.Channel, PathType.LogName, q.ToString());
+            EventLogQuery query = new EventLogQuery(Restarts.Channel, PathType.LogName, EventWatch.QueryText("(" + Restarts.Filter() + ")", lastRecord, sinceUtc));
             using (EventLogReader r = new EventLogReader(query))
             {
                 int n = 0;
