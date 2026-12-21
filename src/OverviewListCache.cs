@@ -38,7 +38,7 @@ namespace TrackVice
 
     // The last good device list of each source (customer and kind), kept on this PC so Overview can still count the
     // devices when the next read fails, also after a restart. It holds the rows of the list only: no viewer link, no key,
-    // no name of an upload, no session. A list older than MaxAge is not used.
+    // no name of an upload, no session. A list older than MaxAge is not used, and deleted at the next start.
     public sealed class OverviewListCache
     {
         public const string DocKind = "TrackVice overview list";
@@ -156,14 +156,59 @@ namespace TrackVice
         // nothing is changed and the rows that would go are counted.
         public int RemoveDevices(string customer, IList<string> devices, bool count)
         {
+            List<string> paths = new List<string>();
+            foreach (string kind in new string[] { OverviewKinds.Agents, OverviewKinds.Sccm }) paths.Add(PathOf(customer, kind));
+            return RemoveRows(paths, devices, count);
+        }
+
+        // The same for one device in the lists of every customer (Forget a device on this PC).
+        public int RemoveEverywhere(string device, bool count)
+        {
+            string d = (device ?? "").Trim();
+            if (d.Length == 0) return 0;
+            try { return Directory.Exists(folder) ? RemoveRows(Directory.GetFiles(folder, "*.json"), new string[] { d }, count) : 0; }
+            catch (Exception) { return 0; }
+        }
+
+        // Deletes the lists that are not used any more: older than MaxAge, or of a customer that is not in customers (null:
+        // not known, so only the age counts). Returns how many files went.
+        public int Tidy(ICollection<string> customers, DateTime nowUtc)
+        {
+            int n = 0;
+            try
+            {
+                if (!Directory.Exists(folder)) return 0;
+                HashSet<string> keep = null;
+                if (customers != null)
+                {
+                    keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string c in customers)
+                        foreach (string kind in new string[] { OverviewKinds.Agents, OverviewKinds.Sccm }) keep.Add(FileName(c, kind));
+                }
+                foreach (string f in Directory.GetFiles(folder))
+                {
+                    try
+                    {
+                        if (nowUtc - File.GetLastWriteTimeUtc(f) <= MaxAge && (keep == null || keep.Contains(Path.GetFileName(f)))) continue;
+                        File.Delete(f);
+                        n++;
+                    }
+                    catch (Exception) { }
+                }
+            }
+            catch (Exception) { }
+            return n;
+        }
+
+        static int RemoveRows(IList<string> paths, IList<string> devices, bool count)
+        {
             int n = 0;
             if (devices == null || devices.Count == 0) return 0;
             HashSet<string> names = new HashSet<string>(devices, StringComparer.OrdinalIgnoreCase);
-            foreach (string kind in new string[] { OverviewKinds.Agents, OverviewKinds.Sccm })
+            foreach (string path in paths)
             {
                 try
                 {
-                    string path = PathOf(customer, kind);
                     if (!File.Exists(path) || new FileInfo(path).Length > MaxFileBytes) continue;
                     ListDoc doc;
                     using (FileStream f = File.OpenRead(path)) doc = (ListDoc)new DataContractJsonSerializer(typeof(ListDoc)).ReadObject(f);

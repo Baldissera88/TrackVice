@@ -577,8 +577,8 @@ namespace TrackVice
             try { CustomerWaysUi.Remove(name); } catch (Exception) { }
             try { MainForm.agentNames.Forget(name); } catch (Exception) { }
             try { MainForm.AgentSeen.Forget(name); } catch (Exception) { }
-            try { SignInKeeper.DeleteNames(name, NameCache.DefaultFolder); } catch (Exception) { }
-            try { new ReferenceStore(new FolderReferenceFiles()).Clear(name); } catch (Exception) { }
+            // The names read from Intune, the device lists of Overview and the reference.
+            try { CustomerLocal.ClearFiles(LocalData.Root, name); } catch (Exception) { }
             SignIns.ClearGraph();
         }
 

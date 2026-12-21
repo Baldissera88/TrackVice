@@ -132,7 +132,7 @@ namespace TrackVice
             if (find.Parent != p) p.Controls.Add(find);
             forgetBox.Location = new Point(0, 0);
             find.Location = new Point(forgetBox.Width + Dpi.S(8), 0);
-            l.Add(Row(Glyphs2.Device, "Device name", "Removes the device from the recent devices, its note and the copies of its logs on this PC. Its uploads in the storage are deleted by the storage's lifecycle rule; docs/PRIVACY.md says how to delete them now.", p));
+            l.Add(Row(Glyphs2.Device, "Device name", "Removes the device from the recent devices and the device lists of Overview, its note and the copies of its logs on this PC. Its uploads in the storage are deleted by the storage's lifecycle rule; docs/PRIVACY.md says how to delete them now.", p));
             if (plan != null)
             {
                 FlatButton go = plan.Any ? SmallButton("Forget", delegate { ForgetDevice(); }) : null;
@@ -244,7 +244,7 @@ namespace TrackVice
                 plan.Note = true;
                 plan.LogFolders.Add(Path.Combine(DeviceLogs.Root, d + "-6d9a1f0e"));
             }
-            else plan = LocalData.Plan(d, recent, DeviceNotes.Current, DeviceLogs.Root);
+            else plan = LocalData.Plan(d, recent, DeviceNotes.Current, DeviceLogs.Root, new OverviewListCache(OverviewListCache.DefaultFolder));
             Rebuild();
         }
 
@@ -255,7 +255,7 @@ namespace TrackVice
             if (MessageBox.Show(this, "Remove " + plan.Text() + " of " + plan.Device + " from this PC?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             ForgetPlan p = plan;
             List<string> left = null;
-            Work("Forgetting " + p.Device + "...", delegate { left = LocalData.Forget(p, recent, DeviceNotes.Current, DeviceLogs.Root); }, delegate
+            Work("Forgetting " + p.Device + "...", delegate { left = LocalData.Forget(p, recent, DeviceNotes.Current, DeviceLogs.Root, new OverviewListCache(OverviewListCache.DefaultFolder)); }, delegate
             {
                 plan = null;
                 note.Say(left.Count == 0 ? p.Device + " is forgotten on this PC." : left.Count + " folder(s) could not be deleted. A log may be open in another program.", left.Count > 0);
@@ -283,7 +283,11 @@ namespace TrackVice
         void TidyLocalData()
         {
             if (start.Shot != null) return;
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate { LocalData.Tidy(LocalData.Root, DateTime.UtcNow); });
+            // Default is what lists are kept under before there is a customer.
+            List<string> names = new List<string>();
+            names.Add(CustomerBook.DefaultName);
+            foreach (Customer c in CustomerUi.Book.All) names.Add(c.Name);
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { LocalData.Tidy(LocalData.Root, names, DateTime.UtcNow); });
         }
     }
 }
