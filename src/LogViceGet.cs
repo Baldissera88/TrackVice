@@ -249,9 +249,18 @@ namespace TrackVice
         // gets its own access list: only SYSTEM, the administrators and this user, nothing inherited.
         public string NewTempFolder()
         {
+            // As administrator the person's own temporary folder will not do either: see UpdateFolder.
+            if (UpdateFolder.Elevated()) return UpdateFolder.NewAdmin("TrackVice-" + Name);
             string dir = Path.Combine(Path.GetTempPath(), "TrackVice-" + Name + "-" + Guid.NewGuid().ToString("N"));
             CreatePrivateFolder(dir);
             return dir;
+        }
+
+        // The folder the MSI or exe is downloaded to before it is installed or kept.
+        public string NewWorkFolder()
+        {
+            if (UpdateFolder.Elevated()) return UpdateFolder.NewAdmin("TrackVice-" + Name);
+            return Path.Combine(AppUpdate.UpdatesRoot, Name + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         }
 
         // The access list of such a folder, for the user with the SID given.
@@ -276,6 +285,7 @@ namespace TrackVice
             using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent()) sid = id.User.Value;
             System.Security.AccessControl.DirectorySecurity ds = new System.Security.AccessControl.DirectorySecurity();
             ds.SetSecurityDescriptorSddlForm(PrivateFolderSddl(sid));
+            ds.SetAccessRuleProtection(true, false);
             Directory.CreateDirectory(dir, ds);
         }
 

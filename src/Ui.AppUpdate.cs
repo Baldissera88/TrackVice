@@ -627,7 +627,7 @@ namespace TrackVice
             AppUpdate.Gate = UpdateBlocked;
             UpdatesUi.Install = delegate (AppUpdateInfo r) { UpdateInvoke(delegate { InstallUpdate(r); }); };
             FormClosed += delegate { if (AppUpdate.HandedOff) Environment.Exit(0); };
-            ThreadPool.QueueUserWorkItem(delegate { AppUpdate.CleanUp(); });
+            ThreadPool.QueueUserWorkItem(delegate { AppUpdate.CleanUp(); UpdateFolder.CleanUpLater(); });
             StartUsage();
             // An install was started before this start: say so when it did not change the version.
             string expected = Prefs.Get(AppUpdate.ExpectedPref, "");

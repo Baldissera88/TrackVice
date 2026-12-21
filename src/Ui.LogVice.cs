@@ -158,7 +158,13 @@ namespace TrackVice
             bGo.Enabled = false;
             bFind.Enabled = false;
             Progress(0, 0);
-            string work = way == LogViceWay.Temp ? tool.NewTempFolder() : Path.Combine(AppUpdate.UpdatesRoot, tool.Name + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            string work;
+            try { work = way == LogViceWay.Temp ? tool.NewTempFolder() : tool.NewWorkFolder(); }
+            catch (Exception ex)
+            {
+                Failed(ex.Message);
+                return;
+            }
             IUpdatePrefs prefs = new PrefsUpdateStore();
             LogViceRelease r = rel;
             LogViceContext c = ctx;
