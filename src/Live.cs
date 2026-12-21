@@ -7,6 +7,7 @@ namespace TrackVice
     using System.IO;
     using System.Management;
     using System.Text;
+    using System.Threading;
     using Microsoft.Win32;
 
     // One log file and the parser that reads it.
@@ -45,7 +46,10 @@ namespace TrackVice
         readonly MdmWatch mdm = new MdmWatch();
         readonly EspFirstSync firstSync = new EspFirstSync();
         readonly RemediationWatch remediations = new RemediationWatch();
-        readonly WmiWatch wmi = new WmiWatch();
+        readonly LateRead<WmiStates> wmiReads = new LateRead<WmiStates>();
+        // How ConfigMgr WMI is read, and how long one read of the device waits for it. Tests set their own.
+        public Func<DateTime, WmiStates> WmiRead = new WmiWatch().Read;
+        public TimeSpan WmiTimeout = TimeSpan.FromSeconds(20);
         readonly EventWatch events = new EventWatch();
         readonly FactWatch facts = new FactWatch();
         readonly LiveRegistry reg = new LiveRegistry();
@@ -269,15 +273,13 @@ namespace TrackVice
             Cost.Add(ReadCost.Registry, spent);
             if (UseWmi && (reads == 1 || reads % 3 == 0))
             {
-                Exception err;
-                List<Obs> w = null;
-                List<Pair> al = null;
-                if (Guard.Run(delegate { w = wmi.Read(nowUtc, out al); }, TimeSpan.FromSeconds(20), out err))
+                bool late;
+                foreach (WmiStates w in wmiReads.Run(delegate { return WmiRead(nowUtc); }, WmiTimeout, out late))
                 {
-                    if (w != null) b.Obs.AddRange(w);
-                    if (al != null) b.Aliases.AddRange(al);
+                    b.Obs.AddRange(w.Obs);
+                    b.Aliases.AddRange(w.Aliases);
                 }
-                else b.Notes.Add("The ConfigMgr client WMI did not answer within 20 seconds, so application states from WMI were skipped.");
+                if (late) b.Notes.Add("The ConfigMgr client WMI did not answer within 20 seconds. Application states from WMI follow when it does.");
             }
             Cost.Add(ReadCost.Wmi, spent);
             if (UseEvents)
@@ -328,26 +330,88 @@ namespace TrackVice
         }
     }
 
+    // What one read of ConfigMgr WMI gave.
+    public sealed class WmiStates
+    {
+        public readonly List<Obs> Obs = new List<Obs>();
+        public readonly List<Pair> Aliases = new List<Pair>();
+    }
+
+    // Runs a read that can take long, or hang, on a thread of its own. Only one runs at a time, and what a read gave after
+    // its time was up comes with a later call instead of being lost.
+    public sealed class LateRead<TResult> where TResult : class
+    {
+        readonly object gate = new object();
+        readonly List<TResult> done = new List<TResult>();
+        bool running;
+
+        // late: this read was not ready within timeout. False while an earlier one still runs: no second one is started.
+        public List<TResult> Run(Func<TResult> read, TimeSpan timeout, out bool late)
+        {
+            late = false;
+            bool start;
+            lock (gate)
+            {
+                start = !running;
+                running = true;
+            }
+            if (start)
+            {
+                Thread t = new Thread(delegate ()
+                {
+                    TResult r = null;
+                    try { r = read(); }
+                    catch (Exception) { }
+                    lock (gate)
+                    {
+                        if (r != null) done.Add(r);
+                        running = false;
+                    }
+                });
+                t.IsBackground = true;
+                t.Name = "TrackVice WMI reader";
+                t.Start();
+                late = !t.Join(timeout);
+            }
+            lock (gate)
+            {
+                List<TResult> l = new List<TResult>(done);
+                done.Clear();
+                return l;
+            }
+        }
+    }
+
     // ConfigMgr client WMI, root\ccm\ClientSDK: applications, programs and software updates, with their evaluation state.
     public sealed class WmiWatch
     {
         readonly Dictionary<string, string> last = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, bool> aliased = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        bool absent;
-
-        public List<Obs> Read(DateTime nowUtc, out List<Pair> aliases)
+        // The ConfigMgr client can be installed while TrackVice runs, as Autopilot does: it is looked for again after this.
+        public static readonly TimeSpan LookAgain = TimeSpan.FromMinutes(2);
+        DateTime? absentUtc;
+        // Tests put their own here.
+        internal Func<ManagementScope> Connect = delegate
         {
-            List<Obs> list = new List<Obs>();
-            List<Pair> al = new List<Pair>();
-            aliases = al;
-            if (absent) return list;
-            ManagementScope scope = new ManagementScope(@"\\.\root\ccm\ClientSDK");
-            try { scope.Connect(); }
+            ManagementScope s = new ManagementScope(@"\\.\root\ccm\ClientSDK");
+            s.Connect();
+            return s;
+        };
+
+        public WmiStates Read(DateTime nowUtc)
+        {
+            WmiStates r = new WmiStates();
+            List<Obs> list = r.Obs;
+            List<Pair> al = r.Aliases;
+            if (absentUtc.HasValue && nowUtc >= absentUtc.Value && nowUtc - absentUtc.Value < LookAgain) return r;
+            ManagementScope scope;
+            try { scope = Connect(); }
             catch (Exception)
             {
-                absent = true;
-                return list;
+                absentUtc = nowUtc;
+                return r;
             }
+            absentUtc = null;
             EnumerationOptions opt = new EnumerationOptions();
             opt.Timeout = TimeSpan.FromSeconds(15);
             opt.ReturnImmediately = false;
@@ -390,7 +454,7 @@ namespace TrackVice
                 x.Evidence = new Evidence(EvidenceKinds.Wmi, "root\\ccm\\ClientSDK:CCM_SoftwareUpdate", 0, "UpdateID=" + uid + ", EvaluationState=" + ev);
                 Add(list, x);
             });
-            return list;
+            return r;
         }
 
         void Add(List<Obs> list, Obs o)
