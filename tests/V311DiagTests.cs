@@ -94,7 +94,7 @@ namespace TrackVice.Tests
                 if (o != null) return o;
                 if (url.EndsWith("/deviceCompliancePolicyStates", StringComparison.Ordinal)) return V310FakeGraph.Json("compliance-states.json");
                 if (url.EndsWith("/deviceConfigurationStates", StringComparison.Ordinal)) return V310FakeGraph.Json("config-states.json");
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-states.json");
+                if (url.EndsWith("/mobileAppIntentAndStates/" + Guid1, StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-state.json");
                 if (url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("compliance-settings.json");
                 throw V310FakeGraph.Status(404, "Not found");
             };
@@ -133,7 +133,7 @@ namespace TrackVice.Tests
             // A 403 on the app list and a 400 on the profiles: the lines carry status, code and message.
             V310FakeGraph g2 = Graph(delegate (string url)
             {
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(403, "Forbidden for anna.hansen@contoso.com");
+                if (url.Contains("/mobileAppIntentAndStates")) throw V310FakeGraph.Status(403, "Forbidden for anna.hansen@contoso.com");
                 if (url.EndsWith("/deviceConfigurationStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(400, "Resource not found for the segment 'deviceConfigurationStates'.");
                 return null;
             });
@@ -177,7 +177,7 @@ namespace TrackVice.Tests
             T.Check(m.Detail(Guid1).DiagText.Length == 0, "view: no diagnostics text before the read");
             GraphMobileSource s = new GraphMobileSource(Graph(delegate (string url)
             {
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(403, "Forbidden");
+                if (url.Contains("/mobileAppIntentAndStates")) throw V310FakeGraph.Status(403, "Forbidden");
                 return null;
             }));
             s.Clock = delegate { return Now; };

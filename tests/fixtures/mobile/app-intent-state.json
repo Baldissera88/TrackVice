@@ -1,0 +1,11 @@
+{
+  "id": "00000000-0000-0000-0000-00000000c002",
+  "managedDeviceIdentifier": "00000000-0000-0000-0000-000000000a01",
+  "userId": "00000000-0000-0000-0000-0000000000b1",
+  "mobileAppList": [
+    { "applicationId": "00000000-0000-0000-0000-00000000f001", "displayName": "Contoso Outlook", "mobileAppIntent": "requiredInstall", "installState": "failed", "displayVersion": "4.2" },
+    { "applicationId": "00000000-0000-0000-0000-00000000f002", "displayName": "Contoso Teams", "mobileAppIntent": "requiredInstall", "installState": "pendingInstall", "displayVersion": "2.0" },
+    { "applicationId": "00000000-0000-0000-0000-00000000f003", "displayName": "Contoso Portal", "mobileAppIntent": "requiredAndAvailableInstall", "installState": "installed", "displayVersion": "7.1" },
+    { "applicationId": "00000000-0000-0000-0000-00000000f004", "displayName": "Fabrikam Notes", "mobileAppIntent": "availableInstall", "installState": "notInstalled", "displayVersion": "3.3" }
+  ]
+}

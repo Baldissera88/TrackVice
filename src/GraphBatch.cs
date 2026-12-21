@@ -3,6 +3,7 @@ namespace TrackVice
     using System;
     using System.Collections.Generic;
     using System.Globalization;
+    using System.Text;
 
     // One call inside a $batch. Url is relative to the version root, such as "/deviceManagement/managedDevices/{id}/deviceCompliancePolicyStates".
     public sealed class BatchRequest
@@ -91,11 +92,27 @@ namespace TrackVice
                 a.Id = id;
                 long? st = ImeJson.Long(ImeJson.Get(d, "status"));
                 a.Status = st.HasValue && st.Value > 0 && st.Value < 1000 ? (int)st.Value : 0;
-                a.Json = ImeJson.Get(d, "body") as Dictionary<string, object>;
+                object body = ImeJson.Get(d, "body");
+                a.Json = body as Dictionary<string, object> ?? Unpack(body as string);
                 a.RetryAfter = RetryAfter.Of(a.Status, HeaderOf(d, "Retry-After"), nowUtc);
                 list.Add(a);
             }
             return list;
+        }
+
+        // An answer that came as text: a report inside a batch can be JSON as text or its base64. Null when it is neither.
+        public static Dictionary<string, object> Unpack(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return null;
+            string t = text.Trim();
+            if (!t.StartsWith("{", StringComparison.Ordinal))
+            {
+                try { t = Encoding.UTF8.GetString(Convert.FromBase64String(t)).TrimStart('\uFEFF'); }
+                catch (FormatException) { return null; }
+            }
+            bool complete;
+            Dictionary<string, object> d = ImeJson.Parse(t, out complete) as Dictionary<string, object>;
+            return complete ? d : null;
         }
 
         static string HeaderOf(Dictionary<string, object> d, string name)

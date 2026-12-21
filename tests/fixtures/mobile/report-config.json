@@ -1,8 +1,8 @@
 {
   "TotalRowCount": 2,
-  "Schema": [ { "Column": "PolicyId" }, { "Column": "PolicyName" }, { "Column": "PolicyStatus" } ],
+  "Schema": [ { "Column": "PolicyId", "PropertyType": "String" }, { "Column": "PolicyName", "PropertyType": "String" }, { "Column": "PolicyStatus", "PropertyType": "Int32" }, { "Column": "PspdpuLastModifiedTimeUtc", "PropertyType": "DateTime" } ],
   "Values": [
-    ["00000000-0000-0000-0000-00000000e101", "Contoso iOS settings catalog", "Succeeded"],
-    ["00000000-0000-0000-0000-00000000e002", "Contoso Wi-Fi", "Succeeded"]
+    ["00000000-0000-0000-0000-00000000e101", "Contoso iOS settings catalog", 2, "2026-12-20T09:00:00Z"],
+    ["00000000-0000-0000-0000-00000000e002", "Contoso Wi-Fi", 2, "2026-12-20T09:00:00Z"]
   ]
 }

@@ -128,6 +128,9 @@ namespace TrackVice
         {
             table = new MobileTable();
             if (reply == null) return false;
+            // Some report answers come as { value: "<base64 of the table>" }.
+            string packed = MobileText.Find(reply, "value") as string;
+            if (packed != null && MobileText.Find(reply, "Values") == null) reply = GraphBatch.Unpack(packed) ?? reply;
             List<object> schema = MobileText.Find(reply, "Schema") as List<object>;
             List<object> values = MobileText.Find(reply, "Values") as List<object>;
             bool objects = false;
@@ -178,14 +181,9 @@ namespace TrackVice
     // PLAN.md are tried by their documented name first, then by the spellings Intune is known to use.
     public static class MobileReports
     {
-        // ----- required apps: reports/retrieveDeviceAppInstallationStatusReport -----
+        // ----- apps -----
 
-        public static readonly string[] AppColumns =
-        {
-            "ApplicationId", "DisplayName", "AppInstallState", "InstallStateDetail", "ErrorCode", "HexErrorCode", "AppVersion", "LastModifiedDateTime", "AssignmentIntent", "AppType"
-        };
-
-        // The install state as text or number. The numbers are those Intune uses in its reports (to verify).
+        // The install state as text or number (resultantAppState; -1 is not applicable).
         public static MobileState AppState(object v)
         {
             if (v == null) return MobileState.Unknown;
@@ -194,7 +192,7 @@ namespace TrackVice
             if (s != null)
             {
                 long parsed;
-                if (long.TryParse(s.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out parsed)) n = parsed;
+                if (long.TryParse(s.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out parsed)) n = parsed;
             }
             if (n.HasValue)
             {
@@ -205,7 +203,7 @@ namespace TrackVice
                     case 3: return MobileState.NotInstalled;
                     case 4: return MobileState.Failed;
                     case 5: return MobileState.Pending;
-                    case 7: return MobileState.NotApplicable;
+                    case -1: return MobileState.NotApplicable;
                     default: return MobileState.Unknown;
                 }
             }
@@ -241,105 +239,40 @@ namespace TrackVice
         public static MobileIntent AppIntent(string raw)
         {
             string n = MobileText.Norm(raw);
+            if (n.IndexOf("uninstall", StringComparison.Ordinal) >= 0) return MobileIntent.Removal;
             // "requiredAndAvailableInstall" is required; "available", "notAvailable" and "exclude" are not.
             if (n.IndexOf("required", StringComparison.Ordinal) >= 0) return MobileIntent.Required;
             return n.IndexOf("available", StringComparison.Ordinal) >= 0 || n == "exclude" ? MobileIntent.Available : MobileIntent.Required;
         }
 
-        // The rows of the app status report for one device. understood is false when the answer has no rows array at all.
-        public static List<MobileApp> ParseAppReport(Dictionary<string, object> reply, out bool understood, out long total)
+        // users/{id}/mobileAppIntentAndStates/{device id} is one entity, users/{id}/mobileAppIntentAndStates a list of them, one per
+        // phone of the user: { managedDeviceIdentifier, mobileAppList: [...] }. Only an entry that names this phone counts.
+        // understood is false when the answer is neither; found is false when no entry is about this phone, which is not the same
+        // as a phone without apps.
+        public static List<MobileApp> ParseAppIntentStates(Dictionary<string, object> reply, string deviceId, out bool understood, out bool found)
         {
             List<MobileApp> apps = new List<MobileApp>();
-            MobileTable t;
-            understood = MobileTable.Parse(reply, out t);
-            total = t.Total;
-            if (!understood) return apps;
-            int id = t.Index("ApplicationId", "AppId", "Id");
-            int name = t.Index("ApplicationName", "DisplayName", "AppName", "Application", "Name");
-            int state = t.Index("AppInstallState", "InstallState", "InstallStatus", "State");
-            int detail = t.Index("InstallStateDetail", "AppInstallStateDetails", "InstallStateDetails", "AppInstallStateDetail");
-            int hex = t.Index("HexErrorCode");
-            int err = t.Index("ErrorCode");
-            int intent = t.Index("AssignmentIntent", "Intent", "MobileAppIntent");
-            int kind = t.Index("AppType", "ApplicationType", "Type");
-            int last = t.Index("LastModifiedDateTime", "LastModified", "LastSyncDateTime");
-            foreach (List<object> row in t.Rows)
-            {
-                MobileApp a = new MobileApp();
-                a.AppId = MobileText.Of(MobileTable.Cell(row, id)).Trim('{', '}');
-                a.Name = MobileText.Of(MobileTable.Cell(row, name));
-                if (a.AppId.Length == 0 && a.Name.Length == 0) continue;
-                a.State = AppState(MobileTable.Cell(row, state));
-                a.Detail = MobileText.Of(MobileTable.Cell(row, detail));
-                a.Code = MobileText.Code(MobileTable.Cell(row, hex)) ?? MobileText.Code(MobileTable.Cell(row, err));
-                a.Intent = AppIntent(MobileText.Of(MobileTable.Cell(row, intent)));
-                a.Kind = MobileText.Of(MobileTable.Cell(row, kind));
-                a.LastUtc = MobileText.Time(MobileTable.Cell(row, last));
-                apps.Add(a);
-            }
-            return apps;
-        }
-
-        // ----- apps, primary: users/{id}/mobileAppIntentAndStates (documented, beta) -----
-
-        // The list of the user: { value: [ { managedDeviceIdentifier, mobileAppList: [...] } ] }. Only the entries of this phone
-        // count. A user with other phones has their entries too; an entry without managedDeviceIdentifier is taken as this phone's
-        // only when no entry names a device. understood is false when the answer is neither a list nor an entity.
-        public static List<MobileApp> ParseAppIntentStates(Dictionary<string, object> reply, string deviceId, out bool understood)
-        {
-            understood = false;
-            List<MobileApp> none = new List<MobileApp>();
-            if (reply == null) return none;
+            understood = found = false;
+            if (reply == null) return apps;
             string want = (deviceId ?? "").Trim('{', '}');
             List<Dictionary<string, object>> entries = new List<Dictionary<string, object>>();
             if (MobileText.Find(reply, "mobileAppList") is List<object>) entries.Add(reply);
             else
             {
                 List<object> v = MobileText.Find(reply, "value") as List<object>;
-                if (v == null) return none;
-                understood = true;
-                foreach (Dictionary<string, object> h in MobileText.Items(v)) entries.Add(h);
+                if (v == null) return apps;
+                entries.AddRange(MobileText.Items(v));
             }
-            bool anyNamed = false;
-            foreach (Dictionary<string, object> h in entries) if (MobileText.Of(h, "managedDeviceIdentifier").Length > 0) anyNamed = true;
-            Dictionary<string, object> pick = new Dictionary<string, object>();
-            List<object> apps = new List<object>();
+            understood = true;
             foreach (Dictionary<string, object> h in entries)
             {
-                string who = MobileText.Of(h, "managedDeviceIdentifier").Trim('{', '}');
-                if (anyNamed && !string.Equals(who, want, StringComparison.OrdinalIgnoreCase)) continue;
+                string who = MobileText.Of(h, "managedDeviceIdentifier");
+                if (who.Length == 0) who = MobileText.Of(h, "id");
+                if (!string.Equals(who.Trim('{', '}'), want, StringComparison.OrdinalIgnoreCase)) continue;
                 List<object> l = MobileText.Find(h, "mobileAppList") as List<object>;
-                if (l != null) apps.AddRange(l);
-            }
-            pick["mobileAppList"] = apps;
-            bool ok;
-            List<MobileApp> r = ParseAppFallback(pick, out ok);
-            understood = true;
-            return r;
-        }
-
-        // ----- apps fallback: users/{id}/mobileAppIntentAndStates/{deviceId} (not verified) -----
-
-        // One entity with mobileAppList, or a list of them. understood is false when neither is there.
-        public static List<MobileApp> ParseAppFallback(Dictionary<string, object> reply, out bool understood)
-        {
-            List<MobileApp> apps = new List<MobileApp>();
-            understood = false;
-            if (reply == null) return apps;
-            List<Dictionary<string, object>> holders = new List<Dictionary<string, object>>();
-            if (MobileText.Find(reply, "mobileAppList") is List<object>) holders.Add(reply);
-            else
-            {
-                List<object> v = MobileText.Find(reply, "value") as List<object>;
-                if (v != null)
-                    foreach (Dictionary<string, object> h in MobileText.Items(v))
-                        if (MobileText.Find(h, "mobileAppList") is List<object>) holders.Add(h);
-                if (v != null && holders.Count == 0) understood = v.Count == 0;
-            }
-            foreach (Dictionary<string, object> h in holders)
-            {
-                understood = true;
-                foreach (Dictionary<string, object> d in MobileText.Items(MobileText.Find(h, "mobileAppList")))
+                if (l == null) continue;
+                found = true;
+                foreach (Dictionary<string, object> d in MobileText.Items(l))
                 {
                     MobileApp a = new MobileApp();
                     a.AppId = MobileText.Of(d, "applicationId").Trim('{', '}');
@@ -357,31 +290,79 @@ namespace TrackVice
 
         // ----- states of configuration profiles and compliance policies -----
 
+        // A word, or the number of complianceStatus that the profiles report writes. A value that is not known is Unknown: it is
+        // never shown as fine or as "not applicable".
         public static MobilePolicyState PolicyState(object raw, MobilePolicyKind kind)
         {
-            if (raw == null) return MobilePolicyState.NotApplicable;
-            switch (MobileText.Norm(raw as string ?? ImeJson.Text(raw)))
+            string text = raw as string ?? ImeJson.Text(raw);
+            // Norm takes a minus sign away, and no negative number is a status.
+            if (text != null && text.TrimStart().StartsWith("-", StringComparison.Ordinal)) return MobilePolicyState.Unknown;
+            switch (MobileText.Norm(text))
             {
+                case "2":
+                case "3":
                 case "compliant":
                 case "remediated":
                 case "succeeded":
                 case "success":
                     return MobilePolicyState.Ok;
+                case "5":
                 case "error":
                 case "failed":
                     return MobilePolicyState.Error;
+                case "6":
                 case "conflict":
                     return MobilePolicyState.Conflict;
+                case "4":
                 case "noncompliant":
                     return kind == MobilePolicyKind.Compliance ? MobilePolicyState.NotCompliant : MobilePolicyState.Error;
+                case "0":
                 case "ingraceperiod":
                 case "pending":
                 case "inprogress":
                 case "unknown":
                     return MobilePolicyState.Pending;
-                default:
+                case "1":
+                case "7":
+                case "notapplicable":
+                case "notassigned":
                     return MobilePolicyState.NotApplicable;
+                default:
+                    return MobilePolicyState.Unknown;
             }
+        }
+
+        // The worse of two states of one policy comes first in this order.
+        static int Weight(MobilePolicyState s)
+        {
+            switch (s)
+            {
+                case MobilePolicyState.Error: return 6;
+                case MobilePolicyState.NotCompliant: return 5;
+                case MobilePolicyState.Conflict: return 4;
+                case MobilePolicyState.Pending: return 3;
+                case MobilePolicyState.Unknown: return 2;
+                case MobilePolicyState.Ok: return 1;
+                default: return 0;
+            }
+        }
+
+        // Adds a profile. One that is there already (Intune gives one row per user) keeps the worst state.
+        public static void AddWorst(List<MobilePolicy> list, MobilePolicy p)
+        {
+            foreach (MobilePolicy x in list)
+            {
+                bool same = p.Id.Length > 0 ? string.Equals(x.Id, p.Id, StringComparison.OrdinalIgnoreCase) : string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase);
+                if (!same) continue;
+                if (Weight(p.State) > Weight(x.State))
+                {
+                    x.State = p.State;
+                    x.LastUtc = p.LastUtc;
+                    if (p.Settings.Count > 0) { x.Settings.Clear(); x.Settings.AddRange(p.Settings); }
+                }
+                return;
+            }
+            list.Add(p);
         }
 
         // deviceCompliancePolicyStates and deviceConfigurationStates: { value: [ { id, displayName, state, settingStates? } ] }.
@@ -403,7 +384,8 @@ namespace TrackVice
                 p.LastUtc = MobileText.Time(MobileText.Find(d, "lastReportedDateTime")) ?? MobileText.Time(MobileText.Find(d, "lastModifiedDateTime"));
                 List<object> inline = MobileText.Find(d, "settingStates") as List<object>;
                 if (inline != null) p.Settings.AddRange(ParseSettings(inline, kind));
-                list.Add(p);
+                if (kind == MobilePolicyKind.Profile) AddWorst(list, p);
+                else list.Add(p);
             }
             return list;
         }
@@ -438,16 +420,19 @@ namespace TrackVice
 
         // ----- all configuration profiles of a device, Settings catalog included: reports/getConfigurationPoliciesReportForDevice -----
 
-        public static List<MobilePolicy> ParseConfigReport(Dictionary<string, object> reply, out bool understood)
+        // rows: how many rows the answer had; total: how many Intune says there are, or -1. Both are for reading the next page.
+        public static List<MobilePolicy> ParseConfigReport(Dictionary<string, object> reply, out bool understood, out int rows, out long total)
         {
             List<MobilePolicy> list = new List<MobilePolicy>();
             MobileTable t;
             understood = MobileTable.Parse(reply, out t);
+            rows = t.Rows.Count;
+            total = t.Total;
             if (!understood) return list;
             int id = t.Index("PolicyId", "ConfigurationPolicyId", "Id");
             int name = t.Index("PolicyName", "DisplayName", "ProfileName", "Name");
             int state = t.Index("PolicyStatus", "Status", "State", "PolicyState");
-            int last = t.Index("LastModifiedDateTime", "LastReportedDateTime", "LastModified");
+            int last = t.Index("PspdpuLastModifiedTimeUtc", "LastModifiedDateTime", "LastReportedDateTime", "LastModified");
             foreach (List<object> row in t.Rows)
             {
                 MobilePolicy p = new MobilePolicy();
@@ -455,6 +440,7 @@ namespace TrackVice
                 p.Name = MobileText.Of(MobileTable.Cell(row, name));
                 if (p.Id.Length == 0 && p.Name.Length == 0) continue;
                 p.Kind = MobilePolicyKind.Profile;
+                p.FromReport = true;
                 p.State = PolicyState(MobileTable.Cell(row, state), MobilePolicyKind.Profile);
                 p.LastUtc = MobileText.Time(MobileTable.Cell(row, last));
                 list.Add(p);
@@ -462,7 +448,7 @@ namespace TrackVice
             return list;
         }
 
-        // ----- the bodies of the report calls -----
+        // ----- the body of the report call -----
 
         // The text of an OData string value: a quote is doubled.
         public static string Quote(string s)
@@ -470,18 +456,16 @@ namespace TrackVice
             return (s ?? "").Replace("'", "''");
         }
 
-        public static string AppReportBody(string deviceId, int top)
+        // Every kind of profile (device configuration, Settings catalog, administrative templates and security baselines) of one
+        // device. No orderBy: Graph refuses it here.
+        public static string ConfigReportBody(string deviceId, int top, int skip)
         {
-            List<object> cols = new List<object>();
-            foreach (string c in AppColumns) cols.Add(c);
-            return SetupJson.Write(SetupJson.Obj("filter", "(DeviceId eq '" + Quote(deviceId) + "')", "select", cols, "top", (long)top, "skip", 0L));
-        }
-
-        public static string ConfigReportBody(string deviceId, int top)
-        {
-            List<object> cols = new List<object>();
-            foreach (string c in new string[] { "PolicyId", "PolicyName", "PolicyStatus", "LastModifiedDateTime" }) cols.Add(c);
-            return SetupJson.Write(SetupJson.Obj("filter", "(DeviceId eq '" + Quote(deviceId) + "')", "select", cols, "top", (long)top, "skip", 0L));
+            List<string> kinds = new List<string>();
+            foreach (string k in new string[] { "Microsoft.Management.Services.Api.DeviceConfiguration", "DeviceManagementConfigurationPolicy", "DeviceConfigurationAdmxPolicy", "Microsoft.Management.Services.Api.DeviceManagementIntent" })
+                kinds.Add("(PolicyBaseTypeName eq '" + k + "')");
+            string filter = "(" + string.Join(" or ", kinds.ToArray()) + ") and (IntuneDeviceId eq '" + Quote(deviceId) + "')";
+            List<object> cols = new List<object>(new object[] { "PolicyId", "PolicyName", "PolicyStatus", "PspdpuLastModifiedTimeUtc" });
+            return SetupJson.Write(SetupJson.Obj("filter", filter, "select", cols, "top", (long)top, "skip", (long)skip));
         }
     }
 }

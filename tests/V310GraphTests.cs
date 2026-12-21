@@ -291,29 +291,17 @@ namespace TrackVice.Tests
                 if (url.EndsWith("/deviceConfigurationStates", StringComparison.Ordinal)) return V310FakeGraph.Json("config-states.json");
                 if (url.Contains("/deviceCompliancePolicyStates/") && url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("compliance-settings.json");
                 if (url.Contains("/deviceConfigurationStates/") && url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("config-settings.json");
-                // The list of the user (the primary of 3.1.1) is not there in these tests: the reports and the single read are tried (see V311).
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(404, "Not found: " + url);
-                if (url.Contains("mobileAppIntentAndStates")) return V310FakeGraph.Json("fallback-apps.json");
+                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-states.json");
+                if (url.Contains("/mobileAppIntentAndStates/")) return V310FakeGraph.Json("app-intent-state.json");
+                if (url.EndsWith("$select=id,enrollmentProfileName", StringComparison.Ordinal)) return SetupJson.Obj("id", "x", "enrollmentProfileName", "Contoso iPhone ADE");
                 throw V310FakeGraph.Status(404, "Not found: " + url);
             };
             g.OnPost = delegate (string url, string body)
             {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) return V310FakeGraph.Json("report-apps.json");
                 if (url.EndsWith("/getConfigurationPoliciesReportForDevice", StringComparison.Ordinal)) return V310FakeGraph.Json("report-config.json");
                 throw V310FakeGraph.Status(404, "Not found");
             };
             return g;
-        }
-
-        // The primary app read answers (the documented list of the user).
-        static void WithPrimary(V310FakeGraph g)
-        {
-            Func<string, Dictionary<string, object>> inner = g.OnGet;
-            g.OnGet = delegate (string url)
-            {
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-states.json");
-                return inner(url);
-            };
         }
 
         static MobileDevice Phone1(bool user)
@@ -346,11 +334,10 @@ namespace TrackVice.Tests
             T.Check(d.Device == dev && d.ReadUtc == Now, "detail: the device and the time");
             T.Eq(4, d.Apps.Count, "detail: four apps");
             MobileApp o = App(d, "Contoso Outlook");
-            T.Check(o != null && o.State == MobileState.Failed && o.Code == 0x87D11388u, "detail: failed app with its code");
-            T.Eq("iosAppStoreUpdateFailToInstall", o.Detail, "detail: the detail text as Intune wrote it");
+            T.Check(o != null && o.State == MobileState.Failed && o.Code == null, "detail: failed app");
             T.Check(App(d, "Contoso Teams").State == MobileState.Pending && App(d, "Contoso Teams").Code == null, "detail: pending app, no code");
             T.Check(App(d, "Fabrikam Notes").Intent == MobileIntent.Available && App(d, "Contoso Portal").Intent == MobileIntent.Required, "detail: intent");
-            T.Eq(new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc), o.LastUtc.Value, "detail: app time");
+            T.Eq("Contoso iPhone ADE", d.EnrollmentProfile, "detail: the enrolment profile of the one phone");
             T.Eq(4, d.Compliance.Count, "detail: four compliance policies");
             T.Eq(6, d.Profiles.Count, "detail: five profile states plus the settings catalog profile of the report");
             MobilePolicy r = Pol(d.Profiles, "Contoso iOS restrictions");
@@ -359,8 +346,7 @@ namespace TrackVice.Tests
             T.Check(Pol(d.Compliance, "Contoso Android baseline").Settings[0].Name == "Minimum OS version", "detail: the compliance setting to blame");
             T.Eq("", Pol(d.Compliance, "Contoso Android baseline").Settings[0].Code, "detail: error code 0 is none");
             T.Check(Pol(d.Profiles, "Contoso Wi-Fi").Settings.Count == 0, "detail: settings are not read for a profile that is fine");
-            T.Check(g.Batches == 2 && g.Posts.Count == 4, "detail: two batches and two report calls");
-            T.Check(g.Bodies[g.Posts.IndexOf(V310FakeGraph.Beta + "/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport")].Contains("DeviceId eq '00000000-0000-0000-0000-000000000a01'"), "detail: the report is filtered to the device");
+            T.Check(g.Batches == 2 && g.Posts.Count == 3, "detail: two batches and one report call");
         }
 
         static void DetailPolicies()
@@ -369,7 +355,7 @@ namespace TrackVice.Tests
             T.Eq(MobilePolicyState.NotCompliant, Pol(d.Compliance, "Contoso Android baseline").State, "policy: nonCompliant compliance");
             T.Eq(MobilePolicyState.Ok, Pol(d.Compliance, "Contoso encryption").State, "policy: compliant");
             T.Eq(MobilePolicyState.Pending, Pol(d.Compliance, "Contoso grace policy").State, "policy: grace period");
-            T.Eq(MobilePolicyState.NotApplicable, Pol(d.Compliance, "Contoso brand new state").State, "policy: an unknown state is not alarming");
+            T.Eq(MobilePolicyState.Unknown, Pol(d.Compliance, "Contoso brand new state").State, "policy: a state that is not known is Unknown");
             T.Eq(MobilePolicyState.Error, Pol(d.Profiles, "Contoso email").State, "policy: nonCompliant profile is an error");
             T.Eq(MobilePolicyState.Conflict, Pol(d.Profiles, "Contoso VPN").State, "policy: conflict");
             T.Eq(MobilePolicyState.NotApplicable, Pol(d.Profiles, "Contoso passcode").State, "policy: not applicable");
@@ -410,7 +396,6 @@ namespace TrackVice.Tests
             T.Check(d.Compliance.Count == 0 && d.Apps.Count == 4 && d.Profiles.Count == 6, "part: the other parts are kept");
 
             g = Phone(true);
-            WithPrimary(g);
             inner = g.OnGet;
             DateTime until = Now.AddSeconds(45);
             g.OnGet = delegate (string url)
@@ -451,31 +436,14 @@ namespace TrackVice.Tests
         static void DetailApps()
         {
             V310FakeGraph g = Phone(true);
-            Func<string, string, Dictionary<string, object>> post = g.OnPost;
-            g.OnPost = delegate (string url, string body)
-            {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) throw V310FakeGraph.Status(404, "Not found");
-                return post(url, body);
-            };
-            MobileDetail d = Source(g).ReadDetail(Phone1(true));
-            T.Check(d.Problems.Count == 0 && d.Apps.Count == 3, "apps: the fallback is used when the report is not there");
-            T.Check(App(d, "Contoso Outlook").State == MobileState.Failed && App(d, "Contoso Notes").Intent == MobileIntent.Available && App(d, "Contoso Notes").State == MobileState.NotInstalled, "apps: fallback states and intent");
-            d = Source(g).ReadDetail(Phone1(false));
-            T.Check(d.Apps.Count == 0 && d.Problems.Count == 1 && d.Problems[0].StartsWith("App status not read", StringComparison.Ordinal), "apps: no user, no fallback: one line");
-
-            g.OnPost = delegate (string url, string body)
-            {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) throw V310FakeGraph.Status(403, "Forbidden");
-                return post(url, body);
-            };
             Func<string, Dictionary<string, object>> get = g.OnGet;
             g.OnGet = delegate (string url)
             {
                 if (url.Contains("mobileAppIntentAndStates")) throw V310FakeGraph.Status(403, "Forbidden");
                 return get(url);
             };
-            d = Source(g).ReadDetail(Phone1(true));
-            T.Check(d.Problems.Count == 1 && d.Problems[0].Contains("DeviceManagementConfiguration.Read.All"), "apps: refused twice is one line naming the permission of the primary");
+            MobileDetail d = Source(g).ReadDetail(Phone1(true));
+            T.Check(d.Problems.Count == 1 && d.Problems[0].Contains("DeviceManagementConfiguration.Read.All"), "apps: refused is one line naming the permission");
 
             GraphClient gc = GraphClient.ForTest(delegate (string url, string token, out int status, out string retry) { status = 403; retry = null; return V310FakeGraph.Json("error-403.json"); },
                 delegate (string url, string token, string body, out int status, out string retry) { status = 403; retry = null; return V310FakeGraph.Json("error-403.json"); });
@@ -486,30 +454,9 @@ namespace TrackVice.Tests
             T.Check(apps, "apps: a sign-in that never asked for the permission says so");
 
             g = Phone(true);
-            post = g.OnPost;
-            g.OnPost = delegate (string url, string body)
-            {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) return SetupJson.Obj("something", "else");
-                return post(url, body);
-            };
             g.OnGet = delegate (string url) { if (url.Contains("mobileAppIntentAndStates")) return SetupJson.Obj("odd", 1L); return Phone(true).OnGet(url); };
             d = Source(g).ReadDetail(Phone1(true));
             T.Check(d.Problems.Count == 1 && d.Problems[0].Contains("shape"), "apps: a shape that is not understood is one line");
-
-            g = Phone(true);
-            post = g.OnPost;
-            g.OnPost = delegate (string url, string body)
-            {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal))
-                {
-                    Dictionary<string, object> r = V310FakeGraph.Json("report-apps.json");
-                    r["TotalRowCount"] = 900L;
-                    return r;
-                }
-                return post(url, body);
-            };
-            d = Source(g).ReadDetail(Phone1(true));
-            T.Check(d.Partial && d.Problems.Count == 1 && d.Problems[0].Contains("Only the first 4 of 900"), "apps: more rows than read is said");
         }
 
         static void DetailBatch()
@@ -520,7 +467,6 @@ namespace TrackVice.Tests
             T.Check(d.Problems.Count == 0 && d.Compliance.Count == 4 && d.Profiles.Count == 6, "batch: a refused batch is read call by call");
             T.Check(g.Batches >= 1, "batch: it was tried");
             g = Phone(true);
-            WithPrimary(g);
             Func<string, Dictionary<string, object>> inner = g.OnGet;
             g.OnGet = delegate (string url)
             {
@@ -540,22 +486,18 @@ namespace TrackVice.Tests
         static void DetailNames()
         {
             V310FakeGraph g = Phone(true);
-            Func<string, string, Dictionary<string, object>> post = g.OnPost;
-            g.OnPost = delegate (string url, string body)
-            {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) return V310FakeGraph.Json("report-apps-numeric.json");
-                return post(url, body);
-            };
             Func<string, Dictionary<string, object>> get = g.OnGet;
             g.OnGet = delegate (string url)
             {
                 if (url.Contains("/deviceAppManagement/mobileApps"))
                     return (Dictionary<string, object>)ImeJson.Parse("{\"value\":[{\"id\":\"00000000-0000-0000-0000-00000000f101\",\"displayName\":\"Contoso Mail\"},{\"id\":\"00000000-0000-0000-0000-00000000f102\",\"displayName\":\"Contoso Chat\\u0007\"}]}");
+                if (url.Contains("/mobileAppIntentAndStates/"))
+                    return (Dictionary<string, object>)ImeJson.Parse("{\"managedDeviceIdentifier\":\"00000000-0000-0000-0000-000000000a01\",\"mobileAppList\":[{\"applicationId\":\"00000000-0000-0000-0000-00000000f101\",\"installState\":1},{\"applicationId\":\"00000000-0000-0000-0000-00000000f102\",\"installState\":\"2\",\"errorCode\":\"0x87D12906\"},{\"applicationId\":\"00000000-0000-0000-0000-00000000f103\",\"installState\":-1}]}");
                 return get(url);
             };
             GraphMobileSource s = Source(g);
             MobileDetail d = s.ReadDetail(Phone1(true));
-            T.Eq("Contoso Mail", d.Apps[0].Name, "names: read from the app list when the report has none");
+            T.Eq("Contoso Mail", d.Apps[0].Name, "names: read from the app list when the answer has none");
             T.Eq("Contoso Chat", d.Apps[1].Name, "names: cleaned");
             T.Eq("00000000-0000-0000-0000-00000000f103", d.Apps[2].Name, "names: an app Intune does not name shows its id");
             s.ReadDetail(Phone1(true));
@@ -573,34 +515,29 @@ namespace TrackVice.Tests
         static void Parsers()
         {
             bool ok;
+            int rows;
             long total;
-            List<MobileApp> a = MobileReports.ParseAppReport(V310FakeGraph.Json("report-apps-numeric.json"), out ok, out total);
-            T.Check(ok && a.Count == 5, "report: numeric states");
-            T.Eq(MobileState.Pending, a[2].State, "report: state as text number");
-            T.Eq(MobileState.NotApplicable, a[3].State, "report: not applicable");
-            T.Eq(MobileState.Unknown, a[4].State, "report: a number not known is Unknown");
-            T.Check(a[0].Code == null, "report: hex zero is no code");
-            a = MobileReports.ParseAppReport(V310FakeGraph.Json("report-apps-objects.json"), out ok, out total);
-            T.Check(ok && a.Count == 2 && a[1].Name == "Northwind Chat" && a[1].State == MobileState.Failed && a[1].Code == 0x87D11388u, "report: rows as objects, a decimal error code");
-            a = MobileReports.ParseAppReport((Dictionary<string, object>)ImeJson.Parse("{\"Schema\":[{\"Column\":\"ApplicationId\"}],\"Values\":[[\"x1\"],[],[null],\"junk\"]}"), out ok, out total);
-            T.Check(ok && a.Count == 1 && a[0].State == MobileState.Unknown && a[0].Name == "", "report: missing columns and odd rows");
-            a = MobileReports.ParseAppReport((Dictionary<string, object>)ImeJson.Parse("{\"schema\":[\"ApplicationId\",\"appinstallstate\"],\"values\":[[\"x1\",\"Installed\"]]}"), out ok, out total);
-            T.Check(ok && a.Count == 1 && a[0].State == MobileState.Installed, "report: lower case keys and a schema of names");
-            a = MobileReports.ParseAppReport(null, out ok, out total);
-            T.Check(!ok && a.Count == 0, "report: no answer");
-            a = MobileReports.ParseAppReport((Dictionary<string, object>)ImeJson.Parse("{\"Schema\":[],\"Values\":[]}"), out ok, out total);
-            T.Check(ok && a.Count == 0, "report: an empty report is understood");
+            MobileState[] states = { MobileState.NotApplicable, MobileState.Unknown, MobileState.Installed, MobileState.Failed, MobileState.NotInstalled, MobileState.Failed, MobileState.Pending, MobileState.Unknown };
+            long[] numbers = { -1, 0, 1, 2, 3, 4, 5, 99 };
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                T.Eq(states[i], MobileReports.AppState(numbers[i]), "app state: number " + numbers[i]);
+                T.Eq(states[i], MobileReports.AppState(numbers[i].ToString()), "app state: number as text " + numbers[i]);
+            }
+            MobileTable t;
+            T.Check(MobileTable.Parse((Dictionary<string, object>)ImeJson.Parse("{\"schema\":[\"PolicyId\",\"policystatus\"],\"values\":[[\"x1\",2],[],[null],\"junk\"]}"), out t) && t.Rows.Count == 3 && t.Index("PolicyStatus") == 1, "table: lower case keys, a schema of names, odd rows");
+            T.Check(MobileTable.Parse((Dictionary<string, object>)ImeJson.Parse("{\"value\":[{\"PolicyId\":\"x1\",\"PolicyStatus\":2}]}"), out t) && t.Rows.Count == 1 && t.Index("PolicyStatus") == 1, "table: rows as objects");
+            T.Check(!MobileTable.Parse(null, out t) && MobileTable.Parse((Dictionary<string, object>)ImeJson.Parse("{\"Schema\":[],\"Values\":[]}"), out t), "table: no answer is none, an empty one is a table");
             T.Eq(0x87D11388u, MobileText.Code("0x87D11388").Value, "code: hex");
             T.Eq(0x87D11388u, MobileText.Code(-2016341112L).Value, "code: signed decimal");
             T.Check(MobileText.Code("0") == null && MobileText.Code("nonsense") == null && MobileText.Code(null) == null && MobileText.Code(99999999999999L) == null, "code: none for zero, text and numbers out of range");
-            List<MobilePolicy> c = MobileReports.ParseConfigReport(V310FakeGraph.Json("report-config.json"), out ok);
+            List<MobilePolicy> c = MobileReports.ParseConfigReport(V310FakeGraph.Json("report-config.json"), out ok, out rows, out total);
             T.Check(ok && c.Count == 2 && c[0].State == MobilePolicyState.Ok, "config report: rows");
-            c = MobileReports.ParseConfigReport(SetupJson.Obj("x", 1L), out ok);
+            c = MobileReports.ParseConfigReport(SetupJson.Obj("x", 1L), out ok, out rows, out total);
             T.Check(!ok && c.Count == 0, "config report: another shape");
-            List<MobileApp> f = MobileReports.ParseAppFallback(SetupJson.Obj("value", new List<object>()), out ok);
-            T.Check(ok && f.Count == 0, "fallback: an empty list is understood");
-            f = MobileReports.ParseAppFallback(SetupJson.Obj("mobileAppList", SetupJson.List("junk", SetupJson.Obj("displayName", "Adatum App", "installState", "somethingNew"))), out ok);
-            T.Check(ok && f.Count == 1 && f[0].State == MobileState.Unknown, "fallback: odd entries");
+            bool found;
+            List<MobileApp> f = MobileReports.ParseAppIntentStates(SetupJson.Obj("id", "p1", "mobileAppList", SetupJson.List("junk", SetupJson.Obj("displayName", "Adatum App", "installState", "somethingNew"))), "p1", out ok, out found);
+            T.Check(ok && found && f.Count == 1 && f[0].State == MobileState.Unknown, "apps: odd entries");
         }
     }
 }

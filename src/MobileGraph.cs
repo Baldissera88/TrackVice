@@ -29,6 +29,7 @@ namespace TrackVice
                     case "androidenterprisededicateddevice": return MobileMode.AeDedicated;
                     case "androidenterprisecorporateworkprofile": return MobileMode.AeWorkProfileCorporate;
                 }
+                if (e.StartsWith("androidaosp", StringComparison.Ordinal)) return MobileMode.AndroidAosp;
                 string dt = MobileText.Norm(deviceType);
                 if (dt == "androidforwork" || (name ?? "").IndexOf(WorkProfileName, StringComparison.OrdinalIgnoreCase) >= 0) return MobileMode.AeWorkProfilePersonal;
                 // The policy controller of Google is the agent of a personal work profile.
@@ -41,9 +42,12 @@ namespace TrackVice
             {
                 case "applebulkwithuser":
                 case "applebulkwithoutuser":
+                case "appleacmebulkwithuser":
+                case "appleacmebulkwithoutuser":
                     return MobileMode.AppleAde;
                 case "appleuserenrollment":
                 case "appleuserenrollmentwithserviceaccount":
+                case "appleaccountdrivenuserenrollment":
                     return MobileMode.AppleUserEnrollment;
                 case "userenrollment":
                 case "deviceenrollmentmanager":
@@ -101,6 +105,7 @@ namespace TrackVice
             m.EnrolledUtc = MobileText.Time(MobileText.Find(d, "enrolledDateTime"));
             m.LastSyncUtc = MobileText.Time(MobileText.Find(d, "lastSyncDateTime"));
             m.Compliance = MobileText.Of(d, "complianceState");
+            m.Management = MobileText.Of(d, "managementState");
             m.Mode = MobileModes.Of(p, MobileText.Of(d, "deviceEnrollmentType"), MobileText.Of(d, "managementAgent"), m.Owner, MobileText.Of(d, "deviceType"), m.Name);
             m.Profile = MobileText.Of(d, "enrollmentProfileName");
             m.Supervised = MobileText.Bool(MobileText.Find(d, "isSupervised"));
@@ -129,10 +134,11 @@ namespace TrackVice
         public int MaxPages = 60;
         // The most policies per phone whose settings are read to name the one to blame.
         public int MaxSettingReads = 3;
-        public int AppRows = 500;
+        // The rows of the profiles report are read in pages of this size, and at most this many pages.
+        public const int ReportTop = 50, ReportPages = 20;
+        // A list that failed is tried again after this time.
+        public static readonly TimeSpan ListRetry = TimeSpan.FromMinutes(1);
         public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
-        // The reports tried for the apps of a device when the primary read failed, in this order (see the note at "one phone").
-        public static string[] AppReports = { "retrieveDeviceAppInstallationStatusReport", "getDeviceInstallStatusReport" };
         public const string ConfigReport = "getConfigurationPoliciesReportForDevice";
 
         readonly IGraph g;
@@ -171,6 +177,9 @@ namespace TrackVice
 
         // ---------- the list ----------
 
+        // How the problem line of a list that could not be read begins. WaitUntilUtc is then the time to try again.
+        public const string ListFailedText = "The phones and tablets could not be read: ";
+
         public MobileList ReadList()
         {
             MobileList l = new MobileList();
@@ -201,7 +210,8 @@ namespace TrackVice
             }
             catch (Exception ex)
             {
-                l.Problems.Add("The phones and tablets could not be read: " + Say(ex));
+                l.Problems.Add(ListFailedText + Say(ex));
+                l.WaitUntilUtc = now + ListRetry;
                 if (l.Devices.Count > 0) l.Partial = true;
             }
             return l;
@@ -223,7 +233,8 @@ namespace TrackVice
                 if (value == null)
                 {
                     if (pages == 1 && l.Devices.Count == 0) l.Problems.Add("Microsoft Graph's answer had no list of devices.");
-                    else l.Partial = true;
+                    else { l.Partial = true; l.Problems.Add(ListFailedText + "a page of the answer had no list of devices."); }
+                    l.WaitUntilUtc = now + ListRetry;
                     return;
                 }
                 foreach (Dictionary<string, object> d in MobileText.Items(value))
@@ -263,31 +274,27 @@ namespace TrackVice
                 }
                 return;
             }
-            l.Problems.Add("The phones and tablets could not be read: " + Say(ex));
+            l.Problems.Add(ListFailedText + Say(ex));
+            l.WaitUntilUtc = now + ListRetry;
         }
 
         // ---------- one phone ----------
 
-        // The endpoints of one phone, and what is known about each. Checked against Microsoft Learn on 2026-12-21 (pages read):
-        //  VERIFIED IN DOCUMENTATION
-        //   - GET /users/{id}/mobileAppIntentAndStates (List mobileAppIntentAndStates, beta): delegated DeviceManagementConfiguration.Read.All
-        //     or DeviceManagementManagedDevices.Read.All (Apps.Read.All is not listed). The entity has managedDeviceIdentifier and
-        //     mobileAppList (applicationId, displayName, mobileAppIntent, displayVersion, installState). It is the PRIMARY app source.
-        //     Only the list is documented; filtering by managedDeviceIdentifier is done here, not with $filter (not documented).
-        //   - deviceCompliancePolicyStates and deviceConfigurationStates of a managed device: documented (Configuration.Read.All).
-        //  DOCUMENTED, BUT NOT USABLE FOR "ALL APPS OF ONE PHONE"
-        //   - mobileApps/{id}/deviceStatuses: per app, not per device; the install-state properties were deprecated in May 2023
-        //     (Microsoft Q&A answers), so it is not used.
-        //   - reports/getDeviceInstallStatusReport and reports/retrieveDeviceAppInstallationStatusReport: the Q&A and tech community
-        //     examples use them per APP (filter ApplicationId, required for every report that is based on an application). Whether a
-        //     DeviceId-only filter is accepted is NOT documented. They stay as fallbacks only; a 400 here is likely.
-        //   - exportJobs reportName DeviceInstallStatusByApp: ApplicationId is required, so it cannot list the apps of a phone.
-        //  NOT VERIFIED
-        //   - The batch carrying a POST of a report; users/{id}/mobileAppIntentAndStates/{deviceId} (the id of the entity is not
-        //     documented to be the device id); the shape of the report answers.
-        const string AppsPrimaryPath = "/users/{0}/mobileAppIntentAndStates";
-        const string NeedsAppsPrimary = ScopeConfig + " or " + ScopeDevices;
-        const string NeedsAppsReport = ScopeApps;
+        // The reads of one phone:
+        //   - deviceCompliancePolicyStates and deviceConfigurationStates of the managed device (Configuration.Read.All).
+        //   - reports/getConfigurationPoliciesReportForDevice: every profile, Settings catalog included, as a table.
+        //   - users/{user id}/mobileAppIntentAndStates/{device id}: the apps assigned to the phone and their state
+        //     (Configuration.Read.All or ManagedDevices.Read.All). A phone without a user is asked for with an empty user id.
+        //     When it does not answer, the list users/{user id}/mobileAppIntentAndStates is read and the entry of this phone taken.
+        //   - managedDevices/{id}?$select=enrollmentProfileName, when the list had no enrolment profile.
+        // The app install reports are not used: they are made for one app, not for all apps of one phone.
+        const string NoUserId = "00000000-0000-0000-0000-000000000000";
+        const string NeedsApps = ScopeConfig + " or " + ScopeDevices;
+
+        static string AppsPath(string userId)
+        {
+            return "/users/" + GraphLinks.Segment(userId) + "/mobileAppIntentAndStates";
+        }
 
         sealed class Part
         {
@@ -295,6 +302,10 @@ namespace TrackVice
             public int Status;
             public string Message, Code, Method = "GET", Url;
             public DateTime? Wait;
+            // Sent on its own, not in a batch.
+            public bool Alone;
+            // No answer came because the connection is gone: nothing more is sent for this phone.
+            public bool Lost;
             public bool Ok { get { return Json != null && Status >= 200 && Status < 300; } }
         }
 
@@ -322,12 +333,13 @@ namespace TrackVice
             List<BatchRequest> first = new List<BatchRequest>();
             first.Add(Req("compliance", root + "/deviceCompliancePolicyStates"));
             first.Add(Req("profiles", root + "/deviceConfigurationStates"));
-            BatchRequest rep = Req("report", "/deviceManagement/reports/" + ConfigReport);
-            rep.Method = "POST";
-            rep.Body = MobileReports.ConfigReportBody(device.Id, AppRows);
-            first.Add(rep);
-            if (haveUser) first.Add(Req("apps", string.Format(CultureInfo.InvariantCulture, AppsPrimaryPath, GraphLinks.Segment(device.UserId))));
+            first.Add(ReportReq(device.Id, 0));
+            first.Add(Req("apps", AppsPath(haveUser ? device.UserId : NoUserId) + "/" + GraphLinks.Segment(device.Id)));
+            // The list of phones often has no enrolment profile; the read of one phone has it.
+            if (string.IsNullOrEmpty(device.Profile)) first.Add(Req("device", root + "?$select=id,enrollmentProfileName"));
             Dictionary<string, Part> got = Run(first);
+            bool lost = false;
+            foreach (Part x in got.Values) lost = lost || x.Lost;
 
             Part c = got["compliance"];
             Note(d, "Compliance", c, ScopeConfig);
@@ -351,15 +363,80 @@ namespace TrackVice
             }
             else { statesFailed = true; statesWhy = Why("Configuration profiles", ScopeConfig, p); }
 
-            // Settings catalog profiles are not in deviceConfigurationStates: the report of the device adds them.
-            Part r = got["report"];
-            Note(d, "Profiles report", r, ScopeConfig);
-            bool reportOk = MergeConfigReport(d, r);
-            if (statesFailed && !reportOk) d.Problems.Add(statesWhy);
+            // Settings catalog profiles are not in deviceConfigurationStates: the report of the device adds them. The report has
+            // every kind of profile, so it is enough when the states could not be read, but not the other way round.
+            string reportWhy = ReadProfilesReport(d, device, got["report"], ref lost);
+            if (reportWhy != null) d.Problems.Add(statesFailed ? statesWhy : reportWhy);
 
-            ReadApps(d, device, got.ContainsKey("apps") ? got["apps"] : null);
-            ReadSettings(d, root);
+            ReadApps(d, device, got["apps"], ref lost);
+            if (got.ContainsKey("device"))
+            {
+                Note(d, ProfilePart, got["device"], ScopeDevices);
+                if (got["device"].Ok) d.EnrollmentProfile = MobileText.Of(got["device"].Json, "enrollmentProfileName");
+            }
+            if (!lost) ReadSettings(d, root);
         }
+
+        // The part of the diagnostics for the name of the enrolment profile. When it fails, only Copy diagnostics says so.
+        public const string ProfilePart = "Enrolment profile";
+        public const string ReportPart = "Profiles report";
+
+        static BatchRequest ReportReq(string deviceId, int skip)
+        {
+            BatchRequest r = Req("report", "/deviceManagement/reports/" + ConfigReport);
+            r.Method = "POST";
+            r.Body = MobileReports.ConfigReportBody(deviceId, ReportTop, skip);
+            return r;
+        }
+
+        // The rows of the report into the profiles, page after page. first is the answer the batch gave: when it holds no table
+        // the report is sent alone, once. Null when everything was read, else the line for the person.
+        string ReadProfilesReport(MobileDetail d, MobileDevice device, Part first, ref bool lost)
+        {
+            const string what = "Settings catalog profiles";
+            Part part = first;
+            int skip = 0;
+            for (int page = 0; page < ReportPages; page++)
+            {
+                if (page > 0)
+                {
+                    if (d.WaitUntilUtc.HasValue) return what + " not read in full: " + WaitText(d.WaitUntilUtc.Value);
+                    part = GetAlone(ReportReq(device.Id, skip));
+                }
+                bool ok;
+                int rows;
+                long total;
+                List<MobilePolicy> got = ReportRows(part, out ok, out rows, out total);
+                Note(d, ReportPart, part, ScopeConfig);
+                bool refused = part.Status == 401 || part.Status == 403;
+                if (!ok && !part.Alone && !part.Lost && !refused && !d.WaitUntilUtc.HasValue)
+                {
+                    part = GetAlone(ReportReq(device.Id, skip));
+                    got = ReportRows(part, out ok, out rows, out total);
+                    Note(d, ReportPart, part, ScopeConfig);
+                }
+                lost = lost || part.Lost;
+                if (!ok) return Why(what, ScopeConfig, part);
+                foreach (MobilePolicy p in got) MobileReports.AddWorst(d.Profiles, p);
+                skip += rows;
+                if (rows == 0 || (total >= 0 ? skip >= total : rows < ReportTop)) return null;
+            }
+            return "Only the first " + skip.ToString(CultureInfo.InvariantCulture) + " rows of the profiles report were read.";
+        }
+
+        static List<MobilePolicy> ReportRows(Part part, out bool ok, out int rows, out long total)
+        {
+            ok = false;
+            rows = 0;
+            total = -1;
+            if (!part.Ok) return null;
+            List<MobilePolicy> l = MobileReports.ParseConfigReport(part.Json, out ok, out rows, out total);
+            if (!ok) part.Message = NotUnderstood;
+            return l;
+        }
+
+        // For the diagnostics: Graph answered, but not in a shape that is known here.
+        const string NotUnderstood = "Answer not understood.";
 
         // Records what a read did (always) and the wait it asked for (when it did).
         void Note(MobileDetail d, string part, Part p, string needs)
@@ -390,9 +467,17 @@ namespace TrackVice
                 foreach (BatchRequest r in reqs) { Part t = FromRequest(r); t.Status = 429; t.Wait = w.RetryAfterUtc; t.Code = w.Code; res[r.Id] = t; }
                 return res;
             }
-            catch (GraphException) { answers = null; }
-            catch (Exception) { answers = null; }
+            catch (Exception ex)
+            {
+                if (ConnectionLoss.Is(ex))
+                {
+                    foreach (BatchRequest r in reqs) res[r.Id] = LostPart(r, Say(ex));
+                    return res;
+                }
+                answers = null;
+            }
             bool waiting = false;
+            string gone = null;
             DateTime until = DateTime.MinValue;
             foreach (BatchRequest r in reqs)
             {
@@ -401,7 +486,8 @@ namespace TrackVice
                 Part part;
                 if (a == null || a.Status == 0)
                 {
-                    if (waiting) { part = FromRequest(r); part.Status = 429; part.Wait = until; }
+                    if (gone != null) part = LostPart(r, gone);
+                    else if (waiting) { part = FromRequest(r); part.Status = 429; part.Wait = until; }
                     else part = GetAlone(r);
                 }
                 else
@@ -413,6 +499,7 @@ namespace TrackVice
                     else if (!a.Ok) { part.Message = ErrorText(a.Json); part.Code = ErrorCode(a.Json); }
                     if (a.Ok && a.Json == null) part.Json = new Dictionary<string, object>();
                 }
+                if (part.Lost) gone = part.Message;
                 if (part.Wait.HasValue) { waiting = true; if (part.Wait.Value > until) until = part.Wait.Value; }
                 res[r.Id] = part;
             }
@@ -427,9 +514,18 @@ namespace TrackVice
             return p;
         }
 
+        static Part LostPart(BatchRequest r, string why)
+        {
+            Part p = FromRequest(r);
+            p.Lost = true;
+            p.Message = why;
+            return p;
+        }
+
         Part GetAlone(BatchRequest r)
         {
             Part part = FromRequest(r);
+            part.Alone = true;
             try
             {
                 part.Json = r.Method == "POST" ? g.Post(Beta + r.Url, r.Body) : g.Get(Beta + r.Url);
@@ -438,6 +534,7 @@ namespace TrackVice
             }
             catch (GraphException ex)
             {
+                if (ConnectionLoss.Is(ex)) return LostPart(r, Say(ex));
                 part.Status = ex.Status == 0 ? 500 : ex.Status;
                 part.Code = ex.Code;
                 DateTime? until = WaitUntil(ex, Clock());
@@ -446,6 +543,7 @@ namespace TrackVice
             }
             catch (Exception ex)
             {
+                if (ConnectionLoss.Is(ex)) return LostPart(r, Say(ex));
                 part.Status = 500;
                 part.Message = Say(ex);
             }
@@ -483,100 +581,34 @@ namespace TrackVice
             return what + " not read: " + (p.Message ?? "HTTP " + p.Status.ToString(CultureInfo.InvariantCulture)) + (p.Message == null ? "." : "");
         }
 
-        bool MergeConfigReport(MobileDetail d, Part part)
-        {
-            try
-            {
-                if (part == null || !part.Ok) return false;
-                bool ok;
-                List<MobilePolicy> rows = MobileReports.ParseConfigReport(part.Json, out ok);
-                if (!ok) return false;
-                foreach (MobilePolicy np in rows)
-                {
-                    MobilePolicy have = null;
-                    foreach (MobilePolicy x in d.Profiles)
-                        if ((np.Id.Length > 0 && string.Equals(x.Id, np.Id, StringComparison.OrdinalIgnoreCase)) || (np.Id.Length == 0 && string.Equals(x.Name, np.Name, StringComparison.OrdinalIgnoreCase))) { have = x; break; }
-                    if (have == null) d.Profiles.Add(np);
-                }
-                return true;
-            }
-            catch (Exception) { return false; }
-        }
+        const string NoAppList = "App status not read: Intune has no app list for this phone yet.";
 
-        // The apps of the phone. The answer of the batch (users/{id}/mobileAppIntentAndStates) is the primary. Only when it did
-        // not come, and Graph did not ask to wait, the reports are tried one after the other, then the old single read.
-        void ReadApps(MobileDetail d, MobileDevice device, Part primary)
+        // The apps of the phone. The answer of the batch is about this phone alone. Only when it did not come, and Graph did not
+        // ask to wait, the list of the user is read and the entry of this phone taken.
+        void ReadApps(MobileDetail d, MobileDevice device, Part primary, ref bool lost)
         {
-            string firstWhy = null;
-            List<MobileApp> apps = null;
-            long total = -1;
-            // Graph asked to wait in the batch of this read: nothing more is sent for the apps.
-            bool waited = d.WaitUntilUtc.HasValue;
-            if (waited) firstWhy = "App status not read: " + WaitText(d.WaitUntilUtc.Value);
-            string primaryNeeds = Has(ScopeDevices) == true ? ScopeDevices : ScopeConfig;
-            if (primary != null)
+            string needs = Has(ScopeDevices) == true ? ScopeDevices : ScopeConfig;
+            string why;
+            List<MobileApp> apps = AppsOf(primary, device.Id, needs, out why);
+            Note(d, "Apps", primary, NeedsApps);
+            bool refused = primary.Status == 401 || primary.Status == 403;
+            if (apps == null && !lost && !refused && !d.WaitUntilUtc.HasValue && !string.IsNullOrEmpty(device.UserId))
             {
-                Note(d, "Apps", primary, NeedsAppsPrimary);
-                if (primary.Ok)
-                {
-                    bool ok;
-                    List<MobileApp> got = MobileReports.ParseAppIntentStates(primary.Json, device.Id, out ok);
-                    if (ok) apps = got;
-                    else firstWhy = "App status not read: Intune's answer was in a shape TrackVice does not know.";
-                }
-                else
-                {
-                    firstWhy = Why("App status", primaryNeeds, primary);
-                    waited = waited || primary.Wait.HasValue || primary.Status == 429;
-                }
-            }
-            if (apps == null && !waited)
-            {
-                // Fallbacks, each only after the one before failed, none while Graph asks to wait.
-                foreach (string name in AppReports)
-                {
-                    if (waited) break;
-                    BatchRequest rq = Req("app", "/deviceManagement/reports/" + name);
-                    rq.Method = "POST";
-                    rq.Body = MobileReports.AppReportBody(device.Id, AppRows);
-                    Part part = GetAlone(rq);
-                    Note(d, "Apps (report)", part, NeedsAppsReport);
-                    if (part.Ok)
-                    {
-                        bool ok;
-                        List<MobileApp> got = MobileReports.ParseAppReport(part.Json, out ok, out total);
-                        if (ok) { apps = got; break; }
-                        if (firstWhy == null) firstWhy = "App status not read: Intune's answer was in a shape TrackVice does not know.";
-                    }
-                    else
-                    {
-                        if (firstWhy == null) firstWhy = Why("App status", ScopeApps, part);
-                        if (part.Wait.HasValue) { waited = true; firstWhy = Why("App status", ScopeApps, part); }
-                    }
-                }
-                // The single read by device id: the id of the entity is not documented to be the device id.
-                if (apps == null && !waited && !string.IsNullOrEmpty(device.UserId))
-                {
-                    BatchRequest rq = Req("old", string.Format(CultureInfo.InvariantCulture, AppsPrimaryPath, GraphLinks.Segment(device.UserId)) + "/" + GraphLinks.Segment(device.Id));
-                    Part part = GetAlone(rq);
-                    Note(d, "Apps (single read)", part, NeedsAppsPrimary);
-                    if (part.Ok)
-                    {
-                        bool ok;
-                        List<MobileApp> got = MobileReports.ParseAppFallback(part.Json, out ok);
-                        if (ok) apps = got;
-                    }
-                    else if (part.Wait.HasValue) firstWhy = Why("App status", ScopeApps, part);
-                }
+                Part list = GetAlone(Req("applist", AppsPath(device.UserId)));
+                string listWhy;
+                apps = AppsOf(list, device.Id, needs, out listWhy);
+                Note(d, "Apps (list of the user)", list, NeedsApps);
+                lost = lost || list.Lost;
+                if (list.Ok || list.Wait.HasValue) why = listWhy;
             }
             if (apps == null)
             {
-                d.Problems.Add(firstWhy ?? "App status not read.");
+                d.Problems.Add(why);
                 return;
             }
             // A shared app name table, read once per sign-in.
             Dictionary<string, string> names = null;
-            foreach (MobileApp a in apps) if (a.Name.Length == 0) { names = AppNames(d); break; }
+            if (!lost) foreach (MobileApp a in apps) if (a.Name.Length == 0) { names = AppNames(d); break; }
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (MobileApp a in apps)
             {
@@ -585,17 +617,37 @@ namespace TrackVice
                 if (!seen.Add(a.AppId.Length > 0 ? a.AppId : a.Name)) continue;
                 d.Apps.Add(a);
             }
-            if (total > apps.Count) d.Problems.Add("Only the first " + apps.Count.ToString(CultureInfo.InvariantCulture) + " of " + total.ToString(CultureInfo.InvariantCulture) + " apps were read.");
+        }
+
+        // The apps an answer gives for the phone, or null and why there are none.
+        List<MobileApp> AppsOf(Part part, string deviceId, string needs, out string why)
+        {
+            why = null;
+            if (!part.Ok) { why = Why("App status", needs, part); return null; }
+            bool understood, found;
+            List<MobileApp> got = MobileReports.ParseAppIntentStates(part.Json, deviceId, out understood, out found);
+            if (found) return got;
+            why = understood ? NoAppList : Why("App status", needs, part);
+            part.Message = understood ? "No entry for this phone." : NotUnderstood;
+            return null;
         }
 
         // The settings of the policies that are not fine, to name the setting to blame. Reads at most MaxSettingReads (3), in
-        // one batch.
+        // one batch. Those with a problem come first, a profile and a compliance policy in turn; then those that are pending.
         void ReadSettings(MobileDetail d, string root)
         {
             List<BatchRequest> reqs = new List<BatchRequest>();
             Dictionary<string, MobilePolicy> byId = new Dictionary<string, MobilePolicy>();
-            foreach (MobilePolicy p in d.Compliance) Want(reqs, byId, p, root + "/deviceCompliancePolicyStates/");
-            foreach (MobilePolicy p in d.Profiles) Want(reqs, byId, p, root + "/deviceConfigurationStates/");
+            foreach (bool bad in new bool[] { true, false })
+            {
+                List<MobilePolicy> profiles = d.Profiles.FindAll(delegate (MobilePolicy p) { return Asks(p, bad); });
+                List<MobilePolicy> compliance = d.Compliance.FindAll(delegate (MobilePolicy p) { return Asks(p, bad); });
+                for (int i = 0; i < Math.Max(profiles.Count, compliance.Count); i++)
+                {
+                    if (i < profiles.Count) Want(reqs, byId, profiles[i], root + "/deviceConfigurationStates/");
+                    if (i < compliance.Count) Want(reqs, byId, compliance[i], root + "/deviceCompliancePolicyStates/");
+                }
+            }
             if (reqs.Count == 0) return;
             // Graph asked to wait during this read: the settings are not asked for now.
             if (d.WaitUntilUtc.HasValue && d.WaitUntilUtc.Value > Clock()) return;
@@ -614,10 +666,16 @@ namespace TrackVice
             if (read == 0 && failed != null) d.Problems.Add(failed);
         }
 
+        static bool Asks(MobilePolicy p, bool bad)
+        {
+            if (p.Id.Length == 0 || p.Settings.Count > 0 || p.FromReport) return false;
+            if (bad) return p.State == MobilePolicyState.Error || p.State == MobilePolicyState.Conflict || p.State == MobilePolicyState.NotCompliant;
+            return p.State == MobilePolicyState.Pending;
+        }
+
         void Want(List<BatchRequest> reqs, Dictionary<string, MobilePolicy> byId, MobilePolicy p, string prefix)
         {
-            if (reqs.Count >= MaxSettingReads || p.Id.Length == 0 || p.Settings.Count > 0) return;
-            if (p.State == MobilePolicyState.Ok || p.State == MobilePolicyState.NotApplicable) return;
+            if (reqs.Count >= MaxSettingReads) return;
             string id = "s" + reqs.Count.ToString(CultureInfo.InvariantCulture);
             reqs.Add(Req(id, prefix + GraphLinks.Segment(p.Id) + "/settingStates"));
             byId[id] = p;
