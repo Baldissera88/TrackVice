@@ -226,12 +226,12 @@ namespace TrackVice
             signIn = new VaultSignIn(web, target, ClientId(), null);
             signInHost = target.LoginHost;
             VaultSignIn s = signIn;
-            s.TokenChanged = delegate (string rt)
+            SignInKeeper.FollowVault(s, delegate (string rt)
             {
                 secrets.Save("VaultToken", rt);
                 settings.Set("VaultLogin", signInHost);
                 settings.Set("VaultAccount", s.Account);
-            };
+            });
         }
 
         void StartSignIn()
@@ -283,9 +283,8 @@ namespace TrackVice
         void SignOut()
         {
             signIn = null;
+            SignInKeeper.SignOutVault(settings);
             secrets.Save("VaultToken", null);
-            settings.Set("VaultLogin", null);
-            settings.Set("VaultAccount", null);
             Say("Signed out of the Key Vault. The customers on this PC are kept.", false);
             SetStatus(Describe());
         }

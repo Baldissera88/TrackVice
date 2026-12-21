@@ -250,6 +250,8 @@ namespace TrackVice
         public string Account;
         string access, refresh;
         DateTime expires;
+        bool closed;
+        readonly object gate = new object();
         // Called with each new refresh token.
         public Action<string> TokenChanged;
 
@@ -269,6 +271,19 @@ namespace TrackVice
         public string RefreshToken
         {
             get { return refresh; }
+        }
+
+        // Signed out: the tokens are gone, and a renewal that is under way is refused when its answer comes, so it does not
+        // write the sign-in back.
+        public void Close()
+        {
+            lock (gate)
+            {
+                closed = true;
+                access = refresh = null;
+                TokenChanged = null;
+            }
+            browser.Cancel();
         }
 
         // A sign-in kept from an earlier start. The first call gets a fresh access token with it.
@@ -395,29 +410,43 @@ namespace TrackVice
         {
             string t = Http.Str(r, "access_token");
             if (string.IsNullOrEmpty(t)) return false;
-            access = t;
-            string rt = Http.Str(r, "refresh_token");
-            if (!string.IsNullOrEmpty(rt) && rt != refresh)
+            lock (gate)
             {
-                refresh = rt;
-                Action<string> changed = TokenChanged;
-                if (changed != null) { try { changed(rt); } catch (Exception) { } }
+                if (closed) return false;
+                access = t;
+                if (Account == null) Account = WebLinks.Plain(WebSignIn.AccountOf(t), 120);
+                string rt = Http.Str(r, "refresh_token");
+                if (!string.IsNullOrEmpty(rt) && rt != refresh)
+                {
+                    refresh = rt;
+                    Action<string> changed = TokenChanged;
+                    if (changed != null) { try { changed(rt); } catch (Exception) { } }
+                }
+                long? e = ImeJson.Long(ImeJson.Get(r, "expires_in"));
+                expires = DateTime.UtcNow.AddSeconds(Math.Max(0, Math.Min(e ?? 3600, 86400)) - 120);
             }
-            long? e = ImeJson.Long(ImeJson.Get(r, "expires_in"));
-            expires = DateTime.UtcNow.AddSeconds(Math.Max(0, Math.Min(e ?? 3600, 86400)) - 120);
-            if (Account == null) Account = WebLinks.Plain(WebSignIn.AccountOf(t), 120);
             return true;
         }
 
         // The current access token, renewed with the refresh token when it is about to expire.
         public string Token()
         {
-            if (access != null && (DateTime.UtcNow < expires || refresh == null)) return access;
-            if (refresh == null) throw new SetupException("Not signed in.");
+            string rt;
+            lock (gate)
+            {
+                if (access != null && (DateTime.UtcNow < expires || refresh == null)) return access;
+                rt = refresh;
+            }
+            if (rt == null) throw new SetupException("Not signed in.");
             Dictionary<string, object> r = Post(Authority + "token",
-                "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(refresh) + "&scope=" + Uri.EscapeDataString(Scopes));
-            if (!Take(r)) throw new SetupException("The sign-in has expired. Sign in again. " + Explain(r));
-            return access;
+                "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(rt) + "&scope=" + Uri.EscapeDataString(Scopes));
+            bool taken = Take(r);
+            lock (gate)
+            {
+                if (closed) throw new SetupException("Signed out. Sign in again.");
+                if (taken) return access;
+            }
+            throw new SetupException("The sign-in has expired. Sign in again. " + Explain(r));
         }
     }
 

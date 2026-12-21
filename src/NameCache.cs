@@ -98,6 +98,17 @@ namespace TrackVice
             catch (Exception) { }
         }
 
+        // Every names file of this folder (Sign out everywhere).
+        public void DeleteAll()
+        {
+            try
+            {
+                if (!Directory.Exists(folder)) return;
+                foreach (string f in Directory.GetFiles(folder)) { try { File.Delete(f); } catch (Exception) { } }
+            }
+            catch (Exception) { }
+        }
+
         // IDs in a session that still show as an ID because their name is not known: platform scripts, apps and remediations.
         public static List<string> Unknown(Session s, Dictionary<string, string> known)
         {

@@ -184,33 +184,41 @@ namespace TrackVice
         // Keeps a sign-in for the customer in use, encrypted for this Windows user, and follows each new token.
         void KeepSignIn(GraphClient g)
         {
-            if (g == null || !g.SignedIn) return;
-            string key = IntuneKey;
-            g.TokenChanged = delegate (string rt) { SaveSignIn(key, g, rt); };
-            string now = g.RefreshToken;
-            if (!string.IsNullOrEmpty(now)) SaveSignIn(key, g, now);
-        }
-
-        static void SaveSignIn(string key, GraphClient g, string rt)
-        {
-            Secret.Save("GraphToken|" + key, rt);
-            Prefs.Set("GraphScopes|" + key, g.Scopes);
-            Prefs.Set("GraphAccount|" + key, g.Account);
-            Prefs.Set("GraphClient|" + key, g.ClientId);
-            Prefs.Set("GraphTenantOf|" + key, g.Tenant);
+            SignInKeeper.Keep(new PrefsSecrets(), new PrefsSettingStore(), IntuneKey, g);
         }
 
         // Settings > Sign out: the kept sign-in and names of the customer in use are deleted.
         public static void SignOutIntune()
         {
             string key = IntuneKey;
-            Prefs.Set("GraphToken|" + key, null);
-            Prefs.Set("GraphScopes|" + key, null);
-            Prefs.Set("GraphAccount|" + key, null);
-            new NameCache(NameCache.DefaultFolder).Delete(key);
-            new NameCache(NameCache.DefaultFolder).Delete(AgentNameCache.FileKey(key));
-            SignIns.Clear();
+            // What is in memory first, so that it is not written back to the files.
+            agentNames.Forget(key);
+            AgentSeen.Forget(key);
+            SignInKeeper.SignOut(new PrefsSettingStore(), key, NameCache.DefaultFolder);
             SignedOut = true;
+        }
+
+        // Security check > Sign out everywhere: every kept sign-in on this PC, and every name read with one.
+        public static int SignOutEverywhere(IEnumerable<string> valueNames)
+        {
+            agentNames.Clear();
+            AgentSeen.Clear();
+            int n = SignInKeeper.SignOutAll(new PrefsSettingStore(), valueNames, NameCache.DefaultFolder);
+            SignedOut = true;
+            return n;
+        }
+
+        // After a window that can sign out has closed: what the main window still holds of the sign-in goes. True when it did.
+        bool DropSignIn()
+        {
+            if (!SignedOut) return false;
+            SignedOut = false;
+            if (graph != null) graph.Close();
+            graph = null;
+            intuneCatalog = null;
+            ForgetMobile();
+            ForgetIntuneNames();
+            return true;
         }
 
         public static bool SignedOut;

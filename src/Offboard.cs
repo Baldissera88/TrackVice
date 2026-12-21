@@ -616,6 +616,8 @@ namespace TrackVice
         public static string Forget(CustomerBook book, ISecretStore secrets, ISettingStore settings, string customer, Action<string> extra)
         {
             int n = 0;
+            // First, as it ends the customer's sign-in: a read that still runs cannot write it back after it is deleted here.
+            if (extra != null) extra(customer);
             bool inBook = book != null && book.Find(customer) != null;
             if (inBook) book.Remove(customer);
             foreach (string s in SecretNames(customer))
@@ -632,7 +634,6 @@ namespace TrackVice
                     if (!string.IsNullOrEmpty(settings.Get(s))) n++;
                     settings.Set(s, null);
                 }
-            if (extra != null) extra(customer);
             if (!inBook && n == 0) return customer + " was not kept on this PC any more";
             return "Forgot " + customer + (inBook ? "" : " (it was not in the customer list)") + ", and " + n + " secret" + (n == 1 ? "" : "s") + " and sign-in" + (n == 1 ? "" : "s") + " kept for it";
         }

@@ -199,12 +199,9 @@ namespace TrackVice
             switch (line.ActionId)
             {
                 case PcSecurity.DoSignOutAll:
-                    if (demo) { note.Say("Deletes the kept Intune sign-ins of every customer on this PC.", false); break; }
-                    if (MessageBox.Show(this, "Delete the kept Intune sign-ins of " + facts.SignedIn.Count + (facts.SignedIn.Count == 1 ? " customer" : " customers") + " on this PC? The next Intune read asks for a new sign-in. Nothing changes in the tenants.", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) break;
-                    int n = 0;
-                    foreach (string v in SavedSignIns.Values(PrefNames())) { Prefs.Set(v, null); n++; }
-                    SignIns.Clear();
-                    MainForm.SignedOut = true;
+                    if (demo) { note.Say("Deletes the kept Intune sign-ins of every customer on this PC, the Key Vault sign-in and the names read from Intune.", false); break; }
+                    if (MessageBox.Show(this, PcSecurity.SignOutAllQuestion(facts), Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) break;
+                    int n = MainForm.SignOutEverywhere(PrefNames());
                     note.Say(n > 0 ? "Signed out everywhere on this PC." : "No sign-in was kept.", false);
                     RunChecks();
                     break;
@@ -278,14 +275,7 @@ namespace TrackVice
                 d.ShowDialog(this);
                 after = d.After;
             }
-            if (SignedOut)
-            {
-                SignedOut = false;
-                graph = null;
-                intuneCatalog = null;
-                ForgetIntuneNames();
-                Status("Signed out of Intune for every customer on this PC.");
-            }
+            if (DropSignIn()) Status("Signed out of Intune for every customer on this PC, and of the Key Vault.");
             if (after == PcSecurity.DoStorage) OpenSettings(SettingsCatalog.Storage, null);
         }
 

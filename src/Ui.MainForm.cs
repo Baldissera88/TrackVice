@@ -1952,7 +1952,9 @@ namespace TrackVice
             sccmCatalog = null;
             agentCatalog = null;
             ForgetMobile();
-            if (e.KeepSignIn) return;
+            if (e.KeepSignIn) { SignInKeeper.Use(IntuneKey, graph); return; }
+            // A device that is watched goes on with its sign-in, but nothing of it is kept for the customer any more.
+            if (graph != null) graph.Detach();
             intuneCatalog = null;
             graph = null;
             ForgetIntuneNames();
@@ -2066,16 +2068,7 @@ namespace TrackVice
         // After Settings closes: the sign-out, a restart as administrator, reading the device again, and a new layout.
         void AfterSettings(SettingsDialog d)
         {
-            if (SignedOut)
-            {
-                SignedOut = false;
-                graph = null;
-                intuneCatalog = null;
-                ForgetMobile();
-                ForgetIntuneNames();
-                agentNames.Forget(IntuneKey);
-                Status("Signed out of Intune. The kept names are deleted.");
-            }
+            if (DropSignIn()) Status("Signed out of Intune. The kept names are deleted.");
             if (d.RestartRequested)
             {
                 // The Settings page may end the dialog after it asked: each request is acted on once.
