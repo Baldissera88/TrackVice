@@ -175,6 +175,13 @@ namespace TrackVice.Tests
             n.Set("PC1", "x");
             T.Check(Aside("notes4.txt") == 1 && new DeviceNotes(p).Count == 1, "broken: the old notes file is kept aside and a new one written");
 
+            string s = P("aside.txt");
+            File.WriteAllText(s, "a");
+            string one = LocalFiles.SetAside(s, Now);
+            File.WriteAllText(s, "b");
+            string two = LocalFiles.SetAside(s, Now);
+            T.Check(one != null && two != null && one != two && File.ReadAllText(one) == "a" && File.ReadAllText(two) == "b", "broken: two in one second are both kept");
+
             p = P("hidden4.json");
             File.WriteAllText(p, "{ not JSON");
             new HiddenDevices(p).Hide("Contoso", new string[] { "a" });

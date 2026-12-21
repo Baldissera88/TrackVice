@@ -95,6 +95,8 @@ namespace TrackVice.Tests
                 LocalFiles.Write(p, "two", new UTF8Encoding(false));
                 T.Eq("two", File.ReadAllText(p), "the file is replaced");
                 T.Check(!File.Exists(p + ".tmp"), "and nothing is left beside it");
+                // "two" is no history: a save would keep it aside.
+                File.Delete(p);
 
                 DeploymentHistory h = SomeHistory();
                 T.Check(h.Count == 2 && h.Save(p), "a history is saved");

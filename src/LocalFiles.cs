@@ -156,7 +156,13 @@ namespace TrackVice
             {
                 if (!File.Exists(path)) return null;
                 string to = path + BrokenSuffix + "-" + nowUtc.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-                if (File.Exists(to)) return null;
+                // Two in one second.
+                string first = to;
+                for (int i = 2; File.Exists(to); i++)
+                {
+                    if (i > 9) return null;
+                    to = first + "-" + i.ToString(CultureInfo.InvariantCulture);
+                }
                 File.Move(path, to);
                 return to;
             }
