@@ -32,6 +32,20 @@ namespace TrackVice
         }
     }
 
+    // The short words for what put a phone in Needs attention or Waiting, to count them under the group's name.
+    public static class MobileCause
+    {
+        public const string NotCompliant = "not compliant", ComplianceConflict = "in compliance conflict", ComplianceError = "with a compliance error",
+            AppFailed = "with a failed app", ProfileProblem = "with a profile problem", PolicyProblem = "with a compliance policy problem",
+            AppPending = "with an app pending", ProfilePending = "with a profile pending", GracePeriod = "in the grace period", JustEnrolled = "just enrolled";
+
+        // True for the causes that come from the compliance state Intune gives in the list, before any app or profile is read.
+        public static bool FromList(string cause)
+        {
+            return cause == NotCompliant || cause == ComplianceConflict || cause == ComplianceError;
+        }
+    }
+
     // Which group a phone is in, and why, in one line.
     public static class MobileJudge
     {
@@ -66,7 +80,7 @@ namespace TrackVice
 
             // 1. Needs attention: something failed or is not compliant.
             List<string> bad = new List<string>();
-            string first = null, firstWorst = "";
+            string first = null, firstWorst = "", cause = "";
             DateTime? since = null;
             if (full)
             {
@@ -75,12 +89,14 @@ namespace TrackVice
                     if (a.Intent != MobileIntent.Required || a.State != MobileState.Failed) continue;
                     string name = Nice(a.Name, "An app");
                     MobileErrorText e = MobileErrors.ForApp(a, plat);
+                    if (bad.Count == 0) cause = MobileCause.AppFailed;
                     Note(bad, ref first, ref firstWorst, ref since, name + " failed. " + e.Line, name, a.LastUtc);
                 }
                 foreach (MobilePolicy p in detail.Profiles)
                 {
                     if (p.State != MobilePolicyState.Error && p.State != MobilePolicyState.Conflict) continue;
                     string name = Nice(p.Name, "A profile");
+                    if (bad.Count == 0) cause = MobileCause.ProfileProblem;
                     string text = name + (p.State == MobilePolicyState.Conflict ? " has a conflict." : " has an error.");
                     MobileSetting s = FirstBad(p);
                     if (s != null && !string.IsNullOrEmpty(s.Name)) text += " Setting: " + Txt.Clean(s.Name, Name, false) + ".";
@@ -91,6 +107,7 @@ namespace TrackVice
                 {
                     if (p.State != MobilePolicyState.NotCompliant && p.State != MobilePolicyState.Error && p.State != MobilePolicyState.Conflict) continue;
                     string name = Nice(p.Name, "A compliance policy");
+                    if (bad.Count == 0) cause = MobileCause.PolicyProblem;
                     MobileSetting s = FirstBad(p);
                     string text = p.State == MobilePolicyState.NotCompliant ? "Not compliant" : (p.State == MobilePolicyState.Conflict ? "Compliance conflict" : "Compliance error");
                     text += s != null && !string.IsNullOrEmpty(s.Name) ? ": " + Txt.Clean(s.Name, Name, false) + "." : " (" + name + ").";
@@ -99,12 +116,14 @@ namespace TrackVice
             }
             if (bad.Count == 0 && (comp == "noncompliant" || comp == "conflict" || comp == "error"))
             {
+                cause = comp == "noncompliant" ? MobileCause.NotCompliant : (comp == "conflict" ? MobileCause.ComplianceConflict : MobileCause.ComplianceError);
                 string text = comp == "noncompliant" ? "Not compliant." : (comp == "conflict" ? "Compliance conflict." : "Compliance error.");
                 Note(bad, ref first, ref firstWorst, ref since, text, "Compliance", last);
             }
             if (bad.Count > 0)
             {
                 v.Group = MobileGroup.Attention;
+                v.Cause = cause;
                 v.Reason = first + (bad.Count > 1 ? " " + (bad.Count - 1) + (bad.Count == 2 ? " more problem." : " more problems.") : "");
                 v.Worst = firstWorst;
                 v.SinceUtc = since ?? last;
@@ -172,6 +191,7 @@ namespace TrackVice
             if (wait.Count > 0)
             {
                 v.Group = MobileGroup.Waiting;
+                v.Cause = apps > 0 ? MobileCause.AppPending : profiles > 0 ? MobileCause.ProfilePending : comp == "ingraceperiod" ? MobileCause.GracePeriod : MobileCause.JustEnrolled;
                 v.Reason = string.Join(" ", wait.ToArray());
                 v.Worst = waitWorst;
                 v.SinceUtc = waitSince ?? last;

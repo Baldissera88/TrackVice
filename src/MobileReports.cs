@@ -240,7 +240,10 @@ namespace TrackVice
 
         public static MobileIntent AppIntent(string raw)
         {
-            return MobileText.Norm(raw).IndexOf("available", StringComparison.Ordinal) >= 0 ? MobileIntent.Available : MobileIntent.Required;
+            string n = MobileText.Norm(raw);
+            // "requiredAndAvailableInstall" is required; "available", "notAvailable" and "exclude" are not.
+            if (n.IndexOf("required", StringComparison.Ordinal) >= 0) return MobileIntent.Required;
+            return n.IndexOf("available", StringComparison.Ordinal) >= 0 || n == "exclude" ? MobileIntent.Available : MobileIntent.Required;
         }
 
         // The rows of the app status report for one device. understood is false when the answer has no rows array at all.
@@ -277,7 +280,45 @@ namespace TrackVice
             return apps;
         }
 
-        // ----- apps fallback: users/{id}/mobileAppIntentAndStates/{deviceId} (to verify, old) -----
+        // ----- apps, primary: users/{id}/mobileAppIntentAndStates (documented, beta) -----
+
+        // The list of the user: { value: [ { managedDeviceIdentifier, mobileAppList: [...] } ] }. Only the entries of this phone
+        // count. A user with other phones has their entries too; an entry without managedDeviceIdentifier is taken as this phone's
+        // only when no entry names a device. understood is false when the answer is neither a list nor an entity.
+        public static List<MobileApp> ParseAppIntentStates(Dictionary<string, object> reply, string deviceId, out bool understood)
+        {
+            understood = false;
+            List<MobileApp> none = new List<MobileApp>();
+            if (reply == null) return none;
+            string want = (deviceId ?? "").Trim('{', '}');
+            List<Dictionary<string, object>> entries = new List<Dictionary<string, object>>();
+            if (MobileText.Find(reply, "mobileAppList") is List<object>) entries.Add(reply);
+            else
+            {
+                List<object> v = MobileText.Find(reply, "value") as List<object>;
+                if (v == null) return none;
+                understood = true;
+                foreach (Dictionary<string, object> h in MobileText.Items(v)) entries.Add(h);
+            }
+            bool anyNamed = false;
+            foreach (Dictionary<string, object> h in entries) if (MobileText.Of(h, "managedDeviceIdentifier").Length > 0) anyNamed = true;
+            Dictionary<string, object> pick = new Dictionary<string, object>();
+            List<object> apps = new List<object>();
+            foreach (Dictionary<string, object> h in entries)
+            {
+                string who = MobileText.Of(h, "managedDeviceIdentifier").Trim('{', '}');
+                if (anyNamed && !string.Equals(who, want, StringComparison.OrdinalIgnoreCase)) continue;
+                List<object> l = MobileText.Find(h, "mobileAppList") as List<object>;
+                if (l != null) apps.AddRange(l);
+            }
+            pick["mobileAppList"] = apps;
+            bool ok;
+            List<MobileApp> r = ParseAppFallback(pick, out ok);
+            understood = true;
+            return r;
+        }
+
+        // ----- apps fallback: users/{id}/mobileAppIntentAndStates/{deviceId} (not verified) -----
 
         // One entity with mobileAppList, or a list of them. understood is false when neither is there.
         public static List<MobileApp> ParseAppFallback(Dictionary<string, object> reply, out bool understood)

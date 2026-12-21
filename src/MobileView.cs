@@ -146,7 +146,7 @@ namespace TrackVice
         public MobileDevice Device;
         public MobileVerdict Verdict;
         public MobileGroup Group;
-        public string Id, Name, Facts, User, Mode, Age, Reason;
+        public string Id, Name, Facts, User, Mode, Age, Reason, Cause;
 
         // "iPhone 15 · iOS 18.2".
         public string FactsLine(int max)
@@ -301,6 +301,10 @@ namespace TrackVice
         public readonly List<KeyValuePair<string, string>> Facts = new List<KeyValuePair<string, string>>();
         public readonly List<MobileSection> Sections = new List<MobileSection>();
         public readonly List<string> Problems = new List<string>();
+        // What each read did, in plain words, for the parts that did not come back fine; shown under the lists.
+        public readonly List<string> Diagnostics = new List<string>();
+        // The same for every read, ready for the clipboard (Copy diagnostics). Empty before the phone was read.
+        public string DiagText = "";
         // The apps, profiles and compliance are not read yet.
         public bool Loading;
     }
@@ -412,6 +416,7 @@ namespace TrackVice
                 r.Mode = MobilePageText.ModeShort(d.Mode);
                 r.Age = verdicts.Age(d.LastSyncUtc, NowUtc);
                 r.Reason = Clean(v.Reason, "");
+                r.Cause = v.Cause ?? "";
                 // A phone judged on the list alone says so in the reason; the page says it once (NoDetailLine).
                 if (!v.HasDetail && r.Reason.EndsWith(MobileVerdicts.NotLookedAt.Trim(), StringComparison.Ordinal))
                     r.Reason = r.Reason.Substring(0, r.Reason.Length - MobileVerdicts.NotLookedAt.Trim().Length).TrimEnd();
@@ -627,6 +632,7 @@ namespace TrackVice
         // Only Not checked in says more than its count: how long the phones were quiet.
         string HeaderLine(MobileGroup g, List<MobileRow> mine)
         {
+            if (g == MobileGroup.Attention || g == MobileGroup.Waiting) return CauseLine(mine);
             if (g != MobileGroup.Quiet) return "";
             int min = int.MaxValue, max = -1, never = 0;
             foreach (MobileRow r in mine)
@@ -639,6 +645,52 @@ namespace TrackVice
             if (max < 0) return "never checked in";
             string span = min == max ? "last check-in " + min + (min == 1 ? " day ago" : " days ago") : "last check-in " + min + " to " + max + " days ago";
             return never > 0 ? span + ", " + never + " never" : span;
+        }
+
+        // "214 not compliant, 12 with a failed app": what the phones of a group were put there for, most first. Empty when no
+        // phone says why.
+        public static string CauseLine(List<MobileRow> mine)
+        {
+            List<string> order = new List<string>();
+            Dictionary<string, int> n = new Dictionary<string, int>();
+            foreach (MobileRow r in mine)
+            {
+                string c = r.Cause ?? "";
+                if (c.Length == 0) continue;
+                if (!n.ContainsKey(c)) { n[c] = 0; order.Add(c); }
+                n[c]++;
+            }
+            // Most first; the order of first sight breaks a tie.
+            List<string> sorted = new List<string>();
+            foreach (string c in order)
+            {
+                int at = sorted.Count;
+                while (at > 0 && n[sorted[at - 1]] < n[c]) at--;
+                sorted.Insert(at, c);
+            }
+            List<string> parts = new List<string>();
+            foreach (string c in sorted) parts.Add(n[c].ToString("N0", CultureInfo.InvariantCulture) + " " + c);
+            return string.Join(", ", parts.ToArray());
+        }
+
+        public const string ExplainText = "Needs attention counts phones that Intune lists as not compliant (or in conflict or error) and phones with a failed required app or a profile in error. Waiting counts a grace period, pending work and new enrolments.";
+        public const string NoPolicyHint = " Many not compliant at once? Check in Intune: Compliance, Compliance policy settings, \"Mark devices with no compliance policy assigned as\".";
+
+        // The one quiet line under the chips: what the numbers count. When most of Needs attention is "not compliant" from the
+        // list alone, it also says where that often comes from.
+        public string ExplainLine()
+        {
+            if (rows.Count == 0) return "";
+            int attention = 0, fromList = 0;
+            foreach (MobileRow r in rows)
+            {
+                if (r.Group != MobileGroup.Attention) continue;
+                attention++;
+                if (MobileCause.FromList(r.Cause)) fromList++;
+            }
+            string t = ExplainText;
+            if (attention >= 10 && fromList * 2 > attention) t += NoPolicyHint;
+            return t;
         }
 
         // The phone the details show: the choice if it is still among the found phones, else the first row shown.
@@ -829,6 +881,8 @@ namespace TrackVice
             {
                 v.Loading = true;
                 v.Note = "Reading the apps, profiles and compliance\u2026";
+                DateTime w0;
+                if (waits.TryGetValue(id, out w0) && w0 > NowUtc) v.Note = WaitNote(w0);
                 return v;
             }
             v.Sections.Add(AppsSection(det, d.Platform));
@@ -838,7 +892,37 @@ namespace TrackVice
             foreach (MobileSection s in v.Sections)
                 if (s.Items.Count == 0 && NotRead(det, s.Key)) { s.Empty = NotReadText; s.Open = true; }
             foreach (string p in det.Problems) if (!string.IsNullOrEmpty(p)) v.Problems.Add(Txt.Clean(p, 300, false));
+            foreach (string p in MobileDiag.PlainFailed(det.Diag)) v.Diagnostics.Add(Txt.Clean(p, 600, false));
+            v.DiagText = det.Diag.Count > 0 ? MobileDiag.Copy(det.Diag) : "";
+            DateTime until;
+            if (waits.TryGetValue(id, out until) && until > NowUtc) v.Note = WaitNote(until);
             return v;
+        }
+
+        // For tests and the page: when a read of this phone waits for Graph, and the words for it.
+        readonly Dictionary<string, DateTime> waits = new Dictionary<string, DateTime>();
+
+        public void SetWaiting(string id, DateTime untilUtc)
+        {
+            if (!string.IsNullOrEmpty(id)) waits[id] = untilUtc;
+        }
+
+        public void ClearWaiting(string id)
+        {
+            if (id != null) waits.Remove(id);
+        }
+
+        public string WaitNote(DateTime untilUtc)
+        {
+            return "Microsoft Graph asked to wait. Reading again at " + Local(untilUtc).ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
+        }
+
+        // The diagnostics of a phone for the clipboard: endpoints without ids, statuses, Graph's codes and words. No phone,
+        // no user, no token. Empty when the phone was not read.
+        public string CopyDiagnostics(string id)
+        {
+            MobileDetail det = DetailOf(id);
+            return det == null ? "" : MobileDiag.Copy(det.Diag);
         }
 
         public const string NotReadText = "Not read. The reason is under the lists.";
@@ -1055,8 +1139,15 @@ namespace TrackVice
     // in what the page shows: a throttle or a failure of one phone never removes what was read before.
     public sealed class MobileLoader
     {
-        // At most this many phones are read ahead, Waiting first, then Needs attention.
-        public const int PrefetchMax = 25;
+        // At most this many phones are read ahead, Waiting first, then Needs attention, one after the other.
+        public const int PrefetchMax = 10;
+        // The least pause between two phones of the read ahead (a read that came from the cache needs none).
+        public static readonly TimeSpan PrefetchPause = TimeSpan.FromSeconds(1);
+        // A wait that Graph asks for during the read of the phone that was opened is waited for here, once, up to this long.
+        public static readonly TimeSpan MaxAutoWait = TimeSpan.FromMinutes(2);
+
+        // One phone is read at a time, whoever asks (the read ahead or a phone the person opened).
+        static readonly object ReadLock = new object();
 
         readonly IMobileSource source;
         readonly IMobileVerdicts verdicts;
@@ -1069,8 +1160,12 @@ namespace TrackVice
         // Called on the reading thread; the page hands them to the window thread (Start does it with marshal).
         public Action<MobileList> ListRead;
         public Action<string, MobileDetail> DetailRead;
+        // The phone (device id) whose read waits for Graph until the time (UTC): shown as "Reads again at ...". Called on the reading thread.
+        public Action<string, DateTime> DetailWaiting;
         public Action<string> Failed;
         public Action Done;
+        // For tests.
+        public Action<TimeSpan> Sleep = delegate (TimeSpan t) { Thread.Sleep(t); };
 
         // True when the person asked to read again: a source that keeps what it read (MobileCache) then reads anew.
         public bool Refresh;
@@ -1115,6 +1210,7 @@ namespace TrackVice
         public static bool SaysWait(MobileDetail d)
         {
             if (d == null) return false;
+            if (d.WaitUntilUtc.HasValue) return true;
             foreach (string p in d.Problems)
             {
                 if (p == null) continue;
@@ -1149,13 +1245,18 @@ namespace TrackVice
             if (ListRead != null) ListRead(list);
             if (list.Throttled || list.NeedsScope || list.NoRole || list.Devices.Count == 0) { StoppedByThrottle = list.Throttled; if (Done != null) Done(); return; }
             DateTime now = Now();
+            // Strictly one phone after the other, a pause between them, and the first wait Graph asks for ends the read ahead.
+            bool first = true;
             foreach (MobileDevice d in PrefetchOrder(list, verdicts, now, PrefetchMax))
             {
                 if (cancelled) break;
                 if (Waiting()) { StoppedByThrottle = true; break; }
+                bool fresh = IsFresh(d);
+                if (!first && !fresh) { SleepFor(PrefetchPause); if (cancelled) break; if (Waiting()) { StoppedByThrottle = true; break; } }
                 MobileDetail det;
                 try { det = ReadDetailNow(d, false); }
                 catch (Exception) { continue; }
+                if (!fresh) first = false;
                 if (cancelled) break;
                 if (det != null && DetailRead != null) DetailRead(d.Id, det);
                 if (SaysWait(det)) { StoppedByThrottle = true; break; }
@@ -1163,11 +1264,46 @@ namespace TrackVice
             if (Done != null) Done();
         }
 
-        // One phone, now: when the person opens it or asks for a refresh of it.
+        // One phone, now: when the person opens it or asks for a refresh of it. When Graph asks to wait during the read, the
+        // time is reported (DetailWaiting), the wait is waited for here once (up to MaxAutoWait) and the phone is read again;
+        // what that read gives is the result, even when it waited again.
         public MobileDetail ReadOne(MobileDevice d)
         {
-            try { return ReadDetailNow(d, Refresh); }
+            MobileDetail det;
+            try { det = ReadDetailNow(d, Refresh); }
             catch (Exception) { return null; }
+            if (d == null || cancelled || !SaysWait(det) || !det.WaitUntilUtc.HasValue) return det;
+            TimeSpan wait = det.WaitUntilUtc.Value - Now();
+            if (wait < TimeSpan.Zero) wait = TimeSpan.Zero;
+            if (wait > MaxAutoWait) return det;
+            wait += TimeSpan.FromSeconds(1);
+            if (DetailWaiting != null) DetailWaiting(d.Id, det.WaitUntilUtc.Value);
+            SleepFor(wait);
+            if (cancelled) return det;
+            try
+            {
+                MobileDetail again = ReadDetailNow(d, true);
+                return again ?? det;
+            }
+            catch (Exception) { return det; }
+        }
+
+        // In steps, so a Cancel is noticed.
+        void SleepFor(TimeSpan t)
+        {
+            TimeSpan step = TimeSpan.FromMilliseconds(250);
+            while (t > TimeSpan.Zero && !cancelled)
+            {
+                TimeSpan s = t < step ? t : step;
+                Sleep(s);
+                t -= s;
+            }
+        }
+
+        bool IsFresh(MobileDevice d)
+        {
+            MobileCache c = source as MobileCache;
+            return c != null && d != null && c.IsFresh(d.Id);
         }
 
         MobileList ReadListNow()
@@ -1178,8 +1314,11 @@ namespace TrackVice
 
         MobileDetail ReadDetailNow(MobileDevice d, bool refresh)
         {
-            MobileCache c = source as MobileCache;
-            return c != null ? c.ReadDetail(d, refresh) : source.ReadDetail(d);
+            lock (ReadLock)
+            {
+                MobileCache c = source as MobileCache;
+                return c != null ? c.ReadDetail(d, refresh) : source.ReadDetail(d);
+            }
         }
 
         // Runs Run on a background thread of low priority. marshal hands a callback to the window thread (BeginInvoke).

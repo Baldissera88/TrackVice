@@ -1,5 +1,34 @@
 # Changelog
 
+## TrackVice 3.1.1
+
+21 December 2026.
+
+TrackVice 3.1.1 makes Mobile gentler on Microsoft Graph, reads the apps of a phone from the endpoint Microsoft documents for it, and says plainly what each read did.
+
+**Still not tested on a live tenant.** The first run on a real tenant (456 phones) showed apps and profiles "not read" for the phone that was opened, with "Microsoft Graph asked to wait" for the profiles. This release changes how they are read; the new reads follow Microsoft's documentation and have not been run against Intune.
+
+**Gentler on Graph**
+
+- Only the phone you open is read at once, and what was read is kept. The read ahead is at most 10 phones (it was 25), only phones in Needs attention or Waiting, strictly one after the other with at least one second between them. It ends at the first wait Graph asks for, and the wait is kept.
+- One phone is now one request to Graph instead of several: compliance, configuration profiles, the report of Settings catalog profiles and the apps go in one `$batch`. Setting details are read for at most 3 policies (it was 8), in one more batch, and only for policies that are not fine. App names are read once per sign-in and kept.
+- When Graph asks to wait while a phone is read, the details say when ("Reading again at 14:05"), TrackVice waits that time (up to two minutes) and reads the phone again once, then shows the result. A longer wait is shown, not waited for. Nothing more is sent for the apps while Graph asks to wait.
+
+**Apps of a phone**
+
+- The primary read is now `users/{id}/mobileAppIntentAndStates`, the list that Microsoft documents for the apps of a user's devices, with the delegated permission `DeviceManagementConfiguration.Read.All` or `DeviceManagementManagedDevices.Read.All`. The entries of this phone are picked by `managedDeviceIdentifier`. The reports `retrieveDeviceAppInstallationStatusReport` and `getDeviceInstallStatusReport`, then the old single read, are fallbacks, tried only when the list failed and Graph did not ask to wait.
+- The likely reason for the failed app read in 3.1.0: the report was the only real read, and Microsoft's examples for it filter by app (`ApplicationId` is required for reports based on an app), not by device. The single read took the device id for the id of the entry, which Microsoft does not document. Which endpoint your tenant answers is shown in the diagnostics.
+- A required-and-available app is now counted as required.
+
+**Diagnostics**
+
+- Under the lists, every read of the phone that did not come back fine is told in plain words: the endpoint (ids replaced by `{id}`), the HTTP status, the Graph error code and its message. A 403 names the permission and the Intune role that is missing, a 429 the time it reads again, a 400 or 404 says the endpoint was refused or not found.
+- **Copy diagnostics** puts every read of that phone on the clipboard, with no phone name, user name, id or token.
+
+**Needs attention**
+
+- The count was right: it counts phones that Intune lists as not compliant (or in conflict or error), and phones with a failed required app or a profile in error. A phone that was only read from the list counts for its compliance state alone. The page now says so in one quiet line under the chips, and each group says how many phones are there for which reason ("214 not compliant, 12 with a failed app"). Many phones that are not compliant at once often come from the Intune setting "Mark devices with no compliance policy assigned as", and the line says where to look.
+
 ## TrackVice 3.1.0
 
 20 December 2026.

@@ -191,6 +191,23 @@ namespace TrackVice
                 }
                 y += h + Dpi.S(12);
             }
+            // The plain account of each read that failed: endpoint, status, Graph's words. Quiet, under the lists.
+            foreach (string dl in view.Diagnostics)
+            {
+                int h = Draw.WrapHeight(dl, Fonts.Small, inner - Dpi.S(22)) + 2;
+                if (g != null)
+                {
+                    if (dl == view.Diagnostics[0]) using (Pen pen = new Pen(T.Divider)) g.DrawLine(pen, pad, y, w - pad, y);
+                    Draw.Text(g, dl, Fonts.Small, new Rectangle(pad + Dpi.S(22), y + Dpi.S(10), inner - Dpi.S(22), h), T.Text3, Draw.Wrap);
+                }
+                y += h + Dpi.S(10);
+            }
+            if (!string.IsNullOrEmpty(view.Note))
+            {
+                int h = Draw.WrapHeight(view.Note, Fonts.Small, inner) + 2;
+                if (g != null) Draw.Text(g, view.Note, Fonts.Small, new Rectangle(pad, y + Dpi.S(8), inner, h), T.WarnFg, Draw.Wrap);
+                y += h + Dpi.S(14);
+            }
             return y + Dpi.S(16);
         }
 
@@ -269,6 +286,8 @@ namespace TrackVice
         public readonly FlatButton bIntune = new FlatButton("Open in Intune", null);
         public readonly FlatButton bCopy = new FlatButton("Copy details", null);
         public readonly FlatButton bRefresh = new FlatButton("Refresh this", null);
+        // Puts the endpoints, statuses and Graph's codes of this phone's reads on the clipboard (no phone, user, id or token).
+        public readonly FlatButton bDiag = new FlatButton("Copy diagnostics", null);
         // Sign in again, for a part that could not be read for a missing permission.
         public readonly FlatButton bSignIn = new FlatButton("Sign in again", null);
         public readonly MobileFoldButton Fold = new MobileFoldButton("Hide details");
@@ -304,7 +323,7 @@ namespace TrackVice
             foot.Dock = DockStyle.Bottom;
             foot.Height = Dpi.S(52);
             foot.Paint += delegate (object s, PaintEventArgs e) { using (Pen p = new Pen(theme.Divider)) e.Graphics.DrawLine(p, 0, 0, foot.Width, 0); };
-            foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bRefresh, bSignIn })
+            foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bDiag, bRefresh, bSignIn })
             {
                 b.Compact = true;
                 b.Outline = true;
@@ -312,6 +331,7 @@ namespace TrackVice
                 foot.Controls.Add(b);
             }
             bSignIn.Visible = false;
+            bDiag.Visible = false;
             foot.Resize += delegate { LayFoot(); };
             canvas.SectionToggled += delegate { Relay(); };
             Controls.Add(scroll);
@@ -358,6 +378,7 @@ namespace TrackVice
             canvas.View = v;
             bool on = v != null;
             bIntune.Visible = bCopy.Visible = bRefresh.Visible = on;
+            bDiag.Visible = on && v.DiagText.Length > 0;
             bSignIn.Visible = on && NeedsConsent(v);
             LayFoot();
             Relay();
@@ -388,7 +409,7 @@ namespace TrackVice
         void LayFoot()
         {
             int x = Dpi.S(12), y = (foot.Height - bIntune.Height) / 2;
-            foreach (FlatButton b in new FlatButton[] { bCopy, bRefresh, bSignIn, bIntune })
+            foreach (FlatButton b in new FlatButton[] { bCopy, bDiag, bRefresh, bSignIn, bIntune })
             {
                 if (!b.Visible) continue;
                 b.Location = new Point(x, y);
@@ -403,7 +424,7 @@ namespace TrackVice
             head.BackColor = foot.BackColor = scroll.BackColor = canvas.BackColor = t.Card;
             canvas.ApplyTheme(t);
             Fold.ApplyTheme(t);
-            foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bRefresh, bSignIn }) b.ApplyTheme(t);
+            foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bDiag, bRefresh, bSignIn }) b.ApplyTheme(t);
             Invalidate(true);
         }
 

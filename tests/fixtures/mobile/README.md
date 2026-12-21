@@ -15,4 +15,5 @@ They only test that the parsers do what the code says. They do not prove that In
 | report-apps-objects.json | a different shape: rows as objects |
 | report-config.json | configuration policies report of one device |
 | fallback-apps.json | users/{id}/mobileAppIntentAndStates/{id} |
+| app-intent-states.json | users/{id}/mobileAppIntentAndStates list (3.1.1): two phones of one user, in the documented shape (no error codes) |
 | error-403.json | an error body |

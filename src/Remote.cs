@@ -149,6 +149,8 @@ namespace TrackVice
         public readonly int Status;
         // Graph asked to wait this long (HTTP 429 or 503 with Retry-After), already cut to a sensible length.
         public TimeSpan? RetryAfter;
+        // The code Graph put in the error ("Forbidden", "BadRequest", ...), or null when the answer had none.
+        public string Code;
 
         public GraphException(string message) : base(message) { }
 
@@ -491,16 +493,27 @@ namespace TrackVice
             string err = Error(r, status);
             if (err != null)
             {
+                string code = ErrorCode(r);
                 if (wait.HasValue)
                 {
                     Throttles++;
                     string specific = Sentence(err);
                     if (specific != null && IsGeneric(specific)) specific = null;
-                    throw new GraphWaitException("Microsoft Graph asked TrackVice to wait (HTTP " + status + ")." + (specific != null ? " " + specific : ""), status, Gate.Clock().Add(wait.Value), wait.Value);
+                    GraphWaitException w = new GraphWaitException("Microsoft Graph asked TrackVice to wait (HTTP " + status + ")." + (specific != null ? " " + specific : ""), status, Gate.Clock().Add(wait.Value), wait.Value);
+                    w.Code = code;
+                    throw w;
                 }
-                throw new GraphException(err, status);
+                GraphException ge = new GraphException(err, status);
+                ge.Code = code;
+                throw ge;
             }
             return r;
+        }
+
+        static string ErrorCode(Dictionary<string, object> r)
+        {
+            Dictionary<string, object> e = ImeJson.Get(r, "error") as Dictionary<string, object>;
+            return e == null ? null : Http.Str(e, "code");
         }
 
         // Graph's catch-all text for a throttled read says nothing the status does not.

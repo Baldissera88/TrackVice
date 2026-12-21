@@ -16,6 +16,8 @@ namespace TrackVice.Tests
         public readonly List<string> Posts = new List<string>();
         public readonly List<string> Bodies = new List<string>();
         public int Batches;
+        // Posts that were sent inside a batch.
+        public int InnerPosts;
 
         public Dictionary<string, object> Get(string url)
         {
@@ -47,8 +49,20 @@ namespace TrackVice.Tests
                 Dictionary<string, object> item = SetupJson.Obj("id", id);
                 try
                 {
-                    Gets.Add(Beta + (string)r["url"]);
-                    Dictionary<string, object> a = OnGet(Beta + (string)r["url"]);
+                    Dictionary<string, object> a;
+                    if (r.ContainsKey("method") && (string)r["method"] == "POST")
+                    {
+                        // A report asked inside the batch: it is a post of its own for the tests that count them.
+                        InnerPosts++;
+                        Posts.Add(Beta + (string)r["url"]);
+                        Bodies.Add(SetupJson.Write(r.ContainsKey("body") ? r["body"] : null));
+                        a = OnPost(Beta + (string)r["url"], SetupJson.Write(r.ContainsKey("body") ? r["body"] : null));
+                    }
+                    else
+                    {
+                        Gets.Add(Beta + (string)r["url"]);
+                        a = OnGet(Beta + (string)r["url"]);
+                    }
                     item["status"] = 200L;
                     item["body"] = a;
                 }

@@ -291,6 +291,8 @@ namespace TrackVice.Tests
                 if (url.EndsWith("/deviceConfigurationStates", StringComparison.Ordinal)) return V310FakeGraph.Json("config-states.json");
                 if (url.Contains("/deviceCompliancePolicyStates/") && url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("compliance-settings.json");
                 if (url.Contains("/deviceConfigurationStates/") && url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("config-settings.json");
+                // The list of the user (the primary of 3.1.1) is not there in these tests: the reports and the single read are tried (see V311).
+                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(404, "Not found: " + url);
                 if (url.Contains("mobileAppIntentAndStates")) return V310FakeGraph.Json("fallback-apps.json");
                 throw V310FakeGraph.Status(404, "Not found: " + url);
             };
@@ -301,6 +303,17 @@ namespace TrackVice.Tests
                 throw V310FakeGraph.Status(404, "Not found");
             };
             return g;
+        }
+
+        // The primary app read answers (the documented list of the user).
+        static void WithPrimary(V310FakeGraph g)
+        {
+            Func<string, Dictionary<string, object>> inner = g.OnGet;
+            g.OnGet = delegate (string url)
+            {
+                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-states.json");
+                return inner(url);
+            };
         }
 
         static MobileDevice Phone1(bool user)
@@ -397,6 +410,7 @@ namespace TrackVice.Tests
             T.Check(d.Compliance.Count == 0 && d.Apps.Count == 4 && d.Profiles.Count == 6, "part: the other parts are kept");
 
             g = Phone(true);
+            WithPrimary(g);
             inner = g.OnGet;
             DateTime until = Now.AddSeconds(45);
             g.OnGet = delegate (string url)
@@ -461,14 +475,14 @@ namespace TrackVice.Tests
                 return get(url);
             };
             d = Source(g).ReadDetail(Phone1(true));
-            T.Check(d.Problems.Count == 1 && d.Problems[0].Contains("DeviceManagementApps.Read.All"), "apps: refused twice is one line naming the permission");
+            T.Check(d.Problems.Count == 1 && d.Problems[0].Contains("DeviceManagementConfiguration.Read.All"), "apps: refused twice is one line naming the permission of the primary");
 
             GraphClient gc = GraphClient.ForTest(delegate (string url, string token, out int status, out string retry) { status = 403; retry = null; return V310FakeGraph.Json("error-403.json"); },
                 delegate (string url, string token, string body, out int status, out string retry) { status = 403; retry = null; return V310FakeGraph.Json("error-403.json"); });
-            gc.Scopes = GraphClient.Scope;
+            gc.Scopes = GraphClient.ScriptScope;
             d = new GraphMobileSource(gc).ReadDetail(Phone1(true));
             bool apps = false;
-            foreach (string p in d.Problems) if (p.StartsWith("App status not read: the sign-in needs DeviceManagementApps.Read.All", StringComparison.Ordinal)) apps = true;
+            foreach (string p in d.Problems) if (p.StartsWith("App status not read: the sign-in needs DeviceManagementConfiguration.Read.All", StringComparison.Ordinal)) apps = true;
             T.Check(apps, "apps: a sign-in that never asked for the permission says so");
 
             g = Phone(true);
@@ -506,6 +520,7 @@ namespace TrackVice.Tests
             T.Check(d.Problems.Count == 0 && d.Compliance.Count == 4 && d.Profiles.Count == 6, "batch: a refused batch is read call by call");
             T.Check(g.Batches >= 1, "batch: it was tried");
             g = Phone(true);
+            WithPrimary(g);
             Func<string, Dictionary<string, object>> inner = g.OnGet;
             g.OnGet = delegate (string url)
             {

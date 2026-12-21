@@ -78,6 +78,10 @@ namespace TrackVice
         public readonly List<MobilePolicy> Profiles = new List<MobilePolicy>();
         public readonly List<MobilePolicy> Compliance = new List<MobilePolicy>();
         public readonly List<string> Problems = new List<string>();
+        // What each read of this phone did: endpoint, status, Graph's code and words (see MobileDiag).
+        public readonly List<MobileDiagLine> Diag = new List<MobileDiagLine>();
+        // Set when Graph asked to wait during this read: the time it may be read again.
+        public DateTime? WaitUntilUtc;
         public DateTime ReadUtc;
 
         public bool Partial
@@ -93,6 +97,8 @@ namespace TrackVice
         public string Reason;
         // The item to show first: an app or a policy name, or empty.
         public string Worst;
+        // What put the phone in Needs attention or Waiting, as one of the MobileCause words; empty in the other groups.
+        public string Cause = "";
         // False when only the list data was judged (compliance, check-in and enrolment age); apps and profiles were not looked at.
         public bool HasDetail;
         // When the oldest problem began, for sorting inside a group. Null when not known.

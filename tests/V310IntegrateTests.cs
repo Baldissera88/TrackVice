@@ -100,6 +100,7 @@ namespace TrackVice.Tests
             Sink sink = new Sink(src);
             MobileLoader l = new MobileLoader(sink, new MobileVerdicts());
             l.Now = delegate { return Now; };
+            l.Sleep = delegate { };
             int got = 0;
             l.DetailRead = delegate (string id, MobileDetail x) { got++; };
             l.Run();

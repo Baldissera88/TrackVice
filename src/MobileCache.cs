@@ -92,7 +92,9 @@ namespace TrackVice
                 if (details.TryGetValue(device.Id, out have))
                 {
                     TimeSpan age = Clock() - detailAt[device.Id];
-                    if (age < MinReread || (!refresh && age < detailTtl[device.Id])) return have;
+                    // A phone read while Graph asked to wait may be read again as soon as the person asks (the automatic second read).
+                    bool again = refresh && MobileLoader.SaysWait(have);
+                    if ((age < MinReread && !again) || (!refresh && age < detailTtl[device.Id])) return have;
                 }
             }
             MobileDetail d = inner.ReadDetail(device);
@@ -115,6 +117,18 @@ namespace TrackVice
         static bool OnlyWait(MobileDetail d)
         {
             return d.Apps.Count == 0 && d.Profiles.Count == 0 && d.Compliance.Count == 0 && MobileLoader.SaysWait(d);
+        }
+
+        // True when a detail of the phone is kept and still young enough that a read would not go to Graph.
+        public bool IsFresh(string deviceId)
+        {
+            lock (sync)
+            {
+                DateTime at;
+                TimeSpan ttl;
+                if (deviceId == null || !detailAt.TryGetValue(deviceId, out at) || !detailTtl.TryGetValue(deviceId, out ttl)) return false;
+                return Clock() - at < ttl;
+            }
         }
 
         // How old the kept list is, or null when none is kept.

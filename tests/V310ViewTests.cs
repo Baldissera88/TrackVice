@@ -264,6 +264,7 @@ namespace TrackVice.Tests
             V310ViewData.Source src = new V310ViewData.Source();
             MobileLoader l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
+            l.Sleep = delegate { };
             int lists = 0, details = 0;
             bool done = false;
             l.ListRead = delegate (MobileList x) { lists++; };
@@ -274,10 +275,10 @@ namespace TrackVice.Tests
             // Waiting (3, 4) first, then attention (1, 2).
             T.Eq("3,4,1,2", string.Join(",", src.Read.ToArray()), "loader: Waiting first, then Needs attention, in list order");
             T.Eq(4, details, "loader: every read phone is handed over");
-            // At most 25.
+            // At most 10 (3.1.1).
             MobileList big = new MobileList();
             for (int i = 0; i < 60; i++) big.Devices.Add(V310ViewData.Phone("b" + i, "CON-B-" + i, MobilePlatform.Android, "Pixel 8", "Anna Hansen", "noncompliant", 2, 90));
-            T.Eq(25, MobileLoader.PrefetchOrder(big, new MobileVerdicts(), Now, MobileLoader.PrefetchMax).Count, "loader: at most 25 phones are read ahead");
+            T.Eq(10, MobileLoader.PrefetchOrder(big, new MobileVerdicts(), Now, MobileLoader.PrefetchMax).Count, "loader: at most 10 phones are read ahead");
         }
 
         static void LoaderStops()
@@ -295,6 +296,7 @@ namespace TrackVice.Tests
             };
             MobileLoader l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
+            l.Sleep = delegate { };
             int got = 0;
             l.DetailRead = delegate (string id, MobileDetail d) { got++; };
             l.Run();
@@ -303,6 +305,7 @@ namespace TrackVice.Tests
             src = new V310ViewData.Source();
             l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
+            l.Sleep = delegate { };
             l.ThrottledUntilUtc = delegate { return Now.AddMinutes(2); };
             l.Run();
             T.Check(l.StoppedByThrottle && src.Read.Count == 0, "loader: a wait of the gate stops the read ahead before it starts");
@@ -316,6 +319,7 @@ namespace TrackVice.Tests
             src = new V310ViewData.Source();
             l = new MobileLoader(src, new MobileVerdicts());
             l.Now = delegate { return Now; };
+            l.Sleep = delegate { };
             l.DetailRead = delegate (string id, MobileDetail d) { l.Cancel(); };
             l.Run();
             T.Eq(1, src.Read.Count, "loader: Cancel ends the read ahead");

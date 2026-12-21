@@ -453,6 +453,8 @@ namespace TrackVice
         readonly Label platforms = new Label();
         readonly Label foldLine = new Label();
         readonly Label note = new Label();
+        // The quiet line under the chips: what the numbers count.
+        readonly Label explain = new Label();
         readonly TextBox search = new TextBox();
         readonly FlatButton bRefresh = new FlatButton("Refresh", null);
         readonly MobileFoldButton foldTop = new MobileFoldButton("Fold the top");
@@ -499,7 +501,8 @@ namespace TrackVice
             platforms.Font = Fonts.Small;
             foldLine.Font = Fonts.Small;
             note.Font = Fonts.Ui;
-            foreach (Label l in new Label[] { title, customer, intro, readLine, platforms, foldLine, note }) { l.AutoSize = false; l.AutoEllipsis = true; Controls.Add(l); }
+            explain.Font = Fonts.Small;
+            foreach (Label l in new Label[] { title, customer, intro, readLine, platforms, foldLine, note, explain }) { l.AutoSize = false; l.AutoEllipsis = true; Controls.Add(l); }
             search.BorderStyle = BorderStyle.FixedSingle;
             search.Font = Fonts.Ui;
             Draw.Cue(search, MobilePageText.SearchCue);
@@ -542,6 +545,7 @@ namespace TrackVice
             list.SelectionChanged += delegate (string id) { Safe.Run(delegate { Picked(id); }); };
             details.FoldToggled += delegate { Safe.Run(delegate { detailsFolded = !detailsFolded; details.Folded = detailsFolded; LayoutAll(); }); };
             details.bCopy.Click += Safe.Wrap(delegate { CopyOne(); });
+            details.bDiag.Click += Safe.Wrap(delegate { CopyDiag(); });
             details.bRefresh.Click += Safe.Wrap(delegate { ReadOneAgain(); });
             details.bIntune.Click += Safe.Wrap(delegate { if (this.host.OpenIntune != null) this.host.OpenIntune(model.Selected); });
             details.bSignIn.Click += Safe.Wrap(delegate { if (this.host.SignIn != null) this.host.SignIn(); });
@@ -748,17 +752,19 @@ namespace TrackVice
             MobileDevice dev = row.Device;
             MobileLoader l = new MobileLoader(src, model.Verdicts);
             l.Refresh = force;
+            l.DetailWaiting = delegate (string waitId, DateTime until) { Post(current, delegate { model.SetWaiting(waitId, until); Render(); }); };
             if (host.Demo)
             {
                 MobileDetail d = l.ReadOne(dev);
                 reading.Remove(id);
+                model.ClearWaiting(id);
                 if (d != null) model.SetDetail(id, d);
                 return;
             }
             Thread th = new Thread(delegate ()
             {
                 MobileDetail d = l.ReadOne(dev);
-                Post(current, delegate { reading.Remove(id); if (d != null) model.SetDetail(id, d); Render(); });
+                Post(current, delegate { reading.Remove(id); model.ClearWaiting(id); if (d != null) model.SetDetail(id, d); Render(); });
             });
             th.IsBackground = true;
             th.Name = "TrackVice phone";
@@ -772,6 +778,12 @@ namespace TrackVice
             if (!model.MayReadAgain(id, DateTime.UtcNow)) { if (host.Status != null) host.Status("This phone was read a moment ago."); return; }
             ReadOneIfNeeded(true);
             Render();
+        }
+
+        void CopyDiag()
+        {
+            string t = model.CopyDiagnostics(model.Selected);
+            if (t.Length > 0 && host.Copy != null) { host.Copy(t); if (host.Status != null) host.Status("Diagnostics copied. They hold no phone, user or id."); }
         }
 
         void CopyOne()
@@ -804,6 +816,7 @@ namespace TrackVice
                 string n = model.ThrottleLine();
                 if (n.Length == 0) n = model.PartialLine();
                 note.Text = n;
+                explain.Text = model.ExplainLine();
                 foldLine.Text = FoldText();
                 string nd = model.NoDetailLine();
                 intro.Text = MobilePageText.Intro + (nd.Length > 0 ? " " + nd + "." : "");
@@ -966,8 +979,17 @@ namespace TrackVice
                 int pw = Draw.Measure(platforms.Text, Fonts.Small).Width + 4;
                 if (x + pw + Dpi.S(8) <= pad + w) { platforms.SetBounds(pad + w - pw, y, pw, chips[0].Height); platforms.TextAlign = ContentAlignment.MiddleRight; }
                 else platforms.Visible = false;
-                y += chips[0].Height + Dpi.S(10);
+                y += chips[0].Height + Dpi.S(6);
             }
+            explain.Visible = strip && explain.Text.Length > 0;
+            if (explain.Visible)
+            {
+                int eh = Math.Max(Dpi.S(20), Draw.WrapHeight(explain.Text, Fonts.Small, w) + 2);
+                explain.AutoEllipsis = false;
+                explain.SetBounds(pad, y, w, eh);
+                y += eh + Dpi.S(6);
+            }
+            else if (strip) y += Dpi.S(4);
             note.Visible = ready && note.Text.Length > 0;
             if (note.Visible) { note.SetBounds(pad, y, w, Dpi.S(22)); y += Dpi.S(28); }
             else if (!strip) y += Dpi.S(4);
@@ -1015,7 +1037,7 @@ namespace TrackVice
             theme = t;
             BackColor = t.Bg;
             ForeColor = t.Text;
-            foreach (Label l in new Label[] { title, customer, intro, readLine, platforms, foldLine, note })
+            foreach (Label l in new Label[] { title, customer, intro, readLine, platforms, foldLine, note, explain })
             {
                 l.BackColor = t.Bg;
                 l.ForeColor = t.Text2;
@@ -1024,6 +1046,7 @@ namespace TrackVice
             customer.ForeColor = t.Text2;
             readLine.ForeColor = t.Text3;
             platforms.ForeColor = t.Text3;
+            explain.ForeColor = t.Text3;
             note.ForeColor = t.WarnFg;
             search.BackColor = t.Field;
             search.ForeColor = t.Text;
