@@ -221,7 +221,7 @@ namespace TrackVice.Tests
             }) T.Check(Admins(ok), "folder read back: accepted: " + ok);
             foreach (string no in new string[]
             {
-                "D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)",
+                "D:A" + "I(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)",
                 "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;WD;;;OW)",
                 "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;CI;0x100002;;;BU)",
                 "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;GA;;;CO)"
