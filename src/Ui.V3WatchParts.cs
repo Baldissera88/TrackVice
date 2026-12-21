@@ -610,7 +610,7 @@ namespace TrackVice
 
     // The items of the deployment in groups ("Still running" first, then one group per phase): a header that opens and folds,
     // and rows with an icon tile, the name, what it is, a state chip and the time. Compact rows are one line.
-    public sealed class V3ItemList : Panel, IThemed
+    public sealed class V3ItemList : RowListPanel
     {
         public sealed class Entry
         {
@@ -620,43 +620,13 @@ namespace TrackVice
             public string GroupKey;
         }
 
-        sealed class Canvas : FlatControl
-        {
-            public V3ItemList Owner;
-
-            public Canvas()
-            {
-                TabStop = true;
-                AccessibleRole = AccessibleRole.List;
-                AccessibleName = "Items";
-            }
-
-            public Theme Th { get { return T; } }
-
-            protected override void OnPaint(PaintEventArgs e) { Owner.PaintRows(e.Graphics, e.ClipRectangle, this); }
-            protected override void OnMouseMove(MouseEventArgs e) { Owner.HoverAt(e.Location, this); base.OnMouseMove(e); }
-            protected override void OnMouseLeave(EventArgs e) { Owner.HoverEnd(this); base.OnMouseLeave(e); }
-            protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left) Owner.ClickAt(e.Location); }
-            protected override bool IsInputKey(Keys k) { return Owner.InputKey(k) || base.IsInputKey(k); }
-            protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); Owner.Key(e); }
-            protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-            protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-            public bool Focus2 { get { return Focused; } }
-        }
-
-        readonly Canvas canvas = new Canvas();
         readonly List<Entry> entries = new List<Entry>();
-        readonly List<int> tops = new List<int>();
-        readonly List<int> heights = new List<int>();
         readonly Dictionary<string, WatchGroup> groups = new Dictionary<string, WatchGroup>();
         string selectedKey, curHead;
-        int hoverIndex = -1;
         bool compact;
-        public string EmptyText = "No items yet.";
         public event Action<string> SelectionChanged;
         public event Action FoldsChanged;
         readonly Dictionary<string, bool> chosen = new Dictionary<string, bool>();
-        Theme theme = Theme.Light();
 
         // The row size: one line per item, or two.
         public bool Compact
@@ -666,15 +636,13 @@ namespace TrackVice
             {
                 if (value == compact) return;
                 // The chosen row (or else the first row in sight) stays where it is on the screen.
-                int y = -AutoScrollPosition.Y, anchor = -1;
-                int sel = selectedKey != null ? IndexOfKey(selectedKey) : -1;
-                if (sel >= 0 && sel < tops.Count && heights[sel] > 0 && tops[sel] >= y && tops[sel] < y + ClientSize.Height) anchor = sel;
-                else for (int k = 0; k < tops.Count; k++) if (heights[k] > 0 && tops[k] + heights[k] > y) { anchor = k; break; }
-                int off = anchor >= 0 ? tops[anchor] - y : 0;
+                int y = ScrollY;
+                int anchor = Map.Anchor(selectedKey != null ? IndexOfKey(selectedKey) : -1, y, ClientSize.Height);
+                int off = anchor >= 0 ? Map.Top(anchor) - y : 0;
                 compact = value;
                 Relay();
-                if (anchor >= 0 && anchor < tops.Count) AutoScrollPosition = new Point(0, Math.Max(0, tops[anchor] - off));
-                canvas.Invalidate();
+                if (anchor >= 0) ScrollY = Map.Top(anchor) - off;
+                Invalidate();
             }
         }
 
@@ -685,23 +653,36 @@ namespace TrackVice
         {
             chosen.Clear();
             if (c != null) foreach (KeyValuePair<string, bool> k in c) chosen[k.Key] = k.Value;
-            RelayKeep();
-            canvas.Invalidate();
+            Relay();
         }
 
-        public V3ItemList()
+        public V3ItemList() : base("Items")
         {
-            AutoScroll = true;
-            DoubleBuffered = true;
-            canvas.Owner = this;
-            canvas.Dock = DockStyle.Top;
-            Controls.Add(canvas);
-            ThemedScroll.Attach(this, delegate { return theme; });
-            Resize += delegate { Relay(); };
+            EmptyText = "No items yet.";
         }
 
-        int HeadH { get { return Dpi.S(RowSizes.NewHead(compact)); } }
-        int RowH { get { return Dpi.S(RowSizes.NewRow(compact)); } }
+        protected override int Rows { get { return entries.Count; } }
+
+        // A row of a folded group takes no room.
+        protected override int HeightOf(int k)
+        {
+            if (IsHead(k)) return Dpi.S(RowSizes.NewHead(compact));
+            return IsOpenKey(entries[k].GroupKey) ? Dpi.S(RowSizes.NewRow(compact)) : 0;
+        }
+
+        protected override bool IsChosen(int k)
+        {
+            return !IsHead(k) && entries[k].Row.Key == selectedKey;
+        }
+
+        protected override string Say(int k)
+        {
+            Entry en = entries[k];
+            if (IsHead(k)) return en.Phase + (IsOpenKey(en.GroupKey) ? ", open" : ", folded") + (string.IsNullOrEmpty(en.PhaseLine) ? "" : ", " + en.PhaseLine);
+            string t = en.Row.Name;
+            foreach (string part in new string[] { en.Row.Chip, en.Row.Tag, en.Row.Sub, en.Row.Time }) if (!string.IsNullOrEmpty(part)) t += ", " + part;
+            return t;
+        }
 
         public string SelectedKey { get { return selectedKey; } }
 
@@ -714,8 +695,7 @@ namespace TrackVice
             if (select != null) selectedKey = select;
             if (selectedKey != null && IndexOfKey(selectedKey) < 0) selectedKey = null;
             if (curHead != null && !groups.ContainsKey(curHead)) curHead = null;
-            RelayKeep();
-            canvas.Invalidate();
+            Relay();
         }
 
         public void Select(string key, bool scroll)
@@ -728,9 +708,9 @@ namespace TrackVice
             if (scroll && key != null)
             {
                 string gk = entries[IndexOfKey(key)].GroupKey;
-                if (gk != null && !IsOpenKey(gk)) { chosen[gk] = true; RelayKeep(); }
+                if (gk != null && !IsOpenKey(gk)) { chosen[gk] = true; Relay(); }
             }
-            canvas.Invalidate();
+            Invalidate();
             if (scroll && key != null) ScrollTo(IndexOfKey(key));
         }
 
@@ -758,59 +738,6 @@ namespace TrackVice
             return WatchGroups.IsOpen(g, chosen);
         }
 
-        // A row of a folded group takes no room.
-        bool Shown(int k)
-        {
-            return IsHead(k) || IsOpenKey(entries[k].GroupKey);
-        }
-
-        int H(int k)
-        {
-            return heights[k];
-        }
-
-        int Total()
-        {
-            int y = 0;
-            tops.Clear();
-            heights.Clear();
-            for (int k = 0; k < entries.Count; k++)
-            {
-                int h = !Shown(k) ? 0 : IsHead(k) ? HeadH : RowH;
-                tops.Add(y);
-                heights.Add(h);
-                y += h;
-            }
-            return y;
-        }
-
-        void Relay()
-        {
-            int total = Total();
-            // Docked to the top: it takes the width the scroll bar leaves, so the list never scrolls sideways.
-            canvas.Height = Math.Max(total, 1);
-            AutoScrollMinSize = new Size(0, total);
-            PerformLayout();
-        }
-
-        // Lays the rows out again and keeps the scroll position.
-        void RelayKeep()
-        {
-            int y = -AutoScrollPosition.Y;
-            Relay();
-            if (y > 0) AutoScrollPosition = new Point(0, y);
-        }
-
-        void ScrollTo(int k)
-        {
-            if (k < 0 || k >= tops.Count || heights[k] == 0) return;
-            int top = tops[k], h = heights[k];
-            int view = ClientSize.Height, y = -AutoScrollPosition.Y;
-            if (top >= y && top + h <= y + view) return;
-            // Out of sight: the row goes to the middle of the list.
-            AutoScrollPosition = new Point(0, Math.Max(0, top - (view - h) / 2));
-        }
-
         public void ScrollToSelected()
         {
             if (selectedKey != null) ScrollTo(IndexOfKey(selectedKey));
@@ -820,8 +747,7 @@ namespace TrackVice
 
         void FoldsDone()
         {
-            RelayKeep();
-            canvas.Invalidate();
+            Relay();
             if (FoldsChanged != null) FoldsChanged();
         }
 
@@ -841,7 +767,7 @@ namespace TrackVice
             if (scroll)
             {
                 int h = IndexOfHead(key);
-                if (h >= 0) AutoScrollPosition = new Point(0, tops[h]);
+                if (h >= 0) ScrollY = Map.Top(h);
             }
         }
 
@@ -880,55 +806,39 @@ namespace TrackVice
         void Choose(string key)
         {
             curHead = null;
-            if (key == selectedKey) { canvas.Invalidate(); return; }
+            if (key == selectedKey) { Invalidate(); return; }
             selectedKey = key;
-            canvas.Invalidate();
+            Invalidate();
             Safe.Run(delegate { if (SelectionChanged != null) SelectionChanged(key); });
         }
 
         // ---------- painting ----------
 
-        void PaintRows(Graphics g, Rectangle clip, Canvas c)
+        protected override void PaintRow(Graphics g, int k, Rectangle r, bool hot)
         {
-            Theme T = c.Th;
-            g.Clear(T.Card);
-            if (entries.Count == 0)
-            {
-                Draw.Text(g, EmptyText, Fonts.Ui, new Rectangle(Dpi.S(16), Dpi.S(16), c.Width - Dpi.S(32), Fonts.Ui.Height + 2), T.Text3, Draw.Line);
-                return;
-            }
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            for (int k = 0; k < entries.Count; k++)
-            {
-                int top = tops[k], h = heights[k];
-                if (h == 0) continue;
-                if (top + h < clip.Top) continue;
-                if (top > clip.Bottom) break;
-                Entry en = entries[k];
-                Rectangle r = new Rectangle(0, top, c.Width, h);
-                if (IsHead(k)) { PaintHead(g, T, c, en, k, r); continue; }
-                WatchHead.ItemRow row = en.Row;
-                bool sel = row.Key == selectedKey;
-                Color fill = row.Failed ? V3Look.Tint(T, T.Card, T.ErrFg, 0.14f, 0.07f) : T.Card;
-                if (sel) fill = Theme.Mix(fill, T.Accent, T.IsDark ? 0.14f : 0.08f);
-                else if (k == hoverIndex) fill = Theme.Mix(fill, T.Hover, 0.7f);
-                using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
-                using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, top, r.Width, top);
-                if (sel) using (SolidBrush b = new SolidBrush(T.Accent)) g.FillRectangle(b, 0, top, Dpi.S(3), h);
-                if (compact) PaintCompact(g, T, row, r);
-                else PaintComfortable(g, T, row, r);
-                if (c.Focus2 && sel && curHead == null) using (Pen p = new Pen(T.Accent, 2f)) g.DrawRectangle(p, 1, top + 1, r.Width - 3, h - 3);
-            }
+            Entry en = entries[k];
+            if (IsHead(k)) { PaintHead(g, en, r, hot); return; }
+            WatchHead.ItemRow row = en.Row;
+            bool sel = row.Key == selectedKey;
+            Color fill = row.Failed ? V3Look.Tint(T, T.Card, T.ErrFg, 0.14f, 0.07f) : T.Card;
+            if (sel) fill = Theme.Mix(fill, T.Accent, T.IsDark ? 0.14f : 0.08f);
+            else if (hot) fill = Theme.Mix(fill, T.Hover, 0.7f);
+            using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
+            using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, r.Top, r.Width, r.Top);
+            if (sel) using (SolidBrush b = new SolidBrush(T.Accent)) g.FillRectangle(b, 0, r.Top, Dpi.S(3), r.Height);
+            if (compact) PaintCompact(g, row, r, fill);
+            else PaintComfortable(g, row, r, fill);
+            if (Focused && sel && curHead == null) PaintFocus(g, r);
         }
 
         const TextFormatFlags Mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
 
-        void PaintHead(Graphics g, Theme T, Canvas c, Entry en, int k, Rectangle r)
+        void PaintHead(Graphics g, Entry en, Rectangle r, bool hot)
         {
             WatchGroup grp = en.Group;
             bool open = IsOpenKey(en.GroupKey);
             Color fill = Theme.Mix(T.Card, T.CardAlt, 1f);
-            if (k == hoverIndex) fill = Theme.Mix(fill, T.Hover, 0.7f);
+            if (hot) fill = Theme.Mix(fill, T.Hover, 0.7f);
             using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
             using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, r.Top, r.Width, r.Top);
             // The chevron: 10 px, down when open, right when folded.
@@ -953,11 +863,12 @@ namespace TrackVice
             int nameW = lineFits ? nw + 2 : room;
             Draw.Text(g, Fit.Text(en.Phase, Fonts.UiSemibold, Math.Max(Dpi.S(20), nameW)), Fonts.UiSemibold, new Rectangle(nx, r.Top, Math.Max(Dpi.S(20), nameW), r.Height), nameColor, Draw.Line);
             if (lineFits) Draw.Text(g, line, Fonts.Small, new Rectangle(r.Width - Dpi.S(16) - lw, r.Top, lw, r.Height), lineColor, Draw.Line | TextFormatFlags.Right);
-            if (c.Focus2 && curHead != null && curHead == en.GroupKey) using (Pen p = new Pen(T.Accent, 2f)) g.DrawRectangle(p, 1, r.Top + 1, r.Width - 3, r.Height - 3);
+            if (Focused && curHead != null && curHead == en.GroupKey) PaintFocus(g, r);
         }
 
-        void PaintComfortable(Graphics g, Theme T, WatchHead.ItemRow row, Rectangle r)
+        void PaintComfortable(Graphics g, WatchHead.ItemRow row, Rectangle r, Color fill)
         {
+            Color soft = Theme.Readable(T.Text3, fill), plain = Theme.Readable(T.Text2, fill);
             int top = r.Top, h = r.Height;
             int ts = Dpi.S(32), x = Dpi.S(16);
             RectangleF tile = new RectangleF(x, top + (h - ts) / 2f, ts, ts);
@@ -965,7 +876,7 @@ namespace TrackVice
             Draw.Text(g, row.Icon, Fonts.SmallSemibold, Rectangle.Round(tile), T.Text3, Mid);
             int right = r.Width - Dpi.S(16);
             int tw = Dpi.S(68);
-            Draw.Text(g, row.Time, Fonts.Ui, new Rectangle(right - tw, top, tw, h), T.Text2, Draw.Line | TextFormatFlags.Right);
+            Draw.Text(g, row.Time, Fonts.Ui, new Rectangle(right - tw, top, tw, h), plain, Draw.Line | TextFormatFlags.Right);
             right -= tw + Dpi.S(12);
             Color cc = V3Look.Watch(T, row.Level);
             int cw = Draw.Measure(row.Chip, Fonts.SmallSemibold).Width + Dpi.S(20);
@@ -993,12 +904,13 @@ namespace TrackVice
                 }
             }
             Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, nameShown), Fonts.UiSemibold, new Rectangle(nx, ny, nameShown, Fonts.UiSemibold.Height), T.Text, Draw.Line);
-            Draw.Text(g, Fit.Text(row.Sub, Fonts.Small, nwid), Fonts.Small, new Rectangle(nx, ny + Fonts.UiSemibold.Height + Dpi.S(2), nwid, Fonts.Small.Height + 2), T.Text3, Draw.Line);
+            Draw.Text(g, Fit.Text(row.Sub, Fonts.Small, nwid), Fonts.Small, new Rectangle(nx, ny + Fonts.UiSemibold.Height + Dpi.S(2), nwid, Fonts.Small.Height + 2), soft, Draw.Line);
         }
 
         // One line: tile, "name . what it is", chip, time.
-        void PaintCompact(Graphics g, Theme T, WatchHead.ItemRow row, Rectangle r)
+        void PaintCompact(Graphics g, WatchHead.ItemRow row, Rectangle r, Color fill)
         {
+            Color soft = Theme.Readable(T.Text3, fill), plain = Theme.Readable(T.Text2, fill);
             int top = r.Top, h = r.Height;
             int x = Dpi.S(16), tw = Dpi.S(38), th = Dpi.S(20);
             RectangleF tile = new RectangleF(x, top + (h - th) / 2f, tw, th);
@@ -1006,7 +918,7 @@ namespace TrackVice
             Draw.Text(g, row.Icon, Fonts.Small, Rectangle.Round(tile), T.Text3, Mid);
             int right = r.Width - Dpi.S(16);
             int timeW = Dpi.S(60);
-            Draw.Text(g, row.Time, Fonts.Ui, new Rectangle(right - timeW, top, timeW, h), T.Text2, Draw.Line | TextFormatFlags.Right);
+            Draw.Text(g, row.Time, Fonts.Ui, new Rectangle(right - timeW, top, timeW, h), plain, Draw.Line | TextFormatFlags.Right);
             right -= timeW + Dpi.S(10);
             Color cc = V3Look.Watch(T, row.Level);
             int cw = Draw.Measure(row.Chip, Fonts.SmallSemibold).Width + Dpi.S(16);
@@ -1028,69 +940,39 @@ namespace TrackVice
             Draw.Text(g, row.Name, Fonts.Ui, new Rectangle(nx, top, nameW, h), T.Text, Draw.Line);
             string meta = string.IsNullOrEmpty(row.Tag) ? row.Sub : string.IsNullOrEmpty(row.Sub) ? row.Tag : row.Tag + " \u00b7 " + row.Sub;
             if (!string.IsNullOrEmpty(meta))
-                Draw.Text(g, Fit.Text("\u00b7 " + meta, Fonts.Small, room - nameW - Dpi.S(4)), Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), T.Text3, Draw.Line);
+                Draw.Text(g, Fit.Text("\u00b7 " + meta, Fonts.Small, room - nameW - Dpi.S(4)), Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), soft, Draw.Line);
         }
 
-        int At(Point p)
+        protected override void Press(int k)
         {
-            for (int k = 0; k < entries.Count; k++) if (heights[k] > 0 && p.Y >= tops[k] && p.Y < tops[k] + heights[k]) return k;
-            return -1;
-        }
-
-        void HoverAt(Point p, Canvas c)
-        {
-            int k = At(p);
-            c.Cursor = k >= 0 ? Cursors.Hand : Cursors.Default;
-            if (k != hoverIndex) { hoverIndex = k; c.Invalidate(); }
-        }
-
-        void HoverEnd(Canvas c)
-        {
-            if (hoverIndex != -1) { hoverIndex = -1; c.Invalidate(); }
-        }
-
-        void ClickAt(Point p)
-        {
-            int k = At(p);
-            if (k < 0) return;
-            if (IsHead(k)) { curHead = entries[k].GroupKey; Toggle(entries[k].GroupKey); }
+            string key = entries[k].GroupKey;
+            if (IsHead(k)) { curHead = key; Toggle(key); }
             else Choose(entries[k].Row.Key);
-        }
-
-        bool InputKey(Keys keyData)
-        {
-            switch (keyData & Keys.KeyCode)
-            {
-                case Keys.Up: case Keys.Down: case Keys.Left: case Keys.Right: case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown: case Keys.Enter: case Keys.Space: return true;
-            }
-            return false;
+            SayFocus();
         }
 
         // The entry the keys work from: the header with the cursor, else the chosen row.
-        int Cursor_()
+        protected override int CursorRow
         {
-            if (curHead != null) return IndexOfHead(curHead);
-            return selectedKey == null ? -1 : IndexOfKey(selectedKey);
+            get
+            {
+                if (curHead != null) return IndexOfHead(curHead);
+                return selectedKey == null ? -1 : IndexOfKey(selectedKey);
+            }
         }
 
         void GoTo(int k)
         {
             if (k < 0 || k >= entries.Count) return;
-            if (IsHead(k)) { curHead = entries[k].GroupKey; canvas.Invalidate(); ScrollTo(k); }
+            if (IsHead(k)) { curHead = entries[k].GroupKey; Invalidate(); ScrollTo(k); }
             else { Choose(entries[k].Row.Key); ScrollTo(k); }
+            SayFocus();
         }
 
         // Up and Down skip the rows of a folded group.
-        int Next(int from, int dir)
+        protected override void Key(KeyEventArgs e)
         {
-            int k = from + dir;
-            while (k >= 0 && k < entries.Count && heights[k] == 0) k += dir;
-            return k < 0 || k >= entries.Count ? -1 : k;
-        }
-
-        void Key(KeyEventArgs e)
-        {
-            int cur = Cursor_();
+            int cur = CursorRow;
             switch (e.KeyCode)
             {
                 case Keys.Up: case Keys.Down: case Keys.PageUp: case Keys.PageDown:
@@ -1099,13 +981,13 @@ namespace TrackVice
                         int dir = e.KeyCode == Keys.Up || e.KeyCode == Keys.PageUp ? -1 : 1;
                         int n = e.KeyCode == Keys.PageUp || e.KeyCode == Keys.PageDown ? 8 : 1;
                         int k = cur;
-                        if (k < 0) { k = Next(-1, 1); n--; }
-                        for (int s = 0; s < n && k >= 0; s++) { int t = Next(k, dir); if (t < 0) break; k = t; }
+                        if (k < 0) { k = Map.Next(-1, 1); n--; }
+                        for (int s = 0; s < n && k >= 0; s++) { int t = Map.Next(k, dir); if (t < 0) break; k = t; }
                         GoTo(k);
                         break;
                     }
-                case Keys.Home: e.Handled = true; GoTo(Next(-1, 1)); break;
-                case Keys.End: e.Handled = true; GoTo(Next(entries.Count, -1)); break;
+                case Keys.Home: e.Handled = true; GoTo(Map.Next(-1, 1)); break;
+                case Keys.End: e.Handled = true; GoTo(Map.Next(entries.Count, -1)); break;
                 case Keys.Left:
                     e.Handled = true;
                     if (cur < 0) break;
@@ -1116,26 +998,13 @@ namespace TrackVice
                     e.Handled = true;
                     if (cur < 0 || !IsHead(cur)) break;
                     if (!IsOpenKey(entries[cur].GroupKey)) Toggle(entries[cur].GroupKey);
-                    else { int t = Next(cur, 1); if (t >= 0 && !IsHead(t)) GoTo(t); }
+                    else { int t = Map.Next(cur, 1); if (t >= 0 && !IsHead(t)) GoTo(t); }
                     break;
                 case Keys.Enter: case Keys.Space:
                     e.Handled = true;
                     if (cur >= 0 && IsHead(cur)) Toggle(entries[cur].GroupKey);
                     break;
             }
-        }
-
-        public void ApplyTheme(Theme t)
-        {
-            theme = t;
-            BackColor = t.Card;
-            canvas.ApplyTheme(t);
-            canvas.Invalidate();
-        }
-
-        public void FocusList()
-        {
-            canvas.Focus();
         }
     }
 

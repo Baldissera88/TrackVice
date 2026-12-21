@@ -504,7 +504,7 @@ namespace TrackVice.Tests
             int lines = 0;
             foreach (string cls in new string[] { "class V3WatchHead", "class V3WatchCard", "class V3WatchTabs", "class V3ItemList", "class V3ItemDetails" }) if (parts.Contains(cls)) lines++;
             T.Eq(5, lines, "the five Watch controls exist");
-            T.Check(parts.Contains("AccessibleRole.PageTabList") && parts.Contains("AccessibleRole.List"), "painted controls tell a screen reader what they are");
+            T.Check(parts.Contains("AccessibleRole.PageTabList") && parts.Contains("class V3ItemList : RowListPanel") && Read("src/Ui.RowList.cs").Contains("AccessibleRole.List"), "painted controls tell a screen reader what they are");
             T.Check(Read("src/Ui.Hero.cs").Contains("public HeroText HeroWords"), "the hero card gives its words");
             // Classic stays as it is: the classic device view code does not name the new Watch.
             T.Check(!Read("src/Ui.MainForm.cs").Contains("V3Watch"), "the classic window code does not know the new Watch");
