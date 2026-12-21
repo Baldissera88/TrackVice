@@ -32,12 +32,35 @@ namespace TrackVice
         }
     }
 
+    // How an app that Intune put on the phone, or took off it, stands. The verdict and the details both use it, so they never say
+    // different things about one app.
+    public enum MobileAppStand { NotCounted, Failed, Pending, NotInstalled, NoStatus, Installed, Removed, NotApplicable }
+
+    public static class MobileAppStands
+    {
+        public static MobileAppStand Of(MobileApp a)
+        {
+            if (a.Intent == MobileIntent.Available) return MobileAppStand.NotCounted;
+            bool remove = a.Intent == MobileIntent.Removal;
+            switch (a.State)
+            {
+                case MobileState.Failed: return MobileAppStand.Failed;
+                case MobileState.Pending: return MobileAppStand.Pending;
+                case MobileState.Installed: return remove ? MobileAppStand.Pending : MobileAppStand.Installed;
+                case MobileState.NotInstalled: return remove ? MobileAppStand.Removed : MobileAppStand.NotInstalled;
+                case MobileState.NotApplicable: return MobileAppStand.NotApplicable;
+                default: return MobileAppStand.NoStatus;
+            }
+        }
+    }
+
     // The short words for what put a phone in Needs attention or Waiting, to count them under the group's name.
     public static class MobileCause
     {
         public const string NotCompliant = "not compliant", ComplianceConflict = "in compliance conflict", ComplianceError = "with a compliance error",
             AppFailed = "with a failed app", ProfileProblem = "with a profile problem", PolicyProblem = "with a compliance policy problem",
-            AppPending = "with an app pending", ProfilePending = "with a profile pending", GracePeriod = "in the grace period", JustEnrolled = "just enrolled";
+            AppPending = "with an app pending", ProfilePending = "with a profile pending", AppNoStatus = "with an app without a status", GracePeriod = "in the grace period",
+            RemovalPending = "with a wipe or retire pending", JustEnrolled = "just enrolled";
 
         // True for the causes that come from the compliance state Intune gives in the list, before any app or profile is read.
         public static bool FromList(string cause)
@@ -86,11 +109,11 @@ namespace TrackVice
             {
                 foreach (MobileApp a in detail.Apps)
                 {
-                    if (a.Intent != MobileIntent.Required || a.State != MobileState.Failed) continue;
+                    if (MobileAppStands.Of(a) != MobileAppStand.Failed) continue;
                     string name = Nice(a.Name, "An app");
                     MobileErrorText e = MobileErrors.ForApp(a, plat);
                     if (bad.Count == 0) cause = MobileCause.AppFailed;
-                    Note(bad, ref first, ref firstWorst, ref since, name + " failed. " + e.Line, name, a.LastUtc);
+                    Note(bad, ref first, ref firstWorst, ref since, name + (a.Intent == MobileIntent.Removal ? " could not be removed. " : " failed. ") + e.Line, name, a.LastUtc);
                 }
                 foreach (MobilePolicy p in detail.Profiles)
                 {
@@ -155,14 +178,15 @@ namespace TrackVice
             List<string> wait = new List<string>();
             string waitWorst = "";
             DateTime? waitSince = null;
-            int apps = 0, profiles = 0;
+            int apps = 0, noStatus = 0, profiles = 0;
             if (full)
             {
                 foreach (MobileApp a in detail.Apps)
                 {
-                    if (a.Intent != MobileIntent.Required) continue;
-                    if (a.State != MobileState.Pending && a.State != MobileState.NotInstalled) continue;
-                    apps++;
+                    MobileAppStand s = MobileAppStands.Of(a);
+                    if (s == MobileAppStand.NoStatus) noStatus++;
+                    else if (s == MobileAppStand.Pending || s == MobileAppStand.NotInstalled) apps++;
+                    else continue;
                     if (waitWorst.Length == 0) waitWorst = Nice(a.Name, "An app");
                     Older(ref waitSince, a.LastUtc);
                 }
@@ -175,11 +199,20 @@ namespace TrackVice
                 }
             }
             if (apps > 0) wait.Add(apps + (apps == 1 ? " app pending." : " apps pending."));
+            if (noStatus > 0) wait.Add(noStatus + (noStatus == 1 ? " app without a status yet." : " apps without a status yet."));
             if (profiles > 0) wait.Add(profiles + (profiles == 1 ? " profile pending." : " profiles pending."));
             if (comp == "ingraceperiod")
             {
                 wait.Add("In the grace period for compliance.");
                 if (waitWorst.Length == 0) waitWorst = "Compliance";
+                Older(ref waitSince, last);
+            }
+            string removal = RemovalOf(d.Management);
+            if (removal.Length > 0)
+            {
+                // Said first: it matters more than an app that is on its way.
+                wait.Insert(0, removal);
+                waitWorst = removal.TrimEnd('.');
                 Older(ref waitSince, last);
             }
             if (newDevice)
@@ -191,7 +224,7 @@ namespace TrackVice
             if (wait.Count > 0)
             {
                 v.Group = MobileGroup.Waiting;
-                v.Cause = apps > 0 ? MobileCause.AppPending : profiles > 0 ? MobileCause.ProfilePending : comp == "ingraceperiod" ? MobileCause.GracePeriod : MobileCause.JustEnrolled;
+                v.Cause = removal.Length > 0 ? MobileCause.RemovalPending : apps > 0 ? MobileCause.AppPending : noStatus > 0 ? MobileCause.AppNoStatus : profiles > 0 ? MobileCause.ProfilePending : comp == "ingraceperiod" ? MobileCause.GracePeriod : MobileCause.JustEnrolled;
                 v.Reason = string.Join(" ", wait.ToArray());
                 v.Worst = waitWorst;
                 v.SinceUtc = waitSince ?? last;
@@ -201,7 +234,8 @@ namespace TrackVice
             // 4. Healthy.
             v.Group = MobileGroup.Healthy;
             // A phone whose apps, profiles or compliance could not all be read is not called fine: only what was read is.
-            bool partial = full && detail.Problems.Count > 0;
+            // Nor is one with a profile or policy state that is not known.
+            bool partial = full && (detail.Problems.Count > 0 || detail.Profiles.Exists(NotKnown) || detail.Compliance.Exists(NotKnown));
             v.Partial = partial;
             // Reasons to hold back the green mark, the weightiest first.
             v.Mark = comp != "compliant" && comp != "configmanager" ? MobileMark.NoResult : partial ? MobileMark.Partial : !full ? MobileMark.ListOnly : MobileMark.Fine;
@@ -211,6 +245,25 @@ namespace TrackVice
             if (!full) v.Reason += " Apps and profiles not looked at.";
             v.SinceUtc = last;
             return v;
+        }
+
+        static bool NotKnown(MobilePolicy p)
+        {
+            return p.State == MobilePolicyState.Unknown;
+        }
+
+        // "Wipe pending." while Intune is about to wipe, retire or delete the phone, else nothing.
+        static string RemovalOf(string management)
+        {
+            switch (MobileText.Norm(management))
+            {
+                case "wipepending":
+                case "wipeissued": return "Wipe pending.";
+                case "retirepending":
+                case "retireissued": return "Retire pending.";
+                case "deletepending": return "Delete pending.";
+                default: return "";
+            }
         }
 
         static string Nice(string s, string fallback)

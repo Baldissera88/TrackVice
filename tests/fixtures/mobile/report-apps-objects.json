@@ -1,6 +1,0 @@
-{
-  "value": [
-    { "ApplicationId": "00000000-0000-0000-0000-00000000f201", "ApplicationName": "Northwind Mail", "AppInstallState": "Installed" },
-    { "ApplicationId": "00000000-0000-0000-0000-00000000f202", "ApplicationName": "Northwind Chat", "AppInstallState": "Failed", "ErrorCode": "-2016341112" }
-  ]
-}

@@ -124,9 +124,9 @@ namespace TrackVice.Tests
             w.Wait = true;
             MobileDetail got = c.ReadDetail(d, true);
             T.Eq(2, w.Reads, "wait: Refresh this asked Graph again");
-            T.Check(object.ReferenceEquals(good, got) && got.Apps.Count == 1, "wait: a throttled read of a phone keeps what was read before");
+            T.Check(object.ReferenceEquals(good.Apps[0], got.Apps[0]) && got.Apps.Count == 1 && got.ReadUtc == good.ReadUtc, "wait: a throttled read of a phone keeps what was read before");
             now = now.AddSeconds(31);
-            T.Check(object.ReferenceEquals(good, c.ReadDetail(d, true)), "wait: and the next one too, while Graph still asks to wait");
+            T.Check(object.ReferenceEquals(good.Apps[0], c.ReadDetail(d, true).Apps[0]), "wait: and the next one too, while Graph still asks to wait");
             MobileDevice other = Dev("2", "compliant");
             MobileDetail first = c.ReadDetail(other, false);
             T.Check(first.Problems.Count == 2 && first.Apps.Count == 0, "wait: a phone with nothing kept shows that it was not read");

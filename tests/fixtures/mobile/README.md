@@ -10,10 +10,7 @@ They only test that the parsers do what the code says. They do not prove that In
 | devices-odd.json | unknown values, a Windows device, no id, entries that are not objects |
 | compliance-states.json, compliance-settings.json | deviceCompliancePolicyStates and one policy's settingStates |
 | config-states.json, config-settings.json | deviceConfigurationStates and one profile's settingStates |
-| report-apps.json | app status report, rows as arrays with a Schema |
-| report-apps-numeric.json | the same with numbers for the install state |
-| report-apps-objects.json | a different shape: rows as objects |
-| report-config.json | configuration policies report of one device |
-| fallback-apps.json | users/{id}/mobileAppIntentAndStates/{id} |
-| app-intent-states.json | users/{id}/mobileAppIntentAndStates list (3.1.1): two phones of one user, in the documented shape (no error codes) |
+| report-config.json | configuration policies report of one device, with numbers for the status |
+| app-intent-state.json | users/{id}/mobileAppIntentAndStates/{device id}: the apps of one phone, in the documented shape (no error codes) |
+| app-intent-states.json | users/{id}/mobileAppIntentAndStates, the list: two phones of one user |
 | error-403.json | an error body |

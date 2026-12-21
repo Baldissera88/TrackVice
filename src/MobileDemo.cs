@@ -50,6 +50,8 @@ namespace TrackVice
     public sealed class DemoMobileSource : IMobileSource
     {
         readonly MobileDemo data;
+        // The time of a read. Null: the time the demo was made, so a test gets the same every time.
+        public Func<DateTime> Clock;
 
         public DemoMobileSource(MobileDemo demo)
         {
@@ -60,14 +62,18 @@ namespace TrackVice
         {
             MobileList l = new MobileList();
             l.Devices.AddRange(data.Devices);
-            l.ReadUtc = data.NowUtc;
+            l.ReadUtc = Clock != null ? Clock() : data.NowUtc;
             return l;
         }
 
         public MobileDetail ReadDetail(MobileDevice device)
         {
             MobileDetail d;
-            if (device != null && device.Id != null && data.Details.TryGetValue(device.Id, out d)) return d;
+            if (device != null && device.Id != null && data.Details.TryGetValue(device.Id, out d))
+            {
+                if (Clock != null) d.ReadUtc = Clock();
+                return d;
+            }
             MobileDetail none = new MobileDetail();
             none.Device = device;
             none.ReadUtc = data.NowUtc;

@@ -13,16 +13,17 @@ namespace TrackVice
     public enum MobileMode
     {
         Unknown, AeFullyManaged, AeDedicated, AeWorkProfileCorporate, AeWorkProfilePersonal, AndroidDeviceAdmin,
-        AppleAde, AppleDeviceEnrollment, AppleUserEnrollment
+        AppleAde, AppleDeviceEnrollment, AppleUserEnrollment, AndroidAosp
     }
 
     public enum MobileState { Unknown, Installed, Pending, Failed, NotInstalled, NotApplicable }
 
-    public enum MobileIntent { Required, Available }
+    // Removal: Intune was told to take the app off the phone.
+    public enum MobileIntent { Required, Available, Removal }
 
     public enum MobilePolicyKind { Profile, Compliance }
 
-    public enum MobilePolicyState { NotApplicable, Ok, Error, Conflict, NotCompliant, Pending }
+    public enum MobilePolicyState { NotApplicable, Ok, Error, Conflict, NotCompliant, Pending, Unknown }
 
     // The groups of the page, in the order shown.
     public enum MobileGroup { Attention, Waiting, Quiet, Healthy }
@@ -40,6 +41,8 @@ namespace TrackVice
         public DateTime? EnrolledUtc, LastSyncUtc;
         // The compliance state as Intune wrote it.
         public string Compliance;
+        // The management state as Intune wrote it ("managed", "wipePending", "retireIssued", ...).
+        public string Management;
         public MobileMode Mode;
         // The enrolment profile, when Graph names it.
         public string Profile;
@@ -72,6 +75,8 @@ namespace TrackVice
         public MobilePolicyState State;
         public readonly List<MobileSetting> Settings = new List<MobileSetting>();
         public DateTime? LastUtc;
+        // Only in the profiles report: Intune has no list of its settings under deviceConfigurationStates.
+        public bool FromReport;
     }
 
     // One phone opened: its facts and the three parts read for it. A part that could not be read adds one line to Problems
@@ -95,6 +100,8 @@ namespace TrackVice
         // Set when Graph asked to wait during this read: the time it may be read again.
         public DateTime? WaitUntilUtc;
         public DateTime ReadUtc;
+        // The enrolment profile as the read of the one phone gave it: the list often has none.
+        public string EnrollmentProfile;
 
         public bool Partial
         {
@@ -113,6 +120,8 @@ namespace TrackVice
         public string Cause = "";
         // False when only the list data was judged (compliance, check-in and enrolment age); apps and profiles were not looked at.
         public bool HasDetail;
+        // The apps and profiles were read, but too long ago to judge on: HasDetail is false then.
+        public bool Stale;
         // Nothing wrong in what was read, but a part of the phone could not be read: it is not shown as fine.
         public bool Partial;
         // The mark of a phone in Healthy. Only Fine may be green.

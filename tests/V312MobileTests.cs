@@ -38,6 +38,8 @@ namespace TrackVice.Tests
             V312SecAClipTests.Run();
             V312SecADocsTests.Run();
             V312SecAFileTests.Run();
+            V312MobReadTests.Run();
+            V312MobStateTests.Run();
             string ui = File.ReadAllText(Path.Combine("src", "Ui.V3Mobile.cs"));
             T.Check(ui.Contains("search.HandleCreated += delegate { Draw.Cue(search, MobilePageText.SearchCue); };"), "the search hint is set when the box has its handle");
             T.Check(!ui.Contains("Symbol(row.Group), Fonts") && !ui.Contains("Color tone = Tone(T, row.Group)"), "rows use the mark of the row, not of the group");

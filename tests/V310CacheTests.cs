@@ -188,12 +188,8 @@ namespace TrackVice.Tests
             g.OnGet = delegate (string url)
             {
                 if (url.Contains("/deviceAppManagement/mobileApps")) return (Dictionary<string, object>)ImeJson.Parse("{\"value\":[{\"id\":\"x1\",\"displayName\":\"Contoso App\"}]}");
-                throw V310FakeGraph.Status(404, "no");
-            };
-            g.OnPost = delegate (string url, string body)
-            {
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal))
-                    return (Dictionary<string, object>)ImeJson.Parse("{\"Schema\":[{\"Column\":\"ApplicationId\"}],\"Values\":[[\"x1\"]]}");
+                if (url.EndsWith("/mobileAppIntentAndStates/p1", StringComparison.Ordinal))
+                    return (Dictionary<string, object>)ImeJson.Parse("{\"id\":\"p1\",\"mobileAppList\":[{\"applicationId\":\"x1\"}]}");
                 throw V310FakeGraph.Status(404, "no");
             };
             MobileCache real = new MobileCache(new GraphMobileSource(g));

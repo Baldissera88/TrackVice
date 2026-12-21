@@ -31,12 +31,12 @@ namespace TrackVice.Tests
                 if (url.Contains("/deviceCompliancePolicyStates/") && url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("compliance-settings.json");
                 if (url.Contains("/deviceConfigurationStates/") && url.EndsWith("/settingStates", StringComparison.Ordinal)) return V310FakeGraph.Json("config-settings.json");
                 if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-states.json");
+                if (url.EndsWith("/mobileAppIntentAndStates/" + Id, StringComparison.Ordinal)) return V310FakeGraph.Json("app-intent-state.json");
                 throw V310FakeGraph.Status(404, "Not found: " + url);
             };
             g.OnPost = delegate (string url, string body)
             {
                 if (url.EndsWith("/getConfigurationPoliciesReportForDevice", StringComparison.Ordinal)) return V310FakeGraph.Json("report-config.json");
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) return V310FakeGraph.Json("report-apps.json");
                 throw V310FakeGraph.Status(404, "Not found");
             };
             return g;
@@ -79,8 +79,7 @@ namespace TrackVice.Tests
             MobileDetail d = Source(g).ReadDetail(Phone(true));
             T.Eq(1, g.Batches, "calls: one batch carries compliance, profiles, the profiles report and the apps");
             T.Eq(1, g.Posts.FindAll(delegate (string u) { return u.EndsWith("$batch", StringComparison.Ordinal); }).Count, "calls: one HTTP request for a phone with nothing wrong");
-            T.Eq(0, Count(g.Posts, "retrieveDeviceAppInstallationStatusReport"), "calls: the report is not asked for when the documented list answered");
-            T.Check(Count(g.Gets, "/users/00000000-0000-0000-0000-0000000000b1/mobileAppIntentAndStates") == 1, "calls: the app list of the user is the primary");
+            T.Check(Count(g.Gets, "/mobileAppIntentAndStates") == 1 && Count(g.Gets, "/users/00000000-0000-0000-0000-0000000000b1/mobileAppIntentAndStates/" + Id) == 1, "calls: the apps of this phone are asked for, once");
             T.Eq(4, d.Apps.Count, "primary: four apps of this phone");
             T.Check(d.Problems.Count == 0, "primary: no problem line");
             MobileApp o = d.Apps[0];
@@ -90,68 +89,47 @@ namespace TrackVice.Tests
 
         static void PrimaryFilters()
         {
-            V310FakeGraph g = Graph();
-            MobileDetail d = Source(g).ReadDetail(Phone(true));
-            foreach (MobileApp a in d.Apps) T.Check(a.Name != "Contoso Other Phone App", "primary: an app of the user's other phone is not shown");
-            MobileDevice other = Phone(true);
-            other.Id = "00000000-0000-0000-0000-000000000a99";
-            d = Source(g).ReadDetail(other);
-            T.Check(d.Apps.Count == 0 && d.Problems.Count == 0, "primary: no entry for this phone is no apps and no problem");
-            bool ok;
-            List<MobileApp> one = MobileReports.ParseAppIntentStates(V310FakeGraph.Json("fallback-apps.json"), Id, out ok);
-            T.Check(ok && one.Count == 3, "primary: one entity with the phone's id is taken as it is");
-            one = MobileReports.ParseAppIntentStates(SetupJson.Obj("something", 1L), Id, out ok);
-            T.Check(!ok && one.Count == 0, "primary: another shape is not understood");
-            one = MobileReports.ParseAppIntentStates(SetupJson.Obj("value", SetupJson.List(SetupJson.Obj("mobileAppList", SetupJson.List(SetupJson.Obj("displayName", "Adatum App", "installState", "installed"))))), Id, out ok);
-            T.Check(ok && one.Count == 1, "primary: entries without managedDeviceIdentifier are taken when none names a device");
+            bool ok, found;
+            List<MobileApp> l = MobileReports.ParseAppIntentStates(V310FakeGraph.Json("app-intent-states.json"), Id, out ok, out found);
+            T.Check(ok && found && l.Count == 4 && !l.Exists(delegate (MobileApp a) { return a.Name == "Contoso Other Phone App"; }), "apps: of a list only the entry of this phone is taken");
+            l = MobileReports.ParseAppIntentStates(V310FakeGraph.Json("app-intent-states.json"), "00000000-0000-0000-0000-000000000a99", out ok, out found);
+            T.Check(ok && !found && l.Count == 0, "apps: a list with only other phones has nothing about this one");
+            l = MobileReports.ParseAppIntentStates(SetupJson.Obj("value", new List<object>()), Id, out ok, out found);
+            T.Check(ok && !found, "apps: an empty list is not a phone without apps");
+            l = MobileReports.ParseAppIntentStates(V310FakeGraph.Json("app-intent-state.json"), Id, out ok, out found);
+            T.Check(ok && found && l.Count == 4, "apps: the entity of the phone");
+            l = MobileReports.ParseAppIntentStates(SetupJson.Obj("something", 1L), Id, out ok, out found);
+            T.Check(!ok && !found && l.Count == 0, "apps: another shape is not understood");
+            l = MobileReports.ParseAppIntentStates(SetupJson.Obj("value", SetupJson.List(SetupJson.Obj("mobileAppList", SetupJson.List(SetupJson.Obj("displayName", "Adatum App"))))), Id, out ok, out found);
+            T.Check(ok && !found, "apps: an entry that names no phone is not taken as this one");
         }
 
         static void Fallbacks()
         {
-            // The list is refused: the report is tried once, and when it answers nothing else is.
+            // The entity is refused: the list of the user is read once.
             V310FakeGraph g = Graph();
             Func<string, Dictionary<string, object>> inner = g.OnGet;
             g.OnGet = delegate (string url)
             {
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(400, "Bad request");
-                return inner(url);
-            };
-            MobileDetail d = Source(g).ReadDetail(Phone(true));
-            T.Eq(4, d.Apps.Count, "fallback: the report answers when the list is refused");
-            T.Eq(1, Count(g.Posts, "retrieveDeviceAppInstallationStatusReport"), "fallback: the report was asked for once");
-            T.Eq(0, Count(g.Posts, "getDeviceInstallStatusReport"), "fallback: the second report is not asked for after the first answered");
-            T.Check(d.Diag.Exists(delegate (MobileDiagLine l) { return l.Part == "Apps" && l.Status == 400; }) && d.Diag.Exists(delegate (MobileDiagLine l) { return l.Part == "Apps (report)" && l.Ok; }), "fallback: both reads are in the diagnostics");
-
-            // Both reports refused: the second report, then the single read; the first reason is the one said.
-            g = Graph();
-            inner = g.OnGet;
-            g.OnGet = delegate (string url)
-            {
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Status(404, "gone");
                 if (url.Contains("/mobileAppIntentAndStates/")) throw V310FakeGraph.Status(404, "gone");
                 return inner(url);
             };
-            Func<string, string, Dictionary<string, object>> post = g.OnPost;
-            g.OnPost = delegate (string url, string body)
+            MobileDetail d = Source(g).ReadDetail(Phone(true));
+            T.Check(d.Apps.Count == 4 && d.Problems.Count == 0, "fallback: the list answers when the entity is not there");
+            T.Eq(2, Count(g.Gets, "/mobileAppIntentAndStates"), "fallback: one more read");
+            T.Check(d.Diag.Exists(delegate (MobileDiagLine l) { return l.Part == "Apps" && l.Status == 404; }) && d.Diag.Exists(delegate (MobileDiagLine l) { return l.Part == "Apps (list of the user)" && l.Ok; }), "fallback: both reads are in the diagnostics");
+            foreach (string u in g.Posts) T.Check(u.EndsWith("$batch", StringComparison.Ordinal) || u.EndsWith("/getConfigurationPoliciesReportForDevice", StringComparison.Ordinal), "fallback: no app report is asked for: " + u);
+
+            // Both refused: one line, about the first.
+            g.OnGet = delegate (string url)
             {
-                if (url.Contains("/reports/get") && url.EndsWith("/getDeviceInstallStatusReport", StringComparison.Ordinal)) throw V310FakeGraph.Status(400, "ApplicationId is required");
-                if (url.EndsWith("/retrieveDeviceAppInstallationStatusReport", StringComparison.Ordinal)) throw V310FakeGraph.Status(400, "ApplicationId is required");
-                return post(url, body);
+                if (url.Contains("/mobileAppIntentAndStates/")) throw V310FakeGraph.Status(404, "gone");
+                if (url.Contains("/mobileAppIntentAndStates")) throw V310FakeGraph.Status(400, "bad");
+                return inner(url);
             };
             d = Source(g).ReadDetail(Phone(true));
-            T.Eq(0, d.Apps.Count, "fallback: nothing answered, no apps");
-            T.Eq(1, Count(g.Posts, "getDeviceInstallStatusReport"), "fallback: the second report is tried");
-            T.Eq(1, Count(g.Gets, "/mobileAppIntentAndStates/"), "fallback: the single read is the last");
-            int lines = 0;
-            foreach (string p in d.Problems) if (p.StartsWith("App status not read", StringComparison.Ordinal)) lines++;
-            T.Eq(1, lines, "fallback: one problem line for the apps");
-            T.Check(d.Problems[0].Contains("HTTP 404") && d.Problems[0].Contains("under the lists"), "fallback: the line is about the primary and points to the diagnostics");
-
-            // No user: the list cannot be asked for.
-            g = Graph();
-            d = Source(g).ReadDetail(Phone(false));
-            T.Eq(0, Count(g.Gets, "/mobileAppIntentAndStates"), "fallback: no user, no list of the user");
-            T.Eq(4, d.Apps.Count, "fallback: no user, the report answers");
+            T.Check(d.Apps.Count == 0 && d.Problems.Count == 1 && d.Problems[0].StartsWith("App status not read", StringComparison.Ordinal), "fallback: one problem line for the apps");
+            T.Check(d.Problems[0].Contains("HTTP 404") && d.Problems[0].Contains("under the lists"), "fallback: the line is about the first read and points to the diagnostics");
         }
 
         static void Waiting()
@@ -162,11 +140,11 @@ namespace TrackVice.Tests
             DateTime until = Now.AddSeconds(40);
             g.OnGet = delegate (string url)
             {
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal)) throw V310FakeGraph.Wait(until, 40);
+                if (url.Contains("/mobileAppIntentAndStates")) throw V310FakeGraph.Wait(until, 40);
                 return inner(url);
             };
             MobileDetail d = Source(g).ReadDetail(Phone(true));
-            T.Eq(0, Count(g.Posts, "retrieveDeviceAppInstallationStatusReport"), "wait: no report is asked for while Graph asks to wait");
+            T.Eq(1, Count(g.Gets, "/mobileAppIntentAndStates"), "wait: the list is not asked for while Graph asks to wait");
             T.Check(d.WaitUntilUtc.HasValue && d.WaitUntilUtc.Value > Now, "wait: the time is kept on the detail");
             T.Check(d.Problems.Exists(delegate (string p) { return p.StartsWith("App status not read", StringComparison.Ordinal) && p.Contains("asked to wait"); }), "wait: the apps line says Graph asked to wait");
             T.Check(d.Compliance.Count > 0, "wait: the parts that were read are kept");
@@ -178,7 +156,7 @@ namespace TrackVice.Tests
             all.OnGet = delegate (string url) { throw V310FakeGraph.Wait(until, 40); };
             all.OnPost = delegate (string url, string body) { throw V310FakeGraph.Wait(until, 40); };
             d = Source(all).ReadDetail(Phone(true));
-            T.Eq(0, Count(all.Posts, "/reports/retrieve"), "wait: a phone whose whole batch waits sends no fallback");
+            T.Eq(1, Count(all.Gets, "/mobileAppIntentAndStates"), "wait: a phone whose whole batch waits sends no fallback");
             T.Check(d.Diag.Count > 0 && d.Diag.TrueForAll(delegate (MobileDiagLine l) { return l.Status == 429; }), "wait: every diagnostics line says 429");
         }
 
@@ -210,8 +188,8 @@ namespace TrackVice.Tests
             g.OnGet = delegate (string url)
             {
                 if (url.Contains("/deviceAppManagement/mobileApps")) return (Dictionary<string, object>)ImeJson.Parse("{\"value\":[{\"id\":\"n1\",\"displayName\":\"Contoso Mail\"}]}");
-                if (url.EndsWith("/mobileAppIntentAndStates", StringComparison.Ordinal))
-                    return (Dictionary<string, object>)ImeJson.Parse("{\"value\":[{\"managedDeviceIdentifier\":\"" + Id + "\",\"mobileAppList\":[{\"applicationId\":\"n1\",\"installState\":\"installed\",\"mobileAppIntent\":\"requiredInstall\"}]}]}");
+                if (url.Contains("/mobileAppIntentAndStates/"))
+                    return (Dictionary<string, object>)ImeJson.Parse("{\"id\":\"" + url.Substring(url.LastIndexOf('/') + 1) + "\",\"mobileAppList\":[{\"applicationId\":\"n1\",\"installState\":\"installed\",\"mobileAppIntent\":\"requiredInstall\"}]}");
                 return inner(url);
             };
             GraphMobileSource s = Source(g);
@@ -230,6 +208,7 @@ namespace TrackVice.Tests
             T.Eq(MobileIntent.Required, MobileReports.AppIntent("requiredAndAvailableInstall"), "intent: required and available is required");
             T.Eq(MobileIntent.Available, MobileReports.AppIntent("availableInstall"), "intent: availableInstall");
             T.Eq(MobileIntent.Available, MobileReports.AppIntent("notAvailable"), "intent: notAvailable is not required");
+            T.Eq(MobileIntent.Removal, MobileReports.AppIntent("requiredUninstall"), "intent: requiredUninstall is a removal");
             T.Eq(MobileIntent.Available, MobileReports.AppIntent("exclude"), "intent: exclude is not required");
         }
     }
