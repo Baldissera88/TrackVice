@@ -146,7 +146,7 @@ namespace TrackVice
                 if (t != null) ShowList(e.ListId, e.Title, (string)t[0], (Func<string, List<FoundDevice>>)t[1], t[2] as RecentStore, (string)t[3]);
             }
             else if (e.Kind == NavEntry.Page) ShowShellPage(e.PageId, e.State, false);
-            else if (engine != null && e.Tag == engine) ShowDeviceView();
+            else if (e.IsShowing(engine)) ShowDeviceView();
             else if (e.Target != null) OpenTarget(e.Target, true);
             else
             {
@@ -723,12 +723,12 @@ namespace TrackVice
             }
             if (navigating)
             {
-                if (nav.Current != null && nav.Current.Kind == NavEntry.Device) nav.Current.Tag = e;
+                if (nav.Current != null && nav.Current.Kind == NavEntry.Device) nav.Current.Shows(e);
             }
             else
             {
                 NavEntry n = NavEntry.ForDevice(r, e.S.Computer);
-                n.Tag = e;
+                n.Shows(e);
                 SaveActiveState();
                 nav.Visit(n);
             }

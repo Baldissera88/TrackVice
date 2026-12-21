@@ -550,6 +550,20 @@ namespace TrackVice
         // For a list: what it holds, such as "recent" or the key of a tile.
         public string ListId;
         public object Tag;
+        // For a device: what follows it. Held weakly: only the one that is shown is ever shown again from it, the others
+        // are opened anew from Target, and 50 of them with their whole sessions would fill the memory.
+        WeakReference shown;
+
+        public void Shows(object engine)
+        {
+            shown = engine == null ? null : new WeakReference(engine);
+        }
+
+        public bool IsShowing(object engine)
+        {
+            return engine != null && shown != null && ReferenceEquals(shown.Target, engine);
+        }
+
         // For a page of the new layout: its id, and the small state it is shown again with.
         public string PageId, State;
 

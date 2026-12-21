@@ -366,10 +366,10 @@ namespace TrackVice
             else if (p.Id == ShellPages.Watch)
             {
                 NavEntry c = nav.Current;
-                if (engine != null && (c == null || c.Kind != NavEntry.Device || c.Tag != engine))
+                if (engine != null && (c == null || c.Kind != NavEntry.Device || !c.IsShowing(engine)))
                 {
                     NavEntry n = NavEntry.ForDevice(TargetOf(engine), engine.S.Computer);
-                    n.Tag = engine;
+                    n.Shows(engine);
                     nav.Visit(n);
                 }
             }
