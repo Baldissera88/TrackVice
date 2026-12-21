@@ -19,6 +19,8 @@ namespace TrackVice
         public int Status;
         public string Code = "";
         public string Message = "";
+        // Message before it was cut, so a name that the cut would split is still found and taken out.
+        internal string Whole = "";
         public DateTime? WaitUntilUtc;
         // The permission this endpoint needs, as documented (or as far as known).
         public string Needs = "";
@@ -34,6 +36,22 @@ namespace TrackVice
         }
     }
 
+    // The reads of one phone.
+    public sealed class MobileDiagLines : List<MobileDiagLine>
+    {
+        readonly MobileDetail of;
+
+        public MobileDiagLines(MobileDetail of)
+        {
+            this.of = of;
+        }
+
+        internal MobileDevice Phone
+        {
+            get { return of == null ? null : of.Device; }
+        }
+    }
+
     public static class MobileDiag
     {
         const int MessageMax = 200;
@@ -41,7 +59,7 @@ namespace TrackVice
 
         static readonly Regex GuidRx = new Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", RegexOptions.CultureInvariant);
         static readonly Regex LongRx = new Regex("\\b[0-9a-fA-F]{20,}\\b", RegexOptions.CultureInvariant);
-        static readonly Regex Mail = new Regex("[^\\s@<>\"']+@[^\\s@<>\"']+\\.[A-Za-z]{2,}", RegexOptions.CultureInvariant);
+        static readonly Regex Mail = new Regex("[^\\s@<>\"'()/=&?]+(?:@|%40)(?!odata\\b|microsoft\\.graph)[^\\s@<>\"'(),;/&?]*[^\\s@<>\"'(),;/&?.:]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         static readonly Regex Token = new Regex("eyJ[A-Za-z0-9_\\-]{10,}(\\.[A-Za-z0-9_\\-]+){0,2}", RegexOptions.CultureInvariant);
         static readonly Regex Name = new Regex("^[\\$A-Za-z][A-Za-z\\.]*$", RegexOptions.CultureInvariant);
 
@@ -76,15 +94,66 @@ namespace TrackVice
         // Graph's words cleaned of ids, mail addresses and tokens, and cut to 200 characters.
         public static string SafeText(string s)
         {
+            return Cut(Cleaned(s));
+        }
+
+        static string Cut(string t)
+        {
+            return t.Length > MessageMax ? t.Substring(0, MessageMax).TrimEnd() + "..." : t;
+        }
+
+        // The text without what TrackVice knows of this phone: its name, its serial number and its user's name and address.
+        internal static string WithoutPhone(string s, MobileDevice d)
+        {
+            if (string.IsNullOrEmpty(s) || d == null) return s ?? "";
+            string upn = (d.Upn ?? "").Trim();
+            int at = upn.IndexOf('@');
+            string t = Take(s, upn, "{user}");
+            t = Take(t, d.Name, "{device}");
+            t = Take(t, d.Serial, "{serial}");
+            t = Take(t, d.UserName, "{user}");
+            if (at > 0) t = Take(t, upn.Substring(0, at), "{user}");
+            foreach (string word in (d.UserName ?? "").Split(new char[] { ' ', ',', '(', ')', '.' }, StringSplitOptions.RemoveEmptyEntries)) t = Take(t, word, "{user}");
+            return t;
+        }
+
+        // Every place where the value stands by itself, as it is and as it is written in an address.
+        static string Take(string t, string value, string mark)
+        {
+            string v = (value ?? "").Trim();
+            if (v.Length < 3 || "user device serial token".IndexOf(v, StringComparison.OrdinalIgnoreCase) >= 0) return t;
+            foreach (string x in new string[] { v, Uri.EscapeDataString(v) })
+                t = Regex.Replace(t, "(?<![\\p{L}\\p{Nd}{])" + Regex.Escape(x) + "(?![\\p{L}\\p{Nd}}])", mark, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            return t;
+        }
+
+        // The line as it is shown and copied for the phone it is of.
+        static MobileDiagLine For(MobileDiagLine l, IList<MobileDiagLine> lines)
+        {
+            MobileDiagLines own = lines as MobileDiagLines;
+            MobileDevice d = own == null ? null : own.Phone;
+            if (d == null) return l;
+            MobileDiagLine x = new MobileDiagLine();
+            x.Part = l.Part;
+            x.Method = l.Method;
+            x.Path = l.Path;
+            x.Status = l.Status;
+            x.Code = WithoutPhone(l.Code, d);
+            x.Message = Cut(WithoutPhone(l.Whole.Length > 0 ? l.Whole : l.Message, d));
+            x.WaitUntilUtc = l.WaitUntilUtc;
+            x.Needs = l.Needs;
+            return x;
+        }
+
+        static string Cleaned(string s)
+        {
             if (string.IsNullOrEmpty(s)) return "";
             string t = Token.Replace(s, "{token}");
             t = GuidRx.Replace(t, "{id}");
             t = Mail.Replace(t, "{user}");
             t = LongRx.Replace(t, "{id}");
             t = Txt.Clean(t, 4000, false) ?? "";
-            t = t.Replace("\r", " ").Replace("\n", " ").Trim();
-            if (t.Length > MessageMax) t = t.Substring(0, MessageMax).TrimEnd() + "...";
-            return t;
+            return t.Replace("\r", " ").Replace("\n", " ").Trim();
         }
 
         public static MobileDiagLine Make(string part, string method, string url, int status, string code, string message, DateTime? wait, string needs)
@@ -96,7 +165,8 @@ namespace TrackVice
             l.Status = status;
             l.Code = SafeText(code);
             if (l.Code.Length > 60) l.Code = l.Code.Substring(0, 60);
-            l.Message = SafeText(message);
+            l.Whole = Cleaned(message);
+            l.Message = Cut(l.Whole);
             l.WaitUntilUtc = wait;
             l.Needs = needs ?? "";
             return l;
@@ -144,7 +214,7 @@ namespace TrackVice
         {
             List<string> r = new List<string>();
             if (lines == null) return r;
-            foreach (MobileDiagLine l in lines) if (l != null && !l.Ok) r.Add(Plain(l));
+            foreach (MobileDiagLine l in lines) if (l != null && !l.Ok) r.Add(Plain(For(l, lines)));
             return r;
         }
 
@@ -154,9 +224,10 @@ namespace TrackVice
             StringBuilder b = new StringBuilder();
             b.Append("TrackVice Mobile diagnostics\r\n");
             if (lines == null || lines.Count == 0) { b.Append("Nothing was read yet."); return b.ToString(); }
-            foreach (MobileDiagLine l in lines)
+            foreach (MobileDiagLine line in lines)
             {
-                if (l == null) continue;
+                if (line == null) continue;
+                MobileDiagLine l = For(line, lines);
                 b.Append(l.Part).Append(" | ").Append(l.Method).Append(' ').Append(l.Path).Append(" | HTTP ").Append(l.Status.ToString(CultureInfo.InvariantCulture));
                 if (l.Code.Length > 0) b.Append(" | ").Append(l.Code);
                 if (l.Message.Length > 0) b.Append(" | ").Append(l.Message);
