@@ -287,6 +287,8 @@ namespace TrackVice
             List<string> names = new List<string>();
             names.Add(CustomerBook.DefaultName);
             foreach (Customer c in CustomerUi.Book.All) names.Add(c.Name);
+            // Customers that could not be read are not gone: then only the age of a list counts.
+            if (!CustomerUi.Book.Read) names = null;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { LocalData.Tidy(LocalData.Root, names, DateTime.UtcNow); });
         }
     }
