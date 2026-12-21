@@ -22,7 +22,7 @@ namespace TrackVice
             SignInKeeper.Rename(secrets, settings, a, b, delegate
             {
                 List<string> x = OffboardLocal.SecretNames(a), y = OffboardLocal.SecretNames(b);
-                for (int i = 0; i < x.Count && i < y.Count; i++) Move(secrets.Load, secrets.Save, x[i], y[i]);
+                for (int i = 0; i < x.Count && i < y.Count; i++) MoveSecret(secrets, settings, x[i], y[i]);
                 x = OffboardLocal.SettingNames(a);
                 y = OffboardLocal.SettingNames(b);
                 for (int i = 0; i < x.Count && i < y.Count; i++) Move(settings.Get, settings.Set, x[i], y[i]);
@@ -36,10 +36,24 @@ namespace TrackVice
             {
                 ReferenceStore refs = References(root);
                 Reference r = refs.Get(a);
-                if (r != null) refs.Set(b, r); else refs.Clear(b);
-                refs.Clear(a);
+                // One that cannot be read now stays where it is.
+                refs.Clear(b);
+                if (r != null)
+                {
+                    refs.Set(b, r);
+                    if (refs.Get(b) != null) refs.Clear(a);
+                }
             }
             catch (Exception) { }
+        }
+
+        // A secret that Windows cannot decrypt now is moved as it is stored: it can work again later. The app keeps secrets
+        // and settings in one place, so settings gives the encrypted value.
+        static void MoveSecret(ISecretStore secrets, ISettingStore settings, string from, string to)
+        {
+            string stored = string.IsNullOrEmpty(secrets.Load(from)) ? settings.Get(from) : null;
+            if (string.IsNullOrEmpty(stored)) Move(secrets.Load, secrets.Save, from, to);
+            else Move(settings.Get, settings.Set, from, to);
         }
 
         // The old value is deleted only when the new one can be read back, so a customer code is never lost on the way.
