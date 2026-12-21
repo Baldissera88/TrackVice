@@ -182,6 +182,22 @@ namespace TrackVice
             return n;
         }
 
+        // The customer has another name: its lists go with it, in place of what was there.
+        public void Rename(string from, string to)
+        {
+            foreach (string kind in new string[] { OverviewKinds.Agents, OverviewKinds.Sccm })
+            {
+                try
+                {
+                    string a = PathOf(from, kind), b = PathOf(to, kind);
+                    if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) continue;
+                    File.Delete(b);
+                    if (File.Exists(a)) File.Move(a, b);
+                }
+                catch (Exception) { }
+            }
+        }
+
         // Removes what is kept for a customer (every kind).
         public void Forget(string customer)
         {

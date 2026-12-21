@@ -207,6 +207,8 @@ namespace TrackVice
         bool closed;
         readonly object gate = new object();
         public string Account;
+        // The ID of the tenant the token is for, once it is known. A sign-in stays in one tenant.
+        public string TenantId;
 
         public GraphClient(string clientId, string tenant)
         {
@@ -403,6 +405,10 @@ namespace TrackVice
             lock (gate)
             {
                 if (closed) return false;
+                string tid = AddCustomerRun.TenantOf(token);
+                if (!GraphClient.IsGuid(tid)) tid = null;
+                if (tid != null && TenantId != null && !string.Equals(tid, TenantId, StringComparison.OrdinalIgnoreCase)) return false;
+                if (tid != null) TenantId = tid;
                 access = token;
                 if (Account == null) Account = AccountFrom(token);
                 string rt = Http.Str(r, "refresh_token");

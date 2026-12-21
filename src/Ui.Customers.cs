@@ -35,8 +35,26 @@ namespace TrackVice
                 book = new CustomerBook(new PrefsCustomerStorage(), new DpapiProtector());
                 try { book.Load(); } catch (Exception) { }
                 try { book.Migrate(Legacy()); } catch (Exception) { }
+                book.Added = ClearLeftovers;
                 return book;
             }
+        }
+
+        // A new customer starts with nothing of an earlier one that had its name.
+        static void ClearLeftovers(string name)
+        {
+            try { CustomerLocal.Clear(new PrefsSecrets(), new PrefsSettingStore(), LocalData.Root, name); }
+            catch (Exception) { }
+            MainForm.agentNames.Clear();
+            MainForm.AgentSeen.Clear();
+        }
+
+        // The tenant and the app the customer in use signs in with.
+        public static void SignInOf(out string tenant, out string client)
+        {
+            Customer c = Book.Current ?? Legacy();
+            tenant = c.Tenant ?? "";
+            client = c.GraphClientId ?? "";
         }
 
         public static string CurrentName
@@ -101,7 +119,11 @@ namespace TrackVice
                 {
                     Customer d = new Customer();
                     d.Name = CustomerBook.DefaultName;
-                    c = Book.Add(d);
+                    // Default is also the name of what was kept before there was a customer: that stays.
+                    Action<string> added = Book.Added;
+                    Book.Added = null;
+                    try { c = Book.Add(d); }
+                    finally { Book.Added = added; }
                     Book.SetCurrent(c.Name);
                 }
                 if (c == null) return;

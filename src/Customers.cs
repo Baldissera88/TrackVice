@@ -360,6 +360,9 @@ namespace TrackVice
             return null;
         }
 
+        // Told the name of each new customer, before anything is kept for it.
+        public Action<string> Added;
+
         public Customer Add(Customer details)
         {
             Customer c = details.Copy();
@@ -368,6 +371,7 @@ namespace TrackVice
             if (p != null) throw new ArgumentException(p);
             list.Add(c);
             if (current == null) current = c.Name;
+            if (Added != null) Added(c.Name);
             return c;
         }
 

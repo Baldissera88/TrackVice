@@ -159,9 +159,76 @@ namespace TrackVice
         }
 
         // The names and the sign-in kept for the customer in use. Names older than a day are read again in the background.
+        // The kept sign-in is used only while it is for the customer's tenant and app; else it is deleted with its names.
         void RestoreIntune()
         {
             string key = IntuneKey;
+            if (graph == null)
+            {
+                KeptSignIn kept = KeptSignIn.Load(new PrefsSecrets(), new PrefsSettingStore(), key);
+                if (kept != null)
+                {
+                    string tenant, client;
+                    CustomerUi.SignInOf(out tenant, out client);
+                    TenantMatch m = kept.Match(tenant, client, null);
+                    // A domain on one side and a tenant ID or another domain on the other: Microsoft says whether they are one.
+                    if (m == TenantMatch.Unknown) { AskTenant(key, kept, tenant, client); return; }
+                    TakeKept(key, kept, m);
+                }
+            }
+            UseKeptNames(key);
+            KeepSignIn(graph);
+            if (graph != null && DateTime.UtcNow - namesReadUtc > TimeSpan.FromDays(1)) LoadIntuneNames(false);
+        }
+
+        void TakeKept(string key, KeptSignIn kept, TenantMatch m)
+        {
+            if (m == TenantMatch.Same) { graph = kept.Resume(); return; }
+            agentNames.Forget(key);
+            SignInKeeper.Forget(new PrefsSettingStore(), key, NameCache.DefaultFolder);
+        }
+
+        static void DeleteKeptNames(string key)
+        {
+            agentNames.Forget(key);
+            SignInKeeper.DeleteNames(key, NameCache.DefaultFolder);
+        }
+
+        // Looks up the tenant IDs in the background, from the public sign-in address of Microsoft. Without an answer the kept
+        // sign-in is not used and not deleted: the next start asks again.
+        void AskTenant(string key, KeptSignIn kept, string tenant, string client)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                HttpWeb web = new HttpWeb();
+                web.TimeoutMs = 20000;
+                TenantMatch m = kept.Match(tenant, client, delegate (string d) { return SetupCheck.TenantIds.Of(d, delegate (string x) { return SetupWizard.TenantIdOf(web, x); }); });
+                if (m == TenantMatch.Unknown) return;
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            string t, c;
+                            CustomerUi.SignInOf(out t, out c);
+                            // Another customer, another tenant or a new sign-in meanwhile: this answer is not for it.
+                            if (graph != null || key != IntuneKey || t != tenant || c != client || Secret.Load("GraphToken|" + key) != kept.Token) return;
+                            // The same tenant under another name: kept under that name, so it is not asked again.
+                            if (m == TenantMatch.Same) kept.Tenant = tenant;
+                            TakeKept(key, kept, m);
+                            UseKeptNames(key);
+                            KeepSignIn(graph);
+                            if (graph != null && DateTime.UtcNow - namesReadUtc > TimeSpan.FromDays(1)) LoadIntuneNames(false);
+                        });
+                    });
+                }
+                catch (Exception) { }
+            });
+        }
+
+        void UseKeptNames(string key)
+        {
             DateTime read;
             Dictionary<string, string> kept = nameCache.Load(key, out read);
             namesReadUtc = read;
@@ -171,20 +238,21 @@ namespace TrackVice
                 AgentCatalog.KnownNames = new Dictionary<string, string>(kept, StringComparer.OrdinalIgnoreCase);
                 if (engine != null && engine.AddNames(kept) > 0) Bind();
             }
-            if (graph == null)
-            {
-                string rt = Secret.Load("GraphToken|" + key);
-                if (rt.Length > 0)
-                    graph = GraphClient.Resume(Prefs.Get("GraphClient|" + key, null), Prefs.Get("GraphTenantOf|" + key, null), Prefs.Get("GraphScopes|" + key, null), rt, Prefs.Get("GraphAccount|" + key, null));
-            }
-            KeepSignIn(graph);
-            if (graph != null && DateTime.UtcNow - namesReadUtc > TimeSpan.FromDays(1)) LoadIntuneNames(false);
         }
 
         // Keeps a sign-in for the customer in use, encrypted for this Windows user, and follows each new token.
         void KeepSignIn(GraphClient g)
         {
-            SignInKeeper.Keep(new PrefsSecrets(), new PrefsSettingStore(), IntuneKey, g);
+            if (g == null || !g.SignedIn) return;
+            string key = IntuneKey;
+            // Signed in to another tenant than before: the phones and names read there are not this one's.
+            if (SignInKeeper.TenantMoved(new PrefsSettingStore(), key, g))
+            {
+                ForgetMobile();
+                ForgetIntuneNames();
+                DeleteKeptNames(key);
+            }
+            SignInKeeper.Keep(new PrefsSecrets(), new PrefsSettingStore(), key, g);
         }
 
         // Settings > Sign out: the kept sign-in and names of the customer in use are deleted.
@@ -282,6 +350,7 @@ namespace TrackVice
         void Run(GraphClient g, LookupChoice c, Engine e, bool say)
         {
             string device = e != null ? e.S.Computer : null;
+            string key = IntuneKey;
             if (say) Status("Reading from Intune…");
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -290,21 +359,23 @@ namespace TrackVice
                 catch (Exception ex) { r = new LookupResult(); r.Problems.Add(ex.Message); }
                 try
                 {
-                    BeginInvoke((MethodInvoker)delegate { Safe.Run(delegate { Found(r, e, say); }); });
+                    BeginInvoke((MethodInvoker)delegate { Safe.Run(delegate { Found(key, g, r, e, say); }); });
                 }
                 catch (Exception) { }
             });
         }
 
-        void Found(LookupResult r, Engine e, bool say)
+        // key and g: the customer and the sign-in the read was made for.
+        void Found(string key, GraphClient g, LookupResult r, Engine e, bool say)
         {
+            if (!SignInKeeper.StillCurrent(key, g, IntuneKey, graph)) return;
             if (r.Names.Count > 0)
             {
                 if (intuneNames == null) intuneNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (KeyValuePair<string, string> kv in r.Names) intuneNames[kv.Key] = kv.Value;
                 AgentCatalog.KnownNames = new Dictionary<string, string>(intuneNames, StringComparer.OrdinalIgnoreCase);
                 namesReadUtc = DateTime.UtcNow;
-                nameCache.Save(IntuneKey, r.Names, namesReadUtc);
+                nameCache.Save(key, r.Names, namesReadUtc);
             }
             int n = engine != null && r.Names.Count > 0 ? engine.AddNames(r.Names) : 0;
             if (r.Profiles.Count > 0 && e != null && e == engine)

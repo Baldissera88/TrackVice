@@ -687,6 +687,11 @@ namespace TrackVice
             return c;
         }
 
+        static bool AnyTenant(string t)
+        {
+            return string.Equals(t, "organizations", StringComparison.OrdinalIgnoreCase) || string.Equals(t, "common", StringComparison.OrdinalIgnoreCase);
+        }
+
         DeviceCode StartBrowser(bool selectAccount, out string problem)
         {
             problem = null;
@@ -695,9 +700,12 @@ namespace TrackVice
             r.Tenant = tenant;
             r.ClientId = clientId;
             r.Scopes = scopes + " offline_access";
-            r.LoginHint = LoginHint ?? SignInHints.Get(kind);
+            // Without a tenant the account decides whose devices are read, so the last account is not offered: it may be the one
+            // of another customer. The browser asks instead.
+            bool open = kind == "graph" && AnyTenant(tenant);
+            r.LoginHint = LoginHint ?? (open ? null : SignInHints.Get(kind));
             r.DomainHint = DomainHint;
-            r.SelectAccount = selectAccount;
+            r.SelectAccount = selectAccount || open;
             BrowserLogin login;
             try { login = new BrowserLogin(r); }
             catch (Exception)

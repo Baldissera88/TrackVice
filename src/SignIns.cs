@@ -57,6 +57,7 @@ namespace TrackVice
         public static void Clear()
         {
             lock (gate) kept.Clear();
+            SignInHints.Clear();
         }
 
         // Another customer was picked: the customers' accounts go, the owner's Azure account stays.
@@ -68,6 +69,8 @@ namespace TrackVice
                 foreach (string k in kept.Keys) if (k.StartsWith("graph|", StringComparison.Ordinal)) drop.Add(k);
                 foreach (string k in drop) kept.Remove(k);
             }
+            // The account of one customer is not offered for the next.
+            SignInHints.Clear();
         }
     }
 }

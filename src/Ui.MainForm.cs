@@ -1958,6 +1958,7 @@ namespace TrackVice
             intuneCatalog = null;
             graph = null;
             ForgetIntuneNames();
+            if (SignInKeeper.NamesOutdated(e.From, e.To, KeptAccount != null)) DeleteKeptNames(IntuneKey);
             try { RestoreIntune(); }
             catch (Exception) { }
         }

@@ -97,6 +97,10 @@ namespace TrackVice
             w.Rename(from, to);
             Save(w);
             HiddenDevices.Shared.Rename(from, to);
+            CustomerLocal.Rename(new PrefsSecrets(), new PrefsSettingStore(), LocalData.Root, from, to);
+            // What is in memory is read again from the files.
+            MainForm.agentNames.Clear();
+            MainForm.AgentSeen.Clear();
         }
 
         public static void Remove(string customer)

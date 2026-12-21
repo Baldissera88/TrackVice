@@ -323,11 +323,12 @@ namespace TrackVice
     }
 
     // The Intune sign-ins kept per customer in the settings of this Windows user: GraphToken|<customer> (encrypted) with
-    // GraphScopes|, GraphAccount|, GraphClient| and GraphTenantOf| beside it.
+    // GraphScopes|, GraphAccount|, GraphClient|, GraphTenantOf| (the tenant it was asked for) and GraphTid| (the ID of the
+    // tenant it is in, 3.1.2) beside it.
     public static class SavedSignIns
     {
         public const string Token = "GraphToken|";
-        public static readonly string[] Parts = { "GraphToken|", "GraphScopes|", "GraphAccount|", "GraphClient|", "GraphTenantOf|" };
+        public static readonly string[] Parts = { "GraphToken|", "GraphScopes|", "GraphAccount|", "GraphClient|", "GraphTenantOf|", "GraphTid|" };
 
         // The customers with a kept sign-in, from the names of the values.
         public static List<string> Customers(IEnumerable<string> valueNames)

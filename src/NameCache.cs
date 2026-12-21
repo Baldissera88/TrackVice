@@ -98,6 +98,19 @@ namespace TrackVice
             catch (Exception) { }
         }
 
+        // What is kept under one name is kept under another from now on, in place of what was there.
+        public void Rename(string from, string to)
+        {
+            try
+            {
+                string a = PathOf(from), b = PathOf(to);
+                if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return;
+                File.Delete(b);
+                if (File.Exists(a)) File.Move(a, b);
+            }
+            catch (Exception) { }
+        }
+
         // Every names file of this folder (Sign out everywhere).
         public void DeleteAll()
         {
