@@ -80,6 +80,7 @@ namespace TrackVice
         int timelineCount = -1;
 
         readonly Table<Finding> findings = new Table<Finding>();
+        Engine findingsOf;
         readonly RichTextBox findingDetail = Detail();
         // Under a finding: the Vice tools that help with it.
         readonly FlatButton bFindLog = new FlatButton("Open in LogVice", Glyphs.Log);
@@ -447,6 +448,7 @@ namespace TrackVice
             SecondaryViews.AttachFindings(findings, delegate { return theme; });
             findings.SelectionChanged += delegate { ShowFinding(findings.Current); };
             findings.EmptyText = "Nothing needs attention right now.";
+            findings.KeyOf = KeptRow.FindingKey;
             findings.MenuExtras = delegate (ContextMenuStrip m, Finding f)
             {
                 if (f.ItemKey != null) Menus.Add(m, "Go to the item", delegate { GoTo(f.ItemKey); });
@@ -994,6 +996,16 @@ namespace TrackVice
             tabs.SetText(TabTimeline, "Timeline (" + s.Events.Count + ")");
             tabs.SetText(TabFindings, "Findings (" + s.Findings.Count + ")");
             findings.SetRows(new List<Finding>(s.Findings));
+            if (findingsOf != engine)
+            {
+                // Another device: its first finding, not one that is gone from the device before.
+                findingsOf = engine;
+                if (findings.SelectedIsGone)
+                {
+                    findings.ForgetSelected();
+                    if (findings.Rows.Count > 0) findings.Select(findings.Rows[0]);
+                }
+            }
             if (tabs.Selected == TabTimeline || timelineCount < 0) BindTimeline(false);
             if (tabs.Selected == TabSession) ShowSession();
             if (tabs.Selected == TabGantt) BindGantt();

@@ -243,6 +243,7 @@ namespace TrackVice
             };
             table.Grid.CellDoubleClick += delegate (object s, DataGridViewCellEventArgs e) { if (e.RowIndex >= 0) Safe.Run(OpenCurrent); };
             table.Grid.KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.Handled = true; Safe.Run(OpenCurrent); } };
+            table.KeyOf = delegate (FoundDevice f) { return f.Key; };
             table.MenuExtras = delegate (ContextMenuStrip m, FoundDevice f) { Menus.Add(m, "Open", delegate { OpenCurrent(); }); };
             card.Dock = DockStyle.Fill;
             card.Padding = new Padding(1);
@@ -254,7 +255,7 @@ namespace TrackVice
             Controls.Add(head);
 
             typing.Interval = 200;
-            typing.Tick += Safe.Wrap(delegate { typing.Stop(); Rebind(); RaiseStateChanged(); });
+            typing.Tick += Safe.Wrap(delegate { typing.Stop(); RebindOther(); RaiseStateChanged(); });
             search.TextChanged += delegate { typing.Stop(); typing.Start(); };
             search.KeyDown += delegate (object s, KeyEventArgs e)
             {
@@ -412,7 +413,7 @@ namespace TrackVice
             typing.Stop();
             if (search.Text != q) search.Text = q;
             typing.Stop();
-            Rebind();
+            RebindOther();
             if (ctx != null && ctx.Snapshot != null && ctx.Snapshot() == null && ctx.ReadSnapshot != null) ctx.ReadSnapshot(false);
             ReadRange(false);
             tick.Start();
@@ -429,13 +430,13 @@ namespace TrackVice
 
         public override void RangeChanged(TimeRange r)
         {
-            Rebind();
+            RebindOther();
             ReadRange(true);
         }
 
         public override void CustomerChanged(string customer)
         {
-            Rebind();
+            RebindOther();
         }
 
         public override void SnapshotChanged()
@@ -564,6 +565,15 @@ namespace TrackVice
             get { return demo != null ? demoPublished : AgentVersions.PublishedNow(); }
         }
 
+        // Other rows were asked for (search, chip, customer, time range): when the selected one is not among them, the first is.
+        void RebindOther()
+        {
+            Rebind();
+            if (!table.SelectedIsGone) return;
+            table.ForgetSelected();
+            if (table.Rows.Count > 0) table.Select(table.Rows[0]);
+        }
+
         void Rebind()
         {
             TimeRange range = Ctx != null && Ctx.View != null ? Ctx.View.Range : TimeRange.Default;
@@ -585,7 +595,7 @@ namespace TrackVice
             table.EmptyText = DeviceRows.EmptyText(snap, q.Length > 0 || chip != DeviceChips.All, range);
             table.SetRows(shown);
             FitColumns();
-            if (shown.Count > 0 && table.Current == null) table.Select(shown[0]);
+            if (shown.Count > 0 && table.Current == null && !table.SelectedIsGone) table.Select(shown[0]);
             FinishNote();
             LayoutHead();
         }
@@ -613,7 +623,7 @@ namespace TrackVice
         void SetChip(string id)
         {
             SetChipQuiet(id);
-            Rebind();
+            RebindOther();
             RaiseStateChanged();
         }
 

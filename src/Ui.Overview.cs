@@ -1309,6 +1309,7 @@ namespace TrackVice
             table.SelectionChanged += delegate { UpdateButtons(); };
             table.Grid.CellDoubleClick += delegate (object s, DataGridViewCellEventArgs e) { if (e.RowIndex >= 0) Safe.Run(OpenCurrent); };
             table.Grid.KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.Handled = true; Safe.Run(OpenCurrent); } };
+            table.KeyOf = delegate (FoundDevice f) { return f.Key; };
             table.MenuExtras = delegate (ContextMenuStrip m, FoundDevice f)
             {
                 Menus.Add(m, "Open", delegate { OpenCurrent(); });
@@ -1325,7 +1326,7 @@ namespace TrackVice
             Controls.Add(bar);
             Controls.Add(head);
             typing.Interval = 250;
-            typing.Tick += Safe.Wrap(delegate { typing.Stop(); Bind(); });
+            typing.Tick += Safe.Wrap(delegate { typing.Stop(); BindOther(); });
             Search.TextChanged += delegate { typing.Stop(); typing.Start(); };
             Search.KeyDown += delegate (object s, KeyEventArgs e)
             {
@@ -1391,7 +1392,16 @@ namespace TrackVice
             typing.Stop();
             Search.Text = query ?? "";
             table.EmptyText = recent != null ? "No device matches. The search looks at the recent devices and the devices Overview has loaded: device name, serial number, user, profile and task sequence." : "No device matches.";
+            BindOther();
+        }
+
+        // Another list or another search: when the selected device is not in it, the first one is selected.
+        void BindOther()
+        {
             Bind();
+            if (!table.SelectedIsGone) return;
+            table.ForgetSelected();
+            if (table.Rows.Count > 0) table.Select(table.Rows[0]);
         }
 
         public void Bind()
@@ -1400,7 +1410,7 @@ namespace TrackVice
             table.SetRows(l);
             FitColumns();
             count.Text = l.Count + " device" + (l.Count == 1 ? "" : "s");
-            if (l.Count > 0 && table.Current == null) table.Select(l[0]);
+            if (l.Count > 0 && table.Current == null && !table.SelectedIsGone) table.Select(l[0]);
             UpdateButtons();
         }
 
