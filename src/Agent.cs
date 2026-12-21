@@ -1468,6 +1468,7 @@ namespace TrackVice
                     // Tells the update helper that this version starts (see AgentUpdate.StartedFile).
                     AgentUpdate.MarkStarted(InstallDir, Program.Version);
                     LockFolder(InstallDir, false);
+                    AgentTaskAccess.Narrow(new WinTaskAccess(), Log);
                     // After the mark: an update helper that waits in the old folder sees this version start first.
                     MoveLegacy();
                 }

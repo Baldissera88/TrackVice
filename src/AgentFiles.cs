@@ -146,7 +146,7 @@ namespace TrackVice
         public const string FolderSddl = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
 
         // The scheduled task: SYSTEM and administrators may change it, signed-in users may only read it.
-        public const string TaskSddl = "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)";
+        public const string TaskSddl = "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;AU)";
 
         // Sets FolderSddl on the folder. Returns null, or why it could not.
         public static string Lock(string dir)
