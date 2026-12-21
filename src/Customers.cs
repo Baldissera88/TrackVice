@@ -97,6 +97,8 @@ namespace TrackVice
     public interface ICustomerAside
     {
         void KeepAside(string document);
+        // A document was kept aside: there may be customers whose names are not in the list any more.
+        bool HasAside { get; }
     }
 
     // Encrypts the credential parts of a customer before they are stored.
@@ -366,6 +368,8 @@ namespace TrackVice
         public string NameProblem(string name, Customer except)
         {
             string n = (name ?? "").Trim();
+            // A customer that another TrackVice window added has its name too.
+            Sync();
             if (n.Length == 0) return "Enter a name for the customer.";
             if (n.Length > 80) return "The name is too long. Use at most 80 characters.";
             Customer other = Find(n);
@@ -373,8 +377,42 @@ namespace TrackVice
             return null;
         }
 
-        // Told the name of each new customer, before anything is kept for it.
+        // Told the name of each new customer, before anything is kept for it. Not told when the customers kept on this PC
+        // could not be read: then a customer by that name may be there, and what is kept for it must stay.
         public Action<string> Added;
+
+        // True when the list holds the customers kept on this PC, and not nothing because they could not be read.
+        public bool Read { get; private set; }
+
+        // Takes over what another TrackVice window saved since this one last read or wrote. Nothing is written, and what was
+        // changed here and not saved stays. False when the customers kept on this PC cannot be read.
+        bool Sync()
+        {
+            string there;
+            try { there = storage.Read(); }
+            catch (Exception) { return false; }
+            if (string.IsNullOrEmpty(there) || there == known) return true;
+            CustomerDocument other;
+            try { other = Parse(there); }
+            catch (InvalidDataException) { return false; }
+            Merge(other);
+            // From here on the other window's document is what changes are told from.
+            known = there;
+            knownCustomers.Clear();
+            foreach (Customer t in Stored(other)) knownCustomers[t.Name] = Text(t);
+            Read = true;
+            return true;
+        }
+
+        bool NothingAside
+        {
+            get
+            {
+                ICustomerAside a = storage as ICustomerAside;
+                try { return a == null || !a.HasAside; }
+                catch (Exception) { return false; }
+            }
+        }
 
         public Customer Add(Customer details)
         {
@@ -382,9 +420,10 @@ namespace TrackVice
             c.Fix();
             string p = NameProblem(c.Name, null);
             if (p != null) throw new ArgumentException(p);
+            bool isNew = Added != null && Sync() && NothingAside;
             list.Add(c);
-            if (current == null) current = c.Name;
-            if (Added != null) Added(c.Name);
+            if (Current == null) current = c.Name;
+            if (isNew) Added(c.Name);
             return c;
         }
 
@@ -394,6 +433,7 @@ namespace TrackVice
             if (c == null) throw new ArgumentException("There is no customer called " + oldName + ".");
             string p = NameProblem(newName, c);
             if (p != null) throw new ArgumentException(p);
+            if (!list.Contains(c)) list.Add(c);
             bool wasCurrent = current != null && string.Equals(current, c.Name, StringComparison.OrdinalIgnoreCase);
             c.Name = newName.Trim();
             if (wasCurrent) current = c.Name;
@@ -408,6 +448,8 @@ namespace TrackVice
             d.Fix();
             string p = NameProblem(d.Name, c);
             if (p != null) throw new ArgumentException(p);
+            // Removed in another window since: it is changed here, so it stays, as at Save.
+            if (!list.Contains(c)) list.Add(c);
             bool wasCurrent = current != null && string.Equals(current, c.Name, StringComparison.OrdinalIgnoreCase);
             string unread = d.AgentLocation.Length > 0 ? null : d.UnreadLink ?? c.UnreadLink;
             Take(c, d);
@@ -451,8 +493,9 @@ namespace TrackVice
             current = null;
             known = knownCurrent = storedCurrent = null;
             knownCustomers.Clear();
+            Read = false;
             string doc = storage.Read();
-            if (string.IsNullOrEmpty(doc)) return false;
+            if (string.IsNullOrEmpty(doc)) { Read = true; return false; }
             CustomerDocument d = Parse(doc);
             list.AddRange(Stored(d));
             SetCurrent(d.Current);
@@ -530,6 +573,7 @@ namespace TrackVice
         void Remember(string doc, string stored)
         {
             known = doc;
+            Read = true;
             storedCurrent = stored;
             knownCurrent = current;
             knownCustomers.Clear();
@@ -558,7 +602,8 @@ namespace TrackVice
                 if (!knownCustomers.TryGetValue(c.Name, out was) || was != Text(c)) continue;
                 Customer t;
                 if (theirs.TryGetValue(c.Name, out t)) Take(c, t);
-                else Remove(c.Name);
+                // The name in use is kept: Save then knows that this window did not choose another customer.
+                else list.Remove(c);
             }
             foreach (Customer t in theirs.Values)
                 if (Find(t.Name) == null && !knownCustomers.ContainsKey(t.Name)) list.Add(t);
@@ -606,6 +651,8 @@ namespace TrackVice
         {
             if (json != null && json.Length > CustomerRules.MaxDocument) throw new InvalidDataException("This customers file is too large.");
             CustomerDocument d = Parse(json);
+            // Customers another window added are updated by the file, not added once more.
+            Sync();
             ImportResult res = new ImportResult();
             if (d.Customers == null) return res;
             if (d.Customers.Count > CustomerRules.MaxCustomers) throw new InvalidDataException("This customers file has too many customers.");
@@ -657,6 +704,7 @@ namespace TrackVice
         // customers would connect to that they do not connect to now. Ask before importing when there are any.
         public ImportResult Preview(string json)
         {
+            Sync();
             CustomerBook scratch = new CustomerBook(new MemoryCustomerStorage(), new PlainProtector());
             foreach (Customer c in list) scratch.list.Add(c.Copy());
             scratch.current = current;

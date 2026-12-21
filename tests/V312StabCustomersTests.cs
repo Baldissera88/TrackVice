@@ -31,6 +31,7 @@ namespace TrackVice.Tests
             public string Read() { if (FailRead) throw new IOException("registry"); return Document; }
             public void Write(string document) { if (FailWrite) return; Document = document; Writes++; }
             public void KeepAside(string document) { Aside = document; }
+            public bool HasAside { get { return Aside != null; } }
         }
 
         static readonly Protector Win = new Protector();

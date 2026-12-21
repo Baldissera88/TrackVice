@@ -21,6 +21,7 @@ namespace TrackVice
 
         public void Write(string document) { Prefs.Set("Customers", document); }
         public void KeepAside(string document) { Prefs.Set("Customers.broken", document); }
+        public bool HasAside { get { return Prefs.Get("Customers.broken", null) != null; } }
     }
 
     public sealed class CustomerSwitch : EventArgs
