@@ -168,6 +168,8 @@ namespace TrackVice
                 TidyLocalData();
                 if (start.Remote != null && start.Pick != null)
                 {
+                    // --at (minutes) moves the demo site on, so a picture can show a later moment of a run.
+                    if (start.At > 0) DemoSccm.AheadAtStart = start.At;
                     IRemoteCatalog c = RemoteDialog.DemoCatalog(start.Remote);
                     if (ShotNewerRun(c)) return;
                     foreach (RemoteDeployment d in c.List(DateTime.UtcNow.AddDays(-30)))
@@ -828,7 +830,7 @@ namespace TrackVice
         {
             Session s = engine.S;
             if (s.Items.Count == 0) return engine.Mode == Modes.Live ? "No deployment activity found yet." : "Nothing found.";
-            string text = s.Kind + ": " + s.Items.Count + " items, " + s.CountComplete + " done, " + s.CountActive + " in progress, " + s.Count(State.Failed) + " failed.";
+            string text = s.Kind + ": " + AppPlace.VisibleItems(s) + " items, " + s.CountComplete + " done, " + s.CountActive + " in progress, " + s.Count(State.Failed) + " failed.";
             if (engine.NewsStopped) text += " " + (engine.News.Newer != null ? OverviewModel.ReplacedText : IntuneNews.Since(engine.News.LastUtc, DateTime.UtcNow)) + ".";
             return text;
         }
@@ -956,6 +958,8 @@ namespace TrackVice
             AppLayout layout = AppPlace.Of(s, engine.Now);
             List<Phase> phases = new List<Phase>(layout.Phases);
             list.AppsLayout = layout;
+            TsView tsNow = TsWatch.Of(s, engine.Now);
+            list.Ts = tsNow.Is ? tsNow : null;
             // BindSupport sets the progress, from the expected times it makes again first.
             // The same rule as the new layout: an expected app that has not shown does not hold the deployment open.
             State os = WatchHead.Overall(s, engine.NewsStopped);

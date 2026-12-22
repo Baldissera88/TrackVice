@@ -13,20 +13,39 @@ namespace TrackVice
         public readonly List<Item> Items = new List<Item>();
         // For Still running: the view phase key of each item that has one (a click on a phase goes to its open items).
         public readonly Dictionary<Item, string> ItemPhase = new Dictionary<Item, string>();
+        // A group of a task sequence: whole, in the order of the task sequence. Rows are what the list shows of it (the name
+        // of a nested group, the steps that are not hidden, the line that says how many skipped steps are hidden).
+        public bool Ts;
+        public List<TsRow> Rows;
+        public int HiddenSkipped;
+        // The group with the step that runs now, and a group whose turn has not come.
+        public bool Current, Later;
+        // Open or folded until the user says otherwise; null leaves it to Finished.
+        public bool? Open;
     }
 
     // The groups of the Watch list: "Still running" first (failed items first), then one group per phase with its finished items.
+    // A task sequence is one list in its own order instead: a group per task sequence group, each whole.
     public static class WatchGroups
     {
-        public const string RunningKey = "watch:running";
+        public const string RunningKey = "watch:running", WaitingKey = "watch:waiting";
+        public const string WaitingName = "Not on the device yet";
 
         public static List<WatchGroup> Build(Session s, DateTime nowUtc)
+        {
+            return Build(s, nowUtc, false);
+        }
+
+        // showSkipped: the skipped steps of a task sequence are rows too.
+        public static List<WatchGroup> Build(Session s, DateTime nowUtc, bool showSkipped)
         {
             List<WatchGroup> l = new List<WatchGroup>();
             if (s == null) return l;
             // The same layout as the head and the strip, so the three always count the same items.
             AppLayout layout = AppPlace.Of(s, nowUtc);
             List<Phase> phases = layout.Phases;
+            TsView ts = TsWatch.Of(s, nowUtc);
+            if (ts.Is) { BuildTs(l, s, nowUtc, layout, ts, showSkipped); return l; }
             // Not complete: failed, active, pending, expected. The rank keeps the kinds apart; the phase order stays inside one.
             List<KeyValuePair<int, Item>> open = new List<KeyValuePair<int, Item>>();
             foreach (Phase p in phases)
@@ -62,33 +81,108 @@ namespace TrackVice
             }
             foreach (Phase p in phases)
             {
+                WatchGroup g = OfPhase(p, layout, nowUtc, false);
+                if (g != null) l.Add(g);
+            }
+            AddTail(l, layout);
+            return l;
+        }
+
+        // The group of a phase: its finished items, or all of its items when whole.
+        static WatchGroup OfPhase(Phase p, AppLayout layout, DateTime nowUtc, bool whole)
+        {
+            WatchGroup g = new WatchGroup();
+            g.Key = p.Key;
+            g.PhaseKey = p.Key;
+            g.Name = p.Name;
+            foreach (Item i in p.Items) if (whole || States.IsComplete(i.State)) g.Items.Add(i);
+            if (g.Items.Count == 0) return null;
+            g.Total = p.Items.Count;
+            g.Done = p.Done;
+            int failed = p.FailedCount, left = g.Total - g.Done - failed;
+            g.Finished = g.Done == g.Total;
+            g.Bad = failed > 0;
+            int notSeen = layout.NotSeenIn(p.Key);
+            string tail = notSeen > 0 ? " \u00b7 " + notSeen + " not seen" : "";
+            if (g.Finished)
+            {
+                string d = Txt.DurationShort(layout.Duration(p, nowUtc));
+                g.Line = "\u2713 " + g.Done + " of " + g.Total + (d.Length > 0 ? " \u00b7 " + d : "") + tail;
+            }
+            else
+            {
+                g.Line = g.Done + " of " + g.Total + " done";
+                if (failed > 0) g.Line += " \u00b7 " + failed + " failed";
+                if (left > 0) g.Line += " \u00b7 " + left + " still running";
+                g.Line += tail;
+            }
+            return g;
+        }
+
+        // A task sequence: its groups in its own order, each whole; then the other phases of the session, whole too. No
+        // "Still running": the step that runs is marked where it stands.
+        static void BuildTs(List<WatchGroup> l, Session s, DateTime nowUtc, AppLayout layout, TsView ts, bool showSkipped)
+        {
+            bool placed = false, anyOpen = false;
+            foreach (Phase p in layout.Phases)
+            {
+                bool tsPhase = false;
+                foreach (Item i in p.Items) if (ts.Has(i)) { tsPhase = true; break; }
+                if (!tsPhase)
+                {
+                    WatchGroup g = OfPhase(p, layout, nowUtc, true);
+                    if (g == null) continue;
+                    g.Open = !g.Finished;
+                    l.Add(g);
+                    continue;
+                }
+                if (placed) continue;
+                placed = true;
+                foreach (TsGroup tg in ts.Groups)
+                {
+                    WatchGroup g = new WatchGroup();
+                    g.Ts = true;
+                    g.Key = tg.Key;
+                    g.PhaseKey = tg.BaseKey;
+                    g.Name = tg.Name;
+                    g.Items.AddRange(tg.Items);
+                    g.Total = tg.Steps.Count;
+                    g.Done = tg.Done + tg.Skipped;
+                    g.Bad = tg.Failed > 0;
+                    g.Finished = tg.Left == 0 && tg.Failed == 0;
+                    g.Current = tg.HasCurrent;
+                    g.Later = !tg.HasCurrent && tg.Failed == 0 && tg.Left > 0 && tg.Done == 0;
+                    // A group in which nothing ran is said quietly.
+                    g.Quiet = g.Later || (g.Finished && tg.Done == 0);
+                    g.Line = TsWatch.GroupLine(tg, ts.Ended);
+                    int hidden;
+                    g.Rows = TsWatch.Rows(ts, tg, showSkipped, out hidden);
+                    g.HiddenSkipped = hidden;
+                    g.Open = g.Current || g.Bad;
+                    if (g.Open.Value) anyOpen = true;
+                    l.Add(g);
+                }
+            }
+            // Nothing says which step runs (the task sequence was not read, or it has ended): the group that ran last is open.
+            if (!anyOpen && ts.Last != null && !ts.Ended)
+                foreach (WatchGroup g in l) if (g.Ts && g.Items.Contains(ts.Last)) g.Open = true;
+            // The apps that are expected and not on the device yet keep their own group at the end.
+            if (layout.Waiting.Count > 0)
+            {
                 WatchGroup g = new WatchGroup();
-                g.Key = p.Key;
-                g.PhaseKey = p.Key;
-                g.Name = p.Name;
-                foreach (Item i in p.Items) if (States.IsComplete(i.State)) g.Items.Add(i);
-                if (g.Items.Count == 0) continue;
-                g.Total = p.Items.Count;
-                g.Done = p.Done;
-                int failed = p.FailedCount, left = g.Total - g.Done - failed;
-                g.Finished = g.Done == g.Total;
-                g.Bad = failed > 0;
-                int notSeen = layout.NotSeenIn(p.Key);
-                string tail = notSeen > 0 ? " \u00b7 " + notSeen + " not seen" : "";
-                if (g.Finished)
-                {
-                    string d = Txt.DurationShort(layout.Duration(p, nowUtc));
-                    g.Line = "\u2713 " + g.Done + " of " + g.Total + (d.Length > 0 ? " \u00b7 " + d : "") + tail;
-                }
-                else
-                {
-                    g.Line = g.Done + " of " + g.Total + " done";
-                    if (failed > 0) g.Line += " \u00b7 " + failed + " failed";
-                    if (left > 0) g.Line += " \u00b7 " + left + " still running";
-                    g.Line += tail;
-                }
+                g.Key = WaitingKey;
+                g.Name = WaitingName;
+                g.Quiet = true;
+                g.Items.AddRange(layout.Waiting);
+                g.Total = g.Items.Count;
+                g.Line = Apps(g.Items.Count) + " \u00b7 expected, not seen yet";
                 l.Add(g);
             }
+            AddTail(l, layout);
+        }
+
+        static void AddTail(List<WatchGroup> l, AppLayout layout)
+        {
             if (layout.NotSeen.Count > 0)
             {
                 WatchGroup g = new WatchGroup();
@@ -111,7 +205,6 @@ namespace TrackVice
                 g.Line = Apps(g.Items.Count) + " \u00b7 in Company Portal";
                 l.Add(g);
             }
-            return l;
         }
 
         static string Apps(int n)
@@ -145,6 +238,8 @@ namespace TrackVice
         {
             // Available is folded: nothing waits for it. Not on the device is open: it is the one thing to look at.
             if (g != null && g.Key == AppPlace.AvailableKey) return false;
+            // A task sequence: the group with the step that runs and a group with a failed step are open, the rest folded.
+            if (g != null && g.Open.HasValue) return g.Open.Value;
             return g == null || !g.Finished;
         }
 
@@ -174,6 +269,10 @@ namespace TrackVice
                         string vk;
                         if (g.ItemPhase.TryGetValue(i, out vk) ? vk == phaseKey : i.PhaseKey == phaseKey) return g.Key;
                     }
+            // A nested group of a task sequence sits in the group of its top group.
+            foreach (WatchGroup g in groups)
+                if (g.Ts)
+                    foreach (Item i in g.Items) if (i.PhaseKey == phaseKey) return g.Key;
             return null;
         }
 

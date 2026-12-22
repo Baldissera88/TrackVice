@@ -25,6 +25,9 @@ namespace TrackVice
         // The target (AppGroups.Device or User) of every app item that has one.
         public readonly Dictionary<Item, string> Target = new Dictionary<Item, string>();
 
+        // The item that stands for the whole task sequence, when it is not shown as a row (see TsWatch.HidesRun).
+        public Item HiddenRun;
+
         readonly Dictionary<string, Phase> real = new Dictionary<string, Phase>(StringComparer.OrdinalIgnoreCase);
 
         internal void AddReal(Phase p) { if (p != null && p.Key != null) real[p.Key] = p; }
@@ -89,11 +92,13 @@ namespace TrackVice
             foreach (KeyValuePair<Item, Item> d in Duplicates(s)) l.Duplicates[d.Key] = d.Value;
             Dictionary<string, Phase> view = new Dictionary<string, Phase>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> mixed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool hideRun = TsWatch.HidesRun(s);
             foreach (Phase p in reals)
             {
                 foreach (Item i in p.Items)
                 {
                     if (l.Duplicates.ContainsKey(i)) continue;
+                    if (hideRun && i.Key == SccmFeed.RunKey) { l.HiddenRun = i; continue; }
                     if (!AppGroups.IsApp(i))
                     {
                         Put(l, view, mixed, p.Key, i, hasEsp);
@@ -169,7 +174,7 @@ namespace TrackVice
         // The items the lists show: every item but a hidden registry duplicate.
         public static int VisibleItems(Session s)
         {
-            return s == null ? 0 : s.Items.Count - DuplicatesOf(s).Count;
+            return s == null ? 0 : s.Items.Count - DuplicatesOf(s).Count - (TsWatch.HidesRun(s) ? 1 : 0);
         }
 
         // The IME agent / Store duplicates: a store: item of the registry next to an item with an Intune ID for the same app.

@@ -115,6 +115,8 @@ namespace TrackVice
 
     public sealed class ShotRequest
     {
+        // The skipped steps of a task sequence are rows (--skipped show).
+        public bool ShowSkipped;
         public string Select;
         public int Tab = -1;
         public bool Offline;

@@ -618,7 +618,16 @@ namespace TrackVice
             public WatchHead.ItemRow Row;
             public WatchGroup Group;
             public string GroupKey;
+            // A quiet line inside a group, not an item: the name of a nested task sequence group, or the line of the hidden
+            // skipped steps, which then has a link (LinkText) that a click follows.
+            public string LineText, LinkText;
+            public int Indent;
         }
+
+        // The link of a line was clicked: show or hide the skipped steps.
+        public event Action LinkClicked;
+        // The keys are on the line with a link in this group ("" for the line at the end of the list); null when not.
+        string curLine;
 
         readonly List<Entry> entries = new List<Entry>();
         readonly Dictionary<string, WatchGroup> groups = new Dictionary<string, WatchGroup>();
@@ -667,18 +676,20 @@ namespace TrackVice
         protected override int HeightOf(int k)
         {
             if (IsHead(k)) return Dpi.S(RowSizes.NewHead(compact));
+            if (IsLine(k)) return IsOpenKey(entries[k].GroupKey) ? Dpi.S(RowSizes.NewLine(compact)) : 0;
             return IsOpenKey(entries[k].GroupKey) ? Dpi.S(RowSizes.NewRow(compact)) : 0;
         }
 
         protected override bool IsChosen(int k)
         {
-            return !IsHead(k) && entries[k].Row.Key == selectedKey;
+            return entries[k].Row != null && entries[k].Row.Key == selectedKey;
         }
 
         protected override string Say(int k)
         {
             Entry en = entries[k];
             if (IsHead(k)) return en.Phase + (IsOpenKey(en.GroupKey) ? ", open" : ", folded") + (string.IsNullOrEmpty(en.PhaseLine) ? "" : ", " + en.PhaseLine);
+            if (IsLine(k)) return en.LineText + (en.LinkText != null ? ", " + en.LinkText : "");
             string t = en.Row.Name;
             foreach (string part in new string[] { en.Row.Chip, en.Row.Tag, en.Row.Sub, en.Row.Time }) if (!string.IsNullOrEmpty(part)) t += ", " + part;
             return t;
@@ -695,6 +706,7 @@ namespace TrackVice
             if (select != null) selectedKey = select;
             if (selectedKey != null && IndexOfKey(selectedKey) < 0) selectedKey = null;
             if (curHead != null && !groups.ContainsKey(curHead)) curHead = null;
+            if (curLine != null && IndexOfLink(curLine) < 0) curLine = null;
             Relay();
         }
 
@@ -702,7 +714,7 @@ namespace TrackVice
         {
             if (key != null && IndexOfKey(key) < 0) return;
             // A refresh that keeps the same row leaves the keys on a header the user moved to.
-            if (scroll || key != selectedKey) curHead = null;
+            if (scroll || key != selectedKey) { curHead = null; curLine = null; }
             selectedKey = key;
             // A jump to an item that sits in a folded group opens the group.
             if (scroll && key != null)
@@ -722,13 +734,24 @@ namespace TrackVice
 
         int IndexOfHead(string groupKey)
         {
-            for (int k = 0; k < entries.Count; k++) if (entries[k].Row == null && entries[k].GroupKey == groupKey) return k;
+            for (int k = 0; k < entries.Count; k++) if (IsHead(k) && entries[k].GroupKey == groupKey) return k;
+            return -1;
+        }
+
+        int IndexOfLink(string groupKey)
+        {
+            for (int k = 0; k < entries.Count; k++) if (IsLine(k) && entries[k].LinkText != null && (entries[k].GroupKey ?? "") == groupKey) return k;
             return -1;
         }
 
         bool IsHead(int k)
         {
-            return entries[k].Row == null;
+            return entries[k].Row == null && entries[k].LineText == null;
+        }
+
+        bool IsLine(int k)
+        {
+            return entries[k].Row == null && entries[k].LineText != null;
         }
 
         bool IsOpenKey(string groupKey)
@@ -789,7 +812,7 @@ namespace TrackVice
             int first = -1, failed = -1;
             for (int k = 0; k < entries.Count; k++)
             {
-                if (IsHead(k) || entries[k].GroupKey != key) continue;
+                if (entries[k].Row == null || entries[k].GroupKey != key) continue;
                 if (first < 0) first = k;
                 if (failed < 0 && entries[k].Row.Failed) failed = k;
             }
@@ -806,6 +829,7 @@ namespace TrackVice
         void Choose(string key)
         {
             curHead = null;
+            curLine = null;
             if (key == selectedKey) { Invalidate(); return; }
             selectedKey = key;
             Invalidate();
@@ -818,17 +842,51 @@ namespace TrackVice
         {
             Entry en = entries[k];
             if (IsHead(k)) { PaintHead(g, en, r, hot); return; }
+            if (IsLine(k)) { PaintLine(g, en, r, hot); return; }
             WatchHead.ItemRow row = en.Row;
             bool sel = row.Key == selectedKey;
             Color fill = row.Failed ? V3Look.Tint(T, T.Card, T.ErrFg, 0.14f, 0.07f) : T.Card;
+            // The step that runs now stands out a little, chosen or not.
+            Color nowColor = V3Look.Watch(T, WatchHead.Running);
+            if (row.Now) fill = Theme.Mix(fill, nowColor, T.IsDark ? 0.10f : 0.06f);
             if (sel) fill = Theme.Mix(fill, T.Accent, T.IsDark ? 0.14f : 0.08f);
             else if (hot) fill = Theme.Mix(fill, T.Hover, 0.7f);
             using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
             using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, r.Top, r.Width, r.Top);
             if (sel) using (SolidBrush b = new SolidBrush(T.Accent)) g.FillRectangle(b, 0, r.Top, Dpi.S(3), r.Height);
+            else if (row.Now) using (SolidBrush b = new SolidBrush(Theme.Mix(fill, nowColor, 0.7f))) g.FillRectangle(b, 0, r.Top, Dpi.S(3), r.Height);
             if (compact) PaintCompact(g, row, r, fill);
             else PaintComfortable(g, row, r, fill);
-            if (Focused && sel && curHead == null) PaintFocus(g, r);
+            if (Focused && sel && curHead == null && curLine == null) PaintFocus(g, r);
+        }
+
+        // How far a row of a nested task sequence group is drawn in: three levels at most.
+        static int IndentOf(int level)
+        {
+            return Math.Max(0, Math.Min(3, level)) * Dpi.S(18);
+        }
+
+        // A quiet line: the name of a nested group, or how many skipped steps are hidden with the link that shows them.
+        void PaintLine(Graphics g, Entry en, Rectangle r, bool hot)
+        {
+            bool link = en.LinkText != null;
+            Color fill = link && hot ? Theme.Mix(T.Card, T.Hover, 0.7f) : T.Card;
+            using (SolidBrush b = new SolidBrush(fill)) g.FillRectangle(b, r);
+            using (Pen p = new Pen(T.Divider)) g.DrawLine(p, 0, r.Top, r.Width, r.Top);
+            Color soft = Theme.Readable(T.Text3, fill);
+            int x = Dpi.S(16) + IndentOf(en.Indent), room = Math.Max(Dpi.S(40), r.Width - Dpi.S(16) - x);
+            if (!link)
+            {
+                Draw.Text(g, Fit.Text(en.LineText, Fonts.SmallSemibold, room), Fonts.SmallSemibold, new Rectangle(x, r.Top, room, r.Height), soft, Draw.Line);
+                return;
+            }
+            // The text ends in a space that is not measured, so the gap to the link is added by hand.
+            string text = en.LineText + " \u00b7";
+            int tw = Draw.Measure(text, Fonts.Small).Width + Dpi.S(5), lw = Draw.Measure(en.LinkText, Fonts.SmallSemibold).Width + 2;
+            if (tw + lw > room) { text = ""; tw = 0; }
+            if (tw > 0) Draw.Text(g, text, Fonts.Small, new Rectangle(x, r.Top, tw, r.Height), soft, Draw.Line);
+            Draw.Text(g, Fit.Text(en.LinkText, Fonts.SmallSemibold, Math.Min(lw, room)), Fonts.SmallSemibold, new Rectangle(x + tw, r.Top, Math.Min(lw, room), r.Height), Theme.Readable(T.Accent, fill), Draw.Line);
+            if (Focused && curLine != null && curLine == (en.GroupKey ?? "")) PaintFocus(g, r);
         }
 
         const TextFormatFlags Mid = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
@@ -853,7 +911,8 @@ namespace TrackVice
             }
             int nx = cx + cs + Dpi.S(12);
             bool quiet = grp != null && grp.Quiet;
-            Color nameColor = quiet ? T.Text3 : grp != null && grp.Running ? (grp.Bad ? T.ErrFg : T.Accent) : T.Text;
+            // A task sequence group whose turn has not come keeps a name that reads well; its count is the quiet part.
+            Color nameColor = quiet ? (grp.Ts ? T.Text2 : T.Text3) : grp != null && (grp.Running || grp.Current) ? (grp.Bad ? T.ErrFg : T.Accent) : T.Text;
             string line = en.PhaseLine ?? "";
             Color lineColor = quiet ? T.Text3 : grp != null && grp.Finished ? T.OkFg : grp != null && grp.Bad ? T.ErrFg : T.Text3;
             int lw = Draw.Measure(line, Fonts.Small).Width + 2;
@@ -870,7 +929,7 @@ namespace TrackVice
         {
             Color soft = Theme.Readable(T.Text3, fill), plain = Theme.Readable(T.Text2, fill);
             int top = r.Top, h = r.Height;
-            int ts = Dpi.S(32), x = Dpi.S(16);
+            int ts = Dpi.S(32), x = Dpi.S(16) + IndentOf(row.Indent);
             RectangleF tile = new RectangleF(x, top + (h - ts) / 2f, ts, ts);
             Shapes.Fill(g, tile, Dpi.S(8), Theme.Mix(T.Card, T.Text3, 0.18f));
             Draw.Text(g, row.Icon, Fonts.SmallSemibold, Rectangle.Round(tile), T.Text3, Mid);
@@ -883,12 +942,15 @@ namespace TrackVice
             if (r.Width > Dpi.S(380))
             {
                 RectangleF chip = new RectangleF(right - cw, top + (h - Dpi.S(24)) / 2f, cw, Dpi.S(24));
-                Shapes.Fill(g, chip, Dpi.S(12), Theme.Mix(T.Card, cc, T.IsDark ? 0.22f : 0.14f));
-                Draw.Text(g, row.Chip, Fonts.SmallSemibold, Rectangle.Round(chip), cc, Mid);
+                // The chip of the step that runs now is filled, so it is found at a glance.
+                Shapes.Fill(g, chip, Dpi.S(12), row.Now ? cc : Theme.Mix(T.Card, cc, T.IsDark ? 0.22f : 0.14f));
+                Draw.Text(g, row.Chip, Fonts.SmallSemibold, Rectangle.Round(chip), row.Now ? Theme.Readable(T.Card, cc) : cc, Mid);
                 right -= cw + Dpi.S(12);
             }
             int nx = x + ts + Dpi.S(12), nwid = Math.Max(Dpi.S(40), right - nx);
             int ny = top + (h - Fonts.UiSemibold.Height - Fonts.Small.Height - Dpi.S(2)) / 2;
+            // A row with nothing to say under its name has the name in the middle.
+            if (string.IsNullOrEmpty(row.Sub)) ny = top + (h - Fonts.UiSemibold.Height) / 2;
             int nameShown = nwid;
             if (!string.IsNullOrEmpty(row.Tag))
             {
@@ -903,7 +965,7 @@ namespace TrackVice
                     nameShown = nameW;
                 }
             }
-            Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, nameShown), Fonts.UiSemibold, new Rectangle(nx, ny, nameShown, Fonts.UiSemibold.Height), T.Text, Draw.Line);
+            Draw.Text(g, Fit.Text(row.Name, Fonts.UiSemibold, nameShown), Fonts.UiSemibold, new Rectangle(nx, ny, nameShown, Fonts.UiSemibold.Height), row.Quiet ? plain : T.Text, Draw.Line);
             Draw.Text(g, Fit.Text(row.Sub, Fonts.Small, nwid), Fonts.Small, new Rectangle(nx, ny + Fonts.UiSemibold.Height + Dpi.S(2), nwid, Fonts.Small.Height + 2), soft, Draw.Line);
         }
 
@@ -912,7 +974,7 @@ namespace TrackVice
         {
             Color soft = Theme.Readable(T.Text3, fill), plain = Theme.Readable(T.Text2, fill);
             int top = r.Top, h = r.Height;
-            int x = Dpi.S(16), tw = Dpi.S(38), th = Dpi.S(20);
+            int x = Dpi.S(16) + IndentOf(row.Indent), tw = Dpi.S(38), th = Dpi.S(20);
             RectangleF tile = new RectangleF(x, top + (h - th) / 2f, tw, th);
             Shapes.Fill(g, tile, Dpi.S(6), Theme.Mix(T.Card, T.Text3, 0.18f));
             Draw.Text(g, row.Icon, Fonts.Small, Rectangle.Round(tile), T.Text3, Mid);
@@ -926,18 +988,19 @@ namespace TrackVice
             {
                 int chh = Dpi.S(20);
                 RectangleF chip = new RectangleF(right - cw, top + (h - chh) / 2f, cw, chh);
-                Shapes.Fill(g, chip, chh / 2f, Theme.Mix(T.Card, cc, T.IsDark ? 0.22f : 0.14f));
-                Draw.Text(g, row.Chip, Fonts.SmallSemibold, Rectangle.Round(chip), cc, Mid);
+                Shapes.Fill(g, chip, chh / 2f, row.Now ? cc : Theme.Mix(T.Card, cc, T.IsDark ? 0.22f : 0.14f));
+                Draw.Text(g, row.Chip, Fonts.SmallSemibold, Rectangle.Round(chip), row.Now ? Theme.Readable(T.Card, cc) : cc, Mid);
                 right -= cw + Dpi.S(10);
             }
             int nx = x + tw + Dpi.S(10), room = Math.Max(Dpi.S(40), right - nx);
             int nameW = Draw.Measure(row.Name, Fonts.Ui).Width + 2;
+            Color nameColor = row.Quiet ? plain : T.Text;
             if (nameW >= room)
             {
-                Draw.Text(g, Fit.Text(row.Name, Fonts.Ui, room), Fonts.Ui, new Rectangle(nx, top, room, h), T.Text, Draw.Line);
+                Draw.Text(g, Fit.Text(row.Name, Fonts.Ui, room), Fonts.Ui, new Rectangle(nx, top, room, h), nameColor, Draw.Line);
                 return;
             }
-            Draw.Text(g, row.Name, Fonts.Ui, new Rectangle(nx, top, nameW, h), T.Text, Draw.Line);
+            Draw.Text(g, row.Name, Fonts.Ui, new Rectangle(nx, top, nameW, h), nameColor, Draw.Line);
             string meta = string.IsNullOrEmpty(row.Tag) ? row.Sub : string.IsNullOrEmpty(row.Sub) ? row.Tag : row.Tag + " \u00b7 " + row.Sub;
             if (!string.IsNullOrEmpty(meta))
                 Draw.Text(g, Fit.Text("\u00b7 " + meta, Fonts.Small, room - nameW - Dpi.S(4)), Fonts.Small, new Rectangle(nx + nameW + Dpi.S(4), top, room - nameW - Dpi.S(4), h), soft, Draw.Line);
@@ -946,7 +1009,16 @@ namespace TrackVice
         protected override void Press(int k)
         {
             string key = entries[k].GroupKey;
-            if (IsHead(k)) { curHead = key; Toggle(key); }
+            if (IsLine(k))
+            {
+                // Only a line with a link does something.
+                if (entries[k].LinkText == null) return;
+                curLine = key ?? "";
+                curHead = null;
+                if (LinkClicked != null) LinkClicked();
+                return;
+            }
+            if (IsHead(k)) { curHead = key; curLine = null; Toggle(key); }
             else Choose(entries[k].Row.Key);
             SayFocus();
         }
@@ -956,6 +1028,7 @@ namespace TrackVice
         {
             get
             {
+                if (curLine != null) return IndexOfLink(curLine);
                 if (curHead != null) return IndexOfHead(curHead);
                 return selectedKey == null ? -1 : IndexOfKey(selectedKey);
             }
@@ -964,9 +1037,18 @@ namespace TrackVice
         void GoTo(int k)
         {
             if (k < 0 || k >= entries.Count) return;
-            if (IsHead(k)) { curHead = entries[k].GroupKey; Invalidate(); ScrollTo(k); }
+            if (IsLine(k)) { curLine = entries[k].GroupKey ?? ""; curHead = null; Invalidate(); ScrollTo(k); }
+            else if (IsHead(k)) { curHead = entries[k].GroupKey; curLine = null; Invalidate(); ScrollTo(k); }
             else { Choose(entries[k].Row.Key); ScrollTo(k); }
             SayFocus();
+        }
+
+        // The next row the keys can stand on: the name of a nested group is only words, so the keys pass it.
+        int Step(int k, int dir)
+        {
+            int t = Map.Next(k, dir);
+            while (t >= 0 && IsLine(t) && entries[t].LinkText == null) t = Map.Next(t, dir);
+            return t;
         }
 
         // Up and Down skip the rows of a folded group.
@@ -981,13 +1063,13 @@ namespace TrackVice
                         int dir = e.KeyCode == Keys.Up || e.KeyCode == Keys.PageUp ? -1 : 1;
                         int n = e.KeyCode == Keys.PageUp || e.KeyCode == Keys.PageDown ? 8 : 1;
                         int k = cur;
-                        if (k < 0) { k = Map.Next(-1, 1); n--; }
-                        for (int s = 0; s < n && k >= 0; s++) { int t = Map.Next(k, dir); if (t < 0) break; k = t; }
+                        if (k < 0) { k = Step(-1, 1); n--; }
+                        for (int s = 0; s < n && k >= 0; s++) { int t = Step(k, dir); if (t < 0) break; k = t; }
                         GoTo(k);
                         break;
                     }
-                case Keys.Home: e.Handled = true; GoTo(Map.Next(-1, 1)); break;
-                case Keys.End: e.Handled = true; GoTo(Map.Next(entries.Count, -1)); break;
+                case Keys.Home: e.Handled = true; GoTo(Step(-1, 1)); break;
+                case Keys.End: e.Handled = true; GoTo(Step(entries.Count, -1)); break;
                 case Keys.Left:
                     e.Handled = true;
                     if (cur < 0) break;
@@ -998,11 +1080,12 @@ namespace TrackVice
                     e.Handled = true;
                     if (cur < 0 || !IsHead(cur)) break;
                     if (!IsOpenKey(entries[cur].GroupKey)) Toggle(entries[cur].GroupKey);
-                    else { int t = Map.Next(cur, 1); if (t >= 0 && !IsHead(t)) GoTo(t); }
+                    else { int t = Step(cur, 1); if (t >= 0 && !IsHead(t)) GoTo(t); }
                     break;
                 case Keys.Enter: case Keys.Space:
                     e.Handled = true;
-                    if (cur >= 0 && IsHead(cur)) Toggle(entries[cur].GroupKey);
+                    if (cur >= 0 && IsLine(cur)) { if (LinkClicked != null) LinkClicked(); }
+                    else if (cur >= 0 && IsHead(cur)) Toggle(entries[cur].GroupKey);
                     break;
             }
         }
