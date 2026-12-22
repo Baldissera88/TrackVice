@@ -388,6 +388,8 @@ namespace TrackVice
             }
             if (n > 0) Bind();
             string text = r.Summary();
+            // One sentence instead of the same reason for scripts, apps and profiles.
+            if (g.ExpiredText != null && r.Problems.Count > 0) text = "Names from Intune were not read. " + g.ExpiredText;
             // "12 items here got their names." only when some did.
             if (n > 0) text += (text.Length > 0 ? " " : "") + n.ToString(System.Globalization.CultureInfo.InvariantCulture) + (n == 1 ? " item here got its name." : " items here got their names.");
             bool problem = r.Problems.Count > 0 || r.AnySkipped;

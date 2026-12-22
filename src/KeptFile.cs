@@ -66,7 +66,7 @@ namespace TrackVice
         TState state;
         // The text the file held when it was last read or written here.
         string known;
-        bool loaded, unusable;
+        bool loaded, unusable, tried;
         int lastTry;
 
         // parse: null for a text that is not such a file. maxBytes: 0 for no limit.
@@ -87,7 +87,7 @@ namespace TrackVice
             {
                 if (state == null) state = empty();
                 if (string.IsNullOrEmpty(path)) return state;
-                bool first = !loaded && lastTry == 0;
+                bool first = !loaded && !tried;
                 if ((!loaded || waiting.Count > 0) && (first || unchecked(Environment.TickCount - lastTry) >= RetryMs)) Sync(first);
                 return state;
             }
@@ -117,7 +117,7 @@ namespace TrackVice
         {
             using (DataLock l = DataLock.Enter(Path.GetFileName(path), patient ? LockMs : 0))
             {
-                lastTry = Environment.TickCount | 1;
+                lastTry = Environment.TickCount; tried = true;
                 if (l != null && Fresh(patient) && waiting.Count > 0) Write();
             }
         }
@@ -125,7 +125,7 @@ namespace TrackVice
         // Takes what the file holds now. False when that could not be read: then nothing is written.
         bool Fresh(bool patient)
         {
-            lastTry = Environment.TickCount | 1;
+            lastTry = Environment.TickCount; tried = true;
             string text;
             TState read = null;
             KeptRead r = LocalFiles.TryRead(path, maxBytes, delegate (string t) { return Parse(t) != null; }, patient ? 4 : 1, out text);

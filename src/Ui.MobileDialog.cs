@@ -67,6 +67,7 @@ namespace TrackVice
             // The sign-in is the one of the customer in use: a page filtered to another customer asks to sign in (which switches).
             h.SignedIn = delegate { return demo || (graph != null && graph.SignedIn && MobileCustomerInUse()); };
             h.ConsentMissing = delegate { return graph != null && graph.SignedIn && !graph.CanReadMobile; };
+            h.ExpiredText = delegate { return graph != null ? graph.ExpiredText : null; };
             h.Source = delegate
             {
                 if (demo) return MobileSeam.DemoSource();
@@ -123,7 +124,7 @@ namespace TrackVice
                 Customer c = CustomerUi.Book.Find(MobileCustomer());
                 if (c != null) CustomerUi.Switch(c);
             }
-            if (graph == null || !graph.SignedIn || !graph.CanReadMobile) MobileSignInDialog();
+            if (graph == null || !graph.SignedIn || !graph.CanReadMobile || graph.ExpiredText != null) MobileSignInDialog();
             if (lastMobileDialog != null) { lastMobileDialog.Panel.Refresh(true); return; }
             IShellPage p = activePage;
             if (p != null && p.Id == ShellPages.Mobile) p.RefreshNow(true);
@@ -135,7 +136,8 @@ namespace TrackVice
             {
                 r.Text = "Sign in for phones and tablets";
                 r.NamesOnly = true;
-                r.MoreScopes = MobileConsent.Missing(graph != null ? graph.Scopes : GraphClient.Scope);
+                // All of them: the window makes a new sign-in, which has only the usual permissions by itself.
+                r.MoreScopes = MobileConsent.Missing(GraphClient.Scope);
                 r.ShowDialog(this);
                 if (r.Graph == null || !r.Graph.SignedIn) return;
                 intuneCatalog = r.Catalog;

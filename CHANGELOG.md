@@ -1,5 +1,15 @@
 # Changelog
 
+## TrackVice 3.1.3
+
+22 December 2026.
+
+TrackVice 3.1.3 says what to do when a customer's sign-in rules end the sign-in. No new agent is needed.
+
+- **Mobile has Sign in again when the sign-in has expired.** Some customers have a Conditional Access rule that asks for a new sign-in at set times (AADSTS70043). The page only offered "Read again", which could not help. Phones that were already read stay on the page, and **Refresh** becomes **Sign in again**.
+- **An expired sign-in is said in one short sentence**, with Microsoft's code, and not once for each kind of name in the status bar. TrackVice no longer asks Microsoft again and again with a sign-in that has ended.
+- **The customer button no longer covers the time range** at the top when the customer has a long name.
+
 ## TrackVice 3.1.2
 
 21 December 2026.

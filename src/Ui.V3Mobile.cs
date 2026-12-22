@@ -17,6 +17,8 @@ namespace TrackVice
         public Func<bool> SignedIn;
         // True when that sign-in is known to lack the permissions of the Mobile page.
         public Func<bool> ConsentMissing;
+        // Why the sign-in has ended, or null while it is good.
+        public Func<string> ExpiredText;
         // The source to read the phones from, or null when there is none (the page then says why: NoSourceText).
         public Func<IMobileSource> Source;
         public Func<string> NoSourceText;
@@ -443,7 +445,7 @@ namespace TrackVice
             typing.Interval = 250;
             typing.Tick += Safe.Wrap(delegate { typing.Stop(); model.Search = search.Text; Render(); });
             search.TextChanged += delegate { typing.Stop(); typing.Start(); };
-            bRefresh.Click += Safe.Wrap(delegate { Refresh(true); });
+            bRefresh.Click += Safe.Wrap(delegate { if (model.ExpiredText.Length > 0) Button(MobileButtons.SignInAgain); else Refresh(true); });
             rowSize.Changed += Safe.Wrap(delegate { if (building) return; Prefs.Compact = rowSize.Selected == 1; Render(); });
             bExpand.Click += Safe.Wrap(delegate { model.ExpandAll(); SaveFolds(); Render(); });
             bCollapse.Click += Safe.Wrap(delegate { model.CollapseAll(); SaveFolds(); Render(); });
@@ -709,6 +711,9 @@ namespace TrackVice
             building = true;
             try
             {
+                if (!shot) model.ExpiredText = !host.Demo && model.SignedIn && host.ExpiredText != null ? host.ExpiredText() ?? "" : "";
+                string refreshText = model.ExpiredText.Length > 0 ? MobileButtons.Label(MobileButtons.SignInAgain) : "Refresh";
+                if (bRefresh.Text != refreshText) { bRefresh.Text = refreshText; bRefresh.AutoWidth(); }
                 list.Compact = Prefs.Compact;
                 rowSize.Selected = Prefs.Compact ? 1 : 0;
                 details.Folded = detailsFolded;
@@ -850,7 +855,7 @@ namespace TrackVice
             bool top = Prefs.TopFolded;
             MobilePageKind kind = model.Kind;
             bool ready = kind == MobilePageKind.Ready;
-            bool signedUp = kind != MobilePageKind.NotSignedIn && kind != MobilePageKind.ConsentMissing;
+            bool signedUp = kind != MobilePageKind.NotSignedIn && kind != MobilePageKind.ConsentMissing && kind != MobilePageKind.Expired;
             int rowH = Dpi.S(40);
             // Row 1: the title and the customer at the left; fold, refresh, the read time and the search at the right.
             foldTop.Direction = top ? 3 : 2;
@@ -1002,7 +1007,7 @@ namespace TrackVice
 
         // ---------- pictures ----------
 
-        // --select signin|consent|norole|empty|error|loading|throttled: the page in one of its states, for pictures. True when the
+        // --select signin|consent|expired|norole|empty|error|loading|throttled: the page in one of its states, for pictures. True when the
         // word was one of these (it is then not a phone to pick).
         bool ForceState(string word)
         {
@@ -1011,6 +1016,7 @@ namespace TrackVice
             {
                 case "signin": model.Clear(); model.SignedIn = false; break;
                 case "consent": model.Clear(); model.ConsentMissing = true; break;
+                case "expired": model.Clear(); model.ExpiredText = "The sign-in has expired. Sign in again. (" + TokenRenewal.Reason("AADSTS70043: ") + ")"; break;
                 case "norole": { MobileList l = new MobileList(); l.NoRole = true; model.SetList(l, now); break; }
                 case "empty": model.SetList(new MobileList(), now); break;
                 case "error": model.Clear(); model.ErrorText = "Microsoft Graph answered with an error (HTTP 500). Intune did not give the list of devices."; break;

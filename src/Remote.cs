@@ -205,6 +205,8 @@ namespace TrackVice
         string access, refresh;
         DateTime expires;
         bool closed;
+        // Why Microsoft refused to renew this sign-in, or null. Only a new sign-in helps then, so it is not asked again.
+        string expiredWhy;
         readonly object gate = new object();
         public string Account;
         // The ID of the tenant the token is for, once it is known. A sign-in stays in one tenant.
@@ -219,6 +221,12 @@ namespace TrackVice
         public bool SignedIn
         {
             get { return access != null || refresh != null; }
+        }
+
+        // The message of a sign-in that has ended (see TokenRenewal), or null while it is good.
+        public string ExpiredText
+        {
+            get { lock (gate) return expiredWhy; }
         }
 
         // Raised with the new refresh token whenever Microsoft hands out one, so a kept sign-in stays current.
@@ -410,6 +418,7 @@ namespace TrackVice
                 if (tid != null && TenantId != null && !string.Equals(tid, TenantId, StringComparison.OrdinalIgnoreCase)) return false;
                 if (tid != null) TenantId = tid;
                 access = token;
+                expiredWhy = null;
                 if (Account == null) Account = AccountFrom(token);
                 string rt = Http.Str(r, "refresh_token");
                 if (!string.IsNullOrEmpty(rt) && rt != refresh)
@@ -446,6 +455,7 @@ namespace TrackVice
             lock (gate)
             {
                 if (closed) throw new GraphException("Signed out. Sign in again.");
+                if (expiredWhy != null) throw new GraphException(expiredWhy);
                 rt = refresh;
             }
             if (rt == null) throw new GraphException("The sign-in has expired. Sign in again.");
@@ -455,7 +465,10 @@ namespace TrackVice
                 "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(rt) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"), out status, out retry);
             if (Take(r)) return;
             lock (gate) if (closed) throw new GraphException("Signed out. Sign in again.");
-            throw TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
+            GraphException problem = TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
+            // A busy service is no refusal. Another thread may have renewed the sign-in meanwhile.
+            if (!(problem is GraphWaitException) && TokenRenewal.NeedsSignIn(r)) lock (gate) if (rt == refresh) expiredWhy = problem.Message;
+            throw problem;
         }
 
         public Dictionary<string, object> Get(string url)

@@ -479,6 +479,9 @@ namespace TrackVice
             Controls.Add(Search);
             Controls.Add(Customer);
             Controls.Add(Range);
+            // Both buttons are as wide as their text: another customer or range moves what is beside it.
+            Customer.SizeChanged += delegate { Place(); };
+            Range.SizeChanged += delegate { Place(); };
             Place();
         }
 

@@ -21,6 +21,7 @@ namespace TrackVice.Tests
             Modes();
             Partly();
             V312UiRowTests.Run();
+            V313ExpiredTests.Run();
             V312UiPageTests.Run();
             V312SecBTests.Run();
             V312SecBScriptTests.Run();

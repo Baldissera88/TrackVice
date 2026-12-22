@@ -195,7 +195,7 @@ namespace TrackVice
     }
 
     // What the page shows instead of the list.
-    public enum MobilePageKind { Ready, NotSignedIn, ConsentMissing, NoRole, Loading, Empty, Error }
+    public enum MobilePageKind { Ready, NotSignedIn, ConsentMissing, NoRole, Loading, Empty, Error, Expired }
 
     public enum MobileCardKind { Problem, Waiting, Note }
 
@@ -333,6 +333,8 @@ namespace TrackVice
         public string ErrorText = "";
         // True when the sign-in is known to lack the mobile permissions: the page asks for them before it reads.
         public bool ConsentMissing;
+        // Why the sign-in has ended, or "" while it is good. The phones already read stay; only a new sign-in reads again.
+        public string ExpiredText = "";
         // The sign-in's scopes, to tell a missing permission from other trouble on the apps and profiles.
         public string Account = "";
         // For tests: the local time of a UTC time.
@@ -778,6 +780,7 @@ namespace TrackVice
             {
                 if (!SignedIn) return MobilePageKind.NotSignedIn;
                 if (ConsentMissing) return MobilePageKind.ConsentMissing;
+                if (ExpiredText.Length > 0 && (list == null || list.Devices.Count == 0)) return MobilePageKind.Expired;
                 if (list == null) return Loading ? MobilePageKind.Loading : ErrorText.Length > 0 ? MobilePageKind.Error : MobilePageKind.Loading;
                 if (list.NeedsScope) return MobilePageKind.ConsentMissing;
                 if (list.NoRole) return MobilePageKind.NoRole;
@@ -812,6 +815,12 @@ namespace TrackVice
                     c.Text = "To see app and profile status, the sign-in needs two more read permissions: " + MobileConsent.Names() + ". Sign in again to ask for them. If the tenant needs an administrator to approve, copy the message and send it. TrackVice only reads.";
                     c.Buttons.Add(MobileButtons.SignInAgain);
                     c.Buttons.Add(MobileButtons.CopyAdmin);
+                    break;
+                case MobilePageKind.Expired:
+                    c.Tone = MobileCardKind.Waiting;
+                    c.Title = "The sign-in has expired";
+                    c.Text = Txt.Clean(ExpiredText, 300, false);
+                    c.Buttons.Add(MobileButtons.SignInAgain);
                     break;
                 case MobilePageKind.NoRole:
                     c.Tone = MobileCardKind.Problem;
