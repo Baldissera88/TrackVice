@@ -17,6 +17,7 @@ namespace TrackVice.Tests
             ProbeWords();
             PlainWords();
             EmptyDevices();
+            ByHandFiles();
         }
 
         static StoragePlan Plan()
@@ -196,6 +197,64 @@ namespace TrackVice.Tests
             T.Eq("No device matches.", DeviceRows.EmptyText(some, true, TimeRange.Week), "empty devices: a search is as before");
             T.Eq("Reading the devices\u2026", DeviceRows.EmptyText(null, false, TimeRange.Week), "empty devices: reading is as before");
             T.Check(DeviceRows.RangeHint(null).Length > 0, "empty devices: no range is the default range");
+        }
+
+        // A PC that cannot reach the site: the files for the package are saved from the Devices step itself.
+        sealed class Files : ITsFiles
+        {
+            public readonly List<string> Written = new List<string>();
+            public string Text = "", Exe = "C:\\Program Files\\TrackVice\\TrackVice.exe";
+            public bool There = true;
+            public string RunningExe { get { return Exe; } }
+            public bool FolderExists(string folder) { return There; }
+            public List<string> FilesIn(string folder) { return new List<string>(Written); }
+            public void CopyExe(string exe, string folder) { Written.Add(FileSys.ExeName); }
+            public void WriteText(string folder, string name, string text) { Written.Add(name); Text = text; }
+            public string VersionOf(string exe) { return null; }
+        }
+
+        static void ByHandFiles()
+        {
+            const string code = "tv1:made-up-code-of-contoso";
+            TsAgentTarget azure = TsAgentTarget.ForCode("Contoso", code);
+            Files f = new Files();
+            List<string> names = TsByHandFiles.Save(f, "D:\\Sources\\TrackVice", azure);
+            T.Eq(2, names.Count, "by hand: TrackVice.exe and the file with the code");
+            T.Eq(FileSys.ExeName, names[0], "by hand: the program first");
+            T.Eq(TsAgentPackage.CodeFileName(code), names[1], "by hand: the file the command names");
+            T.Check(azure.Command(true).EndsWith(names[1], StringComparison.Ordinal), "by hand: the command above names that very file");
+            T.Eq(code + "\r\n", f.Text, "by hand: the file holds the code as the package of TrackVice does");
+            string said = TsByHandFiles.Said(names, "D:\\Sources\\TrackVice");
+            T.Check(said.Contains("holds the customer code") && said.IndexOf(code, StringComparison.Ordinal) < 0, "by hand: it warns, and never shows the code: " + said);
+            // A share customer has no code: only the program.
+            TsAgentTarget share = new TsAgentTarget();
+            share.Customer = "Fabrikam";
+            share.Share = "\\\\fs01\\TrackVice\\Fabrikam";
+            Files g = new Files();
+            List<string> one = TsByHandFiles.Save(g, "D:\\Sources\\TrackVice", share);
+            T.Check(one.Count == 1 && one[0] == FileSys.ExeName && g.Text == "", "by hand, share: only TrackVice.exe");
+            T.Check(TsByHandFiles.Said(one, "D:\\x").IndexOf("customer code", StringComparison.Ordinal) < 0, "by hand, share: no warning about a code");
+            // What can go wrong is said, and nothing is written.
+            Files gone = new Files();
+            gone.There = false;
+            bool threw = false;
+            try { TsByHandFiles.Save(gone, "Q:\\nowhere", azure); } catch (SetupException) { threw = true; }
+            T.Check(threw && gone.Written.Count == 0, "by hand: a folder that is not there");
+            Files noExe = new Files();
+            noExe.Exe = "";
+            threw = false;
+            try { TsByHandFiles.Save(noExe, "D:\\x", azure); } catch (SetupException) { threw = true; }
+            T.Check(threw && noExe.Written.Count == 0, "by hand: no TrackVice.exe to copy");
+            TsAgentTarget bad = TsAgentTarget.ForCode("Contoso", "tv1:bad\" & calc");
+            Files none = new Files();
+            threw = false;
+            try { TsByHandFiles.Save(none, "D:\\x", bad); } catch (SetupException) { threw = true; }
+            T.Check(threw && none.Written.Count == 0, "by hand: a code that is no code is not written to a file");
+            // The row tells the whole way and names no window the person cannot find.
+            string row = TsByHandFiles.RowText(false);
+            T.Check(row.Contains("Save the package files") && row.Contains(TsAgentPackage.Name) && row.Contains("I add the steps by hand"), "by hand: the row tells the way in order");
+            T.Check(row.IndexOf("Advanced", StringComparison.Ordinal) < 0 && row.IndexOf("task sequence window", StringComparison.Ordinal) < 0, "by hand: no window that is not there");
+            T.Check(TsByHandFiles.RowText(true).IndexOf("customer code", StringComparison.Ordinal) < 0, "by hand, share: the row names no code");
         }
     }
 }

@@ -100,7 +100,7 @@ With a file share, the page says plainly that a file share is only reached from 
 3. Pick the task sequence. The page shows the two steps in plain words and the exact command (a customer code is masked; **Copy** copies it whole).
 4. **Add the steps**: TrackVice shows what changes and asks first, keeps a copy of the task sequence and offers **Undo**.
 
-If this PC cannot reach the site, add the steps in the console with the command on the page and choose **I add the steps by hand**. The task sequence window (Advanced > Add the agent to a task sequence) does the same with more choices, such as moving the package or the code in the command line.
+If this PC cannot reach the site, the page has the whole way by hand: **Save the package files…** puts TrackVice.exe and, for an Azure customer, the file with the customer code in a folder you pick; make a package named TrackVice agent from that folder in the SCCM console, add the two steps with the command on the page, and choose **I add the steps by hand**. The window **Add the agent to a task sequence** (More on the customer's card, or Ctrl+K) does what the page does with more choices, such as moving the package or the code in the command line.
 
 <img src="images/trackvice-setup-ts.png" width="620" alt="The task sequence part: package, task sequence and the two steps">
 
