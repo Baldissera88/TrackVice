@@ -538,8 +538,13 @@ namespace TrackVice
         // The apps by target (3.0.5): a phase's time is its ESP time, as the list and the strip show it.
         public AppLayout AppsLayout;
 
+        // The task sequence of the session, or null: its phases count and time their steps (TsClassic).
+        public TsView Ts;
+
         TimeSpan? DurationOf(Phase p)
         {
+            TsPhase tp = TsClassic.Of(Ts, p, now());
+            if (tp != null) return tp.Time;
             return AppsLayout != null ? AppsLayout.Duration(p, now()) : p.Duration(now());
         }
 
@@ -557,8 +562,10 @@ namespace TrackVice
             foreach (Phase p in phases) if (Running(p)) { Invalidate(); return; }
         }
 
-        static bool Running(Phase p)
+        bool Running(Phase p)
         {
+            TsPhase tp = TsClassic.Of(Ts, p, now());
+            if (tp != null && tp.HasCurrent) return true;
             foreach (Item i in p.Items) if (States.IsActive(i.State)) return true;
             return false;
         }
@@ -635,7 +642,8 @@ namespace TrackVice
 
         void Tile(Graphics g, Phase p, RectangleF r, int i)
         {
-            State st = p.State;
+            TsPhase tp = TsClassic.Of(Ts, p, now());
+            State st = TsClassic.StateOf(tp, p);
             bool running = Running(p), sel = p.Key == Selected;
             float hv = i < lit.Count ? (float)lit[i].Value : 0f;
             Color fill = sel ? Theme.Mix(T.Card, T.Accent, T.IsDark ? 0.09f : 0.045f) : T.Card;
@@ -658,7 +666,7 @@ namespace TrackVice
             int sx = r.Width >= Dpi.S(150) ? tx : ix;
             int sy = (int)(r.Y + Dpi.S(36));
             Font sf = T.Num(Fonts.Small), bf = Fonts.SmallSemibold;
-            string count = p.Done + " of " + p.Items.Count;
+            string count = tp != null ? TsClassic.CountText(tp) : p.Done + " of " + p.Items.Count;
             string bad = p.FailedCount > 0 ? p.FailedCount + " failed" : "";
             string dur = Txt.DurationShort(DurationOf(p));
             int room = Math.Max(0, right - sx);
@@ -684,7 +692,7 @@ namespace TrackVice
 
             Color bar = st == State.Failed ? T.ErrFg : running ? T.Accent : st == State.WaitingReboot ? T.WarnFg
                 : States.IsComplete(st) ? T.OkFg : Theme.Mix(T.Card, T.Text3, 0.7f);
-            StateLook.Bar(g, new RectangleF(r.X + Dpi.S(14), r.Bottom - Dpi.S(14), r.Width - Dpi.S(28), Dpi.S(3)), p.Progress, bar, Theme.Mix(T.Card, T.Divider, T.IsDark ? 0.9f : 0.8f));
+            StateLook.Bar(g, new RectangleF(r.X + Dpi.S(14), r.Bottom - Dpi.S(14), r.Width - Dpi.S(28), Dpi.S(3)), tp != null ? tp.Progress : p.Progress, bar, Theme.Mix(T.Card, T.Divider, T.IsDark ? 0.9f : 0.8f));
         }
 
         static int Mw(string s, Font f)
@@ -694,11 +702,12 @@ namespace TrackVice
 
         string TipText(Phase p)
         {
-            string s = p.Name + "\n" + p.Done + " of " + p.Items.Count + " done";
+            TsPhase tp = TsClassic.Of(Ts, p, now());
+            string s = p.Name + "\n" + (tp != null ? TsClassic.DoneText(tp) : p.Done + " of " + p.Items.Count + " done");
             if (p.FailedCount > 0) s += " · " + p.FailedCount + " failed";
             string dur = Txt.DurationShort(DurationOf(p));
             if (!string.IsNullOrEmpty(dur)) s += " · " + dur;
-            if (Running(p)) s += "\nRunning now";
+            if (Running(p)) s += tp != null && tp.HasCurrent && !Ts.Known ? "\nProbably running now" : "\nRunning now";
             return s;
         }
 

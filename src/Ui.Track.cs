@@ -848,7 +848,9 @@ namespace TrackVice
             int nameW = Math.Max(Dpi.S(60), Math.Min(nw + 2, (r.Width - x) / 2));
             TextRenderer.DrawText(g, Fit.Text(p.Name, nameBold, nameW), nameBold, new Rectangle(x, r.Y, nameW, r.Height), T.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             int px = x + Math.Min(nw, nameW) + Dpi.S(12);
-            State st = p.State;
+            // A phase of a task sequence counts and times its steps as the new layout does (TsClassic).
+            TsPhase tp = TsClassic.Of(Ts, p, nowUtc);
+            State st = TsClassic.StateOf(tp, p);
             if (st != State.Unknown)
             {
                 string pill = States.Label(st);
@@ -862,9 +864,9 @@ namespace TrackVice
 
             // Right: "9 of 10 done · 1 failed · 11 min 33 s" and a slim bar. Narrow: the bar goes first, then the time.
             Font f = T.Num(Fonts.Ui);
-            string done = p.Done + " of " + p.Items.Count + " done";
+            string done = tp != null ? TsClassic.DoneText(tp) : p.Done + " of " + p.Items.Count + " done";
             string failed = p.FailedCount > 0 ? p.FailedCount + " failed" : null;
-            string dur = Txt.Duration(AppsLayout != null ? AppsLayout.Duration(p, nowUtc) : p.Duration(nowUtc));
+            string dur = Txt.Duration(tp != null ? tp.Time : AppsLayout != null ? AppsLayout.Duration(p, nowUtc) : p.Duration(nowUtc));
             int notSeen = 0;
             if (AppsLayout != null) AppsLayout.NotSeenBy.TryGetValue(p.Key, out notSeen);
             int bw = Dpi.S(96);
@@ -880,7 +882,7 @@ namespace TrackVice
                 int tw = RunsWidth(parts, f);
                 int end = bar ? right - bw - Dpi.S(14) : right;
                 if (end - tw < px && fit < 2) continue;
-                if (bar) ListLook.Bar(g, new RectangleF(right - bw, cy - Dpi.S(2), bw, Dpi.S(4)), p.Progress, StateLook.Color(st, T), Theme.Mix(bg, T.Text3, T.IsDark ? 0.24f : 0.2f));
+                if (bar) ListLook.Bar(g, new RectangleF(right - bw, cy - Dpi.S(2), bw, Dpi.S(4)), tp != null ? tp.Progress : p.Progress, StateLook.Color(st, T), Theme.Mix(bg, T.Text3, T.IsDark ? 0.24f : 0.2f));
                 DrawRuns(g, parts, colors, f, Math.Max(px, end - tw), end, r.Y, r.Height);
                 break;
             }

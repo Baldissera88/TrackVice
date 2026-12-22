@@ -536,7 +536,7 @@ namespace TrackVice
         }
 
         // ", 6 skipped, 1 not reported": the steps that did not run, and those the run went past without a word.
-        static string SkippedTail(int skipped, int unreported)
+        public static string SkippedTail(int skipped, int unreported)
         {
             string t = "";
             if (skipped - unreported > 0) t += ", " + (skipped - unreported) + " skipped";

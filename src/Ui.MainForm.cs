@@ -967,16 +967,20 @@ namespace TrackVice
             overall.Elapsed = Elapsed();
             overall.Invalidate();
             BindSupport();
-            cItems.Count = AppPlace.VisibleItems(s);
-            cActive.Count = AppPlace.VisibleActive(s);
+            // A session that is only a task sequence counts its steps as the status bar does; the step that probably runs
+            // is in progress, not waiting.
+            cItems.Label = TsClassic.TileLabel(s, tsNow, layout);
+            cItems.Count = TsClassic.TileCount(s, tsNow, layout);
+            int unseen = TsClassic.RunsUnseen(tsNow);
+            cActive.Count = AppPlace.VisibleActive(s) + unseen;
             // An app the device never showed after the deployment finished is not "waiting": it has its own group.
             int quiet = 0;
             foreach (Item ni in layout.NotSeen) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
             // Nor is an app only offered in Company Portal, or a hidden registry duplicate.
             foreach (Item ni in layout.Available) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
             foreach (Item ni in layout.Duplicates.Keys) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
-            cWaiting.Count = Math.Max(0, s.Count(State.Pending) + s.Count(State.Unknown) - quiet);
-            cFailed.Count = s.Count(State.Failed);
+            cWaiting.Count = Math.Max(0, s.Count(State.Pending) + s.Count(State.Unknown) - quiet - unseen);
+            cFailed.Count = TsClassic.FailedCount(s);
             int warn = 0;
             foreach (Finding x in s.Findings) if (x.Severity >= 1) warn++;
             cFindings.Count = warn;
@@ -988,6 +992,7 @@ namespace TrackVice
             foreach (StatChip c in new StatChip[] { cItems, cActive, cWaiting, cFailed, cFindings }) c.Invalidate();
 
             rail.AppsLayout = layout;
+            rail.Ts = list.Ts;
             rail.SetData(phases, delegate { return engine.Now; });
             if (!string.IsNullOrEmpty(s.Computer) && !string.Equals(s.Computer, foldsFor, StringComparison.OrdinalIgnoreCase))
             {
@@ -996,7 +1001,7 @@ namespace TrackVice
                 if (!ignoreFolds) list.SetChosen(WatchPrefs.Current != null ? WatchPrefs.Current.Folds(s.Computer) : null);
             }
             list.SetData(phases, delegate { return engine.Now; });
-            tabs.SetText(TabProgress, "Progress (" + AppPlace.VisibleItems(s) + ")");
+            tabs.SetText(TabProgress, "Progress (" + TsClassic.TileCount(s, tsNow, layout) + ")");
             tabs.SetText(TabTimeline, "Timeline (" + s.Events.Count + ")");
             tabs.SetText(TabFindings, "Findings (" + s.Findings.Count + ")");
             findings.SetRows(new List<Finding>(s.Findings));
@@ -1035,9 +1040,9 @@ namespace TrackVice
             if (q.Length == 0 && chip == null) list.Filter = null;
             else list.Filter = delegate (Item i)
             {
-                if (chip == "active" && !States.IsActive(i.State)) return false;
+                if (chip == "active" && !TsClassic.IsInProgress(list.Ts, i)) return false;
                 if (chip == "failed" && i.State != State.Failed) return false;
-                if (chip == "waiting" && i.State != State.Pending && i.State != State.Unknown) return false;
+                if (chip == "waiting" && !TsClassic.IsWaiting(list.Ts, i)) return false;
                 if (q.Length == 0) return true;
                 if (Has(i.DisplayName, q) || Has(i.Key, q) || Has(i.Kind, q)) return true;
                 foreach (Pair p in i.Info) if (Has(p.Value, q)) return true;
@@ -1215,7 +1220,8 @@ namespace TrackVice
             if (!string.IsNullOrEmpty(i.Kind)) where.Add(i.Kind);
             if (!string.IsNullOrEmpty(i.Origin)) where.Add(i.Origin);
             if (ph != null) where.Add(ph.Name);
-            Line(r, StateLook.StateText(i), StateLook.Color(i, theme), string.Join(" · ", where.ToArray()), theme.Text3);
+            string nowText = TsWatch.NowText(list.Ts, i);
+            Line(r, nowText ?? StateLook.StateText(i), nowText != null ? StateLook.Color(State.Installing, theme) : StateLook.Color(i, theme), string.Join(" · ", where.ToArray()), theme.Text3);
 
             foreach (Finding f in engine.S.Findings)
             {
@@ -1312,12 +1318,14 @@ namespace TrackVice
             DateTime now = engine.Now;
             Begin(r);
             Heading(r, p.Name);
-            State st = p.State;
-            Line(r, States.Label(st), StateLook.Color(st, theme), p.Done + " of " + p.Items.Count + " done" + (p.FailedCount > 0 ? ", " + p.FailedCount + " failed" : ""), theme.Text3);
+            TsPhase tp = TsClassic.Of(list.Ts, p, now);
+            State st = TsClassic.StateOf(tp, p);
+            Line(r, States.Label(st), StateLook.Color(st, theme), (tp != null ? TsClassic.DoneText(tp) : p.Done + " of " + p.Items.Count + " done") + (p.FailedCount > 0 ? ", " + p.FailedCount + " failed" : ""), theme.Text3);
             Section(r, "Time");
-            if (p.StartUtc.HasValue) Field(r, "Started", Txt.Local(p.StartUtc.Value), false);
-            if (p.EndUtc.HasValue) Field(r, "Ended", Txt.Local(p.EndUtc.Value), false);
-            Field(r, p.EndUtc.HasValue ? "Took" : "Running for", Txt.Duration(p.Duration(now)), false);
+            // A phase of a task sequence that has not started has no time; a started one has the time of its steps.
+            if (p.StartUtc.HasValue && (tp == null || tp.Started)) Field(r, "Started", Txt.Local(p.StartUtc.Value), false);
+            if (p.EndUtc.HasValue && (tp == null || tp.Started)) Field(r, "Ended", Txt.Local(p.EndUtc.Value), false);
+            Field(r, p.EndUtc.HasValue ? "Took" : "Running for", Txt.Duration(tp != null ? tp.Time : p.Duration(now)), false);
             if (p.Key == Phases.DeviceSetup || p.Key == Phases.AccountSetup) Field(r, "ESP time limit", engine.S.GetInfo("ESP time limit (min)") != null ? engine.S.GetInfo("ESP time limit (min)") + " min" : null, false);
             Section(r, "Items");
             foreach (Item i in p.Items)

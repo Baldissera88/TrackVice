@@ -994,15 +994,17 @@ namespace TrackVice
             DetailModel m = new DetailModel();
             m.Key = "phase|" + p.Key;
             m.Title = p.Name;
-            m.Tile = p.Done + "/" + p.Items.Count;
-            State st = p.State;
+            // A phase of a task sequence counts and times its steps as the list and the strip do.
+            TsPhase tp = TsClassic.Of(list.Ts, p, now);
+            m.Tile = tp != null ? tp.Done + "/" + tp.Total : p.Done + "/" + p.Items.Count;
+            State st = TsClassic.StateOf(tp, p);
             m.Pill = States.Label(st);
             m.PillTone = StateLook.Color(st, theme);
-            m.Meta = p.Done + " of " + p.Items.Count + " done" + (p.FailedCount > 0 ? ", " + p.FailedCount + " failed" : "");
+            m.Meta = (tp != null ? TsClassic.DoneText(tp) : p.Done + " of " + p.Items.Count + " done") + (p.FailedCount > 0 ? ", " + p.FailedCount + " failed" : "");
             m.ResultTitle = "Time";
-            if (p.StartUtc.HasValue) m.Result.Add(Kv("Started", Txt.Local(p.StartUtc.Value), false));
-            if (p.EndUtc.HasValue) m.Result.Add(Kv("Ended", Txt.Local(p.EndUtc.Value), false));
-            string took = Txt.Duration(p.Duration(now));
+            if (p.StartUtc.HasValue && (tp == null || tp.Started)) m.Result.Add(Kv("Started", Txt.Local(p.StartUtc.Value), false));
+            if (p.EndUtc.HasValue && (tp == null || tp.Started)) m.Result.Add(Kv("Ended", Txt.Local(p.EndUtc.Value), false));
+            string took = Txt.Duration(tp != null ? tp.Time : p.Duration(now));
             if (!string.IsNullOrEmpty(took)) m.Result.Add(Kv(p.EndUtc.HasValue ? "Took" : "Running for", took, false));
             if ((p.Key == Phases.DeviceSetup || p.Key == Phases.AccountSetup) && engine.S.GetInfo("ESP time limit (min)") != null)
                 m.Result.Add(Kv("ESP time limit", engine.S.GetInfo("ESP time limit (min)") + " min", false));
@@ -1028,8 +1030,10 @@ namespace TrackVice
             m.Key = i.Key;
             m.Title = ExpectedApps.TitleOf(i);
             m.Tile = DetailText.KindCode(i.Kind);
-            m.PillTone = i.Expected ? theme.Text3 : StateLook.Color(i, theme);
-            m.Pill = StateLook.StateText(i);
+            // The step that runs now says so, as its row in the list does.
+            string nowText = TsWatch.NowText(list.Ts, i);
+            m.PillTone = i.Expected ? theme.Text3 : nowText != null ? StateLook.Color(State.Installing, theme) : StateLook.Color(i, theme);
+            m.Pill = nowText ?? StateLook.StateText(i);
             List<string> where = new List<string>();
             // Intune's name is the title; the name on the device comes first in the line under it.
             if (ExpectedApps.Renamed(i)) where.Add(i.DisplayName);

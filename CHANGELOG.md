@@ -8,15 +8,15 @@ TrackVice 3.1.4 shows a task sequence in its own order, reads a phone part by pa
 
 **Watch: a task sequence in its own order**
 
-- A task sequence is one list in its own order: a group per task sequence group, each whole, with nested groups indented under their name. There is no "Still running" group for a task sequence. Autopilot deployments look as before.
-- Finished groups are folded with a summary ("8 done, 2 skipped · 5 min"), the group with the step that runs is open, later groups are folded ("4 to go"). Your own choices are kept.
-- The step that runs is marked and followed. Read through the site it says **Probably now**, because the site only hears of a step when it has ended. Read by the agent from smsts.log it says **Now**. The list follows it only until you pick a row or scroll away, and never scrolls back by itself.
-- The head says "Step 19 of 43 · Dynamically Apply Drivers", counted without skipped steps. The tab, the phase strip, the group headers and the status bar count the same steps. "Whole task sequence" is no longer a row.
-- Skipped and switched-off steps are hidden behind one line per group, with **Show skipped**; the choice is remembered. Only steps known to be skipped are hidden. A step the run went past without a status message stays as "Not reported", and a failed step is never hidden.
+- In the new layout, a task sequence is one list in its own order: a group per task sequence group, each whole, with nested groups indented under their name. There is no "Still running" group for a task sequence. Autopilot deployments look as before.
+- In the new layout, finished groups are folded with a summary ("8 done, 2 skipped · 5 min"), the group with the step that runs is open, later groups are folded ("4 to go"). Your own choices are kept.
+- The step that runs is marked, in both layouts. Read through the site it says **Probably now**, because the site only hears of a step when it has ended. Read by the agent from smsts.log it says **Now** in the new layout, and what the step does in the classic one. In the new layout the list follows it, only until you pick a row or scroll away, and never scrolls back by itself.
+- In the new layout the head says "Step 19 of 43 · Dynamically Apply Drivers", counted without skipped steps. In both layouts the tab, the phase strip, the group headers and the status bar count the same steps. "Whole task sequence" is no longer a row.
+- In the new layout, skipped and switched-off steps are hidden behind one line per group, with **Show skipped**; the choice is remembered. Only steps known to be skipped are hidden. A step the run went past without a status message stays as "Not reported", and a failed step is never hidden.
 - A finished step shows how long it took. Through the site that is counted from the end of the step before it, so it includes a restart.
-- The phase strip of a task sequence is its top groups, gives room to long names and cuts with an ellipsis. The header no longer cuts "This PC".
+- In the new layout, the phase strip of a task sequence is its top groups, gives room to long names and cuts with an ellipsis, and the header no longer cuts "This PC".
 - Beside a "Run Task Sequence" step, a step of the child no longer takes the place of a later step with the same name.
-- The classic list no longer has the "Whole task sequence" row, says Probably now, shows the step times, and a step that has not reported says how it stands instead of "Last heard of".
+- The classic layout keeps its list by phase, with skipped steps as rows. It no longer has the "Whole task sequence" row, says Probably now in the list and in the details, and shows the step times. A session that is only a task sequence has a **Steps** tile and a Progress tab that count as the status bar does, the step that probably runs is counted as In progress, and Failed counts the failed steps. A group header says "1 of 6 done, 1 skipped", and a phase that has not started shows no time. A step that has not reported says how it stands instead of "Last heard of".
 
 **Mobile: only the phone you open, part by part**
 
