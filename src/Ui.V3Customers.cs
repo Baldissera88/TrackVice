@@ -643,7 +643,7 @@ namespace TrackVice
                 {
                     CustomerLook look = SameDemo.Look();
                     pairs = CustomerMatch.Duplicates(customers, look, null);
-                    foreach (CustomerPair p in pairs) pairPlans.Add(CustomerMerge.Plan(p.A, p.B, SameDemo.Kept(p.A.Name), SameDemo.Kept(p.B.Name), look));
+                    foreach (CustomerPair p in pairs) pairPlans.Add(CustomerMerge.Plan(p.A, p.B, SameDemo.Kept(p.A.Name, false), SameDemo.Kept(p.B.Name, false), look));
                     return;
                 }
                 if (Demoing) return;

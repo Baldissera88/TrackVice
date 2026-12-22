@@ -277,9 +277,11 @@ namespace TrackVice
             }
             List<CustomerPair> pairs = CustomerMatch.Duplicates(b.All, look, null);
             bool collide = select == "collide";
+            // --select signout: both keep an Intune sign-in to one tenant, so the window says which one is signed out.
+            bool signOut = select == "signout";
             foreach (CustomerPair p in pairs)
             {
-                MergePlan plan = CustomerMerge.Plan(p.A, p.B, SameDemo.Kept(p.A.Name), SameDemo.Kept(p.B.Name), look);
+                MergePlan plan = CustomerMerge.Plan(p.A, p.B, SameDemo.Kept(p.A.Name, signOut), SameDemo.Kept(p.B.Name, signOut), look);
                 if (plan.CanMerge != collide) return new MergeCustomersDialog(t, b, p, plan, false);
             }
             throw new InvalidOperationException("The demo has no such pair.");
@@ -342,9 +344,15 @@ namespace TrackVice
         }
 
         // Northwind TS has its task sequence recorded; the others keep nothing of their own.
-        public static KeptFacts Kept(string name)
+        public static KeptFacts Kept(string name, bool signedIn)
         {
             KeptFacts k = new KeptFacts();
+            if (signedIn && (name == "Northwind TS" || name == CustomerBook.DefaultName))
+            {
+                k.SignIn = true;
+                k.SignInTenantId = Tenant;
+                k.SignInAccount = name == "Northwind TS" ? "anna@northwind.example" : "admin@northwind.example";
+            }
             if (name == "Northwind TS") k.Things.Add("what was set up for its devices (Intune, task sequence)");
             if (name == "Northwind") k.Things.Add("the customer code");
             return k;

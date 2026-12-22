@@ -16,6 +16,7 @@ namespace TrackVice.Tests
         public static void Run()
         {
             IntuneNote();
+            Tiles();
             CheckLines();
             Makes();
             AdminOnce();
@@ -40,6 +41,30 @@ namespace TrackVice.Tests
                 T.Eq(CustomerCards.IntuneOnlyNote, CustomerCards.IntuneNote(t), "rev words: a setting that cannot be read changes nothing");
             }
             finally { CustomerCards.HasStatus = before; }
+        }
+
+        static CustomerCard Card(Customer c)
+        {
+            List<Customer> l = new List<Customer>();
+            l.Add(c);
+            return CustomerCards.Build(l, new OverviewSnapshot(), null, TimeRange.Week, "3.1.5", null, null, new DateTime(2026, 3, 1, 8, 0, 0, DateTimeKind.Utc))[0];
+        }
+
+        // A customer without storage keeps no data and has no live view: its tiles do not say "30 d" and "Off".
+        static void Tiles()
+        {
+            CustomerCard k = Card(C("Tailspin Toys", "tailspintoys.onmicrosoft.com", "", ""));
+            T.Check(k.IntuneOnly && k.Keep == CustomerCards.Nothing && k.Live == CustomerCards.Nothing, "rev tiles: read from Intune: no days kept and no live view state");
+            k = Card(C("Default", "", "", "NW-CM01"));
+            T.Check(!k.IntuneOnly && k.Keep == CustomerCards.Nothing && k.Live == CustomerCards.Nothing && k.Action == CardAction.AddAgent, "rev tiles: only an SCCM server: the same");
+            Customer n = C("Northwind", "", "https://stnorthwindtv01.blob.core.windows.net/trackvice?sv=2024-11-04&sp=rl&sig=made-up", "");
+            n.KeepDays = 90;
+            k = Card(n);
+            T.Check(k.Keep == "90 d" && k.Live == "Off", "rev tiles: a customer with storage says both as before");
+            Customer unread = C("Fabrikam", "", "", "");
+            unread.UnreadLink = "1:xxxx";
+            k = Card(unread);
+            T.Check(k.Keep == "30 d" && k.Live == "Off" && k.ToFix == 1, "rev tiles: a link that cannot be read now is still a storage");
         }
 
         static void CheckLines()

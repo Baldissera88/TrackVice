@@ -91,6 +91,9 @@ namespace TrackVice
             k.Devices = known ? n.ToString(CultureInfo.InvariantCulture) : "–";
             k.Keep = KeepText(Retention.SessionDays(c));
             k.Live = c.LiveOn && !k.IsShare ? "On" : "Off";
+            // Without storage nothing is kept and there is no live view to turn on: the two tiles say nothing, as the
+            // Agents tile does, and not "30 d" and "Off" of a storage that is not there.
+            if (!k.HasStorage && c.UnreadLink == null) k.Keep = k.Live = Nothing;
 
             int agents, older, behind;
             string newest, oldVersion, pub;
@@ -183,6 +186,8 @@ namespace TrackVice
 
         public const string IntuneOnlyNote = "Read from Intune. Nothing is installed.";
         public const string AddAgentText = "Add the agent";
+        // A tile that has nothing to say.
+        public const string Nothing = "\u2013";
 
         // Status through Intune was set up for the customer from this PC: Intune runs the remediation TrackVice status on
         // its devices. No program is installed there, but "nothing is installed" would not be the whole truth.

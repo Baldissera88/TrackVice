@@ -1024,7 +1024,7 @@ namespace TrackVice
         // fit scrolls, as before.
         protected void GrowToFit()
         {
-            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            if (IsDisposed || !IsHandleCreated || embedded || WindowState != FormWindowState.Normal) return;
             int more = DialogFit.Grow(col.Height, scroll.ClientSize.Height);
             if (more <= 0) return;
             Rectangle wa;
