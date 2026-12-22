@@ -84,6 +84,13 @@ namespace TrackVice
             Save(w);
         }
 
+        public static void RecordSource(string customer, string folder)
+        {
+            CustomerWays w = Load();
+            w.RecordSource(customer, folder);
+            Save(w);
+        }
+
         public static void ForgetTs(string customer, string sequenceId)
         {
             CustomerWays w = Load();

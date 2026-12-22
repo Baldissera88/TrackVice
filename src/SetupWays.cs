@@ -418,6 +418,9 @@ namespace TrackVice
         [DataMember(Order = 12, EmitDefaultValue = false)] public bool TsByHand;
         // The Entra ID group the script was assigned to (2.8.1), so overlaps are found by ID, not by name.
         [DataMember(Order = 13, EmitDefaultValue = false)] public string IntuneGroupId = "";
+        // The source folder of the TrackVice package on this customer's site (3.1.4), so its card can say when the package
+        // is older than this TrackVice. A share path, nothing secret. An older TrackVice does not know it and leaves it out.
+        [DataMember(Order = 14, EmitDefaultValue = false)] public string TsSource;
     }
 
     // The ways of every customer, kept as one setting of this Windows account (CustomerWays.Pref). Nothing secret.
@@ -466,6 +469,26 @@ namespace TrackVice
             x.TsId = TsReader.SafeId(x.TsId) ? x.TsId : "";
             x.TsPackageId = TsReader.SafeId(x.TsPackageId) ? x.TsPackageId : "";
             x.TsServer = SetupWays.CleanServer(x.TsServer);
+            x.TsSource = CleanSource(x.TsSource);
+        }
+
+        // A source folder is kept only when it is a share path the package could have: else nothing (null, so the setting
+        // does not grow a field for a customer without one).
+        public static string CleanSource(string folder)
+        {
+            string f = (folder ?? "").Trim();
+            if (f.Length == 0 || f.Length > 260 || TsAgentSetup.CheckSource(f) != null) return null;
+            foreach (char c in f) if (c < 0x20) return null;
+            return f;
+        }
+
+        // The source folder of the package on the customer's site was used with success: its card looks there.
+        public void RecordSource(string customer, string folder)
+        {
+            if (string.IsNullOrEmpty(customer)) return;
+            string f = CleanSource(folder);
+            if (f == null) return;
+            Get(customer).TsSource = f;
         }
 
         public string Text()

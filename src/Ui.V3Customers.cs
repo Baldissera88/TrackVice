@@ -26,7 +26,7 @@ namespace TrackVice
     // One customer: where its data goes, its numbers, the first thing to fix, and the buttons.
     public sealed class CustomerCardView : Panel, IThemed, IMeasured
     {
-        public const string ActAction = "action", ActCheck = "check", ActKeep = "keep", ActMore = "more";
+        public const string ActAction = "action", ActCheck = "check", ActKeep = "keep", ActMore = "more", ActTs = "ts";
 
         public readonly CustomerCard Card;
         // The customer chosen at the top of the window: the card gets the accent border.
@@ -41,6 +41,8 @@ namespace TrackVice
         sealed class Plan
         {
             public Rectangle Head, Note;
+            // The quiet line of an older task sequence package, and its link; empty when there is none.
+            public Rectangle Ts, TsLink;
             public Rectangle[] Tiles = new Rectangle[4];
             public Rectangle[] Buttons;
             public int Height;
@@ -50,7 +52,7 @@ namespace TrackVice
         {
             Card = card;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            AccessibleName = card.Name + ", " + card.State;
+            AccessibleName = card.Name + ", " + card.State + (card.TsNote.Length > 0 ? ", " + card.TsNote : "");
             AccessibleRole = AccessibleRole.Grouping;
             bAction = Button(card.ActionText, ActAction, true);
             bCheck = Button("Check my setup", ActCheck, false);
@@ -120,7 +122,20 @@ namespace TrackVice
             string note = Note();
             int nh = Math.Max(Fonts.Ui.Height, Draw.WrapHeight(note, Fonts.Ui, noteW));
             p.Note = new Rectangle(pad, y, inner, nh);
-            y += nh + Dpi.S(14);
+            y += nh;
+            if (Card.TsNote.Length > 0)
+            {
+                // Under the note, quieter: "Task sequence package has 3.1.2 · Update".
+                y += Dpi.S(6);
+                int lh = Fonts.Small.Height + 2;
+                string lead = Card.TsNote + " ·";
+                int lw = Math.Min(inner - Dpi.S(18), Draw.Measure(lead, Fonts.Small).Width + Dpi.S(5));
+                int kw = Draw.Measure(TsPackageCheck.CardLink, Fonts.SmallSemibold).Width + 2;
+                p.Ts = new Rectangle(pad + Dpi.S(18), y, lw, lh);
+                p.TsLink = new Rectangle(Math.Min(p.Ts.Right, pad + inner - kw), y, kw, lh);
+                y += lh;
+            }
+            y += Dpi.S(14);
             FlatButton[] bs = { bAction, bCheck, bKeep, bMore };
             FitButtons(bs, inner, gap);
             List<Rectangle> rs = new List<Rectangle>();
@@ -227,6 +242,25 @@ namespace TrackVice
                 g.FillEllipse(b, p.Note.X, p.Note.Y + (Fonts.Ui.Height - dot) / 2, dot, dot);
             }
             Draw.Text(g, Note(), Fonts.Ui, new Rectangle(p.Note.X + Dpi.S(18), p.Note.Y, p.Note.Width - Dpi.S(18), p.Note.Height), nc, Draw.Wrap);
+            if (!p.Ts.IsEmpty)
+            {
+                Draw.Text(g, Fit.Text(Card.TsNote + " ·", Fonts.Small, p.Ts.Width), Fonts.Small, p.Ts, T.Text3, Draw.Line);
+                Draw.Text(g, TsPackageCheck.CardLink, Fonts.SmallSemibold, p.TsLink, Theme.Readable(T.Accent, T.Card), Draw.Line);
+            }
+        }
+
+        // The link of the task sequence line: a click opens the task sequence window for this customer.
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            Cursor = Card.TsNote.Length > 0 && Make(Width).TsLink.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button != MouseButtons.Left || Card.TsNote.Length == 0 || !Make(Width).TsLink.Contains(e.Location)) return;
+            Safe.Run(delegate { if (Acted != null) Acted(this, ActTs); });
         }
     }
 
@@ -457,6 +491,8 @@ namespace TrackVice
             demoPublished = "2.9.2";
             linkEnds = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             linkEnds["Northwind"] = now.AddDays(2).AddHours(-3);
+            // A customer on a file share whose package for task sequences is older.
+            tsOlder["Adatum"] = "2.9.0";
             bool more = r.Select == "more";
             highlight = string.IsNullOrEmpty(r.Select) || more ? null : r.Select;
             active = true;
@@ -545,10 +581,70 @@ namespace TrackVice
             if (snap != null && demoCounts == null && !range.InSnapshot && lists != null && !Demoing && active) ReadLists(lists, range);
             List<CustomerCard> cards = CustomerCards.Build(customers, snap, counts, range, demoCustomers != null ? demoPublished : AgentVersions.PublishedNow(), demoCustomers != null ? null : AgentVersions.PlacesNow(), linkEnds, now);
             head.Extra = partial ? "Older than 7 days: the Devices number counts the devices seen in the last 7 days." : "";
+            foreach (CustomerCard card in cards)
+            {
+                string inPackage;
+                if (tsOlder.TryGetValue(card.Name, out inPackage)) card.TsNote = TsPackageCheck.CardText(inPackage);
+            }
             SetHead();
             Show(cards, customers);
             if (readLinks && !Demoing && active) ReadLinks(customers);
+            if (readLinks && !Demoing && active) ReadTsPackages(customers);
             if (!Demoing && active) UpdatePlacesUi.RefreshIfStale(delegate { try { BeginInvoke((MethodInvoker)delegate { if (active) Rebuild(false); }); } catch (Exception) { } });
+        }
+
+        // The customers whose TrackVice package for task sequences is older than this TrackVice, with the version in it.
+        Dictionary<string, string> tsOlder = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        int tsReq;
+
+        // Looks at the TrackVice.exe in the source folder of each customer's package, away from the window: a share can be
+        // slow or gone. Only the file is read. No SMS Provider is asked, and a customer without a folder of its own is left out.
+        void ReadTsPackages(IList<Customer> customers)
+        {
+            Customer now = CustomerUi.Book.Current;
+            string server = Prefs.Get("SccmServer", ""), saved = Prefs.Get("TsAgentSource", "");
+            List<KeyValuePair<string, string>> look = new List<KeyValuePair<string, string>>();
+            foreach (Customer c in customers)
+            {
+                bool inUse = now != null && string.Equals(now.Name, c.Name, StringComparison.OrdinalIgnoreCase);
+                string src = TsPackageCheck.CardSource(CustomerWaysUi.Find(c.Name), inUse, server, saved);
+                if (src.Length > 0) look.Add(new KeyValuePair<string, string>(c.Name, src));
+            }
+            int mine = ++tsReq;
+            if (look.Count == 0) { tsOlder.Clear(); return; }
+            string running = Program.Version;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Dictionary<string, string> found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, string> k in look)
+                {
+                    string src = k.Value, old = null;
+                    Exception err;
+                    // A share that does not answer is given up after a while; the card then says nothing.
+                    if (!Guard.Run(delegate { old = TsPackageCheck.Older(src, null, new FileSys(Program.Location), running); }, TimeSpan.FromSeconds(15), out err) || err != null) continue;
+                    if (old != null) found[k.Key] = old;
+                }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        Safe.Run(delegate
+                        {
+                            if (mine != tsReq || !active || IsDisposed) return;
+                            bool same = found.Count == tsOlder.Count;
+                            foreach (KeyValuePair<string, string> k in found)
+                            {
+                                string was;
+                                if (!tsOlder.TryGetValue(k.Key, out was) || was != k.Value) same = false;
+                            }
+                            if (same) return;
+                            tsOlder = found;
+                            Rebuild(false);
+                        });
+                    });
+                }
+                catch (Exception) { }
+            });
         }
 
         bool listsReading;
@@ -706,6 +802,7 @@ namespace TrackVice
             if (act == CustomerCardView.ActMore) { ShowMore(v, c); return; }
             if (act == CustomerCardView.ActCheck) { Done(delegate { host.Check(c); NoteChecked(c.Name); }); return; }
             if (act == CustomerCardView.ActKeep) { Done(delegate { host.KeepData(c); }); return; }
+            if (act == CustomerCardView.ActTs) { if (host.TsAgent != null) Done(delegate { host.TsAgent(c); }); return; }
             switch (v.Card.Action)
             {
                 case CardAction.Publish: Done(delegate { host.PublishUpdate(); }); break;

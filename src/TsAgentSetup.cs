@@ -259,6 +259,28 @@ namespace TrackVice
             SiteCode = own ? (c.SccmSite ?? "").Trim() : "";
         }
 
+        // True when the window was opened for a customer that is not the one in use.
+        public bool OtherCustomer
+        {
+            get { return SmsServer != null; }
+        }
+
+        // The source folder the window starts with. The folder saved on this PC is the one of the site of the customer in
+        // use: it is never offered for the site of another customer, whose package would then be made in, and its
+        // customer code written to, a folder of the customer in use. That customer's own folder (its record) is.
+        public string StartSource(string savedOnThisPc, string recordedForCustomer)
+        {
+            string own = (recordedForCustomer ?? "").Trim();
+            if (own.Length > 0) return own;
+            return OtherCustomer ? "" : (savedOnThisPc ?? "").Trim();
+        }
+
+        // Whether a source folder that was used is saved as the folder of this PC: only that of the customer in use.
+        public bool SavesSource
+        {
+            get { return !OtherCustomer; }
+        }
+
         public string NoServerText
         {
             get { return "No SMS Provider is saved for " + Customer + ". Make it the customer in use, then set the server in Settings > SCCM / on-premises."; }

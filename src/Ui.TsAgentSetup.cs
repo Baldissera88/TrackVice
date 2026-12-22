@@ -115,7 +115,9 @@ namespace TrackVice
         void Connect(string variant)
         {
             if (busy) return;
-            string remembered = demo ? DemoSource : Prefs.Get("TsAgentSource", "");
+            // For a customer that is not the one in use: its own folder, never the one saved for the site of the customer in use.
+            CustomerWay recorded = demo ? null : CustomerWaysUi.Find(customer);
+            string remembered = demo ? DemoSource : target.StartSource(Prefs.Get("TsAgentSource", ""), recorded == null ? null : recorded.TsSource);
             if (!demo && Server.Length == 0)
             {
                 note.Say(target.SmsServer != null ? target.NoServerText : "Set the SMS Provider first: Settings > SCCM / on-premises.", true);
@@ -230,7 +232,7 @@ namespace TrackVice
                 lastText = r.Text;
                 lastBad = !r.Done;
                 updated = r.Done && there;
-                if (r.Done && !demo) Prefs.Set("TsAgentSource", src);
+                if (r.Done && !demo) RememberSource(src);
                 note.Say(r.Text, !r.Done);
             }, null);
         }
@@ -284,7 +286,7 @@ namespace TrackVice
             {
                 lastText = r.Text;
                 lastBad = !r.Done;
-                if (r.Done) { changingSource = false; if (!demo) Prefs.Set("TsAgentSource", src); }
+                if (r.Done) { changingSource = false; if (!demo) RememberSource(src); }
                 note.Say(r.Text, !r.Done);
             }, null);
         }
@@ -306,6 +308,13 @@ namespace TrackVice
                 if (r.Done && !demo) CustomerWaysUi.ForgetTs(customer, q.PackageId);
                 note.Say(r.Done ? "Done." : r.Text, !r.Done);
             }, null);
+        }
+
+        // The folder is recorded for the customer of the window, and saved as the folder of this PC only for the customer in use.
+        void RememberSource(string src)
+        {
+            if (target.SavesSource) Prefs.Set("TsAgentSource", src);
+            CustomerWaysUi.RecordSource(customer, src);
         }
 
         protected override void Build(List<Control> l)

@@ -27,6 +27,9 @@ namespace TrackVice
         // The agents upload to a folder or share: no live view and no history records.
         public bool IsShare;
         public bool HasStorage;
+        // "Task sequence package has 3.1.2" when the package on the customer's site is older than this TrackVice, else "".
+        // The page sets it after it looked, away from the window.
+        public string TsNote = "";
     }
 
     // Builds the cards from the customers and what was read. No network and no storage reads here.
