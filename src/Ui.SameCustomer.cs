@@ -616,6 +616,17 @@ namespace TrackVice
 
         // The name and domain of the tenant of the Intune sign-in, as SetupWizard.TenantName gives it, or empty.
         string tenantFull = "";
+        // The tenant ID of the sign-in that name was read with.
+        string tenantNameOf = "";
+
+        // A name read with an earlier sign-in, to another tenant, is not the name of this one.
+        void DropOtherTenantName()
+        {
+            if (tenantFull.Length == 0 && tenantLabel.Length == 0) return;
+            if (CustomerNameIdea.OfTenant("x", tenantNameOf, SignedTenantId()).Length > 0) return;
+            tenantFull = tenantLabel = "";
+        }
+
         // The name this window put in the box: it is replaced by a better one only while the person has not typed another.
         string suggested = "";
         bool tenantReading;
@@ -624,12 +635,15 @@ namespace TrackVice
         // what this window put there.
         void ReadTenantName()
         {
+            DropOtherTenantName();
             if (tenantReading || tenantFull.Length > 0 || !IntuneReady || !run.UsesSignedTenant || state.Customer.Length > 0) return;
             WebSignIn g = graphIn;
+            string tid = SignedTenantId();
             if (demo)
             {
                 try { tenantFull = SetupWizard.TenantName(web, g.Token()) ?? ""; }
                 catch (Exception) { tenantFull = ""; }
+                tenantNameOf = tid;
                 TakeSuggested();
                 return;
             }
@@ -645,6 +659,7 @@ namespace TrackVice
                 {
                     if (IsDisposed || !ReferenceEquals(g, graphIn)) return;
                     tenantFull = got;
+                    tenantNameOf = tid;
                     TakeSuggested();
                 });
             });

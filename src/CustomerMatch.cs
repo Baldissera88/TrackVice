@@ -815,6 +815,15 @@ namespace TrackVice
             return CustomerRules.NameOk(t) ? t : "";
         }
 
+        // A tenant name that was read belongs to the tenant it was read from. For another sign-in it says nothing:
+        // empty then, so that the name of one customer's tenant is never offered for another.
+        public static string OfTenant(string name, string readFromTenantId, string tenantIdNow)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            string was = KeptSignIn.Norm(readFromTenantId), now = KeptSignIn.Norm(tenantIdNow);
+            return was.Length > 0 && was == now ? name : "";
+        }
+
         // The first that is known: the name of this setup, the tenant's display name, the first label of the tenant's
         // domain, the first label of the account's domain.
         public static string For(string kept, string tenantName, string domainLabel, string account)

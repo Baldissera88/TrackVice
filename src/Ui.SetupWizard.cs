@@ -1224,6 +1224,8 @@ namespace TrackVice
             plan = cplan = null;
             storageLines = null;
             tenantLabel = "";
+            tenantFull = tenantNameOf = "";
+            suggested = "";
             asking = false;
             confirmed = "";
             chosen = null;
@@ -1705,6 +1707,7 @@ namespace TrackVice
             if (busy || !AzureReady) return;
             StoragePlan got = null;
             List<PreflightLine> lines = null;
+            string found = null;
             string name = state.Customer.Length > 0 ? state.Customer : tName.Text.Trim();
             WebSignIn graph = IntuneReady ? graphIn : null;
             string intuneAccount = graph != null ? graph.Account : "", azureAccount = armIn.Account;
@@ -1713,6 +1716,7 @@ namespace TrackVice
             string whose = SetupWords.Whose(OwnOrg);
             NamingPattern pattern = NamingStyle;
             run.FillNamesFromCustomer();
+            string tenantOfGraph = SignedTenantId();
             List<SetupName> kept = new List<SetupName>(state.Names);
             Step("Looking for the storage in " + whose + " Azure...", "look for the storage in " + whose + " Azure", delegate
             {
@@ -1726,8 +1730,13 @@ namespace TrackVice
                 }
                 got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount), pattern, kept);
                 lines = SetupStorage.Checked(a, s, got);
-                if (tenantName != null) { tenantLabel = SetupWizard.DomainLabel(tenantName); tenantFull = tenantName; }
-            }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
+                found = tenantName;
+            }, delegate
+            {
+                cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false;
+                // On the window's thread, and only for the sign-in the name was read with.
+                if (found != null && ReferenceEquals(graph, graphIn)) { tenantLabel = SetupWizard.DomainLabel(found); tenantFull = found; tenantNameOf = tenantOfGraph; }
+            });
         }
 
         // The label of the customer's domain, read from its tenant, for the name of the customer.
@@ -2074,6 +2083,7 @@ namespace TrackVice
         {
             // The name of the tenant, read with the sign-in; else the domain of the customer's tenant, read for its
             // storage, which is right for a guest account too; else the domain of the account.
+            DropOtherTenantName();
             suggested = CustomerNameIdea.For(state.Customer, tenantFull, tenantLabel, IntuneReady ? graphIn.Account : "");
             return suggested;
         }

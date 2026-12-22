@@ -42,10 +42,13 @@ namespace TrackVice
                     {
                         Safe.Run(delegate
                         {
+                            if (IsDisposed || Disposing) return;
                             AgentBehind now = AgentBehind.Parse(Prefs.Get(AgentBehind.Pref, ""));
                             now.Record(got);
                             Prefs.Set(AgentBehind.Pref, now.Text());
-                            SayCustomersBehind(places, now);
+                            // The customers as they are now: one that was removed or renamed while the storages were
+                            // read is not named.
+                            SayCustomersBehind(UpdatePlacesUi.Build(), now);
                         });
                     });
                 }
