@@ -736,6 +736,11 @@ namespace TrackVice
         {
             if (c == null) return;
             if (!AddAgent.Offered(c)) { Status(c.Name + " has storage already."); return; }
+            // Another customer's setup that is not finished would be replaced: asked first, and No keeps it.
+            string replaces = null;
+            try { replaces = AddAgent.Replaces(c, SetupWizardState.Parse(Prefs.Get(SetupWizard.StatePref, ""))); }
+            catch (Exception) { replaces = null; }
+            if (replaces != null && MessageBox.Show(this, replaces, CustomerCards.AddAgentText, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             OpenSetupWizard(delegate { return SetupWizardDialog.ForAgent(theme, c); });
         }
 

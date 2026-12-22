@@ -15,6 +15,24 @@ namespace TrackVice
             return c != null && !Customer.Blank(c.Name) && Customer.Blank(c.AgentLocation) && c.UnreadLink == null;
         }
 
+        // Set up a customer remembers one setup that is not finished. Add the agent for c starts a new one in its place
+        // when the one kept is another customer's: this is the question to ask first, or null when nothing is replaced
+        // (none is kept, it is finished, or it is this customer's and goes on).
+        public static string Replaces(Customer c, SetupWizardState kept)
+        {
+            if (c == null || kept == null || !kept.HasStarted || kept.AddOnly || SetupWizard.Finished(kept)) return null;
+            string other = (kept.Customer ?? "").Trim();
+            if (string.Equals(other, (c.Name ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return null;
+            string name = Txt.Clean(c.Name, 100, false);
+            string who = other.Length > 0 ? "The setup of " + Txt.Clean(other, 100, false) : "A setup that was started";
+            string rest;
+            if (kept.CustomerDone && other.Length > 0)
+                rest = Txt.Clean(other, 100, false) + " is saved and stays in your list with everything that was made for it. Only the place where its setup stopped is forgotten: Set up a customer no longer opens on its next step.";
+            else
+                rest = "Its customer is not saved in your list yet. What it made so far stays where it is, but the place where it stopped is forgotten: to finish it, Set up a customer starts from the first page again.";
+            return who + " is not finished, and TrackVice remembers one unfinished setup. " + rest + "\n\nStart Add the agent for " + name + " in its place?";
+        }
+
         // The state the window opens with. kept: the setup this PC kept, or null. A setup for this customer that was
         // started and not finished goes on where it stopped; any other is replaced by a new one for this customer, with
         // customer storage chosen, its name filled in and its tenant known. fresh says which of the two it is.

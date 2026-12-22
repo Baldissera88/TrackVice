@@ -1725,17 +1725,9 @@ namespace TrackVice
                     catch (Exception) { tenantName = null; }
                 }
                 got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount), pattern, kept);
-                lines = Checked(a, s, got);
+                lines = SetupStorage.Checked(a, s, got);
                 if (tenantName != null) { tenantLabel = SetupWizard.DomainLabel(tenantName); tenantFull = tenantName; }
             }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
-        }
-
-        // What the account may do for the plan's storage. A role on one resource group only: the storage goes there.
-        static List<PreflightLine> Checked(Arm a, List<AzureSubscription> subs, StoragePlan p)
-        {
-            List<PreflightLine> lines = SetupPreflight.Azure(a, subs, p.Subscription, p.Groups);
-            foreach (PreflightLine line in lines) if (line.Group.Length > 0) SetupStorage.UseGroup(p, line.Group);
-            return lines;
         }
 
         // The label of the customer's domain, read from its tenant, for the name of the customer.
@@ -1842,7 +1834,7 @@ namespace TrackVice
                     // Hosted storage is never offered as the customer's account.
                     p.Accounts.RemoveAll(delegate (AzureAccount x) { return string.Equals(x.Name, yours, StringComparison.OrdinalIgnoreCase); });
                     SetupStorage.NamesFrom(a, p, p.Customer);
-                    lines = Checked(a, p.Subscriptions, p);
+                    lines = SetupStorage.Checked(a, p.Subscriptions, p);
                 }
                 else SetupStorage.Names(a, p, account);
             }, delegate { if (p.ForCustomer) storageLines = lines; FillChange(); });

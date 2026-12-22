@@ -1819,6 +1819,15 @@ namespace TrackVice
             p.MarkGroup();
         }
 
+        // What the account may do for the plan's storage, read only. A role on one resource group only: the plan's new
+        // account goes in that group, and no group is made.
+        public static List<PreflightLine> Checked(Arm arm, List<AzureSubscription> subs, StoragePlan p)
+        {
+            List<PreflightLine> lines = SetupPreflight.Azure(arm, subs, p.Subscription, p.Groups);
+            foreach (PreflightLine line in lines) if (line.Group.Length > 0) UseGroup(p, line.Group);
+            return lines;
+        }
+
         // The customers on this PC whose devices upload to the storage account with this name.
         public static List<string> UsedBy(IEnumerable<Customer> customers, string account)
         {
