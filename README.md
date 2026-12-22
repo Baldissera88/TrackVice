@@ -43,6 +43,10 @@ TrackVice shows every phase and every step, app, update and policy of a deployme
 - **Set up a customer** with **No agent: Intune only** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. With an agent, Mobile asks for them itself the first time it is opened. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
 - **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](CHANGELOG.md).
+- **3.1.4: A task sequence in its own order.** In the new layout Watch shows one list, a group per task sequence group, with the step that runs marked and skipped steps behind **Show skipped**. Through the site the step says **Probably now**, and finished steps show how long they took, in both layouts.
+- **3.1.4: Only the phone you open.** Mobile reads nothing ahead. The phone you open shows part by part, and phones that have not checked in for more than 30 days are in **Not checked in**, also when Intune lists them as not compliant.
+- **3.1.4: The task sequence package where you look.** In the new layout, **More** on a customer card has **Task sequence agent…**, and a card says when the package holds an older TrackVice. The new Overview has **Back to classic**.
+- **3.1.4** needs no agent update.
 
 ## What's new in 3.0
 
@@ -112,7 +116,7 @@ Pick the path that fits. Each one stands on its own.
 You can follow a task sequence in two ways. Both show up in **Devices > SCCM / on-premises**.
 
 - **Without the agent (read only).** Choose **Devices > SCCM / on-premises > SMS Provider connection** and enter the server, usually the site server. TrackVice connects with your Windows account and reads the status message each step sends to the site. You need a role that can read task sequence deployment status, such as Read-only Analyst. Then open **Task sequences in SCCM**. A step shows only after it has reported.
-- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. Choose **Set up a customer**, and **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). For a customer that is set up already, choose **Customers > Add the agent to a task sequence**. TrackVice makes the package **TrackVice agent**, adds a step after Partition Disk and one after Setup Windows and ConfigMgr, shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works.
+- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. Choose **Set up a customer**, and **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). For a customer that is set up already, choose **Customers > Add the agent to a task sequence** (in the new layout, **More > Task sequence agent…** on the customer's card). TrackVice makes the package **TrackVice agent**, adds a step after Partition Disk and one after Setup Windows and ConfigMgr, shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works.
 
 The Windows PE part needs the **WinPE-NetFx** component on the boot image. Run the task sequence on a test device, and open **Devices > SCCM / on-premises > Devices with the agent in a task sequence**: the device shows up while it runs.
 
