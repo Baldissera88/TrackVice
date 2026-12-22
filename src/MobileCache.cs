@@ -32,6 +32,9 @@ namespace TrackVice
             inner = source;
         }
 
+        // What this keeps the answers of: the page reads one phone in steps from it (MobileReader).
+        public IMobileSource Inner { get { return inner; } }
+
         public MobileList ReadList()
         {
             return ReadList(false);

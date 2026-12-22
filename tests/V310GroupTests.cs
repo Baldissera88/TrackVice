@@ -51,9 +51,9 @@ namespace TrackVice.Tests
         static void Sorting()
         {
             List<MobileGroupInfo> g = MobileGroups.Build(Mixed(), null, Now);
-            T.Eq("BAD-OLD", g[0].Entries[0].Device.Name, "groups: the oldest problem is first");
-            T.Eq("BAD-NEW", g[0].Entries[1].Device.Name, "groups: the newer problem is second");
-            T.Eq("GONE-21", g[2].Entries[0].Device.Name, "groups: the longest silent phone is first");
+            T.Eq("BAD-NEW", g[0].Entries[0].Device.Name, "groups: the phone seen last is first in Needs attention (3.1.4: it is the one somebody can fix)");
+            T.Eq("BAD-OLD", g[0].Entries[1].Device.Name, "groups: the phone seen longer ago is second");
+            T.Eq("GONE-9", g[2].Entries[0].Device.Name, "groups: the phone that went silent last is first in Not checked in (3.1.4)");
             T.Eq("A-OK", g[3].Entries[0].Device.Name, "groups: healthy is by name");
             T.Eq("Z-OK", g[3].Entries[1].Device.Name, "groups: healthy is by name, second");
             List<MobileDevice> tie = new List<MobileDevice>();

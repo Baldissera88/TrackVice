@@ -93,11 +93,6 @@ namespace TrackVice
             };
             h.Copy = delegate (string text) { if (Menus.Copy(text)) Status("Copied to the clipboard."); };
             h.Status = delegate (string text) { Status(text); };
-            h.ThrottledUntilUtc = delegate
-            {
-                GraphClient g = graph;
-                return g != null && g.Gate.BlockedUntilUtc.HasValue ? g.Gate.BlockedUntilUtc.Value : DateTime.MinValue;
-            };
             return h;
         }
 

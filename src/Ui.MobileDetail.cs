@@ -95,8 +95,8 @@ namespace TrackVice
             return a;
         }
 
-        // The section heads that are painted: none while the phone is read.
-        int Heads { get { return view == null || view.Loading ? 0 : view.Sections.Count; } }
+        // The section heads that are painted.
+        int Heads { get { return view == null ? 0 : view.Sections.Count; } }
 
         void Toggle(int i)
         {
@@ -232,16 +232,6 @@ namespace TrackVice
                 y += h + Dpi.S(4);
             }
             y += Dpi.S(6);
-            if (view.Loading)
-            {
-                int h = Draw.WrapHeight(view.Note, Fonts.Ui, inner) + 2;
-                if (g != null)
-                {
-                    using (Pen p = new Pen(T.Divider)) g.DrawLine(p, pad, y, w - pad, y);
-                    Draw.Text(g, view.Note, Fonts.Ui, new Rectangle(pad, y + Dpi.S(10), inner, h), T.Text3, Draw.Wrap);
-                }
-                return y + h + Dpi.S(24);
-            }
             foreach (MobileSection s in view.Sections)
             {
                 if (g != null) using (Pen p = new Pen(T.Divider)) g.DrawLine(p, pad, y, w - pad, y);
@@ -265,6 +255,22 @@ namespace TrackVice
                 }
                 y += hh;
                 if (!open) continue;
+                // How the read of this part stands: being read, waiting for Microsoft Graph, or read at another time.
+                if (s.Status.Length > 0)
+                {
+                    int sh = Draw.WrapHeight(s.Status, Fonts.Small, inner - Dpi.S(22)) + 2;
+                    if (g != null)
+                    {
+                        if (s.StatusWaits)
+                        {
+                            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            using (SolidBrush b = new SolidBrush(T.WarnFg)) g.FillEllipse(b, pad + Dpi.S(4), y + (Fonts.Small.Height - Dpi.S(8)) / 2 + 1, Dpi.S(8), Dpi.S(8));
+                        }
+                        Draw.Text(g, s.Status, Fonts.Small, new Rectangle(pad + Dpi.S(22), y, inner - Dpi.S(22), sh), s.StatusWaits ? T.Text2 : T.Text3, Draw.Wrap);
+                    }
+                    y += sh + Dpi.S(s.Items.Count == 0 && s.Empty.Length == 0 ? 10 : 6);
+                }
+                if (s.Items.Count == 0 && s.Empty.Length == 0) continue;
                 if (s.Items.Count == 0)
                 {
                     int eh = Draw.WrapHeight(s.Empty, Fonts.Small, inner - Dpi.S(22)) + 2;
@@ -542,14 +548,31 @@ namespace TrackVice
             headButtons = tight && !folded && view != null && need > 0 && head.Width - Dpi.S(16) - Dpi.S(50) - need >= Dpi.S(80) ? need : 0;
             Panel into = headButtons > 0 ? head : foot;
             foreach (FlatButton b in all) if (b.Parent != into) into.Controls.Add(b);
-            foot.Visible = !folded && headButtons == 0;
-            int x = headButtons > 0 ? head.Width - Dpi.S(50) - need : Dpi.S(12), y = (into.Height - bIntune.Height) / 2;
+            // No phone is open: there is nothing the buttons could act on, so their bar is not drawn either.
+            foot.Visible = !folded && headButtons == 0 && view != null;
+            if (headButtons > 0)
+            {
+                int hx = head.Width - Dpi.S(50) - need, hy = (head.Height - bIntune.Height) / 2;
+                foreach (FlatButton b in all)
+                {
+                    if (!Wanted(b)) continue;
+                    b.Location = new Point(hx, hy);
+                    hx += b.Width + Dpi.S(8);
+                }
+                return;
+            }
+            // At the foot the buttons take a second row when one does not hold them: none is cut off.
+            int left = Dpi.S(12), rowH = Dpi.S(40), x = left, row = 0;
+            int room = Math.Max(Dpi.S(120), foot.Width - left);
             foreach (FlatButton b in all)
             {
                 if (!Wanted(b)) continue;
-                b.Location = new Point(x, y);
+                if (x > left && x + b.Width > room) { row++; x = left; }
+                b.Location = new Point(x, Dpi.S(6) + row * rowH + (rowH - b.Height) / 2);
                 x += b.Width + Dpi.S(8);
             }
+            int fh = Dpi.S(12) + (row + 1) * rowH;
+            if (foot.Height != fh) foot.Height = fh;
         }
 
         // The width the buttons take in the head; 0 when they are at the foot.

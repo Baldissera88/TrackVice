@@ -67,12 +67,12 @@ namespace TrackVice
             Add(l, v.Title);
             Add(l, v.Sub);
             foreach (KeyValuePair<string, string> f in v.Facts) Add(l, f.Key + ": " + f.Value);
-            if (v.Loading) { Add(l, v.Note); return string.Join("\r\n", l.ToArray()); }
             foreach (MobileSection s in v.Sections)
             {
                 bool on = open == null ? s.Open : open(s);
                 Add(l, SaySection(s, on));
                 if (!on) continue;
+                Add(l, s.Status);
                 if (s.Items.Count == 0) Add(l, s.Empty);
                 foreach (MobileItem i in s.Items) Add(l, i.Name + ": " + i.Status + (string.IsNullOrEmpty(i.Code) ? "" : ", " + i.Code) + (string.IsNullOrEmpty(i.Note) ? "" : ". " + i.Note));
             }

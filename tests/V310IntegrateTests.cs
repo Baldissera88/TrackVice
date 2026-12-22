@@ -62,15 +62,15 @@ namespace TrackVice.Tests
         {
             IMobileSource s = MobileSeam.DemoSource();
             MobileList l = s.ReadList();
-            T.Eq(142, l.Devices.Count, "demo seam: 142 phones");
+            T.Eq(150, l.Devices.Count, "demo seam: 150 phones");
             Dictionary<string, MobileDetail> det = new Dictionary<string, MobileDetail>();
             foreach (MobileDevice d in l.Devices) det[d.Id] = s.ReadDetail(d);
             MobileCounts c = MobileGroups.Count(MobileGroups.Build(l.Devices, det, l.ReadUtc), l.Devices);
-            T.Check(c.Attention == 6 && c.Waiting == 3 && c.Quiet == 2 && c.Healthy == 131, "demo seam: 6, 3, 2, 131 with every phone opened");
+            T.Check(c.Attention == 6 && c.Waiting == 3 && c.Quiet == 10 && c.Healthy == 131, "demo seam: 6, 3, 10, 131 with every phone opened");
             MobileViewModel m = new MobileViewModel(MobileSeam.Verdicts());
             m.NowUtc = l.ReadUtc;
             m.SetList(l, l.ReadUtc);
-            T.Eq(142, m.Total, "demo seam: the page holds 142 rows");
+            T.Eq(150, m.Total, "demo seam: the page holds 150 rows");
             T.Check(m.Find("CON-IPH-0142") != null, "demo seam: the example phone is found");
         }
 
@@ -98,13 +98,9 @@ namespace TrackVice.Tests
             T.Check(said, "throttle: a throttled detail read says Microsoft Graph asked to wait");
             T.Check(MobileLoader.SaysWait(det), "throttle: the loader recognises that line");
             Sink sink = new Sink(src);
-            MobileLoader l = new MobileLoader(sink, new MobileVerdicts());
-            l.Now = delegate { return Now; };
-            l.Sleep = delegate { };
-            int got = 0;
-            l.DetailRead = delegate (string id, MobileDetail x) { got++; };
+            MobileLoader l = new MobileLoader(sink);
             l.Run();
-            T.Check(l.StoppedByThrottle && sink.Reads == 1 && got == 1, "throttle: the loader stops after the first throttled phone and keeps it");
+            T.Eq(0, sink.Reads, "throttle: the loader reads the list and no phone (3.1.4: no read ahead)");
         }
 
         static void Consent()

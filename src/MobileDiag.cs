@@ -24,6 +24,17 @@ namespace TrackVice
         public DateTime? WaitUntilUtc;
         // The permission this endpoint needs, as documented (or as far as known).
         public string Needs = "";
+        // How long the request took, in milliseconds: for a call in a batch, the time of the whole batch. -1 when not measured
+        // (nothing was sent, or the line is from a source that does not measure).
+        public long Ms = -1;
+        // How many calls the batch held that carried this one; 0 when it was sent alone.
+        public int Batch;
+        // Asked for again after Microsoft Graph's wait was over (the one automatic second read).
+        public bool Again;
+        // Nothing was sent: Microsoft Graph's wait was still running, or the connection was gone.
+        public bool NotSent;
+        // When the request was sent (UTC). MinValue when not known.
+        public DateTime AtUtc;
 
         public bool Ok
         {
@@ -142,6 +153,11 @@ namespace TrackVice
             x.Message = Cut(WithoutPhone(l.Whole.Length > 0 ? l.Whole : l.Message, d));
             x.WaitUntilUtc = l.WaitUntilUtc;
             x.Needs = l.Needs;
+            x.Ms = l.Ms;
+            x.Batch = l.Batch;
+            x.Again = l.Again;
+            x.NotSent = l.NotSent;
+            x.AtUtc = l.AtUtc;
             return x;
         }
 
@@ -218,12 +234,23 @@ namespace TrackVice
             return r;
         }
 
-        // The text for the clipboard: one line per read, ids replaced, no phone, no user, no token.
+        // How the request went out and how long it took: "412 ms, in a batch of 3", "1840 ms, alone", "not sent".
+        public static string Sent(MobileDiagLine l)
+        {
+            if (l.NotSent) return "not sent";
+            string how = l.Batch > 0 ? "in a batch of " + l.Batch.ToString(CultureInfo.InvariantCulture) : "alone";
+            string t = l.Ms >= 0 ? l.Ms.ToString(CultureInfo.InvariantCulture) + " ms, " + how : how;
+            return l.Again ? t + ", second read after the wait" : t;
+        }
+
+        // The text for the clipboard: one line per read, ids replaced, no phone, no user, no token. Each line says how long the
+        // request took and whether it went in a batch, so it shows which call Microsoft Graph is slow with or asks to wait for.
         public static string Copy(IList<MobileDiagLine> lines)
         {
             StringBuilder b = new StringBuilder();
             b.Append("TrackVice Mobile diagnostics\r\n");
             if (lines == null || lines.Count == 0) { b.Append("Nothing was read yet."); return b.ToString(); }
+            b.Append("Part | request | answer | time and how it was sent | sent at (UTC)\r\n");
             foreach (MobileDiagLine line in lines)
             {
                 if (line == null) continue;
@@ -233,6 +260,11 @@ namespace TrackVice
                 if (l.Message.Length > 0) b.Append(" | ").Append(l.Message);
                 if (l.WaitUntilUtc.HasValue) b.Append(" | asked to wait until ").Append(l.WaitUntilUtc.Value.ToString("HH:mm", CultureInfo.InvariantCulture)).Append(" UTC");
                 if (!l.Ok && l.Status == 403 && l.Needs.Length > 0) b.Append(" | needs ").Append(l.Needs);
+                if (l.Ms >= 0 || l.Batch > 0 || l.NotSent || l.Again)
+                {
+                    b.Append(" | ").Append(Sent(l));
+                    if (l.AtUtc != DateTime.MinValue) b.Append(" | ").Append(l.AtUtc.ToString("HH:mm:ss", CultureInfo.InvariantCulture));
+                }
                 b.Append("\r\n");
             }
             return b.ToString().TrimEnd('\r', '\n');

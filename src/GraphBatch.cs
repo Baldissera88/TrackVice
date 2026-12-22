@@ -129,6 +129,13 @@ namespace TrackVice
         // other readers of the sign-in hold back too. Nothing is sent again here: Again lists what to send alone later.
         public static List<BatchAnswer> Run(IGraph g, List<BatchRequest> items, bool beta)
         {
+            return Run(g, items, beta, true);
+        }
+
+        // blockGate false: a throttled call does not make the other readers of the sign-in wait. The caller then holds back
+        // that one endpoint itself until the time Graph gave (the Mobile page does: Graph judges each call of a batch by itself).
+        public static List<BatchAnswer> Run(IGraph g, List<BatchRequest> items, bool beta, bool blockGate)
+        {
             List<BatchAnswer> all = new List<BatchAnswer>();
             DateTime now = DateTime.UtcNow;
             TimeSpan longest = TimeSpan.Zero;
@@ -146,7 +153,7 @@ namespace TrackVice
                 }
             }
             GraphClient c = g as GraphClient;
-            if (c != null && longest > TimeSpan.Zero) c.Gate.Block(longest);
+            if (blockGate && c != null && longest > TimeSpan.Zero) c.Gate.Block(longest);
             return all;
         }
 
