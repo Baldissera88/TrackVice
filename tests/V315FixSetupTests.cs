@@ -16,6 +16,7 @@ namespace TrackVice.Tests
             Probe();
             ProbeWords();
             PlainWords();
+            EmptyDevices();
         }
 
         static StoragePlan Plan()
@@ -176,6 +177,25 @@ namespace TrackVice.Tests
             bool signed = false;
             foreach (string line in p.Lines()) if (line.Contains("signed by this PC")) signed = true;
             T.Check(signed, "words: it still says that this PC signs what the devices download");
+        }
+
+        // Friction 12: an empty Devices page says the next step.
+        static void EmptyDevices()
+        {
+            OverviewSnapshot none = new OverviewSnapshot();
+            string t = DeviceRows.EmptyText(none, false, TimeRange.Default);
+            T.Check(t.StartsWith(DeviceRows.NothingSetUp, StringComparison.Ordinal), "empty devices: the first step stays");
+            T.Check(t.Contains("Intune list") && t.Contains("nothing installed"), "empty devices: and where devices read from Intune are: " + t);
+            OverviewSnapshot some = new OverviewSnapshot();
+            some.Agents = true;
+            string week = DeviceRows.EmptyText(some, false, TimeRange.Week);
+            T.Check(week.StartsWith("No devices in the last 7 days.", StringComparison.Ordinal), "empty devices: the range is said first: " + week);
+            T.Check(week.Contains("a few minutes after its setup starts") && week.Contains("longer range at the top right"), "empty devices: then when a device shows and where older ones are");
+            string year = DeviceRows.EmptyText(some, false, TimeRange.Year);
+            T.Check(year.StartsWith("No devices in the last 12 months.", StringComparison.Ordinal) && year.IndexOf("longer range", StringComparison.Ordinal) < 0, "empty devices: the longest range offers no longer one: " + year);
+            T.Eq("No device matches.", DeviceRows.EmptyText(some, true, TimeRange.Week), "empty devices: a search is as before");
+            T.Eq("Reading the devices\u2026", DeviceRows.EmptyText(null, false, TimeRange.Week), "empty devices: reading is as before");
+            T.Check(DeviceRows.RangeHint(null).Length > 0, "empty devices: no range is the default range");
         }
     }
 }
