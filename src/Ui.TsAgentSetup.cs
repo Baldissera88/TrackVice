@@ -21,6 +21,8 @@ namespace TrackVice
         readonly List<Toggle> gGroups = new List<Toggle>();
         Toggle gCodeFile, gReplace;
         bool changingSource;
+        // The package on the site was just updated: the window says what happens next.
+        bool updated;
         int handMade;
         TsAgentSetup setup;
         ISmsSite site;
@@ -73,7 +75,7 @@ namespace TrackVice
 
         string Server
         {
-            get { return demo ? "cm01.contoso.com" : Prefs.Get("SccmServer", ""); }
+            get { return demo ? "cm01.contoso.com" : target.SmsServer ?? Prefs.Get("SccmServer", ""); }
         }
 
         bool Confirm(string question)
@@ -95,15 +97,16 @@ namespace TrackVice
             MemoryFiles f = new MemoryFiles();
             f.RunningVersion = DemoVersion;
             f.Folders[DemoSource] = new List<string>(new string[] { FileSys.ExeName });
-            if (made) f.Versions[FileSys.ExeIn(DemoSource)] = variant == "done" ? DemoVersion : "1.4.0";
+            if (made) f.Versions[FileSys.ExeIn(DemoSource)] = variant == "done" || variant == "updated" ? DemoVersion : "1.4.0";
             // A package updated by this version holds the customer code, so the steps name its file.
             if (variant == "done" && code != null && TsAgentPackage.SafeCode(code)) f.Folders[DemoSource].Add(TsAgentPackage.CodeFileName(code));
             site = s;
             files = f;
             copies = new MemoryCopies();
             setup = new TsAgentSetup(site, files, copies, DemoVersion, Confirm); setup.UseCodeFile = demo || Prefs.Get("TsAgentCodeFile", "1") != "0";
-            if (variant == "done")
+            if (variant == "done" || variant == "updated")
             {
+                updated = variant == "updated";
                 TsResult r = setup.AddSteps("P0100231", "Windows 11 24H2 Standard", "P0100412", target);
                 lastText = r.Text;
             }
@@ -115,7 +118,7 @@ namespace TrackVice
             string remembered = demo ? DemoSource : Prefs.Get("TsAgentSource", "");
             if (!demo && Server.Length == 0)
             {
-                note.Say("Set the SMS Provider first: Devices > SMS Provider connection.", true);
+                note.Say(target.SmsServer != null ? target.NoServerText : "Set the SMS Provider first: Settings > SCCM / on-premises.", true);
                 return;
             }
             // Never to a server that was not confirmed on this PC.
@@ -127,7 +130,7 @@ namespace TrackVice
                 else
                 {
                     // The same connection as Set up a customer.
-                    setup = TsAgentSetup.ConnectWmi(Server, Prefs.Get("SccmSite", ""), Program.Location, Program.Version, Confirm, Prefs.Get("TsAgentCodeFile", "1") != "0");
+                    setup = TsAgentSetup.ConnectWmi(Server, target.SiteCode ?? Prefs.Get("SccmSite", ""), Program.Location, Program.Version, Confirm, Prefs.Get("TsAgentCodeFile", "1") != "0");
                     site = setup.Site;
                     copies = setup.Copies;
                 }
@@ -212,6 +215,8 @@ namespace TrackVice
             List<SmsDpGroup> g = ChosenGroups();
             TsResult r = null;
             string id = Chosen() != null ? Chosen().PackageId : null;
+            bool there = st != null && st.Package != null;
+            updated = false;
             Work("Working on the package...", delegate
             {
                 r = setup.MakePackage(st, src, g, target);
@@ -224,6 +229,7 @@ namespace TrackVice
             {
                 lastText = r.Text;
                 lastBad = !r.Done;
+                updated = r.Done && there;
                 if (r.Done && !demo) Prefs.Set("TsAgentSource", src);
                 note.Say(r.Text, !r.Done);
             }, null);
@@ -235,6 +241,7 @@ namespace TrackVice
             if (setup == null || busy || q == null) return;
             TsResult r = null;
             string pkg = PackageId;
+            updated = false;
             Work("Changing the task sequence...", delegate
             {
                 r = setup.AddSteps(q.PackageId, q.Name, pkg, target);
@@ -264,6 +271,7 @@ namespace TrackVice
             string src = tSource.Text.Trim();
             TsResult r = null;
             string id = Chosen() != null ? Chosen().PackageId : null;
+            updated = false;
             Work("Changing the source folder...", delegate
             {
                 r = setup.ChangeSource(st, src, target);
@@ -286,6 +294,7 @@ namespace TrackVice
             SmsTaskSequence q = Chosen();
             if (setup == null || busy || q == null) return;
             TsResult r = null;
+            updated = false;
             Work("Putting the task sequence back...", delegate
             {
                 r = setup.Undo(q.PackageId, q.Name);
@@ -302,9 +311,18 @@ namespace TrackVice
         protected override void Build(List<Control> l)
         {
             l.Add(new SectionTitle("Add the agent to a task sequence"));
+            // An older package comes first: after a new TrackVice this is what the window is opened for.
+            bool older = setup != null && st != null && st.Package != null && st.Older;
+            if (st != null && st.Package != null)
+            {
+                bPackage.Text = "Update the package";
+                bPackage.AutoWidth();
+                if (older) l.Add(Row(Glyphs.Save, TsAgentWords.Older(st.PackageVersion, st.RunningVersion), TsAgentWords.OlderNote, bPackage));
+                else if (updated) l.Add(Row(Glyphs.Info, "The package is updated", TsAgentWords.Next, null));
+            }
             l.Add(Row(Glyphs2.Device, "For", target.Destination + (target.IsShare ? ". The steps start the agent with the share; devices upload there." : "."), null));
             l.Add(Row(Glyphs.Info, "What this does", "Makes a package with TrackVice.exe on the site, and adds two steps to a task sequence: one after Partition Disk for Windows PE and one after Setup Windows and ConfigMgr for Windows. Both continue on error. TrackVice shows what it will change and asks first, and keeps a copy of the task sequence so Undo can put it back. Set up a customer does the same in its Devices step; this window has more choices.", null));
-            l.Add(Row(Glyphs2.Device, "SMS Provider", setup != null ? connectText : Server.Length > 0 ? Server + ". Connecting reads packages and task sequences; it changes nothing." : "Not set. Devices > SMS Provider connection saves the server.", setup != null ? null : bConnect));
+            l.Add(Row(Glyphs2.Device, "SMS Provider", setup != null ? connectText : Server.Length > 0 ? Server + ". Connecting reads packages and task sequences; it changes nothing." : target.SmsServer != null ? target.NoServerText : "Not set. Settings > SCCM / on-premises saves the server.", setup != null ? null : bConnect));
             if (setup == null || st == null)
             {
                 BuildByHand(l);
@@ -315,8 +333,8 @@ namespace TrackVice
             bPackage.AutoWidth();
             string state = st.Package == null
                 ? "The package " + TsAgentPackage.Name + " is not on the site yet."
-                : "The package " + st.Package.PackageId + " has TrackVice " + (st.PackageVersion ?? "(version unknown)") + (st.Older ? ". This PC runs " + st.RunningVersion + ", which is newer." : ".");
-            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups(), target), bPackage));
+                : "The package " + st.Package.PackageId + " has TrackVice " + (st.PackageVersion ?? "(version unknown)") + ".";
+            l.Add(Row(Glyphs.Save, "Package " + TsAgentPackage.Name, state + "\n" + setup.PackageText(st, tSource.Text.Trim(), ChosenGroups(), target), older ? null : bPackage));
             if (gCodeFile == null)
             {
                 gCodeFile = Kept(new Toggle());
