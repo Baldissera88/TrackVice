@@ -149,7 +149,9 @@ namespace TrackVice.Tests
                 T.Check(d.Problems.Count == 1 && d.Problems[0].StartsWith("Settings catalog profiles not read", StringComparison.Ordinal), "failed report " + status + ": one line although the profile states were read");
                 MobileVerdict v = Judge(d);
                 T.Check(v.Partial && v.Mark == MobileMark.Partial && v.Reason != "Everything is fine.", "failed report " + status + ": the phone is partly read");
-                T.Eq(status == 403 ? 1 : 2, Count(g.Posts, Report), "failed report " + status + ": sent alone once more, except when the permission is missing");
+                // 3.1.4: the report is not in the batch any more, so there is no second try alone.
+                T.Eq(1, Count(g.Posts, Report), "failed report " + status + ": sent once, alone");
+                T.Eq(0, g.InnerPosts, "failed report " + status + ": never inside a batch");
             }
             // Graph asked to wait: the report is not sent again.
             V310FakeGraph w = Graph(delegate (string body) { throw V310FakeGraph.Wait(Now.AddSeconds(30), 30); });
@@ -220,17 +222,23 @@ namespace TrackVice.Tests
             T.Check(GraphBatch.Unpack("not base64!") == null && GraphBatch.Unpack("aGVsbG8=") == null && GraphBatch.Unpack("") == null && GraphBatch.Unpack("{\"a\":") == null, "packed: anything else is nothing");
         }
 
+        // 3.1.4: the report goes alone, after the batch (it was in the batch, and sent alone only when the batch gave no table).
         static void ReportAlone()
         {
-            // The batch answers the report without a table; alone it gives one.
             int n = 0;
-            V310FakeGraph g = Graph(delegate (string body) { return n++ == 0 ? SetupJson.Obj("odd", "x") : Table(1, "p1|Contoso baseline|2"); });
+            V310FakeGraph g = Graph(delegate (string body) { n++; return Table(1, "p1|Contoso baseline|2"); });
             MobileDetail d = Source(g).ReadDetail(Phone(User));
-            T.Check(d.Profiles.Count == 1 && d.Problems.Count == 0 && g.Batches == 1 && n == 2, "alone: only the report is sent again, once");
-            T.Eq(1, Count(g.Gets, "/deviceConfigurationStates"), "alone: the other parts are not");
-            T.Check(MobileDiag.Copy(d.Diag).Contains("Answer not understood."), "alone: the diagnostics say what the batch gave");
+            T.Check(d.Profiles.Count == 1 && d.Problems.Count == 0 && g.Batches == 1 && n == 1 && g.InnerPosts == 0, "alone: the report is sent once, alone, after the batch");
+            T.Eq(1, Count(g.Gets, "/deviceConfigurationStates"), "alone: the other parts are asked for once");
+            MobileDiagLine line = d.Diag.Find(delegate (MobileDiagLine x) { return x.Part == GraphMobileSource.ReportPart; });
+            T.Check(line != null && line.Batch == 0 && MobileDiag.Copy(d.Diag).Contains("alone"), "alone: the diagnostics say it was sent alone");
+            // An answer without a table is said once; nothing is sent again.
             n = 0;
-            g = Graph(delegate (string body) { if (n++ == 0) throw V310FakeGraph.Status(400, "Not in a batch."); return Table(1, "p1|Contoso baseline|2"); });
+            g = Graph(delegate (string body) { n++; return SetupJson.Obj("odd", "x"); });
+            d = Source(g).ReadDetail(Phone(User));
+            T.Check(n == 1 && d.Problems.Count == 1 && MobileDiag.Copy(d.Diag).Contains("Answer not understood."), "alone: an answer that is not a table is not asked for twice, and the diagnostics say what came");
+            // A refusal shows under the lists and in Copy diagnostics.
+            g = Graph(delegate (string body) { throw V310FakeGraph.Status(400, "Not this way."); });
             d = Source(g).ReadDetail(Phone(User));
             MobileViewModel m = new MobileViewModel(null);
             MobileList l = new MobileList();
@@ -238,8 +246,8 @@ namespace TrackVice.Tests
             l.Devices.Add(d.Device);
             m.SetList(l, Now);
             m.SetDetail(Id, d);
-            T.Check(d.Problems.Count == 0 && m.Detail(Id).Diagnostics.Count == 0, "alone: a report that came in the end leaves no error under the lists");
-            T.Check(m.CopyDiagnostics(Id).Contains("HTTP 400"), "alone: but Copy diagnostics has both");
+            T.Check(d.Problems.Count == 1 && m.Detail(Id).Diagnostics.Count == 1, "alone: a report that was refused has one line under the lists");
+            T.Check(m.CopyDiagnostics(Id).Contains("HTTP 400"), "alone: and Copy diagnostics has it");
         }
 
         static void NoAppEntry()
@@ -288,15 +296,6 @@ namespace TrackVice.Tests
             MobileDetail d = Source(g).ReadDetail(Phone(User));
             T.Eq(1, g.Calls, "gone: one request, then nothing more for this phone");
             T.Check(d.Problems.Count == 3 && d.Problems.TrueForAll(delegate (string p) { return p.Contains("Could not reach"); }), "gone: every part says so");
-            // The read ahead does not go on to the next phone.
-            g = new Down();
-            V310ViewData.Source src = new V310ViewData.Source();
-            src.Detail = delegate (MobileDevice x) { return Source(g).ReadDetail(x); };
-            MobileLoader l = new MobileLoader(src, null);
-            l.Now = delegate { return V310ViewData.Now; };
-            l.Sleep = delegate { };
-            l.Run();
-            T.Check(src.Read.Count == 1 && g.Calls == 1, "gone: the read ahead stops at the first phone");
             // The batch was refused, and the connection goes while the parts are sent alone.
             g = new Down();
             g.After = 1;

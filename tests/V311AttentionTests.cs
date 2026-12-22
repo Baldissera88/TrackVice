@@ -92,14 +92,24 @@ namespace TrackVice.Tests
             T.Check(!m.ExplainLine().Contains("Mark devices"), "explain: no hint when most come from failed apps");
         }
 
+        // 3.1.4: there is no note for the whole phone any more. Each part says how it stands, in its own section.
         static void WaitNote()
         {
             MobileViewModel m = Model(1, 0, 1);
-            m.SetWaiting("n0", Now.AddSeconds(30));
             MobileDetailView v = m.Detail("n0");
-            T.Check(v.Loading && v.Note.StartsWith("Microsoft Graph asked to wait. Reading again at ", StringComparison.Ordinal), "wait note: shown while the phone is waiting for its first read");
-            m.ClearWaiting("n0");
-            T.Check(m.Detail("n0").Note.StartsWith("Reading the apps", StringComparison.Ordinal), "wait note: gone after the read");
+            T.Check(v.Loading && v.Sections.Count == 3 && v.Sections[0].Status == MobileViewModel.ReadingText, "wait note: before the first read every part says it is being read");
+            MobileDetail d = new MobileDetail();
+            d.Device = m.RowOf("n0").Device;
+            d.ReadUtc = Now;
+            MobileSteps.Begin(d, true, Now);
+            foreach (MobilePart p in d.Parts.All) { p.State = MobilePartState.Read; p.ReadUtc = Now; }
+            d.Parts.Apps.State = MobilePartState.Waiting;
+            d.Parts.Apps.ReadUtc = DateTime.MinValue;
+            d.Parts.Apps.WaitUntilUtc = Now.AddSeconds(30);
+            m.SetDetail("n0", d);
+            v = m.Detail("n0");
+            T.Check(!v.Loading && v.Sections[0].Status.StartsWith("Microsoft Graph asked to wait. Reads again at ", StringComparison.Ordinal) && v.Sections[0].StatusWaits, "wait note: the part that waits says so and when it reads again");
+            T.Check(v.Sections[2].Status == "" && string.IsNullOrEmpty(v.Note), "wait note: the parts that were read say nothing, and there is no note for the whole phone");
         }
     }
 }

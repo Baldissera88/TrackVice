@@ -14,7 +14,7 @@ namespace TrackVice
     // rules, and the real one (MobileVerdicts) is what the page uses.
     public interface IMobileVerdicts
     {
-        // The group and the one-line reason of a phone. detail is null until the phone was opened or prefetched.
+        // The group and the one-line reason of a phone. detail is null until the phone was opened.
         MobileVerdict Of(MobileDevice device, MobileDetail detail, DateTime nowUtc);
 
         // "2 h ago", "9 days ago".
@@ -294,6 +294,13 @@ namespace TrackVice
         public string Key, Title, Summary, Empty;
         // Open by default when something in it needs a look.
         public bool Open;
+        // How the read of this part stands when it is not simply read: "Reading\u2026", "Microsoft Graph asked to wait. Reads
+        // again at 10:19.", "Read 14:02.". Shown under the title, over the items. "" when there is nothing to say.
+        public string Status = "";
+        // The status is a wait for Microsoft Graph (drawn as a warning); else it is quiet.
+        public bool StatusWaits;
+        // Asked for and nothing to show yet.
+        public bool Reading;
         public readonly List<MobileItem> Items = new List<MobileItem>();
     }
 
@@ -409,7 +416,6 @@ namespace TrackVice
             list = null;
             details.Clear();
             tried.Clear();
-            waits.Clear();
             rows = new List<MobileRow>();
             Selected = null;
             Loading = false;
@@ -425,7 +431,9 @@ namespace TrackVice
                 if (d == null || string.IsNullOrEmpty(d.Id)) continue;
                 MobileDetail det = DetailOf(d.Id);
                 bool old = IsOld(det, NowUtc);
-                MobileVerdict v = verdicts.Of(d, old ? null : det, NowUtc);
+                // While the first read of a phone runs it is judged on the list, so it does not change its group part by part.
+                bool running = det != null && det.Parts.FirstReadRunning;
+                MobileVerdict v = verdicts.Of(d, old || running ? null : det, NowUtc);
                 if (v == null) { v = new MobileVerdict(); v.Group = MobileGroup.Healthy; }
                 v.Stale = old;
                 MobileRow r = new MobileRow();
@@ -453,9 +461,10 @@ namespace TrackVice
             {
                 int c = ((int)a.Group).CompareTo((int)b.Group);
                 if (c != 0) return c;
-                // Inside a group the phone that waited longest comes first; ties by name.
-                DateTime ta = a.Device.LastSyncUtc ?? DateTime.MinValue, tb = b.Device.LastSyncUtc ?? DateTime.MinValue;
-                c = a.Group == MobileGroup.Healthy ? 0 : ta.CompareTo(tb);
+                // Needs attention and Not checked in: the phone seen last comes first, because it is the one somebody can fix.
+                // Waiting: the phone that waited longest. Ties, and Healthy, by name.
+                DateTime ta = MobileGroups.Seen(a.Device), tb = MobileGroups.Seen(b.Device);
+                c = a.Group == MobileGroup.Healthy ? 0 : a.Group == MobileGroup.Waiting ? ta.CompareTo(tb) : tb.CompareTo(ta);
                 if (c != 0) return c;
                 return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
             });
@@ -662,9 +671,10 @@ namespace TrackVice
             if (g == MobileGroup.Healthy)
                 return MobileGroups.HealthyLine(mine.ConvertAll(delegate (MobileRow r) { return r.Verdict; }));
             if (g != MobileGroup.Quiet) return "";
-            int min = int.MaxValue, max = -1, never = 0;
+            int min = int.MaxValue, max = -1, never = 0, notCompliant = 0;
             foreach (MobileRow r in mine)
             {
+                if (r.Verdict.SilentNotCompliant) notCompliant++;
                 if (!r.Device.LastSyncUtc.HasValue) { never++; continue; }
                 int days = Math.Max(0, (int)(NowUtc - r.Device.LastSyncUtc.Value).TotalDays);
                 if (days < min) min = days;
@@ -672,7 +682,7 @@ namespace TrackVice
             }
             if (max < 0) return "never checked in";
             string span = min == max ? "last check-in " + min + (min == 1 ? " day ago" : " days ago") : "last check-in " + min + " to " + max + " days ago";
-            return never > 0 ? span + ", " + never + " never" : span;
+            return (never > 0 ? span + ", " + never + " never" : span) + MobileGroups.SilentTail(notCompliant);
         }
 
         // "214 not compliant, 12 with a failed app": what the phones of a group were put there for, most first. Empty when no
@@ -701,7 +711,7 @@ namespace TrackVice
             return string.Join(", ", parts.ToArray());
         }
 
-        public const string ExplainText = "Needs attention counts phones that Intune lists as not compliant (or in conflict or error) and phones with a failed required app or a profile in error. Waiting counts a grace period, pending work and new enrolments.";
+        public const string ExplainText = "Needs attention counts phones that Intune lists as not compliant (or in conflict or error) and phones with a failed required app or a profile in error, the phone seen last first. Waiting counts a grace period, pending work and new enrolments. Not checked in counts phones silent for a week, and every phone silent for more than 30 days, also one Intune lists as not compliant: a phone that is switched off cannot become compliant.";
         public const string NoPolicyHint = " Many not compliant at once? Check in Intune: Compliance, Compliance policy settings, \"Mark devices with no compliance policy assigned as\".";
 
         // The one quiet line under the chips: what the numbers count. When most of Needs attention is "not compliant" from the
@@ -753,6 +763,17 @@ namespace TrackVice
         {
             if (list == null || list.ReadUtc == DateTime.MinValue) return "";
             return "Read " + Local(list.ReadUtc).ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        // The same, and how old the list is once it is older than it should get ("Read 14:02, 12 min ago"): the page reads the
+        // list again every five minutes, so an older one means a read did not come through.
+        public string ReadLine(DateTime nowUtc)
+        {
+            string t = ReadLine();
+            if (t.Length == 0) return t;
+            TimeSpan age = nowUtc - list.ReadUtc;
+            if (age < TimeSpan.FromMinutes(ListFreshMinutes + 1)) return t;
+            return t + ", " + verdicts.Age(list.ReadUtc, nowUtc);
         }
 
         // The line over the list while Graph asked to wait. The phones already read stay on the page.
@@ -875,16 +896,23 @@ namespace TrackVice
         public bool DetailIsFresh(string id, DateTime nowUtc)
         {
             MobileDetail d = DetailOf(id);
-            // A read that Graph asked to wait for is due when the wait is over.
-            if (d != null && d.WaitUntilUtc.HasValue) return nowUtc < d.WaitUntilUtc.Value;
-            return d != null && nowUtc - d.ReadUtc < TimeSpan.FromMinutes(DetailFreshMinutes);
+            if (d == null) return false;
+            // A read that was begun and not ended (the person opened another phone meanwhile) goes on when the phone is opened.
+            if (MobileSteps.Unfinished(d)) return false;
+            // A part waits for Microsoft Graph and may still be read by itself: the reader sleeps for it and reads it once.
+            if (MobileSteps.AutoWait(d).HasValue) return false;
+            // A detail without parts (read in one go) that Graph asked to wait for is due when the wait is over.
+            if (!Staged(d) && d.WaitUntilUtc.HasValue) return nowUtc < d.WaitUntilUtc.Value;
+            return nowUtc - d.ReadUtc < TimeSpan.FromMinutes(DetailFreshMinutes);
         }
 
         // Refresh this phone: never sooner than 30 s after the last read or attempt of the same phone, and never before the time
-        // Graph asked to wait until.
+        // Graph asked to wait until. A read that is not ended may always go on: the reader sends nothing twice and nothing
+        // before Graph's time.
         public bool MayReadAgain(string id, DateTime nowUtc)
         {
             MobileDetail d = DetailOf(id);
+            if (d != null && (MobileSteps.Unfinished(d) || MobileSteps.AutoWait(d).HasValue)) return true;
             if (d != null && d.WaitUntilUtc.HasValue && nowUtc < d.WaitUntilUtc.Value) return false;
             DateTime at;
             if (id != null && tried.TryGetValue(id, out at) && nowUtc - at < TimeSpan.FromSeconds(SameDeviceSeconds)) return false;
@@ -907,11 +935,25 @@ namespace TrackVice
             if (!string.IsNullOrEmpty(id)) tried[id] = nowUtc;
         }
 
+        // The read of the phone was dropped before anything was sent (the person opened another): it may be asked for at once.
+        public void Untried(string id)
+        {
+            if (id != null) tried.Remove(id);
+        }
+
         // The page draws often, and every time asks whether the open phone must be read: yes when it was not read or is old
         // (or when the person asks), and it may be read.
         public bool ShouldRead(string id, DateTime nowUtc, bool asked)
         {
             return (asked || !DetailIsFresh(id, nowUtc)) && MayReadAgain(id, nowUtc);
+        }
+
+        // True for a detail that was read in steps: its parts say how each of them stands.
+        public static bool Staged(MobileDetail d)
+        {
+            if (d == null) return false;
+            foreach (MobilePart p in d.Parts.All) if (p.State != MobilePartState.Read || p.ReadUtc != DateTime.MinValue) return true;
+            return false;
         }
 
         // ---------- the details of one phone ----------
@@ -945,26 +987,104 @@ namespace TrackVice
             Fact(v, "Serial", serial.Length > 0 ? serial : "Not reported for this enrolment type");
             if (det == null)
             {
+                // Not asked for yet: the three parts are there and say so, never an empty panel.
                 v.Loading = true;
-                v.Note = "Reading the apps, profiles and compliance\u2026";
-                DateTime w0;
-                if (waits.TryGetValue(id, out w0) && w0 > NowUtc) v.Note = WaitNote(w0);
-                return v;
+                det = new MobileDetail();
+                det.Device = d;
+                MobileSteps.Begin(det, true, DateTime.MinValue);
             }
-            if (det.ReadUtc != DateTime.MinValue) Fact(v, "Details", ReadText(det));
+            bool staged = Staged(det);
+            if (det.ReadUtc != DateTime.MinValue && !det.Parts.FirstReadRunning) Fact(v, "Details", ReadText(det));
             v.Sections.Add(AppsSection(det, d.Platform));
             v.Sections.Add(PolicySection("profiles", "Configuration profiles", det.Profiles, "No configuration profiles are assigned."));
             v.Sections.Add(PolicySection("compliance", "Compliance policies", det.Compliance, "No compliance policies are assigned."));
-            // A part that could not be read is not "none assigned": its section says it was not read (the reason is below).
             foreach (MobileSection s in v.Sections)
-                if (s.Items.Count == 0 && NotRead(det, s.Key)) { s.Empty = NotReadText; s.Open = true; }
-            foreach (string p in det.Problems) if (!string.IsNullOrEmpty(p)) v.Problems.Add(Txt.Clean(p, 300, false));
-            foreach (string p in MobileDiag.PlainFailed(Shown(det.Diag))) v.Diagnostics.Add(Txt.Clean(p, 600, false));
+            {
+                if (staged) Mark(s, det);
+                // A part that could not be read is not "none assigned": its section says it was not read (the reason is below).
+                else if (s.Items.Count == 0 && NotRead(det, s.Key)) { s.Empty = NotReadText; s.Open = true; }
+            }
+            foreach (string p in det.Problems)
+                if (!string.IsNullOrEmpty(p) && !(staged && SaidInSection(det, p))) v.Problems.Add(Txt.Clean(p, 300, false));
+            foreach (string p in MobileDiag.PlainFailed(Shown(det.Diag, staged))) v.Diagnostics.Add(Txt.Clean(p, 600, false));
             v.DiagText = det.Diag.Count > 0 ? MobileDiag.Copy(det.Diag) : "";
-            DateTime until;
-            if (waits.TryGetValue(id, out until) && until > NowUtc) v.Note = WaitNote(until);
-            else if (det.WaitUntilUtc.HasValue && det.WaitUntilUtc.Value > NowUtc) v.Note = WaitNote(det.WaitUntilUtc.Value);
+            if (!staged && det.WaitUntilUtc.HasValue && det.WaitUntilUtc.Value > NowUtc) v.Note = WaitNote(det.WaitUntilUtc.Value);
             return v;
+        }
+
+        public const string ReadingText = "Reading\u2026", ReadingAgainText = "Reading again\u2026";
+
+        // How long a section has to say that Microsoft Graph asked to wait: with the time it reads again by itself, or, once
+        // that one read was used, with what the person can do.
+        public string PartWaitText(MobilePart p)
+        {
+            string at = p.WaitUntilUtc.HasValue ? Local(p.WaitUntilUtc.Value).ToString("HH:mm", CultureInfo.InvariantCulture) : "";
+            if (!p.Retried) return "Microsoft Graph asked to wait." + (at.Length > 0 ? " Reads again at " + at + "." : "");
+            return "Microsoft Graph asked to wait" + (at.Length > 0 ? " until " + at : "") + ". Refresh this reads it after that.";
+        }
+
+        // What a section says about the read of its part: it is being read, it waits for Microsoft Graph, it was not read, or
+        // it shows an older read than the rest.
+        void Mark(MobileSection s, MobileDetail det)
+        {
+            MobileParts ps = det.Parts;
+            MobilePart a = s.Key == "apps" ? ps.Apps : s.Key == "compliance" ? ps.Compliance : ps.Profiles;
+            MobilePart b = s.Key == "profiles" ? ps.Catalog : null;
+            bool has = a.Has || (b != null && b.Has);
+            if (!has)
+            {
+                s.Items.Clear();
+                s.Open = true;
+                bool reading = a.State == MobilePartState.Reading || (b != null && b.State == MobilePartState.Reading);
+                MobilePart w = b != null && b.State == MobilePartState.Waiting ? b : a.State == MobilePartState.Waiting ? a : null;
+                if (reading) { s.Reading = true; s.Summary = "reading"; s.Empty = ""; s.Status = ReadingText; }
+                else if (w != null) { s.Summary = "waiting"; s.Empty = ""; s.Status = PartWaitText(w); s.StatusWaits = true; }
+                else { s.Summary = "not read"; s.Empty = NotReadText; }
+                return;
+            }
+            // Profiles come from two reads. The report holds every kind of profile, so once it is read there is nothing more to
+            // say; until then the section shows what the other read gave and says how the report stands.
+            MobilePart p = a;
+            string lead = "";
+            if (b != null)
+            {
+                if (b.State == MobilePartState.Read || !a.Has) p = b;
+                else { p = b; lead = "Settings catalog profiles: "; }
+            }
+            string shown = lead.Length == 0 && p.ReadUtc != DateTime.MinValue ? "Shown as read " + TimeText(p.ReadUtc) + ". " : "";
+            switch (p.State)
+            {
+                case MobilePartState.Reading:
+                    s.Status = lead.Length > 0 ? lead + (p.Has ? "reading again\u2026" : "reading\u2026") : p.Has ? ReadingAgainText : ReadingText;
+                    break;
+                case MobilePartState.Waiting:
+                    s.Status = lead + shown + PartWaitText(p);
+                    s.StatusWaits = true;
+                    s.Open = true;
+                    break;
+                case MobilePartState.Failed:
+                    s.Status = lead.Length > 0 ? "Settings catalog profiles were not read. The reason is under the lists." : shown + "It could not be read again. The reason is under the lists.";
+                    s.Open = true;
+                    break;
+                default:
+                    // Read at another time than the rest (after a wait): the section says when.
+                    if (p.ReadUtc != DateTime.MinValue && det.ReadUtc != DateTime.MinValue && Math.Abs((p.ReadUtc - det.ReadUtc).TotalSeconds) >= 60) s.Status = "Read " + TimeText(p.ReadUtc) + ".";
+                    break;
+            }
+        }
+
+        // True for a line of Problems whose part still waits or is being read: its section says so, and the line under the
+        // lists would say it twice.
+        static bool SaidInSection(MobileDetail det, string problem)
+        {
+            MobileParts ps = det.Parts;
+            foreach (string[] k in NotReadStarts)
+            {
+                if (!problem.StartsWith(k[1], StringComparison.Ordinal)) continue;
+                MobilePart p = k[0] == "apps" ? ps.Apps : k[0] == "compliance" ? ps.Compliance : ps.Catalog;
+                return p.State == MobilePartState.Waiting || p.State == MobilePartState.Reading;
+            }
+            return false;
         }
 
         // "Apps and profiles read 14:02".
@@ -981,32 +1101,21 @@ namespace TrackVice
             return local.ToString(local.Date == Local(NowUtc).Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
         }
 
-        // The reads whose failure the person needs to see. Not the name of the enrolment profile, and not a report that came when
-        // it was asked for alone. Copy diagnostics has them all.
-        static List<MobileDiagLine> Shown(List<MobileDiagLine> all)
+        // The reads whose failure the person needs to see. Not the name of the enrolment profile, and not a read that came when
+        // it was asked for again (alone, or after a wait). For a phone read in steps, not a wait either: the section of the
+        // part says it. Copy diagnostics has them all.
+        static List<MobileDiagLine> Shown(List<MobileDiagLine> all, bool staged)
         {
             List<MobileDiagLine> l = new List<MobileDiagLine>();
             for (int i = 0; i < all.Count; i++)
             {
                 string part = all[i].Part;
                 if (part == GraphMobileSource.ProfilePart) continue;
-                if (part == GraphMobileSource.ReportPart && all.FindIndex(i + 1, delegate (MobileDiagLine x) { return x.Part == part && x.Ok; }) >= 0) continue;
+                if (staged && all[i].Waited) continue;
+                if ((staged || part == GraphMobileSource.ReportPart) && all.FindIndex(i + 1, delegate (MobileDiagLine x) { return x.Part == part && x.Ok; }) >= 0) continue;
                 l.Add(all[i]);
             }
             return l;
-        }
-
-        // For tests and the page: when a read of this phone waits for Graph, and the words for it.
-        readonly Dictionary<string, DateTime> waits = new Dictionary<string, DateTime>();
-
-        public void SetWaiting(string id, DateTime untilUtc)
-        {
-            if (!string.IsNullOrEmpty(id)) waits[id] = untilUtc;
-        }
-
-        public void ClearWaiting(string id)
-        {
-            if (id != null) waits.Remove(id);
         }
 
         public string WaitNote(DateTime untilUtc)
@@ -1036,6 +1145,11 @@ namespace TrackVice
         // True when the part of the section could not be read, or the phone could not be read at all.
         static bool NotRead(MobileDetail det, string key)
         {
+            if (Staged(det))
+            {
+                MobileParts ps = det.Parts;
+                return key == "apps" ? !ps.Apps.Has : key == "compliance" ? !ps.Compliance.Has : !ps.Profiles.Has && !ps.Catalog.Has;
+            }
             foreach (string p in det.Problems)
             {
                 if (string.IsNullOrEmpty(p)) continue;
@@ -1221,7 +1335,8 @@ namespace TrackVice
                 b.Append("\r\n").Append(s.Title);
                 if (s.Summary.Length > 0) b.Append(": ").Append(s.Summary);
                 b.Append("\r\n");
-                if (s.Items.Count == 0) b.Append("  ").Append(s.Empty).Append("\r\n");
+                if (s.Status.Length > 0) b.Append("  ").Append(s.Status).Append("\r\n");
+                if (s.Items.Count == 0 && s.Empty.Length > 0) b.Append("  ").Append(s.Empty).Append("\r\n");
                 foreach (MobileItem it in s.Items)
                 {
                     b.Append("  ").Append(it.Name).Append(": ").Append(it.Status);
@@ -1235,51 +1350,33 @@ namespace TrackVice
                 b.Append("\r\nNot read:\r\n");
                 foreach (string p in v.Problems) b.Append("  ").Append(p).Append("\r\n");
             }
-            if (det != null) b.Append("\r\nRead ").Append(det.ReadUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC");
+            if (det != null && det.ReadUtc != DateTime.MinValue) b.Append("\r\nRead ").Append(det.ReadUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(" UTC");
             else b.Append("\r\nApps and profiles were not read yet.");
             return b.ToString().TrimEnd('\r', '\n');
         }
     }
 
-    // Reads the list, then the details of the phones that most likely need a look, away from the window. The result stays
-    // in what the page shows: a throttle or a failure of one phone never removes what was read before.
+    // Reads the list of phones, away from the window. Nothing is read ahead: the apps, profiles and compliance of a phone
+    // are read when the person opens it (MobileReader). A throttle or a failure never removes what was read before.
     public sealed class MobileLoader
     {
-        // At most this many phones are read ahead, Waiting first, then Needs attention, one after the other.
-        public const int PrefetchMax = 10;
-        // The least pause between two phones of the read ahead (a read that came from the cache needs none).
-        public static readonly TimeSpan PrefetchPause = TimeSpan.FromSeconds(1);
-        // A wait that Graph asks for during the read of the phone that was opened is waited for here, once, up to this long.
-        public static readonly TimeSpan MaxAutoWait = TimeSpan.FromMinutes(2);
-
         readonly IMobileSource source;
-        readonly IMobileVerdicts verdicts;
         volatile bool cancelled;
 
-        // SEAM for package A: the time until which Graph asked every reader to wait (the gate), or MinValue. Null: not known.
-        public Func<DateTime> ThrottledUntilUtc;
-        public Func<DateTime> Now = delegate { return DateTime.UtcNow; };
-
-        // Called on the reading thread; the page hands them to the window thread (Start does it with marshal).
+        // Called on the reading thread; the page hands them to the window thread.
         public Action<MobileList> ListRead;
-        public Action<string, MobileDetail> DetailRead;
-        // The phone (device id) whose read waits for Graph until the time (UTC): shown as "Reads again at ...". Called on the reading thread.
-        public Action<string, DateTime> DetailWaiting;
         public Action<string> Failed;
         public Action Done;
-        // For tests.
-        public Action<TimeSpan> Sleep = delegate (TimeSpan t) { Thread.Sleep(t); };
 
         // True when the person asked to read again: a source that keeps what it read (MobileCache) then reads anew.
         public bool Refresh;
+        // Held while the list is read. Give it the lock of the reader of single phones (MobileReader.Stream), and one sign-in
+        // sends one request at a time.
+        public object Stream = new object();
 
-        // True when the read ahead stopped because Graph asked to wait.
-        public bool StoppedByThrottle { get; private set; }
-
-        public MobileLoader(IMobileSource source, IMobileVerdicts verdicts)
+        public MobileLoader(IMobileSource source)
         {
             this.source = source;
-            this.verdicts = verdicts ?? new MobileVerdicts();
         }
 
         public void Cancel()
@@ -1288,26 +1385,6 @@ namespace TrackVice
         }
 
         public bool Cancelled { get { return cancelled; } }
-
-        // The phones to read ahead: Waiting first, then Needs attention, at most max, in the order of the list.
-        public static List<MobileDevice> PrefetchOrder(MobileList list, IMobileVerdicts verdicts, DateTime nowUtc, int max)
-        {
-            List<MobileDevice> waiting = new List<MobileDevice>(), attention = new List<MobileDevice>();
-            if (list != null)
-                foreach (MobileDevice d in list.Devices)
-                {
-                    if (d == null || string.IsNullOrEmpty(d.Id)) continue;
-                    MobileVerdict v = verdicts.Of(d, null, nowUtc);
-                    if (v == null) continue;
-                    if (v.Group == MobileGroup.Waiting) waiting.Add(d);
-                    else if (v.Group == MobileGroup.Attention) attention.Add(d);
-                }
-            List<MobileDevice> r = new List<MobileDevice>();
-            r.AddRange(waiting);
-            r.AddRange(attention);
-            if (r.Count > max) r.RemoveRange(max, r.Count - max);
-            return r;
-        }
 
         // A detail that says Graph asked to wait.
         public static bool SaysWait(MobileDetail d)
@@ -1322,26 +1399,18 @@ namespace TrackVice
             return false;
         }
 
-        static bool NoAnswer(MobileDetail d)
-        {
-            return d != null && d.Diag.Count > 0 && d.Diag.TrueForAll(delegate (MobileDiagLine l) { return l.Status == 0; });
-        }
-
-        bool Waiting()
-        {
-            if (ThrottledUntilUtc == null) return false;
-            DateTime t;
-            try { t = ThrottledUntilUtc(); }
-            catch (Exception) { return false; }
-            return t > Now();
-        }
-
-        // The whole read, on the calling thread: the list, then the read ahead. Callbacks are called here.
+        // The read of the list, on the calling thread. Callbacks are called here.
         public void Run()
         {
-            StoppedByThrottle = false;
             MobileList list;
-            try { list = ReadListNow(); }
+            try
+            {
+                lock (Stream ?? this)
+                {
+                    MobileCache c = source as MobileCache;
+                    list = c != null ? c.ReadList(Refresh) : source.ReadList();
+                }
+            }
             catch (Exception ex)
             {
                 if (Failed != null) Failed(Txt.Clean(ex.Message, 300, false) ?? "The phones could not be read.");
@@ -1349,116 +1418,13 @@ namespace TrackVice
                 return;
             }
             if (cancelled) { if (Done != null) Done(); return; }
-            if (list == null) list = new MobileList();
-            if (ListRead != null) ListRead(list);
-            if (list.Throttled || list.NeedsScope || list.NoRole || list.Devices.Count == 0) { StoppedByThrottle = list.Throttled; if (Done != null) Done(); return; }
-            DateTime now = Now();
-            // Strictly one phone after the other, a pause between them, and the first wait Graph asks for ends the read ahead.
-            bool first = true;
-            foreach (MobileDevice d in PrefetchOrder(list, verdicts, now, PrefetchMax))
-            {
-                if (cancelled) break;
-                if (Waiting()) { StoppedByThrottle = true; break; }
-                bool fresh = IsFresh(d);
-                if (!first && !fresh) { SleepFor(PrefetchPause); if (cancelled) break; if (Waiting()) { StoppedByThrottle = true; break; } }
-                MobileDetail det;
-                try { det = ReadDetailNow(d, false); }
-                catch (Exception) { continue; }
-                if (!fresh) first = false;
-                if (cancelled) break;
-                if (det != null && DetailRead != null) DetailRead(d.Id, det);
-                if (SaysWait(det)) { StoppedByThrottle = true; break; }
-                // The connection is gone: the next phone would wait for nothing too.
-                if (NoAnswer(det)) break;
-            }
+            if (ListRead != null) ListRead(list ?? new MobileList());
             if (Done != null) Done();
-        }
-
-        // One phone, now: when the person opens it or asks for a refresh of it. When Graph asks to wait during the read, the
-        // time is reported (DetailWaiting), the wait is waited for here once (up to MaxAutoWait) and the phone is read again;
-        // what that read gives is the result, even when it waited again.
-        public MobileDetail ReadOne(MobileDevice d)
-        {
-            MobileDetail det;
-            try { det = ReadDetailNow(d, Refresh); }
-            catch (Exception) { return null; }
-            if (d == null || cancelled || !SaysWait(det) || !det.WaitUntilUtc.HasValue) return det;
-            TimeSpan wait = det.WaitUntilUtc.Value - Now();
-            if (wait < TimeSpan.Zero) wait = TimeSpan.Zero;
-            if (wait > MaxAutoWait) return det;
-            wait += TimeSpan.FromSeconds(1);
-            if (DetailWaiting != null) DetailWaiting(d.Id, det.WaitUntilUtc.Value);
-            SleepFor(wait);
-            if (cancelled) return det;
-            try
-            {
-                MobileDetail again = ReadDetailNow(d, true);
-                return again ?? det;
-            }
-            catch (Exception) { return det; }
-        }
-
-        // In steps, so a Cancel is noticed.
-        void SleepFor(TimeSpan t)
-        {
-            TimeSpan step = TimeSpan.FromMilliseconds(250);
-            while (t > TimeSpan.Zero && !cancelled)
-            {
-                TimeSpan s = t < step ? t : step;
-                Sleep(s);
-                t -= s;
-            }
-        }
-
-        bool IsFresh(MobileDevice d)
-        {
-            MobileCache c = source as MobileCache;
-            return c != null && d != null && c.IsFresh(d.Id);
-        }
-
-        MobileList ReadListNow()
-        {
-            MobileCache c = source as MobileCache;
-            return c != null ? c.ReadList(Refresh) : source.ReadList();
-        }
-
-        MobileDetail ReadDetailNow(MobileDevice d, bool refresh)
-        {
-            // One phone of a sign-in is read at a time, whoever asks (the read ahead or a phone the person opened).
-            lock (source)
-            {
-                MobileCache c = source as MobileCache;
-                return c != null ? c.ReadDetail(d, refresh) : source.ReadDetail(d);
-            }
-        }
-
-        // Runs Run on a background thread of low priority. marshal hands a callback to the window thread (BeginInvoke).
-        public Thread Start(Action<Action> marshal)
-        {
-            Action<Action> post = marshal ?? delegate (Action a) { a(); };
-            Action<MobileList> lr = ListRead;
-            Action<string, MobileDetail> dr = DetailRead;
-            Action<string> fl = Failed;
-            Action dn = Done;
-            ListRead = delegate (MobileList l) { post(delegate { if (!cancelled && lr != null) lr(l); }); };
-            DetailRead = delegate (string id, MobileDetail d) { post(delegate { if (!cancelled && dr != null) dr(id, d); }); };
-            Failed = delegate (string t) { post(delegate { if (!cancelled && fl != null) fl(t); }); };
-            Done = delegate { post(delegate { if (dn != null) dn(); }); };
-            Thread th = new Thread(delegate ()
-            {
-                try { Run(); }
-                catch (Exception) { }
-            });
-            th.IsBackground = true;
-            th.Name = "TrackVice phones";
-            th.Priority = ThreadPriority.BelowNormal;
-            th.Start();
-            return th;
         }
     }
 
     // Which answers of the reads that run away from the window still count. A new read of the list makes the answers of an
-    // older list read stale, but not the read of one phone that is still running: that answer counts until Cancel (the page is
+    // older list read stale, but not the read of one phone that is still running: its answers count until Cancel (the page is
     // left, the customer changes, the person signs out). Without that, a refresh during the read of a phone dropped its answer
     // and the phone stayed "Reading" for good.
     public sealed class MobileTickets
@@ -1499,6 +1465,8 @@ namespace TrackVice
         static IGraph cachedFor;
         static MobileCache cache;
         static MobileDemo demo;
+        static DemoMobileSource demoSource;
+        static MobileReader reader;
 
         // The reader over Microsoft Graph for a sign-in, kept in memory for that sign-in so the list (5 minutes) and one phone
         // (10 minutes) are not read again at every look. A new sign-in gets a new one.
@@ -1521,11 +1489,30 @@ namespace TrackVice
             lock (sync)
             {
                 if (demo == null) demo = MobileDemo.Get();
-                DemoMobileSource s = demo.Source();
-                s.Clock = delegate { return DateTime.UtcNow; };
-                return s;
+                if (demoSource == null)
+                {
+                    demoSource = demo.Source();
+                    demoSource.Clock = delegate { return DateTime.UtcNow; };
+                }
+                return demoSource;
             }
         };
+
+        // The reader of single phones for a source: one for a sign-in, so both layouts and every look share one stream of
+        // requests and what was read. A new source (a new sign-in) gets a new one, and the old one stops.
+        public static MobileReader Reader(IMobileSource source)
+        {
+            if (source == null) return null;
+            lock (sync)
+            {
+                if (reader == null || !object.ReferenceEquals(reader.Source, source))
+                {
+                    if (reader != null) reader.Clear();
+                    reader = new MobileReader(source);
+                }
+                return reader;
+            }
+        }
 
         public static Func<IMobileVerdicts> Verdicts = delegate { return new MobileVerdicts(); };
 
@@ -1537,6 +1524,8 @@ namespace TrackVice
                 if (cache != null) cache.Clear();
                 cache = null;
                 cachedFor = null;
+                if (reader != null) reader.Clear();
+                reader = null;
             }
         }
     }

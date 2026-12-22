@@ -74,6 +74,10 @@ namespace TrackVice
     {
         public const int QuietDays = 7;
         public const int NewHours = 24;
+        // A phone that has not checked in for more than this many days is in Not checked in, whatever Intune lists for it: a
+        // phone that is switched off cannot become compliant, and nobody can fix it from here. (Intune itself marks a phone
+        // not compliant when it has not checked in for the validity period, 30 days unless changed.) The one place to change it.
+        public const int SilentDays = 30;
 
         const int Name = 80;
 
@@ -100,6 +104,18 @@ namespace TrackVice
             DateTime? enrolled = Txt.Sane(d.EnrolledUtc);
             string comp = (d.Compliance ?? "").Trim().ToLowerInvariant();
             MobilePlatform plat = d.Platform;
+
+            // 0. Silent for more than SilentDays: Not checked in, with what Intune lists said quietly after the age.
+            int silent = MobileAge.Days(last, nowUtc);
+            if (last.HasValue && silent > SilentDays)
+            {
+                v.Group = MobileGroup.Quiet;
+                v.SilentNotCompliant = comp == "noncompliant" || comp == "conflict" || comp == "error";
+                v.Reason = "Not checked in for " + silent.ToString(CultureInfo.InvariantCulture) + " days."
+                    + (comp == "noncompliant" ? " Intune lists it as not compliant." : comp == "conflict" ? " Intune lists a compliance conflict." : comp == "error" ? " Intune lists a compliance error." : "");
+                v.SinceUtc = last;
+                return v;
+            }
 
             // 1. Needs attention: something failed or is not compliant.
             List<string> bad = new List<string>();

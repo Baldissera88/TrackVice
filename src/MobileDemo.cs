@@ -4,8 +4,9 @@ namespace TrackVice
     using System.Collections.Generic;
     using System.Globalization;
 
-    // The made-up phones of --demo mobile: Contoso, 142 devices (6 need attention, 3 wait, 2 have not checked in, 131 are healthy),
-    // both platforms and every enrolment mode. Every time is counted back from one "now", so a picture made with the same "now"
+    // The made-up phones of --demo mobile: Contoso, 150 devices (6 need attention, 3 wait, 10 have not checked in, 131 are healthy),
+    // both platforms and every enrolment mode. Eight of those that have not checked in are silent for most of a year, and
+    // Intune lists seven of them as not compliant: they are in Not checked in, not in Needs attention. Every time is counted back from one "now", so a picture made with the same "now"
     // is the same every time. IDs are built from fixed seeds and all start with c0ffee, so they cannot be mistaken for real ones.
     public sealed class MobileDemo
     {
@@ -37,6 +38,60 @@ namespace TrackVice
         public DemoMobileSource Source()
         {
             return new DemoMobileSource(this);
+        }
+
+        // One phone part by part, for pictures and tests (--select <state>):
+        //   partwait     compliance and profiles are read, the apps wait for Microsoft Graph (read again in 3 minutes) and
+        //                the Settings catalog profiles are still being read.
+        //   partretried  the same, but the apps were told to wait a second time: the person reads again.
+        //   partreading  compliance is there, the rest is being read.
+        // full is what a whole read gave; it is not changed.
+        public static MobileDetail PartState(MobileDetail full, string state, DateTime nowUtc)
+        {
+            if (full == null) return null;
+            MobileDetail d = full.Copy();
+            MobileParts ps = d.Parts;
+            DateTime at = nowUtc.AddSeconds(-4);
+            d.ReadUtc = at;
+            d.Diag.Clear();
+            d.Problems.Clear();
+            foreach (MobilePart p in ps.All) { p.State = MobilePartState.Read; p.ReadUtc = at; p.Why = null; p.WaitUntilUtc = null; p.Retried = false; }
+            Line(d, "Compliance", "GET", "/deviceManagement/managedDevices/x/deviceCompliancePolicyStates", 200, 3, 412, at, null);
+            bool reading = state == "partreading";
+            if (reading)
+            {
+                d.Profiles.Clear();
+                Asked(ps.Profiles);
+            }
+            else Line(d, "Configuration profiles", "GET", "/deviceManagement/managedDevices/x/deviceConfigurationStates", 200, 3, 412, at, null);
+            Asked(ps.Catalog);
+            d.Apps.Clear();
+            Asked(ps.Apps);
+            if (reading) return d;
+            DateTime until = nowUtc.AddMinutes(3);
+            ps.Apps.State = MobilePartState.Waiting;
+            ps.Apps.WaitUntilUtc = until;
+            ps.Apps.Retried = state == "partretried";
+            ps.Apps.Why = "App status not read: Microsoft Graph asked to wait. Reads again at " + until.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
+            d.Problems.Add(ps.Apps.Why);
+            d.WaitUntilUtc = until;
+            Line(d, "Apps", "GET", "/users/x/mobileAppIntentAndStates/x", 429, 3, 412, at, until);
+            return d;
+        }
+
+        static void Asked(MobilePart p)
+        {
+            p.State = MobilePartState.Reading;
+            p.ReadUtc = DateTime.MinValue;
+        }
+
+        static void Line(MobileDetail d, string part, string method, string url, int status, int batch, long ms, DateTime at, DateTime? wait)
+        {
+            MobileDiagLine l = MobileDiag.Make(part, method, url.Replace("/x", "/" + Guid(1, 1)), status, status == 429 ? "TooManyRequests" : null, null, wait, GraphMobileSource.ScopeConfig);
+            l.Batch = batch;
+            l.Ms = ms;
+            l.AtUtc = at;
+            d.Diag.Add(l);
         }
 
         // A GUID from a fixed seed: kind says what it names (1 device, 2 user, 3 app, 4 policy), n numbers it.
@@ -152,6 +207,20 @@ namespace TrackVice
             Detail(d, 8, 5, 2);
             d = Add("CON-IPH-0088", MobilePlatform.IOS, "iPhone 12", "Apple", "17.4", MobileMode.AppleDeviceEnrollment, 7, MobileOwner.Company, true, "Contoso iPhone Company Portal", Days(600), Days(21), "compliant");
             Detail(d, 8, 9, 2);
+
+            // 8 are silent for most of a year: phones in a drawer. Intune lists seven of them as not compliant, because a phone
+            // that does not check in for 30 days stops being compliant. They are in Not checked in.
+            int[] silentDays = { 290, 301, 312, 318, 325, 331, 337, 45 };
+            for (int i = 0; i < silentDays.Length; i++)
+            {
+                bool ios = i % 3 == 1;
+                string name = (ios ? "CON-IPH-" : "CON-AND-") + (40 + i * 3).ToString("0000", CultureInfo.InvariantCulture);
+                d = Add(name, ios ? MobilePlatform.IOS : MobilePlatform.Android, ios ? "iPhone 11" : (i % 2 == 0 ? "Galaxy A52" : "Pixel 6"), ios ? "Apple" : (i % 2 == 0 ? "Samsung" : "Google"),
+                    ios ? "16.7" : "13", ios ? MobileMode.AppleDeviceEnrollment : MobileMode.AeFullyManaged, 8 + i, MobileOwner.Company, ios ? (bool?)false : null, "",
+                    Days(silentDays[i] + 400), Days(silentDays[i]), i == 7 ? "compliant" : "noncompliant");
+                x = Detail(d, 8, ios ? 9 : 5, 2);
+                if (i != 7) Policy(x.Compliance[0], MobilePolicyState.NotCompliant, "Is active", null, null, Days(silentDays[i] - 30));
+            }
 
             // 131 are healthy: 83 Android, 48 Apple (6 of them iPads).
             MobileMode[] android = { MobileMode.AeFullyManaged, MobileMode.AeWorkProfileCorporate, MobileMode.AeWorkProfilePersonal, MobileMode.AeDedicated, MobileMode.AndroidDeviceAdmin };

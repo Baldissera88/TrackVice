@@ -195,7 +195,7 @@ namespace TrackVice.Tests
         {
             T.Check(MobileDemo.Is("mobile") && MobileDemo.Is("Mobile"), "demo: the name mobile is accepted");
             T.Check(!MobileDemo.Is("autopilot") && !MobileDemo.Is(null), "demo: other names are not mobile");
-            T.Check(Demo.Mobile("mobile") != null && Demo.Mobile("mobile").Devices.Count == 142, "demo: the made-up phones for mobile");
+            T.Check(Demo.Mobile("mobile") != null && Demo.Mobile("mobile").Devices.Count == 150, "demo: the made-up phones for mobile");
             T.Check(Demo.Mobile("apps") == null, "demo: null for other names");
         }
     }

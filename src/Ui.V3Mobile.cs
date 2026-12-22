@@ -30,8 +30,6 @@ namespace TrackVice
         public Action<string> OpenIntune;
         public Action<string> Copy;
         public Action<string> Status;
-        // The time until which Graph asked every reader to wait (the gate), or MinValue.
-        public Func<DateTime> ThrottledUntilUtc;
         // Made-up phones for pictures and demos: no network, the reads run on the window thread.
         public bool Demo;
     }
@@ -380,7 +378,11 @@ namespace TrackVice
         Control card;
         string cardSig = "";
         MobileLoader loader;
+        // The reader of the phones the person opens, and the phones it is asked for and has not ended.
+        MobileReader reader;
         readonly HashSet<string> reading = new HashSet<string>();
+        // A picture of a state of one phone (--select partwait): the phone is not read over it.
+        bool frozen;
         string lastCustomer;
         bool active, busy, building, shot, detailsFolded, ignoreFolds;
         // Which answers of the reads away from the window still count (see MobileTickets).
@@ -458,7 +460,17 @@ namespace TrackVice
             details.bIntune.Click += Safe.Wrap(delegate { if (this.host.OpenIntune != null) this.host.OpenIntune(model.Selected); });
             details.bSignIn.Click += Safe.Wrap(delegate { if (this.host.SignIn != null) this.host.SignIn(); });
             tick.Interval = 30000;
-            tick.Tick += Safe.Wrap(delegate { if (active && !shot && model.List != null && this.host.SignedIn != null && !this.host.SignedIn()) { Forget(); return; } if (active && !busy && !shot && !retry.Enabled && !model.ListIsFresh(DateTime.UtcNow)) Refresh(false); if (active && !shot && model.AgeDetails(DateTime.UtcNow)) Render(); else if (active && !shot && model.Kind == MobilePageKind.Ready) ReadOneIfNeeded(false); });
+            tick.Tick += Safe.Wrap(delegate
+            {
+                if (!active || shot) return;
+                if (model.List != null && this.host.SignedIn != null && !this.host.SignedIn()) { Forget(); return; }
+                if (!busy && !retry.Enabled && !model.ListIsFresh(DateTime.UtcNow)) Refresh(false);
+                if (model.AgeDetails(DateTime.UtcNow)) Render();
+                else if (model.Kind == MobilePageKind.Ready) ReadOneIfNeeded(false);
+                // How old the list is shows once it is older than it should get.
+                string rl = ReadLineText();
+                if (readLine.Text != rl) { readLine.Text = rl; LayoutAll(); }
+            });
             retry.Tick += Safe.Wrap(delegate { retry.Stop(); if (active) Refresh(true); });
             Resize += delegate { LayoutAll(); };
         }
@@ -509,6 +521,7 @@ namespace TrackVice
             tickets.Cancel();
             if (loader != null) loader.Cancel();
             loader = null;
+            if (reader != null) reader.CancelAll();
             busy = false;
             reading.Clear();
         }
@@ -573,13 +586,14 @@ namespace TrackVice
             model.Loading = model.List == null;
             busy = true;
             int gen = tickets.NewList();
-            MobileLoader l = new MobileLoader(src, model.Verdicts);
-            l.ThrottledUntilUtc = host.ThrottledUntilUtc;
+            MobileLoader l = new MobileLoader(src);
             l.Refresh = force;
+            // The list and the phone the person opened go out one request at a time.
+            MobileReader rd = MobileSeam.Reader(src);
+            if (rd != null) l.Stream = rd.Stream;
             loader = l;
             Func<bool> current = delegate { return tickets.ListCurrent(gen); };
             l.ListRead = delegate (MobileList got) { Post(current, delegate { OnList(got); }); };
-            l.DetailRead = delegate (string id, MobileDetail d) { Post(current, delegate { model.SetDetail(id, d); reading.Remove(id); Render(); }); };
             l.Failed = delegate (string text) { Post(current, delegate { OnFailed(text); }); };
             l.Done = delegate { Post(current, delegate { busy = false; Render(); }); };
             // Refresh and F5 are for the open phone too.
@@ -643,42 +657,40 @@ namespace TrackVice
             Render();
         }
 
+        // Reads the open phone when it was not read, is old, or a part of it is missing. Only this phone is ever read: nothing
+        // is read ahead. Each part shows when its answer is there; the phone opened last goes first (MobileReader).
         void ReadOneIfNeeded(bool force)
         {
             string id = model.Selected;
-            if (id == null || reading.Contains(id)) return;
+            if (id == null || frozen || reading.Contains(id)) return;
             DateTime now = DateTime.UtcNow;
             if (!model.ShouldRead(id, now, force)) return;
             MobileRow row = model.RowOf(id);
             if (row == null || host.Source == null) return;
             IMobileSource src = host.Source();
-            if (src == null) return;
+            MobileReader rd = MobileSeam.Reader(src);
+            if (rd == null) return;
+            reader = rd;
+            rd.Manual = host.Demo;
             reading.Add(id);
             model.Tried(id, now);
-            // A read of the list that starts meanwhile (Refresh, the 5-minute tick) does not drop this answer: only leaving the
+            // A read of the list that starts meanwhile (Refresh, the 5-minute tick) does not drop these answers: only leaving the
             // page, a customer switch or a sign-out does, and those empty reading too.
             int ticket = tickets.Detail();
             Func<bool> current = delegate { return tickets.DetailCurrent(ticket); };
-            MobileDevice dev = row.Device;
-            MobileLoader l = new MobileLoader(src, model.Verdicts);
-            l.Refresh = force;
-            l.DetailWaiting = delegate (string waitId, DateTime until) { Post(current, delegate { model.SetWaiting(waitId, until); Render(); }); };
-            if (host.Demo)
-            {
-                MobileDetail d = l.ReadOne(dev);
-                reading.Remove(id);
-                model.ClearWaiting(id);
-                if (d != null) model.SetDetail(id, d);
-                return;
-            }
-            Thread th = new Thread(delegate ()
-            {
-                MobileDetail d = l.ReadOne(dev);
-                Post(current, delegate { reading.Remove(id); model.Tried(id, DateTime.UtcNow); model.ClearWaiting(id); if (d != null) model.SetDetail(id, d); Render(); });
-            });
-            th.IsBackground = true;
-            th.Name = "TrackVice phone";
-            th.Start();
+            rd.Ask(row.Device, force,
+                delegate (MobileDetail d) { Post(current, delegate { model.SetDetail(id, d); Render(); }); },
+                delegate (bool ended)
+                {
+                    Post(current, delegate
+                    {
+                        reading.Remove(id);
+                        // Dropped for a newer phone before anything was sent: it is read when it is opened again.
+                        if (ended) model.Tried(id, DateTime.UtcNow); else model.Untried(id);
+                        Render();
+                    });
+                });
+            if (host.Demo) rd.Drain();
         }
 
         void ReadOneAgain()
@@ -725,7 +737,7 @@ namespace TrackVice
                 }
                 customer.Text = string.IsNullOrEmpty(model.Customer) ? "" : model.Customer;
                 platforms.Text = model.PlatformLine();
-                readLine.Text = busy && model.List != null ? "Reading\u2026" : model.ReadLine();
+                readLine.Text = ReadLineText();
                 string n = model.ThrottleLine();
                 if (n.Length == 0) n = model.PartialLine();
                 note.Text = n;
@@ -747,6 +759,11 @@ namespace TrackVice
                 LayoutAll();
             }
             finally { building = false; }
+        }
+
+        string ReadLineText()
+        {
+            return busy && model.List != null ? "Reading\u2026" : model.ReadLine(DateTime.UtcNow);
         }
 
         // The line under the title, and what is left of it in a short window: what the marks stand on.
@@ -1022,15 +1039,25 @@ namespace TrackVice
                 case "error": model.Clear(); model.ErrorText = "Microsoft Graph answered with an error (HTTP 500). Intune did not give the list of devices."; break;
                 case "loading": model.Clear(); model.Loading = true; busy = true; break;
                 case "throttled": if (model.List != null) { model.List.Throttled = true; model.List.WaitUntilUtc = now.AddMinutes(5); model.SetList(model.List, now); } break;
+                // One phone part by part: a part that waits for Microsoft Graph, and the parts while they are read.
+                case "partwait":
+                case "partreading":
+                case "partretried":
+                    break;
                 default: return false;
             }
             return true;
         }
 
         // --pick (a name, user or serial), --rows compact|comfortable, --groups open|fold|auto, --top fold. Reads at once
-        // and does not touch what is saved. The picture is taken after this.
+        // and does not touch what is saved. The picture is taken after this. With --select as well the two come as
+        // "pick|state": the phone, and the state of the page or of that phone (partwait, partreading, partretried).
         public void Shot(string pick, string rows, string groups, bool topFolded, bool detailsFold)
         {
+            string state = null;
+            int bar = (pick ?? "").IndexOf('|');
+            if (bar >= 0) { state = pick.Substring(bar + 1); pick = pick.Substring(0, bar); }
+            else if (pick == "partwait" || pick == "partreading" || pick == "partretried") { state = pick; pick = null; }
             shot = true;
             active = true;
             Prefs.ReadOnly = true;
@@ -1042,7 +1069,8 @@ namespace TrackVice
             Refresh(true);
             if (groups == "open") model.ExpandAll();
             else if (groups == "fold" || groups == "folded") model.CollapseAll();
-            if (ForceState(pick)) pick = null;
+            if (state != null) ForceState(state);
+            else if (ForceState(pick)) pick = null;
             if (!string.IsNullOrEmpty(pick))
             {
                 MobileRow r = model.Find(pick);
@@ -1052,6 +1080,16 @@ namespace TrackVice
                     // Its group opens, so the row shows in the list.
                     if (!model.IsOpen(r.Group) && groups != "fold" && groups != "folded") model.SetOpen(r.Group, true);
                     ReadOneIfNeeded(false);
+                }
+            }
+            if (state != null && state.StartsWith("part", StringComparison.Ordinal))
+            {
+                MobileRow sel = model.SelectedRow();
+                if (sel != null)
+                {
+                    ReadOneIfNeeded(false);
+                    MobileDetail full = model.DetailOf(sel.Id);
+                    if (full != null) { model.SetDetail(sel.Id, MobileDemo.PartState(full, state, DateTime.UtcNow)); frozen = true; }
                 }
             }
             Render();

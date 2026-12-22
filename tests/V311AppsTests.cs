@@ -148,7 +148,10 @@ namespace TrackVice.Tests
             T.Check(d.WaitUntilUtc.HasValue && d.WaitUntilUtc.Value > Now, "wait: the time is kept on the detail");
             T.Check(d.Problems.Exists(delegate (string p) { return p.StartsWith("App status not read", StringComparison.Ordinal) && p.Contains("asked to wait"); }), "wait: the apps line says Graph asked to wait");
             T.Check(d.Compliance.Count > 0, "wait: the parts that were read are kept");
-            T.Eq(0, Count(g.Gets, "/settingStates"), "wait: the settings are not asked for either");
+            // 3.1.4: Graph judges each call of a batch by itself, so only the endpoint it asked to wait for waits. (Before, one
+            // wait stopped every other read of the phone, and of the sign-in.)
+            T.Check(Count(g.Gets, "/settingStates") > 0, "wait: the settings of the policies that were read are still asked for");
+            T.Check(d.Parts.Apps.State == MobilePartState.Waiting && d.Parts.Compliance.State == MobilePartState.Read, "wait: only the apps wait");
             T.Check(MobileLoader.SaysWait(d), "wait: the loader sees it");
 
             // The whole batch answered 429: one wait, no fallback.

@@ -52,8 +52,8 @@ namespace TrackVice
         }
     }
 
-    // The groups of the Mobile list, in the order shown: Needs attention, Waiting, Not checked in, Healthy. Inside a group the
-    // oldest problem comes first; Healthy is by name.
+    // The groups of the Mobile list, in the order shown: Needs attention, Waiting, Not checked in, Healthy. Inside Needs
+    // attention and Not checked in the phone seen last comes first, inside Waiting the oldest wait; Healthy is by name.
     public static class MobileGroups
     {
         public static string NameOf(MobileGroup g)
@@ -100,10 +100,17 @@ namespace TrackVice
             return l;
         }
 
-        // Oldest problem first; no time last; then by name.
+        // Needs attention and Not checked in: the phone seen last comes first (it is the one somebody can fix). Waiting: the
+        // oldest wait first. A phone without a time comes last; then by name.
         static int Compare(MobileEntry a, MobileEntry b)
         {
-            if (a.Verdict.Group != MobileGroup.Healthy)
+            MobileGroup g = a.Verdict.Group;
+            if (g == MobileGroup.Attention || g == MobileGroup.Quiet)
+            {
+                int c = Seen(b.Device).CompareTo(Seen(a.Device));
+                if (c != 0) return c;
+            }
+            else if (g == MobileGroup.Waiting)
             {
                 bool ha = a.Verdict.SinceUtc.HasValue, hb = b.Verdict.SinceUtc.HasValue;
                 if (ha && hb)
@@ -114,6 +121,18 @@ namespace TrackVice
                 else if (ha != hb) return ha ? -1 : 1;
             }
             return string.Compare(a.Device.Name ?? "", b.Device.Name ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // When the phone last checked in, or the earliest time when Intune does not say.
+        public static DateTime Seen(MobileDevice d)
+        {
+            return d != null && d.LastSyncUtc.HasValue ? d.LastSyncUtc.Value : DateTime.MinValue;
+        }
+
+        // ", 226 not compliant in Intune": how many of the phones in Not checked in Intune also lists as not compliant.
+        public static string SilentTail(int notCompliant)
+        {
+            return notCompliant > 0 ? ", " + notCompliant.ToString("N0", CultureInfo.InvariantCulture) + " not compliant in Intune" : "";
         }
 
         static string LineOf(MobileGroupInfo g, DateTime nowUtc)
@@ -135,8 +154,10 @@ namespace TrackVice
                     if (d < lo) lo = d;
                     if (d > hi) hi = d;
                 }
+                int nc = 0;
+                foreach (MobileEntry e in g.Entries) if (e.Verdict.SilentNotCompliant) nc++;
                 if (hi < 0) return "no check-in time known";
-                return lo == hi ? "last check-in " + lo + " days ago" : "last check-in " + lo + " to " + hi + " days ago";
+                return (lo == hi ? "last check-in " + lo + " days ago" : "last check-in " + lo + " to " + hi + " days ago") + SilentTail(nc);
             }
             return "";
         }

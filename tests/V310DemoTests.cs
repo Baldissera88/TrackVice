@@ -19,15 +19,15 @@ namespace TrackVice.Tests
         static void Numbers()
         {
             MobileDemo d = MobileDemo.Get(Now);
-            T.Eq(142, d.Devices.Count, "demo: 142 devices");
+            T.Eq(150, d.Devices.Count, "demo: 150 devices");
             List<MobileGroupInfo> g = MobileGroups.Build(d.Devices, d.Details, Now);
             MobileCounts c = MobileGroups.Count(g, d.Devices);
             T.Eq(6, c.Attention, "demo: 6 need attention");
             T.Eq(3, c.Waiting, "demo: 3 wait");
-            T.Eq(2, c.Quiet, "demo: 2 have not checked in");
+            T.Eq(10, c.Quiet, "demo: 10 have not checked in (3.1.4: 8 of them silent for most of a year, 7 listed as not compliant)");
             T.Eq(131, c.Healthy, "demo: 131 are healthy");
-            T.Eq(88, c.Android, "demo: 88 Android");
-            T.Eq(54, c.Apple, "demo: 54 iOS and iPadOS");
+            T.Eq(93, c.Android, "demo: 93 Android");
+            T.Eq(57, c.Apple, "demo: 57 iOS and iPadOS");
             // With list data only, the compliance problems still show; the app and profile problems do not.
             MobileCounts list = MobileGroups.Count(d.Devices, null, Now);
             T.Check(list.Attention >= 1 && list.Attention < 6, "demo: list data alone sees fewer problems");
@@ -50,8 +50,8 @@ namespace TrackVice.Tests
             }
             T.Eq(8, modes.Count, "demo: every mode is there");
             T.Check(!modes.Contains(MobileMode.Unknown), "demo: no device has an unknown mode");
-            T.Eq(142, names.Count, "demo: device names are unique");
-            T.Eq(142, ids.Count, "demo: device IDs are unique");
+            T.Eq(150, names.Count, "demo: device names are unique");
+            T.Eq(150, ids.Count, "demo: device IDs are unique");
             T.Check(noUser > 0 && ipads > 0, "demo: some tablets and some phones without a user");
             T.Check(d.Devices.Exists(delegate (MobileDevice x) { return x.Name == "CON-IPH-0142" && x.Upn == "anna.hansen@contoso.com"; }), "demo: the example phone and user");
             T.Check(d.Devices.Exists(delegate (MobileDevice x) { return x.Serial == "F2LXDEMO0001"; }), "demo: serials follow F2LXDEMO0001");
@@ -96,7 +96,7 @@ namespace TrackVice.Tests
             }
             T.Check(same, "demo: two builds with the same time are the same");
             T.Eq("c0ffee01-0000-4000-8000-000000000001", a.Devices[0].Id, "demo: the first ID is built from its seed");
-            T.Check(MobileDemo.Get().Devices.Count == 142, "demo: Get() without a time works");
+            T.Check(MobileDemo.Get().Devices.Count == 150, "demo: Get() without a time works");
         }
 
         static void Source()
@@ -104,7 +104,7 @@ namespace TrackVice.Tests
             MobileDemo d = MobileDemo.Get(Now);
             IMobileSource src = d.Source();
             MobileList l = src.ReadList();
-            T.Eq(142, l.Devices.Count, "source: the list has every phone");
+            T.Eq(150, l.Devices.Count, "source: the list has every phone");
             T.Check(!l.Throttled && !l.NoRole && !l.NeedsScope && l.Problems.Count == 0, "source: the list has no problems");
             MobileDetail x = src.ReadDetail(l.Devices[0]);
             T.Check(x.Device == l.Devices[0] && !x.Partial, "source: a detail is whole");

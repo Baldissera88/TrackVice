@@ -536,7 +536,8 @@ namespace TrackVice
             if (p != null)
             {
                 ShotRequest r = new ShotRequest();
-                r.Select = start.Page == ShellPages.Mobile && start.Pick != null ? start.Pick : start.Select;
+                // Mobile: --pick names the phone and --select a state of the page or of that phone; both come as "pick|state".
+                r.Select = start.Page == ShellPages.Mobile && start.Pick != null ? (start.Select != null ? start.Pick + "|" + start.Select : start.Pick) : start.Select;
                 r.Tab = start.Tab;
                 r.Offline = start.Offline;
                 r.Rows = start.Rows;

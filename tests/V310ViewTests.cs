@@ -190,7 +190,7 @@ namespace TrackVice.Tests
         {
             MobileViewModel m = Model();
             MobileDetailView v = m.Detail("1");
-            T.Check(v.Loading && v.Sections.Count == 0, "detail: before the read only the facts show");
+            T.Check(v.Loading && v.Sections.Count == 3 && v.Sections.TrueForAll(delegate (MobileSection x) { return x.Reading && x.Status == MobileViewModel.ReadingText && x.Items.Count == 0; }), "detail: before the read the facts show and every part says it is being read");
             T.Eq("iPhone 15 \u00b7 iOS 18.2 \u00b7 Company owned", v.Sub, "detail: sub line");
             T.Eq("Anna Hansen (anna.hansen@contoso.com)", v.Facts[0].Value, "detail: user with the UPN");
             MobileDetail d = new MobileDetail();
@@ -259,74 +259,34 @@ namespace TrackVice.Tests
             T.Check(m.DetailOf("1") == null, "cache: a phone that left the list loses its details");
         }
 
+        // 3.1.4: the loader reads the list and no phone (there is no read ahead any more).
         static void Loader()
         {
             V310ViewData.Source src = new V310ViewData.Source();
-            MobileLoader l = new MobileLoader(src, new MobileVerdicts());
-            l.Now = delegate { return Now; };
-            l.Sleep = delegate { };
-            int lists = 0, details = 0;
+            MobileLoader l = new MobileLoader(src);
+            int lists = 0;
             bool done = false;
             l.ListRead = delegate (MobileList x) { lists++; };
-            l.DetailRead = delegate (string id, MobileDetail d) { details++; };
             l.Done = delegate { done = true; };
             l.Run();
             T.Check(lists == 1 && done, "loader: reads the list once and ends");
-            // Waiting (3, 4) first, then attention (1, 2).
-            T.Eq("3,4,1,2", string.Join(",", src.Read.ToArray()), "loader: Waiting first, then Needs attention, in list order");
-            T.Eq(4, details, "loader: every read phone is handed over");
-            // At most 10 (3.1.1).
-            MobileList big = new MobileList();
-            for (int i = 0; i < 60; i++) big.Devices.Add(V310ViewData.Phone("b" + i, "CON-B-" + i, MobilePlatform.Android, "Pixel 8", "Anna Hansen", "noncompliant", 2, 90));
-            T.Eq(10, MobileLoader.PrefetchOrder(big, new MobileVerdicts(), Now, MobileLoader.PrefetchMax).Count, "loader: at most 10 phones are read ahead");
+            T.Eq(0, src.Read.Count, "loader: no phone is read with the list");
         }
 
         static void LoaderStops()
         {
+            // Cancel during the read: the list is not handed over.
             V310ViewData.Source src = new V310ViewData.Source();
-            int n = 0;
-            src.Detail = delegate (MobileDevice d)
-            {
-                MobileDetail x = new MobileDetail();
-                x.Device = d;
-                x.ReadUtc = Now;
-                n++;
-                if (n == 2) x.Problems.Add("Microsoft Graph asked to wait. Reads again at 14:05.");
-                return x;
-            };
-            MobileLoader l = new MobileLoader(src, new MobileVerdicts());
-            l.Now = delegate { return Now; };
-            l.Sleep = delegate { };
-            int got = 0;
-            l.DetailRead = delegate (string id, MobileDetail d) { got++; };
+            MobileLoader l = new MobileLoader(src);
+            int lists = 0;
+            l.ListRead = delegate (MobileList x) { lists++; };
+            l.Cancel();
             l.Run();
-            T.Check(l.StoppedByThrottle && src.Read.Count == 2 && got == 2, "loader: stops on the first wait and keeps what it read");
-            // The gate says wait before the first phone.
-            src = new V310ViewData.Source();
-            l = new MobileLoader(src, new MobileVerdicts());
-            l.Now = delegate { return Now; };
-            l.Sleep = delegate { };
-            l.ThrottledUntilUtc = delegate { return Now.AddMinutes(2); };
-            l.Run();
-            T.Check(l.StoppedByThrottle && src.Read.Count == 0, "loader: a wait of the gate stops the read ahead before it starts");
-            // A list that is throttled reads nothing ahead.
-            src = new V310ViewData.Source();
-            src.Answer.Throttled = true;
-            l = new MobileLoader(src, new MobileVerdicts());
-            l.Run();
-            T.Check(src.Read.Count == 0 && l.StoppedByThrottle, "loader: a throttled list reads no details");
-            // Cancel stops it.
-            src = new V310ViewData.Source();
-            l = new MobileLoader(src, new MobileVerdicts());
-            l.Now = delegate { return Now; };
-            l.Sleep = delegate { };
-            l.DetailRead = delegate (string id, MobileDetail d) { l.Cancel(); };
-            l.Run();
-            T.Eq(1, src.Read.Count, "loader: Cancel ends the read ahead");
+            T.Check(lists == 0 && l.Cancelled, "loader: a cancelled read hands nothing over");
             // A source that throws gives one failure, not an exception.
             src = new V310ViewData.Source();
             src.Throws = true;
-            l = new MobileLoader(src, new MobileVerdicts());
+            l = new MobileLoader(src);
             string failed = null;
             l.Failed = delegate (string t) { failed = t; };
             l.Run();
