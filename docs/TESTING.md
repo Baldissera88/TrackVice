@@ -96,6 +96,9 @@ reg export HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking es
 - [ ] The list matches Monitoring > Deployments for the task sequence. Check the Started time against the console: a shift of whole hours means the time zone handling is wrong.
 - [ ] Watch a running task sequence: steps appear in order under their groups, a little after they finish on the device.
 - [ ] Note the exact status message names for a completed, failed and skipped step, and for the task sequence ending. TrackVice reads the state from these names.
+- [ ] A group whose condition is false: note the name and the ID of the message the group sends, and whether ActionName or GroupName holds the name of the group. Its steps should be hidden as skipped, not shown as **Not reported**.
+- [ ] A task sequence with a **Run Task Sequence** step: note the type of that step in the task sequence, and the Step numbers and GroupName of the child's steps. While the child runs, the step that runs it says **Probably now**, and no step after it is taken for done.
+- [ ] Scroll up in a long task sequence while it runs, and pick a row: neither the list nor the choice moves when the next step reports.
 - [ ] A failed step shows its exit code and its output in the evidence.
 - [ ] A device that starts from PXE as an unknown computer shows up, and under which name.
 

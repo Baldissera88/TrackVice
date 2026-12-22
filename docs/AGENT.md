@@ -799,7 +799,7 @@ The agent can also follow an SCCM task sequence, from Windows PE to the end, as 
 - A package with `TrackVice.exe` in it, distributed to your distribution points. No program is needed.
 - The customer code, or an upload link from [step 3](#step-3-the-three-links) of the setup with links.
 
-**Customers > Add the agent to a task sequence** (in the new layout, **Customers > More > Task sequence agent…** on the customer's card; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
+**Customers > Add the agent to a task sequence** (in the new layout, **More > Task sequence agent…** on the customer's card of the Customers page; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
 
 <img src="images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
 
@@ -819,7 +819,7 @@ The top of the window names the customer it works for and where its devices uplo
 
 <img src="images/trackvice-ts-agent-setup.png" width="620" alt="Add the agent to a task sequence: the package">
 
-It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
+It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. In the new layout the card of the customer says the same with **Update**, also for a customer on a file share or its own storage, who has no Publish banner. Opened for a customer that is not the one in use, the window connects to that customer's SMS Provider and starts with the source folder recorded for that customer, or with none: the folder saved for the customer in use is never offered for another customer's site. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
 
 **The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
 
