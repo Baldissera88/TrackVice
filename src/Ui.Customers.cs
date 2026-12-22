@@ -438,7 +438,7 @@ namespace TrackVice
         {
             FlatButton b = SmallButton(text, delegate
             {
-                if (!live) { note.Say("Opens Set up a customer at " + (way == SetupWays.Intune ? "Intune" : "the task sequence") + " for " + c.Name + ". What is there stays as it is.", false); return; }
+                if (!live) { note.Say(way == AddAgent.Way ? "Opens Set up a customer for " + c.Name + ", to add storage and the agent." : "Opens Set up a customer at " + (way == SetupWays.Intune ? "Intune" : "the task sequence") + " for " + c.Name + ". What is there stays as it is.", false); return; }
                 AddChosen = c;
                 AddWay = way;
                 Close();
@@ -545,6 +545,12 @@ namespace TrackVice
                         if (!CustomerWays.HasIntune(rec) || there == false) buttons.Insert(0, AddButton(one, SetupWays.Intune, "Add Intune"));
                         if (!CustomerWays.HasTs(rec)) buttons.Insert(0, AddButton(one, SetupWays.TaskSequence, "Add a task sequence"));
                     }
+                }
+                else if (AddAgent.Offered(c))
+                {
+                    // No storage: nothing is wrong, and the one thing to offer is the agent.
+                    if (CustomerCards.IntuneOnly(c)) summary += "\n" + CustomerCards.IntuneOnlyNote;
+                    buttons.Insert(0, AddButton(one, AddAgent.Way, CustomerCards.AddAgentText));
                 }
                 foreach (CustomerPair p in CustomerMatch.For(pairs, c.Name))
                 {

@@ -737,6 +737,11 @@ namespace TrackVice
                     After = line.ActionId;
                     Close();
                     break;
+                case SetupCheck.DoAddAgent:
+                    if (demo) { note.Say("Opens Set up a customer for " + customer.Name + ", to add storage and the agent.", false); break; }
+                    After = line.ActionId;
+                    Close();
+                    break;
                 case SetupCheck.DoAddIntune:
                 case SetupCheck.DoAddTs:
                     if (demo) { note.Say("Opens Set up a customer at " + (line.ActionId == SetupCheck.DoAddIntune ? "Intune" : "the task sequence") + " for " + customer.Name + ". What is there stays as it is.", false); break; }
@@ -938,6 +943,7 @@ namespace TrackVice
                 case SetupCheck.DoWizard: OpenSetupWizard(); break;
                 case SetupCheck.DoKeepData: OpenKeepData(c); break;
                 case SetupCheck.DoHistoryFix: OpenKeepData(c, true); break;
+                case SetupCheck.DoAddAgent: OpenAddAgent(c); break;
                 case SetupCheck.DoAddIntune: OpenSetupWizard(c, SetupWays.Intune); break;
                 case SetupCheck.DoAddTs: OpenSetupWizard(c, SetupWays.TaskSequence); break;
                 case SetupCheck.DoList:

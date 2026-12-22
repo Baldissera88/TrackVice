@@ -492,6 +492,7 @@ namespace TrackVice
                 : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune
                 : sel == "status" || sel.StartsWith("status-", StringComparison.Ordinal) ? SetupDestinations.Status : SetupDestinations.Azure;
             if (sel == "where") return d;
+            if (sel == "add-agent") { d.Dispose(); return ForDemoAgent(t); }
             if (sel.StartsWith("add-", StringComparison.Ordinal))
             {
                 d.Dispose();

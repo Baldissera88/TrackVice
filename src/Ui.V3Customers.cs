@@ -17,6 +17,8 @@ namespace TrackVice
         public Action<Customer> CleanUp, HideDevices, ShowHidden;
         // Add the agent to a task sequence, for the customer of the card.
         public Action<Customer> TsAgent;
+        // Add the agent: Set up a customer for a customer that is read from Intune so far (3.1.5).
+        public Action<Customer> AddAgent;
         // The window for two customers that are probably one.
         public Action<CustomerPair> SameCustomers;
         public Action PublishUpdate, AddCustomer, ManageCustomers;
@@ -865,6 +867,7 @@ namespace TrackVice
                 case CardAction.SetUpLive: Done(delegate { host.LiveView(c); }); break;
                 case CardAction.OpenShare: Done(delegate { host.OpenShare(c); }); break;
                 case CardAction.Edit: Done(delegate { host.Edit(c); }); break;
+                case CardAction.AddAgent: if (host.AddAgent != null) Done(delegate { host.AddAgent(c); }); break;
             }
         }
 
@@ -999,6 +1002,7 @@ namespace TrackVice
             h.Remove = delegate (Customer c) { using (RemoveCustomerDialog d = new RemoveCustomerDialog(theme, c, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, false)) d.ShowDialog(this); };
             h.OpenShare = delegate (Customer c) { V3OpenShare(c); };
             h.TsAgent = delegate (Customer c) { OpenTsAgent(c); };
+            h.AddAgent = delegate (Customer c) { OpenAddAgent(c); };
             h.SameCustomers = delegate (CustomerPair p) { OpenSameCustomers(p); };
             h.CleanUp = delegate (Customer c) { OpenCleanUp(c, CleanMode.Clean); };
             h.HideDevices = delegate (Customer c) { OpenCleanUp(c, CleanMode.Hide); };
