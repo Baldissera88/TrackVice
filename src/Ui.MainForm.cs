@@ -361,6 +361,18 @@ namespace TrackVice
             themed.Add(rowSize);
             fl.Controls.Add(rowSize);
             list.FoldsChanged += delegate { if (WatchPrefs.Current != null && foldsFor != null) WatchPrefs.Current.SetFolds(foldsFor, list.Chosen); };
+            // The skipped steps of a task sequence: the same choice as in the new layout.
+            if (start.ShowSkipped && start.Shot != null && wp != null) wp.ShowSkipped = true;
+            list.ShowSkipped = wp != null && wp.ShowSkipped;
+            list.SkippedToggled += delegate
+            {
+                Safe.Run(delegate
+                {
+                    list.ShowSkipped = !list.ShowSkipped;
+                    if (WatchPrefs.Current != null) WatchPrefs.Current.ShowSkipped = list.ShowSkipped;
+                    list.Rebuild();
+                });
+            };
             list.SelectionChanged += Safe.Wrap(delegate { ShowSelection(true); });
             list.SpinTick += delegate { rail.Tick(list.Spin); };
             list.MenuExtras = delegate (ContextMenuStrip m, Item it)
@@ -960,6 +972,7 @@ namespace TrackVice
             list.AppsLayout = layout;
             TsView tsNow = TsWatch.Of(s, engine.Now);
             list.Ts = tsNow.Is ? tsNow : null;
+            if (WatchPrefs.Current != null) list.ShowSkipped = WatchPrefs.Current.ShowSkipped;
             // BindSupport sets the progress, from the expected times it makes again first.
             // The same rule as the new layout: an expected app that has not shown does not hold the deployment open.
             State os = WatchHead.Overall(s, engine.NewsStopped);

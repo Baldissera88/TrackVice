@@ -1,6 +1,7 @@
 namespace TrackVice
 {
     using System;
+    using System.Collections.Generic;
     using System.Globalization;
 
     // What the classic layout says of one of its phases when the phase holds steps of a task sequence.
@@ -110,6 +111,37 @@ namespace TrackVice
         {
             if (v == null || i == null || i != v.Current) return false;
             return i.State == State.Pending || i.State == State.Unknown;
+        }
+
+        // The rows of a phase in the classic list. The steps that are known to be skipped are left out unless they were asked
+        // for (the Show skipped line, the same choice as in the new layout), and hidden says how many. A failed step, a step
+        // the run went past without a status message ("Not reported") and anything that is no step of the task sequence
+        // stay rows.
+        public static List<Item> Shown(TsView v, IList<Item> items, bool showSkipped, out int hidden)
+        {
+            hidden = 0;
+            List<Item> l = new List<Item>();
+            if (items == null) return l;
+            foreach (Item i in items)
+            {
+                if (!showSkipped && IsHiddenStep(v, i)) { hidden++; continue; }
+                l.Add(i);
+            }
+            return l;
+        }
+
+        static bool IsHiddenStep(TsView v, Item i)
+        {
+            return v != null && v.Is && i != null && i.Kind == Kinds.Step && v.Has(i) && TsWatch.KnownSkipped(i);
+        }
+
+        // How many steps the Show skipped line stands for in the whole task sequence: none, and the list has no such line.
+        public static int HiddenSteps(TsView v)
+        {
+            if (v == null || !v.Is) return 0;
+            int n = 0;
+            foreach (Item i in v.Steps) if (IsHiddenStep(v, i)) n++;
+            return n;
         }
 
         // The tiles' filters: what In progress and Waiting show.

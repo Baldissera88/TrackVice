@@ -168,6 +168,8 @@ namespace TrackVice
             public int GroupCount;
             // After the count of a group: where an expected app comes from.
             public string GroupNote;
+            // A line with a link: "2 skipped steps hidden" and Show skipped. Group holds the words, and the row can be chosen.
+            public string Link;
         }
 
         // The apps by target (3.0.5): the phases the list shows, and the apps that sit in no phase (waiting, not seen, available).
@@ -175,6 +177,10 @@ namespace TrackVice
         // The task sequence of the session, or null: the step that probably runs now says so, and a step known from status
         // messages has the time it took.
         public TsView Ts;
+        // The skipped steps of a task sequence are rows (WatchPrefs.ShowSkipped). Off: one line per phase says how many are hidden.
+        public bool ShowSkipped;
+        // The link of that line was pressed: the window turns the choice round and builds the list again.
+        public event Action SkippedToggled;
 
         // A pill that changes state fades from the old colour to the new one.
         sealed class Fade
@@ -431,15 +437,20 @@ namespace TrackVice
                 section.Name = AppPlace.OtherAppsName;
                 shown.Insert(lastEsp >= 0 ? lastEsp + 1 : shown.Count, section);
             }
+            Phase lastShown = null;
             foreach (Phase p in shown)
             {
                 List<Item> items = new List<Item>();
                 foreach (Item i in p.Items) if (Filter == null || Filter(i)) items.Add(i);
                 if (p == section) foreach (Item i in extra) if (Filter == null || Filter(i)) items.Add(i);
                 if (items.Count == 0 && Filter != null) continue;
+                // A search or a tile's filter looks at every step; without one the skipped steps wait behind a line.
+                int hiddenSteps = 0;
+                if (Filter == null) items = TsClassic.Shown(Ts, items, ShowSkipped, out hiddenSteps);
                 Row h = new Row();
                 h.Phase = p;
                 rows.Add(h);
+                lastShown = p;
                 if (collapsed.Contains(p.Key)) continue;
                 if (p == section) items = Grouped(p, items);
                 foreach (Item i in items)
@@ -450,7 +461,10 @@ namespace TrackVice
                     r.Item = i;
                     rows.Add(r);
                 }
+                if (hiddenSteps > 0) rows.Add(LinkRow(p, TsWatch.HiddenText(hiddenSteps), TsWatch.ShowSkipped));
             }
+            // At the end of the list: the way back.
+            if (Filter == null && ShowSkipped && lastShown != null && TsClassic.HiddenSteps(Ts) > 0) rows.Add(LinkRow(lastShown, TsWatch.ShownText, TsWatch.HideSkipped));
             selected = -1;
             for (int k = 0; k < rows.Count; k++)
             {
@@ -468,8 +482,18 @@ namespace TrackVice
             Invalidate();
         }
 
+        static Row LinkRow(Phase p, string text, string link)
+        {
+            Row r = new Row();
+            r.Phase = p;
+            r.Group = text;
+            r.Link = link;
+            return r;
+        }
+
         static string RowId(Row r)
         {
+            if (r.Link != null) return "l:" + r.Phase.Key + ":" + r.Link;
             if (r.Item != null) return "i:" + r.Item.Key;
             if (r.Group != null) return "g:" + r.Phase.Key + ":" + r.Group;
             return "p:" + r.Phase.Key;
@@ -583,9 +607,15 @@ namespace TrackVice
             return k >= 0 && k < rows.Count && rows[k].Item == null && rows[k].Group == null;
         }
 
+        // A sub-header: no row to choose. The line with a link is none.
         bool IsGroupRow(int k)
         {
-            return k >= 0 && k < rows.Count && rows[k].Group != null;
+            return k >= 0 && k < rows.Count && rows[k].Group != null && rows[k].Link == null;
+        }
+
+        bool IsLinkRow(int k)
+        {
+            return k >= 0 && k < rows.Count && rows[k].Link != null;
         }
 
         public Item SelectedItem
@@ -786,7 +816,8 @@ namespace TrackVice
                 if (y + h > 0 && y < Height)
                 {
                     Rectangle r = new Rectangle(0, y, w, h);
-                    if (rows[k].Group != null) PaintGroup(g, rows[k], r);
+                    if (rows[k].Link != null) PaintLink(g, k, r);
+                    else if (rows[k].Group != null) PaintGroup(g, rows[k], r);
                     else if (rows[k].Item == null) PaintPhase(g, k, r, nowUtc);
                     else PaintItem(g, k, r, nowUtc);
                 }
@@ -934,6 +965,28 @@ namespace TrackVice
             string count = row.GroupCount.ToString(CultureInfo.InvariantCulture);
             string tail = row.GroupNote != null ? count + Dot + row.GroupNote : count;
             TextRenderer.DrawText(g, tail, T.Num(Fonts.Small), new Rectangle(tr.Right + Dpi.S(8), tr.Y, Math.Max(Dpi.S(50), r.Right - tr.Right - Dpi.S(24)), tr.Height), Theme.Mix(T.Card, T.Text3, 0.7f), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        }
+
+        // "2 skipped steps hidden · Show skipped": quiet words and a link, on the line of the names.
+        void PaintLink(Graphics g, int k, Rectangle r)
+        {
+            Row row = rows[k];
+            bool sel = k == selected, hover = k == hot;
+            if (sel || hover)
+            {
+                RectangleF lift = new RectangleF(r.X + Dpi.S(8), r.Y + 2, r.Width - Dpi.S(16), r.Height - 4);
+                Shapes.Fill(g, lift, Dpi.S(8), sel ? Raised : T.Hover);
+            }
+            int x = r.X + TextX;
+            TextFormatFlags f = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            // The dot stands by itself: the spaces at the end of a text are not measured.
+            int tw = TextRenderer.MeasureText(row.Group, Fonts.Small, Size.Empty, TextFormatFlags.NoPadding).Width;
+            int dw = TextRenderer.MeasureText("\u00b7", Fonts.Small, Size.Empty, TextFormatFlags.NoPadding).Width;
+            int gap = Dpi.S(6);
+            TextRenderer.DrawText(g, row.Group, Fonts.Small, new Rectangle(x, r.Y, tw + 2, r.Height), T.Text3, f);
+            TextRenderer.DrawText(g, "\u00b7", Fonts.Small, new Rectangle(x + tw + gap, r.Y, dw + 2, r.Height), T.Text3, f);
+            int lx = x + tw + gap + dw + gap;
+            TextRenderer.DrawText(g, row.Link, Fonts.SmallSemibold, new Rectangle(lx, r.Y, Math.Max(0, r.Right - lx - Dpi.S(16)), r.Height), T.Accent, f | TextFormatFlags.EndEllipsis);
         }
 
         void PaintItem(Graphics g, int k, Rectangle r, DateTime nowUtc)
@@ -1196,7 +1249,7 @@ namespace TrackVice
             }
             int h = Thumb().Contains(e.Location) ? -2 : RowAt(e.Y);
             if (IsGroupRow(h)) h = -1;
-            if (h != hot) { hot = h; Invalidate(); }
+            if (h != hot) { hot = h; Cursor = IsLinkRow(h) ? Cursors.Hand : Cursors.Default; Invalidate(); }
             base.OnMouseMove(e);
         }
 
@@ -1222,6 +1275,7 @@ namespace TrackVice
             {
                 EnsureFonts();
                 if (e.Button == MouseButtons.Left && IsPhaseRow(k) && e.X < TextX + TextRenderer.MeasureText(rows[k].Phase.Name, nameBold, Size.Empty, TextFormatFlags.NoPadding).Width + Dpi.S(8)) Toggle(k);
+                else if (IsLinkRow(k)) { if (e.Button == MouseButtons.Left && SkippedToggled != null) SkippedToggled(); }
                 else if (rows[k].Group == null) Select(k);
             }
             base.OnMouseDown(e);
@@ -1298,8 +1352,12 @@ namespace TrackVice
                         if (IsPhaseRow(selected) && !collapsed.Contains(rows[selected].Phase.Key)) Toggle(selected);
                         else if (selected >= 0 && !IsPhaseRow(selected)) { for (int k = selected; k >= 0; k--) if (IsPhaseRow(k)) { Select(k); break; } }
                         break;
+                    case Keys.Space:
+                        if (IsLinkRow(selected) && SkippedToggled != null) SkippedToggled();
+                        break;
                     case Keys.Right:
                     case Keys.Enter:
+                        if (e.KeyCode == Keys.Enter && IsLinkRow(selected) && SkippedToggled != null) { SkippedToggled(); break; }
                         if (IsPhaseRow(selected) && collapsed.Contains(rows[selected].Phase.Key)) Toggle(selected);
                         break;
                 }
