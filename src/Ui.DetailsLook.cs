@@ -1065,7 +1065,10 @@ namespace TrackVice
             if (i.EndUtc.HasValue) m.Result.Add(Kv("Ended", Txt.Local(i.EndUtc.Value), false));
             string took = ItemClock.ListTime(i, now);
             if (!string.IsNullOrEmpty(took)) m.Result.Add(Kv(States.IsActive(i.State) ? "Running for" : i.State == State.Pending || i.State == State.Unknown ? "Waiting for" : "Took", took, false));
-            if (!i.Expected && i.LastUtc > DateTime.MinValue) m.Result.Add(Kv(DetailClock.LastLabel(engine.Mode), Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, NewsStopped ? DateTime.UtcNow : now) + ")", false));
+            // A step of a task sequence that has said nothing itself was not heard of: the panel says how it stands instead.
+            string unheard = TsWatch.IsTsItem(i) ? TsWatch.Unheard(TsWatch.Of(engine.S, now), i, now) : null;
+            if (unheard != null) m.Callouts.Add(Callout(DetailCallout.Note, "Status", null, unheard, theme.Text2));
+            else if (!i.Expected && i.LastUtc > DateTime.MinValue) m.Result.Add(Kv(DetailClock.LastLabel(engine.Mode), Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, NewsStopped ? DateTime.UtcNow : now) + ")", false));
             if (engine.NewsStopped && i.Origin == Origins.Intune && !States.IsFinal(i.State)) m.Callouts.Insert(0, Callout(DetailCallout.Note, engine.News.Newer != null ? "Replaced" : "No news", null, NewsLine(), theme.Text2));
 
             if (i.Attempts.Count > 0)

@@ -177,6 +177,15 @@ namespace TrackVice
             return s == null ? 0 : s.Items.Count - DuplicatesOf(s).Count - (TsWatch.HidesRun(s) ? 1 : 0);
         }
 
+        // The items in progress that the lists show: not the item that stands for the whole task sequence when it is no row.
+        public static int VisibleActive(Session s)
+        {
+            if (s == null) return 0;
+            int n = s.CountActive;
+            Item run = TsWatch.HidesRun(s) ? s.Find(SccmFeed.RunKey) : null;
+            return run != null && States.IsActive(run.State) ? Math.Max(0, n - 1) : n;
+        }
+
         // The IME agent / Store duplicates: a store: item of the registry next to an item with an Intune ID for the same app.
         static Dictionary<Item, Item> Duplicates(Session s)
         {

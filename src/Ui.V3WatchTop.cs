@@ -96,9 +96,18 @@ namespace TrackVice
             return new Rectangle(x, Dpi.S(4), widths[k], Height - Dpi.S(8));
         }
 
+        // Equal cells while every name fits; else the room goes to the names that need it, the phase that runs first.
         int[] Widths()
         {
-            return WatchSummary.StripWidths(Cells.Count, Math.Max(0, Width - Pad * 2), Gap, Min);
+            int[] need = new int[Cells.Count];
+            int keep = -1;
+            for (int k = 0; k < Cells.Count; k++)
+            {
+                WatchSummary.StripCell c = Cells[k];
+                need[k] = Dpi.S(16) + Dpi.S(8) + Dpi.S(6) + Draw.Measure(c.Name ?? "", Fonts.SmallSemibold).Width + Dpi.S(6) + Draw.Measure(c.Count ?? "", Fonts.Small).Width + Dpi.S(8);
+                if (c.Current && keep < 0) keep = k;
+            }
+            return WatchSummary.StripWidths(need, Math.Max(0, Width - Pad * 2), Gap, Min, keep);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -129,7 +138,8 @@ namespace TrackVice
                 int cw = 0;
                 if (r.Width >= Dpi.S(110)) cw = Draw.Measure(c.Count, Fonts.Small).Width + Dpi.S(4);
                 int nx = x + ds + Dpi.S(6);
-                Draw.Text(g, c.Name, c.Current ? Fonts.SmallSemibold : Fonts.SmallSemibold, new Rectangle(nx, y, Math.Max(0, x + w - cw - nx), lineH), T.Text, Draw.Line);
+                int nameW = Math.Max(0, x + w - cw - nx);
+                Draw.Text(g, Fit.Text(c.Name, Fonts.SmallSemibold, nameW), Fonts.SmallSemibold, new Rectangle(nx, y, nameW, lineH), T.Text, Draw.Line);
                 if (cw > 0) Draw.Text(g, c.Count, Fonts.Small, new Rectangle(x + w - cw, y, cw, lineH), T.Text3, Draw.Line | TextFormatFlags.Right);
                 int by = Dpi.S(30), bh = Dpi.S(4);
                 Color track = Theme.Mix(fill, T.Text3, 0.35f);

@@ -830,7 +830,7 @@ namespace TrackVice
         {
             Session s = engine.S;
             if (s.Items.Count == 0) return engine.Mode == Modes.Live ? "No deployment activity found yet." : "Nothing found.";
-            string text = s.Kind + ": " + AppPlace.VisibleItems(s) + " items, " + s.CountComplete + " done, " + s.CountActive + " in progress, " + s.Count(State.Failed) + " failed.";
+            string text = WatchSummary.StatusCounts(s, engine.Now, engine.NewsStopped);
             if (engine.NewsStopped) text += " " + (engine.News.Newer != null ? OverviewModel.ReplacedText : IntuneNews.Since(engine.News.LastUtc, DateTime.UtcNow)) + ".";
             return text;
         }
@@ -968,7 +968,7 @@ namespace TrackVice
             overall.Invalidate();
             BindSupport();
             cItems.Count = AppPlace.VisibleItems(s);
-            cActive.Count = s.CountActive;
+            cActive.Count = AppPlace.VisibleActive(s);
             // An app the device never showed after the deployment finished is not "waiting": it has its own group.
             int quiet = 0;
             foreach (Item ni in layout.NotSeen) if (ni.State == State.Pending || ni.State == State.Unknown) quiet++;
@@ -1246,7 +1246,9 @@ namespace TrackVice
             string took = ItemClock.ListTime(i, now);
             if (took.Length > 0) Field(r, States.IsActive(i.State) ? "Running for" : i.State == State.Pending || i.State == State.Unknown ? "Waiting for" : "Took", took, false);
             if (engine.NewsStopped && i.Origin == Origins.Intune && !States.IsFinal(i.State)) Plain(r, NewsLine(), theme.Text2, null);
-            Field(r, DetailClock.LastLabel(engine.Mode), !i.Expected && i.LastUtc > DateTime.MinValue ? Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, engine.NewsStopped ? DateTime.UtcNow : now) + ")" : null, false);
+            string unheard = TsWatch.IsTsItem(i) ? TsWatch.Unheard(TsWatch.Of(engine.S, now), i, now) : null;
+            if (unheard != null) Plain(r, unheard, theme.Text2, null);
+            else Field(r, DetailClock.LastLabel(engine.Mode), !i.Expected && i.LastUtc > DateTime.MinValue ? Txt.Local(i.LastUtc) + " (" + Txt.Ago(i.LastUtc, engine.NewsStopped ? DateTime.UtcNow : now) + ")" : null, false);
 
             if (i.Attempts.Count > 0)
             {

@@ -766,6 +766,21 @@ namespace TrackVice
             if (selectedKey != null) ScrollTo(IndexOfKey(selectedKey));
         }
 
+        // The keys stand on the chosen row, not on a header or a line the person moved to.
+        public bool KeysOnRow
+        {
+            get { return curHead == null && curLine == null; }
+        }
+
+        // A part of the row is in the window now: the person has not scrolled away from it.
+        public bool InSight(string key)
+        {
+            int k = key == null ? -1 : IndexOfKey(key);
+            if (k < 0 || Map.Height(k) <= 0) return false;
+            int top = Map.Top(k) - ScrollY;
+            return top + Map.Height(k) > 0 && top < ClientSize.Height;
+        }
+
         // ---------- open and fold ----------
 
         void FoldsDone()

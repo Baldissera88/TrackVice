@@ -1,6 +1,7 @@
 namespace TrackVice
 {
     using System;
+    using System.Globalization;
     using System.Collections.Generic;
 
     // The words of the head and the cells of the phase strip. No UI types: the controls only draw what this returns.
@@ -140,6 +141,46 @@ namespace TrackVice
                 if (States.IsActive(i.State) || i.State == State.Failed) return ts.Current != null;
             }
             return true;
+        }
+
+        // True when the session is a task sequence and nothing else: every item the lists show is one of its steps, or an
+        // application one of its steps installed. Then every count is of steps, without the skipped ones, as the headline is.
+        public static bool OnlyTs(Session s, TsView ts, AppLayout layout)
+        {
+            if (s == null || ts == null || !ts.Is || ts.Steps.Count == 0) return false;
+            foreach (Item i in s.Items)
+            {
+                if (i.Expected || i == ts.Run) continue;
+                if (layout != null && (layout.Available.Contains(i) || layout.Duplicates.ContainsKey(i))) continue;
+                if (!ts.Has(i)) return false;
+            }
+            return true;
+        }
+
+        // The tab of the list: "Steps 38" for a session that is only a task sequence, the number its headline counts to,
+        // else "Items 45".
+        public static string ListTab(Session s, DateTime nowUtc)
+        {
+            if (s == null) return "Items";
+            TsView ts = TsWatch.Of(s, nowUtc);
+            if (OnlyTs(s, ts, AppPlace.Of(s, nowUtc))) return "Steps " + ts.Total.ToString(CultureInfo.InvariantCulture);
+            return "Items " + AppPlace.VisibleItems(s).ToString(CultureInfo.InvariantCulture);
+        }
+
+        // The counts of the status bar. A session that is only a task sequence counts its steps as the headline does
+        // ("Task sequence: 14 of 38 steps done, 7 skipped."); any other counts the items the lists show.
+        public static string StatusCounts(Session s, DateTime nowUtc, bool newsStopped)
+        {
+            if (s == null) return "";
+            TsView ts = TsWatch.Of(s, nowUtc);
+            if (OnlyTs(s, ts, AppPlace.Of(s, nowUtc)))
+            {
+                bool stopped = WatchHead.Overall(s, newsStopped) == State.Failed;
+                string t = s.Kind + ": " + TsWatch.Counts(ts, stopped);
+                if (stopped && ts.FailedSteps > 0) t += " " + ts.FailedSteps.ToString(CultureInfo.InvariantCulture) + " failed.";
+                return t;
+            }
+            return s.Kind + ": " + AppPlace.VisibleItems(s) + " items, " + s.CountComplete + " done, " + AppPlace.VisibleActive(s) + " in progress, " + s.Count(State.Failed) + " failed.";
         }
 
         // The head title in at most maxLines lines: two waiting names, then one ("A and 3 more"), then one failed name, then
@@ -285,6 +326,63 @@ namespace TrackVice
             int rest = room - (w * n + gap * (n - 1));
             if (rest > 0) r[n - 1] += rest;
             return r;
+        }
+
+        // The widths of the cells when each has a width it needs to show its name whole (need). While every name fits in an
+        // equal share the cells are equal, as before. Else the room goes where it is needed: a short name gives what it does
+        // not use to a long one, the cell at keep (the phase that runs; -1 for none) is cut last, and the longest names are
+        // cut to the same width. Never under min.
+        public static int[] StripWidths(int[] need, int room, int gap, int min, int keep)
+        {
+            int n = need == null ? 0 : need.Length;
+            int[] eq = StripWidths(n, room, gap, min);
+            if (n == 0) return eq;
+            bool fits = true;
+            for (int k = 0; k < n; k++) if (need[k] > eq[k]) { fits = false; break; }
+            int avail = room - gap * (n - 1);
+            if (fits || avail <= n * min) return eq;
+            int[] want = new int[n];
+            long sum = 0;
+            for (int k = 0; k < n; k++) { want[k] = Math.Max(min, need[k]); sum += want[k]; }
+            int[] w = new int[n];
+            if (sum <= avail)
+            {
+                // Everything fits: what is left over is shared.
+                int spare = (int)(avail - sum);
+                for (int k = 0; k < n; k++) w[k] = want[k] + spare / n;
+                w[n - 1] += spare % n;
+                return w;
+            }
+            // The phase that runs keeps its name when the others still get their least.
+            int left = avail, others = n;
+            bool kept = keep >= 0 && keep < n && want[keep] <= avail - (n - 1) * min;
+            if (kept) { w[keep] = want[keep]; left -= want[keep]; others--; }
+            // The largest width at which the others fit when no cell is wider than it.
+            int lo = min, hi = left;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                long total = 0;
+                for (int k = 0; k < n; k++) if (!(kept && k == keep)) total += Math.Min(want[k], mid);
+                if (total <= left) lo = mid; else hi = mid - 1;
+            }
+            int used = 0;
+            for (int k = 0; k < n; k++)
+            {
+                if (kept && k == keep) continue;
+                w[k] = Math.Min(want[k], lo);
+                used += w[k];
+            }
+            // The few pixels the rounding left go to the cells that were cut.
+            int rest2 = left - used;
+            for (int k = 0; k < n && rest2 > 0; k++)
+            {
+                if ((kept && k == keep) || w[k] >= want[k]) continue;
+                w[k]++;
+                rest2--;
+            }
+            if (rest2 > 0 && others > 0) w[n - 1] += rest2;
+            return w;
         }
     }
 }

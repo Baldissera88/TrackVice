@@ -50,6 +50,12 @@ namespace TrackVice
             get { return Parent != null ? Parent.Name : null; }
         }
 
+        // A step that runs another task sequence. The steps of that one report under their own names and are not in this one.
+        public bool RunsChild
+        {
+            get { return !IsGroup && Type.IndexOf("SubTasksequence", StringComparison.OrdinalIgnoreCase) >= 0; }
+        }
+
         // The place of the node among its brothers, at the top among the roots.
         public int RootIndex;
 
@@ -256,6 +262,10 @@ namespace TrackVice
         readonly HashSet<TsNode> claimed = new HashSet<TsNode>();
         readonly HashSet<string> aliased = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<TsNode, string> sent = new Dictionary<TsNode, string>();
+        // The reported steps taken for steps of a child task sequence: they take no place in this one later either.
+        readonly HashSet<string> foreign = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // The groups that reported that they were skipped as a whole.
+        readonly HashSet<string> skippedGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         DateTime baseUtc;
         bool started;
 
@@ -321,6 +331,11 @@ namespace TrackVice
                 int k = TsMessage.Of(r).Kind;
                 if (k == TsMessage.TsDone) ended = true;
                 string action = SccmCatalog.Str(r, "ActionName");
+                if (k == TsMessage.GroupEvent && (SccmCatalog.Str(r, "LastStatusMsgName") ?? "").IndexOf("skipped", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    string skippedGroup = (string.IsNullOrEmpty(action) ? SccmCatalog.Str(r, "GroupName") : action) ?? "";
+                    if (skippedGroup.Trim().Length > 0) skippedGroups.Add(skippedGroup.Trim());
+                }
                 if (string.IsNullOrEmpty(action) || SccmLoose.Is(r) || !SccmLoose.IsStepKind(k)) continue;
                 long step = SccmCatalog.Int(r, "Step");
                 string key = "ts:" + step.ToString(CultureInfo.InvariantCulture) + ":" + action;
@@ -344,11 +359,14 @@ namespace TrackVice
             {
                 foreach (Reported x in reported)
                 {
-                    if (claim.ContainsKey(x.Key)) continue;
+                    if (claim.ContainsKey(x.Key) || foreign.Contains(x.Key)) continue;
                     foreach (TsNode n in steps)
                     {
                         if (claimed.Contains(n) || !string.Equals(n.Name, x.Action, StringComparison.OrdinalIgnoreCase)) continue;
                         if (pass == 0 && !string.Equals(n.GroupName ?? "", x.Group ?? "", StringComparison.OrdinalIgnoreCase)) continue;
+                        // A step of a child task sequence can have the name of a later step of this one. While the step that
+                        // runs the child has not reported, a step from another group is the child's and takes no place here.
+                        if (pass == 1 && BehindChild(n)) { foreign.Add(x.Key); break; }
                         claim[x.Key] = n;
                         claimed.Add(n);
                         break;
@@ -371,14 +389,50 @@ namespace TrackVice
             {
                 bool done = claimed.Contains(n);
                 State st = done ? State.Pending : n.IsOff ? State.Skipped : ended || n.Index < last ? State.Skipped : State.Pending;
-                string sig = st.ToString() + (n.IsOff ? "|off" : "");
+                string withGroup = !done && !n.IsOff && st == State.Skipped ? SkippedGroupOf(n) : null;
+                string sig = st.ToString() + (n.IsOff ? "|off" : "") + (withGroup != null ? "|group" : "");
                 string was;
                 if (sent.TryGetValue(n, out was) && (done || was == sig)) continue;
                 sent[n] = sig;
-                add.Add(Make(n, st));
+                Obs made = Make(n, st);
+                if (withGroup != null) made.AddInfo(TsWatch.GroupSkipKey, withGroup);
+                add.Add(made);
             }
             started = true;
             b.Obs.InsertRange(0, add);
+        }
+
+        // True when a step that runs a child task sequence stands before the step and has not reported.
+        bool BehindChild(TsNode n)
+        {
+            foreach (TsNode m in steps)
+            {
+                if (m.Index >= n.Index) break;
+                if (m.RunsChild && !m.IsOff && !claimed.Contains(m)) return true;
+            }
+            return false;
+        }
+
+        // The group that reported that it was skipped and holds the step, or null. A group in which a step reported was
+        // not skipped as a whole, whatever a message said.
+        string SkippedGroupOf(TsNode n)
+        {
+            if (skippedGroups.Count == 0) return null;
+            for (TsNode g = n.Parent; g != null; g = g.Parent)
+            {
+                if (!skippedGroups.Contains((g.Name ?? "").Trim())) continue;
+                if (!AnyClaimed(g)) return g.Name;
+            }
+            return null;
+        }
+
+        bool AnyClaimed(TsNode group)
+        {
+            foreach (TsNode c in group.Children)
+            {
+                if (c.IsGroup ? AnyClaimed(c) : claimed.Contains(c)) return true;
+            }
+            return false;
         }
 
         Obs Make(TsNode n, State st)

@@ -27,6 +27,8 @@ namespace TrackVice
         public readonly List<Item> Items = new List<Item>();
         public readonly List<Item> Steps = new List<Item>();
         public int Done, Skipped, Failed, Left;
+        // Of Skipped: the steps the run went past without a word. They are rows, never hidden.
+        public int Unreported;
         public bool HasCurrent;
         public TimeSpan? Took;
     }
@@ -50,6 +52,8 @@ namespace TrackVice
         public DateTime? LastReportUtc;
         // Counted without skipped steps: the number of the current step, how many there are, how many are done.
         public int Number, Total, DoneSteps, SkippedSteps, FailedSteps;
+        // Of SkippedSteps: the steps the run went past without a status message of their own or of their group.
+        public int UnreportedSteps;
         public readonly Dictionary<Item, TimeSpan> Took = new Dictionary<Item, TimeSpan>();
         public readonly Dictionary<Item, string> SubPath = new Dictionary<Item, string>();
         public readonly Dictionary<Item, int> Depth = new Dictionary<Item, int>();
@@ -309,7 +313,12 @@ namespace TrackVice
             {
                 TsGroup g = v.GroupOf[i];
                 if (i.State == State.Failed) { v.FailedSteps++; g.Failed++; }
-                else if (i.State == State.Skipped || i.State == State.NotApplicable) { v.SkippedSteps++; g.Skipped++; }
+                else if (i.State == State.Skipped || i.State == State.NotApplicable)
+                {
+                    v.SkippedSteps++;
+                    g.Skipped++;
+                    if (Unreported(i)) { v.UnreportedSteps++; g.Unreported++; }
+                }
                 else if (Ended(i)) { v.DoneSteps++; g.Done++; }
                 else g.Left++;
                 if (i == v.Current) g.HasCurrent = true;
@@ -324,6 +333,24 @@ namespace TrackVice
         public static bool IsOff(Item i)
         {
             return i != null && i.State == State.Skipped && i.Get(TsPlan.DisabledKey) != null;
+        }
+
+        // Set on a step whose group reported that it was skipped as a whole (TsPlan): the step is known not to have run.
+        public const string GroupSkipKey = "Skipped with its group";
+        public const string UnreportedChip = "Not reported";
+
+        // A step that is known not to have run: switched off in the task sequence, reported as skipped, or in a group that
+        // reported that it was skipped.
+        public static bool KnownSkipped(Item i)
+        {
+            return i != null && i.State == State.Skipped && (i.Get(TsPlan.DisabledKey) != null || i.Get(GroupSkipKey) != null || Reported(i));
+        }
+
+        // A step the run went past without a status message. Nothing says that it was skipped: the message may be lost or
+        // late, so the step stays in the list and says so.
+        public static bool Unreported(Item i)
+        {
+            return i != null && i.State == State.Skipped && !KnownSkipped(i);
         }
 
         // The step said itself that it ended or was skipped: it has an event of its own, not only the task sequence's word.
@@ -461,7 +488,7 @@ namespace TrackVice
             if (v.Current != null)
                 t = StepOf(v) + " \u00b7 " + (v.Known ? "" : "probably ") + Cut(v.Current.DisplayName);
             else if (v.Last != null)
-                t = Plural(v.DoneSteps + v.FailedSteps, "step") + " done \u00b7 last: " + Cut(v.Last.DisplayName);
+                t = Plural(v.DoneSteps + v.FailedSteps, "step") + " done \u00b7 last: " + Cut(v.Last.DisplayName) + (v.Last.State == State.Skipped ? " (skipped)" : "");
             else t = "The task sequence has started";
             if (v.FailedSteps > 0 && failMax > 0)
             {
@@ -490,11 +517,20 @@ namespace TrackVice
         {
             int ran = v.DoneSteps;
             string t = v.HasPlan ? ran + " of " + v.Total + " steps done" : Plural(ran, "step") + " done";
-            if (v.SkippedSteps > 0) t += ", " + v.SkippedSteps + " skipped";
+            t += SkippedTail(v.SkippedSteps, v.UnreportedSteps);
             if (v.FailedSteps > 0 && !stopped) t += "; " + v.FailedSteps + " failed";
             int left = v.Total - v.DoneSteps - v.FailedSteps;
             if (stopped && v.HasPlan && left > 0) t += "; " + left + " had not run when it stopped";
             return t + ".";
+        }
+
+        // ", 6 skipped, 1 not reported": the steps that did not run, and those the run went past without a word.
+        static string SkippedTail(int skipped, int unreported)
+        {
+            string t = "";
+            if (skipped - unreported > 0) t += ", " + (skipped - unreported) + " skipped";
+            if (unreported > 0) t += ", " + unreported + " not reported";
+            return t;
         }
 
         // The right side of a group's header.
@@ -507,41 +543,30 @@ namespace TrackVice
         public static string GroupLine(TsGroup g, bool ended)
         {
             int n = g.Steps.Count - g.Skipped;
+            string skipped = SkippedTail(g.Skipped, g.Unreported);
             string t;
-            if (g.Failed > 0)
-            {
-                t = g.Done + " of " + n + " done \u00b7 " + g.Failed + " failed";
-                if (g.Skipped > 0) t += ", " + g.Skipped + " skipped";
-            }
+            if (g.Failed > 0) t = g.Done + " of " + n + " done \u00b7 " + g.Failed + " failed" + skipped;
             else if (g.Left == 0)
             {
-                if (g.Done == 0) t = g.Skipped > 0 ? g.Skipped + " skipped" : Plural(g.Items.Count, "item");
+                if (g.Done == 0) t = g.Skipped > 0 ? skipped.Substring(2) : Plural(g.Items.Count, "item");
                 else
                 {
-                    t = g.Done + " done";
-                    if (g.Skipped > 0) t += ", " + g.Skipped + " skipped";
+                    t = g.Done + " done" + skipped;
                     string d = g.Took.HasValue ? Txt.DurationShort(g.Took) : "";
                     if (d.Length > 0) t += " \u00b7 " + d;
                 }
             }
-            else if (g.Done == 0 && !g.HasCurrent)
-            {
-                t = g.Left + (ended ? " not run" : " to go");
-                if (g.Skipped > 0) t += ", " + g.Skipped + " skipped";
-            }
-            else
-            {
-                t = g.Done + " of " + n + " done";
-                if (g.Skipped > 0) t += ", " + g.Skipped + " skipped";
-            }
+            else if (g.Done == 0 && !g.HasCurrent) t = g.Left + (ended ? " not run" : " to go") + skipped;
+            else t = g.Done + " of " + n + " done" + skipped;
             return g.Continued ? "continued \u00b7 " + t : t;
         }
 
         // ---------- rows ----------
 
+        // Only a step that is known skipped is hidden. A step the run merely went past stays a row.
         static bool HiddenWhenSkipped(Item i)
         {
-            return i.State == State.Skipped;
+            return KnownSkipped(i);
         }
 
         // The rows of a group. Skipped steps are left out unless showSkipped, and one line says how many. The name of a nested
@@ -640,8 +665,10 @@ namespace TrackVice
             if (i.State == State.Skipped)
             {
                 bool off = IsOff(i);
+                bool unreported = Unreported(i);
                 if (off) r.Chip = "Disabled";
-                r.Sub = Join(kind, off ? "switched off in the task sequence" : Reported(i) ? "its condition was not met" : "the run went past it");
+                else if (unreported) { r.Chip = UnreportedChip; r.Level = WatchHead.Quiet; }
+                r.Sub = Join(kind, off ? "switched off in the task sequence" : unreported ? "the run went past it without a status message" : i.Get(GroupSkipKey) != null ? "its group was skipped" : "its condition was not met");
                 r.Time = "";
                 r.Quiet = true;
                 return r;
@@ -685,6 +712,25 @@ namespace TrackVice
             return own;
         }
 
+        // The chosen row moves to the step that runs now only while it still stands on the row that was chosen for the person
+        // (followed), and that row is in the window. Never after the person picked a row (picked), when a row was asked for
+        // (asked), while the keys stand on a header or a line (keysOnRow false), or after they scrolled the row out of sight:
+        // then the choice and the list stay where they put them, and following goes on when that row is in sight again.
+        public static bool Follows(bool picked, bool asked, string selected, string followed, string current, bool keysOnRow, bool selectedInSight)
+        {
+            if (picked || asked || !keysOnRow || !selectedInSight) return false;
+            if (current == null || selected == null || followed == null) return false;
+            return selected == followed && current != selected;
+        }
+
+        // Whether the list scrolls to a row that a refresh chose. In a task sequence the choice moves by itself from step to
+        // step and from group to group, so the list scrolls only when the row it leaves was in the window (or there was none,
+        // or the row was asked for): a list the person scrolled away from the running step stays where they put it.
+        public static bool MayScroll(bool taskSequence, bool asked, bool hadRow, bool leftRowInSight)
+        {
+            return !taskSequence || asked || !hadRow || leftRowInSight;
+        }
+
         static string Join(string a, string b)
         {
             return string.IsNullOrEmpty(a) ? b : string.IsNullOrEmpty(b) ? a : a + " \u00b7 " + b;
@@ -708,6 +754,24 @@ namespace TrackVice
                 v.Apps.TryGetValue(i, out apps);
                 return "Running now: it has installed " + apps + (apps == 1 ? " application" : " applications") + " from its list so far. A status message comes for each application that ended, not for the one that is being installed.";
             }
+            if (Unreported(i)) return UnreportedText;
+            return null;
+        }
+
+        public const string UnreportedText = "No status message came for this step, and a later step has reported. It was skipped, or its message is late or lost: nothing says which.";
+        public const string NotYetText = "Not reported yet. A status message comes when the step has ended.";
+
+        // What the classic details say of a step that has said nothing itself, instead of a time it was last heard of: why it
+        // is probably the one that runs, that the run went past it, that it is switched off, or that its turn has not come.
+        // Null for a step that reported and for anything that is not a step of the task sequence.
+        public static string Unheard(TsView v, Item i, DateTime nowUtc)
+        {
+            if (v == null || i == null || !v.Has(i) || !IsStep(i) || Reported(i)) return null;
+            string why = Explain(v, i, nowUtc, null);
+            if (why != null) return why;
+            if (IsOff(i)) return "Switched off in the task sequence: it does not run.";
+            if (i.Get(GroupSkipKey) != null) return "Its group was skipped, so it did not run.";
+            if (i.State == State.Pending || i.State == State.Unknown) return v.Ended ? "The task sequence ended before this step." : NotYetText;
             return null;
         }
     }

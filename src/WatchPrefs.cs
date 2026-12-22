@@ -80,6 +80,12 @@ namespace TrackVice
             return b.ToString().Trim();
         }
 
+        // The name the folds of a device are kept under: "" for a device without a name, which has none.
+        public static string FoldsKey(string computer)
+        {
+            return Name(computer);
+        }
+
         // The groups this device's user opened or folded: group key to open.
         public Dictionary<string, bool> Folds(string computer)
         {

@@ -138,8 +138,9 @@ namespace TrackVice
         // The groups of the list as built last, and the device whose remembered folds the list holds.
         List<WatchGroup> groups = new List<WatchGroup>();
         string foldsFor;
-        // The step of a task sequence the list marked as running at the last build: the chosen row follows it.
-        string lastCurrent;
+        // The step of a task sequence that was chosen for the person because it runs: the chosen row follows the step that
+        // runs while it still stands there.
+        string followed;
         TsView tsView;
         readonly Dictionary<int, V3ItemList.Entry> lineBefore = new Dictionary<int, V3ItemList.Entry>();
 
@@ -295,10 +296,12 @@ namespace TrackVice
             Session s = w.S;
             DateTime clock = w.NowUtc;
             // The remembered folds are read once per device: what the user does after that lives in the list.
-            if (!ignoreFolds && w.Computer != null && !string.Equals(foldsFor, w.Computer, StringComparison.Ordinal))
+            // A device without a name has no remembered folds, and does not keep those of the device shown before it.
+            string foldsOf = WatchPrefs.FoldsKey(w.Computer);
+            if (!ignoreFolds && !string.Equals(foldsFor, foldsOf, StringComparison.Ordinal))
             {
-                view.List.SetChosen(Prefs.Folds(w.Computer));
-                foldsFor = w.Computer;
+                view.List.SetChosen(foldsOf.Length > 0 ? Prefs.Folds(foldsOf) : null);
+                foldsFor = foldsOf;
             }
             // A task sequence is one list in its own order, with its skipped steps behind a line unless they were asked for.
             bool showSkipped = Prefs.ShowSkipped;
@@ -375,8 +378,9 @@ namespace TrackVice
             // The step that runs now (or probably does) is the row to look at: it is chosen, and the choice follows it from
             // step to step until the user picks a row.
             string curKey = ts.Is && ts.Current != null && inOpen.ContainsKey(ts.Current.Key) ? ts.Current.Key : null;
-            bool follow = curKey != null && !userPicked && wantItem == null && selectedKey != null && selectedKey == lastCurrent && curKey != lastCurrent;
-            lastCurrent = curKey;
+            // Never from under a person who reads another row, moved the keys to a header, or scrolled the row out of sight.
+            bool wasInSight = view.List.InSight(selectedKey), hadRow = selectedKey != null;
+            bool follow = TsWatch.Follows(userPicked, wantItem != null, selectedKey, followed, curKey, view.List.KeysOnRow, wasInSight);
             string want = wantItem;
             bool wantFixed = want != null;
             wantItem = null;
@@ -391,6 +395,9 @@ namespace TrackVice
             if (want != null && !wantFixed && !kept && !inOpen.ContainsKey(want) && s.Find(want) != null && first != null) want = null;
             if (want == null || s.Find(want) == null) want = firstFailed != null ? firstFailed.Key : curKey != null ? curKey : firstActive != null ? firstActive.Key : first != null ? first.Key : null;
             view.List.EmptyText = s.Items.Count == 0 ? "Items show up here as soon as a deployment starts." : ts.Is ? "The task sequence has started. Its steps show here as they report." : "No items.";
+            // The row that was chosen for the person because it runs is the one to follow from.
+            if (!userPicked && !wantFixed && want != null && want == curKey) followed = want;
+            else if (want != followed) followed = null;
             bool changed = want != selectedKey;
             view.List.SetEntries(entries, want);
             // Every group is folded and nothing asked for a row: the last group opens, so the details show a row that is in sight.
@@ -411,10 +418,10 @@ namespace TrackVice
             selectedKey = want;
             if (want != null) view.List.Select(want, false);
             view.TopBar.SelectedPhase = want != null ? view.List.PhaseOf(want) : null;
-            view.Tabs.SetTexts("Items " + AppPlace.VisibleItems(s), "Timeline " + s.Events.Count, "Gantt", "Findings " + s.Findings.Count, "Session");
+            view.Tabs.SetTexts(WatchSummary.ListTab(s, clock), "Timeline " + s.Events.Count, "Gantt", "Findings " + s.Findings.Count, "Session");
             ShowDetails(w);
             view.Lay();
-            if (changed) view.List.ScrollToSelected();
+            if (changed && TsWatch.MayScroll(ts.Is, wantFixed, hadRow, wasInSight)) view.List.ScrollToSelected();
         }
 
         // The line under the name: the ESP step Apps says what it waits for, and "finished: success" is left out of Done rows.
