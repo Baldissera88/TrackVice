@@ -241,6 +241,9 @@ namespace TrackVice
         readonly List<Dictionary<string, object>> all = new List<Dictionary<string, object>>();
 
         readonly bool longRun;
+        // Minutes the demo's clock is ahead: the runs are that much further on. A picture sets AheadAtStart (--at, in minutes).
+        public double Ahead;
+        public static double AheadAtStart;
 
         public DemoSccm(DateTime nowUtc) : this(nowUtc, false)
         {
@@ -251,6 +254,7 @@ namespace TrackVice
         {
             t0 = nowUtc;
             longRun = withLongRun;
+            Ahead = AheadAtStart;
             if (longRun) RunLong();
             Run(16777301, "P0120006", "P0100231", 23, true, false);
             Run(16777288, "P0120006", "P0100231", 80, true, false);
@@ -321,7 +325,7 @@ namespace TrackVice
         // Rows up to the demo's clock, so the running task sequence moves on while the demo is open.
         DateTime Clock
         {
-            get { return t0.AddMinutes((DateTime.UtcNow - opened).TotalMinutes * Speed); }
+            get { return t0.AddMinutes(Ahead + (DateTime.UtcNow - opened).TotalMinutes * Speed); }
         }
 
         public List<Dictionary<string, object>> Query(string wql)

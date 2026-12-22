@@ -207,6 +207,8 @@ namespace TrackVice
                 else if (low == "--customer" && i + 1 < args.Length) o.Customer = args[++i];
                 else if (low == "--fold") o.Fold = true;
                 else if (low == "--rows" && i + 1 < args.Length) o.Rows = args[++i].ToLowerInvariant();
+                // --skipped show: a picture of Watch with the skipped steps of a task sequence as rows.
+                else if (low == "--skipped" && i + 1 < args.Length) o.ShowSkipped = args[++i].ToLowerInvariant() == "show";
                 else if (low == "--groups" && i + 1 < args.Length) o.Groups = args[++i].ToLowerInvariant();
                 else if (low == "--top" && i + 1 < args.Length) o.TopFolded = args[++i].ToLowerInvariant() == "fold";
                 else if (low == "--details" && i + 1 < args.Length) o.DetailsFolded = args[++i].ToLowerInvariant() == "fold";
@@ -254,6 +256,7 @@ namespace TrackVice
         public bool Fold, Offline;
         // Pictures of Watch: --rows compact|comfortable, --groups open|folded|auto, --top fold, --details fold.
         public string Rows, Groups;
+        public bool ShowSkipped;
         public bool TopFolded, DetailsFolded;
         // Set by an update that restarted TrackVice while it watched this device.
         public bool ResumeWatch;

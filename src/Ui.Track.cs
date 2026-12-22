@@ -172,6 +172,9 @@ namespace TrackVice
 
         // The apps by target (3.0.5): the phases the list shows, and the apps that sit in no phase (waiting, not seen, available).
         public AppLayout AppsLayout;
+        // The task sequence of the session, or null: the step that probably runs now says so, and a step known from status
+        // messages has the time it took.
+        public TsView Ts;
 
         // A pill that changes state fades from the old colour to the new one.
         sealed class Fade
@@ -961,8 +964,9 @@ namespace TrackVice
             int x = r.X + TextX;
             int right = r.Right - Dpi.S(16);
             bool active = States.IsActive(i.State) && !i.Expected;
-            Color sc = i.Expected ? T.Text3 : PillColor(i);
-            string dur = ItemClock.ListTime(i, nowUtc);
+            string nowText = TsWatch.NowText(Ts, i);
+            Color sc = i.Expected ? T.Text3 : nowText != null ? StateLook.Color(State.Installing, T) : PillColor(i);
+            string dur = TsWatch.ListTime(Ts, i, nowUtc);
             string tries = i.Attempts.Count > 1 ? "×" + i.Attempts.Count : null;
             Font num = T.Num(Fonts.Ui);
             Color durC = dim ? T.Text3 : T.Text2;
@@ -972,7 +976,7 @@ namespace TrackVice
             if (r.Width >= WideAt)
             {
                 // One line: pill column (with its bar while running), tries, time.
-                string st = StateLook.StateText(i);
+                string st = nowText ?? StateLook.StateText(i);
                 // The column grows for a long verdict chip ("Installed · Intune waiting"), up to MaxPill, so it is not cut.
                 int need = ListLook.PillWidth(st);
                 int durW = Dpi.S(84), col = Math.Max(Dpi.S(136), Math.Min(need, Dpi.S(MaxPill)));
@@ -988,7 +992,7 @@ namespace TrackVice
             else
             {
                 // Stacked at the right: the pill beside the name, the time (and the bar while running) beside the meta line.
-                string st = StateLook.PillText(i);
+                string st = nowText ?? StateLook.PillText(i);
                 int pw = Math.Min(Dpi.S(MaxPill), ListLook.PillWidth(st));
                 RectangleF pr = new RectangleF(right - pw, r.Y + Dpi.S(7), pw, ph);
                 ListLook.Pill(g, st, pr, sc, under, T, i.Expected);
@@ -1026,12 +1030,13 @@ namespace TrackVice
             ListLook.Tile(g, i, new RectangleF(r.X + Dpi.S(26), r.Y + (r.Height - tile) / 2f, tile, tile), T, under);
             int x = r.X + TextX;
             int right = r.Right - Dpi.S(16);
-            Color sc = i.Expected ? T.Text3 : PillColor(i);
-            string dur = ItemClock.ListTime(i, nowUtc);
+            string nowText = TsWatch.NowText(Ts, i);
+            Color sc = i.Expected ? T.Text3 : nowText != null ? StateLook.Color(State.Installing, T) : PillColor(i);
+            string dur = TsWatch.ListTime(Ts, i, nowUtc);
             string tries = i.Attempts.Count > 1 ? "\u00d7" + i.Attempts.Count : null;
             Font num = T.Num(Fonts.Ui);
             bool wide = r.Width >= WideAt;
-            string st = wide ? StateLook.StateText(i) : StateLook.PillText(i);
+            string st = nowText ?? (wide ? StateLook.StateText(i) : StateLook.PillText(i));
             int need = ListLook.PillWidth(st);
             int durW = Dpi.S(wide ? 84 : 64);
             int col = Math.Max(Dpi.S(wide ? 136 : 80), Math.Min(need, Dpi.S(MaxPill)));

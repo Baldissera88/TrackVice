@@ -540,6 +540,7 @@ namespace TrackVice
                 r.Tab = start.Tab;
                 r.Offline = start.Offline;
                 r.Rows = start.Rows;
+                r.ShowSkipped = start.ShowSkipped;
                 r.Groups = start.Groups;
                 r.TopFolded = start.TopFolded;
                 r.DetailsFolded = start.DetailsFolded;

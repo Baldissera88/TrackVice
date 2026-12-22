@@ -138,6 +138,10 @@ namespace TrackVice
         // The groups of the list as built last, and the device whose remembered folds the list holds.
         List<WatchGroup> groups = new List<WatchGroup>();
         string foldsFor;
+        // The step of a task sequence the list marked as running at the last build: the chosen row follows it.
+        string lastCurrent;
+        TsView tsView;
+        readonly Dictionary<int, V3ItemList.Entry> lineBefore = new Dictionary<int, V3ItemList.Entry>();
 
         static WatchPrefs Prefs
         {
@@ -166,6 +170,7 @@ namespace TrackVice
             view.Tabs.ExpandAllClicked += delegate { Safe.Run(delegate { view.List.ExpandAll(); }); };
             view.Tabs.CollapseAllClicked += delegate { Safe.Run(delegate { view.List.CollapseAll(); }); };
             view.List.SelectionChanged += delegate (string key) { Safe.Run(delegate { Picked(key); }); };
+            view.List.LinkClicked += delegate { Safe.Run(delegate { Prefs.ShowSkipped = !Prefs.ShowSkipped; lastSig = null; Refresh(true); }); };
             view.Details.bCopy.Click += Safe.Wrap(delegate
             {
                 WatchHead.Explain e = view.Details.Info;
@@ -295,11 +300,16 @@ namespace TrackVice
                 view.List.SetChosen(Prefs.Folds(w.Computer));
                 foldsFor = w.Computer;
             }
-            groups = WatchGroups.Build(s, clock);
+            // A task sequence is one list in its own order, with its skipped steps behind a line unless they were asked for.
+            bool showSkipped = Prefs.ShowSkipped;
+            groups = WatchGroups.Build(s, clock, showSkipped);
+            tsView = TsWatch.Of(s, clock);
+            TsView ts = tsView;
             AppLayout layout = AppPlace.Of(s, clock);
             List<V3ItemList.Entry> entries = new List<V3ItemList.Entry>();
             Item firstFailed = null, firstActive = null, first = null;
             Dictionary<string, bool> inOpen = new Dictionary<string, bool>();
+            Dictionary<string, bool> rowKeys = new Dictionary<string, bool>();
             foreach (WatchGroup g in groups)
             {
                 V3ItemList.Entry h = new V3ItemList.Entry();
@@ -310,43 +320,88 @@ namespace TrackVice
                 h.GroupKey = g.Key;
                 entries.Add(h);
                 bool visible = WatchGroups.IsOpen(g, view.List.Chosen);
-                foreach (Item i in g.Items)
+                List<Item> shown = new List<Item>();
+                if (g.Rows == null) shown.AddRange(g.Items);
+                else
                 {
+                    foreach (TsRow tr in g.Rows)
+                    {
+                        if (tr.Kind == TsRow.Step) { shown.Add(tr.Item); continue; }
+                        // The name of a nested group, or the line of the hidden skipped steps: it stands before the next item.
+                        V3ItemList.Entry ln = new V3ItemList.Entry();
+                        ln.Phase = g.Name;
+                        ln.GroupKey = g.Key;
+                        ln.LineText = tr.Text;
+                        ln.LinkText = tr.Kind == TsRow.Hidden ? TsWatch.ShowSkipped : null;
+                        ln.Indent = tr.Indent;
+                        lineBefore[shown.Count] = ln;
+                    }
+                }
+                for (int n = 0; n <= shown.Count; n++)
+                {
+                    V3ItemList.Entry before;
+                    if (lineBefore.TryGetValue(n, out before)) entries.Add(before);
+                    if (n == shown.Count) break;
+                    Item i = shown[n];
                     V3ItemList.Entry en = new V3ItemList.Entry();
                     en.Phase = g.Name;
-                    en.PhaseKey = i.PhaseKey;
+                    en.PhaseKey = g.Ts ? g.PhaseKey : i.PhaseKey;
                     en.GroupKey = g.Key;
-                    en.Row = WatchHead.Row(i, clock, layout);
-                    en.Row.Sub = RowSub(s, i, en.Row);
+                    if (g.Ts) en.Row = TsWatch.Row(ts, i, clock, layout);
+                    else
+                    {
+                        en.Row = WatchHead.Row(i, clock, layout);
+                        en.Row.Sub = RowSub(s, i, en.Row);
+                    }
                     if (layout.Available.Contains(i)) en.Row.Sub = ExpectedApps.KindText(i) + " \u00b7 available in Company Portal";
                     entries.Add(en);
+                    rowKeys[i.Key] = true;
                     if (!visible) continue;
                     if (first == null) first = i;
                     if (firstFailed == null && i.State == State.Failed) firstFailed = i;
                     if (firstActive == null && States.IsActive(i.State)) firstActive = i;
                     inOpen[i.Key] = true;
                 }
+                lineBefore.Clear();
             }
+            if (showSkipped && ts.Is && ts.SkippedSteps > 0)
+            {
+                // At the end of the list: the way back.
+                V3ItemList.Entry ln = new V3ItemList.Entry();
+                ln.LineText = TsWatch.ShownText;
+                ln.LinkText = TsWatch.HideSkipped;
+                entries.Add(ln);
+            }
+            // The step that runs now (or probably does) is the row to look at: it is chosen, and the choice follows it from
+            // step to step until the user picks a row.
+            string curKey = ts.Is && ts.Current != null && inOpen.ContainsKey(ts.Current.Key) ? ts.Current.Key : null;
+            bool follow = curKey != null && !userPicked && wantItem == null && selectedKey != null && selectedKey == lastCurrent && curKey != lastCurrent;
+            lastCurrent = curKey;
             string want = wantItem;
             bool wantFixed = want != null;
             wantItem = null;
             if (want == null) want = selectedKey;
             if (want == null && SelectedItem != null) want = SelectedItem();
+            if (follow) want = curKey;
+            // A row that is not in the list (a hidden skipped step, the item that stands for the whole task sequence) cannot be chosen.
+            if (want != null && !rowKeys.ContainsKey(want)) want = null;
             // A choice nobody asked for must sit in a group that is open: the details never show a hidden row.
             bool kept = userPicked && want != null && want == selectedKey && s.Find(want) != null;
             if (!kept) userPicked = false;
             if (want != null && !wantFixed && !kept && !inOpen.ContainsKey(want) && s.Find(want) != null && first != null) want = null;
-            if (want == null || s.Find(want) == null) want = firstFailed != null ? firstFailed.Key : firstActive != null ? firstActive.Key : first != null ? first.Key : null;
-            view.List.EmptyText = s.Items.Count == 0 ? "Items show up here as soon as a deployment starts." : "No items.";
+            if (want == null || s.Find(want) == null) want = firstFailed != null ? firstFailed.Key : curKey != null ? curKey : firstActive != null ? firstActive.Key : first != null ? first.Key : null;
+            view.List.EmptyText = s.Items.Count == 0 ? "Items show up here as soon as a deployment starts." : ts.Is ? "The task sequence has started. Its steps show here as they report." : "No items.";
             bool changed = want != selectedKey;
             view.List.SetEntries(entries, want);
             // Every group is folded and nothing asked for a row: the last group opens, so the details show a row that is in sight.
             if (want == null && groups.Count > 0)
             {
                 WatchGroup lastGroup = groups[groups.Count - 1];
-                if (lastGroup.Items.Count > 0)
+                Item firstRow = null;
+                foreach (Item i in lastGroup.Items) if (rowKeys.ContainsKey(i.Key)) { firstRow = i; break; }
+                if (firstRow != null)
                 {
-                    want = lastGroup.Items[0].Key;
+                    want = firstRow.Key;
                     autoOpening = true;
                     try { view.List.OpenGroup(lastGroup.Key, false); }
                     finally { autoOpening = false; }
@@ -388,7 +443,11 @@ namespace TrackVice
             if (w == null || w.S == null || selectedKey == null) { view.Details.Set(null, false, false); return; }
             Item i = w.S.Find(selectedKey);
             if (i == null) { view.Details.Set(null, false, false); return; }
-            view.Details.Set(WatchHead.Of(w.S, i, w.NowUtc), ItemFacts.Of(w.S, i, w.NowUtc, w.Mode), w.IntuneKnown, i.LogFile != null);
+            WatchHead.Explain e = WatchHead.Of(w.S, i, w.NowUtc);
+            // A step of a task sequence: why it is "probably" the one that runs, and how long it took when only its end is known.
+            string more = TsWatch.Explain(tsView, i, w.NowUtc, e.What);
+            if (more != null) e.What = more;
+            view.Details.Set(e, ItemFacts.Of(w.S, i, w.NowUtc, w.Mode), w.IntuneKnown, i.LogFile != null);
         }
 
         void Picked(string key)
@@ -460,6 +519,7 @@ namespace TrackVice
             if (r != null)
             {
                 if (r.Rows == "compact" || r.Rows == "comfortable") Prefs.Compact = r.Rows == "compact";
+                if (r.ShowSkipped) Prefs.ShowSkipped = true;
                 if (r.TopFolded) Prefs.TopFolded = true;
                 if (r.DetailsFolded) Prefs.DetailsFolded = true;
                 ignoreFolds = r.Groups == "auto" || r.Groups == "open" || r.Groups == "folded";
