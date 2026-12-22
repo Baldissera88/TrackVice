@@ -844,7 +844,7 @@ namespace TrackVice
                         {
                             string text = SignInText.Code(c, s.ClientId);
                             if (azure) { armCode = c; armText = text; } else { graphCode = c; graphText = text; }
-                            links.Show(c, delegate { s.UseCode(); }, delegate { s.UseAnotherAccount(); }, delegate { Menus.Copy(AdminConsent.Message(s.Tenant, s.ClientId, s.Scopes)); note.Say(AdminConsent.Copied, false); });
+                            links.Show(c, delegate { s.UseCode(); }, delegate { s.UseAnotherAccount(); }, delegate { AdminCopy.Copy(s.Tenant, s.ClientId, s.Scopes); note.Say(AdminConsent.Copied, false); });
                             Rebuild();
                             if (!demo) { if (c.IsBrowser) note.Say("Your browser opened the sign-in page. Sign in there. TrackVice waits.", false); else SignIn(azure); }
                         });
@@ -873,7 +873,7 @@ namespace TrackVice
                 else graphText = who + ". It can add platform scripts and read group names.";
             }, delegate
             {
-                links.Hide();
+                links.ShowAdmin(delegate { AdminCopy.Copy(s.Tenant, s.ClientId, s.Scopes); note.Say(AdminConsent.Copied, false); });
                 if (azure) { armText = ""; armCode = null; armIn = null; }
                 else { graphText = ""; graphCode = null; graphIn = null; }
             });
