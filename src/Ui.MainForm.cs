@@ -162,6 +162,7 @@ namespace TrackVice
                 if (start.Shot == null) AgentCatalog.Seen = delegate (Session x) { AgentSeen.Add(IntuneKey, x, DateTime.UtcNow); };
                 TakeHistory();
                 CheckYourStorage();
+                Safe.Run(delegate { CheckCustomerStorages(); });
                 StartTrace.Mark("storage checked");
                 StartUpdateCheck();
                 StartTrace.Mark("update check started");

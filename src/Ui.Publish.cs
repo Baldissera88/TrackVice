@@ -127,6 +127,16 @@ namespace TrackVice
                 delegate (UpdateLocation p, string v) { UpdatePlacesUi.SaveLink(p, v); });
         }
 
+        // The same window with only the places of these customers turned on, for the banner after an update.
+        public static PublishDialog ForCustomers(Theme t, List<string> names)
+        {
+            PublishDialog d = ForCustomer(t);
+            d.only = names;
+            return d;
+        }
+
+        List<string> only;
+
         // Made-up key and places, for screenshots. page is publish (three places), publish-none or publish-link (no place, box shown).
         public static PublishDialog ForDemo(Theme t, string page)
         {
@@ -160,7 +170,7 @@ namespace TrackVice
             {
                 string v = ExeVersion();
                 ticks.Clear();
-                foreach (UpdateLocation p in places) ticks[p.Key] = v != null && p.Wanted(v);
+                foreach (UpdateLocation p in places) ticks[p.Key] = v != null && p.Wanted(v) && (only == null || p.Customers.Exists(delegate (string c) { return only.Contains(c); }));
             }
             BuildAll();
         }
