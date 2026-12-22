@@ -237,8 +237,9 @@ namespace TrackVice
             int ageW = Dpi.S(78);
             if (right - cx > ageW + Dpi.S(30)) { Draw.Text(g, row.Age, Fonts.Small, new Rectangle(cx, top, ageW, h), plain, Draw.Line); cx += ageW + Dpi.S(8); }
             int rw = right - cx;
-            if (rw > Dpi.S(30) && row.Reason.Length > 0)
-                Draw.Text(g, Fit.Text(row.Reason, Fonts.Small, rw), Fonts.Small, new Rectangle(cx, top, rw, h), row.Group == MobileGroup.Attention ? Theme.Readable(T.ErrFg, fill) : plain, Draw.Line);
+            string reason = row.CompactReason;
+            if (rw > Dpi.S(30) && reason.Length > 0)
+                Draw.Text(g, Fit.Text(reason, Fonts.Small, rw), Fonts.Small, new Rectangle(cx, top, rw, h), row.Group == MobileGroup.Attention ? Theme.Readable(T.ErrFg, fill) : plain, Draw.Line);
         }
 
         // ---------- mouse and keys ----------
@@ -398,6 +399,8 @@ namespace TrackVice
             this.host = host ?? new MobileHost();
             this.dialog = dialog;
             model = new MobileViewModel(MobileSeam.Verdicts());
+            // Only a phone the person opens is read, so none is opened for them.
+            model.AutoSelect = false;
             DoubleBuffered = true;
             AccessibleName = MobilePageText.PageTitle;
             title.Text = MobilePageText.PageTitle;
@@ -752,7 +755,7 @@ namespace TrackVice
                     MobileRow sel = model.SelectedRow();
                     list.SetEntries(model.Entries(), sel != null ? sel.Id : null);
                     if (sel != null) { ReadOneIfNeeded(false); details.Set(model.Detail(sel.Id)); }
-                    else details.SetEmpty("No phone is chosen.");
+                    else details.SetEmpty(model.Selected != null && model.RowOf(model.Selected) != null ? "The phone you opened is not among the phones shown." : "Open a phone to read its apps, profiles and compliance.");
                     list.EmptyText = model.Total > 0 ? "No phones match." : "No phones.";
                 }
                 SetCard(c);

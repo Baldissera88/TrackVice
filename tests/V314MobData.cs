@@ -37,10 +37,14 @@ namespace TrackVice.Tests
             Reader.Clock = delegate { return Clock; };
         }
 
+        // True: the connection is gone, and every call fails the way a lost connection does.
+        public bool Down;
+
         void Before(string url)
         {
             Asked.Add(url);
             Clock = Clock.AddMilliseconds(CallMs);
+            if (Down) throw new GraphException("Could not reach graph.microsoft.com: the operation has timed out.");
             foreach (KeyValuePair<string, int> k in WaitFor) if (url.Contains(k.Key)) throw V310FakeGraph.Wait(Clock.AddSeconds(k.Value), k.Value);
             foreach (KeyValuePair<string, int> k in new Dictionary<string, int>(WaitOnce))
             {

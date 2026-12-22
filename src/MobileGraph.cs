@@ -351,8 +351,15 @@ namespace TrackVice
         }
 
         // Where the read of one phone stands between two requests.
-        sealed class Job
+        sealed class Job : IMobileRound
         {
+            public void NewRound()
+            {
+                Lost = false;
+                LostWhy = null;
+                Crash = null;
+            }
+
             // The connection is gone: nothing more is sent for this phone.
             public bool Lost;
             public string LostWhy;

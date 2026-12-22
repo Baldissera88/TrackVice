@@ -77,8 +77,8 @@ namespace TrackVice.Tests
                 return inner(url);
             };
             MobileDetail d = Source(g).ReadDetail(Phone(true));
-            T.Eq(1, g.Batches, "calls: one batch carries compliance, profiles, the profiles report and the apps");
-            T.Eq(1, g.Posts.FindAll(delegate (string u) { return u.EndsWith("$batch", StringComparison.Ordinal); }).Count, "calls: one HTTP request for a phone with nothing wrong");
+            T.Eq(1, g.Batches, "calls: one batch carries compliance, profiles and the apps (3.1.4: the profiles report goes alone after it)");
+            T.Eq(1, g.Posts.FindAll(delegate (string u) { return u.EndsWith("$batch", StringComparison.Ordinal); }).Count, "calls: one batch for a phone with nothing wrong");
             T.Check(Count(g.Gets, "/mobileAppIntentAndStates") == 1 && Count(g.Gets, "/users/00000000-0000-0000-0000-0000000000b1/mobileAppIntentAndStates/" + Id) == 1, "calls: the apps of this phone are asked for, once");
             T.Eq(4, d.Apps.Count, "primary: four apps of this phone");
             T.Check(d.Problems.Count == 0, "primary: no problem line");

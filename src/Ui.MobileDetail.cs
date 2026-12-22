@@ -548,14 +548,31 @@ namespace TrackVice
             headButtons = tight && !folded && view != null && need > 0 && head.Width - Dpi.S(16) - Dpi.S(50) - need >= Dpi.S(80) ? need : 0;
             Panel into = headButtons > 0 ? head : foot;
             foreach (FlatButton b in all) if (b.Parent != into) into.Controls.Add(b);
-            foot.Visible = !folded && headButtons == 0;
-            int x = headButtons > 0 ? head.Width - Dpi.S(50) - need : Dpi.S(12), y = (into.Height - bIntune.Height) / 2;
+            // No phone is open: there is nothing the buttons could act on, so their bar is not drawn either.
+            foot.Visible = !folded && headButtons == 0 && view != null;
+            if (headButtons > 0)
+            {
+                int hx = head.Width - Dpi.S(50) - need, hy = (head.Height - bIntune.Height) / 2;
+                foreach (FlatButton b in all)
+                {
+                    if (!Wanted(b)) continue;
+                    b.Location = new Point(hx, hy);
+                    hx += b.Width + Dpi.S(8);
+                }
+                return;
+            }
+            // At the foot the buttons take a second row when one does not hold them: none is cut off.
+            int left = Dpi.S(12), rowH = Dpi.S(40), x = left, row = 0;
+            int room = Math.Max(Dpi.S(120), foot.Width - left);
             foreach (FlatButton b in all)
             {
                 if (!Wanted(b)) continue;
-                b.Location = new Point(x, y);
+                if (x > left && x + b.Width > room) { row++; x = left; }
+                b.Location = new Point(x, Dpi.S(6) + row * rowH + (rowH - b.Height) / 2);
                 x += b.Width + Dpi.S(8);
             }
+            int fh = Dpi.S(12) + (row + 1) * rowH;
+            if (foot.Height != fh) foot.Height = fh;
         }
 
         // The width the buttons take in the head; 0 when they are at the foot.

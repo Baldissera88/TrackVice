@@ -26,6 +26,59 @@ namespace TrackVice.Tests
             OneGoReadSendsNothingTwice();
             SameCallerTwice();
             CancelStops();
+            ConnectionGone();
+            OnItsOwnThread();
+        }
+
+        static void ConnectionGone()
+        {
+            V314MobData x = new V314MobData();
+            x.Down = true;
+            MobileDevice d = V314MobData.Phone("a01", "CON-IPH-0142");
+            Seen s = Ask(x, d, false);
+            x.Reader.Drain();
+            T.Check(s.Ended == 1 && States(s.Last) == "Failed,Failed,Failed,Failed", "gone: every part says it was not read, and the read ends");
+            T.Eq(0, x.Reports.Count, "gone: the report is not sent into a connection that is gone");
+            T.Check(s.Last.Problems.Count == 3 && s.Last.Problems.TrueForAll(delegate (string p) { return p.Contains("Could not reach"); }), "gone: each line says why");
+            int sent = x.Asked.Count;
+            for (int i = 0; i < 1000; i++) x.Reader.Step();
+            x.Clock = Now.AddSeconds(5);
+            Ask(x, d, false);
+            x.Reader.Drain();
+            T.Eq(sent, x.Asked.Count, "gone: opening the phone again a moment later sends nothing");
+            // The connection is back: opening the phone reads it, and the lost connection of before is not held against it.
+            x.Down = false;
+            x.Clock = Now.AddSeconds(40);
+            Seen back = Ask(x, d, false);
+            x.Reader.Drain();
+            T.Check(States(back.Last) == "Read,Read,Read,Read" && back.Last.Problems.Count == 0 && back.Last.Apps.Count == 2, "gone: when the connection is back the phone is read in full");
+        }
+
+        // The reader as the page runs it: on a thread of its own, with the real clock. Graph asks to wait one second for the
+        // apps; the read ends by itself after it, with one more call.
+        static void OnItsOwnThread()
+        {
+            V314MobData x = new V314MobData();
+            x.Source.Clock = delegate { return DateTime.UtcNow; };
+            x.Reader.Clock = delegate { return DateTime.UtcNow; };
+            x.Reader.Manual = false;
+            x.WaitOnce[V314MobData.Apps] = 1;
+            MobileDetail last = null;
+            int shots = 0;
+            System.Threading.ManualResetEvent ended = new System.Threading.ManualResetEvent(false);
+            object gate = new object();
+            x.Reader.Ask(V314MobData.Phone("a01", "CON-IPH-0142"), false,
+                delegate (MobileDetail d) { lock (gate) { last = d; shots++; } },
+                delegate (bool ok) { ended.Set(); });
+            bool done = ended.WaitOne(TimeSpan.FromSeconds(20));
+            lock (gate)
+            {
+                T.Check(done && last != null && States(last) == "Read,Read,Read,Read", "thread: the read ends by itself after Graph's wait");
+                T.Check(shots >= 4, "thread: the page heard of every step, " + shots + " times");
+            }
+            T.Eq(5, x.Asked.Count, "thread: five calls (the batch of three, the report, the apps once more)");
+            System.Threading.Thread.Sleep(300);
+            T.Eq(0, x.Reader.Waiting, "thread: nothing is left to do, and the thread ends");
         }
 
         sealed class Seen

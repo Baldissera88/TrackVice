@@ -13,9 +13,22 @@ namespace TrackVice
         bool Step(MobileDetail detail);
     }
 
+    // What a source keeps about a read in steps between two requests (MobileDetail.Job). A new round, the person asking
+    // again or the read after a wait, starts without what ended the round before (a lost connection, an unexpected error).
+    internal interface IMobileRound
+    {
+        void NewRound();
+    }
+
     // Which parts of a phone a read asks for.
     public static class MobileSteps
     {
+        static void NewRound(MobileDetail d)
+        {
+            IMobileRound r = d.Job as IMobileRound;
+            if (r != null) r.NewRound();
+        }
+
         // all: every part (a first read, Refresh, or a detail that is old). Else only the parts that are not read: those that
         // waited for Microsoft Graph or failed. What was read stays in the detail until its new answer is there. False when
         // nothing is to ask.
@@ -44,6 +57,7 @@ namespace TrackVice
             }
             // A policy that is read now may need its settings read.
             if (!all && any && ps.Settings.State == MobilePartState.Read) ps.Settings.State = MobilePartState.Reading;
+            if (any) NewRound(d);
             return any;
         }
 
@@ -65,6 +79,7 @@ namespace TrackVice
                 d.Parts.Settings.State = MobilePartState.Reading;
                 d.Parts.Settings.Retried = true;
             }
+            if (any) NewRound(d);
             return any;
         }
 
@@ -120,6 +135,8 @@ namespace TrackVice
         readonly List<Job> jobs = new List<Job>();
         long seq;
         Thread thread;
+        // The phone whose request is on its way.
+        Job running;
 
         sealed class Job
         {
@@ -155,6 +172,14 @@ namespace TrackVice
             {
                 DateTime now = Clock();
                 Job job = jobs.Find(delegate (Job x) { return string.Equals(x.Id, device.Id, StringComparison.OrdinalIgnoreCase); });
+                // The page was left while a request for this phone was on its way, and the phone is opened again before the
+                // answer came: that read goes on, so two reads never work on the same phone.
+                if (job == null && running != null && running.Cancelled && string.Equals(running.Id, device.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    job = running;
+                    job.Cancelled = false;
+                    jobs.Add(job);
+                }
                 if (job != null)
                 {
                     // Already asked for: it goes first again, and this caller hears of it too.
@@ -223,7 +248,7 @@ namespace TrackVice
                 MobileDetail d;
                 if (!kept.TryGetValue(id, out d)) return null;
                 try { return d.Copy(); }
-                catch (InvalidOperationException) { return null; }
+                catch (Exception) { return null; }
             }
         }
 
@@ -291,6 +316,7 @@ namespace TrackVice
                 }
                 foreach (Job x in jobs) if (!x.Sleeping && (j == null || x.Seq > j.Seq)) j = x;
                 if (j != null) j.Begun = true;
+                running = j;
             }
             if (j == null)
             {
@@ -301,11 +327,14 @@ namespace TrackVice
             lock (Stream) more = StepOf(j);
             lock (sync)
             {
+                running = null;
                 if (!j.Cancelled)
                 {
                     if (!more)
                     {
                         DateTime now = Clock();
+                        // Nothing more can be sent: a part that is still asked for would be asked for without end.
+                        foreach (MobilePart p in j.Work.Parts.All) if (p.State == MobilePartState.Reading) p.State = MobilePartState.Failed;
                         DateTime? until = MobileSteps.AutoWait(j.Work);
                         if (until.HasValue && until.Value - now <= MaxAutoWait)
                         {

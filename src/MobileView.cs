@@ -168,6 +168,18 @@ namespace TrackVice
             return Txt.Short(b.ToString(), max);
         }
 
+        // The reason in a compact row, which has little room and shows the age in a column of its own: for a silent phone that
+        // Intune lists as not compliant, the part the age does not say.
+        public string CompactReason
+        {
+            get
+            {
+                if (Verdict == null || !Verdict.SilentNotCompliant) return Reason;
+                int dot = Reason.IndexOf(". ", StringComparison.Ordinal);
+                return dot > 0 && Reason.StartsWith("Not checked in for", StringComparison.Ordinal) ? Reason.Substring(dot + 2) : Reason;
+            }
+        }
+
         // The second line of a comfortable row.
         public string ReasonLine(int max)
         {
@@ -731,11 +743,17 @@ namespace TrackVice
             return t;
         }
 
+        // False: no phone is chosen for the person. The details then stay empty until they open one, and nothing is read for a
+        // phone they did not ask for (the page sets it). True: the first row shown is chosen when none is.
+        public bool AutoSelect = true;
+
         // The phone the details show: the choice if it is still among the found phones, else the first row shown.
         public MobileRow SelectedRow()
         {
             List<MobileRow> vis = Visible();
             foreach (MobileRow r in vis) if (r.Id == Selected) return r;
+            // The choice is kept: it shows again when the search or the chip that hides it is taken away.
+            if (!AutoSelect) return null;
             foreach (MobileLine e in Entries()) if (!e.IsHeader) { Selected = e.Row.Id; return e.Row; }
             if (vis.Count > 0) { Selected = vis[0].Id; return vis[0]; }
             Selected = null;
@@ -1056,21 +1074,30 @@ namespace TrackVice
             {
                 case MobilePartState.Reading:
                     s.Status = lead.Length > 0 ? lead + (p.Has ? "reading again\u2026" : "reading\u2026") : p.Has ? ReadingAgainText : ReadingText;
+                    // More is on its way: the head says so too, because a folded section does not show its status.
+                    if (!p.Has) s.Summary = More(s.Summary, "more being read");
                     break;
                 case MobilePartState.Waiting:
                     s.Status = lead + shown + PartWaitText(p);
                     s.StatusWaits = true;
                     s.Open = true;
+                    s.Summary = More(s.Summary, p.Has ? "waiting to be read again" : "more waiting");
                     break;
                 case MobilePartState.Failed:
                     s.Status = lead.Length > 0 ? "Settings catalog profiles were not read. The reason is under the lists." : shown + "It could not be read again. The reason is under the lists.";
                     s.Open = true;
+                    s.Summary = More(s.Summary, p.Has ? "not read again" : "partly read");
                     break;
                 default:
                     // Read at another time than the rest (after a wait): the section says when.
                     if (p.ReadUtc != DateTime.MinValue && det.ReadUtc != DateTime.MinValue && Math.Abs((p.ReadUtc - det.ReadUtc).TotalSeconds) >= 60) s.Status = "Read " + TimeText(p.ReadUtc) + ".";
                     break;
             }
+        }
+
+        static string More(string summary, string what)
+        {
+            return string.IsNullOrEmpty(summary) ? what : summary + ", " + what;
         }
 
         // True for a line of Problems whose part still waits or is being read: its section says so, and the line under the
