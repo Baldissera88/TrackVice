@@ -126,27 +126,34 @@ namespace TrackVice
             Overall = OverallProgress.Fraction(s, now, Expected);
             RingTo(Overall);
             strip.Clear();
+            TsView ts = TsWatch.Of(s, now);
             foreach (Phase sp in s.OrderedPhases)
             {
                 StripSeg sg = new StripSeg();
-                sg.Fraction = sp.Items.Count == 0 ? 0f : (float)sp.Done / sp.Items.Count;
+                sg.Fraction = TsCompact.Fraction(ts, sp, now);
                 sg.State = sp.State;
                 strip.Add(sg);
             }
-            Item pick = null;
-            foreach (Item i in s.Items) if (States.IsActive(i.State) && (pick == null || i.StateUtc > pick.StateUtc)) pick = i;
+            // A task sequence: the step the main window names, with its number and its time.
+            TsCompactLine line = TsCompact.Of(s, ts, now);
+            Item pick = line != null ? line.Item : null;
+            if (pick == null) foreach (Item i in s.Items) if (States.IsActive(i.State) && (pick == null || i.StateUtc > pick.StateUtc)) pick = i;
             if (pick == null) foreach (Item i in s.Items) if (pick == null || i.LastUtc > pick.LastUtc) pick = i;
             if (pick != null)
             {
                 Phase ph = s.FindPhase(pick.PhaseKey);
-                phase = ph != null ? ph.Name.ToUpperInvariant() + "  ·  " + ph.Done + " of " + ph.Items.Count : "";
+                phase = line != null ? line.Phase : TsCompact.PhaseLine(ts, ph, now);
                 itemName = pick.DisplayName;
-                itemState = pick.State;
+                itemState = line != null && line.Running && !States.IsActive(pick.State) ? State.Installing : pick.State;
                 percent = pick.Percent;
-                stateText = StateLook.StateText(pick);
-                TimeSpan? d = pick.Duration(now);
-                if (d.HasValue) stateText += "  ·  " + Txt.Duration(d);
-                last = "";
+                if (line != null && line.StateText != null) stateText = line.StateText;
+                else
+                {
+                    stateText = StateLook.StateText(pick);
+                    TimeSpan? d = pick.Duration(now);
+                    if (d.HasValue) stateText += "  \u00b7  " + Txt.Duration(d);
+                }
+                last = line != null && line.Last != null ? line.Last : "";
                 for (int k = pick.Events.Count - 1; k >= 0 && last.Length == 0; k--) last = Txt.Short(Clean(pick.Events[k].Text), 120);
             }
             else
@@ -161,6 +168,9 @@ namespace TrackVice
             int failed = s.Count(State.Failed);
             overallState = WatchHead.StripState(s);
             counts = s.CountComplete + " done  ·  " + s.CountActive + " running  ·  " + failed + " failed  ·  " + (s.Count(State.Pending) + s.Count(State.Unknown)) + " waiting";
+            // Only a task sequence: the steps as the status bar of the main window counts them, without the skipped ones.
+            string steps = TsCompact.Counts(s, ts, AppPlace.Of(s, now), WatchHead.Overall(s, e.NewsStopped) == State.Failed);
+            if (steps != null) counts = steps;
             DeploymentEstimate est = null;
             try { est = DeploymentEstimate.Make(s, now, AutopilotFlow.BoxedTime(s, now), Expected); }
             catch (Exception) { est = null; }
