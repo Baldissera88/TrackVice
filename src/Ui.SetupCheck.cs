@@ -27,6 +27,11 @@ namespace TrackVice
         FoundScript foundScript;
         IUpdateKeyStore keys = YourStorageUi.Keys;
         bool checkedOnce;
+        // The customers that use the same tenant, share or SCCM server as this one (3.1.5), as the last check found them.
+        List<CustomerPair> samePairs = new List<CustomerPair>();
+        List<MergePlan> samePlans = new List<MergePlan>();
+        // --select same: the demo's list has a second customer on Contoso's tenant.
+        CustomerBook demoBook;
 
         // The worst level of the lines once the check ran, else Unknown. Read by the Customers page for its cards.
         public CheckLevel Level
@@ -96,6 +101,16 @@ namespace TrackVice
             d.keys = dk;
             d.cleanDemo = clean;
             d.liveDemo = select == "live";
+            if (select == "same")
+            {
+                // A second customer on Contoso's tenant that only reads from Intune: the two can be merged.
+                d.demoBook = CustomerBook.Demo();
+                Customer twin = new Customer();
+                twin.Name = "Contoso Intune";
+                twin.Tenant = "contoso.onmicrosoft.com";
+                d.demoBook.Add(twin);
+                d.Shown += delegate { d.ScrollToEnd(); };
+            }
             if (d.liveDemo) d.Shown += delegate { d.ScrollToEnd(); };
             d.SignInIntune();
             d.RunChecks();
@@ -145,9 +160,58 @@ namespace TrackVice
             }
             else l.Add(new StatusCard(k, SetupCheck.Headline(lines, customer.Name), "Each line says what to do. Checking reads only; nothing is changed.", again));
             foreach (CheckLine line in lines) l.Add(LineRow(line));
+            // Quiet, and no part of the result above: another customer that is probably this one.
+            for (int i = 0; i < samePairs.Count; i++)
+            {
+                CustomerPair pair = samePairs[i];
+                MergePlan plan = i < samePlans.Count ? samePlans[i] : null;
+                FlatButton open = SmallButton(SameCustomerUi.ButtonText(plan), delegate { OpenPair(pair); });
+                open.Outline = true;
+                open.AccessibleDescription = pair.Line;
+                l.Add(Row(Glyphs.Info, pair.Line, plan != null && plan.CanMerge
+                    ? "They are probably one customer. Merge shows what would be joined and asks first."
+                    : "They are probably one customer, but they differ, so TrackVice keeps both. Open shows what differs.", open));
+            }
             FlatButton pc = SmallButton("Security check", delegate { if (demo) note.Say("Opens the Security check of this PC.", false); else { After = PcSecurity.DoPc; Close(); } });
             pc.Outline = true;
             l.Add(Row(Glyphs.Shield, "This PC", "The permissions of the TrackVice folders, the update key and the kept sign-ins, in the Security check of this PC.", pc));
+        }
+
+        void OpenPair(CustomerPair pair)
+        {
+            CustomerBook book = demo ? demoBook ?? CustomerBook.Demo() : CustomerUi.Book;
+            string done = SameCustomerUi.Open(this, theme, book, pair);
+            if (done == null) return;
+            // Merged away: there is nothing left to check under this name.
+            if (!demo && CustomerUi.Book.Find(customer.Name) == null) { Close(); return; }
+            if (done.Length > 0) note.Say(done, false);
+            RunChecks();
+        }
+
+        // Read with the other checks, away from the window: a domain that was not looked up yet may be asked for here, a few at most.
+        void ReadPairs(CustomerBook book, CustomerWays ways, IWeb w, out List<CustomerPair> found, out List<MergePlan> plans)
+        {
+            found = new List<CustomerPair>();
+            plans = new List<MergePlan>();
+            try
+            {
+                int asked = 0;
+                Func<string, string> idOf = delegate (string domain)
+                {
+                    string known = SetupCheck.TenantIds.Of(domain, null);
+                    if (known != null || demo || asked >= 8) return known;
+                    asked++;
+                    return SetupCheck.TenantIds.Of(domain, delegate (string d) { return SetupWizard.TenantIdOf(w, d); });
+                };
+                CustomerLook look = demo ? SameCustomerUi.ForDemo(ways) : CustomerLook.From(new PrefsSettingStore(), ways, idOf);
+                List<CustomerPair> all = CustomerMatch.Duplicates(book.All, look, demo ? null : SameCustomerUi.Separate());
+                foreach (CustomerPair p in CustomerMatch.For(all, customer.Name))
+                {
+                    found.Add(p);
+                    plans.Add(demo ? CustomerMerge.Plan(p.A, p.B, null, null, look) : SameCustomerUi.PlanFor(p));
+                }
+            }
+            catch (Exception) { found = new List<CustomerPair>(); plans = new List<MergePlan>(); }
         }
 
         SettingRow LineRow(CheckLine line)
@@ -178,6 +242,8 @@ namespace TrackVice
         {
             if (busy) return;
             List<CheckLine> got = new List<CheckLine>();
+            List<CustomerPair> gotPairs = new List<CustomerPair>();
+            List<MergePlan> gotPlans = new List<MergePlan>();
             ScriptCheck sc = null;
             PlaceLook foundPlace = null;
             FoundScript script = null;
@@ -188,6 +254,7 @@ namespace TrackVice
             Work("Checking " + customer.Name + "...", delegate
             {
                 DateTime now = DateTime.UtcNow;
+                ReadPairs(demo ? demoBook ?? CustomerBook.Demo() : CustomerUi.Book, demo ? CustomerWaysUi.Demo() : CustomerWaysUi.Load(), web, out gotPairs, out gotPlans);
                 if (Customer.Blank(customer.AgentLocation)) { got.Add(SetupCheck.StorageLine(customer, null, null)); return; }
                 // What this PC keeps is read first, on one thread; the reads over the network then run together.
                 ClockWatch w = new ClockWatch(web);
@@ -360,6 +427,8 @@ namespace TrackVice
             }, delegate
             {
                 lines = got;
+                samePairs = gotPairs;
+                samePlans = gotPlans;
                 scriptCheck = sc;
                 placeLook = foundPlace;
                 foundScript = script;

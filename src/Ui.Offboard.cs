@@ -579,6 +579,8 @@ namespace TrackVice
             try { MainForm.AgentSeen.Forget(name); } catch (Exception) { }
             // The names read from Intune, the device lists of Overview and the reference.
             try { CustomerLocal.ClearFiles(LocalData.Root, name); } catch (Exception) { }
+            // The list of customers kept before a merge may hold this customer: it goes with it.
+            PrefsCustomerStorage.DropBackups();
             SignIns.ClearGraph();
         }
 

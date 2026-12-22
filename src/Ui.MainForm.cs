@@ -2203,6 +2203,7 @@ namespace TrackVice
             else if (start.Page == CleanUpDialog.Shot) page = CleanUpDialog.ForShot(theme, start.Select);
             else if (start.Page == HiddenDevicesDialog.Shot) page = HiddenDevicesDialog.ForShot(theme);
             else if (start.Page == "customers" && start.Select == "ways" || start.Page == "setup-wizard" && start.Select == "customers-ways") page = CustomerWaysUi.CustomersShot(theme);
+            else if (start.Page == "customers" && start.Select == "same") page = SameDemo.CustomersShot(theme);
             else if (start.Page == "customers") page = new CustomersPage(theme, CustomerBook.Demo());
             else if (start.Page == "customerpassword") page = new CustomerPasswordDialog(theme, true);
             else if (start.Page == "keyvault") page = CustomersVaultUi.ForShot(theme);
@@ -2215,6 +2216,7 @@ namespace TrackVice
             else if (start.Page == LiveViewCustomerDialog.Shot) page = LiveViewCustomerDialog.ForShot(theme, start.Select);
             else if (start.Page == "intunestatus") page = IntuneStatusDialog.ForDemo(theme, start.Select);
             else if (start.Page == "receiver") page = ReceiverDialog.ForDemo(theme, start.Select);
+            else if (start.Page == MergeCustomersDialog.Shot) page = MergeCustomersDialog.ForShot(theme, start.Select);
             else if (start.Page == "stats") { StatsDialog sd = new StatsDialog(theme, new AgentCatalog(new DemoAgentStore()), true); if (start.Tab >= 0) sd.Tab = start.Tab; if (DeviceSides.Parse(start.Select) != null) sd.Side = DeviceSides.Parse(start.Select); page = sd; }
             else if (start.Page == "compare") page = CompareDialog.ForDemo(theme);
             else if (start.Page == "refcompare") page = ReferenceUi.DemoCompareDialog(theme);

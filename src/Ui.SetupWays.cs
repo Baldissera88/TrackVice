@@ -117,6 +117,15 @@ namespace TrackVice
             Save(w);
         }
 
+        // Two customers were merged: the record of the removed one goes to the one that stays. False when both have one.
+        public static bool Join(string from, string to)
+        {
+            CustomerWays w = Load();
+            bool ok = w.Join(from, to);
+            if (ok) Save(w);
+            return ok;
+        }
+
         // Add Intune and Add a task sequence work for a customer with an agent: a file share, or a customer code on this PC.
         public static bool CanAdd(Customer c, ISecretStore secrets)
         {

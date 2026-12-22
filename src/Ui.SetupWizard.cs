@@ -537,6 +537,7 @@ namespace TrackVice
                 case "names": case "names-taken": case "names-reused":
                 case "storage": case "storage-own": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
+                case "sametenant": case "share-same": case "suggested": case "intune-suggested": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices":
                 case "devices-ts": case "devices-ts-new": case "devices-ts-connect": case "devices-both": case "devices-later":
                 case "share-devices-intune": case "share-ts": case "share-ts-new": return SetupWizard.Devices;
@@ -578,7 +579,10 @@ namespace TrackVice
             {
                 bool exists = startSelect == "exists" || startSelect == "clash";
                 if (startSelect == "exists") { Customer c = book.Find("Contoso").Copy(); c.Tenant = ""; book.Update("Contoso", c); }
-                tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "N\u00f8rdvindTrackVice" : "Northwind Traders";
+                // --select suggested: the name the window fills in by itself stays. sametenant, share-same: a customer of the
+                // list has the tenant of the sign-in, or the share.
+                if (startSelect != "suggested" && startSelect != "intune-suggested") tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "N\u00f8rdvindTrackVice" : "Northwind Traders";
+                if (startSelect == "sametenant" || startSelect == "share-same") DemoSame();
                 if (step == SetupWizard.Customer)
                 {
                     if (exists) Next();
@@ -764,6 +768,7 @@ namespace TrackVice
             if ((step == SetupWizard.Customer || step == SetupWizard.Devices) && Dest == SetupDestinations.Azure && !CustomerPlace && run.Own != null && storageCheck == null) CheckStorage();
             if (step == SetupWizard.Done) StartPolling();
             if (step == SetupWizard.Customer && tName.Text.Trim().Length == 0) tName.Text = SuggestedName();
+            if (step == SetupWizard.Customer) { ReadTenantName(); LearnTenants(); }
             BeginInvokeSafe(FocusStep);
         }
 
@@ -838,7 +843,7 @@ namespace TrackVice
             string step = state.Step;
             g.Step = step;
             g.Busy = busy;
-            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices));
+            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices)) || SameAsked;
             g.Name = tName.Text;
             g.Tenant = tenantBoxShown ? tTenant.Text : "";
             g.IsShare = Dest == SetupDestinations.Share;
@@ -887,7 +892,12 @@ namespace TrackVice
                 confirmThen = null;
                 drop = true;
             }
+            // The card about a customer with the same tenant comes and goes with the name typed: the box keeps the keyboard.
+            bool same = SameStale(), typing = same && tName.Focused;
+            int caret = typing ? tName.SelectionStart : 0;
+            if (same) drop = true;
             if (drop) Rebuild();
+            if (typing && tName.CanFocus) { tName.Focus(); tName.SelectionStart = Math.Min(caret, tName.TextLength); tName.SelectionLength = 0; }
         }
 
         // The footer says, in one sentence, why the main button is disabled; the sentence goes when the button is enabled.
@@ -1894,6 +1904,7 @@ namespace TrackVice
         void BuildCustomer(List<Control> l)
         {
             l.Add(new SectionTitle("Customer"));
+            SameCard(l);
             l.Add(Row(Glyphs2.Device, "Name", "Shown at the top of the device lists. For your own organization, use its name.", tName));
             VaultNameRow(l);
             string signed = run.UsesSignedTenant ? SignedTenant() : "";
@@ -2416,10 +2427,18 @@ namespace TrackVice
         // With a customer and a way: Customers > Add Intune or Add a task sequence, at that sub-step for that customer.
         void OpenSetupWizard(Customer add, string way)
         {
+            if (add == null) OpenSetupWizard((Func<SetupWizardDialog>)null);
+            else if (way == AddAgent.Way) OpenAddAgent(add);
+            else OpenSetupWizard(delegate { return SetupWizardDialog.ForAdd(theme, add, way); });
+        }
+
+        // make opens another run than the kept one: a way added to a customer, or Add the agent for one.
+        void OpenSetupWizard(Func<SetupWizardDialog> make)
+        {
             Telemetry.Count("wizard_start");
             string after, name;
             SetupWizardDialog open;
-            try { open = add == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, delegate { return SetupWizardDialog.ForAdd(theme, add, way); }); }
+            try { open = make == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, make); }
             catch (SetupException ex) { Status(ex.Message); return; }
             if (open == null) { Status(SetupWizard.OpenAlready); return; }
             using (SetupWizardDialog d = open)
