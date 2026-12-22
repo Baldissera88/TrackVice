@@ -799,11 +799,11 @@ The agent can also follow an SCCM task sequence, from Windows PE to the end, as 
 - A package with `TrackVice.exe` in it, distributed to your distribution points. No program is needed.
 - The customer code, or an upload link from [step 3](#step-3-the-three-links) of the setup with links.
 
-**Customers > Add the agent to a task sequence** shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
+**Customers > Add the agent to a task sequence** (in the new layout, **Customers > More > Task sequence agent…** on the customer's card; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
 
 <img src="images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
 
-**Let TrackVice do it.** In **Add the agent to a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**; TrackVice asks once before it connects to a server this PC has not used). TrackVice then:
+**Let TrackVice do it.** In **Add the agent to a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**, in the new layout **Settings > SCCM / on-premises**; TrackVice asks once before it connects to a server this PC has not used). TrackVice then:
 
 - Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there with the customer code of the customer in use in a file next to it, `TrackVice-<8 characters>.customer`, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
 - Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and `TrackVice.exe /agent-start /customer-file TrackVice-<8 characters>.customer`, which reads the code from the package. A step that is there already is set again, not added twice.
@@ -819,7 +819,7 @@ The top of the window names the customer it works for and where its devices uplo
 
 <img src="images/trackvice-ts-agent-setup.png" width="620" alt="Add the agent to a task sequence: the package">
 
-It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**.
+It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
 
 **The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
 

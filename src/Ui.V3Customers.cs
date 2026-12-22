@@ -15,6 +15,8 @@ namespace TrackVice
         public Action<Customer> Check, KeepData, LiveView, Edit, CustomerCode, Remove, OpenShare;
         // Clean up devices, Hide from the dashboard and Hidden devices, in the More menu of a card.
         public Action<Customer> CleanUp, HideDevices, ShowHidden;
+        // Add the agent to a task sequence, for the customer of the card.
+        public Action<Customer> TsAgent;
         public Action PublishUpdate, AddCustomer, ManageCustomers;
         public Func<Theme> Theme;
         public Action<string> Status;
@@ -469,7 +471,7 @@ namespace TrackVice
                 {
                     t.Stop();
                     t.Dispose();
-                    if (views.Count > 0) ShowMore(views[0], cs[0]);
+                    if (views.Count > 0) ShowMore(views[0], BookCustomer(views[0].Card.Name));
                 };
                 t.Start();
             }
@@ -751,6 +753,16 @@ namespace TrackVice
             if (host.HasCode != null && host.HasCode(c.Name))
                 Menus.Add(menu, "Customer code\u2026", delegate { Done(delegate { host.CustomerCode(c); }); });
             Menus.Separator(menu);
+            // What the classic Customers menu has and the card's own buttons do not show.
+            CustomerCard card = v.Card;
+            bool code = Demoing ? !card.IsShare : host.HasCode != null && host.HasCode(c.Name);
+            if (host.TsAgent != null && TsAgentTarget.CanHave(c, code))
+                Menus.Add(menu, TsAgentWords.Menu, delegate { Done(delegate { host.TsAgent(c); }); });
+            if (card.Action != CardAction.Publish)
+                Menus.Add(menu, "Publish agent update\u2026", delegate { Done(delegate { host.PublishUpdate(); }); });
+            if (Features.LiveView && card.HasStorage && !card.IsShare && card.Action != CardAction.OpenLive && card.Action != CardAction.SetUpLive && card.Action != CardAction.NewLinks)
+                Menus.Add(menu, "Live view\u2026", delegate { Done(delegate { host.LiveView(c); }); });
+            Menus.Separator(menu);
             if (host.CleanUp != null) Menus.Add(menu, CleanUpTexts.CleanUp + "\u2026", delegate { Done(delegate { host.CleanUp(c); }); });
             if (host.HideDevices != null) Menus.Add(menu, CleanUpTexts.Hide + "\u2026", delegate { Done(delegate { host.HideDevices(c); }); });
             if (host.ShowHidden != null)
@@ -835,6 +847,7 @@ namespace TrackVice
             h.HasCode = delegate (string name) { return CustomerCodeDialog.Has(name); };
             h.Remove = delegate (Customer c) { using (RemoveCustomerDialog d = new RemoveCustomerDialog(theme, c, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, false)) d.ShowDialog(this); };
             h.OpenShare = delegate (Customer c) { V3OpenShare(c); };
+            h.TsAgent = delegate (Customer c) { OpenTsAgent(c); };
             h.CleanUp = delegate (Customer c) { OpenCleanUp(c, CleanMode.Clean); };
             h.HideDevices = delegate (Customer c) { OpenCleanUp(c, CleanMode.Hide); };
             h.ShowHidden = delegate (Customer c) { OpenHiddenDevices(c); };

@@ -654,6 +654,8 @@ namespace TrackVice
         public event Action<OverviewDevice> OpenDevice;
         public event Action<AttentionTile> AttentionClicked;
         public event Action<string> SetupClicked;
+        // "Back to classic", at the right of the headline.
+        public event EventHandler BackToClassic;
         // What the window adds to Needs attention (a newer version to publish, and so on), and what is not set up yet.
         public Func<List<AttentionTile>> ExtraTiles;
         public Func<string, List<SetupNeed>> Needs;
@@ -662,6 +664,8 @@ namespace TrackVice
 
         readonly Panel col = new Panel();
         readonly OverviewHeadline headline = new OverviewHeadline();
+        readonly FlatButton bClassic = new FlatButton("Back to classic", null);
+        bool classicAllowed;
         readonly V3Note partial = new V3Note();
         readonly KpiStrip kpi = new KpiStrip();
         readonly V3Head nowHead = new V3Head();
@@ -693,7 +697,13 @@ namespace TrackVice
             customers.SetHead("By customer", "Open in Reports \u203a");
             setup.Mode = TileMode.List;
             setup.Visible = false;
+            bClassic.Compact = true;
+            bClassic.Outline = true;
+            bClassic.AutoWidth();
+            bClassic.Visible = false;
+            bClassic.Click += Safe.Wrap(delegate { if (BackToClassic != null) BackToClassic(this, EventArgs.Empty); });
             col.Controls.Add(headline);
+            col.Controls.Add(bClassic);
             col.Controls.Add(partial);
             col.Controls.Add(kpi);
             col.Controls.Add(nowHead);
@@ -733,6 +743,17 @@ namespace TrackVice
             col.Controls.Add(chip);
             col.Controls.Add(bar);
             Relayout();
+        }
+
+        // False when a policy fixes the layout: there is no way back then.
+        public bool ClassicAllowed
+        {
+            set
+            {
+                if (classicAllowed == value) return;
+                classicAllowed = value;
+                Relayout();
+            }
         }
 
         public override string Id { get { return ShellPages.Overview; } }
@@ -937,13 +958,22 @@ namespace TrackVice
             int y = 0;
             col.SuspendLayout();
             if (versionChip != null) headline.Reserve = versionChip.Measure().Width + Dpi.S(12);
+            // The button takes room beside the headline only; a window too narrow for both leaves it out (Ctrl+K has it).
+            int tw = classicAllowed ? bClassic.Width + Dpi.S(16) : 0;
+            bool classic = tw > 0 && headline.TitleRight + headline.Reserve + tw <= w;
+            if (!classic) tw = 0;
+            bClassic.Visible = classic;
+            headline.ReserveRight = tw;
             int hh = headline.Measure(w);
             headline.SetBounds(0, y, w, hh);
+            headline.Invalidate();
+            if (classic) bClassic.SetBounds(w - bClassic.Width, y + Math.Max(0, (OvFonts.Headline.Height + Dpi.S(2) - bClassic.Height) / 2), bClassic.Width, bClassic.Height);
+            if (classic) bClassic.BringToFront();
             if (versionChip != null)
             {
                 Size cs = versionChip.Measure();
                 headline.Reserve = cs.Width + Dpi.S(12);
-                int cx = Math.Min(headline.TitleRight + Dpi.S(12), w - cs.Width);
+                int cx = Math.Min(headline.TitleRight + Dpi.S(12), w - tw - cs.Width);
                 versionChip.SetBounds(Math.Max(0, cx), y + Math.Max(0, (OvFonts.Headline.Height - cs.Height) / 2), cs.Width, cs.Height);
                 versionChip.BringToFront();
             }
@@ -1011,6 +1041,7 @@ namespace TrackVice
             base.ApplyTheme(t);
             col.BackColor = t.Bg;
             headline.ApplyTheme(t);
+            bClassic.ApplyTheme(t);
             partial.ApplyTheme(t);
             kpi.ApplyTheme(t);
             nowHead.ApplyTheme(t);
@@ -1063,6 +1094,8 @@ namespace TrackVice
             p.OpenDevice += delegate (OverviewDevice o) { Safe.Run(delegate { OpenOverviewDevice(o); }); };
             p.AttentionClicked += delegate (AttentionTile t) { Safe.Run(delegate { OpenAttention(t); }); };
             p.SetupClicked += delegate (string id) { Safe.Run(delegate { OverviewSetup(id); }); };
+            p.BackToClassic += delegate { SetLayoutLater(false, true); };
+            p.ClassicAllowed = LayoutChoice.CanSwitch(layoutPolicy);
             p.ExtraTiles = delegate { return extraTiles; };
             p.SetVersion(NewVersionChip(), NewVersionBar());
             p.Needs = delegate (string side)
