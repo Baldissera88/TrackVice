@@ -14,8 +14,10 @@
 
 ## Start here: three steps
 
+**The fastest first look takes about 3 minutes and installs nothing:** start TrackVice, open **Devices > Intune / cloud > Autopilot in Intune** and sign in. You see the devices Intune is setting up, as Intune reports them. To follow every step and log line of each device, live, add the agent:
+
 1. **Download and start TrackVice** on your own PC. SmartScreen warns on the first start, because the files are not code signed.
-2. **Choose Set up a customer.** One window makes the storage, the customer and the platform script in Intune. About 10 minutes.
+2. **Choose Set up a customer.** One window makes the storage, the customer and the script in Intune. About 10 minutes.
 3. **Enroll a test device.** It shows up in the device list during setup, and you watch every step.
 
 Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this PC**: it needs no setup.
@@ -91,15 +93,18 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 
 ## Quick start
 
-Most people use **Set up a customer**: one window from download to the first device, in about 10 minutes. It checks what your account may do first, continues where you stopped, and every step is safe to run twice. Each customer's data is kept in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. Read [docs/QUICKSTART.md](docs/QUICKSTART.md).
+**The fastest first look: sign in and read from Intune, nothing installed, about 3 minutes** ([C](#c-follow-intune-autopilot-devices-at-customers)). It shows the Autopilot devices Intune is setting up, as Intune reports them. For every step and log line of each device, live, you add the agent, a small program on each new device:
+
+Most people then use **Set up a customer**: one window from download to the first device, in about 10 minutes. It checks what your account may do first, continues where you stopped, and every step is safe to run twice. Each customer's data is kept in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. Read [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
 |---|---|---|
+| See the Autopilot devices Intune is setting up, in about 3 minutes | None: sign in, nothing installed | [C](#c-follow-intune-autopilot-devices-at-customers) |
 | See what deploys on this PC now | None | [A](#a-follow-this-pc-now-no-setup) |
 | Follow SCCM task sequences on other devices | An SMS Provider connection, or Set up a customer with the SCCM task sequence way | [B](#b-follow-sccm-task-sequences) |
-| Follow Intune Autopilot devices at customers | Set up a customer: storage, the customer and a platform script | [docs/QUICKSTART.md](docs/QUICKSTART.md#the-short-way) |
+| Follow Intune Autopilot devices at customers, every step and log line | Set up a customer: storage, the customer and a script in Intune | [docs/QUICKSTART.md](docs/QUICKSTART.md#the-short-way) |
 
 ### A. Follow this PC now (no setup)
 
@@ -126,11 +131,15 @@ The details, and doing it by hand, are in [docs/AGENT.md, SCCM task sequences](d
 
 ### C. Follow Intune Autopilot devices at customers
 
-Choose **Set up a customer** and follow the window: where devices send their progress, sign in to the customer's Intune, storage, the customer, and which devices get the agent. Then enroll a test device and choose **Open the device list**. Every step is in [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps). **Help > Get started** lists the steps and ticks each one when TrackVice sees it is done.
+**First look, nothing installed (about 3 minutes).** Open **Devices > Intune / cloud > Autopilot in Intune** (in the new layout: the **Devices** page, then **Intune list…**) and sign in with an account that can read devices in the customer's Intune. TrackVice lists the Autopilot devices Intune is setting up, as Intune reports them: a few minutes behind the device, and without log lines. Nothing is installed and nothing is changed. The first sign-in in a tenant may need an administrator to approve Microsoft's sign-in app once. To keep the tenant as a customer in your list, choose **Set up a customer** and, on its first page, **No agent: Intune only**.
 
-**A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), **Customers > New customer with links** also offers **Share (UNC)** in step 2, such as `\\server\TrackVice\Contoso`. TrackVice checks the share from your PC, shows the permissions the devices need and copies the icacls commands. The Links step is skipped, TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
+**With the agent (every step and log line, live).** Choose **Set up a customer** and follow the window: where devices send their progress (**Azure** is the default: a storage account in the customer's own Azure), sign in to the customer's Intune, storage, the customer, and which devices get the agent. Then enroll a test device and choose **Open the device list**. Every step is in [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps). **Help > Get started** lists the steps and ticks each one when TrackVice sees it is done.
 
-**Without Azure storage.** **Customers > Manage customers… > Own web server…** sets up a web server of the customer's own, such as nginx, that the agents upload to (it needs Hosted storage on this PC, for TrackVice and its updates); **Intune status…** on a customer's row adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. Both are in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what each gives and leaves out.
+**A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), choose **A file share in your network** on the first page of Set up a customer and give a path such as `\\server\TrackVice\Contoso`. **Check now** tells whether your PC can write there, before anything is copied; what the devices may do is not checked from your PC, so the page copies the icacls commands that give them their rights. TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
+
+**Without storage.** **Status through Intune**, on the same first page, adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. It is in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what it gives and leaves out, and with the web server of the customer's own that a PC with Hosted storage can set up.
+
+**Windows from earlier versions.** A PC that set up Hosted storage before also has the separate windows, such as **New customer with links** and **Own web server**. A new PC does not show them: [docs/REFERENCE.md](docs/REFERENCE.md#hosted-storage-and-the-separate-windows).
 
 <img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
 

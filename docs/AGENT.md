@@ -6,36 +6,42 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 
 ![Devices with the TrackVice agent](images/trackvice-agent-list.png)
 
-**Two places for the data.** **Set up a customer** keeps each customer's data, by default, in customer storage: a storage account in the customer's own Azure. Its uploads, the TrackVice versions its agents install, `agent/settings.json` and Collect diagnostics requests all stay there, and nothing of its devices goes to your Azure. See [Customer storage](#customer-storage). The other is **Hosted storage**: one storage account in your Azure that holds all your customers, which the separate windows (Hosted storage, Add customer) set up. With Hosted storage the data of every customer is kept in your subscription, so you are their data processor. **Hosted storage is coming later for new setups**: where it would be set up it is shown greyed out with **Coming later**, and Add customer, which needs it, is greyed out too. A PC that has Hosted storage set up keeps all of it: Settings, Publish, Check my setup, New links, agent updates and its customers work as before. The picture below, and most of this guide, show Hosted storage; the customer code, the script and the agent work the same with both.
+## What the agent is, the three ways to add it, which to pick
 
-## The big picture
+**What it is.** A copy of TrackVice that runs on a device while it deploys, as SYSTEM and without a window, sends what it sees to a place you chose, and removes itself two days after the deployment is done. You read it from your own PC.
+
+**You may not need it for a first look.** Without the agent TrackVice already shows the Autopilot devices Intune is setting up (**Devices > Intune / cloud > Autopilot in Intune**: sign in, nothing installed, about 3 minutes) and the task sequences an SCCM site reports. The agent adds what Intune and the site do not have: every step and log line, live, also in Windows PE. See [QUICKSTART.md](QUICKSTART.md).
+
+**The three ways to add it.** All three are in **Set up a customer**, on its Devices step, and all three install the same agent.
+
+| Way | What TrackVice does | Pick it when |
+|---|---|---|
+| **Intune / Autopilot** | Adds a script in Intune (under Platform scripts) and assigns it to a group | The devices are set up with Autopilot. Start with a group that holds one test device |
+| **SCCM task sequence** | Makes the package **TrackVice agent** on the site and adds two steps to the task sequence you pick, after you confirm | The devices are installed with a task sequence. See [SCCM task sequences](#sccm-task-sequences) |
+| **I add the script myself** (a choice under Intune / Autopilot) | Gives you the script and the command, and changes nothing in Intune or on the site | Someone else adds scripts in the tenant, or you want to try it by hand on one test PC first. See [Test on one device first](#test-on-one-device-first) |
+
+**Both** on the same step does the first two for one customer.
+
+**Where the data goes** is the other choice, on the first page of Set up a customer:
+
+| Place | Pick it when |
+|---|---|
+| **Azure** (the default) | Always, unless one of the next two fits better. The data is kept in customer storage, a storage account in the customer's own Azure, and devices reach it from anywhere, also during Autopilot at home. See [Customer storage](#customer-storage) |
+| **A file share in your network** | The devices are on the company network (task sequences, Hybrid Autopilot) and the customer has no Azure subscription. See [Alternative: a folder instead of a storage account](#alternative-a-folder-instead-of-a-storage-account) |
+| **Status through Intune** | No storage at all is wanted. It is not the agent: a remediation reports about once an hour. See [Alternative: no Azure at all](#alternative-no-azure-at-all) |
 
 ```text
- YOUR PC                               YOUR AZURE                         THE DEVICE
- -------------------------             ----------                         ----------
- 1. Hosted storage (once)  ----------->  storage account
- 2. Publish TrackVice    ----------->    trackvice-agent/                 (downloads TrackVice from here,
-    signed with your                       agent/latest.json               checks the signature)
-    update key                             agent/TrackVice-<version>.exe
- 3. Add customer (per customer)  ---->    tv-<customer>/  (private)
-        makes the customer code
-                  |
-                  |  Intune platform script  or  SCCM task sequence step
-                  +-------------------------------------------------->  4. Installs / starts the agent
-                                                                           with the customer code
-                                         tv-<customer>/sessions/<id>.json.gz  <---- 5. Uploads while it deploys
-                                         tv-<customer>/logs/<id>.zip
- 6. Devices with the TrackVice agent  <---- reads with the viewer link
+ YOUR PC                          THE CUSTOMER'S AZURE                    THE DEVICE
+ -------------------------        --------------------                    ----------
+ 1. Set up a customer  -------->  storage account (customer storage)
+                                    trackvice-agent/   TrackVice for      (downloads TrackVice from here,
+                                                       the devices         checks the signature)
+ 2. A script in Intune, or two steps in a task sequence  ------------->  3. Installs / starts the agent
+                                    trackvice/         sessions, logs  <---- 4. Uploads while it deploys
+ 5. Devices with the TrackVice agent  <---- reads
 ```
 
-In words:
-
-1. With Hosted storage, you set it up once: one storage account in your own Azure for all customers. (With customer storage, Set up a customer makes one account per customer instead.)
-2. You **publish** TrackVice to it. Devices download only a TrackVice signed with the update key on your PC.
-3. For each customer you **add a customer**. That makes a private container, two links and one **customer code**.
-4. The **customer code** goes into an Intune platform script (Autopilot) or a task sequence step (SCCM). It is the only value in the script, so the script never needs a new hash.
-5. The agent on the device **uploads** its session to the customer's container while it deploys, and removes itself when it is done.
-6. You **follow** the devices from your PC with a viewer link that only you have.
+**Customer storage.** **Set up a customer** keeps each customer's data, by default, in customer storage: a storage account in the customer's own Azure. Its uploads, the TrackVice versions its agents install, `agent/settings.json` and Collect diagnostics requests all stay there, and nothing of its devices goes to your Azure. See [Customer storage](#customer-storage). The other place, Hosted storage, is one storage account in your own Azure for all customers. A new PC does not offer it; a PC that set it up before keeps it. It has its own part of this guide: [Hosted storage: the big picture](#hosted-storage-the-big-picture).
 
 ## Which part do I read?
 
@@ -55,8 +61,10 @@ Setups made before customer codes, with a storage account and links per customer
 
 **Start here**
 
+- [What the agent is, the three ways to add it, which to pick](#what-the-agent-is-the-three-ways-to-add-it-which-to-pick)
 - [How it works](#how-it-works)
 - [What you need](#what-you-need)
+- [Hosted storage: the big picture](#hosted-storage-the-big-picture)
 - [Set up once: Hosted storage](#set-up-once-hosted-storage)
 - [Same setup on every PC: Key Vault](#same-setup-on-every-pc-key-vault)
 - [Add a customer in three steps](#add-a-customer-in-three-steps)
@@ -164,6 +172,39 @@ Besides the accounts:
 Hosted storage does not have to be in the customer's tenant. The devices only use the links in the customer code.
 
 The roles and the consent were checked against Microsoft's documentation: [Azure built-in roles](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles), [Storage Account Contributor](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/storage), [Grant tenant-wide admin consent](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent), [Intune role-based access control](https://learn.microsoft.com/intune/fundamentals/role-based-access-control/overview) and [dynamic membership groups](https://learn.microsoft.com/entra/identity/users/groups-create-rule).
+
+## Hosted storage: the big picture
+
+For a PC that has Hosted storage set up. A new PC does not see these windows, and Set up a customer does not use them.
+
+**Two places for the data.** Customer storage, the default, is described at the top of this guide and in [Customer storage](#customer-storage). The other is **Hosted storage**: one storage account in your Azure that holds all your customers, which the separate windows (Hosted storage, Add customer) set up. With Hosted storage the data of every customer is kept in your subscription, so you are their data processor. **Hosted storage is coming later for new setups**: where it would be set up it is shown greyed out with **Coming later**, and Add customer, which needs it, is greyed out too. A PC that has Hosted storage set up keeps all of it: Settings, Publish, Check my setup, New links, agent updates and its customers work as before. The picture below, and most of this guide, show Hosted storage; the customer code, the script and the agent work the same with both.
+
+```text
+ YOUR PC                               YOUR AZURE                         THE DEVICE
+ -------------------------             ----------                         ----------
+ 1. Hosted storage (once)  ----------->  storage account
+ 2. Publish TrackVice    ----------->    trackvice-agent/                 (downloads TrackVice from here,
+    signed with your                       agent/latest.json               checks the signature)
+    update key                             agent/TrackVice-<version>.exe
+ 3. Add customer (per customer)  ---->    tv-<customer>/  (private)
+        makes the customer code
+                  |
+                  |  Intune platform script  or  SCCM task sequence step
+                  +-------------------------------------------------->  4. Installs / starts the agent
+                                                                           with the customer code
+                                         tv-<customer>/sessions/<id>.json.gz  <---- 5. Uploads while it deploys
+                                         tv-<customer>/logs/<id>.zip
+ 6. Devices with the TrackVice agent  <---- reads with the viewer link
+```
+
+In words:
+
+1. With Hosted storage, you set it up once: one storage account in your own Azure for all customers. (With customer storage, Set up a customer makes one account per customer instead.)
+2. You **publish** TrackVice to it. Devices download only a TrackVice signed with the update key on your PC.
+3. For each customer you **add a customer**. That makes a private container, two links and one **customer code**.
+4. The **customer code** goes into an Intune platform script (Autopilot) or a task sequence step (SCCM). It is the only value in the script, so the script never needs a new hash.
+5. The agent on the device **uploads** its session to the customer's container while it deploys, and removes itself when it is done.
+6. You **follow** the devices from your PC with a viewer link that only you have.
 
 ## Set up once: Hosted storage
 
@@ -587,7 +628,7 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 
 1. **Sign in** asks for the customer's Intune, which gives the customer's tenant.
 2. **Storage** signs in to Azure in that tenant, with the public client of Azure PowerShell. Without an Intune sign-in (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group TrackVice uses, or **Storage Account Contributor** on a storage account that is there. It can be a guest account in the customer's tenant: the sign-in goes to that tenant by its ID, and a sign-in that lands in another tenant is refused.
-3. TrackVice suggests the first subscription (**Change** picks another) and shows whether your account may make the storage account there. When a role is missing, **Copy request** puts a request with the exact role on the clipboard, to send to the customer.
+3. TrackVice suggests the first subscription and says in one sentence what will be made: the storage account, its resource group, the region, the subscription and how long uploads are kept. **Change…** opens the settings behind that sentence (subscription, storage account, resource group, region, how long data is kept, and the names). It also shows whether your account may make the storage account there. When a role is missing, **Copy request** puts a request with the exact role on the clipboard, to send to the customer.
 4. It looks for the account first: the one this customer uses on this PC, one with the name TrackVice gives the customer, or one it made before (in `rg-trackvice` or an `rg-trackvice-…` group, or with a name that ends in `trackvice`) that no other customer on this PC uses. Hosted storage is never used for it. Otherwise it makes a new one with the names of **Settings > Customers > Naming**: on a new PC `st<customer>tv01` in `rg-trackvice-<customer>-<region>`, such as `stnorthwindtv01` in `rg-trackvice-northwind-weu`; on a PC that had customers before 2.8.2 `<customer>trackvice` in `rg-trackvice`, such as `northwindtrackvice` in `rg-trackvice`. The **Names** card shows them, and each can be changed.
 5. **Set up storage** makes, in the customer's account:
 
