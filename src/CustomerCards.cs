@@ -5,7 +5,7 @@ namespace TrackVice
     using System.Globalization;
 
     // What the main button of a customer card does. Every one opens a dialog that exists already.
-    public enum CardAction { None, Publish, NewLinks, OpenLive, OpenShare, Edit, SetUpLive }
+    public enum CardAction { None, Publish, NewLinks, OpenLive, OpenShare, Edit, SetUpLive, AddAgent }
 
     // One customer on the Customers page of the new layout: only text and numbers, no controls.
     public sealed class CustomerCard
@@ -30,6 +30,8 @@ namespace TrackVice
         // "Task sequence package has 3.1.2" when the package on the customer's site is older than this TrackVice, else "".
         // The page sets it after it looked, away from the window.
         public string TsNote = "";
+        // No storage and no SCCM server: its devices are read from Intune, and nothing is installed on them.
+        public bool IntuneOnly;
     }
 
     // Builds the cards from the customers and what was read. No network and no storage reads here.
@@ -115,13 +117,14 @@ namespace TrackVice
                 fix.Add(LinksText(end, nowUtc));
                 if (action == CardAction.None) { action = CardAction.NewLinks; actionText = "Live view link\u2026"; }
             }
-            if (!k.HasStorage && Customer.Blank(c.SccmServer))
+            // A storage link that Windows cannot read now is a thing to fix. A customer without storage is not: TrackVice
+            // reads its devices from Intune, and nothing is installed on them (3.1.5).
+            if (!k.HasStorage && c.UnreadLink != null)
             {
-                fix.Add(c.UnreadLink != null
-                    ? "Windows could not decrypt the saved storage link. It is kept: start TrackVice again, or enter the link again."
-                    : "No storage is set for this customer. Add it to see devices.");
+                fix.Add("Windows could not decrypt the saved storage link. It is kept: start TrackVice again, or enter the link again.");
                 if (action == CardAction.None) { action = CardAction.Edit; actionText = "Edit customer"; }
             }
+            k.IntuneOnly = IntuneOnly(c);
             k.ToFix = fix.Count;
             k.State = fix.Count == 0 ? "All good" : fix.Count.ToString(CultureInfo.InvariantCulture) + " to fix";
             if (fix.Count > 0)
@@ -129,6 +132,7 @@ namespace TrackVice
                 k.Note = fix[0];
                 k.NoteIsProblem = true;
             }
+            else if (k.IntuneOnly) k.Note = IntuneOnlyNote;
             else if (k.IsShare) k.Note = "File share: no live view or history records.";
             else if (known && n == 0) k.Note = "No devices seen " + SeenIn(range) + ".";
             else if (older > 0) k.Note = Plural(older, "device runs", "devices run") + " an older agent. None has missed its update yet.";
@@ -137,7 +141,9 @@ namespace TrackVice
 
             if (action == CardAction.None)
             {
-                if (k.IsShare) { action = CardAction.OpenShare; actionText = "Open share"; }
+                // Without storage there is no agent yet: the one thing to offer is to add it.
+                if (!k.HasStorage) { action = CardAction.AddAgent; actionText = AddAgentText; }
+                else if (k.IsShare) { action = CardAction.OpenShare; actionText = "Open share"; }
                 else if (c.LiveOn) { action = CardAction.OpenLive; actionText = "Open live view"; }
                 else { action = CardAction.SetUpLive; actionText = "Live view…"; }
             }
@@ -175,7 +181,17 @@ namespace TrackVice
             return s.Length > 0 && !s.StartsWith("http", StringComparison.OrdinalIgnoreCase);
         }
 
-        // "Customer storage . stcontosotv01", "Task sequence . file share", "SCCM . server", "No storage set".
+        public const string IntuneOnlyNote = "Read from Intune. Nothing is installed.";
+        public const string AddAgentText = "Add the agent";
+
+        // A customer whose devices TrackVice only reads from Intune: no storage (and no link that cannot be read now)
+        // and no SCCM server.
+        public static bool IntuneOnly(Customer c)
+        {
+            return c != null && Customer.Blank(c.AgentLocation) && c.UnreadLink == null && Customer.Blank(c.SccmServer);
+        }
+
+        // "Customer storage . stcontosotv01", "Task sequence . file share", "SCCM . server", "Read from Intune".
         public static string StoreText(Customer c)
         {
             if (c == null) return "";
@@ -186,7 +202,7 @@ namespace TrackVice
                 return account.Length > 0 ? "Customer storage · " + account : "Customer storage";
             }
             if (!Customer.Blank(c.SccmServer)) return "SCCM · " + c.SccmServer.Trim();
-            return "No storage set";
+            return c.UnreadLink != null ? "No storage set" : "Read from Intune";
         }
 
         // "30 d", "90 d", "180 d", "1 year".

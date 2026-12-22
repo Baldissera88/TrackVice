@@ -39,7 +39,8 @@ namespace TrackVice.Tests
             T.Check(l.Detail.IndexOf("sig=", StringComparison.Ordinal) < 0 && l.Detail.IndexOf("SECRET", StringComparison.Ordinal) < 0, "storage: no link secret in the line");
             Customer intune = new Customer();
             intune.Name = "Fabrikam";
-            T.Eq(CheckLevel.Unknown, SetupCheck.StorageLine(intune, null, null).Level, "storage: Intune only has nothing to read");
+            // 3.1.5: a customer that is read from Intune only is not a thing to look at; its line offers the agent.
+            T.Eq(CheckLevel.Good, SetupCheck.StorageLine(intune, null, null).Level, "storage: Intune only is no problem");
             T.Check(SetupCheck.StorageLine(c, none, null).Detail.StartsWith("No device"), "storage: empty");
             Customer share = new Customer();
             share.Name = "Woodgrove";
