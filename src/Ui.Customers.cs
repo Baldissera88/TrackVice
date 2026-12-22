@@ -642,7 +642,7 @@ namespace TrackVice
                             Done(before, "Added " + made.Name + ". It has the same " + same.What + " as " + same.Existing.Name + ", but they differ: " + join.Differs[0]);
                             return;
                         }
-                        string detail = same.Existing.Name + " is in your list already." + (join.Fills.Count > 0 ? " Use it, and it gets: " + string.Join("; ", join.Fills.ToArray()) + "." : " It has everything you entered.")
+                        string detail = same.Existing.Name + " is in your list already." + (join.Fills.Count > 0 ? " Use it, and it gets: " + join.FillsText + "." : " It has everything you entered.")
                             + " Make a separate one only when they really are two customers, such as test and production.";
                         SameChoice choice = SameCustomerUi.Ask(this, theme, same, detail);
                         if (choice == SameChoice.Cancel) return;
