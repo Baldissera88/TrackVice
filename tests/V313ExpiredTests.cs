@@ -45,6 +45,12 @@ namespace TrackVice.Tests
             }
             T.Eq(asked, calls, "expired: times the service was asked after " + error);
             T.Eq(ended, g.ExpiredText != null, "expired: ended after " + error);
+            // The refusal was for where the PC was: a later try that works takes the note away.
+            g.ExpiredRetryMs = 0;
+            g.SendForm = delegate (string url, string form, out int st, out string ra) { st = 200; ra = null; Dictionary<string, object> d = new Dictionary<string, object>(); d["access_token"] = "new"; return d; };
+            g.Send = delegate (string url, string token, out int st, out string ra) { st = 200; ra = null; return new Dictionary<string, object>(); };
+            g.Get("https://graph.microsoft.com/beta/deviceManagement/managedDevices");
+            T.Check(g.ExpiredText == null, "expired: good again after a renewal that works");
         }
 
         static void Page()

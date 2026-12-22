@@ -25,6 +25,7 @@ namespace TrackVice.Tests
             int posts = 0, status = 503;
             string retry = "17", error = null;
             GraphClient g = GraphClient.Resume(null, null, null, "refresh", "ada@contoso.com");
+            g.ExpiredRetryMs = 0;
             g.Send = delegate (string url, string token, out int st, out string ra)
             {
                 st = 200; ra = null;

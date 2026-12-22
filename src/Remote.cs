@@ -205,8 +205,11 @@ namespace TrackVice
         string access, refresh;
         DateTime expires;
         bool closed;
-        // Why Microsoft refused to renew this sign-in, or null. Only a new sign-in helps then, so it is not asked again.
+        // Why Microsoft refused to renew this sign-in, or null. A new sign-in is needed then, except when the refusal came from
+        // where this PC is (another network), so it is asked again, but not at every read.
         string expiredWhy;
+        int expiredAt;
+        public int ExpiredRetryMs = 5 * 60 * 1000;
         readonly object gate = new object();
         public string Account;
         // The ID of the tenant the token is for, once it is known. A sign-in stays in one tenant.
@@ -455,7 +458,7 @@ namespace TrackVice
             lock (gate)
             {
                 if (closed) throw new GraphException("Signed out. Sign in again.");
-                if (expiredWhy != null) throw new GraphException(expiredWhy);
+                if (expiredWhy != null && unchecked(Environment.TickCount - expiredAt) < ExpiredRetryMs) throw new GraphException(expiredWhy);
                 rt = refresh;
             }
             if (rt == null) throw new GraphException("The sign-in has expired. Sign in again.");
@@ -467,7 +470,8 @@ namespace TrackVice
             lock (gate) if (closed) throw new GraphException("Signed out. Sign in again.");
             GraphException problem = TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
             // A busy service is no refusal. Another thread may have renewed the sign-in meanwhile.
-            if (!(problem is GraphWaitException) && TokenRenewal.NeedsSignIn(r)) lock (gate) if (rt == refresh) expiredWhy = problem.Message;
+            if (!(problem is GraphWaitException) && TokenRenewal.NeedsSignIn(r)) 
+                lock (gate) if (rt == refresh) { expiredWhy = problem.Message; expiredAt = Environment.TickCount; }
             throw problem;
         }
 
