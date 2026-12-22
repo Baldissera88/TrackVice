@@ -692,6 +692,32 @@ namespace TrackVice
             return l;
         }
 
+        // The accounts of the resource groups the account sees, for an account that may not list them on the subscription.
+        // Null when no group could be read.
+        public List<AzureAccount> StorageAccountsInGroups(string sub)
+        {
+            try
+            {
+                List<AzureAccount> l = new List<AzureAccount>();
+                int read = 0, asked = 0;
+                foreach (KeyValuePair<string, string> g in ResourceGroups(sub))
+                {
+                    if (asked++ >= 20) break;
+                    try
+                    {
+                        foreach (Dictionary<string, object> d in All("/subscriptions/" + Esc(sub) + "/resourceGroups/" + Esc(g.Key) + "/providers/Microsoft.Storage/storageAccounts?api-version=" + StorageApi, "list the storage accounts"))
+                            l.Add(ToAccount(d));
+                        read++;
+                    }
+                    catch (SetupException) { }
+                }
+                if (read == 0) return null;
+                l.Sort(delegate (AzureAccount a, AzureAccount b) { return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase); });
+                return l;
+            }
+            catch (SetupException) { return null; }
+        }
+
         static AzureAccount ToAccount(Dictionary<string, object> d)
         {
             AzureAccount a = new AzureAccount();
@@ -749,6 +775,18 @@ namespace TrackVice
             string reason = Http.Str(j, "reason");
             if (reason == "AlreadyExists") return "The name " + name + " is taken. Storage account names are unique in all of Azure.";
             return Http.Str(j, "message") ?? "The name " + name + " cannot be used.";
+        }
+
+        // NameProblem before an account is made. A role on a resource group only may not ask about names on the
+        // subscription: then nothing is said here, and making the account says when the name is taken.
+        public string NameProblemBeforeCreate(string sub, string name)
+        {
+            try { return NameProblem(sub, name); }
+            catch (SetupException ex)
+            {
+                if (ex.Status != 403) throw;
+                return null;
+            }
         }
 
         // The body of a new account: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access, account key on.

@@ -473,7 +473,7 @@ namespace TrackVice
                     NewGroup = false;
                 }
                 progress("Creating the storage account " + AccountName + ". This takes up to a minute...");
-                string problem = arm.NameProblem(Subscription.Id, AccountName);
+                string problem = arm.NameProblemBeforeCreate(Subscription.Id, AccountName);
                 if (problem != null) throw new SetupException(problem);
                 Account = arm.CreateAccount(Subscription.Id, ResourceGroup, AccountName, Region);
                 Done.Add("Storage account " + Account.Name + ": StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access");
