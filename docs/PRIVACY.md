@@ -156,6 +156,7 @@ The viewer keeps settings and data for your Windows account only. Secrets are en
 | Settings, window size, theme, the SCCM server and site, the name for "Prepared by" in reports | No |
 | Customers: name, tenant, app (client) ID, SCCM server, notes | No |
 | The viewer link of each customer, the customer codes, Hosted storage (account, key, agent links), the agent links of other places | Yes |
+| Copies of the list of customers as it was before a merge of two customers (`Customers.backup` and `Customers.backup.2`, the last two). Removed when a customer is removed | As in the list |
 | The Intune sign-in of each customer: a refresh token (encrypted), and beside it the account name (UPN), app, tenant, tenant ID and permissions. Until you sign out of that customer, remove it or give it another tenant | The token, yes |
 | The Key Vault sign-in, when you use a vault: a refresh token (encrypted), and beside it the account name and the login host. Until you sign out of the vault or use **Sign out everywhere** | The token, yes |
 
@@ -194,6 +195,8 @@ The **Security check of this PC** (Settings > Data and privacy, Check my setup, 
 | Microsoft sign-in and Graph | Your sign-in; what you read from or write to Intune | When you use Intune features |
 | Azure Resource Manager, Azure Storage, Key Vault | Your sign-in; reads of the uploads; setup and publishing | When you use those features |
 | Your file share or web server | Reads of the uploads | When you follow those devices |
+| The storage or share of each customer | A read of `agent/latest.json`, with the kept link and without a sign-in, to say which devices still get an older agent. Nothing is sent but the request | Once for each new version of TrackVice, at start |
+| A file share you type in Set up a customer | A small test file, `trackvice-check-….txt`, written, read back and deleted | Only when you press **Check now** |
 | Your SCCM server | WMI queries with your Windows sign-in | When you follow task sequences |
 | The author (Azure Application Insights) | [Anonymous usage data](#anonymous-usage-data) | Once a day, only after you turn it on |
 | GitHub, from the agent on a device | A request for the newest PolicyVice release, and the download of `PolicyVice.exe` and its `SHA256SUMS.txt`. Nothing about the device is sent | For the MDM pack, when the device has MDM errors and no PolicyVice 2.1.0 or later is installed: at most once per start of the agent (a restart of the device starts it again), and after a failed download again after 25 minutes at the earliest, for at most 3 more packs. Not when the pack is turned off or with `DisableUpdateCheck` |

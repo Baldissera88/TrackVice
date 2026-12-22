@@ -49,7 +49,8 @@ namespace TrackVice
             "3.1.0", "54661f38b5dac0e02cb5556948e64722a583ee422ce0393984e1182b7384c802",
             "3.1.1", "f1464e5ddbb1533bc664398d7954be413d55a782c40ca9d581b1733c4ece59f3",
             "3.1.2", "0fc02833ecfda18bcc16310b8e4563bde578fac119f72aac7474963f28f0d2f2",
-            "3.1.3", "614860192aea4fe877a284beaf5db79917edfeebfe9aa2435f2f1dd12abbfdfb"
+            "3.1.3", "614860192aea4fe877a284beaf5db79917edfeebfe9aa2435f2f1dd12abbfdfb",
+            "3.1.4", "1f2a5fbaf89d359cef0449c6b0bdf403fa3f98d0ae7c35c493136b43ebaba052"
         };
 
         // True when sha is the page that version was made with.

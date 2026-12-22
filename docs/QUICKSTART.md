@@ -13,7 +13,7 @@ For Intune / Autopilot with the agent, from install to the first device seen:
 3. **Where**: **Azure**, then **Next**. Missing a role? **Copy request to the customer** puts everything you need from them in one message.
 4. **Sign in**: sign in to the customer's Intune. Each line of "what your account can do" should say Ready; **Copy request** asks for what is missing. **Next**.
 5. **Storage**: **Sign in** to Azure, then **Set up storage**.
-6. **Customer**: type the name, then **Save the customer**.
+6. **Customer**: check the name (the tenant's is filled in), then **Save the customer**.
 7. **Devices**: **Intune / Autopilot**, then **A group you pick** with one test device in it, then **Add to Intune**.
 8. Enroll or reset that test device with Autopilot. The **Done** page turns green when the device has sent its progress. Choose **Open the device list**.
 
@@ -75,6 +75,8 @@ When the customer is your own organization (you chose **My own organization** on
 <img src="images/trackvice-setup-confirm.png" width="620" alt="Is this the customer's tenant?">
 
 <img src="images/trackvice-setup-customer.png" width="620" alt="The customer">
+
+<img src="images/trackvice-setup-same.png" width="620" alt="This is the tenant of a customer in your list: use it, or make a separate one">
 
 **Every step** names the customer and where its devices send their progress at the top (such as `NørdvindTrackVice · file share \\NV-SCCM\TrackViceStorage$`), and ends with one sentence on what happens next. A file share customer never needs a customer code, and an Azure or web server customer never needs a share command.
 

@@ -1,5 +1,47 @@
 # Changelog
 
+## TrackVice 3.1.5
+
+22 December 2026.
+
+TrackVice 3.1.5 is easier to start with: it says what you need before you need it, treats a customer that is only read from Intune as fine, and spots two customers that are probably one. No new agent is needed.
+
+**Easier to start**
+
+- **Set up a customer** says what you need before you need it ("You need" under the chosen way), and **Copy request to the customer** copies one request: the consent link, the Intune role, the Azure role and the PowerShell lines.
+- **Copy message to admin** is there from the start of a Microsoft sign-in (Set up a customer, Autopilot in Intune, Mobile, Azure), and after a sign-in that did not work it shows once.
+- A role on an existing resource group is enough for customer storage: TrackVice puts the account in that group and makes no group.
+- Storage: one sentence says what will be made, and **Change…** opens the settings.
+- The customer name is filled in with the name of the tenant you signed in to.
+- The last page shows how long it has waited for the first device and what is normal, and has **Copy test command**.
+- File share: **Check now** tells whether this PC can write to the share, and says that this does not check the devices.
+- Devices step: a PC that cannot reach the SCCM site gets **Save the package files…** and the whole way by hand on the page.
+- **Set up a customer** grows to show a long step, never beyond the screen.
+- Plainer words in Set up a customer and Publish agent update. The sign-in texts no longer promise a code when the browser asks for none.
+- **Own web server** is only on a PC with Hosted storage, and **Advanced** on the first page only where it holds something that is nowhere else.
+
+**Customers**
+
+- A customer read from Intune only is no longer shown as a problem: its card says "Read from Intune. Nothing is installed.", All good, with **Add the agent**, which asks before it takes the place of another customer's unfinished setup.
+- With Status through Intune it reads "Read from Intune, with the remediation TrackVice status. No program is installed.". With only an SCCM server, Check my setup says "Read from the SCCM site. No agent is installed."
+- The tiles **Data kept** and **Live view** show a dash without storage.
+- Adding a customer whose tenant, file share or SCCM server a customer in the list already has: TrackVice says so ("This is Northwind's tenant.") with **Use Northwind** or **Make a separate one**. Set up a customer offers to use the "Default" that was made when SCCM was connected first.
+- Two customers that are probably one get a quiet line on the Customers page, in Manage customers and in Check my setup, with **Merge…** when nothing collides. Two that differ stay two.
+- The merge window lists exactly what is joined and says which kept sign-in is signed out on this PC when both have one. It keeps a backup of the list first, and does nothing when one of the two was changed meanwhile or Windows does not save the list.
+- After an update a bar says when the devices of customers with their own storage still get the older agent, with **Publish…** and **Later**. It never publishes by itself, and a storage that cannot be read is left out.
+
+**Task sequences (Watch)**
+
+- The Compact window tells the same story as the main window: step N of M, the step that runs with "Now" or "Probably now", and its time.
+- The classic list hides skipped steps behind "N skipped steps hidden · Show skipped", as the new layout does. Failed and "Not reported" steps stay.
+- A step the agent sees running says "Now" in the classic list and its details, and a group with nothing to count never says "0/0".
+- In the classic layout an application that a step installed stands under that step, and the details of a "Not reported" step say what is known.
+- An empty Devices page says the next step.
+
+**Documentation**
+
+- The README, the quick start and the agent guide start with the fastest first look (sign in and read from Intune, nothing installed) and with what a new PC offers.
+
 ## TrackVice 3.1.4
 
 22 December 2026.

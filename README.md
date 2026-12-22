@@ -23,7 +23,7 @@
 Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[Troubleshooting](docs/TROUBLESHOOTING.md)**. Only want to watch the PC you are on? Start TrackVice and choose **Follow this PC**: it needs no setup.
 
 <p>
-  <img alt="Version 3.1.4" src="https://img.shields.io/badge/version-3.1.4-005fb8">
+  <img alt="Version 3.1.5" src="https://img.shields.io/badge/version-3.1.5-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -45,6 +45,10 @@ TrackVice shows every phase and every step, app, update and policy of a deployme
 - **Set up a customer** with **No agent: Intune only** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. With an agent, Mobile asks for them itself the first time it is opened. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
 - **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](CHANGELOG.md).
+- **3.1.5: Easier to start.** **Set up a customer** says what you need before you need it, **Copy request to the customer** puts it in one message, and the last page shows how long it has waited for the first device.
+- **3.1.5: Customers.** A customer read from Intune only is no longer shown as a problem, and two customers that are probably one can be merged with **Merge…**. After an update a bar offers **Publish…** for customers whose devices still get the older agent.
+- **3.1.5: Task sequences.** The Compact window and the classic list of Watch show the step that runs, and the classic list hides skipped steps behind **Show skipped**.
+- **3.1.5** needs no agent update.
 - **3.1.4: A task sequence in its own order.** In the new layout Watch shows one list, a group per task sequence group, with the step that runs marked and skipped steps behind **Show skipped**. Through the site the step says **Probably now**, and finished steps show how long they took, in both layouts.
 - **3.1.4: Only the phone you open.** Mobile reads nothing ahead. The phone you open shows part by part, and phones that have not checked in for more than 30 days are in **Not checked in**, also when Intune lists them as not compliant.
 - **3.1.4: The task sequence package where you look.** In the new layout, **More** on a customer card has **Task sequence agent…**, and a card says when the package holds an older TrackVice. The new Overview has **Back to classic**.
