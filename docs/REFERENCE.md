@@ -199,7 +199,7 @@ A switch at the top of the Devices menu chooses one of two sides, and the menu s
 | SCCM / on-premises | Task sequences in SCCM, devices with the agent in a task sequence and the SMS Provider connection |
 | Both | Statistics, Wall view, Compare, the reference, Watch this device, and **Demos** |
 
-Setting up and looking after customers is in the **Customers** menu next to it: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Hosted storage, Add customer and New customer with links.
+Setting up and looking after customers is in the **Customers** menu next to it: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Hosted storage, Add customer and New customer with links. In the new layout these are on the **Customers** page: **More** on a card has **Task sequence agent…** (that customer, without switching to it), **Publish agent update…** and **Live view…**.
 
 A side with nothing set up says what it needs to start: a sign-in or Add customer for Intune, the SMS Provider for SCCM. Statistics and the list of devices with the agent have a filter for Intune, SCCM or both. A task sequence followed by Autopilot counts for both.
 
@@ -225,7 +225,7 @@ Intune only knows what a device has reported, so this view lags behind the devic
 
 ### Task sequences in SCCM
 
-**Devices > SCCM / on-premises > SMS Provider connection** saves the server, usually the site server, with the customer in use. TrackVice connects to it with your Windows account, the way the console does, and reads the status message each task sequence step sends to the site (`SMS_TaskSequenceExecutionStatus`).
+**Devices > SCCM / on-premises > SMS Provider connection** (in the new layout, **Settings > SCCM / on-premises**) saves the server, usually the site server, with the customer in use. TrackVice connects to it with your Windows account, the way the console does, and reads the status message each task sequence step sends to the site (`SMS_TaskSequenceExecutionStatus`).
 
 | | |
 |---|---|
@@ -445,7 +445,7 @@ It shows the customer and the device with the result as a badge (**Done**, **Don
 
 TrackVice 3.0 has a second layout beside the classic one. It has a sidebar and one time range for every page. The classic layout is the default, and it looks and works as it did in 2.9.
 
-**Try the new UI** at the top right of the classic Overview switches to it, with nothing read again: the device you watch, the sign-in and the history stay as they are. **Settings > Appearance > Use the new layout** and the command palette (**Use the new layout**, **Use the classic layout**) switch both ways, and the choice is kept. In the new layout, Back and Forward and the palette work as before.
+**Try the new UI** at the top right of the classic Overview switches to it, and **Back to classic** at the top right of the new Overview switches back (left out in a narrow window), with nothing read again: the device you watch, the sign-in and the history stay as they are. **Settings > Appearance > Use the new layout** and the command palette (**Use the new layout**, **Use the classic layout**) switch both ways, and the choice is kept. In the new layout, Back and Forward and the palette work as before.
 
 **The sidebar** has Overview, Watch, Devices, Customers and Reports, then Vice tools. At the bottom it has Settings, Help and **Fold to icons**. Vice tools and Help open their menus beside the item. Watch shows the name of the device when it is not this PC. The sidebar folds to icons by itself when the window is narrower than 1000 pixels. **Settings > Appearance > Fold the sidebar** keeps it folded in a wider window.
 
