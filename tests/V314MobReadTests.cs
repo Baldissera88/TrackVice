@@ -146,14 +146,14 @@ namespace TrackVice.Tests
             MobileDevice d = V314MobData.Phone("a01", "CON-IPH-0142");
             Seen s = Ask(x, d, false);
             x.Reader.Drain();
-            T.Eq(0, x.Graph.InnerPosts, "report: never inside a batch");
-            T.Eq(1, x.Graph.Batches, "report: one batch for the phone");
+            T.Eq(1, x.Graph.InnerPosts, "report: in a batch of its own");
+            T.Eq(2, x.Graph.Batches, "report: the batch of the phone, and the batch of one that carries the report");
             MobileDiagLine rep = s.Last.Diag.Find(delegate (MobileDiagLine l) { return l.Part == GraphMobileSource.ReportPart; });
             MobileDiagLine apps = s.Last.Diag.Find(delegate (MobileDiagLine l) { return l.Part == "Apps"; });
-            T.Check(rep != null && rep.Batch == 0 && rep.Ms == 100, "report: its line says alone and how long it took, " + (rep == null ? "none" : rep.Ms.ToString()));
+            T.Check(rep != null && rep.Batch == 1 && rep.Ms == 100, "report: its line says a batch of one and how long it took, " + (rep == null ? "none" : rep.Ms.ToString()));
             T.Check(apps != null && apps.Batch == 3 && apps.Ms == 300, "report: a call of the batch says the size and the time of the batch, " + (apps == null ? "none" : apps.Ms.ToString()));
             string copy = MobileDiag.Copy(s.Last.Diag);
-            T.Check(copy.Contains("| 300 ms, in a batch of 3 |") && copy.Contains("| 100 ms, alone |"), "report: Copy diagnostics has both: " + copy);
+            T.Check(copy.Contains("| 300 ms, in a batch of 3 |") && copy.Contains("| 100 ms, in a batch of 1 |"), "report: Copy diagnostics has both: " + copy);
             T.Check(copy.Contains("| 14:00:00") && !copy.Contains(d.Id) && !copy.Contains("anna"), "report: with the time it was sent, and no id or user");
         }
 
@@ -273,7 +273,8 @@ namespace TrackVice.Tests
         static void LongWaitIsLeftToThePerson()
         {
             V314MobData x = new V314MobData();
-            // (A wait inside a batch is at most five minutes, the longest TrackVice takes from Retry-After; the report goes alone.)
+            // (A wait is at most five minutes, the longest TrackVice takes from Retry-After. A wait that long may have been cut,
+            // so it is not slept for either.)
             x.WaitFor[V314MobData.Report] = 400;
             MobileDevice d = V314MobData.Phone("a01", "CON-IPH-0142");
             Seen s = Ask(x, d, false);

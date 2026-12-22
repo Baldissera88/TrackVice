@@ -117,6 +117,20 @@ namespace TrackVice
                 return v;
             }
 
+            // 0b. No check-in time at all, and enrolled longer ago than SilentDays (or nobody knows when): the same. A phone
+            // Intune never heard of cannot become compliant either. One that was enrolled lately is judged as before.
+            bool newDevice = enrolled.HasValue && MobileAge.Days(enrolled, nowUtc) >= 0 && (nowUtc - enrolled.Value).TotalHours < NewHours;
+            int enrolledDays = MobileAge.Days(enrolled, nowUtc);
+            if (!last.HasValue && !newDevice && (enrolledDays < 0 || enrolledDays > SilentDays))
+            {
+                v.Group = MobileGroup.Quiet;
+                v.SilentNotCompliant = comp == "noncompliant" || comp == "conflict" || comp == "error";
+                v.Reason = "Not checked in. Intune has no check-in time for this device."
+                    + (comp == "noncompliant" ? " Intune lists it as not compliant." : comp == "conflict" ? " Intune lists a compliance conflict." : comp == "error" ? " Intune lists a compliance error." : "");
+                v.SinceUtc = enrolled;
+                return v;
+            }
+
             // 1. Needs attention: something failed or is not compliant.
             List<string> bad = new List<string>();
             string first = null, firstWorst = "", cause = "";
@@ -171,7 +185,6 @@ namespace TrackVice
 
             // 2. Not checked in for a week or more.
             int quiet = MobileAge.Days(last, nowUtc);
-            bool newDevice = enrolled.HasValue && MobileAge.Days(enrolled, nowUtc) >= 0 && (nowUtc - enrolled.Value).TotalHours < NewHours;
             if (!last.HasValue)
             {
                 if (!newDevice)

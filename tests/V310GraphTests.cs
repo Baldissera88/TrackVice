@@ -346,7 +346,7 @@ namespace TrackVice.Tests
             T.Check(Pol(d.Compliance, "Contoso Android baseline").Settings[0].Name == "Minimum OS version", "detail: the compliance setting to blame");
             T.Eq("", Pol(d.Compliance, "Contoso Android baseline").Settings[0].Code, "detail: error code 0 is none");
             T.Check(Pol(d.Profiles, "Contoso Wi-Fi").Settings.Count == 0, "detail: settings are not read for a profile that is fine");
-            T.Check(g.Batches == 2 && g.Posts.Count == 3, "detail: two batches and one report call");
+            T.Check(g.Batches == 3 && g.InnerPosts == 1 && g.Posts.Count == 4, "detail: the batch of the phone, the report in a batch of its own, and the batch of the settings");
         }
 
         static void DetailPolicies()

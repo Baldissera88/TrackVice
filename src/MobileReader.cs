@@ -116,8 +116,12 @@ namespace TrackVice
     //   - It keeps what it read (in memory only), so a later read asks only for what is missing or old.
     public sealed class MobileReader
     {
-        // A wait longer than this is not waited for here: the part says until when and the person reads again.
+        // A wait of this long or longer is not waited for here: the part says until when and the person reads again. The
+        // longest wait TrackVice takes from Microsoft Graph is this long too (RefreshCadence.MaxRetryAfter), so a wait of
+        // that length may have been cut: reading by itself at its end could be before the time Graph asked for.
         public static readonly TimeSpan MaxAutoWait = TimeSpan.FromMinutes(5);
+        // What a request may take between Graph's answer and the look at its wait.
+        static readonly TimeSpan WaitSlack = TimeSpan.FromSeconds(10);
         // At most this many phones sleep for a read after a wait: when Graph's wait ends they are not all read at once.
         public const int MaxSleeping = 3;
 
@@ -290,6 +294,8 @@ namespace TrackVice
                 foreach (Job j in jobs) { j.Cancelled = true; j.Progress.Clear(); j.Done.Clear(); }
                 jobs.Clear();
                 kept.Clear();
+                // A request that is on its way is not taken up again: its answer belongs to what was cleared.
+                if (running != null) { running.Cancelled = true; running.Progress.Clear(); running.Done.Clear(); running = null; }
                 Monitor.PulseAll(sync);
             }
         }
@@ -336,7 +342,7 @@ namespace TrackVice
                         // Nothing more can be sent: a part that is still asked for would be asked for without end.
                         foreach (MobilePart p in j.Work.Parts.All) if (p.State == MobilePartState.Reading) p.State = MobilePartState.Failed;
                         DateTime? until = MobileSteps.AutoWait(j.Work);
-                        if (until.HasValue && until.Value - now <= MaxAutoWait)
+                        if (until.HasValue && until.Value - now < MaxAutoWait - WaitSlack)
                         {
                             j.Sleeping = true;
                             j.DueUtc = until.Value < now ? now : until.Value;

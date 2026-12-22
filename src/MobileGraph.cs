@@ -148,6 +148,16 @@ namespace TrackVice
         Dictionary<string, string> appNames;
         DateTime namesRetryUtc = DateTime.MinValue;
 
+        // Set at sign-out and at a customer switch: a read that is on its way sends nothing more for the customer that was left.
+        volatile bool gone;
+
+        public void Abandon()
+        {
+            gone = true;
+        }
+
+        public bool Abandoned { get { return gone; } }
+
         public GraphMobileSource(IGraph graph)
         {
             g = graph;
@@ -249,6 +259,8 @@ namespace TrackVice
         {
             while (url != null)
             {
+                // The customer was left while the list was read: the pages that are left are not asked for.
+                if (gone) { l.Partial = true; return; }
                 if (pages >= MaxPages)
                 {
                     l.Partial = true;
@@ -429,7 +441,7 @@ namespace TrackVice
         // was left to send. Never throws for an expected problem: the part says what could not be read.
         public bool Step(MobileDetail d)
         {
-            if (d == null || d.Device == null || string.IsNullOrEmpty(d.Device.Id)) return false;
+            if (gone || d == null || d.Device == null || string.IsNullOrEmpty(d.Device.Id)) return false;
             Job job = d.Job as Job;
             if (job == null) { job = new Job(); d.Job = job; }
             bool did;
@@ -513,7 +525,7 @@ namespace TrackVice
             {
                 BatchRequest rep = ReportReq(device.Id, job.ReportSkip);
                 if (!Due(d, ps.Catalog, ReportPart, ScopeConfig, rep)) return true;
-                TakeReport(d, job, GetAlone(rep));
+                TakeReport(d, job, GetReport(rep));
                 return true;
             }
 
@@ -809,6 +821,36 @@ namespace TrackVice
                 res[r.Id] = part;
             }
             return res;
+        }
+
+        // True once the report did not come in a batch of its own and came (or was at least tried) alone: it is then asked
+        // for alone for the rest of the sign-in, so no phone pays for two requests.
+        bool reportAlone;
+
+        // The profiles report, in a request of its own, but as a batch of one. Sent plainly, a wait Microsoft Graph asks for
+        // on the report makes every reader of the sign-in wait (the gate of the sign-in), so the next phone would wait for a
+        // report it does not need yet. Inside a batch the wait is the report's own: only its part and its endpoint wait.
+        // When the batch of one does not carry the report (refused, not understood, no answer), it is asked for alone once,
+        // and from then on always alone.
+        Part GetReport(BatchRequest rep)
+        {
+            if (reportAlone) return GetAlone(rep);
+            List<BatchRequest> one = new List<BatchRequest>();
+            one.Add(rep);
+            Part p = Run(one)[rep.Id];
+            // The batch itself was refused and the report went out alone already.
+            if (p.Alone) { if (!p.Lost) reportAlone = true; return p; }
+            if (p.Lost || p.Wait.HasValue || p.Status == 429 || p.Status == 401 || p.Status == 403) return p;
+            bool understood = false;
+            if (p.Ok)
+            {
+                int rows;
+                long total;
+                MobileReports.ParseConfigReport(p.Json, out understood, out rows, out total);
+            }
+            if (understood) return p;
+            reportAlone = true;
+            return GetAlone(rep);
         }
 
         long Elapsed(DateTime since)

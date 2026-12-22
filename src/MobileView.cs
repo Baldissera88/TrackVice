@@ -1548,6 +1548,9 @@ namespace TrackVice
         {
             lock (sync)
             {
+                // A read of the list that is on its way stops at its next page.
+                GraphMobileSource left = cache != null ? cache.Inner as GraphMobileSource : null;
+                if (left != null) left.Abandon();
                 if (cache != null) cache.Clear();
                 cache = null;
                 cachedFor = null;

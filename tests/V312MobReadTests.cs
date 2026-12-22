@@ -149,9 +149,10 @@ namespace TrackVice.Tests
                 T.Check(d.Problems.Count == 1 && d.Problems[0].StartsWith("Settings catalog profiles not read", StringComparison.Ordinal), "failed report " + status + ": one line although the profile states were read");
                 MobileVerdict v = Judge(d);
                 T.Check(v.Partial && v.Mark == MobileMark.Partial && v.Reason != "Everything is fine.", "failed report " + status + ": the phone is partly read");
-                // 3.1.4: the report is not in the batch any more, so there is no second try alone.
-                T.Eq(1, Count(g.Posts, Report), "failed report " + status + ": sent once, alone");
-                T.Eq(0, g.InnerPosts, "failed report " + status + ": never inside a batch");
+                // 3.1.4: the report goes in a batch of its own. A refusal for want of a permission is final; any other failure
+                // is tried alone once, as before 3.1.4.
+                T.Eq(status == 403 ? 1 : 2, Count(g.Posts, Report), "failed report " + status + ": sent in its batch" + (status == 403 ? " only" : ", then once alone"));
+                T.Eq(1, g.InnerPosts, "failed report " + status + ": once inside a batch of its own");
             }
             // Graph asked to wait: the report is not sent again.
             V310FakeGraph w = Graph(delegate (string body) { throw V310FakeGraph.Wait(Now.AddSeconds(30), 30); });
@@ -228,15 +229,15 @@ namespace TrackVice.Tests
             int n = 0;
             V310FakeGraph g = Graph(delegate (string body) { n++; return Table(1, "p1|Contoso baseline|2"); });
             MobileDetail d = Source(g).ReadDetail(Phone(User));
-            T.Check(d.Profiles.Count == 1 && d.Problems.Count == 0 && g.Batches == 1 && n == 1 && g.InnerPosts == 0, "alone: the report is sent once, alone, after the batch");
+            T.Check(d.Profiles.Count == 1 && d.Problems.Count == 0 && g.Batches == 2 && n == 1 && g.InnerPosts == 1, "alone: the report is sent once, in a batch of its own, after the batch of the phone");
             T.Eq(1, Count(g.Gets, "/deviceConfigurationStates"), "alone: the other parts are asked for once");
             MobileDiagLine line = d.Diag.Find(delegate (MobileDiagLine x) { return x.Part == GraphMobileSource.ReportPart; });
-            T.Check(line != null && line.Batch == 0 && MobileDiag.Copy(d.Diag).Contains("alone"), "alone: the diagnostics say it was sent alone");
-            // An answer without a table is said once; nothing is sent again.
+            T.Check(line != null && line.Batch == 1 && MobileDiag.Copy(d.Diag).Contains("in a batch of 1"), "alone: the diagnostics say it went in a batch of one");
+            // An answer without a table is asked for once more, alone, and said once.
             n = 0;
             g = Graph(delegate (string body) { n++; return SetupJson.Obj("odd", "x"); });
             d = Source(g).ReadDetail(Phone(User));
-            T.Check(n == 1 && d.Problems.Count == 1 && MobileDiag.Copy(d.Diag).Contains("Answer not understood."), "alone: an answer that is not a table is not asked for twice, and the diagnostics say what came");
+            T.Check(n == 2 && d.Problems.Count == 1 && MobileDiag.Copy(d.Diag).Contains("Answer not understood."), "alone: an answer that is not a table is asked for alone once and no more, and the diagnostics say what came");
             // A refusal shows under the lists and in Copy diagnostics.
             g = Graph(delegate (string body) { throw V310FakeGraph.Status(400, "Not this way."); });
             d = Source(g).ReadDetail(Phone(User));
@@ -310,7 +311,7 @@ namespace TrackVice.Tests
             g.OnGet = delegate (string url) { return url.EndsWith("/" + Id + "?$select=id,enrollmentProfileName", StringComparison.Ordinal) ? SetupJson.Obj("enrollmentProfileName", "Contoso kiosk") : inner(url); };
             MobileDevice p = Phone(User);
             MobileDetail d = Source(g).ReadDetail(p);
-            T.Check(d.EnrollmentProfile == "Contoso kiosk" && g.Batches == 1 && g.Posts.Count == 2, "profile name: read in the batch of the phone");
+            T.Check(d.EnrollmentProfile == "Contoso kiosk" && g.Batches == 2 && g.Posts.Count == 3 && g.InnerPosts == 1, "profile name: read in the batch of the phone (the second batch is the report's own)");
             p.Profile = "Contoso iPhone ADE";
             int before = g.Gets.Count;
             Source(g).ReadDetail(p);

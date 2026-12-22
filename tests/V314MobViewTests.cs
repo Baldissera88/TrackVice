@@ -50,7 +50,9 @@ namespace TrackVice.Tests
             T.Eq("Not checked in for 337 days. Intune lists a compliance error.", MobileJudge.Judge(Dev("H", "error", 337), null, Now).Reason, "silent: and an error");
             MobileDevice never = Dev("I", "noncompliant", 1);
             never.LastSyncUtc = null;
-            T.Eq(MobileGroup.Attention, MobileJudge.Judge(never, null, Now).Group, "silent: a phone without a check-in time is judged as before");
+            // (V314RevMobTests has the phones without a check-in time.)
+            never.EnrolledUtc = Now.AddDays(-10);
+            T.Eq(MobileGroup.Attention, MobileJudge.Judge(never, null, Now).Group, "silent: a phone enrolled lately without a check-in time is judged as before");
         }
 
         static void SilentBeatsDetail()

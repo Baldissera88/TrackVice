@@ -77,8 +77,8 @@ namespace TrackVice.Tests
                 return inner(url);
             };
             MobileDetail d = Source(g).ReadDetail(Phone(true));
-            T.Eq(1, g.Batches, "calls: one batch carries compliance, profiles and the apps (3.1.4: the profiles report goes alone after it)");
-            T.Eq(1, g.Posts.FindAll(delegate (string u) { return u.EndsWith("$batch", StringComparison.Ordinal); }).Count, "calls: one batch for a phone with nothing wrong");
+            T.Eq(2, g.Batches, "calls: one batch carries compliance, profiles and the apps (3.1.4: the profiles report goes after it, in a batch of its own)");
+            T.Eq(2, g.Posts.FindAll(delegate (string u) { return u.EndsWith("$batch", StringComparison.Ordinal); }).Count, "calls: the batch of the phone and the report's own for a phone with nothing wrong");
             T.Check(Count(g.Gets, "/mobileAppIntentAndStates") == 1 && Count(g.Gets, "/users/00000000-0000-0000-0000-0000000000b1/mobileAppIntentAndStates/" + Id) == 1, "calls: the apps of this phone are asked for, once");
             T.Eq(4, d.Apps.Count, "primary: four apps of this phone");
             T.Check(d.Problems.Count == 0, "primary: no problem line");
@@ -180,7 +180,7 @@ namespace TrackVice.Tests
             };
             MobileDetail d = Source(g).ReadDetail(Phone(true));
             T.Eq(3, Count(g.Gets, "/settingStates"), "settings: 12 bad policies, 3 settings reads");
-            T.Eq(2, g.Batches, "settings: they go in one batch of their own");
+            T.Eq(3, g.Batches, "settings: they go in one batch of their own, after the phone's and the report's");
             T.Eq(3, d.Diag.FindAll(delegate (MobileDiagLine l) { return l.Part == "Settings"; }).Count, "settings: each read is in the diagnostics");
         }
 
