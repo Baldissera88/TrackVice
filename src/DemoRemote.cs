@@ -240,9 +240,18 @@ namespace TrackVice
         public double Speed = 10;
         readonly List<Dictionary<string, object>> all = new List<Dictionary<string, object>>();
 
-        public DemoSccm(DateTime nowUtc)
+        readonly bool longRun;
+
+        public DemoSccm(DateTime nowUtc) : this(nowUtc, false)
+        {
+        }
+
+        // withLongRun adds a device in the middle of a long task sequence with nested groups (see RunLong).
+        public DemoSccm(DateTime nowUtc, bool withLongRun)
         {
             t0 = nowUtc;
+            longRun = withLongRun;
+            if (longRun) RunLong();
             Run(16777301, "P0120006", "P0100231", 23, true, false);
             Run(16777288, "P0120006", "P0100231", 80, true, false);
             Run(16777290, "P0120006", "P0100231", 140, true, true);
@@ -321,7 +330,9 @@ namespace TrackVice
             if (wql.Contains("FROM SMS_R_System"))
             {
                 string[][] names = { new string[] { "16777301", "CONTOSO-PC121" }, new string[] { "16777288", "CONTOSO-PC118" }, new string[] { "16777290", "CONTOSO-PC117" }, new string[] { "16777245", "CONTOSO-PC109" } };
-                foreach (string[] n in names)
+                List<string[]> shown = new List<string[]>(names);
+                if (longRun) shown.Add(new string[] { LongResource.ToString(CultureInfo.InvariantCulture), LongDevice });
+                foreach (string[] n in shown)
                 {
                     Dictionary<string, object> x = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
                     x["ResourceID"] = long.Parse(n[0], CultureInfo.InvariantCulture);
@@ -332,10 +343,23 @@ namespace TrackVice
             }
             if (wql.Contains("FROM SMS_TaskSequencePackage"))
             {
-                Dictionary<string, object> x = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-                x["PackageID"] = "P0100231";
-                x["Name"] = "Windows 11 24H2 Standard";
-                r.Add(x);
+                // A query for one package gets that package: the reader takes the first row.
+                bool wantLong = wql.Contains("'" + LongPackageId + "'"), wantShort = wql.Contains("'P0100231'");
+                bool every = !wantLong && !wantShort;
+                if (every || wantShort)
+                {
+                    Dictionary<string, object> x = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                    x["PackageID"] = "P0100231";
+                    x["Name"] = "Windows 11 24H2 Standard";
+                    r.Add(x);
+                }
+                if (longRun && (every || wantLong))
+                {
+                    Dictionary<string, object> y = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                    y["PackageID"] = LongPackageId;
+                    y["Name"] = LongName;
+                    r.Add(y);
+                }
                 return r;
             }
             long only = 0;

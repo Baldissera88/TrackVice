@@ -264,7 +264,7 @@ namespace TrackVice
 
         static IRemoteCatalog DemoSccmCatalog()
         {
-            SccmCatalog c = new SccmCatalog(new DemoSccm(DateTime.UtcNow), "Demo site");
+            SccmCatalog c = new SccmCatalog(new DemoSccm(DateTime.UtcNow, true), "Demo site");
             c.Dmtf = delegate (DateTime t) { return t.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".000000+000"; };
             return c;
         }
