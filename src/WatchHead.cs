@@ -150,6 +150,7 @@ namespace TrackVice
             if (overall == State.Failed)
             {
                 Item f = FirstFailed(s);
+                if (f != null && f.Key == SccmFeed.RunKey) return "The task sequence failed";
                 if (f != null) return ExpectedApps.TitleOf(f) + " failed";
                 return "The deployment failed";
             }
@@ -189,10 +190,15 @@ namespace TrackVice
         {
             AppLayout layout = AppPlace.Of(s, DateTime.UtcNow);
             int total = 0, done = 0, waiting = 0, failedItems = 0;
+            TsView ts = TsWatch.Of(s, DateTime.UtcNow);
+            bool onlyTs = ts.Is && ts.Steps.Count > 0;
             foreach (Item i in s.Items)
             {
                 // Not items of the deployment: placeholders, apps only offered in Company Portal, a duplicate of the registry.
                 if (i.Expected || layout.Available.Contains(i) || layout.Duplicates.ContainsKey(i)) continue;
+                // Nor is the item that stands for the whole task sequence.
+                if (i == layout.HiddenRun) continue;
+                if (!ts.Has(i)) onlyTs = false;
                 total++;
                 if (States.IsComplete(i.State)) done++;
                 if (i.State == State.Failed) failedItems++;
@@ -208,6 +214,12 @@ namespace TrackVice
                     string what = f.Kind ?? "Item";
                     parts.Add(f.ExitCode.HasValue && f.ExitCode.Value != 0 ? what + ", " + Errors.Describe(f.ExitCode.Value) + "." : what + " failed.");
                 }
+            }
+            if (onlyTs)
+            {
+                // A session that is only a task sequence counts its steps, without the skipped ones, as the headline does.
+                parts.Add(TsWatch.Counts(ts, overall == State.Failed));
+                return string.Join(" ", parts.ToArray());
             }
             string count = done + " of " + total + " items done";
             if (failedItems > 0 && overall != State.Failed) count += "; " + failedItems + " failed";
@@ -285,6 +297,12 @@ namespace TrackVice
             public string Tag;
             public int Level;
             public bool Failed;
+            // The step of a task sequence that runs now, or probably does.
+            public bool Now;
+            // A row that waits its turn or was skipped: its name is drawn softer.
+            public bool Quiet;
+            // How deep in nested task sequence groups: the row is drawn that far in.
+            public int Indent;
         }
 
         public static string Icon(string kind)

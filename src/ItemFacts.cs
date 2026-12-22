@@ -32,9 +32,16 @@ namespace TrackVice
             DateTime? start = i.StartUtc;
             if (start.HasValue && !i.Expected) Add(l, "Started", Txt.Local(start.Value));
             DateTime? end = i.EndUtc ?? (final && i.LastUtc > DateTime.MinValue && start.HasValue ? (DateTime?)i.LastUtc : null);
+            // A step of a task sequence known from status messages only says when it ended: its time is counted from the end
+            // of the step before it.
+            TsView ts = TsWatch.IsTsItem(i) ? TsWatch.Of(s, nowUtc) : null;
+            bool tsStep = ts != null && ts.Has(i);
+            if (!end.HasValue && tsStep) end = TsWatch.EndedAt(ts, i);
             if (end.HasValue) Add(l, "Ended", Txt.Local(end.Value));
             string time = ItemClock.ListTime(i, nowUtc);
-            if (!string.IsNullOrEmpty(time))
+            TimeSpan? tsTook = tsStep && ts.FromMessages ? TsWatch.TookOf(ts, i) : null;
+            if (tsTook.HasValue) Add(l, "Took", Txt.Duration(tsTook) + " (since the step before it)");
+            else if (!string.IsNullOrEmpty(time))
             {
                 string label = final ? "Took" : (i.State == State.Pending || i.State == State.Unknown ? "Waiting for" : "Running for");
                 Add(l, label, time);
@@ -55,6 +62,7 @@ namespace TrackVice
                 }
             }
             Add(l, "Phase", phase);
+            if (tsStep) Add(l, "In group", i.Get(TsWatch.PathKey));
             if (AppGroups.IsApp(i))
             {
                 string target = layout.Target.ContainsKey(i) ? layout.Target[i] : null;
@@ -84,7 +92,9 @@ namespace TrackVice
             Add(l, "ID", id);
             if (i.ExitCode.HasValue) Add(l, "Exit code", i.ExitCode.Value.ToString(CultureInfo.InvariantCulture));
             if (i.Attempts != null && i.Attempts.Count > 1) Add(l, "Tries", i.Attempts.Count.ToString(CultureInfo.InvariantCulture));
-            if (i.LastUtc > DateTime.MinValue && !i.Expected && (!final || !end.HasValue || i.LastUtc != end.Value))
+            // A step that is only known from the task sequence has not been heard of.
+            bool unheard = tsStep && !TsWatch.HasReported(i);
+            if (i.LastUtc > DateTime.MinValue && !i.Expected && !unheard && (!final || !end.HasValue || i.LastUtc != end.Value))
                 Add(l, DetailClock.LastLabel(mode), Txt.Ago(i.LastUtc, nowUtc));
             return l;
         }

@@ -7,7 +7,7 @@ namespace TrackVice
     // What the Watch page remembers: the row size, the folded top and details, and which groups are open per device.
     public sealed class WatchPrefs
     {
-        public const string RowsKey = "WatchRows", TopKey = "WatchTopFolded", DetailsKey = "WatchDetailsFolded", GroupsKey = "WatchGroups";
+        public const string RowsKey = "WatchRows", TopKey = "WatchTopFolded", DetailsKey = "WatchDetailsFolded", GroupsKey = "WatchGroups", SkippedKey = "WatchShowSkipped";
         public const int MaxDevices = 20, MaxKeys = 40, MaxChars = 8000;
 
         // Set by Program.Main.
@@ -51,6 +51,13 @@ namespace TrackVice
         {
             get { return Read(TopKey) == "1"; }
             set { Write(TopKey, value ? "1" : "0"); }
+        }
+
+        // The skipped steps of a task sequence are rows of the list. Off unless the user asked: they are hidden behind one line.
+        public bool ShowSkipped
+        {
+            get { return Read(SkippedKey) == "1"; }
+            set { Write(SkippedKey, value ? "1" : "0"); }
         }
 
         public bool DetailsFolded
@@ -156,6 +163,8 @@ namespace TrackVice
     {
         public static int NewRow(bool c) { return c ? 32 : 60; }
         public static int NewHead(bool c) { return c ? 32 : 40; }
+        // A quiet line inside a group: the name of a nested group, the hidden skipped steps.
+        public static int NewLine(bool c) { return c ? 24 : 30; }
         public static int ClassicItem(bool c) { return c ? 32 : 56; }
         public static int ClassicPhase(bool c) { return c ? 36 : 48; }
         public static int ClassicGroup(bool c) { return c ? 28 : 36; }

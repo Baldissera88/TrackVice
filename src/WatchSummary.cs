@@ -28,6 +28,13 @@ namespace TrackVice
         public static Phase CurrentPhase(Session s, AppLayout l)
         {
             if (s == null || l == null) return null;
+            // A task sequence: the group of the step that runs, which a parent group with a later step would hide.
+            TsView ts = TsWatch.Of(s, DateTime.UtcNow);
+            if (ts.Is && ts.Current != null)
+            {
+                Phase cp = l.ViewOf(ts.Current);
+                if (cp != null) return cp;
+            }
             foreach (Phase p in l.Phases) if (p.State == State.Installing) return p;
             foreach (Phase p in l.Phases) if (OpenItems(s, p).Count > 0) return p;
             return null;
@@ -105,6 +112,9 @@ namespace TrackVice
         public static string HeadTitle(Session s, State overall, int failMax, int waitMax)
         {
             if (overall != State.Installing) return WatchHead.Title(s, overall);
+            // A task sequence says which step: "Step 19 of 43 \u00b7 Dynamically Apply Drivers".
+            TsView ts = TsWatch.Of(s, DateTime.UtcNow);
+            if (ts.Is && (ts.Steps.Count > 0 || ts.Run != null) && OnlyTsRuns(s, ts)) return TsWatch.Title(ts, failMax);
             Phase p = CurrentPhase(s);
             if (p == null)
             {
@@ -119,6 +129,17 @@ namespace TrackVice
             string w = WaitingFor(s, p, waitMax);
             if (w.Length > 0) t += " \u00b7 waiting for: " + w;
             return t;
+        }
+
+        // True when what runs is the task sequence: no item outside it is active or failed. Then the head names the step.
+        static bool OnlyTsRuns(Session s, TsView ts)
+        {
+            foreach (Item i in s.Items)
+            {
+                if (i.Expected || ts.Has(i) || i == ts.Run) continue;
+                if (States.IsActive(i.State) || i.State == State.Failed) return ts.Current != null;
+            }
+            return true;
         }
 
         // The head title in at most maxLines lines: two waiting names, then one ("A and 3 more"), then one failed name, then
@@ -165,7 +186,8 @@ namespace TrackVice
             if (overall == State.Installing)
             {
                 Phase p = CurrentPhase(s);
-                string t = pct + " \u00b7 " + (p != null ? p.Name : HeadTitle(s, overall));
+                TsView ts = TsWatch.Of(s, DateTime.UtcNow);
+                string t = pct + " \u00b7 " + (ts.Is && OnlyTsRuns(s, ts) ? TsWatch.Short(ts) : p != null ? p.Name : HeadTitle(s, overall));
                 if (lead.Length > 0) t += " \u00b7 " + lead;
                 return t;
             }
@@ -179,8 +201,17 @@ namespace TrackVice
             if (s == null) return l;
             AppLayout layout = AppPlace.Of(s, nowUtc);
             Phase cur = CurrentPhase(s, layout);
+            TsView ts = TsWatch.Of(s, nowUtc);
+            bool tsDone = false;
             foreach (WatchHead.PhaseCard c in WatchHead.Phases(s, nowUtc, layout))
             {
+                // A task sequence has one cell per top group, as the list has one group: nested groups count in their top group.
+                if (ts.Is && IsTsCard(layout, ts, c.Key))
+                {
+                    if (!tsDone) TsCells(l, ts);
+                    tsDone = true;
+                    continue;
+                }
                 StripCell x = new StripCell();
                 x.Key = c.Key;
                 x.Name = c.Name;
@@ -196,6 +227,52 @@ namespace TrackVice
                 l.Add(x);
             }
             return l;
+        }
+
+        static bool IsTsCard(AppLayout layout, TsView ts, string key)
+        {
+            Phase p = layout.View(key);
+            if (p == null) return false;
+            foreach (Item i in p.Items) if (ts.Has(i)) return true;
+            return false;
+        }
+
+        static void TsCells(List<StripCell> l, TsView ts)
+        {
+            Dictionary<string, StripCell> by = new Dictionary<string, StripCell>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int[]> counts = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (TsGroup g in ts.Groups)
+            {
+                StripCell x;
+                if (!by.TryGetValue(g.BaseKey, out x))
+                {
+                    x = new StripCell();
+                    x.Key = g.BaseKey;
+                    x.Name = g.Name;
+                    by[g.BaseKey] = x;
+                    counts[g.BaseKey] = new int[4];
+                    l.Add(x);
+                }
+                int[] n = counts[g.BaseKey];
+                // Without the skipped steps, as the headline and the group headers count.
+                n[0] += g.Done;
+                n[1] += g.Steps.Count - g.Skipped;
+                n[2] += g.Failed;
+                n[3] += g.HasCurrent ? 1 : 0;
+            }
+            foreach (KeyValuePair<string, StripCell> k in by)
+            {
+                int[] n = counts[k.Key];
+                StripCell x = k.Value;
+                x.Count = n[0] + "/" + n[1];
+                x.Current = n[3] > 0;
+                bool left = false;
+                foreach (TsGroup g in ts.Groups) if (string.Equals(g.BaseKey, k.Key, StringComparison.OrdinalIgnoreCase) && g.Left > 0) left = true;
+                x.Level = n[2] > 0 ? WatchHead.Bad : !left && n[0] > 0 ? WatchHead.Good : x.Current ? WatchHead.Running : WatchHead.Quiet;
+                // The step that runs counts for a part, as a running item does in a phase.
+                x.Percent = n[1] == 0 ? (left ? 0 : 100) : Math.Round((n[0] + n[2] + (x.Current ? 0.35 : 0)) * 100.0 / n[1]);
+                x.Tip = x.Name + ", " + n[0] + " of " + n[1] + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : "");
+            }
         }
 
         // The widths of n cells in one row: equal, the rest to the last cell, never under min.

@@ -276,6 +276,14 @@ namespace TrackVice
             return n.BaseVariable != null ? n.Name + " (variable list " + n.BaseVariable + ")" : n.Name;
         }
 
+        // The groups a step sits in, from the top: "Install Operating System › Drivers".
+        public static string GroupPath(TsNode n)
+        {
+            List<string> names = new List<string>();
+            for (TsNode p = n.Parent; p != null; p = p.Parent) names.Insert(0, p.Name);
+            return string.Join(TsWatch.PathSep, names.ToArray());
+        }
+
         // "Disabled" for an item the task sequence has switched off, else null.
         public static string DisabledLabel(Item i)
         {
@@ -394,6 +402,8 @@ namespace TrackVice
             }
             else o.PhaseKey = Phases.TaskSequence;
             o.AddInfo("Place in the task sequence", n.Index.ToString(CultureInfo.InvariantCulture));
+            // A step in a nested group says where: "Modern BIOS Management › Update BIOS". The list shows it under its top group.
+            if (n.Parent != null && n.Parent.Parent != null) o.AddInfo(TsWatch.PathKey, GroupPath(n));
             if (n.IsOff) o.AddInfo(DisabledKey, DisabledText);
             if (n.BaseVariable != null) o.AddInfo(ListKey, n.BaseVariable + "01, " + n.BaseVariable + "02 and so on");
             return o;
