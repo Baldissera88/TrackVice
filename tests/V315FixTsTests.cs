@@ -18,6 +18,7 @@ namespace TrackVice.Tests
             NowPill();
             EmptyCell();
             UnreportedWords();
+            AppsUnderStep();
         }
 
         static Session Long(DateTime now, double ahead)
@@ -265,6 +266,56 @@ namespace TrackVice.Tests
             T.Eq(TsWatch.UnreportedText, TsWatch.Explain(v, quiet, now, e.What), "words: the details say what is known");
             if (skipped != null) T.Check(TsWatch.Explain(v, skipped, now, WatchHead.Of(s, skipped, now).What) == null, "words: a step that reported that it was skipped keeps its words");
             T.Check(TsWatch.Explain(v, quiet, now, "It failed with 0x80070005.") == null, "words: the words of a finding stay");
+        }
+
+        // The classic layout: an application a step installed from its list stands right under that step, in the phase of
+        // the step, and makes no phase of its own.
+        static void AppsUnderStep()
+        {
+            DateTime now = DateTime.UtcNow;
+            Session s = Long(now, 22);
+            TsView v = TsWatch.Of(s, now);
+            AppLayout layout = AppPlace.Of(s, now);
+            Item step = Named(s, "Install Applications");
+            T.Check(step != null && v.Apps.ContainsKey(step) && v.Apps[step] >= 2, "apps: the step has installed applications from its list");
+            if (step == null) return;
+            int apps = 0;
+            foreach (Item i in s.Items)
+            {
+                if (i.Kind != Kinds.Application || !TsWatch.IsTsItem(i)) continue;
+                apps++;
+                Phase shown = layout.ViewOf(i);
+                T.Check(shown != null && shown.Key == step.PhaseKey, "apps: " + i.Name + " is shown in the phase of its step");
+                if (i.PhaseKey != step.PhaseKey) T.Check(TsWatch.StepOfApp(s, i) == step, "apps: " + i.Name + " belongs to the step that installed it");
+            }
+            T.Check(apps >= 2, "apps: the demo has them");
+            Phase ph = layout.ViewOf(step);
+            int at = ph.Items.IndexOf(step);
+            for (int k = 1; k <= apps; k++)
+                T.Check(at + k < ph.Items.Count && ph.Items[at + k].Kind == Kinds.Application, "apps: row " + k + " under the step is one of its applications");
+            DateTime last = DateTime.MinValue;
+            for (int k = 1; k <= apps && at + k < ph.Items.Count; k++)
+            {
+                DateTime t = ph.Items[at + k].LastUtc;
+                T.Check(t >= last, "apps: in the order they were installed");
+                last = t;
+            }
+            foreach (Phase p in layout.Phases)
+            {
+                bool onlyApps = p.Items.Count > 0;
+                foreach (Item i in p.Items) if (i.Kind != Kinds.Application) onlyApps = false;
+                T.Check(!onlyApps, "apps: no phase holds only applications of a step: " + p.Name);
+            }
+            // The counts of the phase are of its steps, as before.
+            TsPhase tp = TsClassic.Of(v, ph, now);
+            int steps = 0;
+            foreach (Item i in ph.Items) if (i.Kind == Kinds.Step) steps++;
+            T.Eq(steps - tp.Skipped, tp.Total, "apps: the phase still counts its steps only");
+            // Nothing moves in a session without a task sequence, and nothing for a step.
+            Engine e = Engine.ForDemo("autopilot");
+            e.Apply(e.DemoTo(20 * 60));
+            foreach (Item i in e.S.Items) T.Check(TsWatch.StepOfApp(e.S, i) == null, "apps, autopilot: no item moves: " + i.Name);
+            T.Check(TsWatch.StepOfApp(s, step) == null && TsWatch.StepOfApp(null, step) == null && TsWatch.StepOfApp(s, null) == null, "apps: a step stays where it is");
         }
     }
 }

@@ -174,6 +174,27 @@ namespace TrackVice
             return any;
         }
 
+        // The step that installed an application from its list, when the application itself came without that step's group:
+        // the classic layout shows it in the phase of the step, right under it, as the new layout does. Null when the
+        // application is no such item, its step is not known, or it is in that phase already.
+        public static Item StepOfApp(Session s, Item app)
+        {
+            if (s == null || app == null || app.Kind != Kinds.Application || !IsTsItem(app)) return null;
+            string by = app.Get("Installed by step");
+            if (string.IsNullOrEmpty(by)) return null;
+            Item any = null;
+            foreach (Item i in s.Items)
+            {
+                if (!IsTsItem(i) || !IsStep(i)) continue;
+                string n = i.Name ?? "";
+                bool same = string.Equals(n, by, StringComparison.OrdinalIgnoreCase) || n.StartsWith(by + " (variable list ", StringComparison.OrdinalIgnoreCase);
+                if (!same) continue;
+                if (string.Equals(i.PhaseKey, app.PhaseKey, StringComparison.OrdinalIgnoreCase)) return null;
+                if (any == null) any = i;
+            }
+            return any;
+        }
+
         // The step that ended last before the item did: where an item without a place of its own goes.
         static Placed Before(Item i, List<Placed> placed)
         {
