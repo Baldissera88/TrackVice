@@ -305,6 +305,17 @@ namespace TrackVice
             public int Indent;
         }
 
+        // The width the first part of "Contoso / CONTOSO-LT0417" gets in a crumb of the given width: all of it while both
+        // parts fit (a short device name left "This PC" cut to "This P" at half the width). When they do not fit, at most
+        // half, and at most what the device name leaves, but never under least. device -1: there is no second part.
+        public static int CrumbRoot(int root, int device, int width, int separator, int least)
+        {
+            if (device < 0) return Math.Min(root, Math.Max(least, width));
+            if (root + separator + device <= width) return root;
+            int w = Math.Min(root, Math.Max(least, (width - separator) / 2));
+            return Math.Min(w, Math.Max(least, width - device - separator));
+        }
+
         public static string Icon(string kind)
         {
             switch (kind)

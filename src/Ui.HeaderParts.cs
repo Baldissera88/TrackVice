@@ -84,8 +84,7 @@ namespace TrackVice
             if (root.Length > 0)
             {
                 int dw = Measure(device, Fonts.UiSemibold);
-                int rw = Math.Min(Measure(root, Fonts.Ui), Math.Max(Dpi.S(40), (Width - Dpi.S(26)) / 2));
-                if (device.Length > 0) rw = Math.Min(rw, Math.Max(Dpi.S(40), Width - dw - Dpi.S(26)));
+                int rw = WatchHead.CrumbRoot(Measure(root, Fonts.Ui), device.Length > 0 ? dw : -1, Width, Dpi.S(26), Dpi.S(40));
                 TextRenderer.DrawText(g, root, Fonts.Ui, new Rectangle(0, 0, rw, Height), T.Text3, fl);
                 x = rw;
                 if (device.Length > 0)

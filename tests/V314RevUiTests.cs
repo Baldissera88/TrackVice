@@ -19,6 +19,20 @@ namespace TrackVice.Tests
             CardLine();
             WaysFromAndFor313();
             PrefsFromAndFor313();
+            Crumb();
+        }
+
+        // "This PC / vm" was drawn as "This P / vm": the first part got half the width even when both parts fit.
+        static void Crumb()
+        {
+            T.Eq(50, WatchHead.CrumbRoot(50, 20, 100, 26, 40), "crumb: both parts fit, so the first is whole");
+            T.Eq(50, WatchHead.CrumbRoot(50, 24, 100, 26, 40), "crumb: also when they just fit");
+            T.Eq(87, WatchHead.CrumbRoot(120, 60, 200, 26, 40), "crumb: too long for the room: at most half");
+            T.Eq(74, WatchHead.CrumbRoot(120, 100, 200, 26, 40), "crumb: and at most what the device name leaves");
+            T.Eq(40, WatchHead.CrumbRoot(120, 200, 200, 26, 40), "crumb: but never under the least");
+            T.Eq(60, WatchHead.CrumbRoot(60, 150, 240, 26, 40), "crumb: a short first part beside a long name stays whole");
+            T.Eq(50, WatchHead.CrumbRoot(50, -1, 80, 26, 40), "crumb: alone it has the whole width");
+            T.Eq(60, WatchHead.CrumbRoot(90, -1, 60, 26, 40), "crumb: and is cut only at the width itself");
         }
 
         static Customer Cust(string name, string server, string site, string location)
