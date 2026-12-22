@@ -184,7 +184,7 @@ The full table is in [Permissions](../README.md#permissions).
 
 ## Advanced
 
-Add the agent to a task sequence and Publish agent update are in the **Customers** menu, under **More** on a customer's card and in the search (**Ctrl+K**). A PC that has Hosted storage set up, or a customer made with New customer with links, also has **Advanced** on the first page of Set up a customer, with those two and the windows that belong to it: Hosted storage, Add customer, New customer with links and Your own web server. A PC that never used them does not see them: Your own web server needs Hosted storage, so it is offered only where that is set up. They offer what the guided window leaves out, such as an alert link. The [agent guide](AGENT.md) describes each of them, and [REFERENCE.md](REFERENCE.md#hosted-storage-and-the-separate-windows) the Hosted storage way.
+Add the agent to a task sequence and Publish agent update are in the **Customers** menu, under **More** on a customer's card and in the search (**Ctrl+K**). A PC that has Hosted storage set up, or a customer made with New customer with links, also has **Advanced** on the first page of Set up a customer, with those two and the windows that belong to it: its Hosted storage windows, New customer with links and Your own web server. A PC that never used them does not see them: Your own web server needs Hosted storage, so it is offered only where that is set up. They offer what the guided window leaves out, such as an alert link. The [agent guide](AGENT.md) describes each of them, and [REFERENCE.md](REFERENCE.md#hosted-storage-and-the-separate-windows) the Hosted storage way.
 
 ## Words used
 

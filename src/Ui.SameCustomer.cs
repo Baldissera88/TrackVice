@@ -257,6 +257,18 @@ namespace TrackVice
         {
             CustomerBook b = SameDemo.Book();
             CustomerLook look = SameDemo.Look();
+            // --select ask: the question of Add by hand, for a customer typed with Northwind's tenant.
+            if (select == "ask")
+            {
+                Customer typed = new Customer();
+                typed.Name = "Northwind Traders";
+                typed.Tenant = SameDemo.Tenant;
+                typed.SccmServer = "NW-CM02";
+                SameCustomer same = CustomerMatch.Find(b.All, typed, null, look);
+                JoinPlan join = CustomerMerge.Join(same.Existing, typed, look, false);
+                return new SameCustomerDialog(t, same, same.Existing.Name + " is in your list already. Use it, and it gets: " + join.FillsText
+                    + ". Make a separate one only when they really are two customers, such as test and production.");
+            }
             List<CustomerPair> pairs = CustomerMatch.Duplicates(b.All, look, null);
             bool collide = select == "collide";
             foreach (CustomerPair p in pairs)

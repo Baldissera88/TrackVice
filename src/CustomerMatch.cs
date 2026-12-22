@@ -391,6 +391,17 @@ namespace TrackVice
         {
             get { return Differs.Count > 0; }
         }
+
+        // What is filled in, inside a sentence: "the SCCM server NW-CM02; its notes".
+        public string FillsText
+        {
+            get
+            {
+                List<string> l = new List<string>();
+                foreach (string f in Fills) l.Add(f.Length == 0 ? f : char.ToLowerInvariant(f[0]) + f.Substring(1));
+                return string.Join("; ", l.ToArray());
+            }
+        }
     }
 
     // What is kept on this PC under a customer's name, as far as joining two customers needs to know.

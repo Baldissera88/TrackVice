@@ -186,6 +186,7 @@ namespace TrackVice.Tests
             T.Eq("Copenhagen\nAutopilot pilot", p.Result.Notes, "join: both notes are kept");
             T.Check(have.AgentLocation == "" && have.Notes == "Copenhagen", "join: the plan changes nothing by itself");
             T.Eq(3, p.Fills.Count, "join: what is filled is told: the share, the server, the notes");
+            T.Check(p.FillsText.StartsWith("where its devices send their progress: ", StringComparison.Ordinal) && p.FillsText.Contains("; the SCCM server CM01 (site NW1); its notes, after the notes of Northwind"), "join: and reads as part of a sentence: " + p.FillsText);
 
             // A field that differs is never written over.
             have = C("Northwind", TidA, @"\\FS01\TrackVice$\Northwind", "CM01");
