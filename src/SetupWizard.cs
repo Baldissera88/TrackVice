@@ -195,6 +195,20 @@ namespace TrackVice
         [DataMember(Order = 36, EmitDefaultValue = false)] public int KeepDays;
         [DataMember(Order = 37, EmitDefaultValue = false)] public int LiveKeepDays;
 
+        // When the last page first showed for a customer, as "time|customer".
+        [DataMember(Order = 38, EmitDefaultValue = false)] public string Waiting = "";
+
+        // When the wait for the first device of this customer began: now when it had not begun.
+        public DateTime WaitingSince(DateTime nowUtc)
+        {
+            string w = Waiting ?? "";
+            int bar = w.IndexOf('|');
+            DateTime t;
+            if (bar > 0 && w.Substring(bar + 1) == (Customer ?? "") && DateTime.TryParse(w.Substring(0, bar), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t) && t <= nowUtc) return t;
+            Waiting = nowUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) + "|" + (Customer ?? "");
+            return nowUtc;
+        }
+
         // The days chosen, or the defaults.
         public int SessionDays
         {
@@ -872,6 +886,10 @@ namespace TrackVice
     public sealed class PreflightLine
     {
         public string Id = "", Title = "", Detail = "", Ask = "", Who = "";
+        // The resource group the account may make the storage in, when it may not on the whole subscription.
+        public string Group = "";
+        // For a consent that is missing: the permissions the sign-in asks for, which the link in the request approves.
+        public string Scopes = "";
         public PreflightState State;
     }
 
@@ -940,6 +958,13 @@ namespace TrackVice
         // What the Azure account may do on the subscription, read with one request. Nothing is changed.
         public static List<PreflightLine> Azure(Arm arm, List<AzureSubscription> subs, AzureSubscription sub)
         {
+            return Azure(arm, subs, sub, null);
+        }
+
+        // groups are the resource groups the account sees in the subscription, or null. When it may not make the storage
+        // account on the subscription, up to MaxGroups of them are asked about too: a role on one of them is enough.
+        public static List<PreflightLine> Azure(Arm arm, List<AzureSubscription> subs, AzureSubscription sub, IList<string> groups)
+        {
             List<PreflightLine> l = new List<PreflightLine>();
             if (subs == null || subs.Count == 0 || sub == null)
             {
@@ -949,18 +974,9 @@ namespace TrackVice
                 return l;
             }
             l.Add(Line("subscription", PreflightState.Ok, "Azure subscription", subs.Count == 1 ? sub.Name : sub.Name + " (" + subs.Count + " to choose from)", "", ""));
-            List<Dictionary<string, object>> perms = null;
-            try
-            {
-                WebReply r = arm.Send("GET", "/subscriptions/" + GraphLinks.Segment(sub.Id) + "/providers/Microsoft.Authorization/permissions?api-version=" + PermissionsApi, null);
-                if (r.Status == 200)
-                {
-                    perms = new List<Dictionary<string, object>>();
-                    List<object> v = ImeJson.Get(r.Json, "value") as List<object>;
-                    if (v != null) foreach (object o in v) { Dictionary<string, object> d = o as Dictionary<string, object>; if (d != null) perms.Add(d); }
-                }
-            }
-            catch (Exception) { perms = null; }
+            PreflightLine provider = Provider(arm, sub);
+            if (provider != null) l.Add(provider);
+            List<Dictionary<string, object>> perms = Permissions(arm, "/subscriptions/" + GraphLinks.Segment(sub.Id));
             if (perms == null)
             {
                 l.Add(Line("storage", PreflightState.Unknown, "Create the storage account",
@@ -969,7 +985,14 @@ namespace TrackVice
             }
             bool account = Allowed(perms, StorageWrite) && Allowed(perms, StorageKeys);
             bool group = Allowed(perms, GroupWrite);
-            if (account && group)
+            string one = account ? null : GroupWithRights(arm, sub, groups);
+            if (one != null)
+            {
+                PreflightLine line = Line("storage", PreflightState.Ok, "Create the storage account", "Your account may create a storage account in the resource group " + one + " in " + sub.Name + ".", "", "");
+                line.Group = one;
+                l.Add(line);
+            }
+            else if (account && group)
                 l.Add(Line("storage", PreflightState.Ok, "Create the storage account", "Your account may create a resource group and a storage account in " + sub.Name + ".", "", ""));
             else if (account)
                 l.Add(Line("storage", PreflightState.Unknown, "Create the storage account",
@@ -978,8 +1001,63 @@ namespace TrackVice
             else
                 l.Add(Line("storage", PreflightState.Missing, "Create the storage account",
                     "Your account may not create a storage account in " + sub.Name + ".",
-                    "the Azure role Contributor on the subscription " + sub.Name + " (" + sub.Id + ")", SetupNeeds.AzureWho));
+                    "the Azure role Contributor on the subscription " + sub.Name + " (" + sub.Id + "), or on a resource group that already exists", SetupNeeds.AzureWho));
             return l;
+        }
+
+        // The permissions of the account at a scope, or null when Azure did not say.
+        static List<Dictionary<string, object>> Permissions(Arm arm, string scope)
+        {
+            try
+            {
+                WebReply r = arm.Send("GET", scope + "/providers/Microsoft.Authorization/permissions?api-version=" + PermissionsApi, null);
+                if (r.Status != 200) return null;
+                List<Dictionary<string, object>> perms = new List<Dictionary<string, object>>();
+                List<object> v = ImeJson.Get(r.Json, "value") as List<object>;
+                if (v != null) foreach (object o in v) { Dictionary<string, object> d = o as Dictionary<string, object>; if (d != null) perms.Add(d); }
+                return perms;
+            }
+            catch (Exception) { return null; }
+        }
+
+        public const int MaxGroups = 5;
+
+        // A resource group the account may make a storage account in, or null. rg-trackvice and the names that start with
+        // it are asked about first.
+        static string GroupWithRights(Arm arm, AzureSubscription sub, IList<string> groups)
+        {
+            if (groups == null) return null;
+            List<string> order = new List<string>();
+            foreach (string g in groups) if (g.StartsWith(StoragePlan.DefaultGroup, StringComparison.OrdinalIgnoreCase)) order.Add(g);
+            foreach (string g in groups) if (!order.Contains(g)) order.Add(g);
+            for (int i = 0; i < order.Count && i < MaxGroups; i++)
+            {
+                List<Dictionary<string, object>> p = Permissions(arm, "/subscriptions/" + GraphLinks.Segment(sub.Id) + "/resourcegroups/" + GraphLinks.Segment(order[i]));
+                if (p != null && Allowed(p, StorageWrite) && Allowed(p, StorageKeys)) return order[i];
+            }
+            return null;
+        }
+
+        public const string ProviderApi = "2021-04-01";
+
+        // Whether Microsoft.Storage is registered in the subscription, read with the rights the account has. Null when the
+        // account may not read it or Azure did not say.
+        static PreflightLine Provider(Arm arm, AzureSubscription sub)
+        {
+            try
+            {
+                WebReply r = arm.Send("GET", "/subscriptions/" + GraphLinks.Segment(sub.Id) + "/providers/Microsoft.Storage?api-version=" + ProviderApi, null);
+                if (r.Status != 200) return null;
+                string state = Http.Str(r.Json, "registrationState") ?? "";
+                const string title = "Storage accounts in the subscription";
+                if (string.Equals(state, "Registered", StringComparison.OrdinalIgnoreCase))
+                    return Line("provider", PreflightState.Ok, title, "Microsoft.Storage is registered in " + sub.Name + ".", "", "");
+                if (string.Equals(state, "NotRegistered", StringComparison.OrdinalIgnoreCase) || string.Equals(state, "Unregistered", StringComparison.OrdinalIgnoreCase))
+                    return Line("provider", PreflightState.Missing, title, "Microsoft.Storage is not registered in " + sub.Name + ", so no storage account can be made there.",
+                        "the resource provider Microsoft.Storage registered on the subscription " + sub.Name + " (Azure portal > Subscriptions > " + sub.Name + " > Resource providers)", "An Owner or Contributor of the subscription");
+                return null;
+            }
+            catch (Exception) { return null; }
         }
 
         // The claims of an access token as a dictionary, or null. The token is not checked here; the service checks it.
@@ -1018,9 +1096,12 @@ namespace TrackVice
             Dictionary<string, object> claims = Claims(token);
             bool knowsScopes = claims != null && Http.Str(claims, "scp") != null;
             if (knowsScopes && !HasScope(claims, "DeviceManagementScripts.ReadWrite.All"))
+            {
                 l.Add(Line("consent", PreflightState.Missing, "Consent to add platform scripts",
                     "The sign-in came back without the permission DeviceManagementScripts.ReadWrite.All.",
                     "admin consent for DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All for the app Microsoft Graph Command Line Tools", SetupNeeds.ConsentWho));
+                l[l.Count - 1].Scopes = IntuneSetup.Scopes;
+            }
             else
                 l.Add(Line("consent", knowsScopes ? PreflightState.Ok : PreflightState.Unknown, "Consent to add platform scripts",
                     knowsScopes ? "The tenant has given consent." : "The sign-in does not say which permissions it has. TrackVice finds out when it adds the script.", "", ""));
@@ -1073,9 +1154,12 @@ namespace TrackVice
             Dictionary<string, object> claims = Claims(token);
             bool knowsScopes = claims != null && Http.Str(claims, "scp") != null;
             if (knowsScopes && !HasScope(claims, ReadScope))
+            {
                 l.Add(Line("consent", PreflightState.Missing, "Consent to read devices",
                     "The sign-in came back without the permission " + ReadScope + ".",
                     "admin consent for " + ReadScope + " for the app Microsoft Graph Command Line Tools", SetupNeeds.ConsentWho));
+                l[l.Count - 1].Scopes = GraphClient.Scope;
+            }
             else
                 l.Add(Line("consent", knowsScopes ? PreflightState.Ok : PreflightState.Unknown, "Consent to read devices",
                     knowsScopes ? "The tenant has given consent." : "The sign-in does not say which permissions it has. The device list finds out.", "", ""));
@@ -1094,6 +1178,7 @@ namespace TrackVice
                     l.Add(Line("mobile", PreflightState.Missing, "Consent to read phones and tablets",
                         "The sign-in came back without " + string.Join(" and ", lacking.ToArray()) + ".",
                         "admin consent for " + string.Join(" and ", lacking.ToArray()) + " for the app Microsoft Graph Command Line Tools", SetupNeeds.ConsentWho));
+                if (lacking.Count > 0 && knowsScopes) l[l.Count - 1].Scopes = MobileConsent.ScopesWith(GraphClient.Scope);
             }
             int status = 0;
             if (probe != null)
@@ -1117,8 +1202,27 @@ namespace TrackVice
             return false;
         }
 
+        // The Azure role on one resource group, which the Owner of the subscription makes first. TrackVice makes no
+        // resource group then, and does not register Microsoft.Storage.
+        static string GroupOnly(string account)
+        {
+            string to = string.IsNullOrEmpty(account) ? "<my account>" : account.Trim();
+            return "  For a resource group only, the Owner of the subscription can make one and give the role on it in Azure PowerShell (the name and the region are a suggestion):\r\n"
+                + "  New-AzResourceGroup -Name " + StoragePlan.DefaultGroup + " -Location " + Arm.DefaultRegion + "\r\n"
+                + "  New-AzRoleAssignment -SignInName " + to + " -RoleDefinitionName Contributor -ResourceGroupName " + StoragePlan.DefaultGroup + "\r\n"
+                + "  For a guest account, -ObjectId with its object ID takes the place of -SignInName.\r\n"
+                + "  In a subscription that never had a storage account, the Owner also runs: Register-AzResourceProvider -ProviderNamespace Microsoft.Storage\r\n";
+        }
+
         // A short message to send to whoever gives the roles: what to give, to which account, and why.
         public static string Request(string account, List<PreflightLine> lines)
+        {
+            return Request(account, lines, null);
+        }
+
+        // The request holds what is needed to act on it: the link that approves the sign-in app, and for the Azure role
+        // the two lines that give it on a resource group only. tenant may be empty.
+        public static string Request(string account, List<PreflightLine> lines, string tenant)
         {
             StringBuilder b = new StringBuilder();
             b.Append("To set up TrackVice I need the following for " + (string.IsNullOrEmpty(account) ? "my account" : account) + ":\r\n");
@@ -1131,8 +1235,21 @@ namespace TrackVice
                     if (l.Who.Length > 0) b.Append(" " + l.Who + (l.Who.EndsWith(".", StringComparison.Ordinal) ? "" : " can give it."));
                     b.Append("\r\n");
                     n++;
+                    if (l.Scopes.Length > 0)
+                    {
+                        b.Append("  Link to approve it (the page that opens afterwards can say that localhost cannot be reached: the approval is given by then):\r\n");
+                        b.Append("  " + AdminConsent.Link(tenant, GraphClient.DefaultClientId, l.Scopes) + "\r\n");
+                        b.Append("  Permissions: " + SetupErrors.Permissions(l.Scopes) + ".\r\n");
+                    }
+                    if (l.Id == "storage") b.Append(GroupOnly(account));
                 }
             if (n == 0) return "";
+            foreach (PreflightLine l in lines)
+            {
+                if (l.Id != "storage" || l.State != PreflightState.Missing) continue;
+                b.Append("If the sign-in to Azure asks for approval of the app \"" + SetupErrors.AppName(Arm.ClientId) + "\" too, this link approves it:\r\n  " + AdminConsent.Link(tenant, Arm.ClientId, Arm.Scope) + "\r\n");
+                break;
+            }
             bool phones = false;
             foreach (PreflightLine x in lines) if (x.State == PreflightState.Missing && x.Id == "mobile") phones = true;
             b.Append("It is for TrackVice, which follows Windows deployments with Autopilot and task sequences" + (phones ? ", and the status of phones and tablets." : "."));
@@ -1642,7 +1759,14 @@ namespace TrackVice
                     accts.RemoveAll(delegate (AzureAccount a) { return string.Equals(a.Name, yours, StringComparison.OrdinalIgnoreCase); });
                     bySub[s.Id] = accts;
                 }
-                catch (SetupException ex) { p.ReadErrors[s.Id ?? ""] = ex.Message ?? ""; }
+                catch (SetupException ex)
+                {
+                    // A role on a resource group only: the accounts of the groups the account sees are read instead.
+                    List<AzureAccount> inGroups = ex.Status == 403 ? arm.StorageAccountsInGroups(s.Id) : null;
+                    if (inGroups == null) { p.ReadErrors[s.Id ?? ""] = ex.Message ?? ""; continue; }
+                    inGroups.RemoveAll(delegate (AzureAccount a) { return string.Equals(a.Name, yours, StringComparison.OrdinalIgnoreCase); });
+                    bySub[s.Id] = inGroups;
+                }
             }
             Customer named = null;
             foreach (Customer c in all) if (CustomerLabel(c.Name) == label && label.Length > 0) named = c;
@@ -1682,6 +1806,17 @@ namespace TrackVice
             if (bySub.TryGetValue(p.Subscription.Id, out have)) p.Accounts = have;
             NamesFrom(arm, p, label);
             return p;
+        }
+
+        // A new account goes in this resource group, which is there: the one the account has its role on.
+        public static void UseGroup(StoragePlan p, string group)
+        {
+            if (p == null || !p.NewAccount || string.IsNullOrEmpty(group) || string.Equals(p.ResourceGroup, group, StringComparison.OrdinalIgnoreCase) && !p.NewGroup) return;
+            p.ResourceGroup = group;
+            p.NewGroup = false;
+            if (p.Names == null) return;
+            p.Names.Edit(NameKind.ResourceGroup, group);
+            p.MarkGroup();
         }
 
         // The customers on this PC whose devices upload to the storage account with this name.

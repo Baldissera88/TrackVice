@@ -178,6 +178,11 @@ namespace TrackVice
                 signIn.Copy.Click += Safe.Wrap(delegate { if (code != null) { Menus.Copy(code.UserCode); signIn.Copied(); } });
                 signIn.Open.Click += Safe.Wrap(delegate { OpenSignIn(); });
                 signIn.Cancel.Click += Safe.Wrap(delegate { CancelSignIn(); });
+                signIn.Admin.Click += Safe.Wrap(delegate
+                {
+                    GraphClient g = NewClient();
+                    if (AdminCopy.Copy(g.Tenant, g.ClientId, g.Scopes)) Status(AdminConsent.Copied);
+                });
                 themed.Add(signIn);
                 border.Controls.Add(signIn);
                 signIn.BringToFront();
@@ -365,7 +370,8 @@ namespace TrackVice
             ShowSignIn(true);
             if (state == "code") { signIn.ShowCode("GG9PRR88C", "https://login.microsoft.com/device", DateTime.UtcNow.AddMinutes(15)); signIn.Opened(true, true); }
             else if (state == "browser") signIn.ShowBrowser("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize", DateTime.UtcNow.AddMinutes(3));
-            else if (state == "error") signIn.ShowError(SignInHelp("AADSTS65001: The user or administrator has not consented to use the application."));
+            else if (state == "error") signIn.ShowError(WithAdmin("AADSTS65001: The user or administrator has not consented to use the application."));
+            else if (state == "working") signIn.Show(SignInPanel.Working);
             else signIn.Show(SignInPanel.Start);
         }
 
@@ -413,15 +419,22 @@ namespace TrackVice
             Status("");
         }
 
+        // The sign-in this window makes, with every permission it asks for: the message to the administrator names them.
+        GraphClient NewClient()
+        {
+            GraphClient g = new GraphClient(Prefs.Get("GraphClientId", null), Prefs.Get("GraphTenant", null));
+            g.Scopes += NamesDialog.ExtraScopes();
+            if (MoreScopes != null) foreach (string s in MoreScopes) if (!NamesDialog.Has(g, s)) g.Scopes += " " + s;
+            return g;
+        }
+
         // Signs in with the browser, or with a code when that is chosen or the browser cannot be used: the code is copied and
         // the page opened. Then it waits until the person has signed in. useCode: sign in with a code this time.
         // anotherAccount: the browser asks which account to use.
         void SignIn(bool useCode, bool anotherAccount)
         {
-            Graph = new GraphClient(Prefs.Get("GraphClientId", null), Prefs.Get("GraphTenant", null));
+            Graph = NewClient();
             Graph.AskAccount = anotherAccount;
-            Graph.Scopes += NamesDialog.ExtraScopes();
-            if (MoreScopes != null) foreach (string s in MoreScopes) if (!NamesDialog.Has(Graph, s)) Graph.Scopes += " " + s;
             GraphClient g = Graph;
             ManualResetEvent mine = new ManualResetEvent(false);
             attempt = mine;
@@ -479,12 +492,19 @@ namespace TrackVice
                     Ui(delegate
                     {
                         if (attempt != mine) return;
-                        signIn.ShowError(SignInHelp(ex.Message));
+                        signIn.ShowError(WithAdmin(ex.Message));
                     });
                 }
             });
             th.IsBackground = true;
             th.Start();
+        }
+
+        // The error, and where an administrator's approval is what may be missing, what to do about it.
+        static string WithAdmin(string m)
+        {
+            string help = SignInHelp(m);
+            return AdminConsent.Helps(m) ? help + "\n\nPress \"" + AdminConsent.CopyLabel + "\", send it to an administrator of the tenant, and try again when it is approved." : help;
         }
 
         // Says what to do about the sign-in errors people actually meet.
@@ -776,6 +796,8 @@ namespace TrackVice
         // while the browser waits they change the sign-in that waits.
         public readonly FlatButton CodeInstead = new FlatButton("Sign in with a code instead", null);
         public readonly FlatButton Another = new FlatButton("Use another account", null);
+        // Copy message to admin: in every state of the panel, from before the first try.
+        public readonly FlatButton Admin = new FlatButton(AdminConsent.CopyLabel, null);
         int mode;
 
         public int Mode
@@ -800,7 +822,10 @@ namespace TrackVice
             Another.Compact = true;
             Another.AutoWidth();
             Another.Width += Dpi.S(8);
-            foreach (FlatButton b in new FlatButton[] { Main, Copy, Open, Cancel, CodeInstead, Another }) Controls.Add(b);
+            Admin.Compact = true;
+            Admin.AutoWidth();
+            Admin.Width += Dpi.S(8);
+            foreach (FlatButton b in new FlatButton[] { Main, Copy, Open, Cancel, CodeInstead, Another, Admin }) Controls.Add(b);
             anim.Interval = 60;
             anim.Tick += delegate
             {
@@ -838,6 +863,7 @@ namespace TrackVice
             Open.Width += Dpi.S(8);
             CodeInstead.Visible = Another.Visible = m == Start || m == Error || m == Browser;
             Cancel.Visible = m == Code || m == Working || m == Browser;
+            Admin.Visible = true;
             Place();
             Invalidate();
         }
@@ -918,7 +944,7 @@ namespace TrackVice
             get { return mode == Code ? "Enter this code to sign in" : mode == Browser ? "Sign in in your browser" : mode == Error ? "The sign-in did not work" : mode == Working ? "One moment" : "Sign in to see Autopilot deployments"; }
         }
 
-        const string Small1 = "Use an account that can read devices in Intune. The first time, your organization may ask an administrator to approve read access (DeviceManagementManagedDevices.Read.All).";
+        const string Small1 = "Use an account that can read devices in Intune. " + AdminConsent.FirstTime + " It asks for read access (DeviceManagementManagedDevices.Read.All).";
 
         // Heights of the parts, so painting and button placement agree.
         void Measure(out int top, out int leadH, out int codeY, out int buttonsY, out int footY)
@@ -929,7 +955,8 @@ namespace TrackVice
             int headH = Fonts.Title.Height + Dpi.S(8);
             int codeH = mode == Code ? Dpi.S(76) + Dpi.S(18) : 0;
             int btnH = mode == Working ? 0 : mode == Start || mode == Error ? Dpi.S(38) + Dpi.S(8) + Another.Height + Dpi.S(18) : Dpi.S(38) + Dpi.S(18);
-            int footH = mode == Start ? Draw.WrapHeight(Small1, Fonts.Small, w) : mode == Code || mode == Working || mode == Browser ? Dpi.S(56) : 0;
+            // Under the waiting line and Cancel: Copy message to admin.
+            int footH = mode == Start ? Draw.WrapHeight(Small1, Fonts.Small, w) : mode == Code || mode == Working || mode == Browser ? Dpi.S(56) + Cancel.Height + Dpi.S(8) : 0;
             int total = markH + headH + leadH + Dpi.S(18) + codeH + btnH + footH;
             top = Math.Max(Dpi.S(16), (Height - total) / 2);
             int y = top + markH + headH + leadH + Dpi.S(18);
@@ -949,7 +976,10 @@ namespace TrackVice
             if (mode == Start || mode == Error)
             {
                 Main.Location = new Point(cx - Main.Width / 2, buttonsY);
-                PlaceRow(buttonsY + Main.Height + Dpi.S(8), Another, CodeInstead);
+                int y = buttonsY + Main.Height + Dpi.S(8), gap = Dpi.S(10), w = Another.Width + gap + CodeInstead.Width + gap + Admin.Width;
+                Another.Location = new Point(cx - w / 2, y);
+                CodeInstead.Location = new Point(Another.Right + gap, y);
+                Admin.Location = new Point(CodeInstead.Right + gap, y);
             }
             if (mode == Browser)
             {
@@ -964,14 +994,11 @@ namespace TrackVice
                 Copy.Location = new Point(cx - w / 2, buttonsY + Dpi.S(3));
                 Open.Location = new Point(Copy.Right + gap, buttonsY + Dpi.S(3));
             }
-            if (mode == Code || mode == Working || mode == Browser) Cancel.Location = new Point(cx - Cancel.Width / 2, footY + Dpi.S(28));
-        }
-
-        void PlaceRow(int y, FlatButton a, FlatButton b)
-        {
-            int gap = Dpi.S(10), w = a.Width + gap + b.Width, x = Width / 2 - w / 2;
-            a.Location = new Point(x, y);
-            b.Location = new Point(a.Right + gap, y);
+            if (mode == Code || mode == Working || mode == Browser)
+            {
+                Cancel.Location = new Point(cx - Cancel.Width / 2, footY + Dpi.S(28));
+                Admin.Location = new Point(cx - Admin.Width / 2, Cancel.Bottom + Dpi.S(8));
+            }
         }
 
         protected override void OnResize(EventArgs e)

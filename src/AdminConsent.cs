@@ -11,6 +11,8 @@ namespace TrackVice
     {
         public const string CopyLabel = "Copy message to admin";
         public const string Copied = "The message to the administrator is copied. Send it by mail or chat. When it is approved, sign in again.";
+        // Said beside a Sign in button before anything was tried.
+        public const string FirstTime = "First time in this tenant? An administrator may have to approve the sign-in app once.";
 
         // The link an administrator opens: Microsoft's page for consent on behalf of the organization. The browser ends on
         // http://localhost, which shows no page: the consent is given by then. The address there says only that it was given
@@ -48,8 +50,21 @@ namespace TrackVice
         // What TrackVice is used for, in the first sentence of the message. Phones and tablets are named only when the scopes ask for them.
         public static string Purpose(string scopes)
         {
+            if (IsAzure(scopes)) return "to follow Windows installations and Autopilot. TrackVice keeps the devices' progress in an Azure storage account.";
+            if (IsVault(scopes)) return "to follow Windows installations and Autopilot. TrackVice keeps the list of customers in an Azure Key Vault.";
             if (AsksForMobile(scopes)) return "to follow Windows installations and Autopilot, and the status of phones and tablets, in your Intune. It only reads.";
             return "to follow Windows installations and Autopilot in your Intune.";
+        }
+
+        // The sign-ins to Azure itself and to a Key Vault are not Intune sign-ins: no Connect-MgGraph line gives their consent.
+        public static bool IsAzure(string scopes)
+        {
+            return (scopes ?? "").IndexOf("https://management.", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsVault(string scopes)
+        {
+            return (scopes ?? "").IndexOf("https://vault.", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // One line per permission: what it is used for. Permissions that TrackVice does not know have no line.
@@ -74,7 +89,7 @@ namespace TrackVice
             StringBuilder b = new StringBuilder();
             b.AppendLine("Hello,");
             b.AppendLine();
-            b.AppendLine("I use TrackVice " + Purpose(scopes) + " It signs in with Microsoft's app \"" + app + "\". Your tenant asks an administrator to approve that app before users can sign in with it. Nothing is installed in your tenant, and no app is made there.");
+            b.AppendLine("I use TrackVice " + Purpose(scopes) + " It signs in with Microsoft's app \"" + app + "\". Your tenant may ask an administrator to approve that app before users can sign in with it. Nothing is installed in your tenant, and no app is made there.");
             b.AppendLine();
             b.AppendLine("Please approve it once:");
             b.AppendLine("1. Open this link and sign in as a Global Administrator, Privileged Role Administrator or Cloud Application Administrator:");
@@ -89,9 +104,12 @@ namespace TrackVice
             }
             b.AppendLine();
             b.AppendLine("If you do not hold one of those roles all the time, activate it with PIM (Privileged Identity Management) first.");
-            b.AppendLine("Or approve it in PowerShell instead of the link:");
-            b.AppendLine("  Install-Module Microsoft.Graph.Authentication -Scope CurrentUser   (only if the module is missing)");
-            b.AppendLine("  " + PowerShell(tenant, scopes));
+            if (!IsAzure(scopes) && !IsVault(scopes))
+            {
+                b.AppendLine("Or approve it in PowerShell instead of the link:");
+                b.AppendLine("  Install-Module Microsoft.Graph.Authentication -Scope CurrentUser   (only if the module is missing)");
+                b.AppendLine("  " + PowerShell(tenant, scopes));
+            }
             b.AppendLine();
             b.AppendLine("You can see the approval in the Microsoft Entra admin center, under Enterprise applications, \"" + app + "\", Permissions, and remove it there.");
             b.AppendLine();

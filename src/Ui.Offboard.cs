@@ -492,6 +492,7 @@ namespace TrackVice
                         pending = c;
                         vaultText = SignInText.Code(c, s.ClientId);
                         Rebuild();
+                        AdminOnly(delegate { AdminCopy.Copy(s.Tenant, s.ClientId, t.Scope); note.Say(AdminConsent.Copied, false); });
                         if (c.IsBrowser) note.Say("Your browser opened the sign-in page. Sign in there. TrackVice waits.", false);
                         else ShowCode(c);
                     });
@@ -504,6 +505,7 @@ namespace TrackVice
             {
                 pending = null;
                 vaultSigning = false;
+                AdminOnly(null);
                 Front();
                 set.Set("VaultLogin", t.LoginHost);
                 set.Set("VaultAccount", s.Account);

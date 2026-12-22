@@ -492,6 +492,8 @@ namespace TrackVice
                 : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune
                 : sel == "status" || sel.StartsWith("status-", StringComparison.Ordinal) ? SetupDestinations.Status : SetupDestinations.Azure;
             if (sel == "where") return d;
+            // The Where page with another choice made: where-share, where-intune, where-status.
+            if (sel.StartsWith("where-", StringComparison.Ordinal)) { d.where = sel == "where-status" ? SetupDestinations.Status : sel.Substring(6); d.Rebuild(); d.Nav(); return d; }
             if (sel.StartsWith("add-", StringComparison.Ordinal))
             {
                 d.Dispose();
@@ -518,9 +520,11 @@ namespace TrackVice
             if (sel.StartsWith("names", StringComparison.Ordinal)) d.DemoNames(sel);
             if (sel == "share-devices-intune") d.ShotScrollTo("How are your devices installed?");
             // The Intune sign-in that waited for an administrator's approval and timed out: the card with Retry and the message to copy.
+            // The Sign in page before anyone signed in.
+            if (sel == "signin-new") { d.graphText = ""; d.graphIn = null; d.intuneLines = null; d.Rebuild(); }
             if (sel == "intune-consent")
             {
-                d.graphText = ""; d.graphIn = null;
+                d.graphText = ""; d.graphIn = null; d.intuneLines = null;
                 d.problem = SetupErrorMap.ExplainSignIn(BrowserErrors.TimedOut(3, GraphClient.DefaultClientId), "sign in to Intune", AdminConsent.Message("contoso.onmicrosoft.com", GraphClient.DefaultClientId, GraphClient.Scope));
                 d.retry = delegate { };
                 d.Rebuild();
@@ -533,7 +537,7 @@ namespace TrackVice
         {
             switch (sel)
             {
-                case "signin": case "roles": case "intune": case "intune-consent": case "status": return SetupWizard.SignIn;
+                case "signin": case "signin-new": case "roles": case "intune": case "intune-consent": case "status": return SetupWizard.SignIn;
                 case "names": case "names-taken": case "names-reused":
                 case "storage": case "storage-own": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
@@ -917,14 +921,14 @@ namespace TrackVice
                         string id = ChosenWhere();
                         bool other = state.Destination.Length > 0 && state.Destination != id;
                         run.Choose(id);
-                        if (other) { plan = cplan = null; storageLines = null; asking = false; }
+                        if (other) { plan = cplan = null; storageLines = intuneLines = azureLines = null; asking = false; }
                         resumed = false;
                         string to = SetupWizard.Resume(state, Facts());
                         Go(to == SetupWizard.Where ? SetupWizard.Next(Dest, SetupWizard.Where) : to);
                         return;
                     }
                 case SetupWizard.SignIn:
-                    if (!CanLeave()) { note.Say("Sign in first. Each Sign in button shows a code to enter in the browser.", true); return; }
+                    if (!CanLeave()) { note.Say("Sign in first: each Sign in button opens your browser.", true); return; }
                     if (Dest == SetupDestinations.Intune && IntuneReady && state.Tenant.Length == 0) state.Tenant = SignedTenant();
                     Go(SetupWizard.Next(Dest, SetupWizard.SignIn));
                     return;
@@ -1107,20 +1111,92 @@ namespace TrackVice
         void BuildWhere(List<Control> l)
         {
             l.Add(new SectionTitle("Where should devices send their progress?"));
-            l.Add(Row(Glyphs.Info, "One choice per customer", "With Azure or a file share, a small program, the TrackVice agent, runs on each new device and sends every step of its setup. The two Intune choices install no program. Each customer can use another choice.", null));
+            l.Add(new WizardLine("", "With Azure or a file share, a small program, the TrackVice agent, runs on each new device. The two Intune choices install none.", false));
             List<ChoiceCard> group = new List<ChoiceCard>();
             foreach (ISetupDestination d in SetupDestinations.All)
             {
-                ChoiceCard c = new ChoiceCard(d.Title + (d.Recommended ? " (recommended)" : ""), "Needs: " + d.Needs + "\nYou get: " + d.Gives);
+                ChoiceCard c = new ChoiceCard(d.Title + (d.Recommended ? " (recommended)" : ""), "You get: " + d.Gives);
                 string id = d.Id;
                 c.IsChosen = ChosenWhere() == id;
                 c.Group = group;
-                c.Chosen += delegate { where = id; Nav(); };
+                c.Chosen += delegate { if (where == id) return; where = id; ShowChosen(id); };
                 group.Add(c);
                 l.Add(c);
+                if (!c.IsChosen) continue;
+                // What is needed from others, said before the first sign-in, with one request that holds it all.
+                SettingRow needs = Row(Glyphs.Shield, "You need", string.Join("\n", SetupAsk.Lines(id).ToArray()), RequestButton(SetupAsk.ButtonLabel));
+                needs.WrapAccessory = true;
+                l.Add(needs);
             }
-            l.Add(new SectionTitle("Advanced"));
             l.Add(Row(Glyphs2.Settings, "Other ways to set up", "One window per step: the task sequence step, your own web server and Publish agent update" + (run.HostedOffered ? ", and Hosted storage" : "") + ".", bAdvanced));
+        }
+
+        // The Where page again for another choice, with the keys still on it.
+        void ShowChosen(string id)
+        {
+            BeginInvokeSafe(delegate
+            {
+                Rebuild();
+                Nav();
+                foreach (Control x in body.Controls)
+                {
+                    ChoiceCard c = x as ChoiceCard;
+                    if (c != null && c.IsChosen) c.Focus();
+                }
+            });
+        }
+
+        // The request to the customer for what is still missing, with what was checked so far.
+        FlatButton RequestButton(string label)
+        {
+            FlatButton b = SmallButton(label, delegate
+            {
+                string text = CustomerRequest();
+                if (text.Length == 0) { note.Say("Nothing is missing: what your account can do is all ready.", false); return; }
+                if (Menus.Copy(text)) note.Say(SetupAsk.Copied, false);
+            });
+            b.AutoWidth();
+            b.Width += Dpi.S(8);
+            return b;
+        }
+
+        string CustomerRequest()
+        {
+            string dest = state.Step == SetupWizard.Where ? ChosenWhere() : Dest;
+            List<PreflightLine> known = new List<PreflightLine>();
+            // Checked for the same choice only: a sign-in that reads devices says nothing about adding scripts.
+            if (dest == state.Destination)
+            {
+                if (intuneLines != null) known.AddRange(intuneLines);
+                if (storageLines != null) known.AddRange(storageLines);
+                else if (azureLines != null) known.AddRange(azureLines);
+            }
+            string account = graphIn != null && graphIn.SignedIn ? graphIn.Account : armIn != null && armIn.SignedIn ? armIn.Account : "";
+            string tenant = tTenant.Text.Trim().Length > 0 ? tTenant.Text.Trim() : state.Tenant.Length > 0 ? state.Tenant : SignedTenant();
+            return SetupAsk.Request(dest, account, tenant, known);
+        }
+
+        // Copy message to admin, beside a Sign in button, with the permissions that sign-in asks for.
+        FlatButton AdminButton(string tenant, string clientId, string scopes)
+        {
+            FlatButton b = SmallButton(AdminConsent.CopyLabel, delegate { AdminCopy.Copy(tenant, clientId, scopes); note.Say(AdminConsent.Copied, false); });
+            b.AutoWidth();
+            b.Width += Dpi.S(8);
+            return b;
+        }
+
+        // The buttons of a sign-in row: the message for the administrator until the sign-in has worked, then the rest.
+        ButtonStrip SignInStrip(bool ready, FlatButton admin, params Control[] rest)
+        {
+            List<Control> all = new List<Control>();
+            if (!ready) all.Add(admin);
+            all.AddRange(rest);
+            return new ButtonStrip(all.ToArray());
+        }
+
+        protected override bool AdminAfterFailure
+        {
+            get { return false; }
         }
 
         void StartOver()
@@ -1169,16 +1245,19 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("Sign in"));
             List<string> need = NeededSignIns();
-            l.Add(Row(Glyphs.Info, "How signing in works", need.Count > 1
-                ? "Microsoft asks twice, once for Azure and once for Intune. Each button shows a code to enter in the browser. Signing in changes nothing."
-                : "The button shows a code to enter in the browser. Signing in changes nothing.", null));
+            // Once a sign-in has worked, what the account can do takes the room.
+            if (problem == null && azureLines == null && intuneLines == null) l.Add(Row(Glyphs.Info, "How signing in works", need.Count > 1
+                ? "Microsoft asks twice, once for Azure and once for Intune. Each button opens your browser. Signing in changes nothing. " + AdminConsent.FirstTime
+                : "The button opens your browser to sign in. Signing in changes nothing. " + AdminConsent.FirstTime, null));
             if (need.Contains("azure"))
             {
                 bArm.Text = AzureReady ? "Sign in again" : pending != null && armIn != null && !armIn.SignedIn ? PendingLabel : "Sign in";
                 bArm.AutoWidth();
                 bArm.Width += Dpi.S(8);
                 bArm.Primary = !AzureReady;
-                l.Add(Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), bArm));
+                SettingRow azure = Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), SignInStrip(AzureReady, AdminButton(ArmTenant(), Arm.ClientId, Arm.Scope), bArm));
+                azure.WrapAccessory = true;
+                l.Add(azure);
             }
             if (need.Contains("intune"))
             {
@@ -1190,9 +1269,14 @@ namespace TrackVice
                 string who = Dest == SetupDestinations.Intune ? "To read the customer's Autopilot devices."
                     : "To add the " + (run.HasAgent ? "agent" : "remediation") + " to the customer's Intune. An Intune Administrator, in the customer's tenant.";
                 string tenant = tTenant.Text.Trim();
-                string desc = graphText.Length > 0 ? graphText : who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "") + " " + SignInText.For(null);
-                ButtonStrip strip = IntuneReady || tenantOpen ? new ButtonStrip(bGraph) : new ButtonStrip(bGraph, bTenant);
-                l.Add(Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip));
+                string second = need.Contains("azure") ? "This is a second sign-in, under another app name, because Intune and Azure are two separate Microsoft apps. " : "";
+                string desc = graphText.Length > 0 ? graphText : second + who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "") + " " + SignInText.For(null);
+                string scopes = Dest == SetupDestinations.Intune ? MobileWizard.ReadScopes(GraphClient.Scope, Features.Mobile && gMobile.On) : IntuneSetup.Scopes;
+                FlatButton admin = AdminButton(tenant, null, scopes);
+                ButtonStrip strip = IntuneReady || tenantOpen ? SignInStrip(IntuneReady, admin, bGraph) : SignInStrip(false, admin, bGraph, bTenant);
+                SettingRow intune = Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip);
+                intune.WrapAccessory = true;
+                l.Add(intune);
                 if (Features.Mobile && Dest == SetupDestinations.Intune)
                     l.Add(Row(Glyphs2.Device, MobilePageText.ToggleTitle, MobilePageText.ToggleText + (IntuneReady && gMobile.On && !MobileAsked ? " Choose Sign in again to ask for them." : ""), gMobile));
                 if (tenantOpen && !IntuneReady) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there. Empty: the tenant of your account.", tTenant));
@@ -1382,7 +1466,9 @@ namespace TrackVice
             if (!AzureReady)
             {
                 ArmButton();
-                l.Add(Row(Glyphs2.Sync, "Sign in to your Azure", armText.Length > 0 ? armText : "For the storage account in your own subscription. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), bArm));
+                SettingRow yours = Row(Glyphs2.Sync, "Sign in to your Azure", armText.Length > 0 ? armText : "For the storage account in your own subscription. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), SignInStrip(false, AdminButton(ArmTenant(), Arm.ClientId, Arm.Scope), bArm));
+                yours.WrapAccessory = true;
+                l.Add(yours);
                 return;
             }
             if (plan == null)
@@ -1533,8 +1619,14 @@ namespace TrackVice
                 string tenant = ArmTenant();
                 bool ownOrg = OwnOrg;
                 string where = SignedTenantId().Length > 0 ? "In " + (ownOrg ? "your organization's" : "the customer's") + " tenant " + tenant + ", the one of the Intune sign-in. " : tenant.Length > 0 ? "In the tenant " + tenant + ". " : "In the tenant of the account you use; type the customer's tenant below when your account is a guest there. ";
-                l.Add(Row(Glyphs2.Sync, ownOrg ? "Sign in to your organization's Azure" : "Sign in to the customer's Azure", armText.Length > 0 ? armText : where + SignInText.For(Arm.ClientId), bArm));
-                l.Add(Row(Glyphs.Shield, "The role it needs", ownOrg ? OwnRole : CustomerRole, null));
+                SettingRow need = Row(Glyphs.Shield, "You need", ownOrg ? OwnRole : CustomerRole, ownOrg ? null : RequestButton(SetupAsk.ButtonLabel));
+                need.WrapAccessory = true;
+                l.Add(need);
+                // Intune was the first sign-in: why Microsoft asks again.
+                string again = IntuneReady ? "This is a second sign-in: Intune and Azure are two separate Microsoft apps, and the storage is in Azure. " : "";
+                SettingRow sign = Row(Glyphs2.Sync, ownOrg ? "Sign in to your organization's Azure" : "Sign in to the customer's Azure", armText.Length > 0 ? armText : again + where + SignInText.For(Arm.ClientId) + " " + AdminConsent.FirstTime, SignInStrip(false, AdminButton(tenant, Arm.ClientId, Arm.Scope), bArm));
+                sign.WrapAccessory = true;
+                l.Add(sign);
                 if (SignedTenantId().Length == 0) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, or its tenant ID. Empty: the tenant of your account.", tTenant));
                 AddMadeRows(l, SetupWizard.Storage);
                 return;
@@ -1557,17 +1649,18 @@ namespace TrackVice
             StorageNames(l);
             if (storageLines != null)
                 foreach (PreflightLine p in storageLines)
-                    if (p.Id == "storage") l.Add(PreflightRow(p));
+                    if (p.Id == "storage" || p.Id == "provider") l.Add(PreflightRow(p));
             if (storageLines != null && SetupPreflight.AnyMissing(storageLines))
             {
-                string req = SetupPreflight.Request(armIn != null ? armIn.Account : "", storageLines);
-                l.Add(new StatusCard(StatusCard.Kinds.Problem, OwnOrg ? "Ask for the role" : "Ask the customer for the role", "Ask for what is marked Missing" + (run.HostedOffered ? ", or choose Hosted storage above" : "") + ". Copy request puts a short message with the exact role on the clipboard.", CopyButtonText("Copy request", "request", req)));
+                string label = OwnOrg ? "Copy request" : SetupAsk.ButtonLabel;
+                FlatButton ask = OwnOrg ? CopyButtonText(label, "request", SetupPreflight.Request(armIn != null ? armIn.Account : "", storageLines, state.StorageTenant)) : RequestButton(label);
+                l.Add(new StatusCard(StatusCard.Kinds.Problem, OwnOrg ? "Ask for the role" : "Ask the customer for the role", "Ask for what is marked Missing" + (run.HostedOffered ? ", or choose Hosted storage above" : "") + ". " + label + " puts a message with what to do on the clipboard.", ask));
             }
             AddMadeRows(l, SetupWizard.Storage);
         }
 
-        public const string CustomerRole = "An account in the customer's tenant, or a guest account there, with Contributor on a subscription or on the resource group rg-trackvice. For a storage account that is there, Storage Account Contributor on it is enough.";
-        public const string OwnRole = "An account in your tenant with Contributor on a subscription or on the resource group rg-trackvice. For a storage account that is there, Storage Account Contributor on it is enough.";
+        public const string CustomerRole = "The Azure role Contributor on the subscription, or on a resource group that already exists, for an account in the customer's tenant or a guest account there. For a storage account that is there, Storage Account Contributor on it is enough.";
+        public const string OwnRole = "The Azure role Contributor on the subscription, or on a resource group that already exists, for an account in your tenant. For a storage account that is there, Storage Account Contributor on it is enough.";
         public const string OwnNoSubscription = "If your organization has no Azure subscription, make one in the Azure portal (pay as you go), or choose Hosted storage above.";
         public const string NoSubscription = "If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go), or choose Hosted storage above.";
 
@@ -1603,9 +1696,17 @@ namespace TrackVice
                     catch (Exception) { tenantName = null; }
                 }
                 got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount), pattern, kept);
-                lines = SetupPreflight.Azure(a, s, got.Subscription);
+                lines = Checked(a, s, got);
                 if (tenantName != null) tenantLabel = SetupWizard.DomainLabel(tenantName);
             }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
+        }
+
+        // What the account may do for the plan's storage. A role on one resource group only: the storage goes there.
+        static List<PreflightLine> Checked(Arm a, List<AzureSubscription> subs, StoragePlan p)
+        {
+            List<PreflightLine> lines = SetupPreflight.Azure(a, subs, p.Subscription, p.Groups);
+            foreach (PreflightLine line in lines) if (line.Group.Length > 0) SetupStorage.UseGroup(p, line.Group);
+            return lines;
         }
 
         // The label of the customer's domain, read from its tenant, for the name of the customer.
@@ -1699,14 +1800,20 @@ namespace TrackVice
             Step("Reading " + s.Name + "...", "read the subscription", delegate
             {
                 Arm a = ArmApi();
-                p.Accounts = a.StorageAccounts(s.Id);
+                try { p.Accounts = a.StorageAccounts(s.Id); }
+                catch (SetupException ex)
+                {
+                    List<AzureAccount> inGroups = ex.Status == 403 ? a.StorageAccountsInGroups(s.Id) : null;
+                    if (inGroups == null) throw;
+                    p.Accounts = inGroups;
+                }
                 p.ReadErrors.Remove(s.Id ?? "");
                 if (p.ForCustomer)
                 {
                     // Hosted storage is never offered as the customer's account.
                     p.Accounts.RemoveAll(delegate (AzureAccount x) { return string.Equals(x.Name, yours, StringComparison.OrdinalIgnoreCase); });
                     SetupStorage.NamesFrom(a, p, p.Customer);
-                    lines = SetupPreflight.Azure(a, p.Subscriptions, s);
+                    lines = Checked(a, p.Subscriptions, p);
                 }
                 else SetupStorage.Names(a, p, account);
             }, delegate { if (p.ForCustomer) storageLines = lines; FillChange(); });
@@ -2261,8 +2368,13 @@ namespace TrackVice
             {
                 FlatButton waitList = SmallButton("Open the device list", delegate { After = OpenAgents; Close(); });
                 waitList.Enabled = false;
-                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Waiting for the first device…", pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress. Open the device list turns on then. You can close this window: the device list shows it too.",
+                DateTime now = DateTime.UtcNow;
+                // The picture shows a wait of some minutes.
+                TimeSpan waited = now - (demo ? now.AddMinutes(-7) : state.WaitingSince(now));
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, SetupWaiting.Title(waited), SetupWaiting.Normal(state) + "\n" + (pollText.Length > 0 ? pollText : "This turns green when a device of " + state.Customer + " has sent its progress, and Open the device list turns on. You can close this window: the device list shows it too."),
                     SmallButton("Check now", delegate { Poll(); }), waitList));
+                string test = run.Code != null ? SetupWaiting.Command(run.Code) : null;
+                if (test != null) l.Add(Row(Glyphs2.Code, "Try it now", SetupWaiting.WhereToRun, CopyButtonText(SetupWaiting.CopyLabel, "test command", test)));
             }
             if (Features.Mobile && !(intuneOnly && Dest == SetupDestinations.Intune))
                 l.Add(Row(Glyphs2.Device, "Phones and tablets", "Open Mobile in the sidebar. It asks for its own sign-in the first time, and it only reads.", null));

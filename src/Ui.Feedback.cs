@@ -363,6 +363,14 @@ namespace TrackVice
             PerformLayout();
         }
 
+        // No "What does Publish do?" beside a text it does not explain.
+        public void HideExplain()
+        {
+            ExplainButton.Visible = false;
+            explainShown = false;
+            PerformLayout();
+        }
+
         public void Working(string text)
         {
             Text2.Text = text;
@@ -941,27 +949,37 @@ namespace TrackVice
             string published = own != null ? own.PublishedVersion : "";
             if (!PublishBanner.Shown(own != null, published, running, publishLater)) return;
             if (FeedbackBlocked() != null) return;
+            // The banner for customers with storage of their own counts Hosted storage's customers too.
+            if (customersBanner) return;
             bannerRunning = running;
-            if (publishBanner == null)
-            {
-                publishBanner = new PublishBannerBar();
-                publishBanner.PublishButton.Click += Safe.Wrap(delegate { PublishNow(); });
-                publishBanner.ExplainButton.Click += Safe.Wrap(delegate { PublishExplainDialog.Open(publishBanner); });
-                publishBanner.LaterButton.Click += Safe.Wrap(delegate
-                {
-                    if (publishBanner.PublishButton.Visible) publishLater = true;
-                    publishBanner.Visible = false;
-                });
-                themed.Add(publishBanner);
-                Controls.Add(publishBanner);
-                Controls.SetChildIndex(publishBanner, Controls.GetChildIndex(busyBar));
-                publishBanner.ApplyTheme(theme);
-                // Published from the status bar: the banner has nothing more to say.
-                if (publishNote != null) publishNote.VisibleChanged += delegate { if (!publishNote.Visible && publishBanner.PublishButton.Visible) publishBanner.Visible = false; };
-            }
+            MakePublishBanner();
             publishBanner.Say(PublishBanner.Text(running, published), true, "Later");
             publishBanner.Visible = true;
             ShowTsPackageLine(running);
+        }
+
+        // The bar of both Publish banners, made once. Publish and Later do what the banner that shows is about.
+        void MakePublishBanner()
+        {
+            if (publishBanner != null) return;
+            publishBanner = new PublishBannerBar();
+            publishBanner.PublishButton.Click += Safe.Wrap(delegate { if (customersBanner) PublishForCustomers(); else PublishNow(); });
+            publishBanner.ExplainButton.Click += Safe.Wrap(delegate { PublishExplainDialog.Open(publishBanner); });
+            publishBanner.LaterButton.Click += Safe.Wrap(delegate
+            {
+                if (publishBanner.PublishButton.Visible)
+                {
+                    if (customersBanner) LaterForCustomers();
+                    else publishLater = true;
+                }
+                publishBanner.Visible = false;
+            });
+            themed.Add(publishBanner);
+            Controls.Add(publishBanner);
+            Controls.SetChildIndex(publishBanner, Controls.GetChildIndex(busyBar));
+            publishBanner.ApplyTheme(theme);
+            // Published from the status bar: the banner has nothing more to say.
+            if (publishNote != null) publishNote.VisibleChanged += delegate { if (!customersBanner && !publishNote.Visible && publishBanner.PublishButton.Visible) publishBanner.Visible = false; };
         }
 
         IAttentionProvider publishProvider;
@@ -975,7 +993,7 @@ namespace TrackVice
                 // Publish agent update ran: the banner and the status bar say what it did, not an older publish.
                 bool any = summary.StartsWith("Published ", StringComparison.Ordinal) || summary.IndexOf(" is already in ", StringComparison.Ordinal) > 0;
                 if (any && publishNote != null) publishNote.Visible = false;
-                if (publishBanner != null && (publishBanner.Visible || any))
+                if (!customersBanner && publishBanner != null && (publishBanner.Visible || any))
                 {
                     publishBanner.Say(summary, false, "Close");
                     publishBanner.Visible = true;
@@ -1030,7 +1048,7 @@ namespace TrackVice
             });
         }
 
-        public static readonly string[] FeedbackPages = { "publish-banner", "publish-done", "publish-explain", "report", "feature", "tellauthor", "downloads", "report-note", "nomail" };
+        public static readonly string[] FeedbackPages = { "publish-banner", "publish-banner-customers", "publish-done", "publish-explain", "report", "feature", "tellauthor", "downloads", "report-note", "nomail" };
 
         // Screenshots of the banner, the explanation and the Help pages, with made-up data. --tab scrolls a page down.
         Form ShotFeedback()
@@ -1045,6 +1063,9 @@ namespace TrackVice
         {
             switch (start.Page)
             {
+                case "publish-banner-customers":
+                    ShotCustomersBehind();
+                    return null;
                 case "publish-banner":
                 case "publish-done":
                     YourStorageUi.UseDemo();

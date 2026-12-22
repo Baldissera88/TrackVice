@@ -80,7 +80,7 @@ namespace TrackVice
             l.Add(Item("intune-role", "An account in the customer's tenant with the Intune Administrator role, or an Intune role that can add and assign platform scripts. Or skip Intune in step 2 and add the script yourself."));
             l.Add(Item("consent", "Admin consent in the customer's tenant for DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All. If you cannot give it, ask a Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator."));
             l.Add(Item("group", "To make the group TrackVice - Autopilot devices: the right to make groups, and Microsoft Entra ID P1 in the tenant. Or assign the script to a group that exists, or to none."));
-            l.Add(Item("browser", "A browser on this PC for each sign-in. TrackVice shows a code to enter there."));
+            l.Add(Item("browser", "A browser on this PC for each sign-in."));
             return l;
         }
 
@@ -99,7 +99,7 @@ namespace TrackVice
             l.Add(Item("subscription", "An Azure subscription of your own. The cost is small: a session is a few hundred kilobytes per device."));
             l.Add(Item("new", "For a new storage account: your Azure account with Contributor or Owner on the subscription. It makes the resource group and the account there."));
             l.Add(Item("existing", "For an account that exists: Storage Account Contributor on that account. TrackVice reads its key and makes the container."));
-            l.Add(Item("browser", "A browser on this PC. TrackVice shows a code to enter there. If the tenant blocks the Azure PowerShell sign-in, the message says so."));
+            l.Add(Item("browser", "A browser on this PC. If the tenant blocks the Azure PowerShell sign-in, the message says so."));
             return l;
         }
 
@@ -110,7 +110,7 @@ namespace TrackVice
             l.Add(Item("azure", "For the storage account: your Azure account with Contributor or Owner on a subscription, or Storage Account Contributor on an account that exists."));
             l.Add(Item("intune-role", "Only for the platform script in step 6: an account in the customer's tenant with the Intune Administrator role, or an Intune role that can add and assign platform scripts."));
             l.Add(Item("consent", "Also for step 6: admin consent in the customer's tenant for DeviceManagementScripts.ReadWrite.All and GroupMember.Read.All. A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator can give it."));
-            l.Add(Item("browser", "A browser on this PC for each sign-in. TrackVice shows a code to enter there."));
+            l.Add(Item("browser", "A browser on this PC for each sign-in."));
             return l;
         }
 

@@ -4,6 +4,16 @@ namespace TrackVice
     using System.Collections.Generic;
     using System.Windows.Forms;
 
+    // Copies the message for the administrator of the tenant, with the permissions of the sign-in it stands beside. The
+    // text is AdminConsent.Message; every Copy message to admin button of a window goes through here.
+    public static class AdminCopy
+    {
+        public static bool Copy(string tenant, string clientId, string scopes)
+        {
+            return Menus.Copy(AdminConsent.Message(tenant, string.IsNullOrEmpty(clientId) ? GraphClient.DefaultClientId : clientId, scopes));
+        }
+    }
+
     // The two links in the footer of a window while its sign-in waits in the browser: sign in with a code instead, or
     // with another account. Made hidden; Show makes them appear for a sign-in in the browser.
     public sealed class SignInLinks
@@ -37,15 +47,24 @@ namespace TrackVice
         }
 
         // Shows the links when d is a sign-in in the browser, else hides them.
-        // copyAdmin, when given, adds the button that copies the message for an administrator of the tenant.
+        // copyAdmin, when given, adds the button that copies the message for an administrator of the tenant, for a
+        // sign-in with a code too.
         public void Show(DeviceCode d, Action code, Action otherAccount, Action copyAdmin = null)
         {
             bool on = d != null && d.IsBrowser;
             useCode = on ? code : null;
             another = on ? otherAccount : null;
-            admin = on ? copyAdmin : null;
+            admin = d != null ? copyAdmin : null;
             foreach (Control c in parts) c.Visible = on;
-            foreach (Control c in adminParts) c.Visible = on && copyAdmin != null;
+            foreach (Control c in adminParts) c.Visible = admin != null;
+        }
+
+        // After a sign-in that did not work: the message can still be copied.
+        public void ShowAdmin(Action copyAdmin)
+        {
+            Show(null, null, null);
+            admin = copyAdmin;
+            foreach (Control c in adminParts) c.Visible = copyAdmin != null;
         }
 
         public void Hide()

@@ -52,8 +52,15 @@ namespace TrackVice
         protected void CopyAdminMessage(WebSignIn s)
         {
             if (s == null) return;
-            Menus.Copy(AdminConsent.Message(s.Tenant, s.ClientId, s.Scopes));
+            AdminCopy.Copy(s.Tenant, s.ClientId, s.Scopes);
             note.Say(AdminConsent.Copied, false);
+        }
+
+        // Whether the footer keeps Copy message to admin after a sign-in that did not work. A window that has the button
+        // beside its Sign in button says no.
+        protected virtual bool AdminAfterFailure
+        {
+            get { return true; }
         }
 
         // The window to the front when the browser has done: the browser was in front while the person signed in.
@@ -272,7 +279,19 @@ namespace TrackVice
                 Front();
                 say(string.IsNullOrEmpty(s.Account) ? "Signed in." : "Signed in as " + s.Account + ".");
                 if (done != null) done();
-            }, delegate { pending = null; BrowserLinks(null, null); if (failed != null) failed(); });
+            }, delegate
+            {
+                pending = null;
+                BrowserLinks(null, null);
+                if (AdminAfterFailure) links.ShowAdmin(delegate { CopyAdminMessage(s); });
+                if (failed != null) failed();
+            });
+        }
+
+        // Copy message to admin alone, for a sign-in that is not a WebSignIn (the Key Vault). Null takes it away.
+        protected void AdminOnly(Action copy)
+        {
+            links.ShowAdmin(copy);
         }
 
         protected void ShowCode(DeviceCode d)
