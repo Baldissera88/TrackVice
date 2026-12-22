@@ -160,8 +160,12 @@ namespace TrackVice
         // True when nothing is left under from.
         static bool JoinSecret(ISecretStore secrets, ISettingStore settings, string from, string to)
         {
-            bool raw = string.IsNullOrEmpty(secrets.Load(from)) && !string.IsNullOrEmpty(settings.Get(from));
-            return raw ? JoinValue(settings.Get, settings.Set, from, to) : JoinValue(secrets.Load, secrets.Save, from, to);
+            string value = secrets.Load(from);
+            bool raw = string.IsNullOrEmpty(value) && !string.IsNullOrEmpty(settings.Get(from));
+            if (raw) return JoinValue(settings.Get, settings.Set, from, to);
+            // to holds a value that Windows cannot read now: it is kept, and never written over with the one of from.
+            if (string.IsNullOrEmpty(secrets.Load(to)) && !string.IsNullOrEmpty(settings.Get(to))) return string.IsNullOrEmpty(value);
+            return JoinValue(secrets.Load, secrets.Save, from, to);
         }
 
         static bool JoinValue(Func<string, string> load, Action<string, string> save, string from, string to)

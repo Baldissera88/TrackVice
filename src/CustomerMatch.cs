@@ -412,6 +412,8 @@ namespace TrackVice
         public List<string> Things = new List<string>();
         public bool SignIn;
         public string SignInTenantId;
+        // The account of the kept sign-in, or empty when it is not known.
+        public string SignInAccount = "";
         public int Hidden;
 
         public bool Any
@@ -455,6 +457,10 @@ namespace TrackVice
                 try { tid = settings.Get("GraphTid|" + n); }
                 catch (Exception) { tid = null; }
                 k.SignInTenantId = GraphClient.IsGuid(tid) ? tid.Trim().Trim('{', '}').ToLowerInvariant() : null;
+                string account = null;
+                try { account = settings.Get("GraphAccount|" + n); }
+                catch (Exception) { account = null; }
+                k.SignInAccount = Txt.Clean(account ?? "", 120, false).Trim();
             }
             CustomerWay way = ways == null ? null : ways.Find(n);
             if (CustomerMerge.Holds(way)) k.Things.Add("what was set up for its devices (Intune, task sequence)");
@@ -486,6 +492,8 @@ namespace TrackVice
     public sealed class MergePlan
     {
         public Customer Keep, Remove;
+        // The two as they were when the plan was made: Apply does nothing when either was changed since.
+        public Customer KeepWas, RemoveWas;
         // The customer as it is saved under the name that stays.
         public Customer Result;
         // Every line of the question: what goes where.
@@ -695,6 +703,8 @@ namespace TrackVice
             p.Remove = first ? b : a;
             p.KeptOfKeep = first ? ka : kb;
             p.KeptOfRemove = first ? kb : ka;
+            p.KeepWas = p.Keep.Copy();
+            p.RemoveWas = p.Remove.Copy();
             string keep = Name(p.Keep), gone = Name(p.Remove);
 
             JoinPlan j = Join(p.Keep, p.Remove, look, true);
@@ -718,7 +728,7 @@ namespace TrackVice
                 else if (p.KeptOfKeep.SignInTenantId != null && p.KeptOfKeep.SignInTenantId == p.KeptOfRemove.SignInTenantId)
                 {
                     p.DropSignIn = true;
-                    p.Joined.Add("Both have an Intune sign-in to the same tenant kept. The one of " + keep + " stays; the one of " + gone + " is signed out.");
+                    p.Joined.Add(SignedOutLine(keep, gone, p.KeptOfKeep.SignInAccount, p.KeptOfRemove.SignInAccount));
                 }
                 else p.Collisions.Add("Both have an Intune sign-in kept, and TrackVice cannot tell that they are to the same tenant.");
             }
@@ -730,6 +740,15 @@ namespace TrackVice
             return p;
         }
 
+        // Both keep an Intune sign-in to one tenant: only one can stay. Said with the accounts, so it is seen when the
+        // one that goes is another account than the one that stays.
+        public static string SignedOutLine(string keep, string gone, string keepAccount, string goneAccount)
+        {
+            string a = string.IsNullOrEmpty(keepAccount) ? "" : " (" + keepAccount + ")", b = string.IsNullOrEmpty(goneAccount) ? "" : " (" + goneAccount + ")";
+            return "The Intune sign-in kept for " + gone + b + " is signed out on this PC: both have one to the same tenant, and the one of " + keep + a
+                + " stays. Nothing changes in the tenant; to use the other account again, sign in again.";
+        }
+
         // Does what the plan says, in an order that loses nothing when it stops half way: the list as it is is kept as a
         // backup, the customer that stays gets the fields, what is kept under the other name moves, and only then the
         // other one is removed. moveKept moves what is kept under a name (CustomerLocal.Join, the ways, the hidden
@@ -739,20 +758,46 @@ namespace TrackVice
             if (book == null || p == null || !p.CanMerge) throw new InvalidOperationException("These two customers cannot be merged.");
             Customer keep = book.Find(p.Keep.Name), gone = book.Find(p.Remove.Name);
             if (keep == null || gone == null) throw new InvalidOperationException("One of the two customers is not in the list any more.");
+            // What another TrackVice window saved since is read first: the plan was made for the two as they were then,
+            // and it is not carried out for two that are different now.
+            const string changed = "One of the two customers was changed since this was asked, here or in another TrackVice window. Nothing was merged. Close this window and open it again.";
+            if (!book.Refresh()) throw new InvalidOperationException("The list of customers cannot be read now, so nothing was merged.");
+            if (book.Find(p.Keep.Name) != keep || book.Find(p.Remove.Name) != gone) throw new InvalidOperationException(changed);
+            if (p.KeepWas != null && !CustomerBook.Same(keep, p.KeepWas) || p.RemoveWas != null && !CustomerBook.Same(gone, p.RemoveWas)) throw new InvalidOperationException(changed);
             if (!book.Backup()) throw new InvalidOperationException("The list of customers could not be kept as a backup, so nothing was merged.");
             bool goneInUse = book.Current == gone;
+            Customer before = keep.Copy();
             Customer d = p.Result.Copy();
             d.Name = keep.Name;
-            book.Update(keep.Name, d);
-            book.Save();
+            bool saved;
+            try
+            {
+                book.Update(keep.Name, d);
+                book.Save();
+                saved = book.Saved;
+            }
+            catch (Exception)
+            {
+                // Not saved: the customer that stays is here as it was, so a later save does not write half a merge.
+                try { if (book.Find(keep.Name) != null) book.Update(keep.Name, before); } catch (Exception) { }
+                throw;
+            }
+            if (!saved)
+            {
+                try { if (book.Find(keep.Name) != null) book.Update(keep.Name, before); } catch (Exception) { }
+                throw new InvalidOperationException("Windows did not save the list of customers, so nothing was merged.");
+            }
             if (book.Find(keep.Name) == null) throw new InvalidOperationException(keep.Name + " was removed in another TrackVice window. Nothing was merged.");
             string left = moveKept == null ? null : moveKept(gone.Name, keep.Name);
             if (left != null)
                 return "Added what " + gone.Name + " has to " + keep.Name + ". " + gone.Name + " stays in the list: " + left;
-            book.Remove(gone.Name);
+            string goneName = gone.Name;
+            book.Remove(goneName);
             if (goneInUse) book.SetCurrent(keep.Name);
             book.Save();
-            return "Merged " + gone.Name + " into " + keep.Name + ".";
+            if (!book.Saved)
+                return "Merged " + goneName + " into " + keep.Name + " in this window, but Windows did not save the list of customers. " + goneName + " is in the list again when TrackVice starts, until the list is saved.";
+            return "Merged " + goneName + " into " + keep.Name + ".";
         }
     }
 

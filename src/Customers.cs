@@ -503,6 +503,26 @@ namespace TrackVice
             catch (Exception) { return false; }
         }
 
+        // Takes over what another TrackVice window saved since, as Save does, without writing. False when the customers
+        // kept on this PC cannot be read now.
+        public bool Refresh()
+        {
+            return Sync();
+        }
+
+        // True when the last Save put the list where it is kept. False when Windows refused the write.
+        public bool Saved { get; private set; }
+
+        // True when the two hold the same in every detail that is saved.
+        public static bool Same(Customer a, Customer b)
+        {
+            if (a == null || b == null) return a == b;
+            Customer x = a.Copy(), y = b.Copy();
+            x.Fix();
+            y.Fix();
+            return Text(x) == Text(y);
+        }
+
         public bool Remove(string name)
         {
             Customer c = Find(name);
@@ -558,6 +578,7 @@ namespace TrackVice
         // nothing is written over what is not known.
         public void Save()
         {
+            Saved = false;
             using (DataLock.Enter("customers", 2000))
             {
                 string wanted = current;
@@ -593,6 +614,7 @@ namespace TrackVice
                 if (storage.Read() != doc) return;
                 foreach (Customer c in list) if (c.AgentLocation.Length > 0) c.UnreadLink = null;
                 Remember(doc, d.Current);
+                Saved = true;
             }
         }
 

@@ -125,8 +125,14 @@ namespace TrackVice
                 try { HiddenDevices.Shared.Rename(from, to); }
                 catch (Exception) { left.Add("its hidden devices"); }
                 CustomerLocal.SignInMove signIn = plan.MoveSignIn ? CustomerLocal.SignInMove.Move : plan.DropSignIn ? CustomerLocal.SignInMove.Drop : CustomerLocal.SignInMove.Leave;
-                int kept = CustomerLocal.Join(new PrefsSecrets(), new PrefsSettingStore(), LocalData.Root, from, to, signIn).Count;
-                if (kept > 0) left.Add(kept + (kept == 1 ? " thing" : " things") + " kept on this PC");
+                // A store that cannot be read or written half way: what did not move is still under the old name, and
+                // the customer stays in the list with it.
+                try
+                {
+                    int kept = CustomerLocal.Join(new PrefsSecrets(), new PrefsSettingStore(), LocalData.Root, from, to, signIn).Count;
+                    if (kept > 0) left.Add(kept + (kept == 1 ? " thing" : " things") + " kept on this PC");
+                }
+                catch (Exception) { left.Add("some of what is kept on this PC"); }
                 // What is in memory is read again from the files.
                 MainForm.agentNames.Clear();
                 MainForm.AgentSeen.Clear();
