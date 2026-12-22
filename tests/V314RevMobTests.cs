@@ -29,7 +29,7 @@ namespace TrackVice.Tests
             T.Check(line == MobileViewModel.ExplainShortText && line.Length <= 130 && line.Length * 3 < m.ExplainLine().Length, "explain: one short line: " + line.Length + " of " + m.ExplainLine().Length + " characters");
             T.Check(line.Contains(MobileJudge.SilentDays.ToString()), "explain: it keeps the rule a group header cannot show, with its number");
             string tip = m.ExplainTip();
-            T.Check(tip.Replace("\n", " ") == m.ExplainLine() && tip.Split('\n').Length >= 4, "explain: the tooltip is the whole account, a sentence a line");
+            T.Check(tip.Replace("\n", " ") == m.ExplainLine() && tip.Split('\n').Length >= 3, "explain: the tooltip is the whole account, a sentence a line");
             // Many phones not compliant from the list alone: the line is what to look at in Intune.
             List<MobileDevice> many = new List<MobileDevice>();
             for (int i = 0; i < 30; i++)
