@@ -224,9 +224,10 @@ namespace TrackVice
                 int y = r.Y + Dpi.S(14);
                 Draw.Text(g, c.Name, OvFonts.Section, new Rectangle(x, y, w, OvFonts.Section.Height), T.Text, Draw.Line);
                 y += OvFonts.Section.Height + Dpi.S(2);
-                Draw.Text(g, c.Who, Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), T.Text3, Draw.Line);
+                Draw.Text(g, Fit.Text(c.Who, Fonts.Small, w), Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), T.Text3, Draw.Line);
                 y += Fonts.Small.Height + Dpi.S(2);
-                Draw.Text(g, c.Step, Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), T.Text2, Draw.Line);
+                // Cut with an ellipsis that shows, not at the edge of the card.
+                Draw.Text(g, Fit.Text(c.Step, Fonts.Small, w), Fonts.Small, new Rectangle(x, y, w, Fonts.Small.Height + 2), T.Text2, Draw.Line);
                 y += Fonts.Small.Height + Dpi.S(2);
                 Draw.Text(g, c.Left, Fonts.SmallSemibold, new Rectangle(x, y, w, Fonts.Small.Height + 2), rc, Draw.Line);
                 if (Focused && k == selected) V3Look.Focus(g, r, T);

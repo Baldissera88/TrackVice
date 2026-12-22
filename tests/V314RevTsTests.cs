@@ -337,7 +337,9 @@ namespace TrackVice.Tests
             if (s == null) return;
             TsView v = TsWatch.Of(s, now);
             string bar = WatchSummary.StatusCounts(s, now, false);
-            T.Check(v.Ended && v.FailedSteps == 1 && bar.StartsWith("Task sequence: " + TsWatch.Counts(v, true), StringComparison.Ordinal) && bar.EndsWith(" 1 failed.", StringComparison.Ordinal), "failed: the status bar of a failed run counts steps, and the one that failed: " + bar);
+            int left = v.Total - v.DoneSteps - v.FailedSteps;
+            T.Eq("Task sequence: " + v.DoneSteps + " of " + v.Total + " steps done, 1 failed, " + v.SkippedSteps + " skipped, " + left + " not run.", bar, "failed: the status bar of a failed run counts the steps of the head, in one short line");
+            T.Check(v.Ended && v.FailedSteps == 1 && left > 0 && TsWatch.Counts(v, true).Contains(left + " had not run when it stopped"), "failed: (the head says the same numbers in its own words)");
             T.Eq("Steps " + v.Total, WatchSummary.ListTab(s, now), "failed: the tab counts the same steps");
             T.Eq(0, AppPlace.VisibleActive(s), "failed: nothing is in progress");
         }

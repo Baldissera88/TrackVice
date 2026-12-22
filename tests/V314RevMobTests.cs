@@ -17,6 +17,38 @@ namespace TrackVice.Tests
             CheckInEdges();
             ChipsAreTheGroups();
             ExplainIsOneLine();
+            NoneIsNotSaidOfWhatWasNotRead();
+        }
+
+        // A phone whose profiles are all Settings catalog profiles: while their report was being read, waited or had failed,
+        // the section said "No configuration profiles are assigned."
+        static void NoneIsNotSaidOfWhatWasNotRead()
+        {
+            MobileDevice d = V314MobData.Phone("a01", "CON-IPH-0142");
+            foreach (MobilePartState st in new MobilePartState[] { MobilePartState.Reading, MobilePartState.Waiting, MobilePartState.Failed, MobilePartState.Read })
+            {
+                MobileViewModel m = V314MobData.Model(Now, d);
+                MobileDetail det = new MobileDetail();
+                det.Device = d;
+                det.ReadUtc = Now;
+                foreach (MobilePart p in new MobilePart[] { det.Parts.Profiles, det.Parts.Compliance, det.Parts.Apps }) { p.State = MobilePartState.Read; p.ReadUtc = Now; }
+                det.Parts.Catalog.State = st;
+                if (st == MobilePartState.Read) det.Parts.Catalog.ReadUtc = Now;
+                if (st == MobilePartState.Waiting) det.Parts.Catalog.WaitUntilUtc = Now.AddMinutes(1);
+                if (st == MobilePartState.Waiting || st == MobilePartState.Failed) det.Problems.Add("Settings catalog profiles not read: Intune did not answer.");
+                m.SetDetail(d.Id, det);
+                MobileSection s = V314MobData.Section(m.Detail(d.Id), "profiles");
+                if (st == MobilePartState.Read)
+                {
+                    T.Eq("No configuration profiles are assigned.", s.Empty, "none: said when both reads of the profiles are there");
+                    continue;
+                }
+                T.Check(s.Items.Count == 0 && !s.Empty.Contains("assigned") && s.Status.Length > 0, "none: not said while the report is " + st + ": '" + s.Empty + "' / " + s.Status);
+                T.Check(!m.CopyDetails(d.Id).Contains("No configuration profiles are assigned"), "none: nor in Copy details while it is " + st);
+                if (st == MobilePartState.Failed) T.Eq(MobileViewModel.NoneReadText, s.Empty, "none: a report that failed leaves \"None in what was read.\"");
+                MobileRow row = m.RowOf(d.Id);
+                T.Check(row.Verdict.Mark != MobileMark.Fine, "none: and the phone has no green mark meanwhile: " + row.Verdict.Mark);
+            }
         }
 
         // The line under the chips took three lines of the page. It is one short line now; the whole account is its tooltip.

@@ -524,6 +524,17 @@ namespace TrackVice
             return t + ".";
         }
 
+        // The same counts for the status bar, which has one short line: "9 of 12 steps done, 1 failed, 2 skipped, 2 not run."
+        public static string CountsShort(TsView v, bool stopped)
+        {
+            string t = v.HasPlan ? v.DoneSteps + " of " + v.Total + " steps done" : Plural(v.DoneSteps, "step") + " done";
+            if (v.FailedSteps > 0) t += ", " + v.FailedSteps + " failed";
+            t += SkippedTail(v.SkippedSteps, v.UnreportedSteps);
+            int left = v.Total - v.DoneSteps - v.FailedSteps;
+            if (stopped && v.HasPlan && left > 0) t += ", " + left + " not run";
+            return t + ".";
+        }
+
         // ", 6 skipped, 1 not reported": the steps that did not run, and those the run went past without a word.
         static string SkippedTail(int skipped, int unreported)
         {

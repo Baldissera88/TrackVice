@@ -168,17 +168,15 @@ namespace TrackVice
         }
 
         // The counts of the status bar. A session that is only a task sequence counts its steps as the headline does
-        // ("Task sequence: 14 of 38 steps done, 7 skipped."); any other counts the items the lists show.
+        // ("Task sequence: 14 of 38 steps done, 7 skipped.", and for a run that failed "9 of 12 steps done, 1 failed, 2 skipped,
+        // 2 not run."); any other counts the items the lists show.
         public static string StatusCounts(Session s, DateTime nowUtc, bool newsStopped)
         {
             if (s == null) return "";
             TsView ts = TsWatch.Of(s, nowUtc);
             if (OnlyTs(s, ts, AppPlace.Of(s, nowUtc)))
             {
-                bool stopped = WatchHead.Overall(s, newsStopped) == State.Failed;
-                string t = s.Kind + ": " + TsWatch.Counts(ts, stopped);
-                if (stopped && ts.FailedSteps > 0) t += " " + ts.FailedSteps.ToString(CultureInfo.InvariantCulture) + " failed.";
-                return t;
+                return s.Kind + ": " + TsWatch.CountsShort(ts, WatchHead.Overall(s, newsStopped) == State.Failed);
             }
             return s.Kind + ": " + AppPlace.VisibleItems(s) + " items, " + s.CountComplete + " done, " + AppPlace.VisibleActive(s) + " in progress, " + s.Count(State.Failed) + " failed.";
         }

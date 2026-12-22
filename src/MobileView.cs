@@ -1049,6 +1049,7 @@ namespace TrackVice
         }
 
         public const string ReadingText = "Reading\u2026", ReadingAgainText = "Reading again\u2026";
+        public const string NoneReadText = "None in what was read.";
 
         // How long a section has to say that Microsoft Graph asked to wait: with the time it reads again by itself, or, once
         // that one read was used, with what the person can do.
@@ -1111,6 +1112,9 @@ namespace TrackVice
                     if (p.ReadUtc != DateTime.MinValue && det.ReadUtc != DateTime.MinValue && Math.Abs((p.ReadUtc - det.ReadUtc).TotalSeconds) >= 60) s.Status = "Read " + TimeText(p.ReadUtc) + ".";
                     break;
             }
+            // Nothing to list, and a read of the section is not there: that is not "none assigned". The status says how the
+            // read stands; when it failed, the section says that nothing is in what was read.
+            if (s.Items.Count == 0 && p.State != MobilePartState.Read) s.Empty = p.State == MobilePartState.Failed ? NoneReadText : "";
         }
 
         static string More(string summary, string what)
