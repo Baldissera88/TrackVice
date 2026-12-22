@@ -1019,6 +1019,23 @@ namespace TrackVice
             Relayout();
         }
 
+        // Makes the window higher when its page is longer than it shows, as far as the working area of its screen allows,
+        // so a question or a card is not hidden below the footer. It never makes the window smaller. What still does not
+        // fit scrolls, as before.
+        protected void GrowToFit()
+        {
+            if (IsDisposed || !IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            int more = DialogFit.Grow(col.Height, scroll.ClientSize.Height);
+            if (more <= 0) return;
+            Rectangle wa;
+            try { wa = Screen.FromControl(this).WorkingArea; }
+            catch (Exception) { return; }
+            int h = Math.Min(wa.Height, Height + more);
+            if (h <= Height) return;
+            int top = NarrowFit.Inside(Top, h, wa.Top, wa.Height);
+            SetBounds(Left, top, Width, h);
+        }
+
         void HookWheel(Control c)
         {
             if (c is NumericUpDown) return;

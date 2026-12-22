@@ -13,6 +13,12 @@ namespace TrackVice
             f.Load += delegate { Clamp(f); };
         }
 
+        // How many pixels a window must grow to show a page of this height in a body of that height: 0 when it fits.
+        public static int Grow(int pageHeight, int bodyHeight)
+        {
+            return pageHeight <= bodyHeight || bodyHeight <= 0 ? 0 : pageHeight - bodyHeight;
+        }
+
         static void Clamp(Form f)
         {
             Rectangle wa;
