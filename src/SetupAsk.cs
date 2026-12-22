@@ -92,6 +92,25 @@ namespace TrackVice
         }
     }
 
+    // "What this makes" on the Customer step, in plain words. The customer code is named, because the person meets that
+    // name again (Customer code, Check my setup), after what it is for.
+    public static class SetupMakes
+    {
+        const string Code = " That is the customer code: it is kept on this PC, encrypted, and goes into the script or the task sequence step for the devices.";
+
+        // account: the storage account, or empty when it is not known yet.
+        public static string InCustomerAzure(string account)
+        {
+            return "The customer in your list, with what its devices need to send their progress to " + (string.IsNullOrEmpty(account) ? "its storage account" : account)
+                + " in the customer's Azure and to get TrackVice from there." + Code;
+        }
+
+        public static string InHosted(string account)
+        {
+            return "A private space for this customer in " + (string.IsNullOrEmpty(account) ? "Hosted storage" : account) + ", with what its devices need to send their progress there." + Code;
+        }
+    }
+
     // The last page while no device has sent anything: how long it has waited, what is normal, and the quick test.
     public static class SetupWaiting
     {

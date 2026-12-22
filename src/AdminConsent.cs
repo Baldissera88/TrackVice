@@ -56,6 +56,14 @@ namespace TrackVice
             return "to follow Windows installations and Autopilot in your Intune.";
         }
 
+        // True when the message asks for the approval of this sign-in app: a window that shows the message of a failed
+        // sign-in with its own button does not show a second button for the same app beside Sign in.
+        public static bool IsFor(string message, string clientId)
+        {
+            string id = string.IsNullOrEmpty(clientId) ? GraphClient.DefaultClientId : clientId.Trim();
+            return !string.IsNullOrEmpty(message) && message.IndexOf("client_id=" + Uri.EscapeDataString(id) + "&", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         // The sign-ins to Azure itself and to a Key Vault are not Intune sign-ins: no Connect-MgGraph line gives their consent.
         public static bool IsAzure(string scopes)
         {

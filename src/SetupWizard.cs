@@ -1206,12 +1206,22 @@ namespace TrackVice
         // resource group then, and does not register Microsoft.Storage.
         static string GroupOnly(string account)
         {
-            string to = string.IsNullOrEmpty(account) ? "<my account>" : account.Trim();
+            string to = string.IsNullOrEmpty(account) ? "<my account>" : PsArg(account.Trim());
             return "  For a resource group only, the Owner of the subscription can make one and give the role on it in Azure PowerShell (the name and the region are a suggestion):\r\n"
                 + "  New-AzResourceGroup -Name " + StoragePlan.DefaultGroup + " -Location " + Arm.DefaultRegion + "\r\n"
                 + "  New-AzRoleAssignment -SignInName " + to + " -RoleDefinitionName Contributor -ResourceGroupName " + StoragePlan.DefaultGroup + "\r\n"
                 + "  For a guest account, -ObjectId with its object ID takes the place of -SignInName.\r\n"
                 + "  In a subscription that never had a storage account, the Owner also runs: Register-AzResourceProvider -ProviderNamespace Microsoft.Storage\r\n";
+        }
+
+        // A value on a PowerShell line: as it is when it holds only letters, digits and . _ @ + -, else in single quotes,
+        // so that an account such as o'neil@contoso.com or a guest's name with #EXT# is one argument.
+        public static string PsArg(string value)
+        {
+            string v = value ?? "";
+            bool plain = v.Length > 0;
+            foreach (char ch in v) if (!(char.IsLetterOrDigit(ch) && ch < 128) && ".-_@+".IndexOf(ch) < 0) plain = false;
+            return plain ? v : "'" + v.Replace("'", "''") + "'";
         }
 
         // A short message to send to whoever gives the roles: what to give, to which account, and why.

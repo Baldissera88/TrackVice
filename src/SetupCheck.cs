@@ -44,6 +44,7 @@ namespace TrackVice
         public const string Rotation = "rotation";
         // Opens Set up a customer for this customer, to add storage and the agent (3.1.5).
         public const string DoAddAgent = "addagent";
+        public const string SccmOnlyTitle = "Read from the SCCM site. No agent is installed.";
         // Links are renewed in good time: two months before they stop.
         public const int LinkWarnDays = 60;
         // A customer with no device for this long is worth a look.
@@ -89,8 +90,12 @@ namespace TrackVice
             // The link is kept, but Windows cannot decrypt it now: that is not a customer without storage.
             if (c != null && Customer.Blank(c.AgentLocation) && c.UnreadLink != null)
                 return CheckLine.Make(Storage, CheckLevel.Bad, "The saved storage link cannot be read", "Windows could not decrypt the saved storage link of this customer. It is kept: start TrackVice again, or enter the link again in Edit.", "", "");
+            // An SCCM server and no storage: what is read is the site, and Intune only when the customer has a tenant.
+            if (c != null && Customer.Blank(c.AgentLocation) && !Customer.Blank(c.SccmServer))
+                return CheckLine.Make(Storage, CheckLevel.Good, SccmOnlyTitle, "This customer has no storage and no agent: TrackVice reads what the site on " + c.SccmServer.Trim() + " reports about its task sequences"
+                    + (Customer.Blank(c.Tenant) ? "" : ", and its Autopilot devices from Intune") + ". Add the agent to see every step and log line.", CustomerCards.AddAgentText, DoAddAgent);
             if (c == null || Customer.Blank(c.AgentLocation))
-                return CheckLine.Make(Storage, CheckLevel.Good, CustomerCards.IntuneOnlyNote, "This customer has no storage and no agent: TrackVice reads its devices from Intune, a few minutes behind. Add the agent to see every step and log line.", CustomerCards.AddAgentText, DoAddAgent);
+                return CheckLine.Make(Storage, CheckLevel.Good, CustomerCards.IntuneNote(c), "This customer has no storage and no agent: TrackVice reads its devices from Intune, a few minutes behind. Add the agent to see every step and log line.", CustomerCards.AddAgentText, DoAddAgent);
             string where = PlaceName(c.AgentLocation);
             string gone = error != null && where == "Hosted storage" ? StorageReach.Explain(error.Message, new string[] { c.AgentLocation }, null) : null;
             if (gone != null)

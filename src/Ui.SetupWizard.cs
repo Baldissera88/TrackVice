@@ -1203,10 +1203,13 @@ namespace TrackVice
         }
 
         // The buttons of a sign-in row: the message for the administrator until the sign-in has worked, then the rest.
-        ButtonStrip SignInStrip(bool ready, FlatButton admin, params Control[] rest)
+        // The card of a sign-in that did not work has the button for that app already: it is on the page once.
+        ButtonStrip SignInStrip(bool ready, string clientId, FlatButton admin, params Control[] rest)
         {
             List<Control> all = new List<Control>();
-            if (!ready) all.Add(admin);
+            bool onCard = problem != null && AdminConsent.IsFor(problem.Admin, clientId);
+            if (!ready && !onCard) all.Add(admin);
+            else admin.Dispose();
             all.AddRange(rest);
             return new ButtonStrip(all.ToArray());
         }
@@ -1274,7 +1277,7 @@ namespace TrackVice
                 bArm.AutoWidth();
                 bArm.Width += Dpi.S(8);
                 bArm.Primary = !AzureReady;
-                SettingRow azure = Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), SignInStrip(AzureReady, AdminButton(ArmTenant(), Arm.ClientId, Arm.Scope), bArm));
+                SettingRow azure = Row(Glyphs2.Sync, "1. Your Azure", armText.Length > 0 ? armText : "For the storage account that keeps the uploads. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), SignInStrip(AzureReady, Arm.ClientId, AdminButton(ArmTenant(), Arm.ClientId, Arm.Scope), bArm));
                 azure.WrapAccessory = true;
                 l.Add(azure);
             }
@@ -1292,7 +1295,7 @@ namespace TrackVice
                 string desc = graphText.Length > 0 ? graphText : second + who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "") + " " + SignInText.For(null);
                 string scopes = Dest == SetupDestinations.Intune ? MobileWizard.ReadScopes(GraphClient.Scope, Features.Mobile && gMobile.On) : IntuneSetup.Scopes;
                 FlatButton admin = AdminButton(tenant, null, scopes);
-                ButtonStrip strip = IntuneReady || tenantOpen ? SignInStrip(IntuneReady, admin, bGraph) : SignInStrip(false, admin, bGraph, bTenant);
+                ButtonStrip strip = IntuneReady || tenantOpen ? SignInStrip(IntuneReady, null, admin, bGraph) : SignInStrip(false, null, admin, bGraph, bTenant);
                 SettingRow intune = Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip);
                 intune.WrapAccessory = true;
                 l.Add(intune);
@@ -1485,7 +1488,7 @@ namespace TrackVice
             if (!AzureReady)
             {
                 ArmButton();
-                SettingRow yours = Row(Glyphs2.Sync, "Sign in to your Azure", armText.Length > 0 ? armText : "For the storage account in your own subscription. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), SignInStrip(false, AdminButton(ArmTenant(), Arm.ClientId, Arm.Scope), bArm));
+                SettingRow yours = Row(Glyphs2.Sync, "Sign in to your Azure", armText.Length > 0 ? armText : "For the storage account in your own subscription. An account with Contributor on a subscription. " + SignInText.For(Arm.ClientId), SignInStrip(false, Arm.ClientId, AdminButton(ArmTenant(), Arm.ClientId, Arm.Scope), bArm));
                 yours.WrapAccessory = true;
                 l.Add(yours);
                 return;
@@ -1643,7 +1646,7 @@ namespace TrackVice
                 l.Add(need);
                 // Intune was the first sign-in: why Microsoft asks again.
                 string again = IntuneReady ? "This is a second sign-in: Intune and Azure are two separate Microsoft apps, and the storage is in Azure. " : "";
-                SettingRow sign = Row(Glyphs2.Sync, ownOrg ? "Sign in to your organization's Azure" : "Sign in to the customer's Azure", armText.Length > 0 ? armText : again + where + SignInText.For(Arm.ClientId) + " " + AdminConsent.FirstTime, SignInStrip(false, AdminButton(tenant, Arm.ClientId, Arm.Scope), bArm));
+                SettingRow sign = Row(Glyphs2.Sync, ownOrg ? "Sign in to your organization's Azure" : "Sign in to the customer's Azure", armText.Length > 0 ? armText : again + where + SignInText.For(Arm.ClientId) + " " + AdminConsent.FirstTime, SignInStrip(false, Arm.ClientId, AdminButton(tenant, Arm.ClientId, Arm.Scope), bArm));
                 sign.WrapAccessory = true;
                 l.Add(sign);
                 if (SignedTenantId().Length == 0) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, or its tenant ID. Empty: the tenant of your account.", tTenant));
@@ -2074,9 +2077,9 @@ namespace TrackVice
             if (Dest == SetupDestinations.Intune) return "The customer in your list, with its tenant. Nothing is installed and nothing is changed in Intune.";
             if (!run.HasAgent) return "The customer in your list, with its tenant.";
             if (Dest == SetupDestinations.Share) return "The customer in your list, reading the share, and the script for its devices, saved on this PC.";
-            if (CustomerPlace) return "The customer in your list, and the customer code: one line that tells the devices to send their progress to " + (state.StorageAccount.Length > 0 ? state.StorageAccount : "its storage account") + " in the customer's Azure and to get TrackVice from there. It is kept on this PC, encrypted.";
+            if (CustomerPlace) return SetupMakes.InCustomerAzure(state.StorageAccount);
             OwnStorage own = run.Own;
-            return "A private space for this customer in " + (own != null ? own.Account : "Hosted storage") + ", and the customer code: one line that tells the devices where to send their progress. It is kept on this PC, encrypted.";
+            return SetupMakes.InHosted(own != null ? own.Account : "");
         }
 
         string SuggestedName()

@@ -205,6 +205,13 @@ namespace TrackVice
             NamesDialog.Save(c);
         }
 
+        // True when Status through Intune was set up for the customer from this PC.
+        public static bool SetUpFor(string customer)
+        {
+            try { return GraphClient.IsGuid(Prefs.Get(Key(customer), "")); }
+            catch (Exception) { return false; }
+        }
+
         // The Autopilot list of a sign-in, bound to the remediation set up for the customer in use, when there is one.
         public static IntuneStatusCatalog For(IGraph g)
         {

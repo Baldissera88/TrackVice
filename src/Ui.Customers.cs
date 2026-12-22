@@ -552,7 +552,7 @@ namespace TrackVice
                 else if (AddAgent.Offered(c))
                 {
                     // No storage: nothing is wrong, and the one thing to offer is the agent.
-                    if (CustomerCards.IntuneOnly(c)) summary += "\n" + CustomerCards.IntuneOnlyNote;
+                    if (CustomerCards.IntuneOnly(c)) summary += "\n" + CustomerCards.IntuneNote(c);
                     buttons.Insert(0, AddButton(one, AddAgent.Way, CustomerCards.AddAgentText));
                 }
                 foreach (CustomerPair p in CustomerMatch.For(pairs, c.Name))

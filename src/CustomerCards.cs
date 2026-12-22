@@ -132,7 +132,7 @@ namespace TrackVice
                 k.Note = fix[0];
                 k.NoteIsProblem = true;
             }
-            else if (k.IntuneOnly) k.Note = IntuneOnlyNote;
+            else if (k.IntuneOnly) k.Note = IntuneNote(c);
             else if (k.IsShare) k.Note = "File share: no live view or history records.";
             else if (known && n == 0) k.Note = "No devices seen " + SeenIn(range) + ".";
             else if (older > 0) k.Note = Plural(older, "device runs", "devices run") + " an older agent. None has missed its update yet.";
@@ -183,6 +183,27 @@ namespace TrackVice
 
         public const string IntuneOnlyNote = "Read from Intune. Nothing is installed.";
         public const string AddAgentText = "Add the agent";
+
+        // Status through Intune was set up for the customer from this PC: Intune runs the remediation TrackVice status on
+        // its devices. No program is installed there, but "nothing is installed" would not be the whole truth.
+        public const string StatusNote = "Read from Intune, with the remediation TrackVice status. No program is installed.";
+
+        // Told by the window, from what this PC keeps: whether Status through Intune was set up for a customer here.
+        // Null: not known, as in the tests.
+        public static Func<string, bool> HasStatus;
+
+        // The one sentence of a customer without storage and without an SCCM server.
+        public static string IntuneNote(Customer c)
+        {
+            bool status = false;
+            Func<string, bool> has = HasStatus;
+            if (has != null && c != null && !Customer.Blank(c.Name))
+            {
+                try { status = has(c.Name); }
+                catch (Exception) { status = false; }
+            }
+            return status ? StatusNote : IntuneOnlyNote;
+        }
 
         // A customer whose devices TrackVice only reads from Intune: no storage (and no link that cannot be read now)
         // and no SCCM server.

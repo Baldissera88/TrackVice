@@ -160,6 +160,8 @@ namespace TrackVice
                 StartTrace.Mark("sign-in restored");
                 // Sessions read for Statistics, Compare and reports note their items for the live view names file.
                 if (start.Shot == null) AgentCatalog.Seen = delegate (Session x) { AgentSeen.Add(IntuneKey, x, DateTime.UtcNow); };
+                // The sentence of a customer that is read from Intune says so when Status through Intune was set up for it here.
+                if (start.Shot == null && start.Demo == null) CustomerCards.HasStatus = IntuneStatusUi.SetUpFor;
                 TakeHistory();
                 CheckYourStorage();
                 Safe.Run(delegate { CheckCustomerStorages(); });
