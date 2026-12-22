@@ -290,7 +290,8 @@ namespace TrackVice.Tests
             AppLayout layout = AppPlace.Of(s, now);
             T.Check(v.Is && v.Current != null && v.Known && States.IsActive(v.Current.State), "osd: the step that runs is known");
             T.Eq(0, TsClassic.RunsUnseen(v), "osd: it is in progress by its own state, and not counted twice");
-            T.Check(TsWatch.NowText(v, v.Current) == null, "osd: its pill says what it does");
+            // 3.1.5: the pill says Now, as the row of the new layout does (it said Installing in the classic layout only).
+            T.Check((TsWatch.NowText(v, v.Current) ?? "").StartsWith(TsWatch.NowChip, StringComparison.Ordinal), "osd: its pill says Now");
             Phase p = layout.ViewOf(v.Current);
             TsPhase c = TsClassic.Of(v, p, now);
             T.Check(c != null && c.HasCurrent && c.Started, "osd: its phase runs");
