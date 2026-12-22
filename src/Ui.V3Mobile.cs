@@ -682,7 +682,7 @@ namespace TrackVice
             int ticket = tickets.Detail();
             Func<bool> current = delegate { return tickets.DetailCurrent(ticket); };
             rd.Ask(row.Device, force,
-                delegate (MobileDetail d) { Post(current, delegate { model.SetDetail(id, d); Render(); }); },
+                delegate (MobileDetail d) { Post(current, delegate { Shown(id, d); }); },
                 delegate (bool ended)
                 {
                     Post(current, delegate
@@ -694,6 +694,19 @@ namespace TrackVice
                     });
                 });
             if (host.Demo) rd.Drain();
+        }
+
+        // A part of a phone came. When that moves the open phone to another group (its apps say more than the list did), the
+        // list follows it, so the row the person clicked does not vanish from under the pointer.
+        void Shown(string id, MobileDetail d)
+        {
+            MobileRow before = model.RowOf(id);
+            MobileGroup? was = before != null ? (MobileGroup?)before.Group : null;
+            model.SetDetail(id, d);
+            Render();
+            MobileRow now = model.RowOf(id);
+            if (shot || now == null || !was.HasValue || now.Group == was.Value || id != model.Selected) return;
+            if (model.IsOpen(now.Group)) list.Select(id, true);
         }
 
         void ReadOneAgain()
@@ -1080,9 +1093,10 @@ namespace TrackVice
                 if (r != null)
                 {
                     model.Selected = r.Id;
-                    // Its group opens, so the row shows in the list.
-                    if (!model.IsOpen(r.Group) && groups != "fold" && groups != "folded") model.SetOpen(r.Group, true);
                     ReadOneIfNeeded(false);
+                    // The group it is in once it is read opens, so the row shows in the list.
+                    r = model.RowOf(r.Id) ?? r;
+                    if (!model.IsOpen(r.Group) && groups != "fold" && groups != "folded") model.SetOpen(r.Group, true);
                 }
             }
             if (state != null && state.StartsWith("part", StringComparison.Ordinal))
@@ -1092,7 +1106,13 @@ namespace TrackVice
                 {
                     ReadOneIfNeeded(false);
                     MobileDetail full = model.DetailOf(sel.Id);
-                    if (full != null) { model.SetDetail(sel.Id, MobileDemo.PartState(full, state, DateTime.UtcNow)); frozen = true; }
+                    if (full != null)
+                    {
+                        model.SetDetail(sel.Id, MobileDemo.PartState(full, state, DateTime.UtcNow));
+                        frozen = true;
+                        MobileRow at = model.RowOf(sel.Id);
+                        if (at != null && !model.IsOpen(at.Group) && groups != "fold" && groups != "folded") model.SetOpen(at.Group, true);
+                    }
                 }
             }
             Render();
