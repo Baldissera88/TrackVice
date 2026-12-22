@@ -411,7 +411,7 @@ namespace TrackVice
                 tTsSource.Enabled = !TsHasPackage;
                 string srcWarn = TsAgentSetup.UploadsInSource(tTsSource.Text, null, target.IsShare ? target.Share : "");
                 string srcProblem = tTsSource.Text.Trim().Length > 0 ? TsAgentSetup.CheckSource(tTsSource.Text.Trim()) : null;
-                string srcText = TsHasPackage ? "Where the package has its files. The task sequence window (Advanced) can move it." : "A folder of its own that the site server can read, never the upload share: devices write there, and their files would go to every distribution point.";
+                string srcText = TsHasPackage ? "Where the package has its files. The task sequence window (Ctrl+K: Add the agent to a task sequence) can move it." : "A folder of its own that the site server can read, never the upload share: devices write there, and their files would go to every distribution point.";
                 l.Add(Row(Glyphs2.Folder, "Source folder", srcText + (srcProblem != null ? "\n" + srcProblem : "") + (srcWarn != null ? "\n" + srcWarn : ""), tTsSource));
                 for (int i = 0; i < tsState.Groups.Count && i < tsGroups.Count; i++)
                     l.Add(Row(Glyphs2.Device, tsState.Groups[i].Name, "Distribution point group, " + tsState.Groups[i].Members + (tsState.Groups[i].Members == 1 ? " distribution point" : " distribution points") + ". Tick it to send the package there.", tsGroups[i]));
@@ -422,7 +422,7 @@ namespace TrackVice
             else
                 l.Add(Row(Glyphs.Shield, tsSetup.UseCodeFile ? "Customer code in the package" : "Customer code in the command line", tsSetup.UseCodeFile
                     ? "The steps read the code from a file in the package. " + TsAgentPackage.ExposureText
-                    : "As chosen in the task sequence window (Advanced): " + TsAgentPlan.CodeInCommandLineChosen, null));
+                    : "As chosen in the task sequence window (Ctrl+K: Add the agent to a task sequence): " + TsAgentPlan.CodeInCommandLineChosen, null));
 
             // 2. The task sequence and its steps.
             l.Add(Row(Glyphs2.Apps, "2. Task sequence", tsState.Sequences.Count > 0 ? "The two steps go into this one." : "The site has no task sequences.", cTsSeq));
@@ -466,7 +466,7 @@ namespace TrackVice
         {
             if (target.Problem != null) { l.Add(Row(Glyphs.Info, "Not possible yet", target.Problem, null)); return; }
             bTsByHand.Outline = true;
-            l.Add(Row(Glyphs2.Help, "This PC cannot reach the site?", "Add the two steps in the SCCM console with the command above, in a package with TrackVice.exe" + (target.IsShare ? "" : " and the customer code file from the task sequence window (Advanced)") + ". Then choose I add the steps by hand.", bTsByHand));
+            l.Add(Row(Glyphs2.Help, "This PC cannot reach the site?", "Add the two steps in the SCCM console with the command above, in a package with TrackVice.exe" + (target.IsShare ? "" : " and the customer code file from the task sequence window (Ctrl+K: Add the agent to a task sequence)") + ". Then choose I add the steps by hand.", bTsByHand));
         }
 
         void TsUndoRow(List<Control> l)

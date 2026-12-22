@@ -492,6 +492,7 @@ namespace TrackVice
                 : sel == "intune" || sel.StartsWith("intune-", StringComparison.Ordinal) ? SetupDestinations.Intune
                 : sel == "status" || sel.StartsWith("status-", StringComparison.Ordinal) ? SetupDestinations.Status : SetupDestinations.Azure;
             if (sel == "where") return d;
+            if (sel == "where-plain") return ForDemoPlain(d);
             if (sel == "add-agent") { d.Dispose(); return ForDemoAgent(t); }
             if (sel.StartsWith("add-", StringComparison.Ordinal))
             {
@@ -1054,6 +1055,8 @@ namespace TrackVice
             // What happens next, in one sentence, at the bottom of every step.
             if (Dest.Length > 0) l.Add(new WizardLine("What happens next:", NextText(step), false));
             if (shown != step && !busy) { shown = step; BeginInvokeSafe(ScrollToTop); }
+            // A page longer than the window makes the window higher, as far as the screen allows.
+            BeginInvokeSafe(GrowToFit);
         }
 
         // Rebuilds after the click that asked for it, since the page throws away the card that was clicked.
@@ -1130,8 +1133,9 @@ namespace TrackVice
                 group.Add(c);
                 l.Add(c);
             }
+            if (!AdvancedShown()) return;
             l.Add(new SectionTitle("Advanced"));
-            l.Add(Row(Glyphs2.Settings, "Other ways to set up", "One window per step: the task sequence step, your own web server and Publish agent update" + (run.HostedOffered ? ", and Hosted storage" : "") + ".", bAdvanced));
+            l.Add(Row(Glyphs2.Settings, "Other ways to set up", AdvancedText(), bAdvanced));
         }
 
         void StartOver()
@@ -1164,7 +1168,7 @@ namespace TrackVice
             if (OldWays.AddCustomerUsed(run.HostedOffered && hostedSet, saved)) Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
             if (OldWays.NewCustomerUsed(saved)) Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
-            Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
+            if (ReceiverOffered()) Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
             Menus.Add(m, "Publish agent update…", delegate { Advanced("publish"); });
             m.Show(bAdvanced, new Point(0, bAdvanced.Height));
         }
@@ -2322,7 +2326,7 @@ namespace TrackVice
                 else if (state.Target == SetupWizard.TargetTaskSequence)
                 {
                     string cmd = run.TaskSequenceCommand();
-                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
+                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; the task sequence window (Ctrl+K: Add the agent to a task sequence) keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
                     ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customer code… in Customers shows it again."

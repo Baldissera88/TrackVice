@@ -424,7 +424,10 @@ namespace TrackVice
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
 
             Add(new SectionTitle("Customers"));
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add by hand only saves the details.", new ButtonStrip(bSetup, bAdd, bOwnServer)));
+            // Own web server needs Hosted storage on this PC: without it the button would only say so (3.1.5).
+            bool ownServer = false;
+            try { ownServer = live ? OldWays.ReceiverOffered(YourStorageUi.Load() != null) : !DemoNoHosted; } catch (Exception) { }
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add by hand only saves the details.", ownServer ? new ButtonStrip(bSetup, bAdd, bOwnServer) : new ButtonStrip(bSetup, bAdd)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));
