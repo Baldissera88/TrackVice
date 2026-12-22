@@ -126,7 +126,8 @@ namespace TrackVice.Tests
             c.Place = SetupWizard.PlaceCustomer;
             T.Eq("Set up storage", SetupWizard.NextButton(c, "storage", true), "customer storage: Hosted storage saved is no reason to skip the customer's storage");
             T.Check(SetupWords.Next(c, SetupWizard.Storage, true).Contains("customer's subscription"), "customer storage: the words say where");
-            T.Check(SetupWords.Next(c, SetupWizard.Customer, true).Contains("its customer code"), "customer storage: and for the customer step");
+            // 3.1.5: "its customer code" became "the access its devices need".
+            T.Check(SetupWords.Next(c, SetupWizard.Customer, true).Contains("the access its devices need"), "customer storage: and for the customer step");
             T.Eq("Northwind · customer storage", SetupWords.Context(c, "Northwind", "contosotrackvice", null), "customer storage: the top line, before the account is known");
             c.StorageAccount = CustomerAccount;
             T.Eq("Northwind · customer storage northwindtrackvice", SetupWords.Context(c, "Northwind", "contosotrackvice", null), "customer storage: the top line names the account, never Hosted storage");

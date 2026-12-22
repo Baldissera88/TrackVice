@@ -85,7 +85,7 @@ namespace TrackVice
 
             tOther = new Toggle();
             tOther.Changed += delegate { if (!building) { note = null; BuildAll(); } };
-            otherRow = new SettingRow(Glyphs2.Folder, "Another link or folder", "A place that is not listed above: the link of the container the agents read updates from, with Create and Write, or a folder.", tOther);
+            otherRow = new SettingRow(Glyphs2.Folder, "Another link or folder", "A place that is not listed above: a folder, or the link of the container where the devices get TrackVice (a SAS link with Create and Write).", tOther);
             // No place at all means no Hosted storage on this PC. While it is not offered for new setups, no button.
             if (Features.HostedOffered(false))
             {
@@ -96,7 +96,7 @@ namespace TrackVice
             else noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Run Set up a customer: the storage of each customer is listed here, as is a share.", null);
             FlatButton bHave = SmallButton("I have a link or folder already", delegate { SetAnother(true); });
             haveRow = new SettingRow(Glyphs2.Folder, "Already have a place to publish to?", "", bHave);
-            boxRow = new SettingRow(Glyphs2.Folder, "Link or folder", "The link of the container the agents read updates from, with Create and Write, or a folder. Use a container only you write to, such as trackvice-agent. It is saved encrypted for the customer in use.", link);
+            boxRow = new SettingRow(Glyphs2.Folder, "Link or folder", "A folder, or the link of the container where the devices get TrackVice (a SAS link with Create and Write). Use a container only you write to, such as trackvice-agent. It is saved encrypted for the customer in use.", link);
             noneBox = new Collapsible(noneRow);
             haveBox = new Collapsible(haveRow);
             boxBox = new Collapsible(boxRow);
@@ -432,7 +432,7 @@ namespace TrackVice
             bPublish.Enabled = ok && chosen.Count > 0 && !busy && problem == null;
             string idle = places.Count == 0 && !AnotherOn ? (Features.HostedOffered(false) ? "Set up Hosted storage, or use a link or folder you have, to publish." : "Run Set up a customer, or use a link or folder you have, to publish.") : "Turn on at least one place.";
             publishRow.Desc = note ?? (problem != null ? problem : !ok ? "The version of TrackVice.exe could not be read. Choose another file." : chosen.Count == 0 ? idle
-                : "Uploads TrackVice-<version>.exe and agent/latest.json, signed with the update key, to " + chosen.Count + (chosen.Count == 1 ? " place" : " places") + ". Agents check every 6 hours and never install an older version.");
+                : "Puts this TrackVice in " + chosen.Count + (chosen.Count == 1 ? " place" : " places") + " for the devices to download, signed by this PC (TrackVice-<version>.exe and agent/latest.json). Devices that have TrackVice look every 6 hours and never install an older version.");
             publishRow.Invalidate();
             Relayout();
         }
@@ -448,7 +448,7 @@ namespace TrackVice
             bKey.AutoWidth();
             bKey.Width += Dpi.S(8);
             keyRow.Desc = publicKey != null
-                ? "Made and kept on this PC, encrypted for your Windows account."
+                ? "The signature of this PC for what it publishes: devices install only a TrackVice signed with it. Made and kept on this PC, encrypted for your Windows account."
                 : "No key yet. Create it here, or it is made when you publish the first time. Devices only install a version signed with it.";
             keyDetails.Desc = publicKey != null
                 ? "Fingerprint " + UpdateKeys.Fingerprint(publicKey) + ". With the script setup from links, copy the public key into $UpdateKey in Install-TrackViceAgent.ps1."

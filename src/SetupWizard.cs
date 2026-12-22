@@ -1497,8 +1497,8 @@ namespace TrackVice
                 l.Add("In the subscription " + sub + ", region " + Region + ", resource group " + ResourceGroup + (NewGroup ? " (new)." : "."));
             l.Add(ForCustomer ? "Sessions and logs are deleted after " + Retention.Days(RetentionDays) + ", the small history records after 13 months." : "Uploads are deleted after " + RetentionDays + " days.");
             l.Add(Existing != null
-                ? "TrackVice is published there for the devices, signed with the update key of this PC, in place of an older version. A newer one is kept."
-                : "TrackVice is published there for the devices, signed with the update key of this PC.");
+                ? "TrackVice is put there for the devices to download, signed by this PC, in place of an older version. A newer one is kept."
+                : "TrackVice is put there for the devices to download, signed by this PC.");
             return l;
         }
 

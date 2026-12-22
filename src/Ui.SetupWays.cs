@@ -285,7 +285,7 @@ namespace TrackVice
                     bool done = SetupWays.SubDone(state, subs[i]);
                     bool now = SetupWays.Current(state) == subs[i];
                     SettingRow r = Row(done ? Glyphs.Shield : Glyphs.Info, (i + 1) + ". " + (subs[i] == SetupWays.Intune ? "Intune" : "Task sequence"),
-                        subs[i] == SetupWays.Intune ? "The platform script in Intune, for Autopilot devices." : "Two steps in a task sequence, for devices installed by SCCM.", null);
+                        subs[i] == SetupWays.Intune ? "The script in Intune, for Autopilot devices." : "Two steps in a task sequence, for devices installed by SCCM.", null);
                     r.Value = done ? "\u2713 Done" : now ? "Now" : "Next";
                     r.Good = done;
                     l.Add(r);
