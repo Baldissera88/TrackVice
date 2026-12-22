@@ -101,6 +101,13 @@ namespace TrackVice
         bool HasAside { get; }
     }
 
+    // A storage that can keep a copy of the customers document as it is, before two customers are merged. The copy holds
+    // what the document holds, encrypted the same way.
+    public interface ICustomerBackup
+    {
+        void Backup(string document);
+    }
+
     // Encrypts the credential parts of a customer before they are stored.
     public interface ICustomerProtector
     {
@@ -108,9 +115,12 @@ namespace TrackVice
         string Unprotect(string stored);
     }
 
-    public sealed class MemoryCustomerStorage : ICustomerStorage
+    public sealed class MemoryCustomerStorage : ICustomerStorage, ICustomerBackup
     {
         public string Document;
+        public readonly List<string> Backups = new List<string>();
+
+        public void Backup(string document) { Backups.Add(document); }
 
         public string Read() { return Document; }
         public void Write(string document) { Document = document; }
@@ -475,6 +485,22 @@ namespace TrackVice
             c.Names = CustomerNames.Checked(d.Names);
             c.KeepDays = d.KeepDays;
             c.LiveKeepDays = d.LiveKeepDays;
+        }
+
+        // Keeps the customers document as it is saved now as a backup. False when the storage keeps none, the document
+        // cannot be read or the copy cannot be written: then nothing that needs a backup is done.
+        public bool Backup()
+        {
+            ICustomerBackup b = storage as ICustomerBackup;
+            if (b == null) return false;
+            try
+            {
+                string doc = storage.Read();
+                if (string.IsNullOrEmpty(doc)) return false;
+                b.Backup(doc);
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         public bool Remove(string name)
