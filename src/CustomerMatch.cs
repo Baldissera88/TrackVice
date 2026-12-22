@@ -650,6 +650,27 @@ namespace TrackVice
             return p;
         }
 
+        // Use <customer>, where a customer is added by hand: what was typed is added to the one that is there, as it is
+        // now. The list is read again first, so what another TrackVice window saved while the question stood is kept: when
+        // the customer is gone, or now differs from what was typed, nothing is changed and said says why. True when the
+        // customer has what was typed (said: what was done).
+        public static bool Use(CustomerBook book, string existing, Customer typed, CustomerLook look, out string said)
+        {
+            said = "";
+            if (book == null || typed == null) return false;
+            if (!book.Refresh()) { said = "The list of customers cannot be read now. Nothing was changed."; return false; }
+            Customer have = book.Find(existing);
+            if (have == null) { said = (existing ?? "").Trim() + " is not in the list any more. Nothing was changed."; return false; }
+            JoinPlan join = Join(have, typed, look, false);
+            if (join.Collides) { said = have.Name + " was changed since you were asked, and now differs from what you entered: " + join.Differs[0] + " Nothing was changed."; return false; }
+            if (join.Fills.Count == 0) { said = have.Name + " has it all already. Nothing was changed."; return true; }
+            Customer filled = join.Result.Copy();
+            filled.Name = have.Name;
+            book.Update(have.Name, filled);
+            said = "Added what you entered to " + have.Name + ".";
+            return true;
+        }
+
         static string NormId(string s)
         {
             return (s ?? "").Trim().Trim('{', '}').ToLowerInvariant();

@@ -648,11 +648,11 @@ namespace TrackVice
                         if (choice == SameChoice.Cancel) return;
                         if (choice == SameChoice.Use)
                         {
-                            string name = same.Existing.Name;
-                            Customer filled = join.Result.Copy();
-                            filled.Name = name;
-                            book.Update(name, filled);
-                            Done(before, join.Fills.Count > 0 ? "Added what you entered to " + name + "." : name + " has it all already. Nothing was changed.");
+                            // Joined again with the customer as it is now: another window may have changed it meanwhile.
+                            string said;
+                            bool used = CustomerMerge.Use(book, same.Existing.Name, d.Result, live ? SameCustomerUi.Look() : SameCustomerUi.ForDemo(ways), out said);
+                            if (used) Done(before, said);
+                            else { Fill(); note.Say(said, true); }
                             return;
                         }
                         if (live) SameCustomerUi.KeepSeparate(same.Existing.Name, d.Result.Name);

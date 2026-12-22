@@ -37,7 +37,7 @@ namespace TrackVice.Tests
             T.Check(!k.NoteIsProblem && k.IntuneOnly, "intune only: the note is no problem");
             T.Check(k.Action == CardAction.AddAgent && k.ActionText == "Add the agent", "intune only: the main button adds the agent");
             T.Eq("Read from Intune", k.Store, "intune only: the line under the name");
-            T.Check(!k.HasStorage && !k.IsShare && k.Live == "Off", "intune only: no storage, no live view");
+            T.Check(!k.HasStorage && !k.IsShare && k.Live == CustomerCards.Nothing && k.Keep == CustomerCards.Nothing, "intune only: no storage, so no live view and no days kept to state");
             // The note does not depend on whether devices were counted.
             T.Eq("Read from Intune. Nothing is installed.", One(c, null).Note, "intune only: the same before devices are counted");
             // A customer added by hand with a name only reads from Intune too, with the account that signs in.

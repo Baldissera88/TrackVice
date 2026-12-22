@@ -96,6 +96,45 @@ namespace TrackVice.Tests
             InUse();
             SignedOutIsSaid();
             UseExisting();
+            UseAsItIsNow();
+        }
+
+        // Use Northwind while another window changes Northwind: what that window saved is not written over.
+        static void UseAsItIsNow()
+        {
+            MemoryCustomerStorage s = new MemoryCustomerStorage();
+            CustomerBook b = new CustomerBook(s, Win);
+            b.Add(C("Northwind", Tid, "", ""));
+            b.Save();
+            CustomerBook other = Open(s);
+            Customer typed = C("Northwind Traders", Tid, "", "NW-CM02");
+            // The question stands; the other window gives Northwind its storage and a note.
+            Customer n = other.Find("Northwind").Copy();
+            n.AgentLocation = Link;
+            n.Notes = "Copenhagen";
+            other.Update("Northwind", n);
+            other.Save();
+            string said;
+            T.Check(CustomerMerge.Use(b, "Northwind", typed, null, out said) && said == "Added what you entered to Northwind.", "rev use now: what was typed is added");
+            b.Save();
+            Customer now = Open(s).Find("Northwind");
+            T.Check(now.AgentLocation == Link && now.Notes == "Copenhagen" && now.SccmServer == "NW-CM02", "rev use now: with what the other window saved meanwhile");
+            // The other window gives it another server: what was typed now differs, and nothing is changed.
+            Customer typed2 = C("Northwind Traders", Tid, "", "NW-CM03");
+            T.Check(!CustomerMerge.Use(b, "Northwind", typed2, null, out said) && said.Contains("NW-CM03") && said.Contains("Nothing was changed"), "rev use now: a customer that now differs is not changed");
+            T.Eq("NW-CM02", b.Find("Northwind").SccmServer, "rev use now: its server stays");
+            // Removed in the other window.
+            other = Open(s);
+            other.Remove("Northwind");
+            other.Save();
+            T.Check(!CustomerMerge.Use(b, "Northwind", typed, null, out said) && said.Contains("not in the list any more"), "rev use now: a customer removed meanwhile is not brought back");
+            b.Save();
+            T.Check(Open(s).Find("Northwind") == null, "rev use now: and the list stays without it");
+            // Nothing to add.
+            b = new CustomerBook(new MemoryCustomerStorage(), Win);
+            b.Add(C("Contoso", Tid, "", "CM01"));
+            b.Save();
+            T.Check(CustomerMerge.Use(b, "Contoso", C("Contoso Ltd", Tid, "", "cm01"), null, out said) && said.Contains("has it all already"), "rev use now: nothing to add says so");
         }
 
         // Another window gave the customer that goes a storage link after the question was put: it is not merged away.
