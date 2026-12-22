@@ -371,6 +371,7 @@ namespace TrackVice
         readonly SameCustomerLines same = new SameCustomerLines();
         List<CustomerPair> pairs = new List<CustomerPair>();
         List<MergePlan> pairPlans = new List<MergePlan>();
+        string sameShown = "";
         readonly List<CustomerCardView> views = new List<CustomerCardView>();
         readonly Dictionary<string, string> checkedAt = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DateTime> linkEnds = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
@@ -621,7 +622,10 @@ namespace TrackVice
             // The customers that are probably one. What this PC keeps for each is read when the page opens or a window
             // closed, not at every refresh.
             if (readLinks || demoCustomers != null) ReadPairs(customers);
-            same.Set(pairs, pairPlans);
+            // The lines are made again only when they changed: a refresh does not redraw them.
+            System.Text.StringBuilder sig = new System.Text.StringBuilder();
+            for (int i = 0; i < pairs.Count; i++) sig.Append(pairs[i].Line).Append('|').Append(SameCustomerUi.ButtonText(i < pairPlans.Count ? pairPlans[i] : null)).Append('\n');
+            if (sig.ToString() != sameShown) { sameShown = sig.ToString(); same.Set(pairs, pairPlans); }
             SetHead();
             Show(cards, customers);
             if (readLinks && !Demoing && active) ReadLinks(customers);
