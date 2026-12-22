@@ -1615,7 +1615,7 @@ namespace TrackVice
                 }
                 got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount), pattern, kept);
                 lines = SetupPreflight.Azure(a, s, got.Subscription);
-                if (tenantName != null) tenantLabel = SetupWizard.DomainLabel(tenantName);
+                if (tenantName != null) { tenantLabel = SetupWizard.DomainLabel(tenantName); tenantFull = tenantName; }
             }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
         }
 
@@ -1954,10 +1954,10 @@ namespace TrackVice
 
         string SuggestedName()
         {
-            if (state.Customer.Length > 0) return state.Customer;
-            // The domain of the customer's tenant, read for its storage, is right for a guest account too.
-            string org = tenantLabel.Length > 0 ? tenantLabel : IntuneReady ? SetupWizard.OrganizationOf(graphIn.Account) : "";
-            return org.Length == 0 ? "" : char.ToUpperInvariant(org[0]) + org.Substring(1);
+            // The name of the tenant, read with the sign-in; else the domain of the customer's tenant, read for its
+            // storage, which is right for a guest account too; else the domain of the account.
+            suggested = CustomerNameIdea.For(state.Customer, tenantFull, tenantLabel, IntuneReady ? graphIn.Account : "");
+            return suggested;
         }
 
         void TakeCustomer()
