@@ -93,21 +93,26 @@ namespace TrackVice
             Dictionary<string, Phase> view = new Dictionary<string, Phase>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> mixed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool hideRun = TsWatch.HidesRun(s);
+            List<KeyValuePair<Item, Item>> underStep = new List<KeyValuePair<Item, Item>>();
             foreach (Phase p in reals)
             {
                 foreach (Item i in p.Items)
                 {
                     if (l.Duplicates.ContainsKey(i)) continue;
                     if (hideRun && i.Key == SccmFeed.RunKey) { l.HiddenRun = i; continue; }
+                    // An application a step of a task sequence installed from its list stands with its step.
+                    Item byStep = TsWatch.StepOfApp(s, i);
+                    string home = byStep != null ? byStep.PhaseKey : p.Key;
+                    if (byStep != null) underStep.Add(new KeyValuePair<Item, Item>(i, byStep));
                     if (!AppGroups.IsApp(i))
                     {
-                        Put(l, view, mixed, p.Key, i, hasEsp);
+                        Put(l, view, mixed, home, i, hasEsp);
                         continue;
                     }
                     if (!i.Expected && AppGroups.Idle(i)) { l.Available.Add(i); continue; }
                     string target = TargetOf(s, i);
                     if (target != null) l.Target[i] = target;
-                    string key = Movable(p.Key) ? ViewKey(target, dev, acct) : p.Key;
+                    string key = Movable(p.Key) ? ViewKey(target, dev, acct) : home;
                     if (ExpectedApps.NotSeen(i))
                     {
                         l.NotSeen.Add(i);
@@ -130,6 +135,18 @@ namespace TrackVice
             {
                 if (mixed.Contains(v.Key)) v.Items.Sort(Session.ItemOrder);
                 l.Phases.Add(v);
+            }
+            // Each application right under the step that installed it, in the order they came.
+            Dictionary<Item, int> under = new Dictionary<Item, int>();
+            foreach (KeyValuePair<Item, Item> m in underStep)
+            {
+                Phase v;
+                if (!view.TryGetValue(m.Value.PhaseKey, out v) || !v.Items.Contains(m.Key) || !v.Items.Contains(m.Value)) continue;
+                v.Items.Remove(m.Key);
+                int n;
+                under.TryGetValue(m.Value, out n);
+                v.Items.Insert(v.Items.IndexOf(m.Value) + 1 + n, m.Key);
+                under[m.Value] = n + 1;
             }
             l.Phases.Sort(delegate (Phase a, Phase b)
             {

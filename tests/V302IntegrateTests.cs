@@ -171,7 +171,8 @@ namespace TrackVice.Tests
         static void NewUserWords()
         {
             OverviewSnapshot none = new OverviewSnapshot();
-            T.Eq("Nothing set up yet. Choose Set up a customer on the Customers page.", DeviceRows.EmptyText(none, false, TimeRange.Default), "empty devices: one next step");
+            // 3.1.5: the same first step, then where the devices read from Intune are.
+            T.Check(DeviceRows.EmptyText(none, false, TimeRange.Default).StartsWith("Nothing set up yet. Choose Set up a customer on the Customers page.", StringComparison.Ordinal), "empty devices: one next step");
             OverviewSnapshot some = new OverviewSnapshot();
             some.Agents = true;
             T.Check(DeviceRows.EmptyText(some, false, TimeRange.Default).StartsWith("No devices ", StringComparison.Ordinal), "empty devices: set up, nothing in the range");

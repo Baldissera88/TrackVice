@@ -174,6 +174,27 @@ namespace TrackVice
             return any;
         }
 
+        // The step that installed an application from its list, when the application itself came without that step's group:
+        // the classic layout shows it in the phase of the step, right under it, as the new layout does. Null when the
+        // application is no such item, its step is not known, or it is in that phase already.
+        public static Item StepOfApp(Session s, Item app)
+        {
+            if (s == null || app == null || app.Kind != Kinds.Application || !IsTsItem(app)) return null;
+            string by = app.Get("Installed by step");
+            if (string.IsNullOrEmpty(by)) return null;
+            Item any = null;
+            foreach (Item i in s.Items)
+            {
+                if (!IsTsItem(i) || !IsStep(i)) continue;
+                string n = i.Name ?? "";
+                bool same = string.Equals(n, by, StringComparison.OrdinalIgnoreCase) || n.StartsWith(by + " (variable list ", StringComparison.OrdinalIgnoreCase);
+                if (!same) continue;
+                if (string.Equals(i.PhaseKey, app.PhaseKey, StringComparison.OrdinalIgnoreCase)) return null;
+                if (any == null) any = i;
+            }
+            return any;
+        }
+
         // The step that ended last before the item did: where an item without a place of its own goes.
         static Placed Before(Item i, List<Placed> placed)
         {
@@ -703,11 +724,15 @@ namespace TrackVice
             return r;
         }
 
-        // The classic list: the words of the state pill for the step that runs now, or null for any other item.
+        // The classic list and its details: the words of the state pill for the step that runs now, or null for any other
+        // item. "Now" for a step that is seen running (read from smsts.log on the device, or known by the applications it
+        // installed), with its percentage when it has one, as its row in the new layout says; "Probably now" for a step that
+        // is only worked out.
         public static string NowText(TsView v, Item i)
         {
             if (v == null || i == null || i != v.Current) return null;
-            return v.Known ? (States.IsActive(i.State) ? null : NowChip) : ProbablyChip;
+            if (!v.Known) return ProbablyChip;
+            return NowChip + (ItemClock.ShowPercent(i) ? " \u00b7 " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %" : "");
         }
 
         // The classic list: the time of an item, with seconds. A step known from status messages has the time from the end of
@@ -752,7 +777,9 @@ namespace TrackVice
         {
             if (v == null || i == null || !v.Has(i)) return null;
             // The words of a finding or a verdict stay.
-            if (!string.IsNullOrEmpty(usual) && !usual.StartsWith("It finished", StringComparison.Ordinal) && !usual.StartsWith("Waiting", StringComparison.Ordinal)) return null;
+            // "Skipped." is all the usual words know of a step the run went past: nothing says that it was skipped.
+            bool onlyState = Unreported(i) && usual == States.Label(State.Skipped) + ".";
+            if (!onlyState && !string.IsNullOrEmpty(usual) && !usual.StartsWith("It finished", StringComparison.Ordinal) && !usual.StartsWith("Waiting", StringComparison.Ordinal)) return null;
             if (i == v.Current && !v.Known)
             {
                 string ago = v.LastReportUtc.HasValue && nowUtc > v.LastReportUtc.Value ? Txt.DurationShort(nowUtc - v.LastReportUtc.Value) + " ago" : null;

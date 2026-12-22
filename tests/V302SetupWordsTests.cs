@@ -117,7 +117,8 @@ namespace TrackVice.Tests
             T.Eq("Save the customer", SetupWizard.NextButton(s, SetupWizard.Customer, false), "wizard: the Customer button");
             s.Place = SetupWizard.PlaceCustomer;
             string t = SetupWords.Next(s, SetupWizard.Customer, false);
-            T.Check(t.StartsWith("TrackVice saves the customer and its customer code.") && t.Contains("Next you choose which devices get the agent."), "wizard: what happens next on the Customer step: " + t);
+            // 3.1.5: the sentence no longer names the customer code, which the person never handles on this path.
+            T.Check(t.StartsWith("TrackVice saves the customer") && t.IndexOf("customer code", StringComparison.Ordinal) < 0 && t.Contains("Next you choose which devices get the agent."), "wizard: what happens next on the Customer step: " + t);
             T.Check(t.IndexOf("Add the customer", StringComparison.Ordinal) < 0, "wizard: no Add the customer");
             string later = SetupWays.Happens(SetupWays.Later, "Contoso");
             T.Check(later.IndexOf("Add Intune", StringComparison.Ordinal) < 0, "wizard: Later names no old buttons");

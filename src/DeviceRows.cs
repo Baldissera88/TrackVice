@@ -253,8 +253,21 @@ namespace TrackVice
         {
             if (snap == null) return "Reading the devices\u2026";
             if (filtered) return "No device matches.";
-            if (!snap.Agents && !snap.Sccm) return "Nothing set up yet. Choose Set up a customer on the Customers page.";
-            return "No devices " + RangeText(range) + ".";
+            if (!snap.Agents && !snap.Sccm) return NothingSetUp + " " + IntuneHint;
+            return "No devices " + RangeText(range) + "." + RangeHint(range);
+        }
+
+        public const string NothingSetUp = "Nothing set up yet. Choose Set up a customer on the Customers page.";
+        // This list holds devices with the agent and task sequences of a site. A customer that only reads from Intune has
+        // its devices in the Intune list, so the empty page says where that is.
+        public const string IntuneHint = "To read the devices Intune is setting up, with nothing installed, choose Intune list\u2026 above.";
+
+        // The next step under an empty range: when a device shows, and where older ones are. Nothing for the longest range.
+        public static string RangeHint(TimeRange range)
+        {
+            if (range == null) range = TimeRange.Default;
+            string wait = " A device shows here a few minutes after its setup starts.";
+            return range == TimeRange.Year ? wait : wait + " For older ones, choose a longer range at the top right.";
         }
 
         public static string RangeText(TimeRange r)

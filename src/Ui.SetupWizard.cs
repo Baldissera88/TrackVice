@@ -541,7 +541,7 @@ namespace TrackVice
             {
                 case "signin": case "signin-new": case "roles": case "intune": case "intune-consent": case "status": return SetupWizard.SignIn;
                 case "names": case "names-taken": case "names-reused":
-                case "storage": case "storage-own": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
+                case "storage": case "storage-own": case "storage-change": case "error": case "share": case "share-checked": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
                 case "sametenant": case "share-same": case "suggested": case "intune-suggested": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices":
@@ -562,6 +562,7 @@ namespace TrackVice
             if (startSelect == "storage-yours" || startSelect == "storage-gone") { run.HostedOffered = true; run.ChoosePlace(SetupWizard.PlaceYours); Go(SetupWizard.Resume(state, Facts())); }
             // The screenshot of the share step shows a UNC path; the later steps need a folder that this PC can write to.
             if (dest == SetupDestinations.Share) tShare.Text = step == SetupWizard.Storage ? @"\\fs01\TrackVice\Northwind" : DemoShare();
+            if (startSelect == "share-checked") CheckShareNow();
             if (state.Step == SetupWizard.SignIn)
             {
                 if (SetupWizard.SignIns(state, run.Own != null, run.Own != null && run.Own.KeyKept).Contains("azure")) SignInAzure();
@@ -1523,7 +1524,7 @@ namespace TrackVice
 
         void PlanRows(List<Control> l, StoragePlan p)
         {
-            bChange.Text = changing ? "Done" : "Change";
+            bChange.Text = changing ? StorageSummary.DoneButton : "Change";
             bChange.AutoWidth();
             bChange.Width += Dpi.S(8);
             planRow = Row(Glyphs2.Folder, p.Headline, PlanText(p), bChange);
@@ -1659,10 +1660,22 @@ namespace TrackVice
             }
             cplan.OwnOrganization = OwnOrg;
             cplan.RetentionDays = state.SessionDays;
-            PlanRows(l, cplan);
-            l.Add(Row(Glyphs2.Clock, "Keep sessions and logs", "How long each device's session and logs are kept. The device list and reports reach back as far. " + Retention.UserNote, sKeep));
-            l.Add(Row(Glyphs2.Clock, "Keep Live view summaries", "Used once live view is turned on for the customer.", sKeepLive));
-            StorageNames(l);
+            if (StorageSummary.Folded(cplan, changing))
+            {
+                // The default is one sentence: what will be made. Change opens the settings as they always were.
+                bChange.Text = StorageSummary.ChangeButton;
+                bChange.AutoWidth();
+                bChange.Width += Dpi.S(8);
+                planRow = null;
+                l.Add(Row(Glyphs2.Folder, StorageSummary.Title(cplan), StorageSummary.Sentence(cplan) + (cplan.FoundWhy.Length > 0 ? "\n" + cplan.FoundWhy : ""), bChange));
+            }
+            else
+            {
+                PlanRows(l, cplan);
+                l.Add(Row(Glyphs2.Clock, "Keep sessions and logs", "How long each device's session and logs are kept. The device list and reports reach back as far. " + Retention.UserNote, sKeep));
+                l.Add(Row(Glyphs2.Clock, "Keep Live view summaries", "Used once live view is turned on for the customer.", sKeepLive));
+                StorageNames(l);
+            }
             if (storageLines != null)
                 foreach (PreflightLine p in storageLines)
                     if (p.Id == "storage" || p.Id == "provider") l.Add(PreflightRow(p));
@@ -1981,6 +1994,7 @@ namespace TrackVice
             l.Add(new SectionTitle("File share"));
             l.Add(Row(Glyphs.Info, "What this is", "A folder on a file server. Devices copy TrackVice from it and write their progress to it, as their computer account. They must reach it during setup.", null));
             l.Add(Row(Glyphs2.Folder, "Path", "Such as " + ShareStorage.Example + ". TrackVice writes a test file to check it.", tShare));
+            ShareCheckRow(l);
             FlatButton perms = CopyButton("commands for the path above", delegate
             {
                 string path = tShare.Text.Trim();
@@ -2292,7 +2306,7 @@ namespace TrackVice
         string IntunePlan()
         {
             NamePlan names = DeviceNames();
-            string script = "The platform script " + (names.Has(NameKind.IntuneScript) ? names.Name(NameKind.IntuneScript) : ScriptNames.Name(state.Customer)) + ", which installs the agent";
+            string script = "The script in Intune " + (names.Has(NameKind.IntuneScript) ? names.Name(NameKind.IntuneScript) : ScriptNames.Name(state.Customer)) + " (under Platform scripts), which installs the agent";
             if (state.Target == SetupWizard.TargetGroup)
                 return script + ", assigned to " + (chosen != null ? chosen.Name : "the group you pick") + ". If a script of that name is there, TrackVice asks before it replaces its content.";
             return "The group " + (names.Has(NameKind.EntraGroup) ? names.Name(NameKind.EntraGroup) : AddCustomerRun.GroupName) + ", or the one that is there.\n" + script + ", assigned to that group. If a script of that name is there, TrackVice asks before it replaces its content.";

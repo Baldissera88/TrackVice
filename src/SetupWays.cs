@@ -99,7 +99,7 @@ namespace TrackVice
         // One line each: what the way needs, and what happens. They must be true for the destination.
         public static string Needs(string way, string destination)
         {
-            string intune = "An account that may add platform scripts in the customer's Intune (Intune Administrator).";
+            string intune = "An account that may add scripts in the customer's Intune (the role Intune Administrator).";
             string ts = "This PC can reach the SMS Provider of the site, and your Windows account may edit task sequences and packages.";
             if (destination == SetupDestinations.Share) intune = "Devices on your network that can reach the file share, and an Intune Administrator account.";
             switch (way)
@@ -117,7 +117,7 @@ namespace TrackVice
             string who = string.IsNullOrEmpty(customer) ? "the customer" : customer;
             switch (way)
             {
-                case Intune: return "TrackVice adds the platform script " + (string.IsNullOrEmpty(customer) ? "" : ScriptNames.Name(customer) + " ") + "in Intune and assigns it, so new devices install the agent during setup.";
+                case Intune: return "TrackVice adds a script in Intune" + (string.IsNullOrEmpty(customer) ? "" : " (" + ScriptNames.Name(customer) + ", under Platform scripts)") + " and assigns it, so new devices install the agent during setup.";
                 case TaskSequence: return "TrackVice makes the package " + TsAgentPackage.Name + " on the site and adds two steps to the task sequence you pick, after you confirm. Undo puts it back.";
                 case Both: return "Intune first, then the task sequence, each with its own done mark.";
                 case Later: return who + " is saved and usable. Customers and Check my setup show what is missing, with their own buttons.";
@@ -349,12 +349,12 @@ namespace TrackVice
                     if (s.Destination == SetupDestinations.Share)
                         return s.StorageDone ? "Next: " + after : "Use this share checks that this PC can write there and copies TrackVice to it; then " + after;
                     if (SetupWizard.InCustomerAzure(s))
-                        return s.StorageDone ? "Next: " + after : "Set up storage finds or makes the storage account in " + Whose(ownOrg) + " subscription and publishes TrackVice there, in about a minute; then " + after;
+                        return s.StorageDone ? "Next: " + after : "Set up storage finds or makes the storage account in " + Whose(ownOrg) + " subscription and puts TrackVice there for the devices to download, in about a minute; then " + after;
                     return s.StorageDone || storageSaved ? "Next: " + after : "Set up storage makes the storage account and publishes TrackVice for the devices, in about a minute; then " + after;
                 case SetupWizard.Customer:
                     if (s.CustomerDone) return "Next: " + after;
                     if (s.Destination == SetupDestinations.Share) return "TrackVice saves the customer with the share and makes the script for its devices. Next " + after;
-                    if (SetupWizard.InCustomerAzure(s)) return "TrackVice saves the customer and its customer code. Next you choose which devices get the agent.";
+                    if (SetupWizard.InCustomerAzure(s)) return "TrackVice saves the customer, with the access its devices need to send their progress. Next you choose which devices get the agent.";
                     if (s.Destination == SetupDestinations.Azure) return "TrackVice saves the customer and makes its private space in Hosted storage and its customer code. Next you choose which devices get the agent.";
                     return "TrackVice saves the customer in your list. Next " + after;
                 case SetupWizard.Devices:
@@ -367,7 +367,7 @@ namespace TrackVice
                     if (s.Way == SetupWays.Later) return "Next saves " + (s.Customer.Length > 0 ? s.Customer : "the customer") + " as it is; Customers has the buttons for the rest.";
                     string then = s.Way == SetupWays.Both && sub == SetupWays.Intune ? "then the task sequence." : "then " + after;
                     if (sub == SetupWays.Intune)
-                        return (SetupWizard.UsesIntune(s.Target) ? "Add to Intune adds the platform script and assigns it; " : "Next keeps the script for you to add; ") + then;
+                        return (SetupWizard.UsesIntune(s.Target) ? "Add to Intune adds the script in Intune and assigns it; " : "Next keeps the script for you to add; ") + then;
                     return "The button below connects, makes the package, and adds the steps after you confirm; " + then;
                 default:
                     return s.FirstDeviceSeen || s.Way == SetupWays.Later ? "Close when you like: the customer stays in Customers." : "You can close this window: the first device shows up in the device list too.";

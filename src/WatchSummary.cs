@@ -289,7 +289,7 @@ namespace TrackVice
                     x.Key = g.BaseKey;
                     x.Name = g.Name;
                     by[g.BaseKey] = x;
-                    counts[g.BaseKey] = new int[4];
+                    counts[g.BaseKey] = new int[6];
                     l.Add(x);
                 }
                 int[] n = counts[g.BaseKey];
@@ -298,19 +298,24 @@ namespace TrackVice
                 n[1] += g.Steps.Count - g.Skipped;
                 n[2] += g.Failed;
                 n[3] += g.HasCurrent ? 1 : 0;
+                n[4] += g.Skipped;
+                n[5] += g.Unreported;
             }
             foreach (KeyValuePair<string, StripCell> k in by)
             {
                 int[] n = counts[k.Key];
                 StripCell x = k.Value;
-                x.Count = n[0] + "/" + n[1];
+                // A group whose steps were all skipped or went by without a message has nothing to count to: it says which,
+                // as its header in the list does, and never "0/0".
+                bool none = n[1] == 0 && n[4] > 0;
+                x.Count = none ? TsWatch.SkippedTail(n[4], n[5]).Substring(2) : n[0] + "/" + n[1];
                 x.Current = n[3] > 0;
                 bool left = false;
                 foreach (TsGroup g in ts.Groups) if (string.Equals(g.BaseKey, k.Key, StringComparison.OrdinalIgnoreCase) && g.Left > 0) left = true;
                 x.Level = n[2] > 0 ? WatchHead.Bad : !left && n[0] > 0 ? WatchHead.Good : x.Current ? WatchHead.Running : WatchHead.Quiet;
                 // The step that runs counts for a part, as a running item does in a phase.
                 x.Percent = n[1] == 0 ? (left ? 0 : 100) : Math.Round((n[0] + n[2] + (x.Current ? 0.35 : 0)) * 100.0 / n[1]);
-                x.Tip = x.Name + ", " + n[0] + " of " + n[1] + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : "");
+                x.Tip = x.Name + ", " + (none ? x.Count : n[0] + " of " + n[1] + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : ""));
             }
         }
 
