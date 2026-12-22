@@ -454,6 +454,14 @@ namespace TrackVice
                 try { code = CustomerCodes.Load(YourStorageUi.Secrets, cur.Name); }
                 catch (Exception) { code = null; }
                 t = TsAgentTarget.For(cur, code);
+                // Opened from another customer's card: that customer's site, without switching the customer in use.
+                if (t != null)
+                {
+                    Customer now = CustomerUi.Book.Current;
+                    bool inUse = now == null || string.Equals(now.Name, cur.Name, StringComparison.OrdinalIgnoreCase);
+                    CustomerWay way = inUse ? null : CustomerWaysUi.Find(cur.Name);
+                    t.UseSiteOf(cur, inUse, way == null ? null : way.TsServer);
+                }
             }
             if (t == null)
             {

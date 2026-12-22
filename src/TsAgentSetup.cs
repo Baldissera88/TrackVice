@@ -236,6 +236,33 @@ namespace TrackVice
     public sealed class TsAgentTarget
     {
         public string Customer, Code, Share, Alert;
+        // The site of a customer that is not in use. null: the SMS Provider saved on this PC, which is that of the
+        // customer in use.
+        public string SmsServer, SiteCode;
+
+        // A customer can have a task sequence agent: its agents upload to a file share, or this PC has its customer code.
+        public static bool CanHave(TrackVice.Customer c, bool hasCode)
+        {
+            if (c == null) return false;
+            return hasCode || (!TrackVice.Customer.Blank(c.AgentLocation) && ShareStorage.KindOf(c.AgentLocation) == SharePathKind.Unc);
+        }
+
+        // The window opened for a customer: when it is not the one in use, its own SMS Provider, else the one its steps
+        // were put on (recorded). Never the server of another customer: with neither, none.
+        public void UseSiteOf(TrackVice.Customer c, bool inUse, string recorded)
+        {
+            SmsServer = null;
+            SiteCode = null;
+            if (c == null || inUse) return;
+            bool own = !TrackVice.Customer.Blank(c.SccmServer);
+            SmsServer = own ? c.SccmServer.Trim() : (recorded ?? "").Trim();
+            SiteCode = own ? (c.SccmSite ?? "").Trim() : "";
+        }
+
+        public string NoServerText
+        {
+            get { return "No SMS Provider is saved for " + Customer + ". Make it the customer in use, then set the server in Settings > SCCM / on-premises."; }
+        }
 
         public static TsAgentTarget ForCode(string customer, string code)
         {
@@ -299,6 +326,22 @@ namespace TrackVice
         {
             if (IsShare) return ShareStorage.TaskSequenceCommand(Share, Alert);
             return codeFile ? TsAgentPackage.CommandLineFromFile(Code) : TsAgentPackage.CommandLine(Code);
+        }
+    }
+
+    // What the command palette and the window say about the task sequence agent.
+    public static class TsAgentWords
+    {
+        public const string UpdateTitle = "Update the SCCM package (task sequence agent)";
+        public const string AddTitle = "Add the agent to a task sequence";
+        public const string Keywords = "sccm package task sequence agent update osd";
+        public const string Menu = "Task sequence agent\u2026";
+        public const string OlderNote = "Devices started by a task sequence use the older one until the package is updated.";
+        public const string Next = "Devices get it at their next task sequence. The steps in the task sequence stay as they are.";
+
+        public static string Older(string inPackage, string running)
+        {
+            return "The package has TrackVice " + inPackage + ". This PC runs " + running + ".";
         }
     }
 
