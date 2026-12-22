@@ -381,6 +381,53 @@ namespace TrackVice
     }
 
     // A scrolling panel that stays where it is when the control in it gets the focus. Windows Forms would scroll to the top of it.
+    // The details before a phone is opened: a quiet picture of a phone and one line, in the middle of the panel.
+    sealed class MobileEmptyNote : Control
+    {
+        public Theme T = Theme.Light();
+        public string Words = "";
+
+        public MobileEmptyNote()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            TabStop = false;
+            AccessibleRole = AccessibleRole.StaticText;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(T.Card);
+            int pad = Dpi.S(24), w = Math.Max(Dpi.S(60), Math.Min(Width - pad * 2, Dpi.S(300)));
+            if (Width < Dpi.S(90) || Height < Dpi.S(24)) return;
+            int th = Draw.WrapHeight(Words, Fonts.Ui, w) + 2;
+            int circle = Dpi.S(56), gap = Dpi.S(14);
+            // A short panel has only the words.
+            bool icon = Height >= circle + gap + th + Dpi.S(32);
+            int all = (icon ? circle + gap : 0) + th;
+            // A little above the middle, where the eye rests.
+            int y = Math.Max(Dpi.S(8), (Height - all) * 2 / 5);
+            if (icon)
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                RectangleF c = new RectangleF((Width - circle) / 2f, y, circle, circle);
+                using (SolidBrush b = new SolidBrush(Theme.Mix(T.Card, T.Text3, 0.14f))) g.FillEllipse(b, c);
+                // The phone: an outline, a line for the speaker and a dot for the button.
+                float pw = Dpi.S(16), ph = Dpi.S(28);
+                RectangleF phone = new RectangleF(c.X + (circle - pw) / 2f, c.Y + (circle - ph) / 2f, pw, ph);
+                Color ink = Theme.Readable(T.Text3, Theme.Mix(T.Card, T.Text3, 0.14f));
+                Shapes.Stroke(g, phone, Dpi.S(4), ink, 1.6f);
+                using (Pen p = new Pen(ink, 1.6f))
+                {
+                    p.StartCap = p.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                    g.DrawLine(p, phone.X + pw / 2f - Dpi.S(2), phone.Bottom - Dpi.S(5), phone.X + pw / 2f + Dpi.S(2), phone.Bottom - Dpi.S(5));
+                }
+                y += circle + gap;
+            }
+            Draw.Text(g, Words, Fonts.Ui, new Rectangle((Width - w) / 2, y, w, th), T.Text3, Draw.Wrap | TextFormatFlags.HorizontalCenter);
+        }
+    }
+
     sealed class StillPanel : Panel
     {
         protected override Point ScrollToControl(Control activeControl) { return DisplayRectangle.Location; }
@@ -400,6 +447,7 @@ namespace TrackVice
         public readonly MobileFoldButton Fold = new MobileFoldButton("Hide details");
         readonly MobileDetailCanvas canvas = new MobileDetailCanvas();
         readonly StillPanel scroll = new StillPanel();
+        readonly MobileEmptyNote emptyNote = new MobileEmptyNote();
         readonly Panel foot = new Panel();
         readonly Panel head = new Panel();
         Theme theme = Theme.Light();
@@ -429,7 +477,10 @@ namespace TrackVice
             scroll.Resize += delegate { Relay(); };
             foot.Dock = DockStyle.Bottom;
             foot.Height = Dpi.S(52);
-            foot.Paint += delegate (object s, PaintEventArgs e) { using (Pen p = new Pen(theme.Divider)) e.Graphics.DrawLine(p, 0, 0, foot.Width, 0); };
+            // No line over buttons that are not there.
+            foot.Paint += delegate (object s, PaintEventArgs e) { if (view == null) return; using (Pen p = new Pen(theme.Divider)) e.Graphics.DrawLine(p, 0, 0, foot.Width, 0); };
+            emptyNote.Dock = DockStyle.Fill;
+            emptyNote.Words = EmptyText;
             foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bDiag, bRefresh, bSignIn })
             {
                 b.Compact = true;
@@ -452,6 +503,7 @@ namespace TrackVice
                 int y = -scroll.AutoScrollPosition.Y, view = scroll.ClientSize.Height, line = Dpi.S(40), page = Math.Max(line, view - line);
                 ScrollBody(k == Keys.Home ? 0 : k == Keys.End ? canvas.Height : k == Keys.PageUp ? y - page : k == Keys.PageDown ? y + page : k == Keys.Up ? y - line : y + line);
             };
+            Controls.Add(emptyNote);
             Controls.Add(scroll);
             Controls.Add(foot);
             Controls.Add(head);
@@ -467,7 +519,8 @@ namespace TrackVice
                 folded = value;
                 Fold.Direction = folded ? 0 : 1;
                 Fold.AccessibleName = folded ? "Show details" : "Hide details";
-                scroll.Visible = !folded;
+                scroll.Visible = !folded && view != null;
+                emptyNote.Visible = !folded && view == null;
                 foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bDiag, bRefresh, bSignIn }) b.Visible = !folded && Wanted(b);
                 LayFoot();
                 head.Invalidate();
@@ -510,6 +563,13 @@ namespace TrackVice
             shownId = id;
             view = v;
             canvas.View = v;
+            // Nothing opened: the words stand in the middle, with the picture of a phone.
+            emptyNote.Words = EmptyText;
+            emptyNote.AccessibleName = EmptyText;
+            emptyNote.Visible = v == null && !folded;
+            scroll.Visible = v != null && !folded;
+            emptyNote.Invalidate();
+            foot.Invalidate();
             bool on = v != null;
             foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bRefresh }) Want(b, on);
             Want(bDiag, on && v.DiagText.Length > 0);
@@ -592,7 +652,8 @@ namespace TrackVice
         {
             theme = t;
             BackColor = t.Card;
-            head.BackColor = foot.BackColor = scroll.BackColor = canvas.BackColor = t.Card;
+            head.BackColor = foot.BackColor = scroll.BackColor = canvas.BackColor = emptyNote.BackColor = t.Card;
+            emptyNote.T = t;
             canvas.ApplyTheme(t);
             Fold.ApplyTheme(t);
             foreach (FlatButton b in new FlatButton[] { bIntune, bCopy, bDiag, bRefresh, bSignIn }) b.ApplyTheme(t);
@@ -604,11 +665,8 @@ namespace TrackVice
             g.Clear(theme.Card);
             if (folded) return;
             int pad = Dpi.S(Math.Max(0, 16));
-            if (view == null)
-            {
-                Draw.Text(g, EmptyText, Fonts.Ui, new Rectangle(pad, 0, head.Width - pad - Dpi.S(50), head.Height), theme.Text3, Draw.Line);
-                return;
-            }
+            // Nothing opened: the body says so (MobileEmptyNote).
+            if (view == null) return;
             int tw = head.Width - pad - Dpi.S(50) - headButtons;
             Draw.Text(g, Fit.Text(view.Title, Fonts.Heading, tw), Fonts.Heading, new Rectangle(pad, 0, tw, head.Height), theme.Text, Draw.Line);
         }

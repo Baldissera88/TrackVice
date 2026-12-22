@@ -16,6 +16,30 @@ namespace TrackVice.Tests
             ClearedReaderTakesNothingUp();
             CheckInEdges();
             ChipsAreTheGroups();
+            ExplainIsOneLine();
+        }
+
+        // The line under the chips took three lines of the page. It is one short line now; the whole account is its tooltip.
+        static void ExplainIsOneLine()
+        {
+            MobileViewModel none = V314MobData.Model(Now);
+            T.Check(none.ExplainShort() == "" && none.ExplainTip() == "", "explain: nothing for no phones");
+            MobileViewModel m = V314MobData.Model(Now, Dev("compliant", 1, 100), Dev("noncompliant", 2, 100));
+            string line = m.ExplainShort();
+            T.Check(line == MobileViewModel.ExplainShortText && line.Length <= 130 && line.Length * 3 < m.ExplainLine().Length, "explain: one short line: " + line.Length + " of " + m.ExplainLine().Length + " characters");
+            T.Check(line.Contains(MobileJudge.SilentDays.ToString()), "explain: it keeps the rule a group header cannot show, with its number");
+            string tip = m.ExplainTip();
+            T.Check(tip.Replace("\n", " ") == m.ExplainLine() && tip.Split('\n').Length >= 4, "explain: the tooltip is the whole account, a sentence a line");
+            // Many phones not compliant from the list alone: the line is what to look at in Intune.
+            List<MobileDevice> many = new List<MobileDevice>();
+            for (int i = 0; i < 30; i++)
+            {
+                MobileDevice d = Dev("noncompliant", 1, 100);
+                d.Id = "00000000-0000-0000-0000-0000000001" + i.ToString("00");
+                many.Add(d);
+            }
+            m = V314MobData.Model(Now, many.ToArray());
+            T.Check(m.ExplainShort().StartsWith("Many not compliant at once?", StringComparison.Ordinal) && m.ExplainTip().Contains("Mark devices with no compliance policy assigned as"), "explain: the hint takes the line when it applies, and the tooltip has it too");
         }
 
         static readonly DateTime Now = V314MobData.Start;

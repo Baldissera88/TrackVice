@@ -378,6 +378,8 @@ namespace TrackVice
         readonly System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer();
         Control card;
         string cardSig = "";
+        readonly ToolTip tip = new ToolTip();
+        string explainTip = "";
         MobileLoader loader;
         // The reader of the phones the person opens, and the phones it is asked for and has not ended.
         MobileReader reader;
@@ -496,6 +498,7 @@ namespace TrackVice
                 typing.Dispose();
                 tick.Dispose();
                 retry.Dispose();
+                tip.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -757,7 +760,15 @@ namespace TrackVice
                 string n = model.ThrottleLine();
                 if (n.Length == 0) n = model.PartialLine();
                 note.Text = n;
-                explain.Text = model.ExplainLine();
+                explain.Text = model.ExplainShort();
+                // The whole account of what the groups count is a tooltip, of the line and of the chips.
+                string tipText = model.ExplainTip();
+                if (tipText != explainTip)
+                {
+                    explainTip = tipText;
+                    tip.SetToolTip(explain, tipText);
+                    foreach (V3Chip chip in chips) tip.SetToolTip(chip, tipText);
+                }
                 foldLine.Text = FoldText();
                 string nd = model.NoDetailLine();
                 introShort = nd.Length > 0 ? nd + "." : MobilePageText.Intro;

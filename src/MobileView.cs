@@ -726,8 +726,26 @@ namespace TrackVice
         public const string ExplainText = "Needs attention counts phones that Intune lists as not compliant (or in conflict or error) and phones with a failed required app or a profile in error, the phone seen last first. Waiting counts a grace period, pending work and new enrolments. Not checked in counts phones silent for a week, and every phone silent for more than 30 days, also one Intune lists as not compliant: a phone that is switched off cannot become compliant.";
         public const string NoPolicyHint = " Many not compliant at once? Check in Intune: Compliance, Compliance policy settings, \"Mark devices with no compliance policy assigned as\".";
 
-        // The one quiet line under the chips: what the numbers count. When most of Needs attention is "not compliant" from the
-        // list alone, it also says where that often comes from.
+        public const string ExplainShortText = "Each group says why its phones are there. Not checked in: silent for a week, or for more than 30 days whatever Intune lists.";
+
+        // The one short line under the chips. The headers of the groups say why each phone is where it is, so the line only
+        // adds the rule a header cannot show; the whole account (ExplainLine) is its tooltip and in Help. When most of Needs
+        // attention is "not compliant" from the list alone, the line is where that often comes from: it is what to do.
+        public string ExplainShort()
+        {
+            string all = ExplainLine();
+            if (all.Length == 0) return "";
+            return all.EndsWith(NoPolicyHint, StringComparison.Ordinal) ? NoPolicyHint.Trim() : ExplainShortText;
+        }
+
+        // ExplainLine as a tooltip: a sentence a line, so it is not one line as wide as the screen.
+        public string ExplainTip()
+        {
+            return ExplainLine().Replace(". ", ".\n").Replace("? ", "?\n");
+        }
+
+        // What the numbers count, in full. When most of Needs attention is "not compliant" from the list alone, it also says
+        // where that often comes from.
         public string ExplainLine()
         {
             if (rows.Count == 0) return "";
