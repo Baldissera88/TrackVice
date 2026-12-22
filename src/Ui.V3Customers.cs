@@ -17,6 +17,10 @@ namespace TrackVice
         public Action<Customer> CleanUp, HideDevices, ShowHidden;
         // Add the agent to a task sequence, for the customer of the card.
         public Action<Customer> TsAgent;
+        // Add the agent: Set up a customer for a customer that is read from Intune so far (3.1.5).
+        public Action<Customer> AddAgent;
+        // The window for two customers that are probably one.
+        public Action<CustomerPair> SameCustomers;
         public Action PublishUpdate, AddCustomer, ManageCustomers;
         public Func<Theme> Theme;
         public Action<string> Status;
@@ -363,6 +367,10 @@ namespace TrackVice
         readonly V3CustomersHost host;
         readonly CustomersHead head = new CustomersHead();
         readonly Panel scroll = new Panel();
+        // Under the head: the customers that are probably one, each with Merge… or Open.
+        readonly SameCustomerLines same = new SameCustomerLines();
+        List<CustomerPair> pairs = new List<CustomerPair>();
+        List<MergePlan> pairPlans = new List<MergePlan>();
         readonly List<CustomerCardView> views = new List<CustomerCardView>();
         readonly Dictionary<string, string> checkedAt = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, DateTime> linkEnds = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
@@ -385,7 +393,13 @@ namespace TrackVice
             scroll.Dock = DockStyle.Fill;
             scroll.AutoScroll = true;
             Controls.Add(scroll);
+            Controls.Add(same);
             Controls.Add(head);
+            same.Opened = delegate (CustomerPair p)
+            {
+                if (demoCustomers != null) { if (host.Status != null) host.Status("These are made-up customers. Nothing opens."); return; }
+                if (host.SameCustomers != null) Done(delegate { host.SameCustomers(p); });
+            };
             head.bCheckAll.Click += Safe.Wrap(delegate { CheckAll(); });
             head.bManage.Click += Safe.Wrap(delegate { Done(delegate { host.ManageCustomers(); }); });
             head.bAdd.Click += Safe.Wrap(delegate { Done(delegate { host.AddCustomer(); }); });
@@ -405,6 +419,7 @@ namespace TrackVice
         {
             base.ApplyTheme(t);
             head.ApplyTheme(t);
+            same.ApplyTheme(t);
             scroll.BackColor = t.Bg;
             foreach (CustomerCardView v in views) v.ApplyTheme(t);
             if (empty != null) { empty.BackColor = t.Bg; empty.ForeColor = t.Text2; }
@@ -474,6 +489,14 @@ namespace TrackVice
             adatum.AgentLocation = @"\\FS01\TrackVice$\Adatum";
             adatum.KeepDays = 30;
             cs.Add(adatum);
+            // --select same: two customers in one tenant, one that only holds an SCCM server another one uses, and one
+            // that is read from Intune only.
+            bool sameDemo = r != null && r.Select == "same";
+            if (sameDemo)
+            {
+                cs.RemoveAll(delegate (Customer x) { return x.Name == "Northwind" || x.Name == "Adatum"; });
+                cs.AddRange(SameDemo.Customers());
+            }
             OverviewSnapshot snap = new OverviewSnapshot();
             snap.ReadUtc = now;
             AddDemoDevices(snap, "Contoso", 4, "2.9.2", now);
@@ -494,7 +517,16 @@ namespace TrackVice
             // A customer on a file share whose package for task sequences is older.
             tsOlder["Adatum"] = "2.9.0";
             bool more = r.Select == "more";
-            highlight = string.IsNullOrEmpty(r.Select) || more ? null : r.Select;
+            highlight = string.IsNullOrEmpty(r.Select) || more || sameDemo ? null : r.Select;
+            if (sameDemo)
+            {
+                linkEnds.Clear();
+                tsOlder.Clear();
+                counts.Remove("Adatum");
+                counts["Northwind TS"] = 17;
+                counts["Tailspin Toys"] = 0;
+                counts[CustomerBook.DefaultName] = 0;
+            }
             active = true;
             if (Theme == null) Theme = Theme.Light();
             Rebuild(false);
@@ -586,11 +618,35 @@ namespace TrackVice
                 string inPackage;
                 if (tsOlder.TryGetValue(card.Name, out inPackage)) card.TsNote = TsPackageCheck.CardText(inPackage);
             }
+            // The customers that are probably one. What this PC keeps for each is read when the page opens or a window
+            // closed, not at every refresh.
+            if (readLinks || demoCustomers != null) ReadPairs(customers);
+            same.Set(pairs, pairPlans);
             SetHead();
             Show(cards, customers);
             if (readLinks && !Demoing && active) ReadLinks(customers);
             if (readLinks && !Demoing && active) ReadTsPackages(customers);
             if (!Demoing && active) UpdatePlacesUi.RefreshIfStale(delegate { try { BeginInvoke((MethodInvoker)delegate { if (active) Rebuild(false); }); } catch (Exception) { } });
+        }
+
+        void ReadPairs(IList<Customer> customers)
+        {
+            pairs = new List<CustomerPair>();
+            pairPlans = new List<MergePlan>();
+            try
+            {
+                if (demoCustomers != null)
+                {
+                    CustomerLook look = SameDemo.Look();
+                    pairs = CustomerMatch.Duplicates(customers, look, null);
+                    foreach (CustomerPair p in pairs) pairPlans.Add(CustomerMerge.Plan(p.A, p.B, SameDemo.Kept(p.A.Name), SameDemo.Kept(p.B.Name), look));
+                    return;
+                }
+                if (Demoing) return;
+                pairs = SameCustomerUi.Pairs(CustomerUi.Book);
+                for (int i = 0; i < pairs.Count && i < SameCustomerLines.MaxLines; i++) pairPlans.Add(SameCustomerUi.PlanFor(pairs[i]));
+            }
+            catch (Exception) { pairs = new List<CustomerPair>(); pairPlans = new List<MergePlan>(); }
         }
 
         // The customers whose TrackVice package for task sequences is older than this TrackVice, with the version in it.
@@ -811,6 +867,7 @@ namespace TrackVice
                 case CardAction.SetUpLive: Done(delegate { host.LiveView(c); }); break;
                 case CardAction.OpenShare: Done(delegate { host.OpenShare(c); }); break;
                 case CardAction.Edit: Done(delegate { host.Edit(c); }); break;
+                case CardAction.AddAgent: if (host.AddAgent != null) Done(delegate { host.AddAgent(c); }); break;
             }
         }
 
@@ -945,6 +1002,8 @@ namespace TrackVice
             h.Remove = delegate (Customer c) { using (RemoveCustomerDialog d = new RemoveCustomerDialog(theme, c, CustomerUi.Book, YourStorageUi.Web, YourStorageUi.Secrets, false)) d.ShowDialog(this); };
             h.OpenShare = delegate (Customer c) { V3OpenShare(c); };
             h.TsAgent = delegate (Customer c) { OpenTsAgent(c); };
+            h.AddAgent = delegate (Customer c) { OpenAddAgent(c); };
+            h.SameCustomers = delegate (CustomerPair p) { OpenSameCustomers(p); };
             h.CleanUp = delegate (Customer c) { OpenCleanUp(c, CleanMode.Clean); };
             h.HideDevices = delegate (Customer c) { OpenCleanUp(c, CleanMode.Hide); };
             h.ShowHidden = delegate (Customer c) { OpenHiddenDevices(c); };

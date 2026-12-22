@@ -627,8 +627,20 @@ namespace TrackVice
                 Customer c = new Customer();
                 c.Name = name;
                 c.Tenant = tenant;
-                have = book.Add(c);
-                if (live) book.Save();
+                // The same tenant is probably the same customer (3.1.5): asked before a second one is added.
+                SameCustomer same = live ? SameCustomerUi.Find(book, c, null) : null;
+                SameChoice choice = same == null ? SameChoice.Separate : SameCustomerUi.Ask(this, theme, same, null);
+                if (choice == SameChoice.Cancel) return false;
+                if (choice == SameChoice.Use)
+                {
+                    have = same.Existing;
+                    tName.Text = have.Name;
+                }
+                else
+                {
+                    have = book.Add(c);
+                    if (live) book.Save();
+                }
             }
             run.Customer = have.Name;
             run.Tenant = tenant;

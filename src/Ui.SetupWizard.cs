@@ -494,6 +494,8 @@ namespace TrackVice
             if (sel == "where") return d;
             // The Where page with another choice made: where-share, where-intune, where-status.
             if (sel.StartsWith("where-", StringComparison.Ordinal)) { d.where = sel == "where-status" ? SetupDestinations.Status : sel.Substring(6); d.Rebuild(); d.Nav(); return d; }
+            if (sel == "where-plain") return ForDemoPlain(d);
+            if (sel == "add-agent") { d.Dispose(); return ForDemoAgent(t); }
             if (sel.StartsWith("add-", StringComparison.Ordinal))
             {
                 d.Dispose();
@@ -541,6 +543,7 @@ namespace TrackVice
                 case "names": case "names-taken": case "names-reused":
                 case "storage": case "storage-own": case "storage-change": case "error": case "share": case "storage-gone": case "storage-yours": case "storage-signin": return SetupWizard.Storage;
                 case "customer": case "exists": case "clash": case "confirm": case "share-customer": case "share-customer-empty": case "share-customer-tenant": case "intune-customer": return SetupWizard.Customer;
+                case "sametenant": case "share-same": case "suggested": case "intune-suggested": return SetupWizard.Customer;
                 case "devices": case "group": case "ts": case "none": case "share-devices": case "status-devices":
                 case "devices-ts": case "devices-ts-new": case "devices-ts-connect": case "devices-both": case "devices-later":
                 case "share-devices-intune": case "share-ts": case "share-ts-new": return SetupWizard.Devices;
@@ -582,7 +585,10 @@ namespace TrackVice
             {
                 bool exists = startSelect == "exists" || startSelect == "clash";
                 if (startSelect == "exists") { Customer c = book.Find("Contoso").Copy(); c.Tenant = ""; book.Update("Contoso", c); }
-                tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "N\u00f8rdvindTrackVice" : "Northwind Traders";
+                // --select suggested: the name the window fills in by itself stays. sametenant, share-same: a customer of the
+                // list has the tenant of the sign-in, or the share.
+                if (startSelect != "suggested" && startSelect != "intune-suggested") tName.Text = exists ? "Contoso" : dest == SetupDestinations.Share ? "N\u00f8rdvindTrackVice" : "Northwind Traders";
+                if (startSelect == "sametenant" || startSelect == "share-same") DemoSame();
                 if (step == SetupWizard.Customer)
                 {
                     if (exists) Next();
@@ -768,6 +774,7 @@ namespace TrackVice
             if ((step == SetupWizard.Customer || step == SetupWizard.Devices) && Dest == SetupDestinations.Azure && !CustomerPlace && run.Own != null && storageCheck == null) CheckStorage();
             if (step == SetupWizard.Done) StartPolling();
             if (step == SetupWizard.Customer && tName.Text.Trim().Length == 0) tName.Text = SuggestedName();
+            if (step == SetupWizard.Customer) { ReadTenantName(); LearnTenants(); }
             BeginInvokeSafe(FocusStep);
         }
 
@@ -842,7 +849,7 @@ namespace TrackVice
             string step = state.Step;
             g.Step = step;
             g.Busy = busy;
-            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices));
+            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices)) || SameAsked;
             g.Name = tName.Text;
             g.Tenant = tenantBoxShown ? tTenant.Text : "";
             g.IsShare = Dest == SetupDestinations.Share;
@@ -891,7 +898,12 @@ namespace TrackVice
                 confirmThen = null;
                 drop = true;
             }
+            // The card about a customer with the same tenant comes and goes with the name typed: the box keeps the keyboard.
+            bool same = SameStale(), typing = same && tName.Focused;
+            int caret = typing ? tName.SelectionStart : 0;
+            if (same) drop = true;
             if (drop) Rebuild();
+            if (typing && tName.CanFocus) { tName.Focus(); tName.SelectionStart = Math.Min(caret, tName.TextLength); tName.SelectionLength = 0; }
         }
 
         // The footer says, in one sentence, why the main button is disabled; the sentence goes when the button is enabled.
@@ -1047,6 +1059,8 @@ namespace TrackVice
             // What happens next, in one sentence, at the bottom of every step.
             if (Dest.Length > 0) l.Add(new WizardLine("What happens next:", NextText(step), false));
             if (shown != step && !busy) { shown = step; BeginInvokeSafe(ScrollToTop); }
+            // A page longer than the window makes the window higher, as far as the screen allows.
+            BeginInvokeSafe(GrowToFit);
         }
 
         // Rebuilds after the click that asked for it, since the page throws away the card that was clicked.
@@ -1128,7 +1142,9 @@ namespace TrackVice
                 needs.WrapAccessory = true;
                 l.Add(needs);
             }
-            l.Add(Row(Glyphs2.Settings, "Other ways to set up", "One window per step: the task sequence step, your own web server and Publish agent update" + (run.HostedOffered ? ", and Hosted storage" : "") + ".", bAdvanced));
+            if (!AdvancedShown()) return;
+            l.Add(new SectionTitle("Advanced"));
+            l.Add(Row(Glyphs2.Settings, "Other ways to set up", AdvancedText(), bAdvanced));
         }
 
         // The Where page again for another choice, with the keys still on it.
@@ -1229,7 +1245,7 @@ namespace TrackVice
             if (OldWays.AddCustomerUsed(run.HostedOffered && hostedSet, saved)) Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
             if (OldWays.NewCustomerUsed(saved)) Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
             Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
-            Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
+            if (ReceiverOffered()) Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
             Menus.Add(m, "Publish agent update…", delegate { Advanced("publish"); });
             m.Show(bAdvanced, new Point(0, bAdvanced.Height));
         }
@@ -1697,7 +1713,7 @@ namespace TrackVice
                 }
                 got = SetupStorage.PlanForCustomer(a, s, own, all, SetupWizard.StorageHint(name, tenantName, intuneAccount, azureAccount), pattern, kept);
                 lines = Checked(a, s, got);
-                if (tenantName != null) tenantLabel = SetupWizard.DomainLabel(tenantName);
+                if (tenantName != null) { tenantLabel = SetupWizard.DomainLabel(tenantName); tenantFull = tenantName; }
             }, delegate { cplan = got; subs = got.Subscriptions; storageLines = lines; changing = false; });
         }
 
@@ -2001,6 +2017,7 @@ namespace TrackVice
         void BuildCustomer(List<Control> l)
         {
             l.Add(new SectionTitle("Customer"));
+            SameCard(l);
             l.Add(Row(Glyphs2.Device, "Name", "Shown at the top of the device lists. For your own organization, use its name.", tName));
             VaultNameRow(l);
             string signed = run.UsesSignedTenant ? SignedTenant() : "";
@@ -2049,10 +2066,10 @@ namespace TrackVice
 
         string SuggestedName()
         {
-            if (state.Customer.Length > 0) return state.Customer;
-            // The domain of the customer's tenant, read for its storage, is right for a guest account too.
-            string org = tenantLabel.Length > 0 ? tenantLabel : IntuneReady ? SetupWizard.OrganizationOf(graphIn.Account) : "";
-            return org.Length == 0 ? "" : char.ToUpperInvariant(org[0]) + org.Substring(1);
+            // The name of the tenant, read with the sign-in; else the domain of the customer's tenant, read for its
+            // storage, which is right for a guest account too; else the domain of the account.
+            suggested = CustomerNameIdea.For(state.Customer, tenantFull, tenantLabel, IntuneReady ? graphIn.Account : "");
+            return suggested;
         }
 
         void TakeCustomer()
@@ -2422,7 +2439,7 @@ namespace TrackVice
                 else if (state.Target == SetupWizard.TargetTaskSequence)
                 {
                     string cmd = run.TaskSequenceCommand();
-                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; Advanced > Add the agent to a task sequence keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
+                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; the task sequence window (Ctrl+K: Add the agent to a task sequence) keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
                     ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customer code… in Customers shows it again."
@@ -2528,10 +2545,18 @@ namespace TrackVice
         // With a customer and a way: Customers > Add Intune or Add a task sequence, at that sub-step for that customer.
         void OpenSetupWizard(Customer add, string way)
         {
+            if (add == null) OpenSetupWizard((Func<SetupWizardDialog>)null);
+            else if (way == AddAgent.Way) OpenAddAgent(add);
+            else OpenSetupWizard(delegate { return SetupWizardDialog.ForAdd(theme, add, way); });
+        }
+
+        // make opens another run than the kept one: a way added to a customer, or Add the agent for one.
+        void OpenSetupWizard(Func<SetupWizardDialog> make)
+        {
             Telemetry.Count("wizard_start");
             string after, name;
             SetupWizardDialog open;
-            try { open = add == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, delegate { return SetupWizardDialog.ForAdd(theme, add, way); }); }
+            try { open = make == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, make); }
             catch (SetupException ex) { Status(ex.Message); return; }
             if (open == null) { Status(SetupWizard.OpenAlready); return; }
             using (SetupWizardDialog d = open)

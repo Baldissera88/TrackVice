@@ -7,8 +7,34 @@ namespace TrackVice
     using System.Windows.Forms;
 
     // The customer document of this Windows user, kept with the other settings in the registry.
-    public sealed class PrefsCustomerStorage : ICustomerStorage, ICustomerAside
+    public sealed class PrefsCustomerStorage : ICustomerStorage, ICustomerAside, ICustomerBackup
     {
+        // The list of customers as it was before the last two merges (3.1.5), with when each was kept. Each holds what
+        // the list holds, encrypted the same way. They go when a customer is removed, so nothing of it stays behind.
+        public const string BackupPref = "Customers.backup", BackupBeforePref = "Customers.backup.2", BackupAtPref = "Customers.backupAt", BackupBeforeAtPref = "Customers.backup.2At";
+
+        public void Backup(string document)
+        {
+            string last = Prefs.Get(BackupPref, null);
+            if (last != null)
+            {
+                Prefs.Set(BackupBeforePref, last);
+                Prefs.Set(BackupBeforeAtPref, Prefs.Get(BackupAtPref, null));
+            }
+            Prefs.Set(BackupPref, document);
+            Prefs.Set(BackupAtPref, DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+            if (Prefs.Get(BackupPref, null) != document) throw new IOException("The backup of the customers could not be written.");
+        }
+
+        public static void DropBackups()
+        {
+            foreach (string p in new string[] { BackupPref, BackupBeforePref, BackupAtPref, BackupBeforeAtPref })
+            {
+                try { Prefs.Set(p, null); }
+                catch (Exception) { }
+            }
+        }
+
         // Throws when the registry cannot be read: that is not the same as no customers.
         public string Read()
         {
@@ -125,7 +151,9 @@ namespace TrackVice
             Switched(null, e);
         }
 
-        // Saves details that connected into the customer in use. The first one becomes Default.
+        // Saves details that connected into the customer in use. Only on a PC with no customer at all the first one becomes
+        // Default: there is nothing to attach them to. Set up a customer later offers to use that Default instead of
+        // making a second entry (CustomerMatch.Placeholder), and two entries with one server show as probably one.
         public static void Remember(Action<Customer> set)
         {
             try
@@ -372,6 +400,8 @@ namespace TrackVice
         // What the live check of the Intune scripts found, by customer name (null: not checked).
         readonly Dictionary<string, bool?> intuneThere = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
         bool checkedLive;
+        // A screenshot of the window as on a PC without Hosted storage.
+        public static bool DemoNoHosted;
         readonly CustomerRows rows = new CustomerRows();
         readonly Toggle links = new Toggle();
         readonly FooterNote note = new FooterNote();
@@ -394,7 +424,10 @@ namespace TrackVice
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
 
             Add(new SectionTitle("Customers"));
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add by hand only saves the details.", new ButtonStrip(bSetup, bAdd, bOwnServer)));
+            // Own web server needs Hosted storage on this PC: without it the button would only say so (3.1.5).
+            bool ownServer = false;
+            try { ownServer = live ? OldWays.ReceiverOffered(YourStorageUi.Load() != null) : !DemoNoHosted; } catch (Exception) { }
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add by hand only saves the details.", ownServer ? new ButtonStrip(bSetup, bAdd, bOwnServer) : new ButtonStrip(bSetup, bAdd)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));
@@ -408,7 +441,7 @@ namespace TrackVice
         {
             FlatButton b = SmallButton(text, delegate
             {
-                if (!live) { note.Say("Opens Set up a customer at " + (way == SetupWays.Intune ? "Intune" : "the task sequence") + " for " + c.Name + ". What is there stays as it is.", false); return; }
+                if (!live) { note.Say(way == AddAgent.Way ? "Opens Set up a customer for " + c.Name + ", to add storage and the agent." : "Opens Set up a customer at " + (way == SetupWays.Intune ? "Intune" : "the task sequence") + " for " + c.Name + ". What is there stays as it is.", false); return; }
                 AddChosen = c;
                 AddWay = way;
                 Close();
@@ -482,6 +515,8 @@ namespace TrackVice
             Customer cur = book.Current;
             // Customers whose TrackVice scripts in one tenant reach the same devices, from what this PC recorded.
             List<ScriptOverlap> overlaps = ScriptOverlaps.Find(ways.All, delegate (string name) { Customer x = book.Find(name); return x == null ? null : x.Tenant; });
+            // Customers that use the same tenant, share or SCCM server and are probably one (3.1.5).
+            List<CustomerPair> pairs = live ? SameCustomerUi.Pairs(book) : CustomerMatch.Duplicates(book.All, SameCustomerUi.ForDemo(ways), null);
             foreach (Customer c in book.All)
             {
                 Customer one = c;
@@ -514,6 +549,26 @@ namespace TrackVice
                         if (!CustomerWays.HasTs(rec)) buttons.Insert(0, AddButton(one, SetupWays.TaskSequence, "Add a task sequence"));
                     }
                 }
+                else if (AddAgent.Offered(c))
+                {
+                    // No storage: nothing is wrong, and the one thing to offer is the agent.
+                    if (CustomerCards.IntuneOnly(c)) summary += "\n" + CustomerCards.IntuneOnlyNote;
+                    buttons.Insert(0, AddButton(one, AddAgent.Way, CustomerCards.AddAgentText));
+                }
+                foreach (CustomerPair p in CustomerMatch.For(pairs, c.Name))
+                {
+                    CustomerPair pair = p;
+                    summary += "\n" + p.Line;
+                    // The button is on the row of the first of the two.
+                    if (!string.Equals(p.A.Name, c.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    MergePlan plan = null;
+                    try { plan = live ? SameCustomerUi.PlanFor(p) : CustomerMerge.Plan(p.A, p.B, null, null, SameCustomerUi.ForDemo(ways)); }
+                    catch (Exception) { plan = null; }
+                    FlatButton open = SmallButton(SameCustomerUi.ButtonText(plan), delegate { OpenPair(pair); });
+                    open.Outline = true;
+                    open.AccessibleDescription = p.Line;
+                    buttons.Insert(0, open);
+                }
                 SettingRow r = new SettingRow(Glyphs2.Device, c.Name + (inUse ? "  ·  in use" : ""), summary, new ButtonStrip(buttons.ToArray()));
                 // With Add Intune or Add a task sequence the buttons go under the text when the window is narrow.
                 r.WrapAccessory = buttons.Count > 5;
@@ -524,6 +579,15 @@ namespace TrackVice
             Relayout();
             if (IsHandleCreated) CheckLive();
             else HandleCreated += delegate { CheckLive(); };
+        }
+
+        // Two customers that are probably one: what each has, and Merge when nothing collides.
+        void OpenPair(CustomerPair p)
+        {
+            string done = SameCustomerUi.Open(this, theme, book, p);
+            if (done == null) return;
+            Fill();
+            if (done.Length > 0) note.Say(done, false);
         }
 
         void OpenScripts()
@@ -566,6 +630,33 @@ namespace TrackVice
                 Customer before = Snapshot();
                 if (c == null)
                 {
+                    // The same tenant, share or SCCM server is probably the same customer: asked before it is added.
+                    SameCustomer same = live ? SameCustomerUi.Find(book, d.Result, null) : CustomerMatch.Find(book.All, d.Result, null, SameCustomerUi.ForDemo(ways));
+                    if (same != null)
+                    {
+                        JoinPlan join = CustomerMerge.Join(same.Existing, d.Result, live ? SameCustomerUi.Look() : SameCustomerUi.ForDemo(ways), false);
+                        if (join.Collides)
+                        {
+                            // Something differs: nothing of the one that is there is written over, and both are kept.
+                            Customer made = book.Add(d.Result);
+                            Done(before, "Added " + made.Name + ". It has the same " + same.What + " as " + same.Existing.Name + ", but they differ: " + join.Differs[0]);
+                            return;
+                        }
+                        string detail = same.Existing.Name + " is in your list already." + (join.Fills.Count > 0 ? " Use it, and it gets: " + string.Join("; ", join.Fills.ToArray()) + "." : " It has everything you entered.")
+                            + " Make a separate one only when they really are two customers, such as test and production.";
+                        SameChoice choice = SameCustomerUi.Ask(this, theme, same, detail);
+                        if (choice == SameChoice.Cancel) return;
+                        if (choice == SameChoice.Use)
+                        {
+                            string name = same.Existing.Name;
+                            Customer filled = join.Result.Copy();
+                            filled.Name = name;
+                            book.Update(name, filled);
+                            Done(before, join.Fills.Count > 0 ? "Added what you entered to " + name + "." : name + " has it all already. Nothing was changed.");
+                            return;
+                        }
+                        if (live) SameCustomerUi.KeepSeparate(same.Existing.Name, d.Result.Name);
+                    }
                     Customer added = book.Add(d.Result);
                     Done(before, "Added " + added.Name + ".");
                 }

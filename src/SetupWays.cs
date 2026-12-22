@@ -584,6 +584,18 @@ namespace TrackVice
             if (x != null) list.Remove(x);
         }
 
+        // Two customers became one (3.1.5): the record of from goes to to when to has none that says anything; else the
+        // one of to stays, and the one of from goes only when it says nothing. False when both say something: nothing changed.
+        public bool Join(string from, string to)
+        {
+            CustomerWay x = Find(from), y = Find(to);
+            if (x == null || x == y) return true;
+            if (!CustomerMerge.Holds(x)) { list.Remove(x); return true; }
+            if (CustomerMerge.Holds(y)) return false;
+            Rename(from, to);
+            return true;
+        }
+
         public const string NotSetUp = "Not set up yet";
 
         // The lines for a customer's row, in words. intuneThere and tsThere are what a live check found (null: not checked).

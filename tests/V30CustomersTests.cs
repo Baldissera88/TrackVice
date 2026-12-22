@@ -100,7 +100,8 @@ namespace TrackVice.Tests
             Customer sccm = Cust("Woodgrove", "", false, 0);
             sccm.SccmServer = "CM01.woodgrove.test";
             T.Eq("SCCM \u00b7 CM01.woodgrove.test", CustomerCards.StoreText(sccm), "SCCM only: the server");
-            T.Eq("No storage set", CustomerCards.StoreText(Cust("Empty", "", false, 0)), "nothing set");
+            // 3.1.5: a customer without storage is read from Intune.
+            T.Eq("Read from Intune", CustomerCards.StoreText(Cust("Empty", "", false, 0)), "nothing set");
             T.Check(!CustomerCards.StoreText(Cust("Contoso", Blob("stcontosotv01"), false, 0)).Contains("sig="), "no token in the store text");
             T.Check(CustomerCards.IsShare(Cust("A", @"\\FS01\x", false, 0)) && !CustomerCards.IsShare(Cust("B", Blob("sta"), false, 0)) && !CustomerCards.IsShare(Cust("C", "", false, 0)), "IsShare");
         }
@@ -289,11 +290,12 @@ namespace TrackVice.Tests
             T.Eq("\u2013", c.Agents, "no agents");
             T.Eq(CardAction.SetUpLive, c.Action, "button");
 
-            // No storage and no SCCM: one thing to fix, with Edit.
+            // No storage and no SCCM: read from Intune, nothing to fix, and the button adds the agent (3.1.5; it was
+            // "1 to fix" with Edit before).
             cs.Add(Cust("Empty", "", false, 0));
             CustomerCard e = Find(Build(cs, null, null, TimeRange.Week, null, null, null), "Empty");
-            T.Eq("1 to fix", e.State, "no storage: 1 to fix");
-            T.Eq(CardAction.Edit, e.Action, "no storage: edit the customer");
+            T.Eq("All good", e.State, "no storage: nothing to fix");
+            T.Eq(CardAction.AddAgent, e.Action, "no storage: add the agent");
             T.Check(!e.HasStorage, "HasStorage is false");
             // SCCM only is fine.
             Customer s = Cust("Woodgrove", "", false, 0);

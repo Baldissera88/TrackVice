@@ -65,6 +65,117 @@ namespace TrackVice
             if (load(to) == v) save(from, null);
         }
 
+        // The reference deployment kept for a customer, or null.
+        public static Reference ReferenceOf(string root, string customer)
+        {
+            return References(root).Get(customer);
+        }
+
+        public enum SignInMove { Leave, Move, Drop }
+
+        // Two customers became one: what is kept under from goes to to, as Rename moves it, with one difference: nothing
+        // that to has is replaced or deleted. A value moves only where to has none, and is deleted under from only when it
+        // can be read back under to. signIn: Move takes the kept sign-in along, Drop signs it out because to has its own,
+        // Leave does not touch it. Returns the names of what is still kept under from because to has its own (empty: all moved).
+        public static List<string> Join(ISecretStore secrets, ISettingStore settings, string root, string from, string to, SignInMove signIn)
+        {
+            List<string> left = new List<string>();
+            string a = (from ?? "").Trim(), b = (to ?? "").Trim();
+            if (a.Length == 0 || b.Length == 0 || string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return left;
+            List<string> x = OffboardLocal.SecretNames(a), y = OffboardLocal.SecretNames(b);
+            for (int i = 0; i < x.Count && i < y.Count; i++)
+                if (!JoinSecret(secrets, settings, x[i], y[i])) left.Add(x[i]);
+            List<string> parts = new List<string>();
+            foreach (string part in SavedSignIns.Parts) parts.Add(part + a);
+            x = OffboardLocal.SettingNames(a);
+            y = OffboardLocal.SettingNames(b);
+            for (int i = 0; i < x.Count && i < y.Count; i++)
+            {
+                if (parts.Contains(x[i])) continue;
+                // When the live view names were last written, and what they were: the ones of to say that of its own file,
+                // so they stay, and the ones of from go.
+                if (!JoinValue(settings.Get, settings.Set, x[i], y[i])) settings.Set(x[i], null);
+            }
+            string namesFolder = Path.Combine(root, "Names");
+            if (signIn == SignInMove.Move)
+            {
+                // Only when to has no sign-in of its own: every part moves together, and the sign-in in use is followed
+                // under the new name.
+                bool free = string.IsNullOrEmpty(settings.Get("GraphToken|" + b)) && string.IsNullOrEmpty(secrets.Load("GraphToken|" + b));
+                bool any = !string.IsNullOrEmpty(settings.Get("GraphToken|" + a)) || !string.IsNullOrEmpty(secrets.Load("GraphToken|" + a));
+                if (!any) { foreach (string part in SavedSignIns.Parts) settings.Set(part + a, null); }
+                else if (!free) left.Add("GraphToken|" + a);
+                else
+                    SignInKeeper.Rename(secrets, settings, a, b, delegate
+                    {
+                        foreach (string part in SavedSignIns.Parts)
+                        {
+                            if (part == "GraphToken|") MoveSecret(secrets, settings, part + a, part + b);
+                            else Move(settings.Get, settings.Set, part + a, part + b);
+                        }
+                    });
+            }
+            else if (signIn == SignInMove.Drop) SignInKeeper.Forget(settings, a, namesFolder);
+            else if (string.IsNullOrEmpty(settings.Get("GraphToken|" + a)) && string.IsNullOrEmpty(secrets.Load("GraphToken|" + a)))
+            {
+                // No sign-in is kept under the old name: what is left of an earlier one (its account, its tenant) goes.
+                foreach (string part in SavedSignIns.Parts) settings.Set(part + a, null);
+            }
+            // The files: names read from Intune and from the storage, the device lists, the reference. What to has stays.
+            NameCache names = Names(root);
+            JoinFile(names, a, b);
+            JoinFile(names, AgentNameCache.FileKey(a), AgentNameCache.FileKey(b));
+            JoinFile(names, AgentSeenStore.FileKey(a), AgentSeenStore.FileKey(b));
+            // The device lists are read again: the ones of from are of a customer that is gone.
+            Lists(root).Forget(a);
+            try
+            {
+                ReferenceStore refs = References(root);
+                Reference r = refs.Get(a);
+                if (r != null)
+                {
+                    if (refs.Get(b) != null) left.Add("the reference deployment");
+                    else
+                    {
+                        refs.Set(b, r);
+                        if (refs.Get(b) != null) refs.Clear(a);
+                        else left.Add("the reference deployment");
+                    }
+                }
+            }
+            catch (Exception) { left.Add("the reference deployment"); }
+            return left;
+        }
+
+        static void JoinFile(NameCache names, string from, string to)
+        {
+            DateTime read;
+            Dictionary<string, string> there = null;
+            try { there = names.Load(to, out read); }
+            catch (Exception) { there = null; }
+            if (there == null || there.Count == 0) names.Rename(from, to);
+            else names.Delete(from);
+        }
+
+        // True when nothing is left under from.
+        static bool JoinSecret(ISecretStore secrets, ISettingStore settings, string from, string to)
+        {
+            bool raw = string.IsNullOrEmpty(secrets.Load(from)) && !string.IsNullOrEmpty(settings.Get(from));
+            return raw ? JoinValue(settings.Get, settings.Set, from, to) : JoinValue(secrets.Load, secrets.Save, from, to);
+        }
+
+        static bool JoinValue(Func<string, string> load, Action<string, string> save, string from, string to)
+        {
+            string v = load(from);
+            if (string.IsNullOrEmpty(v)) return true;
+            string have = load(to);
+            if (!string.IsNullOrEmpty(have)) { if (have == v) { save(from, null); return true; } return false; }
+            save(to, v);
+            if (load(to) != v) return false;
+            save(from, null);
+            return true;
+        }
+
         // Everything kept under the name is deleted.
         public static void Clear(ISecretStore secrets, ISettingStore settings, string root, string customer)
         {
