@@ -1,5 +1,43 @@
 # Changelog
 
+## TrackVice 3.1.4
+
+22 December 2026.
+
+TrackVice 3.1.4 shows a task sequence in its own order, reads a phone part by part, and puts the task sequence package where you can find it. No new agent is needed.
+
+**Watch: a task sequence in its own order**
+
+- A task sequence is one list in its own order: a group per task sequence group, each whole, with nested groups indented under their name. There is no "Still running" group for a task sequence. Autopilot deployments look as before.
+- Finished groups are folded with a summary ("8 done, 2 skipped · 5 min"), the group with the step that runs is open, later groups are folded ("4 to go"). Your own choices are kept.
+- The step that runs is marked and followed. Read through the site it says **Probably now**, because the site only hears of a step when it has ended. Read by the agent from smsts.log it says **Now**. The list follows it only until you pick a row or scroll away, and never scrolls back by itself.
+- The head says "Step 19 of 43 · Dynamically Apply Drivers", counted without skipped steps. The tab, the phase strip, the group headers and the status bar count the same steps. "Whole task sequence" is no longer a row.
+- Skipped and switched-off steps are hidden behind one line per group, with **Show skipped**; the choice is remembered. Only steps known to be skipped are hidden. A step the run went past without a status message stays as "Not reported", and a failed step is never hidden.
+- A finished step shows how long it took. Through the site that is counted from the end of the step before it, so it includes a restart.
+- The phase strip of a task sequence is its top groups, gives room to long names and cuts with an ellipsis. The header no longer cuts "This PC".
+- Beside a "Run Task Sequence" step, a step of the child no longer takes the place of a later step with the same name.
+- The classic list no longer has the "Whole task sequence" row, says Probably now, shows the step times, and a step that has not reported says how it stands instead of "Last heard of".
+
+**Mobile: only the phone you open, part by part**
+
+- Nothing is read ahead when the page opens or on Refresh, and no phone is opened for you. Only the phone you open is read.
+- A phone shows part by part: its facts at once, then compliance, profiles and apps as each answer comes. A part on its way says "Reading…".
+- When Microsoft Graph asks to wait for one part, the others are shown. That part says when it reads again, is read once by itself at that time, and after that waits for **Refresh this**. A wait of five minutes or more is left to you.
+- A wait on the Settings catalog report holds only that report: it is asked for by itself, after the rest, and the next phone you open is read at once.
+- The phone you opened last goes first.
+- Phones that have not checked in for more than 30 days are in **Not checked in**, also when Intune lists them as not compliant: a phone that is switched off cannot become compliant. Needs attention shows the phone seen last first.
+- A section never says "none assigned" while one of its reads is missing.
+- **Copy diagnostics** says how long each request took, whether it went in a batch, and when it was sent.
+- One short line under the chips, with the full account as a tooltip. The buttons under a phone's details are no longer cut off, and a list older than five minutes says how old it is.
+
+**Customers and the task sequence package**
+
+- In the new layout, **More** on a customer card has **Task sequence agent…**, which opens for that customer without switching to it, and **Publish agent update…** and **Live view…**.
+- A card says when that customer's task sequence package holds an older TrackVice, with **Update**. The window says the same at its top, and after the update what happens next.
+- Opened for a customer that is not in use, the window uses that customer's own SCCM server and source folder, never those of the customer in use.
+- Ctrl+K finds "Update the SCCM package" and "Add the agent to a task sequence".
+- The new Overview has **Back to classic**.
+
 ## TrackVice 3.1.3
 
 22 December 2026.
