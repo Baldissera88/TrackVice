@@ -410,6 +410,8 @@ namespace TrackVice
         public string Sub = "";
         // The room kept after the headline for the version chip, which the page places there.
         public int Reserve;
+        // The room a button takes at the right of the title row. The line under the title keeps the whole width.
+        public int ReserveRight;
 
         // Where the headline text ends: the version chip goes right after it.
         public int TitleRight
@@ -447,7 +449,7 @@ namespace TrackVice
         bool Beside(int width)
         {
             if (string.IsNullOrEmpty(Sub)) return true;
-            return TextWidth(OvFonts.Headline) + Reserve + Dpi.S(32) + Draw.Measure(Sub, Fonts.Ui).Width <= width;
+            return TextWidth(OvFonts.Headline) + Reserve + ReserveRight + Dpi.S(32) + Draw.Measure(Sub, Fonts.Ui).Width <= width;
         }
 
         public int Measure(int width)
@@ -477,7 +479,7 @@ namespace TrackVice
             {
                 // On the baseline of the headline.
                 int sw = Draw.Measure(Sub, Fonts.Ui).Width + 2;
-                Draw.Text(g, Sub, Fonts.Ui, new Rectangle(Width - sw, f.Height - Fonts.Ui.Height - Dpi.S(4), sw, Fonts.Ui.Height + 2), T.Text3, Draw.Line | TextFormatFlags.Right);
+                Draw.Text(g, Sub, Fonts.Ui, new Rectangle(Width - ReserveRight - sw, f.Height - Fonts.Ui.Height - Dpi.S(4), sw, Fonts.Ui.Height + 2), T.Text3, Draw.Line | TextFormatFlags.Right);
             }
             else Draw.Text(g, Sub, Fonts.Ui, new Rectangle(0, f.Height + Dpi.S(4), Width, Fonts.Ui.Height + 2), T.Text3, Draw.Line);
         }
