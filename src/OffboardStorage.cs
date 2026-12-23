@@ -509,7 +509,7 @@ namespace TrackVice
                 }
                 if (found.Count == 0) l.Add(OffboardItem.Gone(OffboardArea.Storage, 10, "storage-links", "Links of " + customer, "No access policies of TrackVice are left in " + a.Name + "."));
                 else l.Add(OffboardItem.Do(OffboardArea.Storage, 10, "storage-links", "Stop every link of " + customer,
-                    "Removes the access policies " + string.Join("; ", found.ToArray()) + " in " + a.Name + ": uploads, the viewer link and the update and publish links stop within 30 seconds." + (oldLinks ? " Links made without a policy keep working until they expire or the account is deleted." : ""), true,
+                    "Removes the access policies " + string.Join("; ", found.ToArray()) + " in " + a.Name + ": uploads, the viewer link and the read and write links of the agent files stop within 30 seconds." + (oldLinks ? " Links made without a policy keep working until they expire or the account is deleted." : ""), true,
                     delegate { return StopLinks(web, keyed(), new string[] { Arm.Sessions, Arm.AgentFiles }, now()); }));
                 // The history records are kept 13 months, longer than the sessions: they go with the customer (2.9.2).
                 OffboardItem hist = OffboardItem.Do(OffboardArea.Storage, 49, "storage-history", "Delete the history records of " + customer,
@@ -563,7 +563,7 @@ namespace TrackVice
             List<string> names = new List<string>();
             if (f.Containers != null) foreach (ContainerFact c in f.Containers) if (c.Ours) names.Add(c.Name);
             l.Add(OffboardItem.Do(OffboardArea.Hosted, 12, "hosted-links", "Stop every link of Hosted storage",
-                "Removes TrackVice's access policies from " + (names.Count > 0 ? string.Join(", ", names.ToArray()) : "its containers") + " in " + own.Account + ": every upload, viewer, update and publish link stops within 30 seconds, also those of customers you keep, of other PCs" + (vaultSet ? ", and of every PC that gets this setup from the Key Vault" : "") + ". Their devices can no longer upload or update. Not ticked: remove the customers you leave above instead.", false,
+                "Removes TrackVice's access policies from " + (names.Count > 0 ? string.Join(", ", names.ToArray()) : "its containers") + " in " + own.Account + ": every upload and viewer link and every link to the agent files stops within 30 seconds, also those of customers you keep, of other PCs" + (vaultSet ? ", and of every PC that gets this setup from the Key Vault" : "") + ". Their devices can no longer upload or update. Not ticked: remove the customers you leave above instead.", false,
                 delegate { return StopLinks(web, keyed(), names.ToArray(), now()); }));
             if (f.Containers != null)
                 foreach (ContainerFact c in f.Containers)

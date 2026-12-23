@@ -99,15 +99,15 @@ namespace TrackVice
             switch (state)
             {
                 case On: return "On. It checks Hosted storage every 6 hours.";
-                case NoKey: return "Off: the script has no update key.";
+                case NoKey: return "Off: the script has no update signature.";
                 case NoLink: return "Off: the script has no update link.";
-                case BadKey: return "Off: the update key in the script cannot be used.";
+                case BadKey: return "Off: the update signature in the script cannot be used.";
                 case Link: return "The update link could not be used. It may have expired, or the network blocks it.";
-                case Signature: return "The signature check failed: the version was published with another update key.";
+                case Signature: return "The signature check failed: the version was signed with another update signature.";
                 case Download: return "The download did not match its signed size or SHA-256.";
-                case Invalid: return "The published update information is not valid.";
-                case Rollback: return "Held back: the update location has an older version than one the agent saw there before. If you did not publish it, someone who can write there put an old one back. Publish agent update again.";
-                case NotStarted: return "Held back: the published version did not start on this device, so the agent went back to the version it had. Check AppLocker or App Control for Business, then publish a newer version.";
+                case Invalid: return "The update information is not valid.";
+                case Rollback: return "Held back: the update location has an older version than one the agent saw there before. If you did not put it there, someone who can write there put an old one back. Run Update the agents again.";
+                case NotStarted: return "Held back: the new version did not start on this device, so the agent went back to the version it had. Check AppLocker or App Control for Business, then run Update the agents with a newer version.";
                 default: return null;
             }
         }
@@ -117,17 +117,17 @@ namespace TrackVice
         {
             switch (state)
             {
-                case NoKey: return "The script has no update key.";
+                case NoKey: return "The script has no update signature.";
                 case NoLink: return "The script has no update link.";
-                case BadKey: return "The update key in the script cannot be used.";
+                case BadKey: return "The update signature in the script cannot be used.";
                 case Link: return "The update link could not be used; it may have expired.";
-                case Signature: return "The signature check failed; it was published with another key.";
+                case Signature: return "The signature check failed; it was signed with another signature.";
                 case Download: return "The download did not match its signature.";
-                case Invalid: return "The published update information is not valid.";
+                case Invalid: return "The update information is not valid.";
                 case Rollback: return "The update location has an older version than one the agent saw there before; it may have been changed.";
-                case NotStarted: return "The published version did not start on this device and was taken back.";
+                case NotStarted: return "The new version did not start on this device and was taken back.";
                 case On: return "The agent's last check is more than 6 hours ago.";
-                default: return "Likely: no update key or link in the script, the signature check failed, or the link expired.";
+                default: return "Likely: no update signature or link in the script, the signature check failed, or the link expired.";
             }
         }
 
@@ -313,7 +313,7 @@ namespace TrackVice
                 }
             }
             if (current && !string.IsNullOrEmpty(only))
-                return "All " + devices.Count + (devices.Count == 1 ? " agent is" : " agents are") + " on " + only + ", the version published.";
+                return "All " + devices.Count + (devices.Count == 1 ? " agent is" : " agents are") + " on " + only + ", the version that is there for the devices.";
             List<string> parts = new List<string>();
             foreach (UpdateLocation p in order)
             {
@@ -326,7 +326,7 @@ namespace TrackVice
                 }
                 string who = Names(names.Count > 0 ? names : p.Customers);
                 string flag = "";
-                if (p.Behind(running)) flag = p.CanWrite ? " (publish here)" : " (behind, this PC needs a write link)";
+                if (p.Behind(running)) flag = p.CanWrite ? " (update here)" : " (behind, this PC needs a write link)";
                 parts.Add((who.Length > 0 ? who + ": " : "") + Phrase(vs) + "; " + p.Short + " " + p.HasText + flag + ".");
             }
             if (loose.Count > 0)

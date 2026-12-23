@@ -122,7 +122,7 @@ namespace TrackVice.Tests
                 T.Eq(PlaceFound.NoExe, AgentPlace.Judge(Signed("2.8.1", k), gone, pub, "2.8.1", "x").Found, "place: the same without its exe");
                 PlaceLook newer = AgentPlace.Judge(Signed("2.9.0", k), there, pub, "2.8.1", "x");
                 T.Check(newer.Found == PlaceFound.Newer && !newer.Behind, "place: a newer version is not behind");
-                T.Check(AgentPlace.LineFor(newer).Contains("never publishes an older version"), "place: and says it is kept");
+                T.Check(AgentPlace.LineFor(newer).Contains("never puts an older version there"), "place: and says it is kept");
                 PlaceLook ok = AgentPlace.Judge(Signed("2.2.0", other), there, pub, "2.8.1", "x");
                 T.Check(ok.Found == PlaceFound.OtherKey && ok.Version == "2.2.0" && !ok.Behind, "place: another key is not simply behind");
                 PlaceLook unsigned = AgentPlace.Judge(Encoding.UTF8.GetBytes("{\"version\":\"2.0.4\"}"), there, pub, "2.8.1", "x");
@@ -192,8 +192,8 @@ namespace TrackVice.Tests
             T.Eq("2.8.1", m.Version, "reuse older: latest.json now names 2.8.1");
             using (RSACryptoServiceProvider key = Key(k.Keys)) T.Check(m.Verify(UpdateKeys.PublicKey(key)), "reuse older: signed with the update key of this PC");
             T.Eq(1, blobs.Puts("/agent/TrackVice-2.8.1.exe"), "reuse older: the exe of 2.8.1 is uploaded");
-            SetupMade note = run.State.Made.Find(delegate (SetupMade x) { return x.Title == "TrackVice 2.8.1 published"; });
-            T.Check(note != null && note.Detail.Contains("over 2.2.0") && !note.WasThere, "reuse older: the checklist says it was published over 2.2.0: " + (note == null ? "" : note.Detail));
+            SetupMade note = run.State.Made.Find(delegate (SetupMade x) { return x.Title == "TrackVice 2.8.1 is there for the devices"; });
+            T.Check(note != null && note.Detail.Contains("replaced 2.2.0") && !note.WasThere, "reuse older: the checklist says it was published over 2.2.0: " + (note == null ? "" : note.Detail));
             T.Check(run.State.StorageDone, "reuse older: the storage step is done");
         }
 
@@ -205,7 +205,7 @@ namespace TrackVice.Tests
             run.RunCustomerStorage(ArmOf(blobs), plan, Exe, "2.8.1");
             T.Eq("2.9.0", blobs.Latest(CustomerAccount).Version, "reuse newer: the newer version is kept");
             T.Eq(0, blobs.Puts("/agent/TrackVice-") + blobs.Puts("/agent/latest.json"), "reuse newer: nothing is uploaded over it");
-            SetupMade note = run.State.Made.Find(delegate (SetupMade x) { return x.Title == "TrackVice 2.9.0 published"; });
+            SetupMade note = run.State.Made.Find(delegate (SetupMade x) { return x.Title == "TrackVice 2.9.0 is there for the devices"; });
             T.Check(note != null && note.Detail.Contains("newer than 2.8.1") && note.WasThere, "reuse newer: the checklist says it is kept");
         }
 
@@ -216,7 +216,7 @@ namespace TrackVice.Tests
             using (RSACryptoServiceProvider key = Key(k.Keys)) blobs.Seed(CustomerAccount, "2.8.1", Exe, key, true);
             run.RunCustomerStorage(ArmOf(blobs), plan, Exe, "2.8.1");
             T.Eq(0, blobs.Puts("/agent/TrackVice-") + blobs.Puts("/agent/latest.json"), "reuse same: nothing is published again");
-            T.Check(run.State.Made.Exists(delegate (SetupMade x) { return x.Title == "TrackVice 2.8.1 published" && x.Detail == "It was there already."; }), "reuse same: it was there already");
+            T.Check(run.State.Made.Exists(delegate (SetupMade x) { return x.Title == "TrackVice 2.8.1 is there for the devices" && x.Detail == "It was there already."; }), "reuse same: it was there already");
         }
 
         static void ReuseNoExe()
@@ -248,7 +248,7 @@ namespace TrackVice.Tests
             run.RunCustomerStorage(ArmOf(blobs), plan, Exe, "2.8.1");
             UpdateManifest m = blobs.Latest(CustomerAccount);
             using (RSACryptoServiceProvider key = Key(k.Keys)) T.Check(m.Version == "2.8.1" && m.Verify(UpdateKeys.PublicKey(key)), "other key: after yes, 2.8.1 signed with this PC's key");
-            T.Check(run.State.StorageDone && run.State.Made.Exists(delegate (SetupMade x) { return x.Detail.Contains("signed with another key"); }), "other key: and the checklist says what it replaced");
+            T.Check(run.State.StorageDone && run.State.Made.Exists(delegate (SetupMade x) { return x.Detail.Contains("signed with another signature"); }), "other key: and the checklist says what it replaced");
             run.StartOver();
             T.Check(!run.ReplaceOtherKey, "other key: the yes is for that run only");
         }
@@ -273,7 +273,7 @@ namespace TrackVice.Tests
             OwnStorageRun r = HostedRun();
             r.Run(a, blobs, k.Keys, new MemorySecrets(), Exe, "2.8.1", Now, delegate { });
             T.Check(r.PublishedNow && r.Result.PublishedVersion == "2.8.1" && blobs.Latest("contosotrackvice").Version == "2.8.1", "hosted older: 2.8.1 is published over 2.2.0");
-            T.Check(string.Join("\n", r.Done.ToArray()).Contains("over 2.2.0"), "hosted older: and it says so");
+            T.Check(string.Join("\n", r.Done.ToArray()).Contains("replaced 2.2.0"), "hosted older: and it says so");
 
             Kit o = new Kit("azure");
             Blobs ob = new Blobs(o.Web);
@@ -281,7 +281,7 @@ namespace TrackVice.Tests
             OwnStorageRun r2 = HostedRun();
             r2.Run(ArmOf(ob), ob, o.Keys, new MemorySecrets(), Exe, "2.8.1", Now, delegate { });
             T.Check(!r2.PublishedNow && ob.Latest("contosotrackvice").Version == "2.2.0", "hosted other key: never replaced, it holds every customer's agents");
-            T.Check(string.Join("\n", r2.Done.ToArray()).Contains("another update key"), "hosted other key: and it says so");
+            T.Check(string.Join("\n", r2.Done.ToArray()).Contains("another update signature"), "hosted other key: and it says so");
         }
 
         static OwnStorageRun HostedRun()
@@ -308,7 +308,7 @@ namespace TrackVice.Tests
             p.Where = CustomerAccount;
             CheckLine l = SetupCheck.VersionLine(p, "2.8.1", null);
             T.Eq("The devices get TrackVice 2.2.0; this PC runs 2.8.1", l.Title, "check: the line names both versions");
-            T.Check(l.Level == CheckLevel.Warn && l.ActionId == SetupCheck.DoPublish && l.Action == "Publish", "check: older has Publish");
+            T.Check(l.Level == CheckLevel.Warn && l.ActionId == SetupCheck.DoPublish && l.Action == "Update\u2026", "check: older has Update\u2026");
             p.Found = PlaceFound.Same;
             p.Version = "2.8.1";
             l = SetupCheck.VersionLine(p, "2.8.1", null);

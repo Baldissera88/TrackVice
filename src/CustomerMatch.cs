@@ -432,7 +432,7 @@ namespace TrackVice
             words[LiveViewService.UploadSecret(n)] = "the live view upload link";
             words[LiveViewService.PageSecret(n)] = "the live view page";
             words[LiveViewService.NamesSecret(n)] = "the live view names";
-            words[UpdateLocations.PublishSecret(n)] = "the publish link";
+            words[UpdateLocations.PublishSecret(n)] = "the write link of the agent files";
             words["CustomerLinksEnd." + n] = "the end date of the links";
             foreach (string s in OffboardLocal.SecretNames(n))
             {

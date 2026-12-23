@@ -47,7 +47,7 @@ namespace TrackVice.Tests
             const string old = "ad8f5539ab962b74491dea213c2fd0da1ea166bdf6828f726ac053565446e00d";
             T.Check(LiveViewPage.IsReleased("2.9.2", old) && !LiveViewPage.IsReleased("99.0.0", old) && !LiveViewPage.IsReleased("2.9.2", other), "page: a released page is known by version and content");
             CheckLine l = LiveViewCheck.PageLine(true, old, old, "2.9.2", mine, "3.1.2", null);
-            T.Check(l.Level == CheckLevel.Warn && l.Detail.StartsWith("A newer page is available") && l.Action == "Update", "page: the page of an older version can be updated");
+            T.Check(l.Level == CheckLevel.Warn && l.Detail.StartsWith("A newer page is available") && l.Action == "Update the page", "page: the page of an older version can be updated");
             l = LiveViewCheck.PageLine(true, other, other, "99.0.0", mine, "3.1.2", null);
             T.Check(l.Level == CheckLevel.Warn && l.ActionId != LiveViewCheck.DoPage && l.Detail.Contains("cannot be checked"), "page: one that says it is newer is a warning, never good, and is not replaced from here");
             foreach (string v in new string[] { "3.1.2", "3.0.0", "", null })

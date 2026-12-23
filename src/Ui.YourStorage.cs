@@ -443,7 +443,7 @@ namespace TrackVice
                 // The publish link is not kept with the key, so a sign-in reads the key for this publish.
                 Form f = owner.FindForm();
                 PageForm pf = f as PageForm;
-                string msg = "Not published.";
+                string msg = "Nothing was put there.";
                 bool ok = false;
                 using (OwnPublishDialog d = new OwnPublishDialog(pf != null ? pf.CurrentTheme : Theme.Named(Theme.SavedName()), Web, Secrets, Keys, Demo))
                 {
@@ -484,12 +484,12 @@ namespace TrackVice
                 }
                 kept.PublishedVersion = own.PublishedVersion;
                 kept.Save(s);
-                msg = "Published TrackVice " + v + " to Hosted storage." + (created ? " A new update key was made: customer codes made before have the old key, so make them again." : " Agents install it within 6 hours.");
+                msg = "TrackVice " + v + " is there for the devices in Hosted storage." + (created ? " A new update signature was made: customer codes made before have the old one, so make them again." : " Agents install it within 6 hours.");
                 return true;
             }
             catch (Exception ex)
             {
-                msg = "Not published: " + StorageReach.Message(ex.Message);
+                msg = "Nothing was put there: " + StorageReach.Message(ex.Message);
                 return false;
             }
         }
@@ -550,13 +550,13 @@ namespace TrackVice
                     days.Desc = "The lifecycle rule " + StorageSecurity.RuleName + " deletes blobs in the containers tv-... this many days after they last changed. "
                         + (o.RuleDays == o.RetentionDays ? "The rule in Azure does this." : o.RuleDays > 0 ? "The rule in Azure deletes after " + o.RuleDays + " days; Check security updates it." : "TrackVice has not seen the rule in Azure; Check security adds it.");
                     keyRow.Desc = o.KeyKept
-                        ? "Off: the account key is kept on this PC, encrypted for your Windows account, so Set up a customer needs no Azure sign-in. On: the key and the publish link are deleted from this PC, and Set up a customer, Publish, Make new links and Remove customer sign in to Azure to read the key, and forget it after."
-                        : "On: the account key is not kept on this PC. Set up a customer, Publish, Make new links and Remove customer sign in to Azure to read it, and forget it after." + (o.AskKey ? "" : " It is kept again the next time it is read.");
+                        ? "Off: the account key is kept on this PC, encrypted for your Windows account, so Set up a customer needs no Azure sign-in. On: the key and the write link of the agent files are deleted from this PC, and Set up a customer, Update the agents, Make new links and Remove customer sign in to Azure to read the key, and forget it after."
+                        : "On: the account key is not kept on this PC. Set up a customer, Update the agents, Make new links and Remove customer sign in to Azure to read it, and forget it after." + (o.AskKey ? "" : " It is kept again the next time it is read.");
                     bool need = OwnPublish.Needed(o, o.PublishedVersion, running);
-                    version.Desc = (o.PublishedVersion.Length > 0 ? "Published: " + o.PublishedVersion + "." : "Nothing is published yet.") + " This is TrackVice " + running + "."
-                        + (need ? " Publish uploads it with a signed agent/latest.json, and the agents install it within 6 hours." : "");
+                    version.Desc = (o.PublishedVersion.Length > 0 ? "There now: " + o.PublishedVersion + "." : "Nothing is there for the devices yet.") + " This is TrackVice " + running + "."
+                        + (need ? " Update the agents uploads it with a signed agent/latest.json, and the agents install it within 6 hours." : "");
                     bPublish.Enabled = need && !gone;
-                    agentLinks.Desc = (o.AgentLinksRevocable ? "The read and publish links of " + Arm.AgentFiles + " are signed with access policies, so they can be stopped." : "The read and publish links of " + Arm.AgentFiles + " were made without an access policy: they work until they expire and cannot be stopped.")
+                    agentLinks.Desc = (o.AgentLinksRevocable ? "The read and write links of " + Arm.AgentFiles + " are signed with access policies, so they can be stopped." : "The read and write links of " + Arm.AgentFiles + " were made without an access policy: they work until they expire and cannot be stopped.")
                         + " Make new agent links makes links that can be stopped and stops the ones signed with a policy before. Devices then need the new customer code to find updates." + (o.KeyKept ? "" : " Needs the account key on this PC: turn off the sign-in setting above first.");
                     bAgentLinks.Enabled = o.KeyKept;
                 }
@@ -590,10 +590,10 @@ namespace TrackVice
                 using (YourStorageDialog d = YourStorageDialog.ForLive(page != null ? page.CurrentTheme : theme, had != null)) d.ShowDialog(f);
                 show();
             });
-            bPublish = Small(theme, "Publish", delegate
+            bPublish = Small(theme, "Update the agents", delegate
             {
                 bPublish.Enabled = false;
-                version.Desc = "Publishing...";
+                version.Desc = "Putting it there...";
                 version.Invalidate();
                 PublishRunning(bPublish, delegate (string msg, bool ok) { show(); version.Desc = msg; version.Invalidate(); relayout(); });
             });
@@ -660,7 +660,7 @@ namespace TrackVice
                 if (filling) return;
                 OwnStorage o = Load();
                 if (o == null) return;
-                if (gAsk.On && o.KeyKept && !Demo && MessageBox.Show(gAsk.FindForm(), "Delete the account key of " + o.Account + " and the publish link from this PC? Set up a customer, Publish, Make new links and Remove customer then sign in to Azure to read the key. Nothing in Azure is changed.", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                if (gAsk.On && o.KeyKept && !Demo && MessageBox.Show(gAsk.FindForm(), "Delete the account key of " + o.Account + " and the write link of the agent files from this PC? Set up a customer, Update the agents, Make new links and Remove customer then sign in to Azure to read the key. Nothing in Azure is changed.", "Hosted storage", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 {
                     filling = true;
                     gAsk.On = false;
@@ -733,7 +733,7 @@ namespace TrackVice
     // In the status bar: the running version is newer than the one in Hosted storage. Publishes only when clicked.
     public sealed class PublishNote : FlatControl
     {
-        const string Action = "Publish";
+        const string Action = "Update the agents";
         public event EventHandler PublishClicked;
         bool working;
 
@@ -910,7 +910,7 @@ namespace TrackVice
             {
                 l.Add(new SectionTitle("Done"));
                 l.Add(Row(Glyphs.Save, "Made", string.Join("\n", run.Done.ToArray()), null));
-                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Customers > Set up a customer. When you update TrackVice, it offers to publish the new version to Hosted storage.", null));
+                l.Add(Row(Glyphs2.Help, "Next", "Add your customers with Customers > Set up a customer. When you update TrackVice, it offers Update the agents, which puts the new version in Hosted storage.", null));
                 AddSecurityRows(l, run.Result, ArmApi, secrets);
                 return;
             }
@@ -931,7 +931,7 @@ namespace TrackVice
             }
             else l.Add(Row(Glyphs2.Folder, "Existing account", accounts.Count == 0 ? "This subscription has no storage accounts." + (diag.Length > 0 ? " " + diag : "") : (UsedText() + " Its settings are kept. Account key access must be on.").Trim(), cAccount));
             l.Add(Row(Glyphs2.Calendar, "Delete uploads after", "The lifecycle rule " + StorageSecurity.RuleName + " deletes blobs in the containers tv-... this many days after they last changed. Other rules on the account are kept.", sDays));
-            l.Add(Row(Glyphs.Shield, "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC", "Off: the account key is kept on this PC, encrypted for your Windows account. On: it is not kept, and Set up a customer and Publish sign in to Azure to read it.", gAsk));
+            l.Add(Row(Glyphs.Shield, "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC", "Off: the account key is kept on this PC, encrypted for your Windows account. On: it is not kept, and Set up a customer and Update the agents sign in to Azure to read it.", gAsk));
             l.Add(Row(Glyphs.Save, "Set up", PlanText(), bSetUp));
         }
 
@@ -975,8 +975,8 @@ namespace TrackVice
             }
             b.Append("the private container ").Append(Arm.AgentFiles).Append(", and the lifecycle rule ").Append(StorageSecurity.RuleName).Append(" that deletes uploads after ").Append(StorageSecurity.DayChoices[sDays.Selected]).Append(" days. ");
             if (gAsk.On) b.Append("Reads the account key once and keeps only a read link to ").Append(Arm.AgentFiles).Append(" on this PC");
-            else b.Append("Reads the account key once and keeps it on this PC with a read link and a publish link to ").Append(Arm.AgentFiles);
-            b.Append(", valid for 5 years. Makes the update key if this PC has none, publishes this TrackVice ").Append(version).Append(" if nothing is published yet, and checks the security of the account.");
+            else b.Append("Reads the account key once and keeps it on this PC with a read link and a write link to ").Append(Arm.AgentFiles);
+            b.Append(", valid for 5 years. Makes the update signature if this PC has none, puts this TrackVice ").Append(version).Append(" there for the devices if nothing is there yet, and checks the security of the account.");
             return b.ToString();
         }
 

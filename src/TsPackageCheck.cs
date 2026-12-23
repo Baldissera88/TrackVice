@@ -22,7 +22,7 @@ namespace TrackVice
         }
 
         // The quiet line on a customer's card, and its link.
-        public const string CardLink = "Update";
+        public const string CardLink = "Update the package";
 
         public static string CardText(string inPackage)
         {

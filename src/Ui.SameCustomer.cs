@@ -725,7 +725,7 @@ namespace TrackVice
             List<string> l = new List<string>();
             l.Add("the task sequence step");
             if (ReceiverOffered()) l.Add("your own web server");
-            l.Add("Publish agent update");
+            l.Add("Update the agents");
             if (run.HostedOffered) l.Add("Hosted storage");
             return "One window per step: " + CustomerMatch.List(l) + ".";
         }

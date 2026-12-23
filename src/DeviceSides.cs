@@ -209,8 +209,8 @@ namespace TrackVice
             l.Add(new DeviceMenuEntry(Customers, "Manage customers…"));
             if (!string.IsNullOrEmpty(current)) l.Add(new DeviceMenuEntry(CheckSetup, "Check my setup: " + current + "…"));
             l.Add(DeviceMenuEntry.Line());
-            l.Add(new DeviceMenuEntry(TsAgent, "Add the agent to a task sequence…"));
-            l.Add(new DeviceMenuEntry(Publish, "Publish agent update…"));
+            l.Add(new DeviceMenuEntry(TsAgent, "Agent in a task sequence…"));
+            l.Add(new DeviceMenuEntry(Publish, "Update the agents…"));
             if (Features.LiveView && !string.IsNullOrEmpty(current))
             {
                 DeviceMenuEntry live = new DeviceMenuEntry(LiveView, "Live view…");

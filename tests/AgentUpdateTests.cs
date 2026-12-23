@@ -194,7 +194,7 @@ namespace TrackVice.Tests
                 T.Check(r.Decision == UpdateDecision.Invalid && r.Path == null, "download: a changed manifest is refused");
 
                 r = AgentUpdate.Check(new FolderStore(Path.Combine(dir, "empty")), pub, "1.0.5", Path.Combine(dir, "stage8"));
-                T.Check(r.Decision == UpdateDecision.Invalid && r.Message.StartsWith("Nothing is published in ") && r.Message.Contains("(agent/latest.json is missing). Publish agent update in TrackVice puts it there."), "download: no manifest says nothing is published yet");
+                T.Check(r.Decision == UpdateDecision.Invalid && r.Message.StartsWith("Nothing is in ") && r.Message.Contains(" for the devices yet (agent/latest.json is missing). Update the agents in TrackVice puts it there."), "download: no manifest says nothing is published yet");
                 T.Check(!r.Message.Contains("session"), "download: no manifest does not talk about a session");
                 st.Put(UpdateManifest.Name, new byte[] { 0x7b, 0x7b }, null);
                 r = AgentUpdate.Check(st, pub, "1.0.5", Path.Combine(dir, "stage9"));

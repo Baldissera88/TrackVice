@@ -68,13 +68,13 @@ namespace TrackVice
             if (hosted) foreach (NeedItem n in SetupNeeds.StorageChecklist()) st.Needs.Add("For Hosted storage: " + char.ToLowerInvariant(n.Text[0]) + n.Text.Substring(1));
             l.Add(st);
 
-            st = Make(Publish, "Publish agent update", "Puts this version of TrackVice where the agents read updates: " + (hosted ? "customer storage and Hosted storage" : "each customer's storage") + ". Setting up the storage does it the first time; the devices update themselves from there later.",
-                "Publish");
-            if (s.PublishedKnown && s.PublishedOlder) { st.Status = StepStatus.Attention; st.Reason = "This TrackVice is newer than the one published in Hosted storage."; }
+            st = Make(Publish, "Update the agents", "Puts this version of TrackVice where the agents read updates: " + (hosted ? "customer storage and Hosted storage" : "each customer's storage") + ". Setting up the storage does it the first time; the devices update themselves from there later.",
+                "Update the agents");
+            if (s.PublishedKnown && s.PublishedOlder) { st.Status = StepStatus.Attention; st.Reason = "This TrackVice is newer than the one in Hosted storage."; }
             else if (s.PublishedKnown || (theirs && !s.StorageSet)) st.Status = StepStatus.Done;
             else st.Status = StepStatus.ToDo;
             st.Needs.Add("A storage set up in step 1.");
-            st.Needs.Add("The update key on this PC, made when the storage is set up. It signs the version, so devices accept only versions from you.");
+            st.Needs.Add("The update signature on this PC, made when the storage is set up. It signs the version, so devices accept only versions from you.");
             SignInNeed key = SetupNeeds.Find("storage-key");
             if (key != null && hosted) st.Needs.Add("For Hosted storage, if you chose not to keep the account key on this PC: " + key.Role + ". " + key.Who + ".");
             l.Add(st);
@@ -88,7 +88,7 @@ namespace TrackVice
             l.Add(st);
 
             st = Make(Script, "Put the script in Intune or the agent in a task sequence", "The platform script installs the agent on a device during Autopilot. In SCCM, a step in the task sequence starts it.",
-                s.SccmSide ? "Add to a task sequence" : "Open the customer code");
+                s.SccmSide ? "Agent in a task sequence" : "Open the customer code");
             if (s.ScriptMade || s.TaskSequenceAdded) st.Status = StepStatus.Done;
             else if (s.CustomersWithLocation == 0) st.Status = StepStatus.ToDo;
             else { st.Status = StepStatus.Check; st.Reason = "TrackVice cannot see whether the script is in Intune. Open it to check."; }
@@ -128,7 +128,7 @@ namespace TrackVice
 
             // Optional until SCCM is in use here (the SCCM side is open, or the agent was added to a task sequence): then it counts.
             bool sccm = s.SccmSide || s.TaskSequenceAdded;
-            st = Make(Sccm, sccm ? "SCCM task sequence" : "SCCM task sequence (optional)", "Using SCCM? Add the agent to a task sequence, so its devices show up too.", "Add to a task sequence");
+            st = Make(Sccm, sccm ? "SCCM task sequence" : "SCCM task sequence (optional)", "Using SCCM? Put the agent in a task sequence, so its devices show up too.", "Agent in a task sequence");
             st.Optional = !sccm;
             st.Status = s.TaskSequenceAdded ? StepStatus.Done : StepStatus.ToDo;
             st.Needs.Add("A package with TrackVice.exe and the right to change the task sequence in the console.");

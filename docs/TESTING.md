@@ -111,8 +111,8 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 - [ ] On a PC that never set it up, Hosted storage is not shown in Settings, the menus, Get started or Set up a customer.
 - [ ] On a PC that has it, **Settings > Agents and updates** shows it, with **Set up again**.
 - [ ] Sign in to Azure, pick a subscription, and set up a new account. Before anything is made, TrackVice shows what it will make and asks. The Azure portal then has the account (StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous access) and the private container `trackvice-agent`.
-- [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the published version.
-- [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is published again.
+- [ ] `trackvice-agent` has `agent/latest.json` and `agent/TrackVice-<version>.exe` of the running version. Settings shows the account, when the links expire and the version for the devices.
+- [ ] Set up again with **Existing account**: the account keeps its settings, and nothing is put there again.
 - [ ] `HKCU\Software\TrackVice` holds no account key or link in plain text.
 - [ ] **Remove** asks first, forgets the setup on this PC, and leaves the account in Azure as it was.
 
@@ -138,7 +138,7 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 
 - [ ] `TrackVice.exe /agent-install /customer "<code>"` as administrator on a test PC returns at once, the task TrackVice Agent runs as SYSTEM, and the PC shows in the list within a minute.
 - [ ] `C:\Program Files\TrackVice Agent\agent.log` says it started, uploaded and that self-update is on.
-- [ ] `HKLM\SOFTWARE\TrackVice\Agent` has the upload link, the alert link, the update key, the update link and the customer name. A standard user cannot read it.
+- [ ] `HKLM\SOFTWARE\TrackVice\Agent` has the upload link, the alert link, the update signature, the update link and the customer name. A standard user cannot read it.
 - [ ] `/agent-remove` stops the running agent and removes the task, the key and the folder (TrackVice.exe after a restart).
 - [ ] An update to a version that cannot start (blocked by AppLocker) is put back within 3 minutes, and `update-failed.txt` names it.
 - [ ] On an ARM64 device the agent is in `C:\Program Files\TrackVice Agent` and its key in `HKLM\SOFTWARE\TrackVice\Agent`.
@@ -151,15 +151,15 @@ Use a test subscription, a test tenant and a test device or virtual machine. [do
 - [ ] After a restart the device continues as the same row in the list. Watching it shows the same items as TrackVice run on it.
 - [ ] A device enrolled long ago that is in the group: the script says "Not a new enrollment" and installs nothing.
 - [ ] Put a cut code in `$Customer`, and a link: the script stops with "could not be read" and "not a TrackVice customer code".
-- [ ] Publish from another Windows user with a new key, then run the script: it says `agent/latest.json` is not signed with the update key in the customer code. Publish again from your own Windows user afterwards.
+- [ ] Run Update the agents from another Windows user with a new update signature, then run the script: it says `agent/latest.json` is not signed with the update signature in the customer code. Run Update the agents again from your own Windows user afterwards.
 
 **A new version**
 
-- [ ] Start a newer TrackVice. The status bar says it is not published to Hosted storage, with **Publish**. Nothing is published before the click.
-- [ ] Click **Publish**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Agents and updates** shows the new published version.
+- [ ] Start a newer TrackVice. The status bar says it is not in Hosted storage for the devices, with **Update the agents**. Nothing is put there before the click.
+- [ ] Click **Update the agents**: `agent/latest.json` names the new version, and the status bar line goes away. **Settings > Agents and updates** shows the new version for the devices.
 - [ ] An installed agent takes the new version after a restart, or within 6 hours, and stays the same row in the list.
 - [ ] A new device gets the new version directly from the script.
-- [ ] An older TrackVice does not offer to publish.
+- [ ] An older TrackVice does not offer Update the agents.
 
 **Customer code…**
 
@@ -294,15 +294,15 @@ Set up the steps as in [docs/AGENT.md](AGENT.md#sccm-task-sequences), on a boot 
 
 For a setup with links, as in [docs/AGENT.md](AGENT.md#agent-updates), with a test device or a virtual machine. A setup with a customer code is checked in section 9.
 
-- [ ] **Customers > Publish agent update > Create key** shows a fingerprint, and **Copy** copies the public key.
+- [ ] **Update the agents > Create signature** shows a fingerprint, and **Copy** copies the public key.
 - [ ] Install the agent with `$UpdateKey` and `$UpdateLink`. `agent.log` says "Self-update is on".
-- [ ] Publish a newer TrackVice.exe. The container has `agent/TrackVice-<version>.exe` and `agent/latest.json`.
+- [ ] Run Update the agents with a newer TrackVice.exe. The container has `agent/TrackVice-<version>.exe` and `agent/latest.json`.
 - [ ] Restart the device, or wait up to 6 hours: `agent.log` says the version is downloaded and the helper is started, and the agent comes back with the new version as the same row in the list.
 - [ ] `C:\Program Files\TrackVice Agent` has `TrackVice.exe.old`, and no `TrackVice-apply.exe` or `update` folder after the next start.
-- [ ] Publish the same version again, and an older one: the agent says so and installs nothing.
-- [ ] Publish from another Windows user with a new key: `agent.log` says the file is not signed with the update key of this device, and the agent keeps running.
-- [ ] Change one byte of the published exe in the container: the agent says the SHA-256 does not match and installs nothing.
-- [ ] `TrackVice.exe /publish-agent /to "<link>"` publishes from the command line and prints the public key.
+- [ ] Put the same version there again, and an older one (command line): the agent says so and installs nothing.
+- [ ] Run Update the agents from another Windows user with a new update signature: `agent.log` says the file is not signed with the update signature of this device, and the agent keeps running.
+- [ ] Change one byte of the exe in the container: the agent says the SHA-256 does not match and installs nothing.
+- [ ] `TrackVice.exe /publish-agent /to "<link>"` puts it there from the command line and prints the public key.
 - [ ] `/agent-install` with a key that is cut short fails with a clear message.
 
 ## 21. Check devices before enrollment
@@ -372,7 +372,7 @@ Use a Windows user that has not started TrackVice before, or remove `WelcomeSeen
 1. The switch at the top of the Devices menu changes the entries to the other side. A restart of TrackVice keeps the side.
 2. With nothing set up, Intune / cloud says what it needs and offers **Add customer**, and SCCM / on-premises offers **Enter the SMS Provider**.
 3. **SMS Provider connection** saves the server with the customer in use. Switching customers switches the site.
-4. **Add the agent to a task sequence** copies the command with the customer code of the customer in use.
+4. **Agent in a task sequence** copies the command with the customer code of the customer in use.
 5. **Devices > Demos** has the demos of the side in use and those for both.
 6. Statistics with Intune, SCCM and Both: the counts match the enrollments of each kind. A task sequence followed by Autopilot counts under both.
 7. `TrackVice.exe /fleet-report fleet.html /upload "<viewer link>" /side sccm` lists only task sequences. `/side x` stops with a message.
@@ -385,7 +385,7 @@ Use a PC where the previous release is installed with the MSI, and a copy of the
 2. Right after the next start, the card at the top of Overview says "Checking for updates…", then "<version> is ready" with Update and What's new, and the status bar says "TrackVice <version> is out". It checks again every 6 hours while TrackVice is open.
 3. **Install** with the MSI: Windows asks for administrator rights, TrackVice closes, installs and opens again in the new version.
 4. **Install** with the copy in a folder: the exe in that folder is replaced and opens again.
-5. After the update, the status bar offers to publish the new version to Hosted storage.
+5. After the update, the status bar offers Update the agents for the new version in Hosted storage.
 6. Set `DisableUpdateCheck` = 1 (DWORD) under `HKLM\SOFTWARE\Policies\TrackVice`: Settings > Updates says it is turned off by your organization, and no connection to `api.github.com` is made.
 7. As the agent, at Shift+F10 during the ESP and in a task sequence: no connection to `api.github.com`.
 8. The release has `SHA256SUMS.txt`, and its hashes match `Get-FileHash` of the MSI, the exe and the three scripts.
@@ -413,8 +413,8 @@ Use a PC where the previous release is installed with the MSI, and a copy of the
 1. **Hosted storage, the subscription.** Sign in to Azure with an account that has more than one subscription. Pick another subscription: the box, the **ID** line under it, the resource groups and the storage accounts all change to that subscription. **Existing account** lists its accounts, or says "This subscription has no storage accounts." with what Azure answered. Repeat in **Add customer** and **New customer with links**.
 2. **Hosted storage, a new account.** With Reader only, **New account** fails with a message that names Contributor or Owner. With Contributor it makes the account.
 3. **Key Vault, customers.** On a vault with Azure RBAC, **Sign in**, **Save customers to the vault** needs Key Vault Secrets Officer, **Get customers from the vault** needs Key Vault Secrets User. A secret changed after your last sync asks before it is overwritten. Nothing is deleted in the vault.
-4. **Key Vault, my setup.** **Save my setup to the vault** makes `trackvice-setup-storage` and `trackvice-setup-updatekey`. On a second PC (or Windows user), **Get my setup from the vault** gives Hosted storage and the key, and Publish works there. With User on the first secret only, TrackVice says the update key is denied and still gets the rest.
-5. **Publish with another key.** Publish a version from PC A. On PC B, which has its own key, Publish says it is signed with another update key and offers **Get my setup from the vault**.
+4. **Key Vault, my setup.** **Save my setup to the vault** makes `trackvice-setup-storage` and `trackvice-setup-updatekey`. On a second PC (or Windows user), **Get my setup from the vault** gives Hosted storage and the update signature, and Update the agents works there. With User on the first secret only, TrackVice says the update signature is denied and still gets the rest.
+5. **Update the agents with another update signature.** Run Update the agents on PC A. On PC B, which has its own update signature, Update the agents says it is signed with another update signature and offers **Get my setup from the vault**.
 6. **Names from Intune.** Each switch alone: a script, a remediation, an app and a configuration profile show their name. A switch without its permission fails alone.
 7. **Downloads.** With **Allow downloading scripts and app details** off, there is no **Download…** in the right-click menu. Turn it on: a platform script, a remediation and an app can be downloaded after the question, secrets are hidden, and `downloads.log` has one line each, without the content.
 8. **The narrow overview.** Make the window 700 pixels wide: Overview and a followed deployment keep all their tiles, which shrink and wrap, and all phases stay visible.

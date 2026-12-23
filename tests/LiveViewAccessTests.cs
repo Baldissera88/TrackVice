@@ -344,7 +344,7 @@ namespace TrackVice.Tests
                 byte[] page = Encoding.UTF8.GetBytes("<!DOCTYPE html><html><head><meta name=\"tv-page\" content=\"2.8.0\"></head></html>");
                 Arm arm = new Arm(w, delegate { return "t"; });
                 using (RSACryptoServiceProvider other = UpdateKeys.Create())
-                    T.Check(Throws(delegate { LiveViewService.TurnOn(arm, w, Acct(), place, cfg.Copy(), other, links, page, "Contoso", Now, null); }, "another update key"), "service: another update key is refused");
+                    T.Check(Throws(delegate { LiveViewService.TurnOn(arm, w, Acct(), place, cfg.Copy(), other, links, page, "Contoso", Now, null); }, "another update signature"), "service: another update key is refused");
                 List<string> steps = new List<string>();
                 LiveViewTurnOn on = LiveViewService.TurnOn(arm, w, Acct(), place, cfg, key, links, page, "Contoso", Now, delegate (string step) { steps.Add(step); });
                 T.Check(cfg.On && cfg.Salt != null && cfg.Account == DemoLiveWeb.Account, "service: on, with a salt");

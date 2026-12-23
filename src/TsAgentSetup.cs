@@ -354,10 +354,11 @@ namespace TrackVice
     // What the command palette and the window say about the task sequence agent.
     public static class TsAgentWords
     {
-        public const string UpdateTitle = "Update the SCCM package (task sequence agent)";
-        public const string AddTitle = "Add the agent to a task sequence";
-        public const string Keywords = "sccm package task sequence agent update osd";
-        public const string Menu = "Task sequence agent\u2026";
+        // One name for the window everywhere: its title, the menus (with an ellipsis) and Ctrl+K.
+        public const string Title = "Agent in a task sequence";
+        // Hidden search words for Ctrl+K: the names the window had before 3.1.5 still find it.
+        public const string Keywords = "sccm package task sequence agent update osd add the agent to a task sequence update the sccm package";
+        public const string Menu = "Agent in a task sequence\u2026";
         public const string OlderNote = "Devices started by a task sequence use the older one until the package is updated.";
         public const string Next = "Devices get it at their next task sequence. The steps in the task sequence stay as they are.";
 

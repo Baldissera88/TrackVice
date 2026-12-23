@@ -144,7 +144,7 @@ namespace TrackVice
             l.Add(new SectionTitle(customer.Name));
             if (!checkedOnce)
             {
-                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Checking…", "TrackVice reads the storage, the customer code and the published version. Nothing is changed."));
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Checking…", "TrackVice reads the storage, the customer code and the version for the devices. Nothing is changed."));
                 return;
             }
             CheckLevel o = SetupCheck.Overall(lines);
@@ -174,7 +174,7 @@ namespace TrackVice
             }
             FlatButton pc = SmallButton("Security check", delegate { if (demo) note.Say("Opens the Security check of this PC.", false); else { After = PcSecurity.DoPc; Close(); } });
             pc.Outline = true;
-            l.Add(Row(Glyphs.Shield, "This PC", "The permissions of the TrackVice folders, the update key and the kept sign-ins, in the Security check of this PC.", pc));
+            l.Add(Row(Glyphs.Shield, "This PC", "The permissions of the TrackVice folders, the update signature and the kept sign-ins, in the Security check of this PC.", pc));
         }
 
         void OpenPair(CustomerPair pair)
@@ -648,7 +648,7 @@ namespace TrackVice
         {
             why = null;
             UpdateLocation place = UpdatePlacesUi.For(customer);
-            if (place == null || place.IsFolder || !place.CanWrite || !place.CanRead) { why = "use Publish on its line"; return null; }
+            if (place == null || place.IsFolder || !place.CanWrite || !place.CanRead) { why = "use Update\u2026 on its line"; return null; }
             if (placeLook == null || placeLook.Found == PlaceFound.OtherKey) { why = "it needs your choice"; return null; }
             byte[] exe;
             try { exe = System.IO.File.ReadAllBytes(Program.Location); }
@@ -778,7 +778,7 @@ namespace TrackVice
         // write to, or a folder, opens Publish agent update, which says what is missing.
         void PublishHere()
         {
-            if (demo) { note.Say("Publishes TrackVice " + running + " to " + (placeLook != null && placeLook.Where.Length > 0 ? placeLook.Where : "the update place of " + customer.Name) + ", signed with the update key of this PC.", false); return; }
+            if (demo) { note.Say("Puts TrackVice " + running + " in " + (placeLook != null && placeLook.Where.Length > 0 ? placeLook.Where : "the update place of " + customer.Name) + ", signed by this PC.", false); return; }
             UpdateLocation place = UpdatePlacesUi.For(customer);
             if (place == null || place.IsFolder || !place.CanWrite || !place.CanRead) { After = SetupCheck.DoPublish; Close(); return; }
             bool replace = false;
@@ -794,7 +794,7 @@ namespace TrackVice
             catch (Exception ex) { note.Say("TrackVice.exe could not be read: " + ex.Message, true); return; }
             PlaceLook done = null;
             string where = place.Short;
-            Work("Publishing TrackVice " + running + " to " + where + "...", delegate
+            Work("Putting TrackVice " + running + " in " + where + "...", delegate
             {
                 bool created;
                 using (System.Security.Cryptography.RSACryptoServiceProvider k = UpdateKeys.LoadOrCreate(keys, out created))

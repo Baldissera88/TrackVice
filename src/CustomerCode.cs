@@ -54,7 +54,7 @@ namespace TrackVice
             if (!CustomerRules.HttpsOk(Upload)) return "The upload link in the customer code is not a well-formed https address.";
             if (string.IsNullOrWhiteSpace(Agent) || !Agent.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return "The customer code has no link to download TrackVice from.";
             if (!CustomerRules.HttpsOk(Agent)) return "The link to download TrackVice from in the customer code is not a well-formed https address.";
-            if (string.IsNullOrWhiteSpace(Key)) return "The customer code has no update key.";
+            if (string.IsNullOrWhiteSpace(Key)) return "The customer code has no update signature.";
             string k = UpdateKeys.Problem(Key);
             if (k != null) return k;
             if (!string.IsNullOrEmpty(Alert) && !CustomerRules.HttpsOk(Alert)) return "The alert link in the customer code is not an https address.";

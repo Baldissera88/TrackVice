@@ -102,7 +102,7 @@ namespace TrackVice.Tests
                 x = Writer(w, new MemoryLiveViewStore(), key, delegate { return f; }, false, log);
                 x.Tick(s, T0, false, false, null);
                 T.Check(!x.On && w.Puts.Count == 0, "agent: live.json of another key is ignored");
-                T.Check(log.Exists(delegate (string l) { return l.Contains("not signed with the update key"); }), "agent: and says why once");
+                T.Check(log.Exists(delegate (string l) { return l.Contains("not signed with the update signature"); }), "agent: and says why once");
             }
         }
 
@@ -426,7 +426,7 @@ namespace TrackVice.Tests
         static void Check(RSACryptoServiceProvider key)
         {
             AgentFacts f = new AgentFacts();
-            T.Check(AgentCheck.LiveLine(f, T0).Text.StartsWith("Live view: off. The agent has no update key"), "agent-check: no key");
+            T.Check(AgentCheck.LiveLine(f, T0).Text.StartsWith("Live view: off. The agent has no update signature"), "agent-check: no key");
             f.UpdateKey = UpdateKeys.PublicKey(key);
             f.UpdateLink = Read;
             f.Upload = Upload;

@@ -397,11 +397,11 @@ namespace TrackVice
             if (!target.AgentReady)
             {
                 string ver = string.IsNullOrEmpty(target.AgentVersion) ? "" : " (" + target.AgentVersion + ")";
-                string desc = "This device's agent" + ver + " is too old for live view. It updates itself, usually within 10 minutes after 2.8 is published to this customer; this link then starts working. Or follow it in TrackVice. Links made while the agent was older follow this deployment only.";
+                string desc = "This device's agent" + ver + " is too old for live view. It updates itself, usually within 10 minutes after 2.8 is there for this customer's devices; this link then starts working. Or follow it in TrackVice. Links made while the agent was older follow this deployment only.";
                 bool behind = x.Published == null || !SemVer.IsValid(x.Published) || SemVer.Compare(x.Published, LiveViewContract.MinAgent) < 0;
                 if (behind)
                 {
-                    FlatButton pub = SmallButton("Publish agent update…", delegate { After = OpenPublish; Close(); });
+                    FlatButton pub = SmallButton("Update the agents…", delegate { After = OpenPublish; Close(); });
                     pub.AutoWidth();
                     l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Agent too old for live view", desc, pub));
                 }

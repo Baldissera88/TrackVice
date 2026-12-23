@@ -51,7 +51,7 @@ namespace TrackVice
         public static List<WhatNextItem> Items(bool storageReady, bool vaultUsed)
         {
             List<WhatNextItem> l = new List<WhatNextItem>();
-            if (storageReady) l.Add(new WhatNextItem(Publish, "Publish updates", "When you update TrackVice on this PC, publish it, and the agents update themselves within hours."));
+            if (storageReady) l.Add(new WhatNextItem(Publish, "Update the agents", "When you update TrackVice on this PC, run Update the agents, and the agents update themselves within hours."));
             if (!vaultUsed) l.Add(new WhatNextItem(Share, "Share with a colleague", "Save the customers to your own Key Vault, and a colleague or another PC gets them after a sign-in."));
             l.Add(new WhatNextItem(Diagnostics, "Collect diagnostics", "Open a device in the device list, then Collect diagnostics: its logs, without remote access."));
             l.Add(new WhatNextItem(Report, "Customer report", "A printable report of the devices of a period, for the customer."));

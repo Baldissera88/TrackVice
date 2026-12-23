@@ -445,7 +445,7 @@ namespace TrackVice
                         using (PublishDialog p = PublishDialog.ForCustomer(theme)) p.ShowDialog(this);
                         break;
                     }
-                    Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to Hosted storage...");
+                    Status("Putting TrackVice " + YourStorageUi.RunningVersion + " in Hosted storage...");
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
                     {
                         Status(msg);

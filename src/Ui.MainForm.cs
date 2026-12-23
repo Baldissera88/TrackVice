@@ -245,7 +245,7 @@ namespace TrackVice
             Tip(bOpen, "Watch this device, open a saved session or a folder of logs, or play a demo (Ctrl+O)");
             Tip(bDevices, "Follow other devices: Intune / cloud for Autopilot and devices with the TrackVice agent, SCCM / on-premises for task sequences from your site (Ctrl+D)");
             Tip(bSave, "Save the session, or collect it with its logs in a zip (Ctrl+S)");
-            Tip(bCustomers, "Customers: set one up, add Intune or a task sequence, check the setup, publish a new agent version");
+            Tip(bCustomers, "Customers: set one up, add Intune or a task sequence, check the setup, update the agents");
             Tip(bExport, "Export an HTML report or every event as CSV (Ctrl+E)");
             Tip(bLogVice, "The other Vice tools: the logs of this deployment in LogVice, and the policies of this PC in PolicyVice. One that is not on this PC is downloaded after you say yes.");
             Tip(bCompact, "A small window that stays on top, for OOBE and for watching over a shoulder (Ctrl+M)");

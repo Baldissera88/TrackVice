@@ -333,19 +333,19 @@ namespace TrackVice
             switch (p.Found)
             {
                 case PlaceFound.Nothing:
-                    return SafeLine(Published, CheckLevel.Bad, "No version is published for the devices", "The agent cannot be installed until TrackVice is published where its agents read updates. Publish puts " + running + " there.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Bad, "No version is there for the devices", "The agent cannot be installed until TrackVice is where its agents read updates. Update the agents puts " + running + " there.", "Update\u2026", DoPublish);
                 case PlaceFound.Older:
-                    return SafeLine(Published, CheckLevel.Warn, title, "New devices install " + p.Version + ". Publish puts " + running + " there, signed with the update key of this PC; installed agents update within 6 hours of their next start.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Warn, title, "New devices install " + p.Version + ". Update the agents puts " + running + " there, signed by this PC; installed agents update within 6 hours of their next start.", "Update\u2026", DoPublish);
                 case PlaceFound.NoExe:
-                    return SafeLine(Published, CheckLevel.Bad, "The devices get TrackVice " + p.Version + ", but its exe is missing", "New devices cannot install the agent. Publish puts " + running + " there again.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Bad, "The devices get TrackVice " + p.Version + ", but its exe is missing", "New devices cannot install the agent. Update the agents puts " + running + " there again.", "Update\u2026", DoPublish);
                 case PlaceFound.OtherKey:
                     if (p.Hosted)
-                        return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update key", AgentPlace.OtherKeyText(p.Where, p.Version) + " Hosted storage holds the agents of every customer, so TrackVice does not replace it: publish from the PC that has that key.", "", "");
-                    return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update key", AgentPlace.OtherKeyText(p.Where, p.Version) + (p.OtherIsNewer ? " It is newer than this PC's, so publishing here would be a downgrade." : "") + " Publish asks before it replaces it.", "Publish", DoPublish);
+                        return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update signature", AgentPlace.OtherKeyText(p.Where, p.Version) + " Hosted storage holds the agents of every customer, so TrackVice does not replace it: run Update the agents on the PC that has that signature.", "", "");
+                    return CheckLine.Make(Published, CheckLevel.Warn, (p.Version.Length > 0 ? title : "The devices get a version") + ", signed with another update signature", AgentPlace.OtherKeyText(p.Where, p.Version) + (p.OtherIsNewer ? " It is newer than this PC's, so putting this PC's version there would be a downgrade." : "") + " Update the agents asks before it replaces it.", "Update\u2026", DoPublish);
                 case PlaceFound.Damaged:
-                    return SafeLine(Published, CheckLevel.Bad, UpdateManifest.Name + " for the devices is damaged", "No device can install or update from it. Publish puts " + running + " there, signed with the update key of this PC.", "Publish", DoPublish);
+                    return SafeLine(Published, CheckLevel.Bad, UpdateManifest.Name + " for the devices is damaged", "No device can install or update from it. Update the agents puts " + running + " there, signed by this PC.", "Update\u2026", DoPublish);
                 case PlaceFound.Newer:
-                    return CheckLine.Make(Published, CheckLevel.Good, title, "A newer version than this PC's. It is kept: TrackVice never publishes an older one.", "", "");
+                    return CheckLine.Make(Published, CheckLevel.Good, title, "A newer version than this PC's. It is kept: TrackVice never puts an older one there.", "", "");
                 default:
                     return CheckLine.Make(Published, CheckLevel.Good, title, "Devices install it and update to it.", "", "");
             }
@@ -367,10 +367,10 @@ namespace TrackVice
                 return CheckLine.Make(Agents, CheckLevel.Unknown, "Agent versions on the devices", "No device has sent anything in the last " + QuietDays + " days.", "", "");
             // Without a published version there is nothing to compare with: the line does not say they run it.
             if (!SemVer.IsValid(published))
-                return CheckLine.Make(Agents, CheckLevel.Unknown, "Agent versions on the devices", recent + (recent == 1 ? " device" : " devices") + " in the last " + QuietDays + " days. Their versions were not compared: the published version is not known.", "", "");
+                return CheckLine.Make(Agents, CheckLevel.Unknown, "Agent versions on the devices", recent + (recent == 1 ? " device" : " devices") + " in the last " + QuietDays + " days. Their versions were not compared: the version for the devices is not known.", "", "");
             if (older > 0)
                 return CheckLine.Make(Agents, CheckLevel.Warn, older + " of " + recent + " devices run an older agent", "They update to " + published + " by themselves within 6 hours of their next start. A device that stays off keeps the old one.", "Open the device list", DoList);
-            return CheckLine.Make(Agents, CheckLevel.Good, "The devices run the published agent", recent + (recent == 1 ? " device" : " devices") + " in the last " + QuietDays + " days.", "", "");
+            return CheckLine.Make(Agents, CheckLevel.Good, "The devices run the version that is there for them", recent + (recent == 1 ? " device" : " devices") + " in the last " + QuietDays + " days.", "", "");
         }
 
         // The device heard from last.
@@ -637,8 +637,8 @@ namespace TrackVice
                 if (!LiveViewPage.IsReleased(metaVersion, actual))
                     return CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "The page says it is " + (says.Length > 0 ? says : "of no version") + ", but it is not the page of that version. Replace it before you share links.", "Replace", DoPage);
                 if (SemVer.IsValid(metaVersion) && SemVer.IsValid(embeddedVersion) && SemVer.Compare(metaVersion, embeddedVersion) < 0)
-                    return CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "A newer page is available: the page in storage is " + metaVersion + ", this TrackVice has " + embeddedVersion + ".", "Update", DoPage);
-                return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + metaVersion + " was published by another TrackVice.", null, null);
+                    return CheckLine.Make(Page, CheckLevel.Warn, "Live view page", "A newer page is available: the page in storage is " + metaVersion + ", this TrackVice has " + embeddedVersion + ".", "Update the page", DoPage);
+                return CheckLine.Make(Page, CheckLevel.Good, "Live view page", "The page " + metaVersion + " was put there by another TrackVice.", null, null);
             }
             return CheckLine.Make(Page, CheckLevel.Bad, "Live view page", "The live view page was changed outside TrackVice. Replace it before you share links.", "Replace", DoPage);
         }
@@ -661,10 +661,10 @@ namespace TrackVice
             {
                 double days = (se - nowUtc).TotalDays;
                 if (days < LiveViewContract.UploadWarnDays)
-                    return CheckLine.Make(Settings, CheckLevel.Warn, name, "Signed with this PC's update key, live view on. Its upload link ends on " + se.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ", in " + Math.Max(0, (int)days) + " days: make a new one.", "Live view…", DoLiveView);
-                return CheckLine.Make(Settings, CheckLevel.Good, name, "Signed with this PC's update key, live view on, published " + s.PublishedUtc.ToLocalTime().ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ". The agents' upload link works until " + se.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ".", null, null);
+                    return CheckLine.Make(Settings, CheckLevel.Warn, name, "Signed by this PC, live view on. Its upload link ends on " + se.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ", in " + Math.Max(0, (int)days) + " days: make a new one.", "Live view…", DoLiveView);
+                return CheckLine.Make(Settings, CheckLevel.Good, name, "Signed by this PC, live view on, published " + s.PublishedUtc.ToLocalTime().ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ". The agents' upload link works until " + se.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ".", null, null);
             }
-            return CheckLine.Make(Settings, CheckLevel.Good, name, "Signed with this PC's update key, live view on.", null, null);
+            return CheckLine.Make(Settings, CheckLevel.Good, name, "Signed by this PC, live view on.", null, null);
         }
 
         // Containers and policies: read with the account key, so only after a sign-in in the live view window.
@@ -716,7 +716,7 @@ namespace TrackVice
             }
             if (all == 0) return CheckLine.Make(Coverage, CheckLevel.Unknown, title, "No device uploaded in the last 7 days.", null, null);
             if (old == 0) return CheckLine.Make(Coverage, CheckLevel.Good, title, "All " + all + (all == 1 ? " device" : " devices") + " of the last 7 days run an agent that writes the live view.", null, null);
-            return CheckLine.Make(Coverage, CheckLevel.Warn, title, old + " of " + all + " devices run an agent older than 2.8. They update themselves once 2.8 is published to this customer.", "Publish…", SetupCheck.DoPublish);
+            return CheckLine.Make(Coverage, CheckLevel.Warn, title, old + " of " + all + " devices run an agent older than 2.8. They update themselves once 2.8 is there for this customer's devices.", "Update the agents…", SetupCheck.DoPublish);
         }
     }
 }

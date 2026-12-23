@@ -350,7 +350,7 @@ namespace TrackVice
                         return s.StorageDone ? "Next: " + after : "Use this share checks that this PC can write there and copies TrackVice to it; then " + after;
                     if (SetupWizard.InCustomerAzure(s))
                         return s.StorageDone ? "Next: " + after : "Set up storage finds or makes the storage account in " + Whose(ownOrg) + " subscription and puts TrackVice there for the devices to download, in about a minute; then " + after;
-                    return s.StorageDone || storageSaved ? "Next: " + after : "Set up storage makes the storage account and publishes TrackVice for the devices, in about a minute; then " + after;
+                    return s.StorageDone || storageSaved ? "Next: " + after : "Set up storage makes the storage account and puts TrackVice there for the devices, in about a minute; then " + after;
                 case SetupWizard.Customer:
                     if (s.CustomerDone) return "Next: " + after;
                     if (s.Destination == SetupDestinations.Share) return "TrackVice saves the customer with the share and makes the script for its devices. Next " + after;

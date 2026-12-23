@@ -11,8 +11,8 @@ $KeepHours = 48   # The agent removes itself this many hours after the deploymen
 $MaxDays   = 30   # The agent removes itself this many days after it was installed, also when the deployment is not done
 $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 installs on every device
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
-$UpdateKey = ''   # Optional: the public key from TrackVice > Settings > Publish agent update. With it the agent installs new versions you publish
-$UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads published versions: a container SAS link with Read, or a folder
+$UpdateKey = ''   # Optional: the public key from TrackVice > Customers > More > Update the agents. With it the agent installs the new versions it finds in $UpdateLink
+$UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads new versions: a container SAS link with Read, or a folder
 $MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'

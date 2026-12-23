@@ -9,7 +9,7 @@ namespace TrackVice
 
 # Installs the TrackVice agent on a device, so its deployment can be followed from another computer.
 # Assign it in Intune as a platform script: system context, no signature check, 64-bit PowerShell.
-# The customer code is made by TrackVice. It holds the links and settings, and the key the published TrackVice is signed with.
+# The customer code is made by TrackVice. It holds the links and settings, and the public key of the update signature the TrackVice versions for the devices are signed with.
 
 $Customer = ''   # The customer code from TrackVice > Customers > Add customer
 $MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
@@ -49,7 +49,7 @@ catch {
     throw 'The customer code could not be read. Copy it again from TrackVice.'
 }
 if (-not $code.u -or -not $code.a -or -not $code.k) {
-    throw 'The customer code has no upload link, download link or update key. Copy it again from TrackVice.'
+    throw 'The customer code has no upload link, download link or update signature. Copy it again from TrackVice.'
 }
 
 # Without this, a device that was enrolled long ago also installs the agent when the script is assigned to it.
@@ -244,7 +244,7 @@ try {
             Invoke-WithRetry -HostName $storageHost -Path $json -Name 'agent/latest.json' -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing }
         }
         catch {
-            throw ""agent/latest.json could not be downloaded: $($_.Exception.Message) Publish TrackVice from TrackVice > Settings > Hosted storage and agents, and check that the device can reach the storage account.""
+            throw ""agent/latest.json could not be downloaded: $($_.Exception.Message) Run Update the agents in TrackVice (Customers > More), and check that the device can reach the storage account.""
         }
         $raw = [IO.File]::ReadAllText($json, [Text.Encoding]::UTF8)
         $manifest = $raw | ConvertFrom-Json
@@ -263,7 +263,7 @@ try {
             throw 'agent/latest.json has no valid SHA-256 or size. It is refused.'
         }
 
-        # The same text TrackVice signs when it publishes a version.
+        # The same text TrackVice signs for a version.
         $payload = 'TrackVice agent update', ('version=' + $version), ('sha256=' + $sha256), ('size=' + $size.ToString([Globalization.CultureInfo]::InvariantCulture)), ('blob=' + $blob), ('published=' + $published), ''
         $bytes = [Text.Encoding]::UTF8.GetBytes($payload -join ""`n"")
 
@@ -278,7 +278,7 @@ try {
         }
         $rsa.Clear()
         if (-not $valid) {
-            throw 'agent/latest.json is not signed with the update key in the customer code. It is refused.'
+            throw 'agent/latest.json is not signed with the update signature in the customer code. It is refused.'
         }
 
         $blobLink = Get-BlobLink -Container $code.a -Blob $blob
@@ -329,8 +329,8 @@ $KeepHours = 48   # The agent removes itself this many hours after the deploymen
 $MaxDays   = 30   # The agent removes itself this many days after it was installed, also when the deployment is not done
 $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 installs on every device
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
-$UpdateKey = ''   # Optional: the public key from TrackVice > Settings > Publish agent update. With it the agent installs new versions you publish
-$UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads published versions: a container SAS link with Read, or a folder
+$UpdateKey = ''   # Optional: the public key from TrackVice > Customers > More > Update the agents. With it the agent installs the new versions it finds in $UpdateLink
+$UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads new versions: a container SAS link with Read, or a folder
 $MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'
@@ -583,8 +583,8 @@ $KeepHours = 48   # The agent removes itself this many hours after the deploymen
 $MaxDays   = 30   # The agent removes itself this many days after it was installed, also when the deployment is not done
 $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 installs on every device
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
-$UpdateKey = ''   # Optional: the public key from TrackVice > Settings > Publish agent update. With it the agent installs new versions you publish
-$UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads published versions: the share folder, which has agent\latest.json
+$UpdateKey = ''   # Optional: the public key from TrackVice > Customers > More > Update the agents. With it the agent installs the new versions it finds in $UpdateLink
+$UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads new versions: the share folder, which has agent\latest.json
 $MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
 
 $ErrorActionPreference = 'Stop'

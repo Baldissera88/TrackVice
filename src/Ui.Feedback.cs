@@ -180,12 +180,12 @@ namespace TrackVice
             Rectangle a = new Rectangle(pad, top, bw, bh);
             Rectangle b = new Rectangle(a.Right + gap, top, bw, bh);
             Rectangle c = new Rectangle(b.Right + gap, top, bw, bh);
-            Box(g, a, Glyphs2.Device, "This PC", new string[] { "TrackVice " + Running, "the update key" }, false);
+            Box(g, a, Glyphs2.Device, "This PC", new string[] { "TrackVice " + Running, "the update signature" }, false);
             Box(g, b, Glyphs2.Folder, "Hosted storage", new string[] { Arm.AgentFiles, "agent/latest.json, signed", "agent/TrackVice-" + Running + ".exe" }, true);
             Box(g, c, Glyphs2.Apps, "Devices", new string[] { "at your customers", "New: at enrollment", "Installed agents: within " + AgentUpdate.Every.TotalHours.ToString(CultureInfo.InvariantCulture) + " hours" }, false);
-            Arrow(g, a, b, "Publish");
+            Arrow(g, a, b, "Update");
             Arrow(g, b, c, "Read");
-            string head = Published.Length > 0 ? "Published now: " + Published + ". Publish sends " + Running + "." : "Nothing is published yet. Publish sends " + Running + ".";
+            string head = Published.Length > 0 ? "There now: " + Published + ". Update the agents sends " + Running + "." : "Nothing is there for the devices yet. Update the agents sends " + Running + ".";
             Draw.Text(g, head, Fonts.Small, new Rectangle(pad, Dpi.S(10), Width - pad * 2, Fonts.Small.Height + 4), T.Text2, Draw.Line);
         }
 
@@ -237,7 +237,7 @@ namespace TrackVice
             string[] glyphs = { Glyphs2.Sync, Glyphs2.Apps, Glyphs.Shield, Glyphs2.Back };
             string[][] s = PublishExplain.Sections();
             for (int i = 0; i < s.Length; i++) Add(new SettingRow(glyphs[i % glyphs.Length], s[i][0], s[i][1], null));
-            Add(new SettingRow(Glyphs.Info, "It never publishes by itself", "Only Publish in the banner, the status bar or Settings > Agents and updates publishes, and only when you click it.", null));
+            Add(new SettingRow(Glyphs.Info, "It never runs by itself", "Only Update the agents in the banner, the status bar or Settings > Agents and updates runs it, and only when you click it.", null));
         }
 
         // A small button for next to a Publish button.
@@ -266,7 +266,7 @@ namespace TrackVice
     public sealed class PublishBannerBar : Panel, IThemed
     {
         public readonly Label Text2 = new Label();
-        public readonly FlatButton PublishButton = new FlatButton("Publish", null);
+        public readonly FlatButton PublishButton = new FlatButton("Update the agents", null);
         public readonly FlatButton ExplainButton = new FlatButton(PublishBanner.ExplainTitle, null);
         public readonly FlatButton LaterButton = new FlatButton("Later", null);
 
@@ -991,7 +991,7 @@ namespace TrackVice
             Action<string> afterPublish = delegate (string summary)
             {
                 // Publish agent update ran: the banner and the status bar say what it did, not an older publish.
-                bool any = summary.StartsWith("Published ", StringComparison.Ordinal) || summary.IndexOf(" is already in ", StringComparison.Ordinal) > 0;
+                bool any = summary.IndexOf(UpdateLocations.ThereMarker, StringComparison.Ordinal) > 0 || summary.IndexOf(" is already in ", StringComparison.Ordinal) > 0;
                 if (any && publishNote != null) publishNote.Visible = false;
                 if (!customersBanner && publishBanner != null && (publishBanner.Visible || any))
                 {
@@ -1011,9 +1011,9 @@ namespace TrackVice
                 AttentionTile a = new AttentionTile();
                 a.Key = "publish";
                 a.Level = 1;
-                a.Title = "Publish TrackVice " + YourStorageUi.RunningVersion;
+                a.Title = "Update the agents to TrackVice " + YourStorageUi.RunningVersion;
                 a.Text = t.Text;
-                a.ActionText = "Publish";
+                a.ActionText = "Update the agents";
                 Action publish = t.Publish;
                 a.Open = delegate { BeginInvoke((MethodInvoker)delegate { publish(); }); };
                 a.Order = 15;
@@ -1033,7 +1033,7 @@ namespace TrackVice
         void PublishNow()
         {
             string running = bannerRunning ?? YourStorageUi.RunningVersion;
-            if (publishBanner != null) publishBanner.Working("Publishing TrackVice " + running + " to Hosted storage...");
+            if (publishBanner != null) publishBanner.Working("Putting TrackVice " + running + " in Hosted storage...");
             YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
             {
                 if (ok) UpdateLocations.Forget();

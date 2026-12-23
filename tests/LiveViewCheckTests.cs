@@ -16,7 +16,7 @@ namespace TrackVice.Tests
             const string Page280 = "38d2f945a5a2beb279d8733caff461999704c32282693faf045e814f35c0524e";
             T.Eq(CheckLevel.Good, LiveViewCheck.PageLine(true, a, a, "2.8.0", a, "2.8.0", null).Level, "check: the page of this TrackVice");
             CheckLine older = LiveViewCheck.PageLine(true, Page280, Page280, "2.8.0", a, "2.8.1", null);
-            T.Check(older.Level == CheckLevel.Warn && older.Detail.StartsWith("A newer page is available") && older.Action == "Update", "check: an older 2.8.x page: Update");
+            T.Check(older.Level == CheckLevel.Warn && older.Detail.StartsWith("A newer page is available") && older.Action == "Update the page", "check: an older 2.8.x page: Update the page");
             CheckLine changed = LiveViewCheck.PageLine(true, b, a, "2.8.0", a, "2.8.0", null);
             T.Check(changed.Level == CheckLevel.Bad && changed.Detail.StartsWith("The live view page was changed outside TrackVice") && changed.Action == "Replace", "check: a changed page: Replace");
             T.Eq(CheckLevel.Bad, LiveViewCheck.PageLine(false, null, null, null, a, "2.8.0", null).Level, "check: no page");
@@ -41,7 +41,7 @@ namespace TrackVice.Tests
                 s.PublishedUtc = Now;
                 s.Sign(key);
                 CheckLine l = LiveViewCheck.SettingsLine(s.ToJson(), null, c.Key, c.Agent, c.Upload, Now);
-                T.Check(l.Level == CheckLevel.Good && l.Detail.Contains("Signed with this PC's update key"), "check: live.json good: " + l.Detail);
+                T.Check(l.Level == CheckLevel.Good && l.Detail.Contains("Signed by this PC, live view on"), "check: live.json good: " + l.Detail);
                 T.Eq(CheckLevel.Warn, LiveViewCheck.SettingsLine(s.ToJson(), null, c.Key, c.Agent, c.Upload, Now.AddYears(2).AddDays(-30)).Level, "check: the upload link ends within 60 days");
                 T.Eq(CheckLevel.Bad, LiveViewCheck.SettingsLine(null, null, c.Key, c.Agent, c.Upload, Now).Level, "check: no live.json");
                 using (RSACryptoServiceProvider other = UpdateKeys.Create())

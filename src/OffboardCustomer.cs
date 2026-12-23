@@ -312,7 +312,7 @@ namespace TrackVice
             ISettingStore set = x.Settings;
             Action<string> extra = x.ForgetExtra;
             OffboardItem f = OffboardItem.Do(OffboardArea.ThisPc, OrderForget, "forget", "Forget " + name + " on this PC",
-                "The customer, its customer code, links, live view links, publish link, kept Intune sign-in, names and reference. Done last, and only when every step above worked, so a retry still has what it needs.", true,
+                "The customer, its customer code, links, live view links, the write link of the agent files, kept Intune sign-in, names and reference. Done last, and only when every step above worked, so a retry still has what it needs.", true,
                 delegate { return OffboardLocal.Forget(book, sec, set, name, extra); });
             f.AfterAll = true;
             p.Add(f);

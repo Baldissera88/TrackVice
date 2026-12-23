@@ -221,7 +221,7 @@ namespace TrackVice
             foreach (string n in AclFacts.OthersWhoWrite(f.ExeFile, f.Me)) if (!w.Contains(n)) w.Add(n);
             if (w.Count > 0)
                 return CheckLine.Make(Exe, CheckLevel.Bad, "Other accounts can change TrackVice.exe",
-                    AclFacts.Names(w) + " may write to " + where + ". Someone who can replace TrackVice.exe or put a file next to it runs code as you the next time you start it, with your sign-ins and the update key. Install TrackVice with the MSI, or move TrackVice.exe to a folder only you and administrators can change.", "", "");
+                    AclFacts.Names(w) + " may write to " + where + ". Someone who can replace TrackVice.exe or put a file next to it runs code as you the next time you start it, with your sign-ins and the update signature. Install TrackVice with the MSI, or move TrackVice.exe to a folder only you and administrators can change.", "", "");
             return CheckLine.Make(Exe, CheckLevel.Good, "Only you and administrators can change TrackVice.exe", where + ".", "", "");
         }
 
@@ -234,20 +234,20 @@ namespace TrackVice
             List<string> r = AclFacts.OthersWhoRead(f.DataAces, f.Me);
             if (r.Count > 0)
                 return CheckLine.Make(Data, CheckLevel.Bad, "Other accounts can open your TrackVice folder",
-                    AclFacts.Names(r) + " may read or change " + f.DataFolder + ": the device names, users and logs TrackVice keeps, and the update key file. Lock it to you, SYSTEM and administrators.", "Lock the folder", DoLockData);
+                    AclFacts.Names(r) + " may read or change " + f.DataFolder + ": the device names, users and logs TrackVice keeps, and the update signature file. Lock it to you, SYSTEM and administrators.", "Lock the folder", DoLockData);
             return CheckLine.Make(Data, CheckLevel.Good, "Only you can open your TrackVice folder", f.DataFolder + ", with SYSTEM and administrators.", "", "");
         }
 
         public static CheckLine KeyLine(PcFacts f)
         {
             if (f.KeyHead == null)
-                return CheckLine.Make(Key, CheckLevel.Unknown, "No update key on this PC", "It is made when you set up Hosted storage or publish. Only a PC that publishes needs it.", "", "");
+                return CheckLine.Make(Key, CheckLevel.Unknown, "No update signature on this PC", "It is made when you set up Hosted storage or run Update the agents. Only a PC that updates the agents needs it.", "", "");
             if (f.KeyHead.Length == 0)
-                return CheckLine.Make(Key, CheckLevel.Unknown, "The update key could not be read", f.KeyPath + " is there but could not be opened. Check again when no other program has it open.", "", "");
+                return CheckLine.Make(Key, CheckLevel.Unknown, "The update signature could not be read", f.KeyPath + " is there but could not be opened. Check again when no other program has it open.", "", "");
             if (!IsDpapi(f.KeyHead))
-                return CheckLine.Make(Key, CheckLevel.Bad, "The update key is not encrypted",
-                    f.KeyPath + " is not a file Windows encrypted for your account. Whoever can read it can sign updates for every device that trusts the key. Delete it and get the key again from your Key Vault (Get my setup from the vault), or set up Hosted storage again.", "", "");
-            return CheckLine.Make(Key, CheckLevel.Good, "The update key is encrypted for your Windows account", "With DPAPI, in " + f.KeyPath + ". Another Windows user, or this file copied to another PC, cannot use it.", "", "");
+                return CheckLine.Make(Key, CheckLevel.Bad, "The update signature is not encrypted",
+                    f.KeyPath + " is not a file Windows encrypted for your account. Whoever can read it can sign updates for every device that trusts it. Delete it and get the update signature again from your Key Vault (Get my setup from the vault), or set up Hosted storage again.", "", "");
+            return CheckLine.Make(Key, CheckLevel.Good, "The update signature is encrypted for your Windows account", "With DPAPI, in " + f.KeyPath + ". Another Windows user, or this file copied to another PC, cannot use it.", "", "");
         }
 
         public static CheckLine StorageKeyLine(PcFacts f)

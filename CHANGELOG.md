@@ -17,7 +17,7 @@ TrackVice 3.1.5 is easier to start with: it says what you need before you need i
 - File share: **Check now** tells whether this PC can write to the share, and says that this does not check the devices.
 - Devices step: a PC that cannot reach the SCCM site gets **Save the package files…** and the whole way by hand on the page.
 - **Set up a customer** grows to show a long step, never beyond the screen.
-- Plainer words in Set up a customer and Publish agent update. The sign-in texts no longer promise a code when the browser asks for none.
+- Plainer words in Set up a customer and Update the agents. The sign-in texts no longer promise a code when the browser asks for none.
 - **Own web server** is only on a PC with Hosted storage, and **Advanced** on the first page only where it holds something that is nowhere else.
 
 **Customers**
@@ -28,7 +28,18 @@ TrackVice 3.1.5 is easier to start with: it says what you need before you need i
 - Adding a customer whose tenant, file share or SCCM server a customer in the list already has: TrackVice says so ("This is Northwind's tenant.") with **Use Northwind** or **Make a separate one**. Set up a customer offers to use the "Default" that was made when SCCM was connected first.
 - Two customers that are probably one get a quiet line on the Customers page, in Manage customers and in Check my setup, with **Merge…** when nothing collides. Two that differ stay two.
 - The merge window lists exactly what is joined and says which kept sign-in is signed out on this PC when both have one. It keeps a backup of the list first, and does nothing when one of the two was changed meanwhile or Windows does not save the list.
-- After an update a bar says when the devices of customers with their own storage still get the older agent, with **Publish…** and **Later**. It never publishes by itself, and a storage that cannot be read is left out.
+- After an update a bar says when the devices of customers with their own storage still get the older agent, with **Update…** and **Later**. Update the agents never runs by itself, and a storage that cannot be read is left out.
+
+**New names**
+
+Plainer names for a few things. Nothing that is stored changes, and Ctrl+K still finds each of them by its old words.
+
+- **Publish agent update** (also **Publish…** and **Publish**) is now **Update the agents**; on the bar and in Check my setup the button is **Update…**. Update the agents puts the new TrackVice in the customer's storage or share; the devices fetch it from there. After it ran it says "TrackVice 3.1.5 is there for the devices".
+- **Update key** is now **Update signature**: made on this PC, it signs the TrackVice versions the devices accept.
+- **Another link or folder** in Update the agents is now **Another place**.
+- **Add the agent to a task sequence** and **Task sequence agent…** were two names for one window. It is **Agent in a task sequence…** everywhere, and **Update the package** inside it keeps its name.
+- **Add by hand** in Manage customers is now **Add without the guide**.
+- So that nothing else is taken for Update the agents: the link for an older task sequence package on a customer's card says **Update the package**, and the live view check says **Update the page**.
 
 **Task sequences (Watch)**
 

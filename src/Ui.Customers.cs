@@ -418,7 +418,7 @@ namespace TrackVice
 
             FlatButton bSetup = SmallButton("Set up a customer", delegate { SetupChosen = true; Close(); });
             bSetup.Primary = true;
-            FlatButton bAdd = SmallButton("Add by hand", delegate { Edit(null); });
+            FlatButton bAdd = SmallButton("Add without the guide", delegate { Edit(null); });
             FlatButton bOwnServer = SmallButton("Own web server\u2026", delegate { ReceiverDialog.Open(this, theme); Fill(); });
             FlatButton bImport = SmallButton("Import", delegate { Import(); });
             FlatButton bExport = SmallButton("Export", delegate { Export(); });
@@ -427,7 +427,7 @@ namespace TrackVice
             // Own web server needs Hosted storage on this PC: without it the button would only say so (3.1.5).
             bool ownServer = false;
             try { ownServer = live ? OldWays.ReceiverOffered(YourStorageUi.Load() != null) : !DemoNoHosted; } catch (Exception) { }
-            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add by hand only saves the details.", ownServer ? new ButtonStrip(bSetup, bAdd, bOwnServer) : new ButtonStrip(bSetup, bAdd)));
+            Add(new SettingRow(Glyphs2.Device, "Saved connections", "Each customer keeps its Intune tenant, where its devices send their progress and its SCCM site. Choose one at the top of a device list. Set up a customer guides you to the first device; Add without the guide only saves the details.", ownServer ? new ButtonStrip(bSetup, bAdd, bOwnServer) : new ButtonStrip(bSetup, bAdd)));
             Add(rows);
             Add(new SectionTitle("Key Vault"));
             Add(CustomersVaultUi.Rows(this, theme, book, live, delegate { Fill(); }, note));

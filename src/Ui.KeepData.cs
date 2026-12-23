@@ -162,13 +162,13 @@ namespace TrackVice
             {
                 using (System.Security.Cryptography.RSACryptoServiceProvider key = UpdateKeys.Load(YourStorageUi.Keys))
                 {
-                    if (key == null) return "There is no update key on this PC, so " + HistorySettings.Name + " was not published and the agents write no history records yet.";
+                    if (key == null) return "There is no update signature on this PC, so " + HistorySettings.Name + " was not written and the agents write no history records yet.";
                     OwnStorage own = OwnStorage.Make(a, arm.Key(a), "", DateTime.UtcNow);
                     HistoryFlag.Publish(web, own, on, Retention.HistoryDays, key, DateTime.UtcNow);
                 }
                 return null;
             }
-            catch (Exception ex) { return HistorySettings.Name + " could not be published: " + ex.Message; }
+            catch (Exception ex) { return HistorySettings.Name + " could not be written: " + ex.Message; }
         }
 
         void CheckRules()

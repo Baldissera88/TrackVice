@@ -45,7 +45,7 @@ namespace TrackVice
 
         // places: where the agents of the customers check for updates. open: reads and writes a link or folder.
         // reads: read what is published in each place now. saveLink keeps the link of Another link or folder for the customer in use.
-        public PublishDialog(Theme t, IUpdateKeyStore keyStore, string exe, List<UpdateLocation> places, Func<string, ISessionStore> open, bool reads, Action<string> saveLink, Action<UpdateLocation, string> savePlaceLink) : base("Publish agent update", t)
+        public PublishDialog(Theme t, IUpdateKeyStore keyStore, string exe, List<UpdateLocation> places, Func<string, ISessionStore> open, bool reads, Action<string> saveLink, Action<UpdateLocation, string> savePlaceLink) : base("Update the agents", t)
         {
             keys = keyStore;
             exePath = exe;
@@ -63,7 +63,7 @@ namespace TrackVice
                 if (publicKey != null) { detailsBox.Shown = !detailsBox.Shown; Relayout(); }
                 else Run(false);
             });
-            keyRow = new SettingRow(Glyphs.Shield, "Update key", "", bKey);
+            keyRow = new SettingRow(Glyphs.Shield, "Update signature", "", bKey);
             bCopy = SmallButton("Copy", delegate { if (publicKey != null) Menus.Copy(publicKey); });
             bCopy.Glyph = Glyphs.Copy;
             bCopy.AutoWidth();
@@ -85,25 +85,25 @@ namespace TrackVice
 
             tOther = new Toggle();
             tOther.Changed += delegate { if (!building) { note = null; BuildAll(); } };
-            otherRow = new SettingRow(Glyphs2.Folder, "Another link or folder", "A place that is not listed above: a folder, or the link of the container where the devices get TrackVice (a SAS link with Create and Write).", tOther);
+            otherRow = new SettingRow(Glyphs2.Folder, "Another place", "A place that is not listed above: a folder, or the link of the container where the devices get TrackVice (a SAS link with Create and Write).", tOther);
             // No place at all means no Hosted storage on this PC. While it is not offered for new setups, no button.
             if (Features.HostedOffered(false))
             {
                 FlatButton bSetUp = SmallButton("Set up Hosted storage", delegate { WantsSetUp = true; Close(); });
                 bSetUp.Primary = true;
-                noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Hosted storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Publish needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
+                noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Hosted storage is a storage account in your own Azure. Agents download TrackVice updates from it. Set it up once and Update the agents needs nothing more. A customer made with its own storage or a share is listed here too.", bSetUp);
             }
             else noneRow = new SettingRow(Glyphs2.Folder, "No update location yet", "Run Set up a customer: the storage of each customer is listed here, as is a share.", null);
             FlatButton bHave = SmallButton("I have a link or folder already", delegate { SetAnother(true); });
-            haveRow = new SettingRow(Glyphs2.Folder, "Already have a place to publish to?", "", bHave);
+            haveRow = new SettingRow(Glyphs2.Folder, "Already have a place the devices fetch from?", "", bHave);
             boxRow = new SettingRow(Glyphs2.Folder, "Link or folder", "A folder, or the link of the container where the devices get TrackVice (a SAS link with Create and Write). Use a container only you write to, such as trackvice-agent. It is saved encrypted for the customer in use.", link);
             noneBox = new Collapsible(noneRow);
             haveBox = new Collapsible(haveRow);
             boxBox = new Collapsible(boxRow);
 
-            bPublish = SmallButton("Publish", delegate { Run(true); });
+            bPublish = SmallButton("Update the agents", delegate { Run(true); });
             bPublish.Primary = true;
-            publishRow = new SettingRow(Glyphs2.Sync, "Publish", "", new ButtonStrip(PublishExplainDialog.Button(t), bPublish));
+            publishRow = new SettingRow(Glyphs2.Sync, "Update the agents", "", new ButtonStrip(PublishExplainDialog.Button(t), bPublish));
 
             // The MDM pack for every agent of the chosen places, in agent/settings.json signed with the update key.
             tMdm = new Toggle();
@@ -154,7 +154,7 @@ namespace TrackVice
             List<UpdateLocation> places = none ? new List<UpdateLocation>() : UpdatePlacesUi.DemoPlaces(YourStorageUi.RunningVersion);
             PublishDialog d = new PublishDialog(t, ks, Program.Location, places, demoOpen, false, null, delegate (UpdateLocation p, string v) { });
             if (page == "publish-link") d.SetAnother(true);
-            if (page == "publish-vault") { VaultSetupUi.DemoAddress = true; d.Say("Not published: latest.json in contosoagents " + OtherKeyMarker + ", so devices would refuse what this PC makes."); }
+            if (page == "publish-vault") { VaultSetupUi.DemoAddress = true; d.Say("The devices did not get it: latest.json in contosoagents " + OtherKeyMarker + ", so devices would refuse what this PC makes."); }
             return d;
         }
 
@@ -220,10 +220,10 @@ namespace TrackVice
             List<string> s = new List<string>();
             if (p.Customers.Count > 0) s.Add("Used by " + string.Join(", ", p.Customers.ToArray()) + ".");
             else if (p.IsYourStorage) s.Add("Customers made with Hosted storage use it.");
-            s.Add("Published there: " + (reading && p.State == UpdateState.NotRead ? "reading..." : p.VersionText) + ".");
+            s.Add("There now: " + (reading && p.State == UpdateState.NotRead ? "reading..." : p.VersionText) + ".");
             if (p.State == UpdateState.Failed && p.Problem.Length > 0) s.Add(p.Problem);
-            if (p.CanWrite) s.Add(p.IsFolder ? "This PC writes to the folder." : "This PC can publish here.");
-            else s.Add("Cannot publish from this PC yet. " + PublishAccess.ShortMissing(p.Missing));
+            if (p.CanWrite) s.Add(p.IsFolder ? "This PC writes to the folder." : "This PC can put versions here.");
+            else s.Add("This PC cannot put versions here yet. " + PublishAccess.ShortMissing(p.Missing));
             if (!p.Confirmed) s.Add("Taken from the viewer link of the customer: its agents are expected to check here.");
             string said;
             if (says.TryGetValue(p.Key, out said) && said.Length > 0) return Txt.Sentences(s.ToArray()) + "\n" + said;
@@ -237,12 +237,12 @@ namespace TrackVice
             foreach (PlaceRow r in rows) if (r.Tick != null) ticks[r.Place.Key] = r.Tick.On;
             ClearItems();
             rows.Clear();
-            Add(new SectionTitle("Signing key"));
+            Add(new SectionTitle("Signature"));
             Add(keyRow);
             Add(detailsBox);
-            Add(new SectionTitle("Version to publish"));
+            Add(new SectionTitle("Version for the devices"));
             Add(exeRow);
-            Add(new SectionTitle("Publish to"));
+            Add(new SectionTitle("Where the devices fetch it"));
             foreach (UpdateLocation p in places)
             {
                 PlaceRow r = MakeRow(p);
@@ -382,12 +382,12 @@ namespace TrackVice
                 note = null;
                 if (reads && open != null) ReadAll();
                 else ApplyDefaults();
-                Say(res.Message + " Reading what is published there...");
+                Say(res.Message + " Reading what is there...");
                 return;
             }
             if (res.Outcome == AccessOutcome.AskContainer)
             {
-                if (MessageBox.Show(this, res.Message, "Publish agent update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { GetAccess(p, true); return; }
+                if (MessageBox.Show(this, res.Message, "Update the agents", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { GetAccess(p, true); return; }
                 says[p.Key] = "The container " + p.Container + " was not created. Nothing was changed in Azure.";
                 BuildAll();
                 return;
@@ -425,7 +425,7 @@ namespace TrackVice
             if (AnotherOn)
             {
                 UpdateLocation o = UpdateLocations.FromLink(link.Text);
-                if (link.Text.Trim().Length == 0) problem = "Enter a link or a folder to publish to, or turn Another link or folder off.";
+                if (link.Text.Trim().Length == 0) problem = "Enter a link or a folder, or turn Another place off.";
                 else if (o == null) problem = "Enter a link that starts with https://, or a folder such as \\\\server\\share\\agent.";
                 else if (!o.CanWrite) problem = o.Missing;
                 else l.Add(o);
@@ -440,7 +440,7 @@ namespace TrackVice
             List<UpdateLocation> chosen = Chosen(out problem);
             bool ok = File.Exists(exePath) && SemVer.OfFile(exePath) != null;
             bPublish.Enabled = ok && chosen.Count > 0 && !busy && problem == null;
-            string idle = places.Count == 0 && !AnotherOn ? (Features.HostedOffered(false) ? "Set up Hosted storage, or use a link or folder you have, to publish." : "Run Set up a customer, or use a link or folder you have, to publish.") : "Turn on at least one place.";
+            string idle = places.Count == 0 && !AnotherOn ? (Features.HostedOffered(false) ? "Set up Hosted storage, or use a link or folder you have." : "Run Set up a customer, or use a link or folder you have.") : "Turn on at least one place.";
             publishRow.Desc = note ?? (problem != null ? problem : !ok ? "The version of TrackVice.exe could not be read. Choose another file." : chosen.Count == 0 ? idle
                 : "Puts this TrackVice in " + chosen.Count + (chosen.Count == 1 ? " place" : " places") + " for the devices to download, signed by this PC (TrackVice-<version>.exe and agent/latest.json). Devices that have TrackVice look every 6 hours and never install an older version.");
             publishRow.Invalidate();
@@ -454,12 +454,12 @@ namespace TrackVice
             catch (Exception) { }
             publicKey = k != null ? UpdateKeys.PublicKey(k) : null;
             if (k != null) k.Dispose();
-            bKey.Text = publicKey != null ? "Details" : "Create key";
+            bKey.Text = publicKey != null ? "Details" : "Create signature";
             bKey.AutoWidth();
             bKey.Width += Dpi.S(8);
             keyRow.Desc = publicKey != null
-                ? "The signature of this PC for what it publishes: devices install only a TrackVice signed with it. Made and kept on this PC, encrypted for your Windows account."
-                : "No key yet. Create it here, or it is made when you publish the first time. Devices only install a version signed with it.";
+                ? "Made on this PC; it signs the TrackVice versions the devices accept. Kept on this PC, encrypted for your Windows account."
+                : "None yet. Create it here, or it is made the first time Update the agents runs. Devices only install a version signed with it.";
             keyDetails.Desc = publicKey != null
                 ? "Fingerprint " + UpdateKeys.Fingerprint(publicKey) + ". With the script setup from links, copy the public key into $UpdateKey in Install-TrackViceAgent.ps1."
                 : "";
@@ -481,7 +481,7 @@ namespace TrackVice
             using (OpenFileDialog d = new OpenFileDialog())
             {
                 d.Filter = "TrackVice|TrackVice*.exe|Programs|*.exe";
-                d.Title = "Choose the TrackVice.exe to publish";
+                d.Title = "Choose the TrackVice.exe for the devices";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 exePath = d.FileName;
             }
@@ -508,7 +508,7 @@ namespace TrackVice
             if (publish)
             {
                 chosen = Chosen(out problem);
-                if (problem == null && chosen.Count == 0) problem = "Turn on at least one place to publish to.";
+                if (problem == null && chosen.Count == 0) problem = "Turn on at least one place.";
                 if (problem != null) { Say(problem); return; }
             }
             bool other = AnotherOn;
@@ -516,7 +516,7 @@ namespace TrackVice
             string exe = exePath;
             busy = true;
             bPublish.Enabled = bKey.Enabled = false;
-            Say(publish ? "Publishing..." : "Creating the key...");
+            Say(publish ? "Putting it there..." : "Creating the signature...");
             Thread th = new Thread(delegate ()
             {
                 string result;
@@ -527,7 +527,7 @@ namespace TrackVice
                     bool created;
                     using (RSACryptoServiceProvider key = UpdateKeys.LoadOrCreate(keys, out created))
                     {
-                        if (!publish) result = "The key is created. Copy it into $UpdateKey before you publish.";
+                        if (!publish) result = "The update signature is created. Copy its public key into $UpdateKey before you update the agents.";
                         else
                         {
                             version = SemVer.OfFile(exe);
@@ -541,13 +541,13 @@ namespace TrackVice
                             List<UpdateLocation> done = new List<UpdateLocation>();
                             foreach (PublishLine l in lines) if (l.Outcome == PublishOutcome.Published || l.Already) done.Add(l.Place);
                             if (done.Count > 0) UpdateLocations.SaveSettings(done, mdm, key, DateTime.UtcNow, to);
-                            if (created) result += " A new key was made: copy it into $UpdateKey, or the agents ignore this version.";
+                            if (created) result += " A new update signature was made: copy its public key into $UpdateKey, or the agents ignore this version.";
                             foreach (PublishLine l in lines) result += "\n" + l.Full;
                             foreach (string pl in pages) result += "\n" + pl;
                         }
                     }
                 }
-                catch (Exception ex) { result = "Not published: " + ex.Message; }
+                catch (Exception ex) { result = "The devices did not get it: " + ex.Message; }
                 try
                 {
                     BeginInvoke((MethodInvoker)delegate
@@ -574,8 +574,8 @@ namespace TrackVice
         void ShowMdm()
         {
             mdmRow.Desc = tMdm.On
-                ? "On: agents send their MDM event logs and a PolicyVice snapshot by themselves when MDM errors appear. Publish, or Save to the places, writes this to agent/settings.json in the places turned on above, signed with the update key."
-                : "Off: the agents of the places turned on above send no MDM pack, and Collect diagnostics leaves the event logs and the snapshot out. Agents that run follow it within 10 minutes once it is saved. Publish, or Save to the places, writes it.";
+                ? "On: agents send their MDM event logs and a PolicyVice snapshot by themselves when MDM errors appear. Update the agents, or Save to the places, writes this to agent/settings.json in the places turned on above, signed by this PC."
+                : "Off: the agents of the places turned on above send no MDM pack, and Collect diagnostics leaves the event logs and the snapshot out. Agents that run follow it within 10 minutes once it is saved. Update the agents, or Save to the places, writes it.";
             mdmRow.Invalidate();
             Relayout();
         }

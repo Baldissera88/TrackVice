@@ -30,14 +30,14 @@ namespace TrackVice
         public bool ReplaceVaultKey(string vaultFingerprint, string localFingerprint)
         {
             string text = VaultSetup.AskReplaceVault + "\n\n"
-                + (vaultFingerprint == null ? "This account cannot read the key in the vault, so TrackVice cannot tell whether it is the same as the one on this PC." : "Update key in the vault: " + vaultFingerprint)
-                + "\nUpdate key on this PC: " + localFingerprint + "\n\nReplace the key in the vault? No leaves it as it is.";
+                + (vaultFingerprint == null ? "This account cannot read the update signature in the vault, so TrackVice cannot tell whether it is the same as the one on this PC." : "Update signature in the vault: " + vaultFingerprint)
+                + "\nUpdate signature on this PC: " + localFingerprint + "\n\nReplace the one in the vault? No leaves it as it is.";
             return Yes(text, "Save my setup to the vault");
         }
 
         public bool ReplaceLocalKey(string localFingerprint, string vaultFingerprint)
         {
-            string text = VaultSetup.AskReplaceLocal + "\n\nUpdate key on this PC: " + localFingerprint + "\nUpdate key in the vault: " + vaultFingerprint + "\n\nReplace the key on this PC? No keeps it.";
+            string text = VaultSetup.AskReplaceLocal + "\n\nUpdate signature on this PC: " + localFingerprint + "\nUpdate signature in the vault: " + vaultFingerprint + "\n\nReplace the one on this PC? No keeps it.";
             return Yes(text, "Get my setup from the vault");
         }
 
@@ -168,7 +168,7 @@ namespace TrackVice
 
         List<SettingRow> SetupRows()
         {
-            if (demo && setupStatus.StartsWith("Not read", StringComparison.Ordinal)) setupStatus = "The vault holds: storage account contosoagents, update key 3A 5F 91 C2 0B 7E 44 D8.";
+            if (demo && setupStatus.StartsWith("Not read", StringComparison.Ordinal)) setupStatus = "The vault holds: storage account contosoagents, update signature 3A 5F 91 C2 0B 7E 44 D8.";
             if (bSetSave == null)
             {
                 bSetSave = Button("Save my setup to the vault", delegate { SetupSave(); });
@@ -180,7 +180,7 @@ namespace TrackVice
             setupStrips = new ButtonStrip[] { strip };
             List<SettingRow> l = new List<SettingRow>();
             SettingRow main = new SettingRow(Glyphs.Save, "My setup in the vault",
-                "Hosted storage settings and the update key of this PC, as two secrets in the vault. A PC you sign in on gets them, and can then publish. Save needs the role Key Vault Secrets Officer. Nothing in the vault is deleted.", strip);
+                "Hosted storage settings and the update signature of this PC, as two secrets in the vault. A PC you sign in on gets them, and can then update the agents. Save needs the role Key Vault Secrets Officer. Nothing in the vault is deleted.", strip);
             main.WrapAccessory = true;
             l.Add(main);
             l.Add(new SettingRow(Glyphs.Info, "What the vault holds", setupStatus, null));
@@ -285,14 +285,14 @@ namespace TrackVice
     public sealed partial class PublishDialog
     {
         Collapsible vaultRow;
-        public const string OtherKeyMarker = "is signed with another update key than the one on this PC";
+        public const string OtherKeyMarker = "is signed with another update signature than the one on this PC";
 
         // A row with the button "Get the update key from the vault", shown when the message says the key is another one.
         void AddVaultRow()
         {
-            FlatButton b = SmallButton("Get the update key from the vault", delegate { GetKeyFromVault(); });
-            vaultRow = new Collapsible(new SettingRow(Glyphs.Shield, "The update key is in your Key Vault",
-                "Another PC made the key that signed the published version. Get it from the vault to publish from this PC. If this PC has another key, you are asked first.", b));
+            FlatButton b = SmallButton("Get the update signature from the vault", delegate { GetKeyFromVault(); });
+            vaultRow = new Collapsible(new SettingRow(Glyphs.Shield, "The update signature is in your Key Vault",
+                "Another PC made the signature that signed the version for the devices. Get it from the vault to update the agents from this PC. If this PC has another signature, you are asked first.", b));
             vaultRow.Shown = false;
             Add(vaultRow);
         }

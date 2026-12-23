@@ -218,7 +218,7 @@ namespace TrackVice.Tests
 
                 Sign(w.At(a.ReadLink), other, "2.0.3");
                 UpdateLocations.Refresh(a, w.Open, pub);
-                T.Check(a.OtherKey && !a.Wanted("2.0.4") && a.VersionText.Contains("another update key"), "another key is seen, shown and not ticked");
+                T.Check(a.OtherKey && !a.Wanted("2.0.4") && a.VersionText.Contains("another update signature"), "another key is seen, shown and not ticked");
 
                 UpdateLocation r = new UpdateLocation();
                 r.Key = "r"; r.WriteLink = Link("r", "c", "cw");
@@ -311,7 +311,7 @@ namespace TrackVice.Tests
             List<PublishLine> lines = UpdateLocations.PublishTo(new UpdateLocation[] { y, k, n, f, s, newer, dup, legacy }, exe, "2.0.4", key, Now, w.Open);
             T.Eq(8, lines.Count, "publish: a line for every place");
             T.Eq(PublishOutcome.Published, lines[0].Outcome, "publish: Hosted storage took it");
-            T.Check(lines[0].Text.Contains("published 2.0.4") && !lines[0].Text.Contains("SHA-256"), "publish: customers with a customer code need nothing more for new devices");
+            T.Check(lines[0].Text.Contains("got 2.0.4") && !lines[0].Text.Contains("SHA-256"), "publish: customers with a customer code need nothing more for new devices");
             Mem ym = w.At(y.ReadLink);
             UpdateManifest m = UpdateManifest.Parse(ym.Files["agent/latest.json"]);
             T.Check(m.Version == "2.0.4" && m.Verify(UpdateKeys.PublicKey(key)) && ym.Files.ContainsKey("agent/TrackVice-2.0.4.exe"), "publish: latest.json is signed and the exe is there");
@@ -337,20 +337,20 @@ namespace TrackVice.Tests
             T.Check(lines[7].Text.Contains("SHA-256") && lines[7].Text.Contains("Update the script in Intune") && lines[7].Text.Contains("not replaced"), "publish: a fixed script is told that new devices keep its exe, and how to change it");
 
             string banner = UpdateLocations.Summary(lines, "2.0.4");
-            T.Check(banner.StartsWith("Published 2.0.4 to 2 places: Hosted storage, legacy/trackvice-agent."), "banner names the places: " + banner);
-            T.Check(banner.Contains("1 place had it already: same/trackvice-agent") && banner.Contains("Not published to 5 places"), "banner counts the others, and a place that had it already is not a failure: " + banner);
+            T.Check(banner.StartsWith("TrackVice 2.0.4 is there for the devices in 2 places: Hosted storage, legacy/trackvice-agent."), "banner names the places: " + banner);
+            T.Check(banner.Contains("1 place had it already: same/trackvice-agent") && banner.Contains("5 places did not get it: see below."), "banner counts the others, and a place that had it already is not a failure: " + banner);
             List<PublishLine> one = new List<PublishLine>();
             one.Add(lines[0]);
-            T.Eq("Published 2.0.4 to 1 place: Hosted storage.", UpdateLocations.Summary(one, "2.0.4"), "banner for one place");
+            T.Eq("TrackVice 2.0.4 is there for the devices in 1 place: Hosted storage.", UpdateLocations.Summary(one, "2.0.4"), "banner for one place");
             List<PublishLine> bad = new List<PublishLine>();
             bad.Add(lines[3]);
-            T.Check(UpdateLocations.Summary(bad, "2.0.4").StartsWith("Not published: fabrikam/trackvice-agent: failed:"), "banner for one failure");
+            T.Check(UpdateLocations.Summary(bad, "2.0.4").StartsWith("The devices did not get it: fabrikam/trackvice-agent: failed:"), "banner for one failure");
             {
                 PublishLine a = new PublishLine(); a.Place = new UpdateLocation(); a.Outcome = PublishOutcome.Skipped; a.Already = true;
                 List<PublishLine> only = new List<PublishLine> { a };
                 T.Check(UpdateLocations.Summary(only, "2.0.10").Contains("is already in"), "banner when every place has it: " + UpdateLocations.Summary(only, "2.0.10"));
             }
-            T.Eq("Published 1.4.0 to 1 place: Hosted storage. Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.", UpdateLocations.Done("1.4.0", new string[] { "Hosted storage" }), "banner after publishing to Hosted storage");
+            T.Eq("TrackVice 1.4.0 is there for the devices in 1 place: Hosted storage. Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.", UpdateLocations.Done("1.4.0", new string[] { "Hosted storage" }), "banner after publishing to Hosted storage");
 
             // A place with no read link is published without a key check.
             UpdateLocation blind = new UpdateLocation();
@@ -402,11 +402,11 @@ namespace TrackVice.Tests
             for (int i = 1; i <= 5; i++) devs.Add(Dev("Adatum_2026_A1", "MAN-PC" + i, "1.11.11"));
             devs.Add(Dev("", "OWN-PC1", "2.0.4"));
             string text = Text(devs, places, "2.0.4", "2.0.4");
-            T.Eq("Adatum_2026_A1: 5 agents on 1.11.11; " + Adatum + "/trackvice-agent has nothing published (publish here). 1 agent on 2.0.4; Hosted storage has 2.0.4.", text, "overview: a location that has nothing is named and flagged");
+            T.Eq("Adatum_2026_A1: 5 agents on 1.11.11; " + Adatum + "/trackvice-agent has no version yet (update here). 1 agent on 2.0.4; Hosted storage has 2.0.4.", text, "overview: a location that has nothing is named and flagged");
 
             m.State = UpdateState.Published; m.Version = "2.0.3";
             text = Text(devs, places, "2.0.4", "2.0.4");
-            T.Check(text != null && text.Contains(Adatum + "/trackvice-agent has 2.0.3 (publish here)."), "overview: a location that is behind is flagged: " + text);
+            T.Check(text != null && text.Contains(Adatum + "/trackvice-agent has 2.0.3 (update here)."), "overview: a location that is behind is flagged: " + text);
             T.Check(text != null && text.Contains("Older agents update within 6 hours."), "overview: and older agents are told they update");
 
             m.WriteLink = "";
@@ -419,7 +419,7 @@ namespace TrackVice.Tests
             cur.Add(Dev("Adatum_2026_A1", "MAN-PC1", "2.0.4"));
             cur.Add(Dev("", "OWN-PC1", "2.0.4"));
             m.Version = "2.0.4";
-            T.Eq("All 2 agents are on 2.0.4, the version published.", Text(cur, places, "2.0.4", "2.0.4"), "overview: all current says so");
+            T.Eq("All 2 agents are on 2.0.4, the version that is there for the devices.", Text(cur, places, "2.0.4", "2.0.4"), "overview: all current says so");
 
             // Several customers in one location, and mixed versions.
             m.Customers.Add("Contoso");

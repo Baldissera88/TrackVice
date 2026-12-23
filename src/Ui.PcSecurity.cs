@@ -94,7 +94,7 @@ namespace TrackVice
             l.Add(new SectionTitle("This PC"));
             if (lines == null)
             {
-                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Checking…", "TrackVice reads the permissions of its folders, the update key, the kept sign-ins and the policy. Nothing is changed."));
+                l.Add(new StatusCard(StatusCard.Kinds.Waiting, "Checking…", "TrackVice reads the permissions of its folders, the update signature, the kept sign-ins and the policy. Nothing is changed."));
                 return;
             }
             CheckLevel o = SetupCheck.Overall(lines);

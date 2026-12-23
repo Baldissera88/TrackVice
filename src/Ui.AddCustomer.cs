@@ -1096,7 +1096,7 @@ namespace TrackVice
                 publishNote.Dock = DockStyle.Right;
                 publishNote.PublishClicked += Safe.Wrap(delegate
                 {
-                    publishNote.Say("Publishing TrackVice " + running + " to Hosted storage...", false);
+                    publishNote.Say("Putting TrackVice " + running + " in Hosted storage...", false);
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok)
                     {
                         if (ok) publishNote.Visible = false;

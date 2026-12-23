@@ -153,7 +153,7 @@ namespace TrackVice.Tests
             T.Check(OwnPublish.Needed(o, null, "1.1.3"), "publish prompt: nothing published yet");
             T.Check(!OwnPublish.Needed(null, "1.1.2", "1.1.3"), "publish prompt: not without Hosted storage");
             T.Check(!OwnPublish.Needed(o, "1.1.3-beta1", "1.1.3-beta1"), "publish prompt: same pre-release");
-            T.Eq("TrackVice 1.1.4 is not published to Hosted storage.", OwnPublish.Prompt("1.1.4"), "publish prompt: text");
+            T.Eq("TrackVice 1.1.4 is not in Hosted storage for the devices.", OwnPublish.Prompt("1.1.4"), "publish prompt: text");
         }
 
         static FakeWeb Intune(bool groupThere, bool scriptThere)
@@ -403,7 +403,7 @@ namespace TrackVice.Tests
             T.Check(!run2.KeyCreated && run2.PublishedNow, "Hosted storage: the key that is there is used, and the running version is published over an older one");
             T.Eq(2, w2.Count("PUT", ".blob.core.windows.net/"), "Hosted storage: its exe and latest.json");
             T.Eq("1.1.4", run2.Result.PublishedVersion, "Hosted storage: the published version follows");
-            T.Check(string.Join("\n", run2.Done.ToArray()).Contains("over 1.1.3"), "Hosted storage: and it says what it replaced");
+            T.Check(string.Join("\n", run2.Done.ToArray()).Contains("replaced 1.1.3"), "Hosted storage: and it says what it replaced");
             FakeWeb w4 = new FakeWeb();
             w4.On("PUT", "/blobServices/default/containers/trackvice-agent", 409, "{}");
             w4.On("POST", "/listKeys", 200, "{\"keys\":[{\"keyName\":\"key1\",\"permissions\":\"FULL\",\"value\":\"" + Key + "\"}]}");

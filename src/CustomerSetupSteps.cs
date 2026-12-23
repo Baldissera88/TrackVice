@@ -100,7 +100,7 @@ namespace TrackVice
             s = Set(s, "MaxDays", v.MaxDays.ToString(CultureInfo.InvariantCulture));
             s = Set(s, "MaxAgeHours", v.MaxAgeHours.ToString(CultureInfo.InvariantCulture));
             s = Set(s, "Alert", Quote(Checked("alert link", v.Alert)));
-            s = Set(s, "UpdateKey", Quote(Checked("update key", v.UpdateKey)));
+            s = Set(s, "UpdateKey", Quote(Checked("update signature", v.UpdateKey)));
             s = Set(s, "UpdateLink", Quote(Checked("update link or path", v.UpdateLink)));
             return s;
         }
@@ -309,7 +309,7 @@ namespace TrackVice
                 UpdateKey = UpdateKeys.PublicKey(key);
                 UpdateManifest m = ShareStorage.Publish(Share, exe, version, key, nowUtc);
                 PublishedVersion = m.Version;
-                if (created) Done.Add("A new update key was made for this PC");
+                if (created) Done.Add("A new update signature was made for this PC");
             }
             DownloadChecked = File.Exists(Path.Combine(Path.Combine(Share, ShareStorage.AgentFolder), ShareStorage.ExeName));
             Done.Add("TrackVice.exe and TrackVice " + PublishedVersion + " (signed) in " + ShareStorage.AgentDir(Share) + ", SHA-256 " + ExeSha256);

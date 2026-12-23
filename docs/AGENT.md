@@ -77,7 +77,7 @@ Setups made before customer codes, with a storage account and links per customer
 
 - [What is where: the storage layout](#what-is-where-the-storage-layout)
 - [New TrackVice versions](#new-trackvice-versions)
-  - [What does Publish do?](#what-does-publish-do)
+  - [What does Update the agents do?](#what-does-update-the-agents-do)
 - [Agent updates](#agent-updates)
   - [Update locations](#update-locations)
 - [Customer storage](#customer-storage)
@@ -115,7 +115,7 @@ Setups made before customer codes, with a storage account and links per customer
 ```text
 Your PC                     Intune platform script             Device                                  Hosted storage
 -------                     ----------------------             ------                                  ------------
-Publish TrackVice   ------------------------------------------------------------------------------>  trackvice-agent
+Update the agents   ------------------------------------------------------------------------------>  trackvice-agent
                             Install-TrackViceAgent.ps1  --->   reads agent/latest.json, checks the     agent/latest.json
                             ($Customer = 'tv1:...')            signature, downloads TrackVice.exe,     agent/TrackVice-<version>.exe
                                                                checks size and SHA-256
@@ -135,7 +135,7 @@ TrackVice lists and follows it  <-----------------------------------------------
 | Idle | With nothing running and nothing new for 30 minutes it reads every 15 seconds and uploads every 10 minutes, or when something changed. It wakes up when something starts, such as account setup after pre-provisioning |
 | Logs | Uploads a zip of the device's logs when something fails, when it goes idle and at the end. See [Logs from the device](#logs-from-the-device) |
 | Alerts | With an alert link, posts to Teams when something fails and when the deployment is finished. See [Alerts in Teams](#alerts-in-teams) |
-| History record | From 2.9.2: when the deployment is done (a task sequence agent: when it ends) it writes one small record, `history/<session>.json` (a task sequence one per run, `history/<session>~<start>.json`), only when the signed `agent/history.json` where it reads its updates says on for its storage account (published once a lifecycle rule deletes the records), with the same upload link, and again if something new ran and ended. It holds the device name, tenant, kind, profile or task sequence, times, result, number of items, the failed item's name, ID and error code, and its version: no log lines, command lines or user names. Kept 13 months (rule `trackvice-history`), so Statistics and reports reach back a year. A store that refuses it (a receiver of your own) is tried a few times and then left alone; the session upload is never held up. Agents before 2.9.2 write none: publish 2.9.2 so they update. See [PRIVACY.md](PRIVACY.md#history-records) |
+| History record | From 2.9.2: when the deployment is done (a task sequence agent: when it ends) it writes one small record, `history/<session>.json` (a task sequence one per run, `history/<session>~<start>.json`), only when the signed `agent/history.json` where it reads its updates says on for its storage account (written once a lifecycle rule deletes the records), with the same upload link, and again if something new ran and ended. It holds the device name, tenant, kind, profile or task sequence, times, result, number of items, the failed item's name, ID and error code, and its version: no log lines, command lines or user names. Kept 13 months (rule `trackvice-history`), so Statistics and reports reach back a year. A store that refuses it (a receiver of your own) is tried a few times and then left alone; the session upload is never held up. Agents before 2.9.2 write none: run Update the agents with 2.9.2 so they update. See [PRIVACY.md](PRIVACY.md#history-records) |
 | Updates | Checks the place in its customer code (Hosted storage, or the customer's own storage account) for a newer signed TrackVice at start, every 30 minutes during a deployment and every 6 hours after it, and replaces itself. When the new version does not start within 3 minutes (for example because AppLocker or App Control for Business blocks it), the version it had is put back and the new one is not tried again on that device; a newer one is. A check that failed for a passing reason is tried again sooner. See [New TrackVice versions](#new-trackvice-versions) |
 | End | 48 hours after the deployment is done it uploads one last time and removes its task, its registry key and its folder (TrackVice.exe itself at the next restart). Something new that starts in that time, such as an app or a restart, makes it count again when that is done. After pre-provisioning it waits for the user phase without counting. In any case it removes itself 30 days after it was installed |
 
@@ -151,7 +151,7 @@ Each sign-in asks for an account with a role, and for consent in the tenant. **A
 |---|---|---|---|---|
 | Hosted storage, a new account | Your Azure account, with the public client of Azure PowerShell | Contributor or Owner on the subscription | None to ask for | An Owner of the subscription: in the Azure portal, open the subscription, then Access control (IAM) and Add role assignment |
 | Hosted storage, an existing account | Your Azure account | Storage Account Contributor on the storage account | None to ask for | An Owner of the storage account, its resource group or the subscription, in the same way |
-| Add customer and Publish, when the account key is not kept | Your Azure account | Storage Account Contributor on the Hosted storage account, to read its key | None to ask for | As above |
+| Add customer and Update the agents, when the account key is not kept | Your Azure account | Storage Account Contributor on the Hosted storage account, to read its key | None to ask for | As above |
 | Add customer, the Intune part | An account in the customer's tenant | Intune Administrator, or an Intune role that can add and assign platform scripts. To make the group: the right to make groups, which every user has unless the tenant limited it, or the Groups Administrator role. A dynamic group needs Microsoft Entra ID P1 (or Intune for Education) in the tenant | Admin consent for the delegated permissions `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | For the consent: a Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator. For the Intune Administrator role: a Global Administrator or Privileged Role Administrator, in Roles and administrators in the Microsoft Entra admin center. For an Intune role: an Intune Role Administrator |
 | Customer code…, Update the script in Intune | An account in the customer's tenant | The same Intune role | Admin consent for `DeviceManagementScripts.ReadWrite.All` | As above |
 | Set up a customer or Add customer, with customer storage | An account in the customer's tenant, a guest account there too | Contributor on a subscription or resource group for a new account, or Storage Account Contributor on an existing one | None to ask for | An Owner of the customer's subscription |
@@ -177,15 +177,15 @@ The roles and the consent were checked against Microsoft's documentation: [Azure
 
 For a PC that has Hosted storage set up. A new PC does not see these windows, and Set up a customer does not use them.
 
-**Two places for the data.** Customer storage, the default, is described at the top of this guide and in [Customer storage](#customer-storage). The other is **Hosted storage**: one storage account in your Azure that holds all your customers, which the separate windows (Hosted storage, Add customer) set up. With Hosted storage the data of every customer is kept in your subscription, so you are their data processor. **Hosted storage is coming later for new setups**: where it would be set up it is shown greyed out with **Coming later**, and Add customer, which needs it, is greyed out too. A PC that has Hosted storage set up keeps all of it: Settings, Publish, Check my setup, New links, agent updates and its customers work as before. The picture below, and most of this guide, show Hosted storage; the customer code, the script and the agent work the same with both.
+**Two places for the data.** Customer storage, the default, is described at the top of this guide and in [Customer storage](#customer-storage). The other is **Hosted storage**: one storage account in your Azure that holds all your customers, which the separate windows (Hosted storage, Add customer) set up. With Hosted storage the data of every customer is kept in your subscription, so you are their data processor. **Hosted storage is coming later for new setups**: where it would be set up it is shown greyed out with **Coming later**, and Add customer, which needs it, is greyed out too. A PC that has Hosted storage set up keeps all of it: Settings, Update the agents, Check my setup, New links, agent updates and its customers work as before. The picture below, and most of this guide, show Hosted storage; the customer code, the script and the agent work the same with both.
 
 ```text
  YOUR PC                               YOUR AZURE                         THE DEVICE
  -------------------------             ----------                         ----------
  1. Hosted storage (once)  ----------->  storage account
- 2. Publish TrackVice    ----------->    trackvice-agent/                 (downloads TrackVice from here,
-    signed with your                       agent/latest.json               checks the signature)
-    update key                             agent/TrackVice-<version>.exe
+ 2. Update the agents    ----------->    trackvice-agent/                 (downloads TrackVice from here,
+    signed by your PC                      agent/latest.json               checks the signature)
+                                           agent/TrackVice-<version>.exe
  3. Add customer (per customer)  ---->    tv-<customer>/  (private)
         makes the customer code
                   |
@@ -200,7 +200,7 @@ For a PC that has Hosted storage set up. A new PC does not see these windows, an
 In words:
 
 1. With Hosted storage, you set it up once: one storage account in your own Azure for all customers. (With customer storage, Set up a customer makes one account per customer instead.)
-2. You **publish** TrackVice to it. Devices download only a TrackVice signed with the update key on your PC.
+2. **Update the agents** puts TrackVice in it. Devices download only a TrackVice signed by your PC.
 3. For each customer you **add a customer**. That makes a private container, two links and one **customer code**.
 4. The **customer code** goes into an Intune platform script (Autopilot) or a task sequence step (SCCM). It is the only value in the script, so the script never needs a new hash.
 5. The agent on the device **uploads** its session to the customer's container while it deploys, and removes itself when it is done.
@@ -229,10 +229,10 @@ When it is done, the page lists what was made and what to do next, and **Check s
 | Storage account | For a new one: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access. An existing account keeps its settings. Allow storage account key access must be on |
 | Container `trackvice-agent` | Private. TrackVice versions for the devices: `agent/latest.json` and `agent/TrackVice-<version>.exe`. A container that is there already is left as it is |
 | On this PC | The account name, the account key, a Read link and a Create and Write link to `trackvice-agent`, valid 5 years. Encrypted for your Windows account with DPAPI, in the TrackVice settings of your Windows user |
-| The update key | Made when this PC has none. The private key stays in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account. It is the same key as for [Agent updates](#agent-updates) |
-| First version | When `trackvice-agent` has no `agent/latest.json`, the running TrackVice.exe is published to it, signed with the update key |
+| The update signature | Made when this PC has none. The private key stays in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account. It is the same key as for [Agent updates](#agent-updates) |
+| First version | When `trackvice-agent` has no `agent/latest.json`, the running TrackVice.exe is put there, signed by this PC |
 
-The account key is kept so Add customer can make a container for each customer and sign its links without a new sign-in. Treat this PC and your Windows account like the key. If you would rather not keep it, turn on **Ask for Azure sign-in when adding a customer**: the key is then not kept, and Add customer and Publish sign in to Azure and read the key only for that run.
+The account key is kept so Add customer can make a container for each customer and sign its links without a new sign-in. Treat this PC and your Windows account like the key. If you would rather not keep it, turn on **Ask for Azure sign-in when adding a customer**: the key is then not kept, and Add customer and Update the agents sign in to Azure and read the key only for that run.
 
 ### Check security
 
@@ -249,11 +249,11 @@ The account key is kept so Add customer can make a container for each customer a
 
 After you add the rule, check in the portal under **Lifecycle management** that it is there. A rule can take up to a day before it first runs.
 
-Settings shows the account, the date the links expire, and the version published for the devices. **Publish** publishes the running TrackVice when it is newer. **Set up again** signs new links, for example before they expire. **Remove** forgets the key and the links on this PC only. Nothing in Azure is deleted, and devices keep working.
+Settings shows the account, the date the links expire, and the version that is there for the devices. **Update the agents** puts the running TrackVice there when it is newer. **Set up again** signs new links, for example before they expire. **Remove** forgets the key and the links on this PC only. Nothing in Azure is deleted, and devices keep working.
 
 ## Same setup on every PC: Key Vault
 
-Hosted storage, the update key and your customers live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, another PC gets the same setup after one Entra ID sign-in, and can then publish and add customers like the first one.
+Hosted storage, the update signature and your customers live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, another PC gets the same setup after one Entra ID sign-in, and can then update the agents and add customers like the first one.
 
 **What you need**
 
@@ -270,7 +270,7 @@ TrackVice says it plainly when the role is missing: "Your account needs the role
 
 1. Open **Settings > Customers > Key Vault**. Enter the name of the vault or its address (`https://<name>.vault.azure.net`) and press **Sign in**.
 2. Press **Save customers to the vault** and pick the customers. One secret is made for each.
-3. In **My setup in the vault**, press **Save my setup to the vault**. That saves Hosted storage (the account, the links and the account key) and the update key, as two secrets: `trackvice-setup-storage` and `trackvice-setup-updatekey`.
+3. In **My setup in the vault**, press **Save my setup to the vault**. That saves Hosted storage (the account, the links and the account key) and the update signature, as two secrets: `trackvice-setup-storage` and `trackvice-setup-updatekey`.
 
 <img src="images/trackvice-key-vault.png" width="620" alt="Customers in the Key Vault">
 
@@ -279,16 +279,16 @@ TrackVice says it plainly when the role is missing: "Your account needs the role
 **On another PC**
 
 1. Enter the same vault and press **Sign in**.
-2. Press **Get customers from the vault**, then **Get my setup from the vault**. It is also in **Publish**, when TrackVice finds that the published version was signed with another update key, and on **Get started**.
+2. Press **Get customers from the vault**, then **Get my setup from the vault**. It is also in **Update the agents**, when TrackVice finds that the version for the devices was signed with another update signature, and on **Get started**.
 
-**Check the vault** shows what it holds: the storage account and the fingerprint of the update key.
+**Check the vault** shows what it holds: the storage account and the fingerprint of the update signature.
 
 **Safe by design**
 
 - TrackVice only adds and updates. It never deletes anything in the vault.
 - It asks before it overwrites a secret that changed after your last sync.
 - It never replaces a key on the PC without asking.
-- The update key is the one secret that lets someone sign updates for every device. Give **Key Vault Secrets User** on that one secret only to the people who may publish. Azure RBAC can be set per secret. If an account can read the customers but not the update key (the vault answers 403), TrackVice says so and gets the rest. Then publish from a PC that has the key.
+- The update signature is the one secret that lets someone sign updates for every device. Give **Key Vault Secrets User** on that one secret only to the people who may update the agents. Azure RBAC can be set per secret. If an account can read the customers but not the update signature (the vault answers 403), TrackVice says so and gets the rest. Then update the agents from a PC that has it.
 - Key Vault encrypts the secrets and logs who read them. Conditional Access and MFA apply to the sign-in.
 - Each PC keeps its own copy of the setup, so it works offline.
 
@@ -445,7 +445,7 @@ It holds, as base64url of a small JSON:
 | `n` | The customer name |
 | `u` | The upload link: Create and Write on the customer's container |
 | `a` | The Read link to `trackvice-agent` in Hosted storage, where devices download TrackVice |
-| `k` | The public update key. Devices only run a TrackVice that is signed with the private key on your PC |
+| `k` | The public update signature. Devices only run a TrackVice that is signed with the private key on your PC |
 | `h` | The alert link, when there is one |
 | `m`, `keep`, `d` | 24, 48 and 30, see [The settings in the code](#the-settings-in-the-code) |
 
@@ -461,7 +461,7 @@ TrackVice keeps each code on this PC, encrypted for your Windows account. **Sett
 4. Downloads that exe to `%TEMP%`, and checks its size and SHA-256 against the signed ones.
 5. Runs `TrackVice.exe /agent-install /customer "<code>"` and reports its output and exit code.
 
-So a device always installs the newest version you published, and the script never needs a new hash.
+So a device always installs the newest version that is there for it, and the script never needs a new hash.
 
 ## Test on one device first
 
@@ -496,7 +496,7 @@ Keep the list open on your PC. The device appears during device setup. The list 
 |---|---|
 | State | How many items are done, what is running right now, and how many failed |
 | Deployment | Autopilot, task sequence, or both |
-| Agent | The TrackVice version the agent runs, with "· older" when a newer one is published. See [Agent updates](#agent-updates) |
+| Agent | The TrackVice version the agent runs, with "· older" when a newer one is there. See [Agent updates](#agent-updates) |
 | Last upload | When the device last uploaded. A running device that has been silent for 5 minutes says so: it is off, has no network, or is restarting |
 
 The period at the top (24 h, 3 d, 7 d or 30 d; 3 d at first) counts from the last upload, so a device that has not uploaded for longer is not listed. An empty list says "No deployments in this period.": choose a longer period. More in [Troubleshooting](TROUBLESHOOTING.md).
@@ -516,7 +516,7 @@ Hosted storage account
 |  New account: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access
 |
 +-- trackvice-agent                  private. What the devices download.
-|     agent/latest.json              signed with your update key
+|     agent/latest.json              signed with your update signature
 |     agent/TrackVice-<version>.exe
 |     agent/settings.json            signed: whether the agents send the MDM pack
 |
@@ -531,68 +531,70 @@ Hosted storage account
 
 | Part | Detail |
 |---|---|
-| `trackvice-agent` | Written by Publish. The devices read it with the **Read link** in the customer code |
+| `trackvice-agent` | Written by Update the agents. The devices read it with the **Read link** in the customer code |
 | `tv-<customer>` | Lowercase letters, digits and single hyphens. The devices write with the **upload link** (Create, Write). You read with the **viewer link** (Read, List). Each customer has its own two stored access policies, `upload` and `viewer`, so one customer's links can be stopped without touching the others |
 | Lifecycle rule `trackvice-customers` | Deletes blobs in containers that start with `tv-` 30 days after they last changed. Add it in **Check security** |
 | Soft delete | Container soft delete is on for 7 days, so a deleted customer container can be brought back |
 | Customer storage | Containers `trackvice` (the uploads, laid out as `tv-<customer>` above) and `trackvice-agent` (TrackVice versions, `agent/settings.json` and `agent/requests/`) in their account, with the rule `trackvice-cleanup`. See [Customer storage](#customer-storage) |
-| On your PC | The account name and key, the links, the update key and the customer codes, encrypted for your Windows account. Optionally also in your [Key Vault](#same-setup-on-every-pc-key-vault) |
+| On your PC | The account name and key, the links, the update signature and the customer codes, encrypted for your Windows account. Optionally also in your [Key Vault](#same-setup-on-every-pc-key-vault) |
 
 ## New TrackVice versions
 
-You publish a version to each place the agents read updates from: Hosted storage, and the storage account of each customer with customer storage. **Publish agent update** lists every place and publishes to all of them in one go, see [Update locations](#update-locations).
+Update the agents puts the new TrackVice in the customer's storage or share; the devices fetch it from there. A version goes to each place the agents read updates from: Hosted storage, and the storage account of each customer with customer storage. **Update the agents** lists every place and puts it in all of them in one go, see [Update locations](#update-locations).
 
-**Publish.** When TrackVice starts and the version in Hosted storage is older than the one running, a banner at the top of the window says "TrackVice <new> is installed. Your devices still get <old>." with **Publish**, **What does Publish do?** and **Later**, which hides it until the next start. The status bar says "TrackVice <version> is not published to Hosted storage." with **Publish**, also when nothing is published yet. Nothing is published until you click it. After an update from GitHub, TrackVice opens with the banner. **Settings > Agents and updates > Publish** does the same. TrackVice uploads `agent/TrackVice-<version>.exe` first and `agent/latest.json` last, signed with the update key. To publish another version, publish from that version of TrackVice.
+**Update the agents.** When TrackVice starts and the version in Hosted storage is older than the one running, a banner at the top of the window says "TrackVice <new> is installed. Your devices still get <old>." with **Update the agents**, **What does Update the agents do?** and **Later**, which hides it until the next start. The status bar says "TrackVice <version> is not in Hosted storage for the devices." with **Update the agents**, also when nothing is there yet. Nothing is put there until you click it. After an update from GitHub, TrackVice opens with the banner. **Settings > Agents and updates > Update the agents** does the same. TrackVice uploads `agent/TrackVice-<version>.exe` first and `agent/latest.json` last, signed by this PC. For another version, run Update the agents from that version of TrackVice.
 
-<img src="images/trackvice-publish.png" width="620" alt="Publish: the update key, the version and where it goes">
+<img src="images/trackvice-publish.png" width="620" alt="Update the agents: the update signature, the version and where it goes">
 
-**New devices** download the newest published version when the script runs.
+**New devices** download the newest version that is there when the script runs.
 
-**Installed agents** check `agent/latest.json` at start, every 30 minutes while the deployment runs and every 6 hours after it, and install a newer version signed with the key in their customer code. A version that is the same or older is not installed. How the replacement works is in [Agent updates](#agent-updates).
+**Installed agents** check `agent/latest.json` at start, every 30 minutes while the deployment runs and every 6 hours after it, and install a newer version signed with the update signature in their customer code. A version that is the same or older is not installed. How the replacement works is in [Agent updates](#agent-updates).
 
-**An update location that was changed.** Someone who can write to `trackvice-agent` but does not have the update key cannot make devices run anything, but could put an older signed `agent/latest.json` back to keep agents on an old version, or put one there that is not signed. The agent keeps the highest version it found signed there in `update-seen.txt` in its folder. An older one later, or one that is not signed with its key, is not used; the device's self-update state in the viewer says so ("Held back" or "The signature check failed"), and with an [alert link](#alerts-in-teams) the agent sends one alert about it. Publish agent update puts the right version back. An agent that never saw a newer version cannot tell an old one from the newest, so keep write access to the update location as narrow as the update key.
+**An update location that was changed.** Someone who can write to `trackvice-agent` but does not have the update signature cannot make devices run anything, but could put an older signed `agent/latest.json` back to keep agents on an old version, or put one there that is not signed. The agent keeps the highest version it found signed there in `update-seen.txt` in its folder. An older one later, or one that is not signed with its update signature, is not used; the device's self-update state in the viewer says so ("Held back" or "The signature check failed"), and with an [alert link](#alerts-in-teams) the agent sends one alert about it. Update the agents puts the right version back. An agent that never saw a newer version cannot tell an old one from the newest, so keep write access to the update location as narrow as the update signature.
 
-If publishing makes a new update key, because this PC had none, TrackVice says so. Codes made before have the old key, so their devices refuse the new version. See [Maintenance](#maintenance).
+If Update the agents makes a new update signature, because this PC had none, TrackVice says so. Codes made before have the old one, so their devices refuse the new version. See [Maintenance](#maintenance).
 
-### What does Publish do?
+<a id="what-does-publish-do"></a>
 
-**What does Publish do?** next to each Publish button shows this, with a drawing.
+### What does Update the agents do?
+
+**What does Update the agents do?** next to each Update the agents button shows this, with a drawing.
 
 ```text
 This PC                      Hosted storage                        Devices at your customers
 TrackVice <version>  ----->  trackvice-agent              ----->  New: at enrollment
-the update key    Publish    agent/latest.json, signed   Read    Installed agents: within 6 hours
+the update signature  Update the agents  agent/latest.json, signed  Read  Installed agents: within 6 hours
                              agent/TrackVice-<version>.exe
 ```
 
-**What is sent.** This TrackVice.exe, as agent/TrackVice-&lt;version&gt;.exe, and agent/latest.json, which names that version, its size and its SHA-256 and is signed with the update key on this PC. The exe goes first and agent/latest.json last. Nothing else is sent, and only to trackvice-agent in Hosted storage.
+**What is sent.** This TrackVice.exe, as agent/TrackVice-&lt;version&gt;.exe, and agent/latest.json, which names that version, its size and its SHA-256 and is signed by this PC. The exe goes first and agent/latest.json last. Nothing else is sent, and only to trackvice-agent in Hosted storage.
 
-**Who gets it, and when.** New devices: the platform script reads agent/latest.json when it runs at enrollment, checks the signature, size and SHA-256, and installs that version. Installed agents: they check at their start, every 30 minutes during the deployment and every 6 hours after it, and install it when it is newer than their own and signed with the key in their customer code. The platform script in Intune is not changed. The agent in an SCCM task sequence does not update itself: its package decides the version.
+**Who gets it, and when.** New devices: the platform script reads agent/latest.json when it runs at enrollment, checks the signature, size and SHA-256, and installs that version. Installed agents: they check at their start, every 30 minutes during the deployment and every 6 hours after it, and install it when it is newer than their own and signed with the update signature in their customer code. The platform script in Intune is not changed. The agent in an SCCM task sequence does not update itself: its package decides the version.
 
 **What is not affected.** Your customers' containers with their sessions and logs, the customer codes and links, the scripts in Intune, and GitHub.
 
 ### Update locations
 
-A customer can have its own storage account or a share, so the agents of different customers do not always check the same place. Publish agent update lists every place where the agents of your customers check for updates, and publishes to all of them in one go.
+A customer can have its own storage account or a share, so the agents of different customers do not always check the same place. Update the agents lists every place where the agents of your customers check for updates, and puts the new TrackVice in all of them in one go.
 
-For each customer TrackVice takes the place from, in this order: the agent link in its customer code, the link or folder saved for Publish agent update, and last the viewer link or share of the customer (then `trackvice-agent` in the same account, or the share itself, and the row says it was taken from there). Customers that use the same container or share are one place, with all their names. Hosted storage is a place too.
+For each customer TrackVice takes the place from, in this order: the agent link in its customer code, the link or folder saved for Update the agents, and last the viewer link or share of the customer (then `trackvice-agent` in the same account, or the share itself, and the row says it was taken from there). Customers that use the same container or share are one place, with all their names. Hosted storage is a place too.
 
 | Row | Meaning |
 | --- | --- |
 | Used by | The customers whose agents check there |
-| Published there | The version in its `agent/latest.json`, or "nothing published". It is read with a read link, so it is not known for a place that only has a write link without Read |
-| Turn on | Turned on by itself for a place that this PC can write to and that is behind the TrackVice.exe you publish. A place whose `latest.json` is signed with another update key is never turned on |
+| There now | The version in its `agent/latest.json`, or "nothing yet". It is read with a read link, so it is not known for a place that only has a write link without Read |
+| Turn on | Turned on by itself for a place that this PC can write to and that is behind the TrackVice.exe you chose. A place whose `latest.json` is signed with another update signature is never turned on |
 | Add a link | For a place without write access: paste a link with Read, Create and Write for that container, made in the Azure portal under the account > Containers > the container > Shared access tokens. It is checked against the account and container, kept encrypted for the customers of the place, and used from then on. For the account of Hosted storage, TrackVice signs the link itself when it keeps the account key. Or set up the account as Hosted storage while signed in to Azure with Storage Account Contributor on it, so TrackVice gets the key itself |
 
-Press **Publish** once. Each turned on place gets its own result line: published, skipped with the reason (no write access, another update key, the same or a newer version there, the same place twice), or failed with the exact error. One place failing does not stop the others. The banner names the places, for example "Published 2.0.4 to 2 places: Hosted storage, trackviceadatum2026a1/trackvice-agent." **Another link or folder** adds a place that is not listed.
+Press **Update the agents** once. Each turned on place gets its own result line: got the version, skipped with the reason (no write access, another update signature, the same or a newer version there, the same place twice), or failed with the exact error. One place failing does not stop the others. The banner names the places, for example "TrackVice 2.0.4 is there for the devices in 2 places: Hosted storage, trackviceadatum2026a1/trackvice-agent." **Another place** adds a place that is not listed.
 
-Publishing puts `agent/TrackVice-<version>.exe` and the signed `agent/latest.json` in each place. A device with a customer code reads these when it is installed, so it gets the new version at once. TrackVice does not replace the plain `TrackVice.exe` that a script from links or from a share downloads: that script fixes its SHA-256, so a new file there would make every new install fail. Devices installed by such a script get that exe, and update themselves within 6 hours. The result line says so. To give them the new version at once, make a customer code for the customer and use **Customer code... > Update the script in Intune**.
+Update the agents puts `agent/TrackVice-<version>.exe` and the signed `agent/latest.json` in each place. A device with a customer code reads these when it is installed, so it gets the new version at once. TrackVice does not replace the plain `TrackVice.exe` that a script from links or from a share downloads: that script fixes its SHA-256, so a new file there would make every new install fail. Devices installed by such a script get that exe, and update themselves within 6 hours. The result line says so. To give them the new version at once, make a customer code for the customer and use **Customer code... > Update the script in Intune**.
 
-**Overview** shows the same: under Agents, each place with the customers that use it, how many agents run which version, and what the place has, with "(publish here)" when it is behind. What a place has is read in the background and shown the next time Overview is drawn.
+**Overview** shows the same: under Agents, each place with the customers that use it, how many agents run which version, and what the place has, with "(update here)" when it is behind. What a place has is read in the background and shown the next time Overview is drawn.
 
-**How to go back.** Installed agents never install an older version, so they keep the new one until they remove themselves: 48 hours after their deployment is done, and at the latest 30 days after they were installed, unless the customer code sets other times. For new devices, publish the older version from the command line on this PC, which has the update key: TrackVice.exe /publish-agent /to "&lt;link to trackvice-agent with Create and Write&gt;" /exe "&lt;the older TrackVice.exe&gt;". Make the link in the Azure portal. Publish in the window only offers a version newer than the published one.
+**How to go back.** Installed agents never install an older version, so they keep the new one until they remove themselves: 48 hours after their deployment is done, and at the latest 30 days after they were installed, unless the customer code sets other times. For new devices, put the older version there from the command line on this PC, which has the update signature: TrackVice.exe /publish-agent /to "&lt;link to trackvice-agent with Create and Write&gt;" /exe "&lt;the older TrackVice.exe&gt;". Make the link in the Azure portal. Update the agents in the window only offers a version newer than the one that is there.
 
-TrackVice never publishes by itself.
+Update the agents never runs by itself.
 
 ## The settings in the code
 
@@ -637,12 +639,12 @@ For a test on one device, `/keep <hours>` and `/max-days <n>` after `/customer "
 | Storage account | For a new one: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access, as Hosted storage. An existing account keeps its settings. Allow storage account key access must be on |
 | Containers | `trackvice` for the uploads (sessions, logs, MDM packs and diagnostics), and `trackvice-agent` for the TrackVice versions, `agent/settings.json` and Collect diagnostics requests. Both private |
 | Lifecycle rule | `trackvice-cleanup` deletes the blobs under `trackvice/sessions/` and `trackvice/logs/` after 30 days, or 90, 180 or 365 days as chosen on the Storage step or in **Keep data**. `trackvice-history` deletes `trackvice/history/` after 400 days |
-| TrackVice | The running TrackVice.exe and a signed `agent/latest.json`, when nothing is published there, an older version is (an account made by an older TrackVice), or this version without its exe; and `agent/settings.json` with the MDM pack setting of Publish agent update. Signed with the update key of this PC, made when there is none. A newer version is kept. When `agent/latest.json` is signed with another update key the guide explains it and asks before it replaces it: agents installed with that key then stop updating from there, while new devices with a customer code made on this PC need this PC's key |
-| Links | Upload (Create, Write) and viewer (Read, List) on `trackvice`, and read and publish on `trackvice-agent`, valid 2 years and signed with the stored access policies `upload`, `viewer`, `agent-read` and `agent-publish`, so they can be stopped. The account key is read to sign them, and not kept |
+| TrackVice | The running TrackVice.exe and a signed `agent/latest.json`, when nothing is there, an older version is (an account made by an older TrackVice), or this version without its exe; and `agent/settings.json` with the MDM pack setting of Update the agents. Signed by this PC; an update signature is made when there is none. A newer version is kept. When `agent/latest.json` is signed with another update signature the guide explains it and asks before it replaces it: agents installed with that signature then stop updating from there, while new devices with a customer code made on this PC need this PC's |
+| Links | Upload (Create, Write) and viewer (Read, List) on `trackvice`, and read and write on `trackvice-agent`, valid 2 years and signed with the stored access policies `upload`, `viewer`, `agent-read` and `agent-publish`, so they can be stopped. The account key is read to sign them, and not kept |
 
-6. **Add the customer** puts the upload link and the read link of `trackvice-agent` in the customer code, keeps the viewer link for the device list, and keeps the publish link, encrypted, for Publish agent update, which lists `<account>/trackvice-agent` as the place of this customer. The devices only reach the customer's storage account.
+6. **Add the customer** puts the upload link and the read link of `trackvice-agent` in the customer code, keeps the viewer link for the device list, and keeps the write link of the agent files, encrypted, for Update the agents, which lists `<account>/trackvice-agent` as the place of this customer. The devices only reach the customer's storage account.
 
-Running the guide again for a customer whose customer code is on this PC, or whose storage account already has links in use (also when another PC made them), finds its account and makes no new links: it signs the same links again, says so, and changes nothing in Azure, so its devices keep sending. **Make new links** in the guide, behind a warning, is the only way to replace them. It does bring `trackvice-agent` up to the running TrackVice, and says so in one line; so does **New links** in Customer code, and **Check my setup** shows "The devices get TrackVice X; this PC runs Y" with **Publish** when the version there is older. Hosted storage found again gets the same, except that `agent/latest.json` signed with another key is never replaced there: it holds the agents of every customer. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
+Running the guide again for a customer whose customer code is on this PC, or whose storage account already has links in use (also when another PC made them), finds its account and makes no new links: it signs the same links again, says so, and changes nothing in Azure, so its devices keep sending. **Make new links** in the guide, behind a warning, is the only way to replace them. It does bring `trackvice-agent` up to the running TrackVice, and says so in one line; so does **New links** in Customer code, and **Check my setup** shows "The devices get TrackVice X; this PC runs Y" with **Update…** when the version there is older. Hosted storage found again gets the same, except that `agent/latest.json` signed with another update signature is never replaced there: it holds the agents of every customer. Customers you set up before are not changed. A setup started with Hosted storage goes on with it on a PC that has Hosted storage set up, and with customer storage otherwise.
 
 **If the customer has no Azure subscription**, they can make one in the Azure portal (pay as you go) and give your account the role.
 
@@ -665,9 +667,9 @@ Running the guide again for a customer whose customer code is on this PC, or who
 
 Each customer container has two stored access policies, `upload` (Create and Write) and `viewer` (Read and List). The customer's links refer to them, so one customer's links can be stopped without touching anyone else. A new policy can take up to 30 seconds before Azure uses it.
 
-**The agent links.** The read link to `trackvice-agent` that is in every customer code (updates and Collect diagnostics requests) and the publish link this PC keeps are signed with the stored access policies `agent-read` and `agent-publish` when Hosted storage is set up with this version. Links made before have no policy and work until they expire (5 years). **Settings > Agents and updates > New agent links** makes new policies and links: the links signed with a policy before stop within 30 seconds, and TrackVice puts the new read link in the customer codes it keeps. Devices keep uploading with their old code, but do not find new versions or diagnostics requests until they get the new code: update the script in Intune of each customer it names, and the task sequence package. It needs the account key on this PC. Copies of the customers and of your setup in a Key Vault keep the old read link: save them again (Settings > Customers > Save customers…, and Save my setup to the vault), as the result line says.
+**The agent links.** The read link to `trackvice-agent` that is in every customer code (updates and Collect diagnostics requests) and the write link this PC keeps are signed with the stored access policies `agent-read` and `agent-publish` when Hosted storage is set up with this version. Links made before have no policy and work until they expire (5 years). **Settings > Agents and updates > New agent links** makes new policies and links: the links signed with a policy before stop within 30 seconds, and TrackVice puts the new read link in the customer codes it keeps. Devices keep uploading with their old code, but do not find new versions or diagnostics requests until they get the new code: update the script in Intune of each customer it names, and the task sequence package. It needs the account key on this PC. Copies of the customers and of your setup in a Key Vault keep the old read link: save them again (Settings > Customers > Save customers…, and Save my setup to the vault), as the result line says.
 
-With **a customer's own storage account** (the setup with links), the upload, viewer, download, read and publish links are also signed with stored access policies (`upload`, `viewer`, `agent-read`, `agent-publish`), so they can be stopped by removing the policies in the Azure portal. If the policies cannot be set, the links are signed without them, as before, and the setup says so.
+With **a customer's own storage account** (the setup with links), the upload and viewer links, the download link and the read and write links of the agent files are also signed with stored access policies (`upload`, `viewer`, `agent-read`, `agent-publish`), so they can be stopped by removing the policies in the Azure portal. If the policies cannot be set, the links are signed without them, as before, and the setup says so.
 
 Devices that run the script from then on get the new code. Editing a script in Intune makes it run again on the devices that already ran it, but on a device enrolled more than 24 hours ago it installs nothing. Agents already installed keep the alert link they were installed with.
 
@@ -766,9 +768,9 @@ The demo device CONTOSO-LT0433 under **Devices > Demos > Devices with the agent*
 
 <img src="images/trackvice-mdm-pack.png" width="620" alt="The finding MDM errors in the event log on a device with the agent, with MDM events in LogVice and Policies in PolicyVice">
 
-**Turn it off for all devices.** In **Publish agent update**, turn **Send the MDM pack** off and press **Save to the places** (or Publish). TrackVice writes `agent/settings.json`, signed with the update key, to each place turned on there. Every agent from 2.6.0 that reads its updates from that place follows it within 10 minutes, also one that runs already: it sends no pack, Collect diagnostics leaves the event logs and the snapshot out, and the session says it is off. A place is shared by the customers that use it: Hosted storage by every customer made with it, a customer's own storage or share by that customer. Turn it on again the same way. An older `settings.json` put back in the place is ignored, and a file that is not signed with the update key is never followed. Agents without an update link (a script with links and no `$UpdateKey`) only have the switch on the device.
+**Turn it off for all devices.** In **Update the agents**, turn **Send the MDM pack** off and press **Save to the places** (or Update the agents). TrackVice writes `agent/settings.json`, signed by this PC, to each place turned on there. Every agent from 2.6.0 that reads its updates from that place follows it within 10 minutes, also one that runs already: it sends no pack, Collect diagnostics leaves the event logs and the snapshot out, and the session says it is off. A place is shared by the customers that use it: Hosted storage by every customer made with it, a customer's own storage or share by that customer. Turn it on again the same way. An older `settings.json` put back in the place is ignored, and a file that is not signed with the update signature is never followed. Agents without an update link (a script with links and no `$UpdateKey`) only have the switch on the device.
 
-<img src="images/trackvice-agent-settings.png" width="620" alt="Publish agent update with Agent settings: Send the MDM pack and Save to the places">
+<img src="images/trackvice-agent-settings.png" width="620" alt="Update the agents with Agent settings: Send the MDM pack and Save to the places">
 
 **Turn it off on the devices that enroll.** Set `$MdmPack = $false` at the top of the platform script, which adds `/no-mdm-pack` to `/agent-install`, or give `/no-mdm-pack` yourself. The agent saves it as `MdmPack` = `0` under `HKLM\SOFTWARE\TrackVice\Agent` and reads it at every start. The script does nothing on a device where the agent is installed already, so a change reaches the devices that enroll after it; on an agent that runs, set the value yourself and it counts from its next start. With it off, the agent sends no pack and does not download PolicyVice, Collect diagnostics brings no event logs or snapshot (the cab still has its own copy of the MDM logs), and the session says it is off, so the finding says so too. The agent in a task sequence (`/agent-start`) sends no pack.
 
@@ -784,7 +786,7 @@ From 3.0.5 the agent also keeps the list of apps that are assigned to the device
 
 What is saved: app ID, name, type, device or user, intent, source, the raw status and the time. Not saved: download links, user IDs or SIDs (the context is only `Device` or `User`), command lines. At most 2000 records; a record that the device stops listing is not removed, but the viewer treats an IME record that is older than 2 hours as stale. Names are masked like other names ([Masking of secrets](#masking-of-secrets)).
 
-A change in the list makes the agent upload (the count is part of what it compares). Compatibility: an older TrackVice reads a 3.0.5 session and ignores `Assigned`; a 3.0.5 TrackVice reads an older agent's session as an empty list and then places apps as before, with Microsoft Graph for what is expected. Publish the agent once with **Publish agent update** so the devices update.
+A change in the list makes the agent upload (the count is part of what it compares). Compatibility: an older TrackVice reads a 3.0.5 session and ignores `Assigned`; a 3.0.5 TrackVice reads an older agent's session as an empty list and then places apps as before, with Microsoft Graph for what is expected. Run **Update the agents** once so the devices update.
 
 ## Collect diagnostics
 
@@ -804,8 +806,8 @@ The window follows the request: **Requested**, **Received by the agent**, **Coll
 
 How it works, and why it is safe:
 
-- Nothing connects to the device. TrackVice writes a small file, `agent/requests/<id>.json`, to the place the agents read their updates from (see [Update locations](#update-locations)), and the agent reads it with the link it checks for updates with. So this PC needs the same access as **Publish agent update**; when something is missing the window says what.
-- The request is signed with the update key of this PC, the same key that signs `agent/latest.json`. The agent checks it with the update key it was installed with. A request that is not signed, is signed with another key or was changed is ignored and written once to `agent.log`. Someone who can write to the container but does not have the key cannot make a device do anything.
+- Nothing connects to the device. TrackVice writes a small file, `agent/requests/<id>.json`, to the place the agents read their updates from (see [Update locations](#update-locations)), and the agent reads it with the link it checks for updates with. So this PC needs the same access as **Update the agents**; when something is missing the window says what.
+- The request is signed by this PC, the same key that signs `agent/latest.json`. The agent checks it with the update signature it was installed with. A request that is not signed, is signed with another update signature or was changed is ignored and written once to `agent.log`. Someone who can write to the container but does not have the key cannot make a device do anything.
 - A request is for one device (its session id), is valid for 2 hours, and is followed once: the agent keeps the ids of the requests it followed in `diagnostics.txt` in its folder, also over a restart. A request that is put back later, or copied to another device, is ignored. If the agent cannot save the id, it does not follow the request.
 - The request holds no commands. It only says which of the four parts above to collect, and the agent runs exactly the programs in the table, from the Windows system folder, with these arguments, and with the MDM diagnostics `wevtutil` and PolicyVice as the MDM pack does. MdmDiagnosticsTool gets 120 seconds; if it is missing, fails or takes longer, it is skipped with a note.
 - Secrets are masked in the session, in the two text files and in the log files, as described in [Masking of secrets](#masking-of-secrets). The cab, the event logs and the snapshot are uploaded as Windows and PolicyVice made them: nothing in them is masked. `/no-mask` turns the masking off here too, and `/raw-logs` for the log files.
@@ -814,7 +816,7 @@ How it works, and why it is safe:
 
 `apps-registry.txt` needs the 3.0.1 agent; older agents leave it out, and agents before 3.0.5 leave out `EnterpriseModernAppManagement`.
 
-Agents older than the TrackVice you run ignore requests. The window then says "This agent is 2.0.11; Collect diagnostics needs 2.1.0 or later" with the real versions; publish the agent update and try again when the device has it.
+Agents older than the TrackVice you run ignore requests. The window then says "This agent is 2.0.11; Collect diagnostics needs 2.1.0 or later" with the real versions; run Update the agents and try again when the device has it.
 
 ## Statistics and Compare
 
@@ -840,11 +842,11 @@ The agent can also follow an SCCM task sequence, from Windows PE to the end, as 
 - A package with `TrackVice.exe` in it, distributed to your distribution points. No program is needed.
 - The customer code, or an upload link from [step 3](#step-3-the-three-links) of the setup with links.
 
-**Customers > Add the agent to a task sequence** (in the new layout, **More > Task sequence agent…** on the customer's card of the Customers page; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
+**Customers > Agent in a task sequence** (in the new layout, **More > Agent in a task sequence…** on the customer's card of the Customers page; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
 
 <img src="images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
 
-**Let TrackVice do it.** In **Add the agent to a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**, in the new layout **Settings > SCCM / on-premises**; TrackVice asks once before it connects to a server this PC has not used). TrackVice then:
+**Let TrackVice do it.** In **Agent in a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**, in the new layout **Settings > SCCM / on-premises**; TrackVice asks once before it connects to a server this PC has not used). TrackVice then:
 
 - Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there with the customer code of the customer in use in a file next to it, `TrackVice-<8 characters>.customer`, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
 - Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and `TrackVice.exe /agent-start /customer-file TrackVice-<8 characters>.customer`, which reads the code from the package. A step that is there already is set again, not added twice.
@@ -858,9 +860,9 @@ The top of the window names the customer it works for and where its devices uplo
 **Why the file, and where it can still be read.** The task sequence writes the command line of every step to `smsts.log`, and every user of the device can read `C:\Windows\CCM\Logs\smsts.log`; a code in the command line gives them the upload link and the alert link. In the package, the device reads the code from its task sequence cache, which only SYSTEM and administrators can open, and only the file name is in the log. The agent reads the file only when it is the file at its path (no junction or hard link) and, on the device, owned by SYSTEM or the administrators. But the package is on the distribution points: anyone who may download package content there can read the code, which includes the network access account and, when a distribution point allows clients to connect anonymously, anyone on the network. Keep the code in the package when the distribution points use HTTPS or Enhanced HTTP and do not allow anonymous connections (the properties of each distribution point in the console). Otherwise **Customer code in the package** on the page can be turned off: the steps then get the code in the command line, and every user of a device can read it in smsts.log. It is on by default, since most sites do not allow anonymous connections.
 - Says whether the boot image has WinPE-NetFx. It does not change boot images.
 
-<img src="images/trackvice-ts-agent-setup.png" width="620" alt="Add the agent to a task sequence: the package">
+<img src="images/trackvice-ts-agent-setup.png" width="620" alt="Agent in a task sequence: the package">
 
-It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Publish banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. In the new layout the card of the customer says the same with **Update**, also for a customer on a file share or its own storage, who has no Publish banner. Opened for a customer that is not the one in use, the window connects to that customer's SMS Provider and starts with the source folder recorded for that customer, or with none: the folder saved for the customer in use is never offered for another customer's site. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
+It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Update the agents banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. In the new layout the card of the customer says the same with **Update the package**, also for a customer on a file share or its own storage, who has no such banner. Opened for a customer that is not the one in use, the window connects to that customer's SMS Provider and starts with the source folder recorded for that customer, or with none: the folder saved for the customer in use is never offered for another customer's site. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
 
 **The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
 
@@ -897,11 +899,11 @@ To check the steps before a real deployment, run a task sequence with them on a 
 
 ## Agent updates
 
-An installed agent can update itself, so a new TrackVice version reaches the devices without a new hash in the platform script. You publish a version with a signed file next to it, and the agents install it only when the signature is made with your key.
+An installed agent can update itself, so a new TrackVice version reaches the devices without a new hash in the platform script. Update the agents puts a version there with a signed file next to it, and the agents install it only when it is signed with your update signature.
 
-With a customer code this is always on: the code holds the key and the link to `trackvice-agent` in Hosted storage, and you publish as in [New TrackVice versions](#new-trackvice-versions). The rest of this section is for setups with links, and describes what every installed agent does.
+With a customer code this is always on: the code holds the public key of the update signature and the link to `trackvice-agent` in Hosted storage, and you update the agents as in [New TrackVice versions](#new-trackvice-versions). The rest of this section is for setups with links, and describes what every installed agent does.
 
-**Make the key.** In TrackVice, open **Customers > Publish agent update** and press **Create key**. The key is also made the first time you publish, and by Hosted storage. The private key stays on your PC in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account, and is used for every customer. The dialog shows its fingerprint, and **Copy** copies the public key.
+**Make the update signature.** In TrackVice, open **Customers > Update the agents…** (in the new layout **More > Update the agents…** on a customer's card) and press **Create signature**. It is also made the first time Update the agents runs, and by Hosted storage. Its private key stays on your PC in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted for your Windows account, and is used for every customer. The dialog shows its fingerprint, and **Copy** copies the public key.
 
 **Put the key in the script.** Fill in the two lines of `agent/Install-TrackViceAgent-Links.ps1`:
 
@@ -912,26 +914,26 @@ $UpdateLink = 'https://<account>.blob.core.windows.net/trackvice-agent?sp=r&...'
 
 `$UpdateLink` is a container link with **Read** only, or a folder. Use a container only you write to, such as `trackvice-agent` from [New customer with links](#new-customer-with-links), not the one the devices upload to. The script passes them to `/agent-install` as `/update-key` and `/update`. An install with a key that is not an RSA public key of at least 3072 bits, or with a link that cannot be used, fails with the reason.
 
-**Publish a version.** In **Publish agent update**, choose the TrackVice.exe and the places to publish to (see [Update locations](#update-locations)), and press **Publish**. For a place that lists no write access, press **Add a link** and paste the link of the container with **Read**, **Create** and **Write**. Or from the command line:
+**Put a version there.** In **Update the agents**, choose the TrackVice.exe and the places (see [Update locations](#update-locations)), and press **Update the agents**. For a place that lists no write access, press **Add a link** and paste the link of the container with **Read**, **Create** and **Write**. Or from the command line:
 
 ```powershell
 .\TrackVice.exe /publish-agent /to "<link with Create and Write>" /exe "<path to the new TrackVice.exe>"
 ```
 
-Without `/exe` it publishes itself. It uploads `agent/TrackVice-<version>.exe` first and `agent/latest.json` last. That file names the version, the SHA-256, the size, the file name and the time, signed with the key.
+Without `/exe` it takes itself. It uploads `agent/TrackVice-<version>.exe` first and `agent/latest.json` last. That file names the version, the SHA-256, the size, the file name and the time, signed by this PC.
 
 **What the devices do**
 
 | | |
 |---|---|
-| When | At start, every 30 minutes while the deployment runs and every 6 hours after it. After a network error it tries again after 5, 10, 20 and 40 minutes; when nothing is published yet, after 30 minutes. A refused link or a bad signature waits for the normal interval |
+| When | At start, every 30 minutes while the deployment runs and every 6 hours after it. After a network error it tries again after 5, 10, 20 and 40 minutes; when nothing is there yet, after 30 minutes. A refused link or a bad signature waits for the normal interval |
 | Check | Reads `agent/latest.json`, checks the signature with its key, and installs only a newer version. The same version does nothing, and an older one is not installed |
 | Download | Downloads `agent/TrackVice-<version>.exe` into the `update` folder of the agent, and checks its size and SHA-256 against the signed ones |
 | Replace | Starts a copy of itself, `TrackVice-apply.exe`, makes its last upload and exits. The copy waits up to a minute for it, replaces `TrackVice.exe`, keeps the one before as `TrackVice.exe.old`, checks the hash again and starts the task |
 | After | The agent continues as the same row in the list, with the same session and the same end time. The next start removes `TrackVice-apply.exe` and the `update` folder |
 | On failure | When the exe cannot be replaced or has another hash, the earlier version is started again |
 
-**When the signature does not match**, `agent.log` says "agent/latest.json is not signed with the update key of this device. It is ignored." The agent goes on with the version it has. The same happens with a manifest signed with another key, such as one from another PC: devices only trust the key they were installed with. A wrong size or SHA-256 says "It is not installed."
+**When the signature does not match**, `agent.log` says "agent/latest.json is not signed with the update signature of this device. It is ignored." The agent goes on with the version it has. The same happens with a manifest signed with another update signature, such as one from another PC: devices only trust the one they were installed with. A wrong size or SHA-256 says "It is not installed."
 
 Only an agent installed with `/agent-install` updates itself. The agent in a task sequence and `/agent` do not. With links, devices still download the TrackVice.exe of `$Download` first, and update right after they start. To save that restart, also upload the new exe over `TrackVice.exe` and update `$Sha256`.
 
@@ -973,10 +975,10 @@ The agent writes as the device's computer account, so the share has to allow tha
 |---|---|
 | Storage | Enter the folder, such as `\\server\TrackVice\Contoso`. **Check** tests from this PC that the path is a UNC path, that the folder exists or can be made, and that a test file can be written, read back and deleted. A local or mapped path is accepted with a warning, because devices need a UNC path. **Copy icacls commands** puts the commands for the permissions below on the clipboard |
 | Links | Skipped. The steps bar shows it as not needed, and Next and Back go past it |
-| Upload | Copies TrackVice.exe to `<share>\agent\TrackVice.exe` for the script, and publishes the same version there as a signed agent update, `agent\latest.json` and `agent\TrackVice-<version>.exe`, signed with the update key of this PC. A key is made when there is none. It refuses a share whose `latest.json` is signed with another key |
+| Upload | Copies TrackVice.exe to `<share>\agent\TrackVice.exe` for the script, and puts the same version there as a signed agent update, `agent\latest.json` and `agent\TrackVice-<version>.exe`, signed by this PC. An update signature is made when there is none. It refuses a share whose `latest.json` is signed with another one |
 | Alerts | The same as for Azure storage |
-| Script | `Install-TrackViceAgent-Share.ps1` (`agent/Install-TrackViceAgent-Share.ps1`) is filled in: `$Download` is `<share>\agent\TrackVice.exe`, `$Upload` is the share and, with an update key, `$UpdateLink` is the share. The script copies TrackVice.exe from the share and checks its SHA-256. Adding it to Intune works as before. The page also shows the command line for a task sequence step: `TrackVice.exe /agent-start /upload "\\server\TrackVice\Contoso"`. The script is saved as UTF-8 with a byte order mark, and the values in it (share path, links, alert link) may only hold plain ASCII letters, digits and punctuation, so Windows PowerShell cannot read a character of a value as a quote |
-| Saved | The customer has the share as its upload location, so **Devices with the TrackVice agent** lists the sessions from it. The share is also saved for Publish agent update |
+| Script | `Install-TrackViceAgent-Share.ps1` (`agent/Install-TrackViceAgent-Share.ps1`) is filled in: `$Download` is `<share>\agent\TrackVice.exe`, `$Upload` is the share and, with an update signature, `$UpdateLink` is the share. The script copies TrackVice.exe from the share and checks its SHA-256. Adding it to Intune works as before. The page also shows the command line for a task sequence step: `TrackVice.exe /agent-start /upload "\\server\TrackVice\Contoso"`. The script is saved as UTF-8 with a byte order mark, and the values in it (share path, links, alert link) may only hold plain ASCII letters, digits and punctuation, so Windows PowerShell cannot read a character of a value as a quote |
+| Saved | The customer has the share as its upload location, so **Devices with the TrackVice agent** lists the sessions from it. The share is also saved for Update the agents |
 | Customer code | None is made for a share. The code (`tv1:`) holds Azure links, so the script and the command line carry the values instead |
 
 Permissions, run on the file server as administrator (the same lines as **Copy icacls commands**, shown for `\\server\TrackVice\Contoso`):
@@ -1013,10 +1015,10 @@ Before customer codes, each customer had its own storage account, and the platfo
 | | |
 |---|---|
 | In Azure | A storage account (new, or an existing one that keeps its settings), the private containers `trackvice` and `trackvice-agent`, and the lifecycle rule `trackvice-cleanup` that deletes `trackvice/sessions/` and `trackvice/logs/` after 30 days. It uploads TrackVice.exe to `trackvice-agent` and checks that the download link can read it |
-| Links | Valid 6 months, 1 year or 2 years. Upload (Create, Write on `trackvice`), viewer (Read, List on `trackvice`), download (Read on `TrackVice.exe`), agent updates (Read on `trackvice-agent`) and publish (Create, Write on `trackvice-agent`). The account key is read once to sign them, and not kept |
-| The script | `Install-TrackViceAgent-<customer>.ps1`, a copy of `agent/Install-TrackViceAgent-Links.ps1` with the links, the SHA-256, `$Alert`, `$MaxAgeHours` (24) and, when this PC has an update key, `$UpdateKey` and `$UpdateLink` filled in. Keep it like a password |
+| Links | Valid 6 months, 1 year or 2 years. Upload (Create, Write on `trackvice`), viewer (Read, List on `trackvice`), download (Read on `TrackVice.exe`), agent updates (Read on `trackvice-agent`) and agent files (Create, Write on `trackvice-agent`). The account key is read once to sign them, and not kept |
+| The script | `Install-TrackViceAgent-<customer>.ps1`, a copy of `agent/Install-TrackViceAgent-Links.ps1` with the links, the SHA-256, `$Alert`, `$MaxAgeHours` (24) and, when this PC has an update signature, `$UpdateKey` and `$UpdateLink` filled in. Keep it like a password |
 | Intune, if you choose | The platform script **TrackVice agent**, set as in [step 6](#step-6-the-platform-script-in-intune), assigned to the device group you pick. It needs an Intune role that can add and assign platform scripts, and consent for `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` |
-| On this PC | The customer with its tenant and the viewer link, and the publish link, encrypted for your Windows account |
+| On this PC | The customer with its tenant and the viewer link, and the write link of the agent files, encrypted for your Windows account |
 
 The Azure sign-in needs the same roles as [Hosted storage](#who-signs-in-and-what-they-need). If your organization blocks the Azure PowerShell client, enter your own app registration under Client ID.
 
@@ -1191,11 +1193,11 @@ The tick in Add customer and Customer code is off by default. When it is on, the
 
 | When | Do this |
 |---|---|
-| A new TrackVice version | Publish it to Hosted storage: click **Publish** in the status bar, or **Settings > Agents and updates > Publish**. Customers with their own storage or a share are not reached by those: use **Settings > Agents and updates > Publish agent update**, which lists every place the agents check. New devices get it at once, and installed agents within 6 hours. With links, publish it with **Publish agent update** to each customer's `trackvice-agent`, or upload the new `TrackVice.exe` over the old one and update `$Sha256` in `agent/Install-TrackViceAgent-Links.ps1` in Intune. Until the hash is updated that script fails on purpose |
+| A new TrackVice version | Put it in Hosted storage: click **Update the agents** in the status bar or on the row **TrackVice for the devices** in **Settings > Agents and updates**. Customers with their own storage or a share are not reached by those: use **Customers > Update the agents…** (in the new layout **More > Update the agents…** on a customer's card, or the row **Update the agents** in Settings > Agents and updates), which lists every place the agents check. New devices get it at once, and installed agents within 6 hours. With links, put it in each customer's `trackvice-agent` with **Update the agents**, or upload the new `TrackVice.exe` over the old one and update `$Sha256` in `agent/Install-TrackViceAgent-Links.ps1` in Intune. Until the hash is updated that script fails on purpose |
 | The customer's links expire | Upload and viewer links from Add customer are valid 2 years. Run **Add customer** again with the same name and choose **Update <name>**: it uses the container that is there, signs new links, and replaces the upload location of the customer. Put the new script in Intune (it asks before it replaces the content) |
 | The links to `trackvice-agent` expire | They are valid 5 years. **Settings > Agents and updates > Set up again** signs new ones. Codes made before keep the old Read link, so make them again as above before it expires |
 | Links of a setup with links expire | Run **New customer with links** again with the same customer name and the existing account, or make new links by hand. Then update `$Download`, `$Upload` and `$UpdateLink` in `agent/Install-TrackViceAgent-Links.ps1` in Intune, the task sequence steps and the upload location in TrackVice |
-| A new PC or Windows user | The update key, the account key and the customer codes are kept for one Windows user. With a Key Vault, press **Save my setup to the vault** on the PC that has them and **Get my setup from the vault** on the new one. Without a vault, a new key is made there (**Customers > Publish agent update > Create key**, or the first Publish or Set up storage). Then publish, make every customer code again and update the scripts in Intune: devices only trust the key in their code. With links, put the new key in `$UpdateKey` and update the script in Intune |
+| A new PC or Windows user | The update signature, the account key and the customer codes are kept for one Windows user. With a Key Vault, press **Save my setup to the vault** on the PC that has them and **Get my setup from the vault** on the new one. Without a vault, a new update signature is made there (**Update the agents > Create signature**, or the first Update the agents or Set up storage). Then run Update the agents, make every customer code again and update the scripts in Intune: devices only trust the one in their code. With links, put the new public key in `$UpdateKey` and update the script in Intune |
 | A link or customer code got out | Rotate the storage account key the links were signed with (Security + networking > Access keys). That cancels every link signed with that key: in Hosted storage, every customer's links and the links to `trackvice-agent`. Then **Set up again** in Hosted storage and make the customer codes again |
 | The containers grow | Hosted storage: add the rule in **Check security**. With customer storage and with links, the rule `trackvice-cleanup` deletes uploads after 30 days |
 | Stop using it | Remove the assignment in Intune. Agents already installed remove themselves when their time is up |
@@ -1210,20 +1212,20 @@ It stops the running agent and deletes its task, registry key and folder. TrackV
 
 ## Troubleshooting
 
-**Hosted storage, publishing and the vault**
+**Hosted storage, Update the agents and the vault**
 
 | What you see | Why, and what to do |
 |---|---|
 | Hosted storage: the **Existing account** list is empty, and the line says "This subscription has no storage accounts." | The line under it says what Azure answered: the subscription, how many resource groups and storage accounts it found, and the account you are signed in as. Check the **Subscription** box and the **ID** line under it: it must be the subscription that holds the account. Your account needs read access on that subscription (Reader, Contributor or Owner). If the subscription is in another tenant, enter that tenant in **Azure tenant** and sign in again |
 | "Your account may not create the resource group ..." (Azure: not authorized to perform `Microsoft.Resources/subscriptions/resourcegroups/write`) | You chose **New account**. Either the box shows the wrong subscription (check the ID line), or your account lacks **Contributor** or **Owner** on it. An Owner of the subscription gives the role in the Azure portal: Access control (IAM), Add role assignment. Or choose **Existing account**, which makes no resource group and needs only **Storage Account Contributor** on the account |
-| Publish: "Not published: latest.json in ... is signed with another update key than the one on this PC, so devices would refuse what this PC makes." | The version in `trackvice-agent` was signed with another key, usually from the first PC. Press **Get my setup from the vault** in Publish, or publish from the first PC. Do not make a new key: every customer code holds the old public key, so devices would refuse the new version |
+| Update the agents: "The devices did not get it: latest.json in ... is signed with another update signature than the one on this PC, so devices would refuse what this PC makes." | The version in `trackvice-agent` was signed with another update signature, usually from the first PC. Press **Get my setup from the vault** in Update the agents, or run it on the first PC. Do not make a new one: every customer code holds the old public key, so devices would refuse the new version |
 | Vault: "Your account needs the role Key Vault Secrets User on this vault (Secrets Officer to add or change)." | Ask an owner of the vault to give the role. The vault must use Azure role-based access control |
-| Publish: a row says "Cannot publish from this PC yet" | This PC has no link it may write with for that place, usually a customer with its own storage account. Press **Sign in to Azure and get access**: TrackVice finds the account in your subscriptions, reads its key and makes a link for `trackvice-agent` itself. It needs **Storage Account Contributor** or **Owner** on the account and changes nothing in Azure. Or press **Add a link** and follow the steps it shows |
+| Update the agents: a row says "This PC cannot put versions here yet" | This PC has no link it may write with for that place, usually a customer with its own storage account. Press **Sign in to Azure and get access**: TrackVice finds the account in your subscriptions, reads its key and makes a link for `trackvice-agent` itself. It needs **Storage Account Contributor** or **Owner** on the account and changes nothing in Azure. Or press **Add a link** and follow the steps it shows |
 | The agent script shows Failed in Intune, but the agent runs | The script ran a second time, often when a user signed in, and failed on a short network outage. From 2.0.7 the script ends with success when the agent is already installed, waits for the network and retries the download. Use **Customer code... > Check the script in Intune**: it shows whether the script runs as System and whether it is also assigned to groups with users, and **Assign only to the device group** fixes that. TrackVice shows such a later failed run of its own script as a warning, not as a failed deployment |
 | "No network to the storage" in the timeline | The agent could not upload for that time: name resolution, could not connect, connection closed or timeout. The Session tab counts these outages, and a failure in the same minute says the device had no network then |
-| Vault: "This account can read the setup but not the update key (the vault answered 403)." | The role on the secret `trackvice-setup-updatekey` is missing. Ask for **Key Vault Secrets User** on that secret, or publish from a PC that has the key |
+| Vault: "This account can read the setup but not the update signature (the vault answered 403)." | The role on the secret `trackvice-setup-updatekey` is missing. Ask for **Key Vault Secrets User** on that secret, or update the agents from a PC that has it |
 
-<img src="images/trackvice-publish-vault.png" width="620" alt="Publish when the published version is signed with another update key">
+<img src="images/trackvice-publish-vault.png" width="620" alt="Update the agents when the version for the devices is signed with another update signature">
 
 **The agent, the script and Add customer**
 
@@ -1234,12 +1236,12 @@ It stops the running agent and deletes its task, registry key and folder. TrackV
 | "$Customer holds '...', which looks like a customer name. Paste the customer code from TrackVice > Settings > Customers > Customer code..., which starts with tv1:" | `$Customer` holds the customer's name instead of its code. Paste the code from **Settings > Customers > Customer code…**, or copy the script again from the result page of Add customer |
 | "This is not a TrackVice customer code. It starts with tv1:" | `$Customer` holds something else, such as a link. Copy the code again |
 | "The customer code could not be read" | The code was cut off or changed when copied. Copy it again with **Copy** in **Customer code…** |
-| "The customer code has no upload link, download link or update key" | The code is not one Add customer made. Make it again |
-| The script fails at `Invoke-WebRequest` with 404 for `agent/latest.json` | Nothing is published yet in `trackvice-agent`. Publish from **Settings > Agents and updates** |
+| "The customer code has no upload link, download link or update signature" | The code is not one Add customer made. Make it again |
+| The script fails at `Invoke-WebRequest` with 404 for `agent/latest.json` | Nothing is in `trackvice-agent` yet. Run **Update the agents** (**Customers > Update the agents…**, or Settings > Agents and updates) |
 | The script fails at `Invoke-WebRequest` with 403 | The Read link to `trackvice-agent` in the code expired, or the account key was rotated. Set up Hosted storage again and make the code again. A device that cannot reach the storage account at all fails here too |
-| "agent/latest.json is not signed with the update key in the customer code. It is refused." | The version was published with another key than the one in the code, such as from another PC. Publish from the PC that made the code, or make the code again on the PC that publishes |
-| "agent/latest.json names ... It is refused." or "has no valid SHA-256 or size" | The file in `trackvice-agent` was not made by TrackVice's publishing. Publish again |
-| "... has ... bytes and SHA-256 ..., expected ... It is refused." | The exe in `trackvice-agent` is not the one that was signed, or the download was cut off. Publish again |
+| "agent/latest.json is not signed with the update signature in the customer code. It is refused." | The version was signed with another update signature than the one in the code, such as from another PC. Run Update the agents on the PC that made the code, or make the code again on the PC that updates the agents |
+| "agent/latest.json names ... It is refused." or "has no valid SHA-256 or size" | The file in `trackvice-agent` was not made by Update the agents. Run it again |
+| "... has ... bytes and SHA-256 ..., expected ... It is refused." | The exe in `trackvice-agent` is not the one that was signed, or the download was cut off. Run Update the agents again |
 | "TrackVice.exe /agent-install returned 1." | The reason follows, from TrackVice itself, such as a code with a setting below zero or an alert link that is not https |
 | The script installs nothing and says "Not a new enrollment" | The device was enrolled more than 24 hours ago (`m` in the code, `$MaxAgeHours` with links). To test on such a device, run `TrackVice.exe /agent-install /customer "<code>"` as in [Test on one device first](#test-on-one-device-first) |
 | Hosted storage: "Your account may not ..." | The account lacks a role on the subscription or the storage account, see [What you need](#what-you-need). The message names the role and who gives it. A blocked sign-in usually means the Azure PowerShell client is not allowed in your tenant |
@@ -1261,14 +1263,14 @@ It stops the running agent and deletes its task, registry key and folder. TrackV
 | New customer with links: "Your account may not ..." in Azure | The account lacks a role on the subscription or the storage account. A blocked sign-in usually means the Azure PowerShell client is not allowed: enter your own app under Client ID |
 | New customer with links or Hosted storage: "has no account key" | The storage account has Allow storage account key access turned off. The links need it |
 | New customer with links: "Access denied" in Intune | The account needs an Intune role that can add scripts, and consent for `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All`. Or skip the Intune part and add the saved script by hand |
-| `agent.log` says "Self-update is off" | The reason follows: an update key but no update link, a key that is not usable, or a link that cannot be opened |
-| `agent.log` says "is not signed with the update key of this device" | The version was published with another key than the one the agent was installed with. Publish from the PC that has the key. With links, you can also update `$UpdateKey` |
-| `agent.log` says "Nothing is published in ... yet" | agent/latest.json is missing there: nothing was published, or the link points at another container (a link without Read says "Could not read" instead). Open **Publish agent update**: the row of that place shows what it has. Its customers may use a storage account of their own, not Hosted storage |
+| `agent.log` says "Self-update is off" | The reason follows: an update signature but no update link, a key that is not usable, or a link that cannot be opened |
+| `agent.log` says "is not signed with the update signature of this device" | The version was signed with another update signature than the one the agent was installed with. Run Update the agents on the PC that has it. With links, you can also update `$UpdateKey` |
+| `agent.log` says "Nothing is in ... for the devices yet" | agent/latest.json is missing there: nothing was put there, or the link points at another container (a link without Read says "Could not read" instead). Open **Update the agents**: the row of that place shows what it has. Its customers may use a storage account of their own, not Hosted storage |
 | The agent stays on its version | It checks every 30 minutes during a deployment and every 6 hours after it. A version that is not newer than the one it runs is not installed. `agent.log` says "Update check:" with the reason |
 | The script is blocked | `TrackVice.exe` is not code signed. App Control for Business (WDAC), AppLocker or Smart App Control can block it. Sign it with your own certificate or allow it by hash; a rule by folder does not help, since the script checks it in a temporary folder first. The script then says "TrackVice.exe could not be started" |
 | The script says PowerShell runs in ConstrainedLanguage | AppLocker or App Control for Business script rules apply to the script, and it cannot check its download in that mode. Sign the script with a certificate the policy trusts, or allow it |
 | The script says the agent "uploads to another place than this script" | Another customer's TrackVice script installed the agent first, or it was installed for earlier storage. A device has one agent at a time; it is kept until it removes itself. Assign one TrackVice script to the device |
-| `agent.log` says a version "did not start on this device" | The update helper put the earlier version back because the new one did not start within 3 minutes. Check AppLocker or App Control for Business, then publish a newer version |
+| `agent.log` says a version "did not start on this device" | The update helper put the earlier version back because the new one did not start within 3 minutes. Check AppLocker or App Control for Business, then run Update the agents with a newer version |
 
 ## Where the logs are
 
@@ -1287,15 +1289,15 @@ It stops the running agent and deletes its task, registry key and folder. TrackV
 
 Agents from 2.8 can write a short **live summary** of their deployment for [TrackVice Live](LIVE.md), the web page you share with people who do not have TrackVice. It is off until you turn live view on for the customer in **Customers > Live view…**, and it works with customer storage only.
 
-**`agent/live.json`.** Turning live view on publishes `agent/live.json` next to `agent/latest.json` in the customer's `trackvice-agent`, signed with your update key. It says whether live view is on, the link the agents write with (Create and Write on the container `trackvice-live` only), a value per customer that the device's code is made from, what viewers may see (user names, device names, finding details), the organization name and when it was published. It is a file of its own: agents before 2.8 check `agent/settings.json` against a fixed text and would refuse new fields there.
+**`agent/live.json`.** Turning live view on publishes `agent/live.json` next to `agent/latest.json` in the customer's `trackvice-agent`, signed by your PC. It says whether live view is on, the link the agents write with (Create and Write on the container `trackvice-live` only), a value per customer that the device's code is made from, what viewers may see (user names, device names, finding details), the organization name and when it was published. It is a file of its own: agents before 2.8 check `agent/settings.json` against a fixed text and would refuse new fields there.
 
 The agent follows `agent/live.json` only when:
 
-- it is signed with the agent's update key, with its own title line, so a signed `latest.json`, `settings.json` or request is never one;
+- it is signed with the agent's update signature, with its own title line, so a signed `latest.json`, `settings.json` or request is never one;
 - every value is one of the allowed ones, and it is not older than one the agent followed before;
 - its link is https, on the same storage account as the agent's update link and upload link, points at `trackvice-live` itself, has exactly the fields TrackVice signs, a `live-up-N` policy, and has not expired.
 
-Without the file the agent does exactly what 2.7 did and sends nothing extra. An agent without an update key and link has no live view.
+Without the file the agent does exactly what 2.7 did and sends nothing extra. An agent without an update signature and link has no live view.
 
 **Reading.** At its start, at each update check and at least every 10 minutes, with the same read link as `agent/latest.json`. The verified file is kept under the agent's registry key, so a restart does not wait for the network. `live` set to `off` stops the writes at its next read.
 
@@ -1334,7 +1336,7 @@ One file per device session, `sessions/<id>.json.gz`, in the same format as a sa
 
 | | |
 |---|---|
-| The customer code | Holds the upload link, the Read link to `trackvice-agent`, the public update key and the alert link. Anyone with it can upload to that customer's container, post to the alert channel, and download the TrackVice versions. It cannot read uploads or list containers. Keep it like a password |
+| The customer code | Holds the upload link, the Read link to `trackvice-agent`, the public update signature and the alert link. Anyone with it can upload to that customer's container, post to the alert channel, and download the TrackVice versions. It cannot read uploads or list containers. Keep it like a password |
 | The upload link | Can add and replace files in one customer's container. It cannot list or read, so one device cannot see another device's session, and one customer cannot reach another customer's container |
 | The viewer link | Can read every session and every log zip of one customer. Treat it like a password |
 | `logs/<id>.zip` | The session and the device's log files. Readable with the viewer link only |
@@ -1342,14 +1344,14 @@ One file per device session, `sessions/<id>.json.gz`, in the same format as a sa
 | The alert link | Anyone with it can post to the Teams channel. The alerts carry the device name, the deployment and the text of each failure, masked |
 | The Read link to `trackvice-agent` | Can read every file in that container. Keep only TrackVice files there |
 | The account key of Hosted storage | Kept on your PC, encrypted for your Windows account. It can do anything in that storage account, including reading every customer's uploads. It is used only to make customer containers and sign links. Remove in Settings forgets it |
-| The publish link and the signing key | Together they put a version on every device that trusts the key. The key is on your PC only, encrypted for your Windows account. Someone who can write to `trackvice-agent` cannot make the devices run anything else, since the script and the agent check the signature, the size and the SHA-256 |
+| The write link of the agent files and the update signature | Together they put a version on every device that trusts the signature. Its private key is on your PC only, encrypted for your Windows account. Someone who can write to `trackvice-agent` cannot make the devices run anything else, since the script and the agent check the signature, the size and the SHA-256 |
 | The download link | With links only: can only download `TrackVice.exe` |
-| On the device | The upload link, the alert link, the update key, the update link and the customer name, when there are any, are saved under `HKLM\SOFTWARE\TrackVice\Agent`, readable by administrators and SYSTEM only, and removed when the agent ends. In a task sequence nothing is saved there |
+| On the device | The upload link, the alert link, the update signature, the update link and the customer name, when there are any, are saved under `HKLM\SOFTWARE\TrackVice\Agent`, readable by administrators and SYSTEM only, and removed when the agent ends. In a task sequence nothing is saved there |
 | In Intune | The script, with the customer code or the links, is readable by Intune administrators. On the device, Windows PowerShell can write the text of the script, with the code in it, to its event log (Microsoft-Windows-PowerShell/Operational), and the Intune Management Extension writes the install command of a Win32 app to its log. The users of that device can often read both |
 | When a code may be known | Someone with the code can add uploads, also made-up ones, and post to the alert channel. They cannot read or list sessions or logs, and cannot make a device run anything. **Customer code > New links** stops the upload link in it; then update the script in Intune, the Win32 app or the task sequence package. Links without an access policy work until they expire |
-| In SCCM | With the code in the package (the default of **Add the agent to a task sequence**), the code is a file in the package: readable by whoever may read the package on a distribution point, and from the task sequence cache by administrators and SYSTEM only. With the code in the command line, the task sequence and `smsts.log` hold it: readable by anyone who can read task sequences, and by the users of the device |
+| In SCCM | With the code in the package (the default of **Agent in a task sequence**), the code is a file in the package: readable by whoever may read the package on a distribution point, and from the task sequence cache by administrators and SYSTEM only. With the code in the command line, the task sequence and `smsts.log` hold it: readable by anyone who can read task sequences, and by the users of the device |
 | Your own web server | The upload token is in the customer code, as the upload link is: it can only add files under `sessions/` and `logs/`. The viewer token stays on your PC. The nginx configuration holds both: keep it like a password |
-| The agent links | The Read link and the publish link of `trackvice-agent`. Made by this version of TrackVice they are signed with access policies, and **New agent links** stops them; made before, they work until they expire |
+| The agent links | The Read link and the write link of `trackvice-agent`. Made by this version of TrackVice they are signed with access policies, and **New agent links** stops them; made before, they work until they expire |
 | PolicyVice on the device | For the MDM pack the agent runs a PolicyVice installed under Program Files, or downloads `PolicyVice.exe` from its GitHub release and checks it against the release's `SHA256SUMS.txt` before every run. It runs as SYSTEM and only reads. Not downloaded with `/no-mdm-pack` or the policy value `DisableUpdateCheck` |
 | On the device, otherwise | The agent only reads. It adds its folder, its task and its registry key, and nothing else. An update only replaces `TrackVice.exe` in its own folder. In a task sequence it only adds `%WINDIR%\Temp\TrackVice` |
 
@@ -1366,6 +1368,6 @@ TrackVice 2.1.1 hardens the viewer and the agent against hostile uploads, links 
 
 - **Share permissions.** A share set up with an earlier version had rights that let a device read or change files of other devices and of the `agent` folder. Run the lines of **Copy icacls commands** again on the file server, as administrator. They are shown in [Alternative: a folder instead of a storage account](#alternative-a-folder-instead-of-a-storage-account).
 - **SCCM server.** The first time TrackVice connects to an SMS Provider from your Windows account, it asks you to confirm the server, also when you type it in Settings. A server that came with a customer file from someone else is not connected to on its own until you confirm it once.
-- **Customer codes from the vault.** A customer code in Key Vault is only used when it holds the update key of this PC. A PC with another update key does not pick the code up: set up the same update key on that PC, see [Same setup on every PC: Key Vault](#same-setup-on-every-pc-key-vault).
+- **Customer codes from the vault.** A customer code in Key Vault is only used when it holds the update signature of this PC. A PC with another update signature does not pick the code up: set up the same update signature on that PC, see [Same setup on every PC: Key Vault](#same-setup-on-every-pc-key-vault).
 - **App registration.** **Make** no longer picks up an existing app registration of the same name that has client secrets, certificates, other redirect URIs or lets other tenants sign in. TrackVice says what it found and does not use it: check who made it, or remove it and press **Make** again.
 - **Links and redirects.** Requests that carry a sign-in token, a storage link or an alert link no longer follow redirects, and the browser only opens links to GitHub and to the Microsoft sign-in and portal pages. An alert address that redirects must be replaced with the address it redirects to.

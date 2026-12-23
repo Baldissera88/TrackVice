@@ -35,7 +35,7 @@ namespace TrackVice
                 "Contributor or Owner on the subscription", "None to ask for", AzureWho + " gives the role: in the Azure portal, open the subscription, then Access control (IAM) and Add role assignment"),
             Need("storage-existing", "Hosted storage, an existing account", "Your Azure account",
                 "Storage Account Contributor on the storage account", "None to ask for", AzureWho + " or of the resource group gives the role: in the Azure portal, open the storage account, then Access control (IAM) and Add role assignment"),
-            Need("storage-key", "Add customer and Publish when the account key is not kept", "Your Azure account",
+            Need("storage-key", "Add customer and Update the agents when the account key is not kept", "Your Azure account",
                 "Storage Account Contributor on the Hosted storage account, to read its key", "None to ask for", AzureWho + " gives the role, as above"),
             Need("intune-add", "Add customer, the Intune part", "An account in the customer's tenant",
                 IntuneRole + ". To make the group: " + GroupRole + ", and Microsoft Entra ID P1 in the tenant for a dynamic group",

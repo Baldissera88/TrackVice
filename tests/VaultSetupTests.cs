@@ -106,7 +106,7 @@ namespace TrackVice.Tests
             T.Eq(KeyChoice.Leave, VaultSetup.GetKey("AA", "AA"), "get: same key");
             T.Eq(KeyChoice.Ask, VaultSetup.GetKey("AA", "BB"), "get: other key asks");
             T.Eq(KeyChoice.Leave, VaultSetup.GetKey("AA", null), "get: nothing in the vault");
-            T.Eq("The vault already has another update key. Replacing it makes the devices that have it refuse updates.", VaultSetup.AskReplaceVault, "the question for the vault key");
+            T.Eq("The vault already has another update signature. Replacing it makes the devices that have it refuse updates.", VaultSetup.AskReplaceVault, "the question for the vault key");
         }
 
         static void Saving()
@@ -135,7 +135,7 @@ namespace TrackVice.Tests
             FakeVault w = new FakeVault();
             VaultSetupResult none = Make(w).Save(null, new MemoryKeyStore(), new Answers());
             T.Eq(0, w.Writes.Count, "no setup on the PC: nothing is written");
-            T.Check(none.Text.Contains("no storage settings") && none.Text.Contains("no update key"), "says what was left out: " + none.Text);
+            T.Check(none.Text.Contains("no storage settings") && none.Text.Contains("no update signature"), "says what was left out: " + none.Text);
         }
 
         static string PublicOf(byte[] blob)
@@ -243,7 +243,7 @@ namespace TrackVice.Tests
             T.Eq(Fp(blobA), ask.LocalFp, "the question has the key of this PC");
             T.Eq(Fp(blobB), ask.VaultFp, "and the key of the vault");
             T.Check(!r.KeyDone && keys.Blob == blobA, "the key on this PC is kept by default");
-            T.Check(VaultSetup.AskReplaceLocal.Contains("Customer codes made on this PC contain this PC's key"), "the explanation");
+            T.Check(VaultSetup.AskReplaceLocal.Contains("Customer codes made on this PC contain this PC's signature"), "the explanation");
             ask.ReplaceLocal = true;
             r = Make(v).Get(new MemorySecrets(), keys, ask);
             T.Check(r.KeyDone && Fp(keys.Blob) == Fp(blobB), "replaced after a yes");
@@ -279,7 +279,7 @@ namespace TrackVice.Tests
             VaultSetupResult r = Make(v).Get(secrets, keys, new Answers());
             T.Check(r.StorageDone && OwnStorage.Load(secrets) != null, "403 on the key still imports the storage settings");
             T.Check(r.KeyDenied && !r.KeyDone && keys.Blob == null, "the key is not imported");
-            T.Check(r.Text.Contains("but not the update key") && r.Text.Contains("403"), "it says so plainly: " + r.Text);
+            T.Check(r.Text.Contains("but not the update signature") && r.Text.Contains("403"), "it says so plainly: " + r.Text);
 
             // Another refusal, such as the firewall, is not hidden as a missing role.
             bool thrown = false;

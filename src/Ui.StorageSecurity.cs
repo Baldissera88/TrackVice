@@ -371,13 +371,13 @@ namespace TrackVice
         public string Message = "";
         public bool Ok;
 
-        public OwnPublishDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, bool isDemo) : base("Publish to Hosted storage", t, web, isDemo)
+        public OwnPublishDialog(Theme t, IWeb web, ISecretStore secrets, IUpdateKeyStore keys, bool isDemo) : base("Update the agents: Hosted storage", t, web, isDemo)
         {
             this.secrets = secrets;
             this.keys = keys;
             own = OwnStorage.Load(secrets);
             Size = new Size(Dpi.S(780), Dpi.S(480));
-            bPublish = Button("Publish", delegate { Publish(); });
+            bPublish = Button("Update the agents", delegate { Publish(); });
             bPublish.Primary = true;
             Add(body);
             Rebuild();
@@ -385,10 +385,10 @@ namespace TrackVice
 
         protected override void Build(List<Control> l)
         {
-            l.Add(new SectionTitle("Publish TrackVice " + YourStorageUi.RunningVersion));
+            l.Add(new SectionTitle("TrackVice " + YourStorageUi.RunningVersion + " for the devices"));
             if (own == null) { l.Add(Row(Glyphs.Info, "Hosted storage is not set up", "Set it up in Settings > Agents and updates first.", null)); return; }
-            l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this publish; it is not kept."));
-            l.Add(Row(Glyphs.Save, "Publish", Message.Length > 0 ? Message : "Uploads this TrackVice with a signed agent/latest.json to " + Arm.AgentFiles + ". Agents install it within 6 hours.", bPublish));
+            l.Add(OwnSignInRow(own, "The account key of " + own.Account + " is not kept on this PC. Sign in to read it for this update; it is not kept."));
+            l.Add(Row(Glyphs.Save, "Update the agents", Message.Length > 0 ? Message : "Uploads this TrackVice with a signed agent/latest.json to " + Arm.AgentFiles + ". Agents install it within 6 hours.", bPublish));
         }
 
         void Publish()
@@ -397,7 +397,7 @@ namespace TrackVice
             if (!OwnSignedIn) { note.Say("Sign in to Azure first.", true); return; }
             string msg = "";
             bool ok = false;
-            Work("Publishing...", delegate
+            Work("Putting it there...", delegate
             {
                 OwnStorage withKey = OwnWithKey(own);
                 ok = YourStorageUi.PublishWith(web, withKey, own, secrets, keys, demo, out msg);

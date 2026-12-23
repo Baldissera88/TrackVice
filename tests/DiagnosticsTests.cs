@@ -175,7 +175,7 @@ namespace TrackVice.Tests
             DiagnosticsRequest w = DiagnosticsRequest.Create(Sid, Now);
             w.Sign(other);
             why = DiagnosticsRequest.Refuse(w.ToJson(), pub, Sid, Now, null, out o);
-            T.Check(why != null && why.Contains("not signed with the update key"), "diagnostics: a wrong key is refused");
+            T.Check(why != null && why.Contains("not signed with the update signature"), "diagnostics: a wrong key is refused");
             why = DiagnosticsRequest.Refuse(DiagnosticsRequest.Create(Sid, Now).ToJson(), pub, Sid, Now, null, out o);
             T.Check(why != null && why.Contains("not signed"), "diagnostics: an unsigned request is refused");
             T.Check(DiagnosticsRequest.Refuse(Encoding.UTF8.GetBytes("not json"), pub, Sid, Now, null, out o) != null, "diagnostics: rubbish is refused");
@@ -263,7 +263,7 @@ namespace TrackVice.Tests
             {
                 string changed = json.Replace(c[0], c[1]);
                 why = DiagnosticsRequest.Refuse(Encoding.UTF8.GetBytes(changed), pub, c[0] == Sid ? c[1] : Sid, Now, null, out o);
-                T.Check(changed != json && why != null && why.Contains("not signed with the update key") && o == null, "diagnostics: changing " + c[0] + " in the file is refused");
+                T.Check(changed != json && why != null && why.Contains("not signed with the update signature") && o == null, "diagnostics: changing " + c[0] + " in the file is refused");
             }
             // The signature of one request does not fit another, such as an older one that asked for less.
             DiagnosticsRequest second = Signed();
@@ -342,13 +342,13 @@ namespace TrackVice.Tests
                 UpdatePublisher.Publish(new FolderStore(folder), new byte[] { 1, 2, 3 }, "9.9.9", other, Now);
                 bool threw = false;
                 try { DiagnosticsSupport.Send(place, open, key, "abc", Now); }
-                catch (StoreException ex) { threw = ex.Message.Contains("another update key"); }
+                catch (StoreException ex) { threw = ex.Message.Contains("another update signature"); }
                 T.Check(threw, "diagnostics: Send refuses a place that is signed with another update key");
                 T.Check(!File.Exists(Path.Combine(folder, DiagnosticsRequest.NameFor("abc").Replace('/', Path.DirectorySeparatorChar))), "diagnostics: and writes nothing there");
 
                 threw = false;
                 try { DiagnosticsSupport.Send(place, open, null, Sid, Now); }
-                catch (StoreException ex) { threw = ex.Message.Contains("no update key"); }
+                catch (StoreException ex) { threw = ex.Message.Contains("no update signature"); }
                 T.Check(threw, "diagnostics: Send without an update key says so");
 
                 UpdateLocation readOnly = FolderPlace(folder);
@@ -417,7 +417,7 @@ namespace TrackVice.Tests
             list.Clear();
             list.Add(Place("Contoso", "https://a.blob.core.windows.net/trackvice-agent?sp=cw&sig=x", true));
             p = DiagnosticsSupport.Place(list, "Contoso", out problem);
-            T.Check(p == null && problem.Contains("another update key"), "diagnostics: another key on the place is refused");
+            T.Check(p == null && problem.Contains("another update signature"), "diagnostics: another key on the place is refused");
             p = DiagnosticsSupport.Place(new List<UpdateLocation>(), "Contoso", out problem);
             T.Check(p == null && problem != null, "diagnostics: no place at all");
         }
@@ -562,7 +562,7 @@ namespace TrackVice.Tests
             requests.Files[DiagnosticsRequest.NameFor(Sid)] = bad.ToJson();
             for (int k = 0; k < 4; k++) T.Check(!d.Cycle(s, true, Now.AddMinutes(k * 2)), "diagnostics: a wrongly signed request is ignored (" + k + ")");
             T.Eq(1, log.Count, "diagnostics: it is logged once, not at every check");
-            T.Check(log[0].Contains("not signed with the update key"), "diagnostics: the log says why");
+            T.Check(log[0].Contains("not signed with the update signature"), "diagnostics: the log says why");
             T.Eq(0, upload.Files.Count, "diagnostics: nothing is uploaded for it");
 
             DiagnosticsRequest unsigned = DiagnosticsRequest.Create(Sid, Now);

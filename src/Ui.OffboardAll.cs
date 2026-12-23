@@ -158,7 +158,7 @@ namespace TrackVice
             s.AfterAll = true;
             p.Add(s);
             OffboardItem d = OffboardItem.Do(OffboardArea.ThisPc, 96, "folder", "Delete " + FolderText,
-                "Names from Intune, downloaded logs, references, task sequence copies, the update key and the rest: " + (files == 0 ? "nothing there now" : files + (files == 1 ? " file, " : " files, ") + LocalData.Size(bytes)) + ".", true,
+                "Names from Intune, downloaded logs, references, task sequence copies, the update signature and the rest: " + (files == 0 ? "nothing there now" : files + (files == 1 ? " file, " : " files, ") + LocalData.Size(bytes)) + ".", true,
                 delegate { return DeleteFolder(); });
             d.AfterAll = true;
             p.Add(d);

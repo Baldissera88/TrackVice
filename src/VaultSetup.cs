@@ -54,10 +54,10 @@ namespace TrackVice
         public const string KeyType = "application/vnd.trackvice.updatekey";
         public const string FingerprintTag = "fingerprint";
 
-        public const string AskReplaceVault = "The vault already has another update key. Replacing it makes the devices that have it refuse updates.";
-        public const string AskReplaceLocal = "The vault has another update key than this PC. Customer codes made on this PC contain this PC's key. If you replace it, the devices that have those codes refuse updates.";
-        public const string RoleNote = "Key Vault Secrets User reads. The update key is the one secret that lets someone sign updates for every device, so give the role on that one secret only to the people who may publish.";
-        public const string KeyDeniedText = "This account can read the setup but not the update key (the vault answered 403). Ask for the role Key Vault Secrets User on the secret " + KeyName + ", or publish from a PC that has the key.";
+        public const string AskReplaceVault = "The vault already has another update signature. Replacing it makes the devices that have it refuse updates.";
+        public const string AskReplaceLocal = "The vault has another update signature than this PC. Customer codes made on this PC contain this PC's signature. If you replace it, the devices that have those codes refuse updates.";
+        public const string RoleNote = "Key Vault Secrets User reads. The update signature is the one secret that lets someone sign updates for every device, so give the role on that one secret only to the people who may update the agents.";
+        public const string KeyDeniedText = "This account can read the setup but not the update signature (the vault answered 403). Ask for the role Key Vault Secrets User on the secret " + KeyName + ", or update the agents from a PC that has it.";
 
         public const string NotAzureText = "The storage settings in the vault have an address that is not of their storage account in Azure, so they were not used.";
 
@@ -182,12 +182,12 @@ namespace TrackVice
                 VaultSetupSecret k = Read(KeyName);
                 // The tag is only a label that anyone who can write the secret sets, so it never stands in for the key.
                 string fp = k == null ? null : FingerprintOf(Convert64(k.Value));
-                parts.Add(k == null ? "no update key" : fp == null ? "an update key that could not be read" : "update key " + fp);
+                parts.Add(k == null ? "no update signature" : fp == null ? "an update signature that could not be read" : "update signature " + fp);
             }
             catch (VaultException ex)
             {
                 if (!Refused(ex)) throw;
-                parts.Add("update key: access refused");
+                parts.Add("update signature: access refused");
             }
             return "The vault holds: " + string.Join(", ", parts.ToArray()) + ".";
         }
@@ -228,8 +228,8 @@ namespace TrackVice
             }
             byte[] blob = keys.Load();
             string local = blob == null ? null : FingerprintOf(blob);
-            if (blob == null) res.Lines.Add("This PC has no update key, so none was saved.");
-            else if (local == null) res.Lines.Add("The update key on this PC could not be read, so it was not saved.");
+            if (blob == null) res.Lines.Add("This PC has no update signature, so none was saved.");
+            else if (local == null) res.Lines.Add("The update signature on this PC could not be read, so it was not saved.");
             else
             {
                 string vaultFp = null;
@@ -248,13 +248,13 @@ namespace TrackVice
                 }
                 KeyChoice c = known ? SaveKey(vaultFp, local) : KeyChoice.Ask;
                 if (c == KeyChoice.Ask && !ask.ReplaceVaultKey(known ? vaultFp : null, local))
-                    res.Lines.Add("The update key in the vault was left as it is.");
-                else if (c == KeyChoice.Leave) res.Lines.Add("The vault has this update key already (" + local + ").");
+                    res.Lines.Add("The update signature in the vault was left as it is.");
+                else if (c == KeyChoice.Leave) res.Lines.Add("The vault has this update signature already (" + local + ").");
                 else
                 {
                     Put(KeyName, KeyType, Convert.ToBase64String(blob), local);
                     res.KeyDone = true;
-                    res.Lines.Add("Saved the update key (" + local + ").");
+                    res.Lines.Add("Saved the update signature (" + local + ").");
                 }
             }
             return res;
@@ -313,21 +313,21 @@ namespace TrackVice
 
         void GetKey(VaultSetupSecret ky, IUpdateKeyStore keys, IVaultSetupAsk ask, VaultSetupResult res)
         {
-            if (ky == null) { res.Lines.Add("The vault has no update key."); return; }
+            if (ky == null) { res.Lines.Add("The vault has no update signature."); return; }
             byte[] blob = Convert64(ky.Value);
             string vaultFp = FingerprintOf(blob);
-            if (vaultFp == null) { res.Lines.Add("The update key in the vault could not be read, so it was not used."); return; }
+            if (vaultFp == null) { res.Lines.Add("The update signature in the vault could not be read, so it was not used."); return; }
             string local = LocalFingerprint(keys);
             KeyChoice c = GetKey(local, vaultFp);
-            if (c == KeyChoice.Leave) { res.Lines.Add("This PC has the same update key as the vault (" + vaultFp + "). Nothing to do."); return; }
+            if (c == KeyChoice.Leave) { res.Lines.Add("This PC has the same update signature as the vault (" + vaultFp + "). Nothing to do."); return; }
             if (c == KeyChoice.Ask && !ask.ReplaceLocalKey(local, vaultFp))
             {
-                res.Lines.Add("The update key on this PC was kept (" + local + "). The vault's key is " + vaultFp + ".");
+                res.Lines.Add("The update signature on this PC was kept (" + local + "). The one in the vault is " + vaultFp + ".");
                 return;
             }
             keys.Save(blob);
             res.KeyDone = true;
-            res.Lines.Add("Got the update key from the vault (" + vaultFp + ").");
+            res.Lines.Add("Got the update signature from the vault (" + vaultFp + ").");
         }
     }
 }

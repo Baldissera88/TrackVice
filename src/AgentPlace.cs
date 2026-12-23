@@ -65,7 +65,7 @@ namespace TrackVice
     // with a customer code made on this PC need this PC's key.
     public static class AgentPlace
     {
-        public const string AskTitle = "Another update key";
+        public const string AskTitle = "Another update signature";
         // The Code of the SetupException Ensure throws for latest.json signed with another update key: the guide asks
         // AskReplace and runs again with replaceOtherKey.
         public const string OtherKeyCode = "TrackViceOtherUpdateKey";
@@ -154,21 +154,21 @@ namespace TrackVice
             {
                 switch (p.Found)
                 {
-                    case PlaceFound.Older: return "TrackVice " + p.Running + " published" + at + " over " + p.Version + ", so new devices install " + p.Running + " and the agents there update to it.";
-                    case PlaceFound.Damaged: return "TrackVice " + p.Running + " published" + at + ": " + UpdateManifest.Name + " there was damaged, so no device could install from it.";
-                    case PlaceFound.NoExe: return "TrackVice " + p.Running + " published again" + at + ": its exe was missing, so devices could not install it.";
-                    case PlaceFound.OtherKey: return "TrackVice " + p.Running + " published" + at + ", signed with the update key of this PC, in place of " + (p.Version.Length > 0 ? p.Version : "a version") + " signed with another key.";
-                    default: return "TrackVice " + p.Running + " published" + at + ".";
+                    case PlaceFound.Older: return "TrackVice " + p.Running + " replaced " + p.Version + at + ", so new devices install " + p.Running + " and the agents there update to it.";
+                    case PlaceFound.Damaged: return "TrackVice " + p.Running + " is there for the devices" + at + " again: " + UpdateManifest.Name + " there was damaged, so no device could install from it.";
+                    case PlaceFound.NoExe: return "TrackVice " + p.Running + " is there for the devices" + at + " again: its exe was missing, so devices could not install it.";
+                    case PlaceFound.OtherKey: return "TrackVice " + p.Running + " is there for the devices" + at + ", signed by this PC, in place of " + (p.Version.Length > 0 ? p.Version : "a version") + " signed with another signature.";
+                    default: return "TrackVice " + p.Running + " is there for the devices" + at + ".";
                 }
             }
             switch (p.Found)
             {
-                case PlaceFound.Same: return "TrackVice " + p.Running + " is published" + at + " already.";
-                case PlaceFound.Newer: return "TrackVice " + p.Version + " is published" + at + ", newer than " + p.Running + " on this PC. It is kept: TrackVice never publishes an older version.";
-                case PlaceFound.OtherKey: return OtherKeyText(p.Where, p.Version) + (p.Hosted ? " Hosted storage holds the agents of every customer, so TrackVice does not replace it: publish from the PC that has that key." : "");
+                case PlaceFound.Same: return "TrackVice " + p.Running + " is there for the devices" + at + " already.";
+                case PlaceFound.Newer: return "TrackVice " + p.Version + " is there for the devices" + at + ", newer than " + p.Running + " on this PC. It is kept: TrackVice never puts an older version there.";
+                case PlaceFound.OtherKey: return OtherKeyText(p.Where, p.Version) + (p.Hosted ? " Hosted storage holds the agents of every customer, so TrackVice does not replace it: run Update the agents on the PC that has that signature." : "");
                 case PlaceFound.Damaged: return UpdateManifest.Name + at + " is damaged, so no device can install from it.";
-                case PlaceFound.Nothing: return "Nothing is published" + at + ".";
-                default: return "TrackVice " + p.Version + " is published" + at + "; this PC runs " + p.Running + ".";
+                case PlaceFound.Nothing: return "Nothing is there for the devices" + at + ".";
+                default: return "TrackVice " + p.Version + " is there for the devices" + at + "; this PC runs " + p.Running + ".";
             }
         }
 
@@ -184,9 +184,9 @@ namespace TrackVice
         {
             bool down = SemVer.IsValid(otherVersion) && SemVer.IsValid(running) && SemVer.Compare(otherVersion, running) > 0;
             return found + "\n\n" + (down ? "This is a downgrade: " + otherVersion + " there is newer than TrackVice " + running + " on this PC. New devices would install the older " + running + ".\n\n" : "")
-                + "Publish TrackVice " + running + " there, signed with the update key of this PC?\n\n"
-                + "New devices then install " + running + ". Agents that were installed with the other key stop updating from there until they get a script made on this PC. "
-                + "If another PC publishes for this customer, choose No and set up the customer on that PC.";
+                + "Put TrackVice " + running + " there, signed by this PC?\n\n"
+                + "New devices then install " + running + ". Agents that were installed with the other signature stop updating from there until they get a script made on this PC. "
+                + "If another PC updates the agents of this customer, choose No and set up the customer on that PC.";
         }
 
         // Whether Publish may replace what was found, after the question: never in Hosted storage.

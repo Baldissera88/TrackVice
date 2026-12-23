@@ -991,8 +991,8 @@ namespace TrackVice
             l.Add(LinkRow("Upload", "Create and Write on " + Arm.Sessions + ". Goes into the script as $Upload.", run.Links.Upload));
             l.Add(LinkRow("Viewer", "Read and List on " + Arm.Sessions + ". Saved encrypted in the customer in the last step. Treat it like a password.", run.Links.Viewer));
             l.Add(LinkRow("Download", "Read on " + Arm.AgentFiles + "/TrackVice.exe. Goes into the script as $Download.", run.Links.Download));
-            l.Add(LinkRow("Agent updates", "Read on " + Arm.AgentFiles + ". Goes into the script as $UpdateLink when this PC has an update key.", run.Links.UpdateRead));
-            l.Add(LinkRow("Publish", "Create and Write on " + Arm.AgentFiles + ". Uploads TrackVice.exe in the next step, and is saved for Publish agent update.", run.Links.Publish));
+            l.Add(LinkRow("Agent updates", "Read on " + Arm.AgentFiles + ". Goes into the script as $UpdateLink when this PC has an update signature.", run.Links.UpdateRead));
+            l.Add(LinkRow("Agent files", "Create and Write on " + Arm.AgentFiles + ". Uploads TrackVice.exe in the next step, and is saved for Update the agents.", run.Links.Publish));
         }
 
         SettingRow LinkRow(string title, string what, string link)
@@ -1058,7 +1058,7 @@ namespace TrackVice
 
         void BuildShareUpload(List<Control> l)
         {
-            l.Add(Row(Glyphs.Info, "What this does", "Copies TrackVice.exe to " + ShareStorage.AgentDir(run.Share) + " for the script, and publishes the same version there as a signed agent update (" + UpdateManifest.Name + " and agent\\TrackVice-<version>.exe), so the agents update from the share. It is signed with the update key of this PC, and one is made when there is none.", null));
+            l.Add(Row(Glyphs.Info, "What this does", "Copies TrackVice.exe to " + ShareStorage.AgentDir(run.Share) + " for the script, and puts the same version there as a signed agent update (" + UpdateManifest.Name + " and agent\\TrackVice-<version>.exe), so the agents update from the share. It is signed by this PC; an update signature is made when there is none.", null));
             string v = File.Exists(run.ExePath) ? SemVer.OfFile(run.ExePath) : null;
             l.Add(Row(Glyphs2.Apps, "TrackVice.exe", run.ExePath + (v != null ? " · version " + v : ""), bExe));
             bUpload.Text = run.ExeSha256.Length > 0 ? "Copy again" : "Copy";
@@ -1102,7 +1102,7 @@ namespace TrackVice
             catch (Exception ex) { note.Say("TrackVice.exe could not be read: " + ex.Message, true); return; }
             string version = demo ? SemVer.OfFile(run.ExePath) ?? "1.0.0" : SemVer.OfFile(run.ExePath);
             if (version == null) { note.Say("The version of " + run.ExePath + " could not be read. Choose a TrackVice.exe.", true); return; }
-            if (!demo && MessageBox.Show(this, "Copy " + run.ExePath + " (version " + version + ") to " + ShareStorage.AgentDir(run.Share) + " as TrackVice.exe, and publish it there as a signed agent update?\n\nIt replaces a TrackVice.exe that is there. Devices whose script has another $Sha256 then stop installing the agent until that script is updated.", "Copy TrackVice.exe", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            if (!demo && MessageBox.Show(this, "Copy " + run.ExePath + " (version " + version + ") to " + ShareStorage.AgentDir(run.Share) + " as TrackVice.exe, and put it there as a signed agent update?\n\nIt replaces a TrackVice.exe that is there. Devices whose script has another $Sha256 then stop installing the agent until that script is updated.", "Copy TrackVice.exe", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Work("Copying TrackVice.exe and signing the update...", delegate
             {
                 if (demo)
@@ -1120,7 +1120,7 @@ namespace TrackVice
             }, delegate
             {
                 uploadText = "SHA-256 " + run.ExeSha256 + ". " + (demo ? "" : (run.ExeSize / 1048576.0).ToString("0.0", CultureInfo.CurrentCulture) + " MB. ")
-                    + "Published TrackVice " + run.PublishedVersion + ", signed with the update key of this PC (" + UpdateKeys.Fingerprint(run.UpdateKey) + ").";
+                    + "TrackVice " + run.PublishedVersion + " is there for the devices, signed by this PC (" + UpdateKeys.Fingerprint(run.UpdateKey) + ").";
             });
         }
 
@@ -1167,8 +1167,8 @@ namespace TrackVice
             l.Add(Row(Glyphs.Info, "What this does", "Fills in Install-TrackViceAgent-Links.ps1: the download link, the SHA-256, the upload link, the alert link and $MaxAgeHours. The script installs the agent on a device during enrollment.", null));
             l.Add(Row(Glyphs2.Clock, "$MaxAgeHours", "Only devices enrolled within this many hours install the agent, so assigning the script to older devices does nothing. 0 installs on every device.", nMaxAge));
             l.Add(Row(Glyphs.Shield, "Agent updates", HasUpdateKey
-                ? "The update key of this PC goes in as $UpdateKey and the read link of " + Arm.AgentFiles + " as $UpdateLink. The agents install versions you publish."
-                : "This PC has no update key, so $UpdateKey stays empty. Settings > Publish agent update makes one.", null));
+                ? "The update signature of this PC goes in as $UpdateKey and the read link of " + Arm.AgentFiles + " as $UpdateLink. The agents install the versions Update the agents puts there."
+                : "This PC has no update signature, so $UpdateKey stays empty. Update the agents makes one.", null));
             l.Add(Row(Glyphs.Save, "Save the script", scriptText.Length > 0 ? scriptText : "Saves the filled script where you choose. It holds the upload and download links: keep it like a password.", bSave));
             BuildIntune(l);
         }
@@ -1178,8 +1178,8 @@ namespace TrackVice
             l.Add(Row(Glyphs.Info, "What this does", "Fills in Install-TrackViceAgent-Share.ps1: the path of TrackVice.exe on the share, its SHA-256, the share as the upload location, the alert link and $MaxAgeHours. The script copies TrackVice.exe from the share and installs the agent on a device during enrollment.", null));
             l.Add(Row(Glyphs2.Clock, "$MaxAgeHours", "Only devices enrolled within this many hours install the agent, so assigning the script to older devices does nothing. 0 installs on every device.", nMaxAge));
             l.Add(Row(Glyphs.Shield, "Agent updates", HasUpdateKey
-                ? "The update key of this PC goes in as $UpdateKey and the share as $UpdateLink. The agents read " + UpdateManifest.Name + " there and install the versions you publish."
-                : "This PC has no update key, so $UpdateKey stays empty.", null));
+                ? "The update signature of this PC goes in as $UpdateKey and the share as $UpdateLink. The agents read " + UpdateManifest.Name + " there and install the versions Update the agents puts there."
+                : "This PC has no update signature, so $UpdateKey stays empty.", null));
             l.Add(Row(Glyphs.Save, "Save the script", scriptText.Length > 0 ? scriptText : "Saves the filled script where you choose. It holds the share path and no secret.", bSave));
             l.Add(Row(Glyphs2.Sync, "Task sequence step", "A Run Command Line step in an SCCM task sequence, with a package that holds TrackVice.exe. It starts the agent and returns at once.\n" + ShareStorage.TaskSequenceCommand(run.Share, run.Alert), bTsCopy));
             l.Add(Row(Glyphs.Info, "Customer code", "Not made for a share. The customer code holds Azure links, and the script and the command line above carry the same values.", null));
@@ -1271,8 +1271,8 @@ namespace TrackVice
         {
             l.Add(new SectionTitle("7. Done"));
             l.Add(Row(Glyphs2.Device, run.Customer, run.UseShare
-                ? "The tenant " + run.Tenant + " and the share " + run.Share + " are saved in the customer, as the place the agents upload to and the list reads from. The share is also saved for Publish agent update."
-                : "The tenant " + run.Tenant + " and the viewer link are saved in the customer, the link encrypted for your Windows account. The publish link is saved for Publish agent update.", null));
+                ? "The tenant " + run.Tenant + " and the share " + run.Share + " are saved in the customer, as the place the agents upload to and the list reads from. The share is also saved for Update the agents."
+                : "The tenant " + run.Tenant + " and the viewer link are saved in the customer, the link encrypted for your Windows account. The write link of the agent files is saved for Update the agents.", null));
             l.Add(Row(Glyphs.Save, "Made", string.Join("\n", run.Done.ToArray()), null));
             List<string> open = new List<string>();
             if (run.ScriptPath.Length == 0) open.Add("The script was not saved. Go back to step 6 to save it.");

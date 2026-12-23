@@ -160,7 +160,7 @@ namespace TrackVice
             l.Add(Row(Glyphs.Shield, "Shared by", "Shown in the footer, such as \"Contoso IT Service Desk\".", fBy));
             if (!On) return;
             bSave.Outline = true;
-            l.Add(Row(Glyphs.Save, "Save", saveText.Length > 0 ? saveText : "Publishes " + LiveViewSettings.Name + " again, signed with this PC's update key. Agents follow within 10 minutes; summaries already written change with their next write.", bSave));
+            l.Add(Row(Glyphs.Save, "Save", saveText.Length > 0 ? saveText : "Publishes " + LiveViewSettings.Name + " again, signed by this PC. Agents follow within 10 minutes; summaries already written change with their next write.", bSave));
 
             shareTitle = new SectionTitle("Share all devices");
             l.Add(shareTitle);

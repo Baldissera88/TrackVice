@@ -501,7 +501,7 @@ namespace TrackVice
 
         public void Sign(System.Security.Cryptography.RSACryptoServiceProvider key)
         {
-            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The signing key is shorter than " + UpdateManifest.KeyBits + " bits.");
+            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The update signature is shorter than " + UpdateManifest.KeyBits + " bits.");
             mdmText = null;
             Signature = Convert.ToBase64String(key.SignData(Payload(), "SHA256"));
         }
@@ -568,8 +568,8 @@ namespace TrackVice
             catch (Exception ex) { return ex.Message; }
             bool ok;
             try { ok = s.Verify(publicKey); }
-            catch (Exception ex) { return "The update key cannot be used: " + ex.Message; }
-            if (!ok) return Name + " is not signed with the update key of this device.";
+            catch (Exception ex) { return "The update signature cannot be used: " + ex.Message; }
+            if (!ok) return Name + " is not signed with the update signature of this device.";
             if (s.mdmText != "on" && s.mdmText != "off") return Name + " is signed but its mdmpack is not on or off.";
             if (s.PublishedUtc.Year < 2020) return Name + " is signed but has no time it was made.";
             if (s.PublishedUtc < newestUtc) return Name + " is older than the one the agent follows.";

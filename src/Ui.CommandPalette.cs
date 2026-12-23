@@ -638,14 +638,11 @@ namespace TrackVice
                 p.Glyph = Glyphs.Theme;
                 l.Add(p);
             }
-            p = Entry(CommandGroups.Pages, "Check my setup", "Storage, customer code, published version, script and the last device of " + (CustomerUi.CurrentName ?? "the customer in use"), "check health status setup verify expire links script assigned version", delegate { OpenSetupCheck(CustomerUi.Book.Current); });
+            p = Entry(CommandGroups.Pages, "Check my setup", "Storage, customer code, the version for the devices, script and the last device of " + (CustomerUi.CurrentName ?? "the customer in use"), "check health status setup verify expire links script assigned version published", delegate { OpenSetupCheck(CustomerUi.Book.Current); });
             p.Glyph = Glyphs.Shield;
             l.Add(p);
             string tsFor = CustomerUi.CurrentName ?? "the customer in use";
-            p = Entry(CommandGroups.Pages, TsAgentWords.UpdateTitle, "For " + tsFor, TsAgentWords.Keywords, delegate { OpenTsAgent(); });
-            p.Glyph = Glyphs2.Code;
-            l.Add(p);
-            p = Entry(CommandGroups.Pages, TsAgentWords.AddTitle, "For " + tsFor, TsAgentWords.Keywords, delegate { OpenTsAgent(); });
+            p = Entry(CommandGroups.Pages, TsAgentWords.Title, "For " + tsFor, TsAgentWords.Keywords, delegate { OpenTsAgent(); });
             p.Glyph = Glyphs2.Code;
             l.Add(p);
             p = Entry(CommandGroups.Pages, "Keep data", "How long the storage of " + (CustomerUi.CurrentName ?? "the customer in use") + " keeps sessions, logs and Live view summaries", "retention keep days delete lifecycle rule gdpr history", delegate { OpenKeepData(CustomerUi.Book.Current); });
@@ -669,7 +666,7 @@ namespace TrackVice
                 p.Glyph = Glyphs2.Sync;
                 l.Add(p);
             }
-            p = Entry(CommandGroups.Pages, "Security check of this PC", "Folder permissions, the update key, kept sign-ins, what is kept on this PC, and Forget a device", "security privacy acl permissions key dpapi sign out everywhere forget gdpr", delegate { OpenPcSecurity(); });
+            p = Entry(CommandGroups.Pages, "Security check of this PC", "Folder permissions, the update signature, kept sign-ins, what is kept on this PC, and Forget a device", "security privacy acl permissions key dpapi sign out everywhere forget gdpr", delegate { OpenPcSecurity(); });
             p.Glyph = Glyphs.Shield;
             l.Add(p);
             p = Entry(CommandGroups.Pages, "Set up a customer", "From storage to the first device, in one window", "add new customer tenant onboard storage agent intune script task sequence wizard get started", delegate { OpenSetupWizard(); });
@@ -678,7 +675,7 @@ namespace TrackVice
             foreach (SettingPage sp in SettingsCatalog.Pages)
             {
                 string id = sp.Id;
-                p = Entry(CommandGroups.Pages, sp.Title, "Settings", "settings " + sp.Summary + (id == SettingsCatalog.Storage ? " hosted storage your storage" : ""), delegate { OpenSettings(id, null); });
+                p = Entry(CommandGroups.Pages, sp.Title, "Settings", "settings " + sp.Summary + (id == SettingsCatalog.Storage ? " hosted storage your storage publish agent update update key" : ""), delegate { OpenSettings(id, null); });
                 p.Glyph = Glyphs2.Settings;
                 if (id == SettingsCatalog.General) p.Hint = "Ctrl+,";
                 l.Add(p);

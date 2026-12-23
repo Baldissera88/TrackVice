@@ -1250,9 +1250,9 @@ namespace TrackVice
             if (run.HostedOffered) Menus.Add(m, "Hosted storage…", delegate { Advanced("yourstorage"); });
             if (OldWays.AddCustomerUsed(run.HostedOffered && hostedSet, saved)) Menus.Add(m, "Add customer…", delegate { Advanced("addcustomer"); });
             if (OldWays.NewCustomerUsed(saved)) Menus.Add(m, "New customer with links…", delegate { Advanced("newcustomer"); });
-            Menus.Add(m, "Add the agent to a task sequence…", delegate { Advanced("tsagent"); });
+            Menus.Add(m, "Agent in a task sequence…", delegate { Advanced("tsagent"); });
             if (ReceiverOffered()) Menus.Add(m, "Your own web server…", delegate { Advanced("receiver"); });
-            Menus.Add(m, "Publish agent update…", delegate { Advanced("publish"); });
+            Menus.Add(m, "Update the agents…", delegate { Advanced("publish"); });
             m.Show(bAdvanced, new Point(0, bAdvanced.Height));
         }
 
@@ -2237,8 +2237,8 @@ namespace TrackVice
                     if (hasCode)
                     {
                         // The choice of the task sequence window: the code in a file in the package, or in the command line.
-                        FlatButton pkg = SmallButton("Add to a task sequence\u2026", delegate { Advanced("tsagent"); });
-                        l.Add(Row(Glyphs.Shield, "Customer code in the package (recommended)", "Add to a task sequence puts the code in a file in a package for Windows PE and adds the steps. " + TsAgentPackage.ExposureText, pkg));
+                        FlatButton pkg = SmallButton("Agent in a task sequence\u2026", delegate { Advanced("tsagent"); });
+                        l.Add(Row(Glyphs.Shield, "Customer code in the package (recommended)", "Agent in a task sequence puts the code in a file in a package for Windows PE and adds the steps. " + TsAgentPackage.ExposureText, pkg));
                     }
                     string shownCmd = hasCode ? cmd.Replace(code, CustomerCodes.Masked(code)) : cmd;
                     SettingRow r = Row(Glyphs2.Code, hasCode ? "Or: the code in the command line" : "Run Command Line step", shownCmd + (hasCode ? "\nThe customer code is then in smsts.log, which users of the device can read. Copy puts the whole command, with the code, on the clipboard." : ""), CopyButton("command", delegate { return cmd; }));
@@ -2446,19 +2446,19 @@ namespace TrackVice
                     if (cmd != null)
                     {
                         string who = state.Customer, share = state.Share;
-                        FlatButton tsOpen = SmallButton("Add to a task sequence\u2026", delegate
+                        FlatButton tsOpen = SmallButton("Agent in a task sequence\u2026", delegate
                         {
-                            if (demo) { note.Say("Opens Add the agent to a task sequence for " + who + ", with the share " + share + ".", false); return; }
+                            if (demo) { note.Say("Opens Agent in a task sequence for " + who + ", with the share " + share + ".", false); return; }
                             TsAgentDialog.Open(this, theme, TsAgentTarget.ForShare(who, share, null));
                         });
-                        l.Add(Row(Glyphs2.Code, "Task sequence", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr, with a package that holds TrackVice.exe:\n" + cmd + "\nAdd to a task sequence makes the package and both steps on the site, after you confirm. In Windows PE the upload runs as the network access account: it needs the same right on the share as Domain Computers.",
+                        l.Add(Row(Glyphs2.Code, "Task sequence", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr, with a package that holds TrackVice.exe:\n" + cmd + "\nAgent in a task sequence makes the package and both steps on the site, after you confirm. In Windows PE the upload runs as the network access account: it needs the same right on the share as Domain Computers.",
                             new ButtonStrip(CopyButton("command", delegate { return cmd; }), tsOpen)));
                     }
                 }
                 else if (state.Target == SetupWizard.TargetTaskSequence)
                 {
                     string cmd = run.TaskSequenceCommand();
-                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; the task sequence window (Ctrl+K: Add the agent to a task sequence) keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
+                    if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; the task sequence window (Ctrl+K: Agent in a task sequence) keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
                     ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customer code… in Customers shows it again."
@@ -2611,7 +2611,7 @@ namespace TrackVice
                         if (setUp) using (YourStorageDialog s = YourStorageDialog.ForLive(theme)) s.ShowDialog(this);
                         break;
                     }
-                    Status("Publishing TrackVice " + YourStorageUi.RunningVersion + " to Hosted storage...");
+                    Status("Putting TrackVice " + YourStorageUi.RunningVersion + " in Hosted storage...");
                     YourStorageUi.PublishRunning(this, delegate (string msg, bool ok) { Status(msg); });
                     break;
                 case SetupWizardDialog.OpenAgents: OpenRemote(RemoteDialog.Agents); break;

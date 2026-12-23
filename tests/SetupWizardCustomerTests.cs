@@ -238,7 +238,7 @@ namespace TrackVice.Tests
             T.Check(k.Web.Calls.Exists(delegate (WebCall c) { return c.Method == "PUT" && c.Url.Contains(CustomerAccount + ".blob.core.windows.net/" + Arm.AgentFiles + "/agent/latest.json"); }), "flow: TrackVice is published in the customer's account");
             T.Check(k.Web.Calls.Exists(delegate (WebCall c) { return c.Method == "PUT" && c.Url.Contains(CustomerAccount + ".blob.core.windows.net/" + Arm.AgentFiles + "/agent/TrackVice-2.2.0.exe"); }), "flow: with its exe");
             T.Check(st.Made.Exists(delegate (SetupMade m) { return m.Title == "Storage account " + CustomerAccount && m.Link.StartsWith("https://portal.azure.com/") && m.Detail.Contains("customer's subscription"); }), "flow: the checklist links to the account");
-            T.Check(st.Made.Exists(delegate (SetupMade m) { return m.Title == "TrackVice 2.2.0 published"; }), "flow: and says TrackVice is published");
+            T.Check(st.Made.Exists(delegate (SetupMade m) { return m.Title == "TrackVice 2.2.0 is there for the devices"; }), "flow: and says TrackVice is published");
 
             // The customer: its code holds the links of its own account only.
             T.Eq(CustomerSituation.New, k.Run.Situation("Northwind Traders"), "flow: a new name");
@@ -360,7 +360,7 @@ namespace TrackVice.Tests
             T.Check(r.Place == null && r.PlaceLine.Length == 0, "new links: without the exe the version is not looked at");
             Recorder pub = new Recorder(listed);
             CustomerStorageRenewal r2 = CustomerStorageRenewal.Make(new Arm(pub, delegate { return DemoWizardWeb.Token("user_impersonation"); }), pub, own, c.ToString(), later, Exe, "2.8.1", k.Keys);
-            T.Check(r2.Place != null && r2.Place.Published && r2.PlaceLine.StartsWith("TrackVice 2.8.1 published in " + CustomerAccount), "new links: the running version is published: " + r2.PlaceLine);
+            T.Check(r2.Place != null && r2.Place.Published && r2.PlaceLine.StartsWith("TrackVice 2.8.1 is there for the devices in " + CustomerAccount), "new links: the running version is published: " + r2.PlaceLine);
             T.Check(pub.Calls.Exists(delegate (WebCall x) { return x.Method == "PUT" && x.Url.StartsWith("https://" + CustomerAccount + ".blob.core.windows.net/" + Arm.AgentFiles + "/agent/latest.json", StringComparison.Ordinal); }), "new links: latest.json in the customer's account");
         }
 

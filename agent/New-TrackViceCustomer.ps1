@@ -61,8 +61,8 @@
     Only devices enrolled within this many hours install the agent. Default: 24.
 
 .PARAMETER UpdateKey
-    Optional. The public key from TrackVice > Customers > Publish agent update. With it, $UpdateKey and
-    $UpdateLink are filled in, and the agents install the versions you publish to trackvice-agent.
+    Optional. The public key from TrackVice > Customers > More > Update the agents. With it, $UpdateKey and
+    $UpdateLink are filled in, and the agents install the versions Update the agents puts in trackvice-agent.
 
 .PARAMETER OutputPath
     Where to write the filled script. Default: Install-TrackViceAgent-<customer>.ps1 in the current folder.

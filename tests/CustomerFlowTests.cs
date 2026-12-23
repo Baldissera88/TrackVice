@@ -478,7 +478,7 @@ namespace TrackVice.Tests
             run.Run(arm, svc2, second, sec2, Encoding.ASCII.GetBytes("MZ made-up TrackVice 1.1.4"), "1.1.4", Now, delegate { });
             again = OwnStorage.Load(sec2);
             T.Check(!run.PublishedNow && again.PublishedVersion == "1.1.3", "Flow: set up on a second PC does not publish over the version");
-            T.Check(string.Join("\n", run.Done.ToArray()).Contains("another update key"), "Flow: set up on a second PC says its key is not the one that signed");
+            T.Check(string.Join("\n", run.Done.ToArray()).Contains("another update signature"), "Flow: set up on a second PC says its key is not the one that signed");
             T.Check(ScriptAccepts(svc2.Get(BlobLink(again.AgentRead, UpdateManifest.Name)), UpdateKeys.PublicKey(signing)), "Flow: the published version still has the first signature");
         }
 

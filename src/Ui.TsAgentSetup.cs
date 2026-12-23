@@ -37,7 +37,7 @@ namespace TrackVice
         {
         }
 
-        public TsAgentDialog(Theme t, TsAgentTarget target, bool isDemo, string variant) : base("Add the agent to a task sequence", t, null, isDemo)
+        public TsAgentDialog(Theme t, TsAgentTarget target, bool isDemo, string variant) : base("Agent in a task sequence", t, null, isDemo)
         {
             this.target = target ?? new TsAgentTarget();
             customer = this.target.Customer;
@@ -84,7 +84,7 @@ namespace TrackVice
             bool ok = false;
             Invoke((MethodInvoker)delegate
             {
-                ok = MessageBox.Show(this, question, "Add the agent to a task sequence", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
+                ok = MessageBox.Show(this, question, "Agent in a task sequence", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
             });
             return ok;
         }
@@ -319,7 +319,7 @@ namespace TrackVice
 
         protected override void Build(List<Control> l)
         {
-            l.Add(new SectionTitle("Add the agent to a task sequence"));
+            l.Add(new SectionTitle("Agent in a task sequence"));
             // An older package comes first: after a new TrackVice this is what the window is opened for.
             bool older = setup != null && st != null && st.Package != null && st.Older;
             if (st != null && st.Package != null)

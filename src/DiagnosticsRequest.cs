@@ -152,7 +152,7 @@ namespace TrackVice
         // in another form than the agent checks.
         public void Sign(RSACryptoServiceProvider key)
         {
-            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The signing key is shorter than " + UpdateManifest.KeyBits + " bits.");
+            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The update signature is shorter than " + UpdateManifest.KeyBits + " bits.");
             string problem = Problem();
             if (problem != null) throw new ArgumentException("The request is not signed. " + problem);
             Signature = Convert.ToBase64String(key.SignData(Payload(), "SHA256"));
@@ -261,8 +261,8 @@ namespace TrackVice
             if (string.IsNullOrEmpty(r.Signature)) return "The request is not signed.";
             bool ok;
             try { ok = r.Verify(publicKey); }
-            catch (Exception ex) { return "The update key cannot be used: " + ex.Message; }
-            if (!ok) return "The request is not signed with the update key of this device.";
+            catch (Exception ex) { return "The update signature cannot be used: " + ex.Message; }
+            if (!ok) return "The request is not signed with the update signature of this device.";
             string problem = r.Problem();
             if (problem != null) return "The request is signed but not valid. " + problem;
             if (!IsSessionId(sessionId) || !string.Equals(r.SessionId, sessionId, StringComparison.Ordinal)) return "The request is for another session.";
@@ -301,7 +301,7 @@ namespace TrackVice
         public static string AgentGate(string agentVersion, string current)
         {
             string need = "Collect diagnostics needs " + FirstVersion + " or later.";
-            string publish = SemVer.IsValid(current) ? " Publish agent update brings the agents to " + current + "." : "";
+            string publish = SemVer.IsValid(current) ? " Update the agents brings the agents to " + current + "." : "";
             if (!SemVer.IsValid(agentVersion)) return "The version of this agent is not known; " + need + publish;
             if (SemVer.Compare(agentVersion, FirstVersion) < 0) return "This agent is " + agentVersion + "; " + need + publish;
             return null;
@@ -326,7 +326,7 @@ namespace TrackVice
             foreach (UpdateLocation l in mine) if (l.CanWrite && !l.OtherKey) return l;
             UpdateLocation first = mine[0];
             if (first.OtherKey) problem = OtherKeyText(first);
-            else problem = "This PC cannot write to " + first.Short + ", where the agent reads requests. " + (first.Missing.Length > 0 ? first.Missing : "Open Publish agent update and get access to it, then try again.");
+            else problem = "This PC cannot write to " + first.Short + ", where the agent reads requests. " + (first.Missing.Length > 0 ? first.Missing : "Open Update the agents and get access to it, then try again.");
             return null;
         }
 
@@ -335,10 +335,10 @@ namespace TrackVice
         // sentence for the person.
         public static DiagnosticsRequest Send(UpdateLocation place, Func<string, ISessionStore> open, RSACryptoServiceProvider key, string sessionId, DateTime nowUtc)
         {
-            if (key == null) throw new StoreException("This PC has no update key. Publish agent update makes it, and the agents must have been given its public key.");
-            if (!place.CanWrite) throw new StoreException("This PC cannot write to " + place.Short + ". " + (place.Missing.Length > 0 ? place.Missing : "Open Publish agent update and get access to it, then try again."));
+            if (key == null) throw new StoreException("This PC has no update signature. Update the agents makes it, and the agents must have been given its public key.");
+            if (!place.CanWrite) throw new StoreException("This PC cannot write to " + place.Short + ". " + (place.Missing.Length > 0 ? place.Missing : "Open Update the agents and get access to it, then try again."));
             UpdateLocations.Refresh(place, open, UpdateKeys.PublicKey(key));
-            if (place.State == UpdateState.Failed) throw new StoreException("Could not read " + UpdateManifest.Name + " in " + place.Short + " to check its update key: " + place.Problem);
+            if (place.State == UpdateState.Failed) throw new StoreException("Could not read " + UpdateManifest.Name + " in " + place.Short + " to check its update signature: " + place.Problem);
             if (place.OtherKey) throw new StoreException(OtherKeyText(place));
             try { return DiagnosticsRequest.Publish(open(place.WriteLink), key, sessionId, nowUtc); }
             catch (ArgumentException ex) { throw new StoreException(ex.Message); }
@@ -346,7 +346,7 @@ namespace TrackVice
 
         static string OtherKeyText(UpdateLocation l)
         {
-            return l.Short + " holds an agent update signed with another update key than the one on this PC, so the agent would ignore a request signed here. Use the PC that publishes there.";
+            return l.Short + " holds an agent update signed with another update signature than the one on this PC, so the agent would ignore a request signed here. Use the PC that updates the agents there.";
         }
 
         // What is collected, in words, for the question before the request is made.

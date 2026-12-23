@@ -158,7 +158,7 @@ namespace TrackVice
                     try
                     {
                         place.HistoryRule = Retention.EnsureHistory(arm, acct.Id);
-                        res.Message += place.HistoryRule.Value ? " The lifecycle rule " + Retention.HistoryRule + " is there, so publishing turns on history records." : " " + Retention.FullText;
+                        res.Message += place.HistoryRule.Value ? " The lifecycle rule " + Retention.HistoryRule + " is there, so Update the agents turns on history records." : " " + Retention.FullText;
                     }
                     catch (SetupException ex) { res.Message += " The lifecycle rule " + Retention.HistoryRule + " could not be checked (" + ex.Message + "), so history records stay as they are."; }
                 }

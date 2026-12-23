@@ -958,7 +958,7 @@ namespace TrackVice.Tests
             T.Check(own != null && own.Account == "northwindtrackvice", "Hosted storage is set up and saved");
             T.Check(k.Run.State.StorageDone, "storage is done");
             T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "Storage account northwindtrackvice" && m.Link.StartsWith("https://portal.azure.com/"); }), "the checklist links to the portal");
-            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "TrackVice 2.2.0 published"; }), "the first version is published");
+            T.Check(k.Run.State.Made.Exists(delegate (SetupMade m) { return m.Title == "TrackVice 2.2.0 is there for the devices"; }), "the first version is published");
             T.Eq(1, k.Web.Count("PUT", "/storageAccounts/northwindtrackvice?"), "one account is made");
 
             // Running Storage again changes nothing.

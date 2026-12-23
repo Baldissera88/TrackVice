@@ -115,7 +115,7 @@ namespace TrackVice.Tests
             T.Eq("", TsPackageCheck.CardSource(null, true, "cm01.contoso.com", saved), "card: a customer nothing is recorded for has no line");
             T.Eq("", TsPackageCheck.CardSource(Way("Contoso", "cm01.contoso.com", null, true), true, "cm01.contoso.com", @"C:\Sources\TrackVice"), "card: a saved folder that is no share is not looked in");
             T.Eq("Task sequence package has 3.1.2", TsPackageCheck.CardText("3.1.2"), "card: the words");
-            T.Eq("Update", TsPackageCheck.CardLink, "card: and the link");
+            T.Eq("Update the package", TsPackageCheck.CardLink, "card: and the link");
             // The look reads only the file in the folder, and says nothing when it cannot.
             MemoryFiles f = new MemoryFiles();
             f.Versions[FileSys.ExeIn(src)] = "3.1.2";

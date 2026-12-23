@@ -97,7 +97,7 @@ namespace TrackVice
         public static AgentCheckLine LiveLine(AgentFacts f, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(f.UpdateKey) || string.IsNullOrEmpty(f.UpdateLink))
-                return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: off. The agent has no update key and link, so it has no signed " + LiveViewSettings.Name + " to follow.");
+                return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: off. The agent has no update signature and link, so it has no signed " + LiveViewSettings.Name + " to follow.");
             if (f.LiveFileRead && f.LiveFile == null && f.LiveFileError == null)
                 return AgentCheckLine.Make(AgentCheckLine.Ok, "Live view: off. There is no " + LiveViewSettings.Name + " where the agent reads its updates.");
             LiveViewSettings s = null;
@@ -222,15 +222,15 @@ namespace TrackVice
         public static AgentCheckLine HashLine(AgentFacts f)
         {
             if (string.IsNullOrEmpty(f.UpdateKey) || string.IsNullOrEmpty(f.UpdateLink))
-                return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: the agent has no " + (string.IsNullOrEmpty(f.UpdateKey) ? "update key" : "update link") + ", so self-update is off and the exe cannot be compared with a signed agent/latest.json.");
+                return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: the agent has no " + (string.IsNullOrEmpty(f.UpdateKey) ? "update signature" : "update link") + ", so self-update is off and the exe cannot be compared with a signed agent/latest.json.");
             if (f.Manifest == null)
                 return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: agent/latest.json could not be read" + (string.IsNullOrEmpty(f.ManifestError) ? "." : ": " + Plain(f.ManifestError)));
             string problem = f.Manifest.Problem();
             bool signed = problem == null && Verifies(f.Manifest, f.UpdateKey);
             if (!signed)
-                return AgentCheckLine.Make(AgentCheckLine.Fail, "Signed version: agent/latest.json is not signed with the update key of this agent" + (problem != null ? " (" + problem + ")" : "") + ". The agent does not install it.");
+                return AgentCheckLine.Make(AgentCheckLine.Fail, "Signed version: agent/latest.json is not signed with the update signature of this agent" + (problem != null ? " (" + problem + ")" : "") + ". The agent does not install it.");
             if (!string.IsNullOrEmpty(f.Seen) && SemVer.IsValid(f.Seen) && SemVer.Compare(f.Manifest.Version, f.Seen) < 0)
-                return AgentCheckLine.Make(AgentCheckLine.Fail, "Signed version: agent/latest.json names " + f.Manifest.Version + ", older than " + f.Seen + " the agent saw there before. Someone put an older signed file back; publish again.");
+                return AgentCheckLine.Make(AgentCheckLine.Fail, "Signed version: agent/latest.json names " + f.Manifest.Version + ", older than " + f.Seen + " the agent saw there before. Someone put an older signed file back; run Update the agents again.");
             string have = f.ExeVersion ?? "";
             if (!SemVer.IsValid(have)) return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: the version of the installed exe could not be read.");
             int c = SemVer.Compare(have, f.Manifest.Version);
@@ -240,8 +240,8 @@ namespace TrackVice
                     return AgentCheckLine.Make(AgentCheckLine.Ok, "Signed version: TrackVice.exe " + have + " has the SHA-256 that agent/latest.json signs.");
                 return AgentCheckLine.Make(AgentCheckLine.Fail, "Signed version: TrackVice.exe is " + have + " but its SHA-256 " + Short(f.ExeSha256) + " is not the signed " + Short(f.Manifest.Sha256) + ". It was changed after it was installed.");
             }
-            if (c < 0) return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: " + f.Manifest.Version + " is published, the agent runs " + have + ". It updates within 6 hours of its next check.");
-            return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: the agent runs " + have + ", newer than the published " + f.Manifest.Version + ". It was installed from elsewhere; publish this version.");
+            if (c < 0) return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: " + f.Manifest.Version + " is there, the agent runs " + have + ". It updates within 6 hours of its next check.");
+            return AgentCheckLine.Make(AgentCheckLine.Warn, "Signed version: the agent runs " + have + ", newer than " + f.Manifest.Version + " in the update location. It was installed from elsewhere; run Update the agents with this version.");
         }
 
         static bool Verifies(UpdateManifest m, string key)

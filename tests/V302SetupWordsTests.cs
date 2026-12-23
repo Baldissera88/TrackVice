@@ -71,7 +71,7 @@ namespace TrackVice.Tests
             hosted.StorageSet = true;
             List<GetStartedStep> h = GetStarted.Steps(hosted);
             T.Eq(5, h.Count, "get started: Hosted storage keeps its five steps");
-            T.Eq("Publish agent update", h[1].Title, "get started: the publish step uses the button name");
+            T.Eq("Update the agents", h[1].Title, "get started: the publish step uses the button name");
             T.Eq("Set up a customer", h[2].Title, "get started: the customer step uses the entry name");
         }
 

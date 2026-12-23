@@ -78,7 +78,7 @@ namespace TrackVice
             if (!kept.Shown(places)) return;
             customersBanner = true;
             MakePublishBanner();
-            publishBanner.PublishButton.Text = "Publish\u2026";
+            publishBanner.PublishButton.Text = "Update\u2026";
             publishBanner.PublishButton.AutoWidth();
             publishBanner.Say(kept.Banner(places), true, "Later");
             // The explanation of this bar is the one of Hosted storage; the Publish window has its own.

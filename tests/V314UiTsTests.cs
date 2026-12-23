@@ -61,13 +61,13 @@ namespace TrackVice.Tests
 
         static void Words()
         {
-            foreach (string q in new string[] { "sccm", "package", "task sequence", "agent", "update", "osd", "update sccm package" })
-                foreach (string title in new string[] { TsAgentWords.UpdateTitle, TsAgentWords.AddTitle })
-                    T.Check(CommandSearch.Score(q, Entry(title)) >= 0, "palette: \"" + q + "\" finds " + title);
+            // 3.1.5: the window has one name. The names it had before are hidden search words, so they still find it.
+            T.Eq("Agent in a task sequence", TsAgentWords.Title, "palette: the one name of the window");
+            foreach (string q in new string[] { "sccm", "package", "task sequence", "agent", "update", "osd", "update sccm package", "task sequence agent", "add the agent to a task sequence", "update the sccm package" })
+                T.Check(CommandSearch.Score(q, Entry(TsAgentWords.Title)) >= 0, "palette: \"" + q + "\" finds " + TsAgentWords.Title);
             List<CommandEntry> all = new List<CommandEntry>();
-            all.Add(Entry(TsAgentWords.AddTitle));
-            all.Add(Entry(TsAgentWords.UpdateTitle));
-            T.Eq(TsAgentWords.UpdateTitle, CommandSearch.Search("update", all, 12)[0].Title, "palette: update is first for update");
+            all.Add(Entry(TsAgentWords.Title));
+            T.Eq(TsAgentWords.Title, CommandSearch.Search("update", all, 12)[0].Title, "palette: update finds the window");
             T.Eq("The package has TrackVice 3.1.2. This PC runs 3.1.4.", TsAgentWords.Older("3.1.2", "3.1.4"), "window: the older package line");
         }
 
@@ -80,10 +80,10 @@ namespace TrackVice.Tests
         {
             string customers = Source("Ui.V3Customers.cs");
             T.Check(customers.Contains("TsAgentTarget.CanHave(c, code)") && customers.Contains("h.TsAgent = delegate (Customer c) { OpenTsAgent(c); };"), "More menu: the task sequence agent of that customer");
-            T.Check(customers.Contains("\"Publish agent update\\u2026\"") && customers.Contains("\"Live view\\u2026\""), "More menu: publish and live view");
+            T.Check(customers.Contains("\"Update the agents\\u2026\"") && customers.Contains("\"Live view\\u2026\""), "More menu: Update the agents and live view");
             T.Check(Source("Ui.Devices.cs").Contains("t.UseSiteOf(cur, inUse,"), "window: the site of the customer it is opened for");
             string palette = Source("Ui.CommandPalette.cs");
-            T.Check(palette.Contains("TsAgentWords.UpdateTitle") && palette.Contains("TsAgentWords.AddTitle"), "palette: both entries");
+            T.Check(palette.Contains("TsAgentWords.Title, \"For \" + tsFor, TsAgentWords.Keywords") && !palette.Contains("TsAgentWords.UpdateTitle") && !palette.Contains("TsAgentWords.AddTitle"), "palette: one entry, with the old names as search words");
             string window = Source("Ui.TsAgentSetup.cs");
             T.Check(window.IndexOf("TsAgentWords.Older(", StringComparison.Ordinal) < window.IndexOf("\"What this does\"", StringComparison.Ordinal), "window: the older package is the first row");
             T.Check(window.Contains("TsAgentWords.Next"), "window: what happens after the update");

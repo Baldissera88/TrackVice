@@ -202,9 +202,9 @@ namespace TrackVice
 
         static void Same(string publicKey, RSACryptoServiceProvider key, string customer)
         {
-            if (key == null) throw new SetupException("This PC has no update key. Publish agent update makes one.");
+            if (key == null) throw new SetupException("This PC has no update signature. Update the agents makes one.");
             if (!string.Equals(UpdateKeys.PublicKey(key), (publicKey ?? "").Trim(), StringComparison.Ordinal))
-                throw new SetupException("The agents of " + customer + " follow files signed with another update key than this PC's. Turn on live view from the PC that set up " + customer + ".");
+                throw new SetupException("The agents of " + customer + " follow files signed with another update signature than this PC's. Turn on live view from the PC that set up " + customer + ".");
         }
 
         static void Step(Action<string> step, string text)

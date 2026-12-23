@@ -64,7 +64,7 @@ namespace TrackVice
 
         public void Sign(RSACryptoServiceProvider key)
         {
-            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The signing key is shorter than " + UpdateManifest.KeyBits + " bits.");
+            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The update signature is shorter than " + UpdateManifest.KeyBits + " bits.");
             Signature = Convert.ToBase64String(key.SignData(Payload(), "SHA256"));
         }
 
@@ -136,8 +136,8 @@ namespace TrackVice
             catch (Exception ex) { return ex.Message; }
             bool ok;
             try { ok = s.Verify(publicKey); }
-            catch (Exception ex) { return "The update key cannot be used: " + ex.Message; }
-            if (!ok) return Name + " is not signed with the update key of this device.";
+            catch (Exception ex) { return "The update signature cannot be used: " + ex.Message; }
+            if (!ok) return Name + " is not signed with the update signature of this device.";
             string bad = s.Problem();
             if (bad != null) return Name + " is signed but " + bad;
             if (s.PublishedUtc < newestUtc) return Name + " is older than the one the agent follows.";

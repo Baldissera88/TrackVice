@@ -402,7 +402,7 @@ namespace TrackVice
                 string text = got.Count == 0
                     ? "The vault has no customers yet."
                     : "Got from the vault: " + r.Added + " new, " + r.Updated + " updated." + (r.Skipped > 0 ? " " + r.Skipped + " could not be read." : "")
-                        + (r.CodesNotKept > 0 ? " " + r.CodesNotKept + " customer code" + (r.CodesNotKept == 1 ? " was" : "s were") + " not kept: they do not hold the update key of this PC. Get my setup from the vault first, then get the customers again." : "");
+                        + (r.CodesNotKept > 0 ? " " + r.CodesNotKept + " customer code" + (r.CodesNotKept == 1 ? " was" : "s were") + " not kept: they do not hold the update signature of this PC. Get my setup from the vault first, then get the customers again." : "");
                 status = Describe();
                 Build();
                 refresh();

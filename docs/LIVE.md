@@ -20,7 +20,7 @@ New in TrackVice 2.8.0. It works with **customer storage**, the storage account 
 - [Check my setup](#check-my-setup)
 - [Storage firewall](#storage-firewall)
 - [Cost](#cost)
-- [Publish agent update](#publish-agent-update)
+- [Update the agents](#update-the-agents)
 - [Troubleshooting](#troubleshooting)
 
 ## What the viewer sees
@@ -45,10 +45,10 @@ Once per customer, in **Customers > Live view…** (or Ctrl+K, "Live view settin
 
 1. Choose **Turn on live view…**. TrackVice signs in to the customer's Azure (the same sign-in as New links in Customer code: Storage Account Contributor on the customer's storage account).
 2. It reads the account key for this step only; the key is not kept.
-3. In the customer's storage account it makes the private containers `trackvice-live` and `trackvice-web`, sets their access policies, adds the lifecycle rule `trackvice-live-cleanup` (summaries are deleted 7 days after their last change, or 30 days when chosen in Keep data, next to `trackvice-cleanup`), publishes the page `trackvice-web/live/index.html`, and publishes `agent/live.json` signed with your update key.
+3. In the customer's storage account it makes the private containers `trackvice-live` and `trackvice-web`, sets their access policies, adds the lifecycle rule `trackvice-live-cleanup` (summaries are deleted 7 days after their last change, or 30 days when chosen in Keep data, next to `trackvice-cleanup`), publishes the page `trackvice-web/live/index.html`, and publishes `agent/live.json` signed by your PC.
 4. Agents 2.8 and newer read `agent/live.json` within 10 minutes and start writing.
 
-It needs the customer code on this PC (Set up a customer made it) and the update key the customer's agents follow. TrackVice refuses when either is missing or when the agents follow another PC's update key: turn it on from the PC that set the customer up. "Allow storage account key access" must stay on, as it is for every customer storage account.
+It needs the customer code on this PC (Set up a customer made it) and the update signature the customer's agents follow. TrackVice refuses when either is missing or when the agents follow another PC's update signature: turn it on from the PC that set the customer up. "Allow storage account key access" must stay on, as it is for every customer storage account.
 
 If the lifecycle rule cannot be added, nothing is published: no summary is ever kept longer than chosen (7 days unless you chose 30 in Customers > Keep data…, which sets the rule again).
 
@@ -112,20 +112,20 @@ The page has a **Hide names** button for screen sharing; it changes only what th
 
 A device knows platform scripts and remediations, and some apps, by ID only, so the page shows `Platform script bd9d626e`. From 2.9.1 the page shows their names when TrackVice on your PC has read them from Intune for the customer: with [Names from Intune](REFERENCE.md#names-from-intune), or by itself when you open a device in **Devices with the TrackVice agent** with an Intune sign-in for the customer at hand.
 
-- TrackVice writes the names to `trackvice-web/live/names.json`, next to the page, with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Publish agent update) or make a new live upload link. Each such write also gives this PC a write link for that one file (write only, 30 days, kept encrypted like the other links), and TrackVice uses it without a sign-in when it reads names or new items for a device with the agent, at most every 3 hours (an unchanged file once a day). The agents' upload link is for `trackvice-live` and cannot change the file. Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
+- TrackVice writes the names to `trackvice-web/live/names.json`, next to the page, with the account key when you turn on live view, make or renew a link, publish the page (Replace, or before Update the agents) or make a new live upload link. Each such write also gives this PC a write link for that one file (write only, 30 days, kept encrypted like the other links), and TrackVice uses it without a sign-in when it reads names or new items for a device with the agent, at most every 3 hours (an unchanged file once a day). The agents' upload link is for `trackvice-live` and cannot change the file. Nothing else is in it: the item IDs the summaries use or the label a device shows, each with a name, at most 2,000 names and 128 KB. The agents do not read Intune.
 - Only items that the customer's agent uploads of the last 7 days named by ID are in it, as TrackVice on this PC read those uploads (devices you opened, Statistics, Compare, reports), not every script and app of the tenant.
 - A link carries a second signature for this one file, read only, under the same access policy, start and end as the link: TrackVice keeps a read-only copy of the device and customer access policies on `trackvice-web` for it, so Stop and the link's end stop it too. No link can read anything else because of it. The signature is the `n` parameter after the token (`#tvl1....&n=...`), which a page from before 2.9.1 ignores, so the link works there too and shows IDs. Links made before 2.9.1 keep working and show IDs.
 - The page reads the file only while something on it shows an ID, then at most every 10 minutes. It treats the names as untrusted text, and shows the ID when the file is missing, refused, too big or not valid. **Technical** shows the label with the start of the ID under the name.
 - **Stop all live links** and **Turn off** delete the file. TrackVice writes it again when you make a link, publish the page, or open a device with the agent.
 - TrackVice never replaces the page in storage with an older one, and replaces an older one when it publishes or makes a link. Update TrackVice on every PC that publishes for a customer, so they all have the same page.
 
-Saving the settings publishes `agent/live.json` again, with the publish link of Publish agent update when this PC has it, else after a sign-in to the customer's Azure.
+Saving the settings publishes `agent/live.json` again, with the write link of Update the agents when this PC has it, else after a sign-in to the customer's Azure.
 
 ## Agents older than 2.8
 
 Agents before 2.8 do not write the live view. A link to such a device still works later:
 
-- **Share live view** says "This device's agent is too old for live view" and offers **Publish agent update…** when the customer's agents are not offered 2.8 yet. The link points at the blob that the agent writes once it has updated itself to 2.8, usually within 10 minutes after 2.8 is published; until then the page says the agent is too old and waits.
+- **Share live view** says "This device's agent is too old for live view" and offers **Update the agents…** when the customer's agents are not offered 2.8 yet. The link points at the blob that the agent writes once it has updated itself to 2.8, usually within 10 minutes after 2.8 is there for the customer's devices; until then the page says the agent is too old and waits.
 - Such a link follows that deployment only, not a later reinstall of the device.
 - The link to all devices shows devices from the moment their agent is 2.8.
 
@@ -147,7 +147,7 @@ In the customer's storage account:
 
 ```text
 trackvice/          the sessions and logs, as before; nothing changes here
-trackvice-agent/    + agent/live.json      the live view settings, signed with your update key
+trackvice-agent/    + agent/live.json      the live view settings, signed with your update signature
 trackvice-live/     NEW, private           d/<device>.json, one summary per device, written by the agents
                                            access policies live-up-N, live-dev-N, live-cust-a-N, live-cust-b-N
 trackvice-web/      NEW, private           live/index.html, the page; access policy page-N
@@ -168,7 +168,7 @@ A link looks like `https://<account>.blob.core.windows.net/trackvice-web/live/in
 With live view on, Check my setup adds:
 
 - **Live view page**: the page in storage is the one of this TrackVice, the page of an older version (Update), or changed outside TrackVice (Replace). TrackVice reads the page itself for this. A page that is not the one of the version it names is a warning, and so is one that says it is newer than this TrackVice: it is not replaced, so update TrackVice on this PC and check again.
-- **agent/live.json**: signed with this PC's update key, live view on, and when the agents' upload link ends (a warning 60 days before).
+- **agent/live.json**: signed by this PC, live view on, and when the agents' upload link ends (a warning 60 days before).
 - **Live view containers and access policies**, and the cleanup rule: read with the account key, so **Check** in Customers > Live view signs in and checks them, with the storage firewall.
 - **Agents that write the live view**: how many devices of the last 7 days run an agent older than 2.8.
 
@@ -186,9 +186,11 @@ The customer pays, in the customer's storage account (standard, hot, locally red
 
 Hidden tabs slow down, and pages left open pause after 12 hours. The summaries themselves take almost no space and are deleted after 7 days.
 
-## Publish agent update
+<a id="publish-agent-update"></a>
 
-Publish agent update publishes the page of each customer with live view on before the agent, when a sign-in to the customer's Azure is at hand without asking. Otherwise the page follows with the next link you make, or with Check in Customers > Live view. Agents from 2.8 write summaries that every 2.8 page reads.
+## Update the agents
+
+Update the agents publishes the page of each customer with live view on before the agent, when a sign-in to the customer's Azure is at hand without asking. Otherwise the page follows with the next link you make, or with Check in Customers > Live view. Agents from 2.8 write summaries that every 2.8 page reads.
 
 ## Troubleshooting
 
@@ -198,7 +200,7 @@ Publish agent update publishes the page of each customer with live view on befor
 | This link expired | The link's end date has passed (Azure: 403 `AuthenticationFailed`). Make a new link. |
 | This link was turned off | Someone stopped it, or all device links were stopped (Azure: 403 `AuthenticationFailed` before the link's end). Make a new link. |
 | Not started yet | The device has not written the live view yet: is its agent installed, 2.8 or newer, and is live view on? `/agent-check` on the device shows the live view line. |
-| This device's TrackVice agent is too old | Publish agent update; the agent updates itself, usually within 10 minutes. |
+| This device's TrackVice agent is too old | Update the agents; the agent updates itself, usually within 10 minutes. |
 | The storage account does not allow this network | See [Storage firewall](#storage-firewall). |
 | Live view is not set up for this organization anymore | Live view was turned off, or the container was deleted. |
 

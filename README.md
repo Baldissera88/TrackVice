@@ -46,8 +46,9 @@ TrackVice shows every phase and every step, app, update and policy of a deployme
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
 - **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](CHANGELOG.md).
 - **3.1.5: Easier to start.** **Set up a customer** says what you need before you need it, **Copy request to the customer** puts it in one message, and the last page shows how long it has waited for the first device.
-- **3.1.5: Customers.** A customer read from Intune only is no longer shown as a problem, and two customers that are probably one can be merged with **Merge…**. After an update a bar offers **Publish…** for customers whose devices still get the older agent.
+- **3.1.5: Customers.** A customer read from Intune only is no longer shown as a problem, and two customers that are probably one can be merged with **Merge…**. After an update a bar offers **Update…** for customers whose devices still get the older agent.
 - **3.1.5: Task sequences.** The Compact window and the classic list of Watch show the step that runs, and the classic list hides skipped steps behind **Show skipped**.
+- **3.1.5: New names.** Publish agent update is now **Update the agents** (**Update…** on the bar and in Check my setup), the update key is the **Update signature**, Another link or folder is **Another place**, the task sequence window is **Agent in a task sequence…** everywhere, and Add by hand is **Add without the guide**. Ctrl+K still finds them by the old words.
 - **3.1.5** needs no agent update.
 - **3.1.4: A task sequence in its own order.** In the new layout Watch shows one list, a group per task sequence group, with the step that runs marked and skipped steps behind **Show skipped**. Through the site the step says **Probably now**, and finished steps show how long they took, in both layouts.
 - **3.1.4: Only the phone you open.** Mobile reads nothing ahead. The phone you open shows part by part, and phones that have not checked in for more than 30 days are in **Not checked in**, also when Intune lists them as not compliant.
@@ -125,7 +126,7 @@ Pick the path that fits. Each one stands on its own.
 You can follow a task sequence in two ways. Both show up in **Devices > SCCM / on-premises**.
 
 - **Without the agent (read only).** Choose **Devices > SCCM / on-premises > SMS Provider connection** and enter the server, usually the site server. TrackVice connects with your Windows account and reads the status message each step sends to the site. You need a role that can read task sequence deployment status, such as Read-only Analyst. Then open **Task sequences in SCCM**. A step shows only after it has reported.
-- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. Choose **Set up a customer**, and **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). For a customer that is set up already, choose **Customers > Add the agent to a task sequence** (in the new layout, **More > Task sequence agent…** on the customer's card). TrackVice makes the package **TrackVice agent**, adds a step after Partition Disk and one after Setup Windows and ConfigMgr, shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works.
+- **With the agent (every log line, also in Windows PE).** The agent runs in the task sequence and uploads the whole session to Azure storage or a share. Choose **Set up a customer**, and **SCCM task sequence** on its Devices step: it makes the storage, the customer, the package and the two steps in one window ([docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps)). For a customer that is set up already, choose **Customers > Agent in a task sequence** (in the new layout, **More > Agent in a task sequence…** on the customer's card). TrackVice makes the package **TrackVice agent**, adds a step after Partition Disk and one after Setup Windows and ConfigMgr, shows what it will change, asks first and keeps a copy of the task sequence so that **Undo** works.
 
 The Windows PE part needs the **WinPE-NetFx** component on the boot image. Run the task sequence on a test device, and open **Devices > SCCM / on-premises > Devices with the agent in a task sequence**: the device shows up while it runs.
 
@@ -153,7 +154,7 @@ The guide has every step, the customer code, the storage layout and what to do w
 
 ### Overview and progress
 
-**Overview** (Alt+Home) is the home page on a PC that is not deploying. It shows the devices deploying now, today and the last 7 days, what needs attention (failed devices, agents that stopped sending, findings, a newer version to publish), and which version each customer's agents run and what the place they update from has, recent and pinned devices, and setup. Choose all customers or one, and Intune, SCCM or both. It fits a narrow window.
+**Overview** (Alt+Home) is the home page on a PC that is not deploying. It shows the devices deploying now, today and the last 7 days, what needs attention (failed devices, agents that stopped sending, findings, a newer version for the agents), and which version each customer's agents run and what the place they update from has, recent and pinned devices, and setup. Choose all customers or one, and Intune, SCCM or both. It fits a narrow window.
 
 <img src="docs/images/trackvice-overview.png" width="900" alt="The overview">
 
@@ -202,7 +203,7 @@ The finding types, and what each deployment type reads from, are in [docs/REFERE
 
 ### Collect diagnostics
 
-On a device with the TrackVice agent, **Collect diagnostics** asks the agent for its logs, the MDM diagnostics of Windows (Autopilot, enrollment, provisioning and TPM), the MDM event logs, a PolicyVice snapshot, `dsregcmd /status` and the Intune Management Extension registry keys. The request is signed with your update key, is for that one device, is valid for 2 hours and is used once, and the agent only runs its own fixed list of tools. The result opens in LogVice and PolicyVice or is saved as a zip. See [docs/AGENT.md](docs/AGENT.md#collect-diagnostics).
+On a device with the TrackVice agent, **Collect diagnostics** asks the agent for its logs, the MDM diagnostics of Windows (Autopilot, enrollment, provisioning and TPM), the MDM event logs, a PolicyVice snapshot, `dsregcmd /status` and the Intune Management Extension registry keys. The request is signed with your update signature, is for that one device, is valid for 2 hours and is used once, and the agent only runs its own fixed list of tools. The result opens in LogVice and PolicyVice or is saved as a zip. See [docs/AGENT.md](docs/AGENT.md#collect-diagnostics).
 
 ### MDM errors on a device with the agent
 
@@ -279,11 +280,11 @@ Save and share the session, export an HTML report or CSV, run reports from the c
 
 ## Same setup on every PC
 
-Your customers, Hosted storage and the update key live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, a second PC gets the same setup after one Entra ID sign-in.
+Your customers, Hosted storage and the update signature live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, a second PC gets the same setup after one Entra ID sign-in.
 
 1. **Make the vault.** It must use **Azure RBAC** as its permission model. Give people the role **Key Vault Secrets User** to read, and **Key Vault Secrets Officer** to add and change.
-2. **On the first PC,** choose **Settings > Customers > Key Vault**, enter the vault name or its address, and press **Sign in**. Then press **Save customers to the vault** and pick the customers. Press **Save my setup to the vault** to save Hosted storage and the update key too.
-3. **On another PC,** enter the vault, press **Sign in**, then **Get customers from the vault** and **Get my setup from the vault**. That PC can now publish and add customers like the first one.
+2. **On the first PC,** choose **Settings > Customers > Key Vault**, enter the vault name or its address, and press **Sign in**. Then press **Save customers to the vault** and pick the customers. Press **Save my setup to the vault** to save Hosted storage and the update signature too.
+3. **On another PC,** enter the vault, press **Sign in**, then **Get customers from the vault** and **Get my setup from the vault**. That PC can now update the agents and add customers like the first one.
 
 <img src="docs/images/trackvice-key-vault.png" width="620" alt="Customers in the Key Vault: sign in, get customers, save customers">
 
@@ -291,11 +292,11 @@ Your customers, Hosted storage and the update key live on one PC and one Windows
 
 What to know:
 
-- Customers are one secret each. **My setup** is two secrets whose names start with `trackvice-`: one for Hosted storage (the account, the links and the account key) and one for the update key.
+- Customers are one secret each. **My setup** is two secrets whose names start with `trackvice-`: one for Hosted storage (the account, the links and the account key) and one for the update signature.
 - **Save** only adds and updates. TrackVice never deletes anything in the vault, asks before it overwrites a secret that changed after your last sync, and never replaces a key on the PC without asking.
-- The update key is the one secret that lets someone sign updates for every device. Give the role on that one secret only to the people who may publish. Azure RBAC can be set per secret. An account that can read the customers but not the update key gets the rest, and TrackVice says so.
+- The update signature is the one secret that lets someone sign updates for every device. Give the role on that one secret only to the people who may update the agents. Azure RBAC can be set per secret. An account that can read the customers but not the update signature gets the rest, and TrackVice says so.
 - Key Vault encrypts the secrets and logs who read them. Conditional Access and MFA apply to the sign-in. Each PC keeps its own copy, so it works offline.
-- **Get my setup from the vault** is also in **Publish** (when it finds another update key) and on **Get started**.
+- **Get my setup from the vault** is also in **Update the agents** (when it finds another update signature) and on **Get started**.
 
 ## Permissions
 
@@ -314,7 +315,7 @@ TrackVice only reads, except where you press a button that creates something. Th
 | Download SCCM steps and applications | None | None | The SMS Provider connection |
 | Check devices before enrollment | None | `DeviceManagementServiceConfig.Read.All`; optional `DeviceManagementApps.Read.All` (names of blocking apps) and `Device.Read.All` (groups of a device) | |
 | Task sequences in SCCM | None | None | Remote WMI to the SMS Provider, and a role that reads deployment status, such as Read-only Analyst |
-| Add the agent to a task sequence | None | None | A security role in the console that can modify packages and task sequences |
+| Agent in a task sequence | None | None | A security role in the console that can modify packages and task sequences |
 | Hosted storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](#troubleshooting) |
 | Hosted storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
 | Hosted storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
@@ -348,11 +349,11 @@ It says "This subscription has no storage accounts" and, under it, what Azure an
 **"Your account may not create the resource group …" or "not authorized … resourcegroups/write".**
 You chose **New account**, and your account cannot make the resource group. Either the box shows the wrong subscription (check the ID line), or you lack **Contributor** or **Owner** on it. Ask an Owner of the subscription to give the role, or choose **Existing account** instead: that makes no resource group, and needs only **Storage Account Contributor** on the account.
 
-**Publish says "Not published: latest.json … is signed with another update key than the one on this PC".**
-The version in Hosted storage was signed with a different update key, often from the first PC, so devices would refuse what this PC makes. Do not make a new key: that would break every customer code. Press **Get my setup from the vault** in Publish (see [Same setup on every PC](#same-setup-on-every-pc)), or publish from the first PC.
+**Update the agents says "The devices did not get it: latest.json … is signed with another update signature than the one on this PC".**
+The version in Hosted storage was signed with a different update signature, often from the first PC, so devices would refuse what this PC makes. Do not make a new update signature: that would break every customer code. Press **Get my setup from the vault** in Update the agents (see [Same setup on every PC](#same-setup-on-every-pc)), or run Update the agents on the first PC.
 
-**Agents never update, and Overview says "publish here".**
-A customer made with its own storage account or a share checks that place for updates, not Hosted storage. Open **Customers > Publish agent update**: it lists every place the agents check, what is published there and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Publish**. See [Update locations](docs/AGENT.md#update-locations).
+**Agents never update, and Overview says "update here".**
+A customer made with its own storage account or a share checks that place for updates, not Hosted storage. Open **Customers > Update the agents…** (in the new layout **More > Update the agents…** on a customer's card): it lists every place the agents check, what is there now and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Update the agents**. See [Update locations](docs/AGENT.md#update-locations).
 
 **No names from Intune.**
 Names come from the customer in use, so choose that customer and run **Devices > Names from Intune** for its tenant. Sign in with an account of that tenant and give consent when it asks. Each switch needs its own permission, and a lookup without it fails alone while the others still work. If the sign-in is stale, use **Settings > Intune / cloud > Intune sign-in > Sign out** and try again.
@@ -369,10 +370,10 @@ Microsoft shows this error in the browser and does not send it back to TrackVice
 
 TrackVice only reads. It never starts, retries or cancels a deployment, and writes nothing to the device except its own settings in `HKCU\Software\TrackVice` and the files you save.
 
-- **Network.** At every start and every 6 hours while it is open, it asks `api.github.com` for the latest release, unless you turn that off in Settings > Updates (or the policy value `DisableUpdateCheck`). It sends nothing about you or your devices. Otherwise it connects to what you set up and follow: Overview and the device lists read the customers' upload places, Intune and SCCM on their own (more often while something deploys, not while the window is minimised; Settings > General > Refresh), and **Devices**, **Hosted storage** and **Publish agent update** talk to Microsoft Graph, the SMS Provider you name, the upload location you enter, Azure and your Key Vault.
-- **What is kept, and how.** Upload links, the Intune sign-in, the account key of Hosted storage and customer codes are encrypted for your Windows account. The update key is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
+- **Network.** At every start and every 6 hours while it is open, it asks `api.github.com` for the latest release, unless you turn that off in Settings > Updates (or the policy value `DisableUpdateCheck`). It sends nothing about you or your devices. Otherwise it connects to what you set up and follow: Overview and the device lists read the customers' upload places, Intune and SCCM on their own (more often while something deploys, not while the window is minimised; Settings > General > Refresh), and **Devices**, **Hosted storage** and **Update the agents** talk to Microsoft Graph, the SMS Provider you name, the upload location you enter, Azure and your Key Vault.
+- **What is kept, and how.** Upload links, the Intune sign-in, the account key of Hosted storage and customer codes are encrypted for your Windows account. The update signature is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
 - **The agent** is the one exception, and only where you install it: it adds a scheduled task, a folder in Program Files and a registry key, uploads the device's session to the location you gave it (a change within seconds, and every minute while nothing changes, every 10 minutes when idle), and removes itself when its time is up. Passwords, keys and tokens are masked before anything leaves the device.
-- **Checks.** **Security check of this PC** (Settings > Data and privacy, or Ctrl+K) checks the TrackVice folders, the update key and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [docs/PRIVACY.md](docs/PRIVACY.md).
+- **Checks.** **Security check of this PC** (Settings > Data and privacy, or Ctrl+K) checks the TrackVice folders, the update signature and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - **Nothing is sent by TrackVice itself**, unless you turn on anonymous usage data (Settings > Data and privacy, off until you do). The Help menu can open a pre-filled GitHub issue or e-mail, and you send it.
 
 The full list of what changes where, and what the agent sends, is in [docs/REFERENCE.md](docs/REFERENCE.md#privacy-and-safety) and [docs/AGENT.md](docs/AGENT.md#what-is-uploaded-and-security).

@@ -207,7 +207,7 @@ namespace TrackVice
             P(Customers, "Customers", "The customers you work for and their customer codes."),
             P(Intune, "Intune / cloud", "The sign-in to Intune, and what TrackVice reads from it."),
             P(Sccm, "SCCM / on-premises", "The SMS Provider TrackVice connects to."),
-            P(Storage, "Agents and updates", "Publishing TrackVice to the devices and the agent links."),
+            P(Storage, "Agents and updates", "Update the agents: TrackVice for the devices, and the agent links."),
             P(LogVice, "LogVice", "Where LogVice is."),
             P(Updates, "Updates", "The version you have and the newest one on GitHub."),
             P(Data, "Data and privacy", "What TrackVice keeps on this PC and what it sends."),
@@ -255,7 +255,7 @@ namespace TrackVice
             // Customers
             D("customers", Customers, "Customers", "Saved connections for each customer: the Intune tenant, where its agents upload to and its SCCM site.",
                 "Add, edit, remove, import and export them in the list. Choose one at the top of a device list to connect to it.",
-                "import export json list tenant connection"),
+                "import export json list tenant connection manage customers add without the guide add by hand"),
             D("customercode", Customers, "Customer code", "The code that installs the agent for the customer in use.",
                 "It holds the link that uploads to the customer's container, so keep it like a password. From it you can also update the platform script in Intune.",
                 "agent install platform script"),
@@ -322,7 +322,7 @@ namespace TrackVice
 
             // Agents and updates
             Row(D("yourstorage", Storage, "Hosted storage", "The storage account in your Azure that the agents of all customers upload to.", null, "azure storage account container set up your storage"), "Hosted storage"),
-            Row(D("publish", Storage, "Publish TrackVice to the devices", "Publish this TrackVice.exe to Hosted storage. New devices get it, and installed agents update to it.", null, "publish version agent"), "TrackVice for the devices"),
+            Row(D("publish", Storage, "TrackVice for the devices in Hosted storage", "Put this TrackVice.exe in Hosted storage. New devices get it, and installed agents update to it.", null, "publish version agent update the agents"), "TrackVice for the devices"),
             Row(D("security", Storage, "Check security", "Check the settings of the Hosted storage account against what TrackVice needs.", null, "security check"), "Security"),
             Row(D("retention", Storage, "Delete uploads after", "How long uploads stay in Hosted storage.", null, "days retention lifecycle"), "Delete uploads after"),
             Row(D("accountkey", Storage, "Keep the account key", "Keep the account key of Hosted storage on this PC, or sign in to Azure each time you add a customer.", null, "account key sign in azure"), "Ask for Azure sign-in when adding a customer instead of keeping the account key on this PC"),
@@ -330,9 +330,9 @@ namespace TrackVice
                 "Then update the script in Intune of each customer, and the task sequence package: devices with the old customer code keep uploading but find no updates. Check my setup names the customers whose script still has the old link.",
                 "new agent links revoke stop access policy renew sas read link"), "Agent links"),
             Row(D("removestorage", Storage, "Remove Hosted storage", "Forget the account key and the links on this PC. Nothing in Azure is deleted.", null, "forget remove your storage"), "Remove"),
-            D("agentupdate", Storage, "Publish agent update", "Publish this TrackVice to every place your customers' agents check for updates.",
-                "Each place gets agent/TrackVice-<version>.exe and agent/latest.json, signed with the update key. Installed agents update within 30 minutes during a deployment and within 6 hours after it, so the platform script stays the same. The signing key is kept in %LOCALAPPDATA%\\TrackVice\\agent-update-key.bin, encrypted for your Windows account.",
-                "update key signing key links"),
+            D("agentupdate", Storage, "Update the agents", "Put this TrackVice in every place your customers' agents check for updates.",
+                "Each place gets agent/TrackVice-<version>.exe and agent/latest.json, signed by this PC. Installed agents update within 30 minutes during a deployment and within 6 hours after it, so the platform script stays the same. The update signature is kept in %LOCALAPPDATA%\\TrackVice\\agent-update-key.bin, encrypted for your Windows account.",
+                "publish agent update update key signing key signature links"),
 
             // LogVice
             D("logvice", LogVice, "LogVice", "Where LogVice.exe is. TrackVice opens logs in it.",
@@ -352,7 +352,7 @@ namespace TrackVice
             D("settingsfile", Data, "Settings file", "Export saves every setting that has a default to a file. Import reads one, such as from another PC, and shows each change before it is made.",
                 "The file has the settings you can reset: the theme, what is read on this device, names from Intune, expected apps, naming, LogVice and the update check. It never has customers, sign-ins, keys, Hosted storage or the usage data choice. Import checks every value and skips what TrackVice would not use. A setting your organization sets by policy keeps the policy value.",
                 "export import backup copy file another pc move json transfer"),
-            D("files", Data, "Files on this PC", "Names from Intune, logs from devices, references and the agent update key are kept under %LOCALAPPDATA%\\TrackVice.",
+            D("files", Data, "Files on this PC", "Names from Intune, logs from devices, references and the agent update signature are kept under %LOCALAPPDATA%\\TrackVice.",
                 null, "folder localappdata cache"),
             D("sends", Data, "What TrackVice sends", "Only what a feature you use needs, to the place it needs.",
                 "GitHub: which version is the latest, at start and every 6 hours while TrackVice is open, unless turned off. Microsoft Graph: what you read from Intune, after you sign in. Azure Storage: the uploads of the agents, to Hosted storage or the customer's. A Teams workflow or other webhook: alerts, when you give one. To the author of TrackVice: only anonymous usage data, and only when you turn it on below.",
@@ -361,7 +361,7 @@ namespace TrackVice
                 "usage data telemetry analytics statistics anonymous crash privacy"),
             D("usagesent", Data, "What is sent", "The exact text of the next message, and your anonymous install ID.", null, "usage data telemetry message json install id"),
             D("signins", Data, "Sign-ins", "The Intune sign-in is kept for each customer, encrypted for your Windows account.", null, "forget sign out token"),
-            D("securitycheck", Data, "Security check of this PC", "The permissions of the TrackVice folders, the update key, the kept sign-ins with Sign out everywhere, what is kept on this PC, and Forget a device.",
+            D("securitycheck", Data, "Security check of this PC", "The permissions of the TrackVice folders, the update signature, the kept sign-ins with Sign out everywhere, what is kept on this PC, and Forget a device.",
                 null, "security privacy acl permissions key dpapi forget device gdpr"),
             D("removeall", Data, "Remove TrackVice from this PC", "Remove what TrackVice made for your customers and in Hosted storage, then everything it keeps on this PC, and uninstall it.",
                 "Reads first and changes nothing until you type TrackVice. Each customer is removed with its own plan: links stop first, data is deleted only where you tick it, and an account, resource group or Intune group is offered only when it holds nothing that is not TrackVice's.",
@@ -523,8 +523,10 @@ namespace TrackVice
                 }
                 if (!every) continue;
                 int rank = title == q ? 0 : title.StartsWith(q, StringComparison.Ordinal) ? 1 : inTitle ? 2 : 3;
+                // Among names that start with the text the shorter one is the closer match: "update" finds Updates before
+                // Update the agents.
                 int at = 0;
-                while (at < hits.Count && ranks[at] <= rank) at++;
+                while (at < hits.Count && (ranks[at] < rank || (ranks[at] == rank && !(rank == 1 && title.Length < hits[at].Title.Length)))) at++;
                 hits.Insert(at, d);
                 ranks.Insert(at, rank);
             }

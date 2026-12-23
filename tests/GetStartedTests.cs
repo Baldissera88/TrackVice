@@ -113,7 +113,7 @@ namespace TrackVice.Tests
             T.Eq(StepStatus.Check, Of(l, GetStarted.Script), "script is Check");
             T.Eq("Open the customer code", l[3].Button, "Intune side button");
             s.SccmSide = true;
-            T.Eq("Add to a task sequence", GetStarted.Steps(s)[3].Button, "SCCM side button");
+            T.Eq("Agent in a task sequence", GetStarted.Steps(s)[3].Button, "SCCM side button");
         }
 
         static void TaskSequenceCountsAsDone()

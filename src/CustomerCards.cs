@@ -109,10 +109,10 @@ namespace TrackVice
             if (behind > 0)
             {
                 fix.Add(oldVersion == null
-                    ? Plural(behind, "device runs", "devices run") + " an agent older than " + pub + ". Publish the agent update."
-                    : Plural(behind, "device runs", "devices run") + " agent " + oldVersion + ", older than " + pub + ". Publish the agent update.");
+                    ? Plural(behind, "device runs", "devices run") + " an agent older than " + pub + ". Run Update the agents."
+                    : Plural(behind, "device runs", "devices run") + " agent " + oldVersion + ", older than " + pub + ". Run Update the agents.");
                 action = CardAction.Publish;
-                actionText = "Publish agent update";
+                actionText = "Update the agents";
             }
             DateTime end;
             if (ends.TryGetValue(c.Name, out end) && end > nowUtc && end - nowUtc <= LinksSoon)

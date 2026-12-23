@@ -404,7 +404,7 @@ namespace TrackVice
 
         public static UpdateManifest Publish(IWeb web, OwnStorage own, byte[] exe, string version, RSACryptoServiceProvider key, DateTime nowUtc)
         {
-            if (string.IsNullOrEmpty(own.AgentWrite)) throw new SetupException("Hosted storage has no link to publish with. Set it up again.");
+            if (string.IsNullOrEmpty(own.AgentWrite)) throw new SetupException("Hosted storage has no link to write the agent files with. Set it up again.");
             UpdateManifest m = UpdatePublisher.Publish(new WebContainer(web, own.AgentWrite), exe, version, key, nowUtc);
             own.PublishedVersion = m.Version;
             return m;
@@ -422,19 +422,19 @@ namespace TrackVice
         // that signed agent/latest.json, so a PC with another key must not publish over it or make codes with its own key.
         public static string KeyProblem(IWeb web, OwnStorage own, string publicKey)
         {
-            if (string.IsNullOrEmpty(publicKey)) return "This PC has no update key. Set up Hosted storage again to make one.";
+            if (string.IsNullOrEmpty(publicKey)) return "This PC has no update signature. Set up Hosted storage again to make one.";
             byte[] b = new WebContainer(web, own.AgentRead).Find(UpdateManifest.Name, UpdateManifest.MaxJson);
             if (b == null) return null;
             bool signed;
             try { signed = UpdateManifest.Parse(b).Verify(publicKey); }
             catch (Exception) { signed = false; }
             if (signed) return null;
-            return UpdateManifest.Name + " in " + own.Account + " is signed with another update key than the one on this PC, so devices would refuse what this PC makes. Publish and add customers on the PC that has that key.";
+            return UpdateManifest.Name + " in " + own.Account + " is signed with another update signature than the one on this PC, so devices would refuse what this PC makes. Run Update the agents and add customers on the PC that has that signature.";
         }
 
         public static string Prompt(string running)
         {
-            return "TrackVice " + running + " is not published to Hosted storage.";
+            return "TrackVice " + running + " is not in Hosted storage for the devices.";
         }
     }
 
@@ -510,7 +510,7 @@ namespace TrackVice
             Done.Add((AskKey ? "A read link to " + Arm.AgentFiles + " kept on this PC" : "Account key and the links to " + Arm.AgentFiles + " kept on this PC") + ", valid until " + Result.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             using (RSACryptoServiceProvider key = UpdateKeys.LoadOrCreate(keys, out KeyCreated))
             {
-                if (KeyCreated) Done.Add("A new update key, kept on this PC");
+                if (KeyCreated) Done.Add("A new update signature, kept on this PC");
                 progress("Reading " + UpdateManifest.Name + "...");
                 // An account that was there may hold an older TrackVice, or this version without its exe: the running one
                 // is published over it, so new devices never install an old agent. A newer one is kept. Hosted storage
@@ -526,12 +526,12 @@ namespace TrackVice
                         progress(Place.Line);
                         Result.PublishedVersion = exeVersion;
                         PublishedNow = true;
-                        Done.Add(Place.Found == PlaceFound.Nothing ? "Published TrackVice " + exeVersion + " to " + Arm.AgentFiles : Place.Line);
+                        Done.Add(Place.Found == PlaceFound.Nothing ? "TrackVice " + exeVersion + " is there for the devices in " + Arm.AgentFiles : Place.Line);
                     }
                     else
                     {
                         Result.PublishedVersion = Place.Version;
-                        if (Place.Found == PlaceFound.OtherKey) Done.Add(UpdateManifest.Name + " in " + Account.Name + " is signed with another update key than the one on this PC, so devices would refuse what this PC makes. Publish and add customers on the PC that has that key.");
+                        if (Place.Found == PlaceFound.OtherKey) Done.Add(UpdateManifest.Name + " in " + Account.Name + " is signed with another update signature than the one on this PC, so devices would refuse what this PC makes. Run Update the agents and add customers on the PC that has that signature.");
                         else if (Place.Found == PlaceFound.Newer) Done.Add(Place.Line);
                     }
                 }
@@ -547,7 +547,7 @@ namespace TrackVice
             {
                 Result.AskKey = true;
                 Result.DropKey();
-                Done.Add("The account key is not kept on this PC. Setting up a customer and Publish agent update sign in to Azure to read it");
+                Done.Add("The account key is not kept on this PC. Setting up a customer and Update the agents sign in to Azure to read it");
             }
             Result.Save(secrets);
         }
@@ -1073,7 +1073,7 @@ namespace TrackVice
         public void MakeCode(OwnStorage own, string publicKey)
         {
             if (own == null) throw new SetupException("Set up Hosted storage first.");
-            if (string.IsNullOrEmpty(publicKey)) throw new SetupException("This PC has no update key. Set up Hosted storage again to make one.");
+            if (string.IsNullOrEmpty(publicKey)) throw new SetupException("This PC has no update signature. Set up Hosted storage again to make one.");
             CustomerCode c = new CustomerCode();
             c.Name = Customer.Trim();
             c.Upload = Upload;

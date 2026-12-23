@@ -932,7 +932,7 @@ namespace TrackVice.Tests
                     T.Check(!nolink.IsOff && nolink.ReadSettings == null, "central switch: an agent without an update link has only its own switch");
                     UpdatePublisher.Publish(new FolderStore(folder), new byte[] { 1, 2, 3 }, "9.9.9", other, T0);
                     List<PublishLine> refused = UpdateLocations.SaveSettings(places, true, key, T0.AddMinutes(1), open);
-                    T.Check(refused[0].Outcome == PublishOutcome.Skipped && refused[0].Text.Contains("another update key"), "central switch: a place whose agents follow another key is skipped");
+                    T.Check(refused[0].Outcome == PublishOutcome.Skipped && refused[0].Text.Contains("another update signature"), "central switch: a place whose agents follow another key is skipped");
                 }
                 finally
                 {

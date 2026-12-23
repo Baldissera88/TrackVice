@@ -917,7 +917,7 @@ namespace TrackVice
             if (host.TsAgent != null && TsAgentTarget.CanHave(c, code))
                 Menus.Add(menu, TsAgentWords.Menu, delegate { Done(delegate { host.TsAgent(c); }); });
             if (card.Action != CardAction.Publish)
-                Menus.Add(menu, "Publish agent update\u2026", delegate { Done(delegate { host.PublishUpdate(); }); });
+                Menus.Add(menu, "Update the agents\u2026", delegate { Done(delegate { host.PublishUpdate(); }); });
             if (Features.LiveView && card.HasStorage && !card.IsShare && card.Action != CardAction.OpenLive && card.Action != CardAction.SetUpLive && card.Action != CardAction.NewLinks)
                 Menus.Add(menu, "Live view\u2026", delegate { Done(delegate { host.LiveView(c); }); });
             Menus.Separator(menu);

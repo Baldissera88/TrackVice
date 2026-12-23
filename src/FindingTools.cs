@@ -120,9 +120,9 @@ namespace TrackVice
                 if (events == null) t += " " + cab;
                 return t.Trim();
             }
-            if (off) return "The MDM pack is turned off for this device, on the device or in Publish agent update, so it sends no MDM event log or PolicyVice snapshot by itself. " + cab;
+            if (off) return "The MDM pack is turned off for this device, on the device or in Update the agents, so it sends no MDM event log or PolicyVice snapshot by itself. " + cab;
             if (SemVer.IsValid(agentVersion) && SemVer.Compare(agentVersion, MdmPack.FirstVersion) < 0)
-                return "This agent is " + agentVersion + ". Agents from " + MdmPack.FirstVersion + " send the MDM event log and a PolicyVice snapshot by themselves when MDM errors appear; Publish agent update brings them there. " + cab;
+                return "This agent is " + agentVersion + ". Agents from " + MdmPack.FirstVersion + " send the MDM event log and a PolicyVice snapshot by themselves when MDM errors appear; Update the agents brings them there. " + cab;
             return "The agent sends the MDM event log and a PolicyVice snapshot by itself when MDM errors appear, about a minute after it sees them. When they have come, these buttons open them. Collect diagnostics asks for them now, with the rest of the diagnostics.";
         }
 

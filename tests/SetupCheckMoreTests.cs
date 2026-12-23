@@ -86,7 +86,7 @@ namespace TrackVice.Tests
             List<StoreEntry> some = new List<StoreEntry>();
             some.Add(E("sessions/a.json.gz", Now.AddHours(-2), "version", "2.8.2"));
             l = SetupCheck.AgentsLine(some, null, Now);
-            T.Check(l.Level == CheckLevel.Unknown && l.Title.IndexOf("published", StringComparison.Ordinal) < 0 && l.Detail.Contains("not compared"), "false: no published version, not 'they run the published agent'");
+            T.Check(l.Level == CheckLevel.Unknown && l.Title.IndexOf("that is there", StringComparison.Ordinal) < 0 && l.Detail.Contains("not compared"), "false: no version known for the devices, not 'they run the version that is there for them'");
             T.Eq(CheckLevel.Good, SetupCheck.AgentsLine(some, "2.8.2", Now).Level, "false: same version still good");
             some.Add(E("sessions/b.json.gz", Now.AddHours(-1), "version", "garbage"));
             T.Eq(CheckLevel.Good, SetupCheck.AgentsLine(some, "2.8.2", Now).Level, "false: a version that is not one is not counted older");
@@ -287,7 +287,7 @@ namespace TrackVice.Tests
             T.Eq(named != null ? 3 : 2, safe.Count, "fix all: publish, assignments and rename; not another key, not new links");
             T.Check(safe[0].Id == SetupCheck.Published && safe[1].ActionId == SetupCheck.DoFixScript, "fix all: in the order of the lines");
             string q = SetupCheck.FixAllQuestion(safe);
-            T.Check(q.StartsWith("Fix these " + safe.Count + " things now?") && q.Contains("Publish"), "fix all: one question names each fix");
+            T.Check(q.StartsWith("Fix these " + safe.Count + " things now?") && q.Contains(": Update\u2026"), "fix all: one question names each fix");
             if (named != null)
             {
                 f.Unsure = true;

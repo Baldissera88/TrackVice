@@ -28,8 +28,8 @@ A first-time user goes from install to watching a first deployment in four steps
 
 - **Step 0, nothing to set up.** On first start the page offers "Follow this device now": TrackVice follows the deployment on the PC it runs on, with no sign-in and no storage. This works today and is made the first thing you see.
 - **Step 1, sign in once** with your Microsoft work account ("Sign in with Microsoft" on the page and in the header). One sign-in is used for Azure, your Key Vault and Intune, and is kept on the PC, encrypted for your Windows account, until you sign out.
-- **A setup you made on another PC is found by itself.** After the sign-in TrackVice looks for your Key Vault in your subscriptions. When it finds your setup there, it shows what it found (Hosted storage, the update key, the customers) and one button: **Use this setup**. Nothing is changed in Azure or Intune, and Step 2 and 3 are skipped.
-- **Step 2, one button: Set up everything.** TrackVice makes what is needed in order and shows each part as it is done: the storage account (resource group, containers, lifecycle rule, access policies), the update key, the first published version, the customer with its container and links, and the customer code. The only questions are the subscription, the customer name and the Intune device group, each with a default.
+- **A setup you made on another PC is found by itself.** After the sign-in TrackVice looks for your Key Vault in your subscriptions. When it finds your setup there, it shows what it found (Hosted storage, the update signature, the customers) and one button: **Use this setup**. Nothing is changed in Azure or Intune, and Step 2 and 3 are skipped.
+- **Step 2, one button: Set up everything.** TrackVice makes what is needed in order and shows each part as it is done: the storage account (resource group, containers, lifecycle rule, access policies), the update signature, the first version for the devices, the customer with its container and links, and the customer code. The only questions are the subscription, the customer name and the Intune device group, each with a default.
 - **Step 3, add the script.** TrackVice adds the platform script to Intune and assigns it to the group (or copies the task sequence step), and says what it did and where to see it.
 - **Step 4, watch live.** The page opens the device list and says when the first device shows up.
 - **Saved to your Key Vault at the end**, so the next PC you sign in on gets the same setup.
@@ -53,7 +53,7 @@ Today the files are not code signed, so Windows SmartScreen and the UAC prompt w
 
 LogVice and PolicyVice for a device that is not this PC are done in 2.6.0: the agent sends an MDM pack with the MDM event logs and a PolicyVice snapshot, and the buttons under the finding open them. What is left:
 
-- **PolicyVice reaches the device through Hosted storage, signed.** Today the agent uses a PolicyVice installed on the device, or downloads `PolicyVice.exe` from its GitHub release and checks it against that release's `SHA256SUMS.txt`. Publish agent update should also put PolicyVice.exe in Hosted storage with a manifest signed by your update key, and the agent should run only a copy whose signature checks out, the same protection its own updates have.
+- **PolicyVice reaches the device through Hosted storage, signed.** Today the agent uses a PolicyVice installed on the device, or downloads `PolicyVice.exe` from its GitHub release and checks it against that release's `SHA256SUMS.txt`. Update the agents should also put PolicyVice.exe in Hosted storage with a manifest signed by your update signature, and the agent should run only a copy whose signature checks out, the same protection its own updates have.
 - **A file share or your own web server** as the place the devices send to gets the same: PolicyVice.exe and its signed manifest are published there too.
 
 ## 5. TrackVice Live, next steps

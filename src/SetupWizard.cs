@@ -1614,7 +1614,7 @@ namespace TrackVice
             if (Saved != null)
             {
                 l.Add("Storage account " + Saved.Account + (Saved.Region.Length > 0 ? " in " + Saved.Region : "") + ", set up on this PC already.");
-                if (Saved.PublishedVersion.Length > 0) l.Add("TrackVice " + Saved.PublishedVersion + " is published for the devices.");
+                if (Saved.PublishedVersion.Length > 0) l.Add("TrackVice " + Saved.PublishedVersion + " is there for the devices.");
                 return l;
             }
             string sub = Subscription != null ? Subscription.Name : "";
@@ -2100,7 +2100,7 @@ namespace TrackVice
         public static string ForgetText(OwnStorage own, StorageCheck check)
         {
             string name = own != null ? own.Account : check != null ? check.Account : "";
-            string t = "TrackVice forgets the storage account " + name + " on this PC: its address, its account key, the agent links and the published version kept here. Nothing in Azure is changed, and the update key stays.";
+            string t = "TrackVice forgets the storage account " + name + " on this PC: its address, its account key, the agent links and the version for the devices noted here. Nothing in Azure is changed, and the update signature stays.";
             if (check != null && check.Customers.Count > 0) t += "\n\n" + check.CustomersLine;
             return t;
         }
@@ -2159,9 +2159,9 @@ namespace TrackVice
             State.Forget(SetupWizard.Storage);
             State.Note(SetupWizard.Storage, "Storage account " + r.Account.Name,
                 (plan.Existing != null ? "Was there. " : "") + "In " + plan.Subscription.Name + ". Uploads are deleted after " + r.RetentionDays + " days.", PortalLink(r.Account.Id), plan.Existing != null);
-            if (r.KeyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
-            if (r.PublishedNow) State.Note(SetupWizard.Storage, "TrackVice " + version + " published", "The devices download it from Hosted storage.", "", false);
-            else if (r.Result != null && r.Result.PublishedVersion.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + r.Result.PublishedVersion + " published", "It was there already.", "", true);
+            if (r.KeyCreated) State.Note(SetupWizard.Storage, "Update signature", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
+            if (r.PublishedNow) State.Note(SetupWizard.Storage, "TrackVice " + version + " is there for the devices", "The devices download it from Hosted storage.", "", false);
+            else if (r.Result != null && r.Result.PublishedVersion.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + r.Result.PublishedVersion + " is there for the devices", "It was there already.", "", true);
             if (r.RuleError.Length > 0) State.Note(SetupWizard.Storage, "Uploads are not deleted by themselves", r.RuleError, "", false);
             // The agent links are signed with access policies, so New agent links can stop them; say so when that failed.
             if (r.Result != null)
@@ -2324,7 +2324,7 @@ namespace TrackVice
                     // The agents write history records only once this says the rule that deletes them is there.
                     if (st.HistoryRule)
                     {
-                        Progress("Publishing " + HistorySettings.Name + "...");
+                        Progress("Writing " + HistorySettings.Name + "...");
                         HistoryFlag.Publish(box, acct.Name, true, Retention.HistoryDays, k, now);
                     }
                 }
@@ -2335,11 +2335,11 @@ namespace TrackVice
             bool there = plan.Existing != null;
             State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Sessions and logs are deleted after " + Retention.Days(st.RetentionDays) + ", history records after 13 months. Nothing of this customer goes to Hosted storage.", PortalLink(acct.Id), there);
             foreach (string w in st.Warnings) State.Note(SetupWizard.Storage, "History records off", w, "", false);
-            if (keyCreated) State.Note(SetupWizard.Storage, "Update key", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
-            if (publishedNow && place.Found != PlaceFound.Nothing) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", place.Line + " Publish agent update lists it.", "", false);
-            else if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "In " + acct.Name + ": the devices download it from the customer's storage. Publish agent update lists it.", "", false);
-            else if (place != null && place.Found == PlaceFound.Newer) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", place.Line, "", true);
-            else if (published.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + published + " published", "It was there already.", "", true);
+            if (keyCreated) State.Note(SetupWizard.Storage, "Update signature", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
+            if (publishedNow && place.Found != PlaceFound.Nothing) State.Note(SetupWizard.Storage, "TrackVice " + published + " is there for the devices", place.Line + " Update the agents lists it.", "", false);
+            else if (publishedNow) State.Note(SetupWizard.Storage, "TrackVice " + published + " is there for the devices", "In " + acct.Name + ": the devices download it from the customer's storage. Update the agents lists it.", "", false);
+            else if (place != null && place.Found == PlaceFound.Newer) State.Note(SetupWizard.Storage, "TrackVice " + published + " is there for the devices", place.Line, "", true);
+            else if (published.Length > 0) State.Note(SetupWizard.Storage, "TrackVice " + published + " is there for the devices", "It was there already.", "", true);
             if (users.Count > 0)
                 State.Note(SetupWizard.Storage, "Customer code", "Kept: " + string.Join(", ", users.ToArray()) + (users.Count == 1 ? " uses" : " use") + " this storage account already, so no new links were made and the devices keep sending.", "", true);
             else if (st.Links != null && st.LinksReused)
@@ -2623,7 +2623,7 @@ namespace TrackVice
                 }
                 else
                 {
-                    Progress("Checking the update key...");
+                    Progress("Checking the update signature...");
                     string keyProblem = OwnPublish.KeyProblem(web, own, key);
                     if (keyProblem != null) throw new SetupException(keyProblem);
                     OwnStorage withKey = own;
@@ -2762,7 +2762,7 @@ namespace TrackVice
                     : "The links of the storage account " + account + " are not held any more. Go back to Storage and choose Set up storage: it finds the account.");
             }
             string key = PublicKey();
-            if (key.Length == 0) throw new SetupException("This PC has no update key. Go back to Storage and choose Set up storage.");
+            if (key.Length == 0) throw new SetupException("This PC has no update signature. Go back to Storage and choose Set up storage.");
             CustomerCode c = new CustomerCode();
             c.Name = n;
             c.Upload = links.Upload;
@@ -2784,7 +2784,7 @@ namespace TrackVice
             SetupCheck.LinkEnds.Save(secrets, n, links.ExpiresUtc);
             State.Note(SetupWizard.Customer, "Customer " + n, (have != null ? "Updated in your list. " : "Added to your list. ") + "Its devices send their progress to its own storage account " + account + ", in the customer's Azure.", "", false);
             State.Note(SetupWizard.Customer, "Customer code", "Kept on this PC, encrypted. It works until " + links.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "; Check my setup says when to renew it.", "", false);
-            State.Note(SetupWizard.Customer, "Agent updates", "Publish agent update lists " + account + "/" + Arm.AgentFiles + " for " + n + ". The agents get new versions and Collect diagnostics requests from there.", "", false);
+            State.Note(SetupWizard.Customer, "Agent updates", "Update the agents lists " + account + "/" + Arm.AgentFiles + " for " + n + ". The agents get new versions and Collect diagnostics requests from there.", "", false);
             State.DevicesDone = State.IntuneDone = State.TsDone = false;
         }
 

@@ -229,20 +229,20 @@ namespace TrackVice
         {
             byte[] blob;
             try { blob = Convert.FromBase64String((publicKey ?? "").Trim()); }
-            catch (FormatException) { throw new ArgumentException("The update key is not base64. Copy it again from TrackVice."); }
+            catch (FormatException) { throw new ArgumentException("The update signature is not base64. Copy it again from TrackVice."); }
             RSACryptoServiceProvider rsa = NewProvider(0);
             try { rsa.ImportCspBlob(blob); }
             // A damaged blob can also throw other exceptions, depending on the runtime.
-            catch (Exception) { rsa.Dispose(); throw new ArgumentException("The update key is not an RSA public key. Copy it again from TrackVice."); }
+            catch (Exception) { rsa.Dispose(); throw new ArgumentException("The update signature is not an RSA public key. Copy it again from TrackVice."); }
             if (!rsa.PublicOnly)
             {
                 rsa.Dispose();
-                throw new ArgumentException("The update key holds the private key. Use the public key only.");
+                throw new ArgumentException("The update signature holds the private key. Use the public key only.");
             }
             if (rsa.KeySize < UpdateManifest.KeyBits)
             {
                 rsa.Dispose();
-                throw new ArgumentException("The update key is shorter than " + UpdateManifest.KeyBits + " bits.");
+                throw new ArgumentException("The update signature is shorter than " + UpdateManifest.KeyBits + " bits.");
             }
             return rsa;
         }
@@ -415,7 +415,7 @@ namespace TrackVice
 
         public static string NotStartedText(string version)
         {
-            return "Version " + version + " did not start on this device, so the agent went back to the version it had. It is not installed again; a newer published version is.";
+            return "Version " + version + " did not start on this device, so the agent went back to the version it had. It is not installed again; a newer version is.";
         }
 
         public static UpdateDecision Decide(string current, string key, string link, string published)
@@ -482,7 +482,7 @@ namespace TrackVice
 
         public static string MissingText(string location)
         {
-            return "Nothing is published in " + location + " yet (" + UpdateManifest.Name + " is missing). Publish agent update in TrackVice puts it there.";
+            return "Nothing is in " + location + " for the devices yet (" + UpdateManifest.Name + " is missing). Update the agents in TrackVice puts it there.";
         }
 
         // Reads agent/latest.json, checks its signature and version, and downloads and checks the exe it names.
@@ -540,13 +540,13 @@ namespace TrackVice
             try { signed = m.Verify(publicKey); }
             catch (Exception ex)
             {
-                r.Message = "The update key cannot be used: " + ex.Message;
+                r.Message = "The update signature cannot be used: " + ex.Message;
                 r.Why = AgentVersions.BadKey;
                 return r;
             }
             if (!signed)
             {
-                r.Message = "agent/latest.json is not signed with the update key of this device. It is ignored.";
+                r.Message = "agent/latest.json is not signed with the update signature of this device. It is ignored.";
                 r.Why = AgentVersions.Signature;
                 return r;
             }
@@ -561,7 +561,7 @@ namespace TrackVice
                 r.Kind = UpdateKind.Refused;
                 r.Why = AgentVersions.Rollback;
                 r.Message = "agent/latest.json in " + store.Title + " names version " + m.Version + ", older than version " + seen + " that this agent found there before. "
-                    + "If it was not published on purpose, someone who can write to the update location put an old one back. It is not used.";
+                    + "If it was not put there on purpose, someone who can write to the update location put an old one back. It is not used.";
                 return r;
             }
             r.Decision = Decide(current, publicKey, store.Title, m.Version);
@@ -569,12 +569,12 @@ namespace TrackVice
             r.Why = AgentVersions.On;
             if (r.Decision == UpdateDecision.Same)
             {
-                r.Message = "The agent runs the published version " + m.Version + ".";
+                r.Message = "The agent runs the version in the update location, " + m.Version + ".";
                 return r;
             }
             if (r.Decision == UpdateDecision.Older)
             {
-                r.Message = "The published version " + m.Version + " is older than " + current + ". It is not installed.";
+                r.Message = "The version in the update location, " + m.Version + ", is older than " + current + ". It is not installed.";
                 return r;
             }
             if (SemVer.IsValid(failed) && SemVer.Compare(m.Version, failed) == 0)
@@ -864,7 +864,7 @@ namespace TrackVice
         {
             seen = v;
             try { File.WriteAllText(Path.Combine(dir, AgentUpdate.SeenFile), v); }
-            catch (Exception ex) { log("Could not keep the published version " + v + ": " + ex.Message); }
+            catch (Exception ex) { log("Could not keep the version " + v + ": " + ex.Message); }
         }
 
         // The alert for a check that says the update location was changed, once for each kind.
@@ -875,11 +875,11 @@ namespace TrackVice
             Alert a = new Alert();
             a.Key = "update|" + r.Why;
             a.Level = "warning";
-            a.Title = r.Why == AgentVersions.Rollback ? "The agent update location may have been changed" : "The agent update is not signed with the update key";
+            a.Title = r.Why == AgentVersions.Rollback ? "The agent update location may have been changed" : "The agent update is not signed with the update signature";
             a.Text = (r.Why == AgentVersions.Rollback
                 ? "The update location has an older signed version than one this agent found there before, so agents stay on the old version. "
-                : "agent/latest.json in the update location is not signed with the update key of this agent. Either it was published from a PC with another update key, or someone who can write there changed it. ")
-                + "Agents do not install it. Check the update location, and publish again with Publish agent update.";
+                : "agent/latest.json in the update location is not signed with the update signature of this agent. Either it was put there from a PC with another update signature, or someone who can write there changed it. ")
+                + "Agents do not install it. Check the update location, and run Update the agents again.";
             a.Facts.Add(new Pair("Update location", store.Title));
             if (r.Manifest != null && !string.IsNullOrEmpty(r.Manifest.Version)) a.Facts.Add(new Pair("Version there", r.Manifest.Version));
             if (seen != null) a.Facts.Add(new Pair("Seen before", seen));
@@ -900,7 +900,7 @@ namespace TrackVice
             if (d == UpdateDecision.NoKey) return null;
             if (d == UpdateDecision.NoLink)
             {
-                log("Self-update is off: there is an update key but no update link.");
+                log("Self-update is off: there is an update signature but no update link.");
                 return null;
             }
             string problem = UpdateKeys.Problem(publicKey);
@@ -1446,7 +1446,7 @@ namespace TrackVice
         public static UpdateManifest Publish(ISessionStore to, byte[] exe, string version, RSACryptoServiceProvider key, DateTime nowUtc)
         {
             if (!SemVer.IsValid(version)) throw new ArgumentException("\"" + version + "\" is not a version number.");
-            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The signing key is shorter than " + UpdateManifest.KeyBits + " bits.");
+            if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The update signature is shorter than " + UpdateManifest.KeyBits + " bits.");
             UpdateManifest m = new UpdateManifest();
             m.Version = version;
             m.Sha256 = AgentUpdate.Sha256Hex(exe);
@@ -1464,7 +1464,7 @@ namespace TrackVice
         // TrackVice.exe /publish-agent /to <link or folder> [/exe <path>]
         public static int Cli(string to, string exePath, IUpdateKeyStore keys)
         {
-            if (string.IsNullOrWhiteSpace(to)) throw new ArgumentException("Give where to publish: /publish-agent /to <SAS link with Write, or a folder>");
+            if (string.IsNullOrWhiteSpace(to)) throw new ArgumentException("Give where to put it: /publish-agent /to <SAS link with Write, or a folder>");
             if (!File.Exists(exePath)) throw new FileNotFoundException("TrackVice.exe was not found: " + exePath);
             string version = SemVer.OfFile(exePath);
             if (version == null) throw new ArgumentException("The version of " + exePath + " could not be read.");
@@ -1473,10 +1473,10 @@ namespace TrackVice
             using (RSACryptoServiceProvider key = UpdateKeys.LoadOrCreate(keys, out created))
             {
                 string pub = UpdateKeys.PublicKey(key);
-                if (created) Console.WriteLine("A new signing key was made and saved in " + keys.Where + ".");
+                if (created) Console.WriteLine("A new update signature was made and saved in " + keys.Where + ".");
                 UpdateManifest m = Publish(store, File.ReadAllBytes(exePath), version, key, DateTime.UtcNow);
-                Console.WriteLine("Published TrackVice " + m.Version + " to " + store.Title + " as " + m.Blob + ", with a signed " + UpdateManifest.Name + ".");
-                Console.WriteLine("Agents with this update key install it within 6 hours. Put the key in $UpdateKey in Install-TrackViceAgent.ps1:");
+                Console.WriteLine("TrackVice " + m.Version + " is there for the devices in " + store.Title + " as " + m.Blob + ", with a signed " + UpdateManifest.Name + ".");
+                Console.WriteLine("Agents with this update signature install it within 6 hours. Put the public key in $UpdateKey in Install-TrackViceAgent.ps1:");
                 Console.WriteLine(pub);
             }
             return 0;

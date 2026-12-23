@@ -140,8 +140,8 @@ namespace TrackVice
             get
             {
                 if (State == UpdateState.Published) return "has " + Version;
-                if (State == UpdateState.Nothing) return "has nothing published";
-                if (State == UpdateState.NoRead) return "cannot be read from this PC (no link that can read there: Sign in to Azure and get access in Publish agent update)";
+                if (State == UpdateState.Nothing) return "has no version yet";
+                if (State == UpdateState.NoRead) return "cannot be read from this PC (no link that can read there: Sign in to Azure and get access in Update the agents)";
                 if (State == UpdateState.Failed) return "could not be read: " + Problem.TrimEnd('.');
                 return "is not read yet";
             }
@@ -154,8 +154,8 @@ namespace TrackVice
             {
                 switch (State)
                 {
-                    case UpdateState.Published: return Version + (OtherKey ? ", signed with another update key" : "");
-                    case UpdateState.Nothing: return "nothing published";
+                    case UpdateState.Published: return Version + (OtherKey ? ", signed with another update signature" : "");
+                    case UpdateState.Nothing: return "nothing yet";
                     case UpdateState.NoRead: return "not known: this PC has no link that can read there";
                     case UpdateState.Failed: return "not read";
                     default: return "not read yet";
@@ -192,7 +192,9 @@ namespace TrackVice
     // Where the agents of each customer check for updates, what is published there, and whether this PC can publish there.
     public static class UpdateLocations
     {
-        public const string OtherKeyMarker = "is signed with another update key than the one on this PC";
+        // In the sentence after Update the agents ran: "TrackVice 3.1.5 is there for the devices in 2 places: ...".
+        public const string ThereMarker = " is there for the devices in ";
+        public const string OtherKeyMarker = "is signed with another update signature than the one on this PC";
         // The name the link to publish with is kept under, encrypted, for each customer (UpdateCustomer.PublishLink).
         public const string PublishSecretPrefix = "AgentUpdateStore.";
 
@@ -605,7 +607,7 @@ namespace TrackVice
 
         public static string OtherKeyText(UpdateLocation l)
         {
-            return UpdateManifest.Name + " in " + l.Short + " " + OtherKeyMarker + ", so devices would refuse what this PC publishes. Publish from the PC that has that key.";
+            return UpdateManifest.Name + " in " + l.Short + " " + OtherKeyMarker + ", so devices would refuse what this PC puts there. Run Update the agents on the PC that has that signature.";
         }
 
         // ---------- publishing ----------
@@ -642,7 +644,7 @@ namespace TrackVice
                     l.Version = version;
                     l.OtherKey = false;
                     line.Outcome = PublishOutcome.Published;
-                    line.Text = "published " + version + "." + AfterText(l);
+                    line.Text = "got " + version + "." + AfterText(l);
                 }
                 catch (Exception ex)
                 {
@@ -734,15 +736,15 @@ namespace TrackVice
                 else other++;
             }
             string had = already.Count == 0 ? "" : " " + (already.Count == 1 ? "1 place had it already: " : already.Count + " places had it already: ") + string.Join(", ", already.ToArray()) + ".";
-            string not = other == 0 ? "" : " Not published to " + other + (other == 1 ? " place" : " places") + ": see below.";
+            string not = other == 0 ? "" : " " + other + (other == 1 ? " place" : " places") + " did not get it: see below.";
             if (done.Count == 0)
             {
-                if (other == 0 && already.Count > 0) return version + " is already in " + (already.Count == 1 ? "the place: " : "every place: ") + string.Join(", ", already.ToArray()) + ". Nothing to publish.";
-                if (lines.Count == 1) return "Not published: " + lines[0].Full;
-                if (already.Count == 0) return "Not published to any of the " + lines.Count + " places. The reasons are below.";
-                return ("Nothing published." + not + had).Trim();
+                if (other == 0 && already.Count > 0) return version + " is already in " + (already.Count == 1 ? "the place: " : "every place: ") + string.Join(", ", already.ToArray()) + ". Nothing to do.";
+                if (lines.Count == 1) return "The devices did not get it: " + lines[0].Full;
+                if (already.Count == 0) return "None of the " + lines.Count + " places got it. The reasons are below.";
+                return (not + had).Trim();
             }
-            return "Published " + version + " to " + done.Count + (done.Count == 1 ? " place: " : " places: ") + string.Join(", ", done.ToArray()) + "." + had + not;
+            return "TrackVice " + version + ThereMarker + done.Count + (done.Count == 1 ? " place: " : " places: ") + string.Join(", ", done.ToArray()) + "." + had + not;
         }
 
         // Raised on the UI thread after Publish agent update, with its summary, so the main window's banner says the same.
@@ -757,7 +759,7 @@ namespace TrackVice
         // The same for a publish to Hosted storage only, as the banner and the status bar do it.
         public static string Done(string version, IList<string> places)
         {
-            return "Published " + version + " to " + places.Count + (places.Count == 1 ? " place: " : " places: ") + string.Join(", ", new List<string>(places).ToArray()) + ". Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.";
+            return "TrackVice " + version + ThereMarker + places.Count + (places.Count == 1 ? " place: " : " places: ") + string.Join(", ", new List<string>(places).ToArray()) + ". Installed agents update within 30 minutes during a deployment, otherwise within 6 hours.";
         }
 
         // ---------- remembered between reads ----------

@@ -402,7 +402,7 @@ namespace TrackVice
                 + (Changed.Count > 0 ? string.Join(", ", Changed.ToArray()) : "the customers") + ", and Save my setup to the vault.";
         }
 
-        public const string Explain = "Makes new access policies on " + Arm.AgentFiles + " and signs a new read link and publish link with them. The old ones stop within 30 seconds, also on devices: "
+        public const string Explain = "Makes new access policies on " + Arm.AgentFiles + " and signs a new read link and write link with them. The old ones stop within 30 seconds, also on devices: "
             + "until a device gets the new customer code it uploads as before but does not find new versions or Collect diagnostics requests. TrackVice puts the new read link in the customer codes it keeps; then update the script in Intune of each customer, and the task sequence package.";
 
         public static AgentLinksRenewal Make(IWeb web, OwnStorage own, ISecretStore secrets, IEnumerable<string> customers, DateTime nowUtc)

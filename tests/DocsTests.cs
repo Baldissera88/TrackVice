@@ -92,7 +92,7 @@ namespace TrackVice.Tests
             T.Check(n > 30, "docs: Settings paths are checked (" + n + ")");
             T.Check(SettingsCatalog.Find("signin").Page == SettingsCatalog.Intune && SettingsCatalog.Find("signin").Title == "Intune sign-in", "docs: Intune sign-in is on Intune / cloud");
             T.Check(SettingsCatalog.Find("securitycheck").Page == SettingsCatalog.Data && SettingsCatalog.Page(SettingsCatalog.Data).Title == "Data and privacy", "docs: Security check of this PC is on Data and privacy");
-            T.Check(SettingsCatalog.Find("agentupdate").Page == SettingsCatalog.Storage, "docs: Publish agent update is on Hosted storage and agents");
+            T.Check(SettingsCatalog.Find("agentupdate").Page == SettingsCatalog.Storage, "docs: Update the agents is on Agents and updates");
         }
 
         static string Bare(string menuText)
@@ -112,6 +112,9 @@ namespace TrackVice.Tests
                 if (b.StartsWith("Check my setup", StringComparison.Ordinal)) b = "Check my setup";
                 names.Add(b);
             }
+            // History keeps the names of its time: the What's new of earlier versions in the README names the entry as it was
+            // before 3.1.5 (V315NamesTests checks that nothing outside history does).
+            names.Add("Publish agent update");
             int n = 0;
             foreach (string f in files)
                 foreach (string rest in After(Text(f), "Customers"))

@@ -252,7 +252,7 @@ namespace TrackVice.Tests
                 // Another PC with another key must not publish over it.
                 threw = false;
                 try { run.UploadToShare(exe, "1.2.5", new MemoryKeyStore(), DateTime.UtcNow); }
-                catch (SetupException ex) { threw = ex.Message.Contains("another update key"); }
+                catch (SetupException ex) { threw = ex.Message.Contains("another update signature"); }
                 T.Check(threw, "Upload: another key is refused");
                 T.Check(run.Done.Exists(delegate (string s) { return s.Contains("TrackVice.exe and TrackVice 1.2.3"); }), "Upload: the summary names it");
             }

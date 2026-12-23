@@ -352,13 +352,13 @@ namespace TrackVice
     public sealed class PublishTile
     {
         public bool Show;
-        public string Text = "", Action = "Publish", Explain = PublishBanner.ExplainTitle;
+        public string Text = "", Action = "Update the agents", Explain = PublishBanner.ExplainTitle;
         public Action Publish;
     }
 
     public static class PublishBanner
     {
-        public const string ExplainTitle = "What does Publish do?";
+        public const string ExplainTitle = "What does Update the agents do?";
 
         // published is the version in agent/latest.json of Hosted storage. Nothing published, or no storage, shows no banner:
         // the status bar and Settings offer the first version.
@@ -376,7 +376,7 @@ namespace TrackVice
 
         public static string Done(string version)
         {
-            return "Published " + version + ". New devices get it now; installed agents update within 30 minutes during a deployment, otherwise within 6 hours.";
+            return "TrackVice " + version + " is there for the devices. New devices get it now; installed agents update within 30 minutes during a deployment, otherwise within 6 hours.";
         }
 
         // After a publish: the places that took it.
@@ -412,7 +412,7 @@ namespace TrackVice
         }
     }
 
-    // "What does Publish do?", as the code does it. docs/AGENT.md has the same text.
+    // "What does Update the agents do?", as the code does it. docs/AGENT.md has the same text.
     public static class PublishExplain
     {
         public static string[][] Sections()
@@ -420,10 +420,10 @@ namespace TrackVice
             string hours = AgentUpdate.Every.TotalHours.ToString(CultureInfo.InvariantCulture);
             return new string[][]
             {
-                new string[] { "What is sent", "This TrackVice.exe, as agent/TrackVice-<version>.exe, and agent/latest.json, which names that version, its size and its SHA-256 and is signed with the update key on this PC. The exe goes first and agent/latest.json last. Nothing else is sent, and only to " + Arm.AgentFiles + " in Hosted storage." },
-                new string[] { "Who gets it, and when", "New devices: the platform script reads agent/latest.json when it runs at enrollment, checks the signature, size and SHA-256, and installs that version. Installed agents: they check at their start, every 30 minutes during the deployment and every " + hours + " hours after it, and install it when it is newer than their own and signed with the key in their customer code. The platform script in Intune is not changed. The agent in an SCCM task sequence does not update itself: its package decides the version." },
+                new string[] { "What is sent", "This TrackVice.exe, as agent/TrackVice-<version>.exe, and agent/latest.json, which names that version, its size and its SHA-256 and is signed by this PC. The exe goes first and agent/latest.json last. Nothing else is sent, and only to " + Arm.AgentFiles + " in Hosted storage." },
+                new string[] { "Who gets it, and when", "New devices: the platform script reads agent/latest.json when it runs at enrollment, checks the signature, size and SHA-256, and installs that version. Installed agents: they check at their start, every 30 minutes during the deployment and every " + hours + " hours after it, and install it when it is newer than their own and signed with the update signature in their customer code. The platform script in Intune is not changed. The agent in an SCCM task sequence does not update itself: its package decides the version." },
                 new string[] { "What is not affected", "Your customers' containers with their sessions and logs, the customer codes and links, the scripts in Intune, and GitHub." },
-                new string[] { "How to go back", "Installed agents never install an older version, so they keep the new one until they remove themselves: " + AgentLifetime.DefaultKeepHours + " hours after their deployment is done, and at the latest " + AgentLifetime.DefaultMaxDays + " days after they were installed, unless the customer code sets other times. For new devices, publish the older version from the command line on this PC, which has the update key: TrackVice.exe /publish-agent /to \"<link to " + Arm.AgentFiles + " with Create and Write>\" /exe \"<the older TrackVice.exe>\". Make the link in the Azure portal. Publish in the window only offers a version newer than the published one." },
+                new string[] { "How to go back", "Installed agents never install an older version, so they keep the new one until they remove themselves: " + AgentLifetime.DefaultKeepHours + " hours after their deployment is done, and at the latest " + AgentLifetime.DefaultMaxDays + " days after they were installed, unless the customer code sets other times. For new devices, put the older version there from the command line on this PC, which has the update signature: TrackVice.exe /publish-agent /to \"<link to " + Arm.AgentFiles + " with Create and Write>\" /exe \"<the older TrackVice.exe>\". Make the link in the Azure portal. Update the agents in the window only offers a version newer than the one that is there." },
             };
         }
     }

@@ -247,7 +247,7 @@ namespace TrackVice
             if (requestId == null)
             {
                 Add(Row(Glyphs.Log, "Diagnostics from " + h.Computer, DiagnosticsSupport.WhatIsCollected()));
-                Add(Row(Glyphs.Shield, "How the request reaches the device", "TrackVice signs the request with the update key of this PC and writes it to " + (h.Place.Length > 0 ? h.Place : "the place the agents of the customer read updates from") + ". The agent only reads from there and uploads to its storage, so nothing connects to the device. It follows a request once, only when it is signed with its update key and made for this device, and it is valid for 2 hours. The request holds no commands: the agent runs only the tools above."));
+                Add(Row(Glyphs.Shield, "How the request reaches the device", "TrackVice signs the request with the update signature of this PC and writes it to " + (h.Place.Length > 0 ? h.Place : "the place the agents of the customer read updates from") + ". The agent only reads from there and uploads to its storage, so nothing connects to the device. It follows a request once, only when it is signed with its update signature and made for this device, and it is valid for 2 hours. The request holds no commands: the agent runs only the tools above."));
                 if (sending) Add(Row(Glyphs2.Sync, "Writing the request", "Signing it and writing it for the agent…"));
                 else Add(Row(Glyphs2.Clock, "How long it takes", DiagnosticsSupport.WhenItIsRead() + " Collecting takes a few minutes."));
                 Relayout();
@@ -467,7 +467,7 @@ namespace TrackVice
                 if (place == null) throw new StoreException(problem);
                 RSACryptoServiceProvider key = null;
                 try { key = UpdateKeys.Load(YourStorageUi.Keys); }
-                catch (Exception ex) { throw new StoreException("The update key of this PC could not be read: " + ex.Message); }
+                catch (Exception ex) { throw new StoreException("The update signature of this PC could not be read: " + ex.Message); }
                 try { return DiagnosticsSupport.Send(place, UpdateLocations.OpenWith(YourStorageUi.Web), key, sessionId, DateTime.UtcNow); }
                 finally { if (key != null) key.Dispose(); }
             };

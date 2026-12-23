@@ -20,8 +20,8 @@ namespace TrackVice
             string fixText = hosted ? "Check security" : "Turn on history";
             string fixId = hosted ? DoSecurity : DoHistoryFix;
             string how = hosted
-                ? "In Hosted storage the rule " + StorageSecurity.RuleName + " deletes them with the uploads; Check security sets it and the next Publish agent update turns them on."
-                : "Turn on history adds the lifecycle rule " + TrackVice.Retention.HistoryRule + " in the customer's storage (other rules stay) and publishes " + HistorySettings.Name + ".";
+                ? "In Hosted storage the rule " + StorageSecurity.RuleName + " deletes them with the uploads; Check security sets it and the next Update the agents turns them on."
+                : "Turn on history adds the lifecycle rule " + TrackVice.Retention.HistoryRule + " in the customer's storage (other rules stay) and writes " + HistorySettings.Name + ".";
             if (error != null)
                 return CheckLine.Make(HistoryOn, CheckLevel.Unknown, "History records", HistorySettings.Name + " could not be read: " + Plain(error.Message), "", "");
             bool ruleMissing = rules != null && !hosted && rules.History != TrackVice.Retention.HistoryDays;

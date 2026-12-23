@@ -145,7 +145,7 @@ namespace TrackVice.Tests
             T.Eq("2 on 1.5.0, 2 on 1.4.0 (they update within 6 hours). Hosted storage has 1.5.0.", agents != null ? agents.Text : null, "it counts the devices per version");
             T.Eq(4, agents != null ? agents.Count : 0, "devices that have not uploaded for 2 days are not counted");
             T.Check(behind != null && behind.Count == 1 && behind.Devices[0].D.Device == "CONTOSO-PC03", "Needs attention has the agent that does not update");
-            T.Check(behind != null && behind.Text.Contains("no update key"), "with the likely reason");
+            T.Check(behind != null && behind.Text.Contains("no update signature"), "with the likely reason");
             T.Check(behind != null && behind.Level == 1, "as a warning");
 
             AgentVersions.Published = null;

@@ -141,7 +141,7 @@ namespace TrackVice
         // Why this PC's update key cannot publish to the share: agent\latest.json there is signed with another key. Null when it can.
         public static string KeyProblem(string share, string publicKey)
         {
-            if (string.IsNullOrEmpty(publicKey)) return "This PC has no update key.";
+            if (string.IsNullOrEmpty(publicKey)) return "This PC has no update signature.";
             string file = Path.Combine(Normalize(share), AgentFolder, "latest.json");
             if (!File.Exists(file)) return null;
             bool signed;
@@ -155,7 +155,7 @@ namespace TrackVice
             }
             catch (Exception) { signed = false; }
             if (signed) return null;
-            return UpdateManifest.Name + " in " + Normalize(share) + " is signed with another update key than the one on this PC, so devices would refuse what this PC publishes. Publish from the PC that has that key.";
+            return UpdateManifest.Name + " in " + Normalize(share) + " is signed with another update signature than the one on this PC, so devices would refuse what this PC puts there. Run Update the agents on the PC that has that signature.";
         }
 
         // The icacls lines for the share folder. Run them on the file server, in a prompt as administrator.

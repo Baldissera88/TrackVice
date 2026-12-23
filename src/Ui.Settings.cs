@@ -1151,7 +1151,7 @@ namespace TrackVice
             // A PC that never set up Hosted storage does not see it: only Publish agent update is here.
             if (HostedHere())
                 foreach (Control c in YourStorageUi.SettingRows(theme, delegate { Relayout(); })) l.Add(c);
-            FlatButton bPublish = SmallButton("Publish", delegate
+            FlatButton bPublish = SmallButton("Update the agents\u2026", delegate
             {
                 bool setUp;
                 using (PublishDialog p = PublishDialog.ForCustomer(theme)) { p.ShowDialog(this); setUp = p.WantsSetUp; }
@@ -1162,7 +1162,7 @@ namespace TrackVice
                 }
             });
             l.Add(new SectionTitle("Agent updates"));
-            l.Add(Bind("agentupdate", new SettingRow(Glyphs.Shield, "Publish agent update", null, bPublish)));
+            l.Add(Bind("agentupdate", new SettingRow(Glyphs.Shield, "Update the agents", null, bPublish)));
         }
 
         void BuildUpdates(List<Control> l)
