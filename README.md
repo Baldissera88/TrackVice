@@ -5,7 +5,7 @@
 <h1 align="center">TrackVice</h1>
 
 <p align="center">
-  Watch a Windows deployment while it happens: SCCM task sequences and Intune Autopilot, on the device or from your own PC.
+  Watch a Windows deployment while it happens: Intune Autopilot first, SCCM task sequences too. Also see the status of the phones and tablets enrolled in Intune. TrackVice has no server of its own: a deployment's data is kept in places you or your customer own.
 </p>
 
 ![TrackVice following an Autopilot deployment](docs/images/trackvice-autopilot.png)
@@ -31,7 +31,7 @@ Next: **[Quick start](docs/QUICKSTART.md)** has each click. Something wrong? **[
   <a href="LICENSE"><img alt="Vice Tools License" src="https://img.shields.io/badge/license-Vice%20Tools%20License-6b4fbb"></a>
 </p>
 
-TrackVice shows every phase and every step, app, update and policy of a deployment, what each one is doing now, and the log line behind it. Besides the PC it runs on, it follows other devices from your own PC: Autopilot deployments as Intune reports them, task sequences from your SCCM site and, with the small [TrackVice agent](docs/AGENT.md) on the devices, everything each device sees while it deploys. The log behind any step opens in [LogVice](https://github.com/Baldissera88/LogVice) with one click. TrackVice updates itself after the first install, see [Updates](docs/REFERENCE.md#updates), and each release has `SHA256SUMS.txt` with the hash of every file.
+TrackVice shows every phase and every step, app, update and policy of a deployment, what each one is doing now, and the log line behind it. From your own PC it follows other devices: Autopilot deployments as Intune reports them, task sequences from your SCCM site and, with the small [TrackVice agent](docs/AGENT.md) on the devices, everything each device sees while it deploys. The Mobile page shows the status of the phones and tablets enrolled in Intune. TrackVice also follows the PC it runs on. The log behind any step opens in [LogVice](https://github.com/Baldissera88/LogVice) with one click. TrackVice updates itself after the first install, see [Updates](docs/REFERENCE.md#updates), and each release has `SHA256SUMS.txt` with the hash of every file.
 
 **On this page:** [What's new in 3.0](#whats-new-in-30) · [Quick start](#quick-start) · [Features](#features) · [Same setup on every PC](#same-setup-on-every-pc) · [Permissions](#permissions) · [Troubleshooting](#troubleshooting) · [Privacy](#privacy-and-data) · [More documentation](#more-documentation) · [Build from source](#build-from-source) · [Earlier versions](#earlier-versions) · [License](#license)
 
@@ -98,7 +98,7 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 
 ## Quick start
 
-**The fastest first look: sign in and read from Intune, nothing installed, about 3 minutes** ([C](#c-follow-intune-autopilot-devices-at-customers)). It shows the Autopilot devices Intune is setting up, as Intune reports them. For every step and log line of each device, live, you add the agent, a small program on each new device:
+**The fastest first look: sign in and read from Intune, nothing installed, about 3 minutes** ([A](#a-follow-intune-autopilot-devices-at-customers)). It shows the Autopilot devices Intune is setting up, as Intune reports them. For every step and log line of each device, live, you add the agent, a small program on each new device:
 
 Most people then use **Set up a customer**: one window from download to the first device, in about 10 minutes. It checks what your account may do first, continues where you stopped, and every step is safe to run twice. Each customer's data is kept in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. Read [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
@@ -106,20 +106,26 @@ Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
 |---|---|---|
-| See the Autopilot devices Intune is setting up, in about 3 minutes | None: sign in, nothing installed | [C](#c-follow-intune-autopilot-devices-at-customers) |
-| See what deploys on this PC now | None | [A](#a-follow-this-pc-now-no-setup) |
-| Follow SCCM task sequences on other devices | An SMS Provider connection, or Set up a customer with the SCCM task sequence way | [B](#b-follow-sccm-task-sequences) |
+| See the Autopilot devices Intune is setting up, in about 3 minutes | None: sign in, nothing installed | [A](#a-follow-intune-autopilot-devices-at-customers) |
 | Follow Intune Autopilot devices at customers, every step and log line | Set up a customer: storage, the customer and a script in Intune | [docs/QUICKSTART.md](docs/QUICKSTART.md#the-short-way) |
+| Follow SCCM task sequences on other devices | An SMS Provider connection, or Set up a customer with the SCCM task sequence way | [B](#b-follow-sccm-task-sequences) |
+| See what deploys on this PC now | None | [C](#c-follow-this-pc-now-no-setup) |
 
-### A. Follow this PC now (no setup)
+### A. Follow Intune Autopilot devices at customers
 
-1. Download `TrackVice.exe` and start it **as administrator**. Without that, logs and registry keys that need administrator rights are left out.
-2. On the welcome page, choose **Follow this PC**. TrackVice reads the PC and keeps watching it.
-3. Open the tabs to see what happens: **Progress**, **Timeline**, **Gantt**, **Findings** and **Session**.
-4. To watch an Autopilot device in OOBE or the ESP, press Shift+F10 and run `TrackVice.exe` from a USB stick or a share. In a task sequence, press F8 and run it there. On a device that deploys, TrackVice follows it at once and shows no welcome page.
-5. Want to look around first? Choose **Look around** on the welcome page. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.
+**First look, nothing installed (about 3 minutes).** Open **Devices > Intune / cloud > Autopilot in Intune** (in the new layout: the **Devices** page, then **Intune list…**) and sign in with an account that can read devices in the customer's Intune. TrackVice lists the Autopilot devices Intune is setting up, as Intune reports them: a few minutes behind the device, and without log lines. Nothing is installed and nothing is changed. The first sign-in in a tenant may need an administrator to approve Microsoft's sign-in app once. To keep the tenant as a customer in your list, choose **Set up a customer** and, on its first page, **No agent: Intune only**.
 
-<img src="docs/images/trackvice-osd-vice.png" width="900" alt="A task sequence demo in the Vice theme">
+**With the agent (every step and log line, live).** Choose **Set up a customer** and follow the window: where devices send their progress (**Azure** is the default: a storage account in the customer's own Azure), sign in to the customer's Intune, storage, the customer, and which devices get the agent. Then enroll a test device and choose **Open the device list**. Every step is in [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps). **Help > Get started** lists the steps and ticks each one when TrackVice sees it is done.
+
+**A share instead of Azure storage.** For domain-joined devices on the company network (Hybrid Autopilot and SCCM task sequences), choose **A file share in your network** on the first page of Set up a customer and give a path such as `\\server\TrackVice\Contoso`. **Check now** tells whether your PC can write there, before anything is copied; what the devices may do is not checked from your PC, so the page copies the icacls commands that give them their rights. TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
+
+**Without storage.** **Status through Intune**, on the same first page, adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. It is in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what it gives and leaves out, and with the web server of the customer's own that a PC with Hosted storage can set up.
+
+**Windows from earlier versions.** A PC that set up Hosted storage before also has the separate windows, such as **New customer with links** and **Own web server**. A new PC does not show them: [docs/REFERENCE.md](docs/REFERENCE.md#hosted-storage-and-the-separate-windows).
+
+<img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
+
+The guide has every step, the customer code, the storage layout and what to do when something fails: [docs/AGENT.md](docs/AGENT.md). What the agent collects about devices and users, where it is kept, for how long, and how to delete it: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ### B. Follow SCCM task sequences
 
@@ -134,21 +140,15 @@ The Windows PE part needs the **WinPE-NetFx** component on the boot image. Run t
 
 The details, and doing it by hand, are in [docs/AGENT.md, SCCM task sequences](docs/AGENT.md#sccm-task-sequences). A PC that has Hosted storage set up can also use the separate windows: [docs/REFERENCE.md](docs/REFERENCE.md#hosted-storage-and-the-separate-windows).
 
-### C. Follow Intune Autopilot devices at customers
+### C. Follow this PC now (no setup)
 
-**First look, nothing installed (about 3 minutes).** Open **Devices > Intune / cloud > Autopilot in Intune** (in the new layout: the **Devices** page, then **Intune list…**) and sign in with an account that can read devices in the customer's Intune. TrackVice lists the Autopilot devices Intune is setting up, as Intune reports them: a few minutes behind the device, and without log lines. Nothing is installed and nothing is changed. The first sign-in in a tenant may need an administrator to approve Microsoft's sign-in app once. To keep the tenant as a customer in your list, choose **Set up a customer** and, on its first page, **No agent: Intune only**.
+1. Download `TrackVice.exe` and start it **as administrator**. Without that, logs and registry keys that need administrator rights are left out.
+2. On the welcome page, choose **Follow this PC**. TrackVice reads the PC and keeps watching it.
+3. Open the tabs to see what happens: **Progress**, **Timeline**, **Gantt**, **Findings** and **Session**.
+4. To watch an Autopilot device in OOBE or the ESP, press Shift+F10 and run `TrackVice.exe` from a USB stick or a share. In a task sequence, press F8 and run it there. On a device that deploys, TrackVice follows it at once and shows no welcome page.
+5. Want to look around first? Choose **Look around** on the welcome page. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.
 
-**With the agent (every step and log line, live).** Choose **Set up a customer** and follow the window: where devices send their progress (**Azure** is the default: a storage account in the customer's own Azure), sign in to the customer's Intune, storage, the customer, and which devices get the agent. Then enroll a test device and choose **Open the device list**. Every step is in [docs/QUICKSTART.md](docs/QUICKSTART.md#3-the-steps). **Help > Get started** lists the steps and ticks each one when TrackVice sees it is done.
-
-**A share instead of Azure storage.** For domain-joined devices on the company network (SCCM task sequences and Hybrid Autopilot), choose **A file share in your network** on the first page of Set up a customer and give a path such as `\\server\TrackVice\Contoso`. **Check now** tells whether your PC can write there, before anything is copied; what the devices may do is not checked from your PC, so the page copies the icacls commands that give them their rights. TrackVice.exe and the signed agent update are put in an `agent` folder on the share, and the script and the task sequence command use the share. It does not fit cloud-only Autopilot devices on the internet. See [docs/AGENT.md](docs/AGENT.md#alternative-a-folder-instead-of-a-storage-account).
-
-**Without storage.** **Status through Intune**, on the same first page, adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. It is in [docs/WITHOUT-AZURE.md](docs/WITHOUT-AZURE.md), with what it gives and leaves out, and with the web server of the customer's own that a PC with Hosted storage can set up.
-
-**Windows from earlier versions.** A PC that set up Hosted storage before also has the separate windows, such as **New customer with links** and **Own web server**. A new PC does not show them: [docs/REFERENCE.md](docs/REFERENCE.md#hosted-storage-and-the-separate-windows).
-
-<img src="docs/images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
-
-The guide has every step, the customer code, the storage layout and what to do when something fails: [docs/AGENT.md](docs/AGENT.md). What the agent collects about devices and users, where it is kept, for how long, and how to delete it: [docs/PRIVACY.md](docs/PRIVACY.md).
+<img src="docs/images/trackvice-osd-vice.png" width="900" alt="A task sequence demo in the Vice theme">
 
 ## Features
 
@@ -304,24 +304,13 @@ TrackVice only reads, except where you press a button that creates something. Th
 
 | Feature | Azure role | Microsoft Graph permission | Other |
 |---|---|---|---|
-| Follow this PC | None | None | Run as administrator to see everything |
 | Autopilot in Intune (the list) | None | `DeviceManagementManagedDevices.Read.All` | An Intune role that can read devices |
-| Phones and tablets (Mobile) | None | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementConfiguration.Read.All` | An Intune role that can read devices, apps and configuration, such as Read Only Operator |
+| Check devices before enrollment | None | `DeviceManagementServiceConfig.Read.All`; optional `DeviceManagementApps.Read.All` (names of blocking apps) and `Device.Read.All` (groups of a device) | |
 | Names from Intune: scripts and remediations | None | `DeviceManagementScripts.Read.All` | Each lookup is its own switch |
 | Names from Intune: apps | None | `DeviceManagementApps.Read.All` | |
 | Names from Intune: configuration profiles | None | `DeviceManagementConfiguration.Read.All` | |
 | Download scripts, remediations | None | `DeviceManagementScripts.Read.All` | Turn on **Allow downloading** for the customer |
 | Download app details | None | `DeviceManagementApps.Read.All` | The same switch |
-| Download SCCM steps and applications | None | None | The SMS Provider connection |
-| Check devices before enrollment | None | `DeviceManagementServiceConfig.Read.All`; optional `DeviceManagementApps.Read.All` (names of blocking apps) and `Device.Read.All` (groups of a device) | |
-| Task sequences in SCCM | None | None | Remote WMI to the SMS Provider, and a role that reads deployment status, such as Read-only Analyst |
-| Agent in a task sequence | None | None | A security role in the console that can modify packages and task sequences |
-| Hosted storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](#troubleshooting) |
-| Hosted storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
-| Hosted storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
-| Set up a customer in Hosted storage | **Storage Account Contributor** on the Hosted storage account, only when the key is not kept on this PC | None | |
-| Set up a customer, customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
-| Set up a customer in Hosted storage, with the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
 | Set up a customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
 | Customer code…, Update the script in Intune | None | `DeviceManagementScripts.ReadWrite.All` | The same Intune role |
 | Status through Intune, set up | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | An Intune role that can add remediations, and a Remediations licence (Windows Enterprise E3/E5, Education A3/A5 or VDA) |
@@ -329,14 +318,25 @@ TrackVice only reads, except where you press a button that creates something. Th
 | Own web server | None | As Set up a customer, the Intune part | A server with https that you or the customer runs |
 | New customer with links, the Intune part | As Hosted storage | `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` | The same Intune role |
 | Make the app registration | None | `Application.ReadWrite.All` | Application Developer, Application Administrator or Cloud Application Administrator |
+| Phones and tablets (Mobile) | None | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementConfiguration.Read.All` | An Intune role that can read devices, apps and configuration, such as Read Only Operator |
+| Hosted storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](#troubleshooting) |
+| Hosted storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
+| Hosted storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
+| Set up a customer in Hosted storage | **Storage Account Contributor** on the Hosted storage account, only when the key is not kept on this PC | None | |
+| Set up a customer, customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
+| Set up a customer in Hosted storage, with the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
 | Key Vault: read customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets User** on the vault. Sign-in is Entra ID, with Azure Key Vault `user_impersonation` |
 | Key Vault: save customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets Officer** on the vault |
+| Download SCCM steps and applications | None | None | The SMS Provider connection |
+| Task sequences in SCCM | None | None | Remote WMI to the SMS Provider, and a role that reads deployment status, such as Read-only Analyst |
+| Agent in a task sequence | None | None | A security role in the console that can modify packages and task sequences |
+| Follow this PC | None | None | Run as administrator to see everything |
 
 Notes:
 
-- **Azure roles.** Contributor cannot give roles to others, so an Owner of the subscription gives them: in the Azure portal, open the subscription, then **Access control (IAM)** and **Add role assignment**. A role given a minute ago can take a few minutes to work.
 - **Consent.** A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator can give it. In the Microsoft Entra admin center, open **Enterprise apps**, the app, **Permissions** and **Grant admin consent**.
 - **The app.** TrackVice signs in as Microsoft Graph Command Line Tools, or as your own app registration set in Settings. See [App registration](docs/AGENT.md#app-registration), which lists each permission and its ID.
+- **Azure roles.** Contributor cannot give roles to others, so an Owner of the subscription gives them: in the Azure portal, open the subscription, then **Access control (IAM)** and **Add role assignment**. A role given a minute ago can take a few minutes to work.
 - **The Reader row.** Listing subscriptions, resource groups and storage accounts is a read on the subscription. The code does not name the role; Reader, Contributor and Owner all allow it.
 
 ## Troubleshooting
