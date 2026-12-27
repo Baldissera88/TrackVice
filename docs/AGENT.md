@@ -4,6 +4,8 @@ Intune and SCCM only know what a device has reported. The agent is TrackVice its
 
 On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** lists every device that has uploaded and follows one live, and **Devices > Wall view** shows them all on one screen. For task sequences, **Devices > SCCM / on-premises** has the same list for devices with the agent in a task sequence. The switch at the top of the Devices menu chooses the side.
 
+**New to the agent?** Read the short guide first: [AGENT-START.md](AGENT-START.md) has what the agent is, the ways to add it, which to pick and the five things people ask, on one page. This page is the full guide.
+
 ![Devices with the TrackVice agent](images/trackvice-agent-list.png)
 
 ## What the agent is, the three ways to add it, which to pick
