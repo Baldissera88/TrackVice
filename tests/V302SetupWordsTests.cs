@@ -154,27 +154,29 @@ namespace TrackVice.Tests
 
         static void Docs()
         {
+            // 3.1.5: the README is a front page. The start is two short parts, the features are in docs/FEATURES.md and the
+            // What's new of earlier versions is in docs/HISTORY.md.
             string r = Doc("README.md");
-            int start = r.IndexOf("\n## Start here: three steps\n", StringComparison.Ordinal);
-            int news = r.IndexOf("\n## What's new in 3.0\n", StringComparison.Ordinal);
-            int quick = r.IndexOf("\n## Quick start\n", StringComparison.Ordinal);
-            int earlier = r.IndexOf("\n## Earlier versions\n", StringComparison.Ordinal);
-            T.Check(start > 0 && start < news && news < quick && quick < earlier, "docs: README order: start, what's new in 3.0, quick start, earlier versions");
-            int news31 = r.IndexOf("\n## What's new in 3.1\n", StringComparison.Ordinal);
-            if (news31 > 0 && news31 < news) news = news31;
-            string first = news > 0 ? r.Substring(0, news) : r;
+            int start = r.IndexOf("\n## Start in 3 minutes\n", StringComparison.Ordinal);
+            int then = r.IndexOf("\n## Then follow every step\n", StringComparison.Ordinal);
+            int need = r.IndexOf("\n## What you need\n", StringComparison.Ordinal);
+            int news = r.IndexOf("\n## What's new in ", StringComparison.Ordinal);
+            T.Check(start > 0 && start < then && then < need && need < news, "docs: README order: start in 3 minutes, then follow every step, what you need, what's new");
+            string first = need > 0 ? r.Substring(0, need) : r;
             T.Check(first.Contains("images/trackvice-autopilot.png") && first.Contains("docs/QUICKSTART.md") && first.Contains("Set up a customer"), "docs: the first screen has a picture, the quick start and Set up a customer");
-            T.Check(first.Split('\n').Length < 45, "docs: the first screen is short (" + first.Split('\n').Length + " lines)");
+            T.Check(first.Split('\n').Length < 70, "docs: the first screen is short (" + first.Split('\n').Length + " lines)");
             int steps = 0;
-            foreach (string line in first.Split('\n')) if (Regex.IsMatch(line, "^[123]\\. ")) steps++;
+            foreach (string line in r.Split('\n')) if (Regex.IsMatch(line, "^[123]\\. ")) steps++;
             T.Eq(3, steps, "docs: three steps");
-            T.Check(news > 0 && r.IndexOf("What's new in 2.9", StringComparison.Ordinal) > earlier, "docs: older What's new is under Earlier versions");
+            string history = Doc("docs/HISTORY.md");
+            int news30 = history.IndexOf("\n## What's new in 3.0\n", StringComparison.Ordinal);
+            int earlier = history.IndexOf("\n## Earlier versions\n", StringComparison.Ordinal);
+            T.Check(news30 > 0 && news30 < earlier && history.IndexOf("What's new in 2.9", StringComparison.Ordinal) > earlier, "docs: older What's new is under Earlier versions, in docs/HISTORY.md");
+            T.Check(r.IndexOf("What's new in 2.", StringComparison.Ordinal) < 0 && r.IndexOf("What's new in 3.0", StringComparison.Ordinal) < 0, "docs: the README has no What's new of an earlier version");
             T.Check(r.IndexOf("no install", StringComparison.Ordinal) < 0 || r.IndexOf("without an install", StringComparison.Ordinal) >= 0, "docs: the MSI and the portable exe are described as they are");
-            foreach (string f in new string[] { "README.md", "docs/QUICKSTART.md", "docs/TROUBLESHOOTING.md" })
+            foreach (string f in new string[] { "README.md", "docs/FEATURES.md", "docs/QUICKSTART.md", "docs/TROUBLESHOOTING.md" })
             {
                 string t = Doc(f);
-                int cut = t.IndexOf("\n## Earlier versions\n", StringComparison.Ordinal);
-                if (cut > 0) t = t.Substring(0, cut);
                 foreach (string bad in new string[] { "Add customer", "New agent links", "Coming later", "Get started page" })
                     T.Check(t.IndexOf(bad, StringComparison.Ordinal) < 0, "docs: " + f + " has no \"" + bad + "\"");
             }

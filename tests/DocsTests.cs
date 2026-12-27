@@ -112,7 +112,7 @@ namespace TrackVice.Tests
                 if (b.StartsWith("Check my setup", StringComparison.Ordinal)) b = "Check my setup";
                 names.Add(b);
             }
-            // History keeps the names of its time: the What's new of earlier versions in the README names the entry as it was
+            // History keeps the names of its time: the What's new of earlier versions in docs/HISTORY.md names the entry as it was
             // before 3.1.5 (V315NamesTests checks that nothing outside history does).
             names.Add("Publish agent update");
             int n = 0;

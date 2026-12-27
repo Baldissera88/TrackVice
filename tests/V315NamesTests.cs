@@ -338,16 +338,16 @@ namespace TrackVice.Tests
 
         static void Docs()
         {
-            foreach (string doc in new string[] { "AGENT.md", "LIVE.md", "PRIVACY.md", "QUICKSTART.md", "REFERENCE.md", "RELEASE.md", "TESTING.md", "TROUBLESHOOTING.md", "WITHOUT-AZURE.md" })
+            foreach (string doc in new string[] { "AGENT.md", "AGENT-START.md", "FEATURES.md", "README.md", "LIVE.md", "PRIVACY.md", "QUICKSTART.md", "REFERENCE.md", "RELEASE.md", "TESTING.md", "TROUBLESHOOTING.md", "WITHOUT-AZURE.md" })
                 NoOld("docs/" + doc, File.ReadAllText(Path.Combine("docs", doc)));
             NoOld("SECURITY.md", File.ReadAllText("SECURITY.md"));
             NoOld("ROADMAP.md", File.ReadAllText("ROADMAP.md"));
 
-            // README: everything but the earlier versions. In What's new, the lines of 3.1.5 (New names tells the old ones).
-            string readme = File.ReadAllText("README.md");
-            string news = Between(readme, "## What's new in 3.1", "## Quick start");
-            string live = Between(readme, "# ", "## What's new in 3.1") + Between(readme, "## Quick start", "## Earlier versions");
-            NoOld("README.md outside What's new", live);
+            // The README is the front page since 3.1.5: no old name anywhere in it. What it held is in docs/FEATURES.md (checked
+            // above) and, for What's new, in docs/HISTORY.md: there the lines of 3.1.5 use the new names (New names tells the old ones).
+            NoOld("README.md", File.ReadAllText("README.md"));
+            string history = File.ReadAllText(Path.Combine("docs", "HISTORY.md")).Replace("\r\n", "\n");
+            string news = Between(history, "## What's new in 3.1", "## What's new in 3.0");
             StringBuilder mine = new StringBuilder();
             string names = "";
             foreach (string line in news.Split('\n'))
@@ -355,10 +355,10 @@ namespace TrackVice.Tests
                 if (line.StartsWith("- **3.1.5: New names.**", StringComparison.Ordinal)) names = line;
                 else if (line.StartsWith("- **3.1.5", StringComparison.Ordinal)) mine.Append(line).Append('\n');
             }
-            T.Check(mine.Length > 200 && mine.ToString().IndexOf("ublish", StringComparison.Ordinal) < 0, "README: the 3.1.5 lines use the new names");
-            T.Check(mine.ToString().Contains("**Update\u2026**"), "README: the bar offers Update…");
+            T.Check(mine.Length > 200 && mine.ToString().IndexOf("ublish", StringComparison.Ordinal) < 0, "HISTORY.md: the 3.1.5 lines use the new names");
+            T.Check(mine.ToString().Contains("**Update\u2026**"), "HISTORY.md: the bar offers Update…");
             foreach (string s in new string[] { "Publish agent update", "**Update the agents**", "**Update signature**", "**Another place**", "**Agent in a task sequence\u2026**", "**Add without the guide**" })
-                T.Check(names.Contains(s), "README: New names has " + s);
+                T.Check(names.Contains(s), "HISTORY.md: New names has " + s);
 
             // The changelog of 3.1.5: the group New names lists old and new, the other lines use the new names.
             string log = File.ReadAllText("CHANGELOG.md");
@@ -399,11 +399,12 @@ namespace TrackVice.Tests
             string log = File.ReadAllText("CHANGELOG.md");
             string older = Between(log, "## TrackVice 3.1.4", null);
             T.Check(older.Contains("**Task sequence agent\u2026**") && older.Contains("**Publish agent update\u2026**") && older.Contains("Publish agent update"), "changelog: the sections before 3.1.5 keep the old names");
-            string readme = File.ReadAllText("README.md");
-            string news = Between(readme, "## What's new in 3.1", "## Quick start");
-            T.Check(news.Contains("**3.1.4: The task sequence package where you look.** In the new layout, **More** on a customer card has **Task sequence agent\u2026**"), "README: the 3.1.4 line keeps its name");
-            T.Check(Between(readme, "## What's new in 3.0", "## Quick start").Contains("Publish agent update"), "README: What's new in 3.0 keeps its names");
-            T.Check(Between(readme, "## Earlier versions", "## License").IndexOf("Update the agents", StringComparison.Ordinal) < 0, "README: the earlier versions do not get the new name");
+            // The What's new of each version moved from the README to docs/HISTORY.md in 3.1.5.
+            string history = File.ReadAllText(Path.Combine("docs", "HISTORY.md")).Replace("\r\n", "\n");
+            string news = Between(history, "## What's new in 3.1", "## What's new in 3.0");
+            T.Check(news.Contains("**3.1.4: The task sequence package where you look.** In the new layout, **More** on a customer card has **Task sequence agent\u2026**"), "HISTORY.md: the 3.1.4 line keeps its name");
+            T.Check(Between(history, "## What's new in 3.0", "## Earlier versions").Contains("Publish agent update"), "HISTORY.md: What's new in 3.0 keeps its names");
+            T.Check(Between(history, "## Earlier versions", null).Length > 2000 && Between(history, "## Earlier versions", null).IndexOf("Update the agents", StringComparison.Ordinal) < 0, "HISTORY.md: the earlier versions do not get the new name");
         }
     }
 }
