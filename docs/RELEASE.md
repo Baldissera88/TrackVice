@@ -34,6 +34,8 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 
 2. **Write the changelog.** Fill in the new section in `CHANGELOG.md` in the same style as the others. It becomes the release notes and the winget release notes. `release.ps1` stops while the section has only the date.
 
+   **Then the front page.** `README.md` has one section "What's new in <version>": change its heading to the new version and write its highlights in five bullets or fewer, with no other version in it. Put the full highlights at the top of the fitting section of [HISTORY.md](HISTORY.md), where those of the earlier versions stay. The front page stays short: the features are in [FEATURES.md](FEATURES.md), the permissions in [REFERENCE.md](REFERENCE.md#permissions), and a new page gets a line on the documentation start page, [docs/README.md](README.md). The tests refuse a README that is 1,200 words or longer, that names another version than the top of the changelog in What's new, or a page in `docs/` that the start page does not link (`tests/V315FrontTests.cs`).
+
 3. **Build.** `.\build.ps1`, or `./build.sh` on Linux. `release.ps1` builds again in step 5, so this is only to check.
 
 4. **Test.** Run `./release-check.sh` on Linux or WSL (below); it ends with the tests, which must end with `0 failed`. Go through the device checklist below for anything that changed. Then commit and push:
@@ -110,6 +112,8 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
    Check the MSI on a test device: install, upgrade over the previous version with TrackVice running, uninstall.
 
 7. **Hashes.** `release.ps1` writes `out\release\<version>\SHA256SUMS.txt` and `out\release\<version>\release-notes.md`: the changelog section, a table of the files with their SHA-256, the product code and the install and uninstall commands. Read the notes before publishing.
+
+   The text at the top of the release has a fixed form, in `.github/RELEASE_TEMPLATE.md`: one sentence, **New** in at most five bullets, **Fixed**, **How to update** and **Files**. Fill it in and put it above the notes on the release page.
 
    `SHA256SUMS.txt` has one `<hash>  <file>` line, as `sha256sum` writes it, for `TrackVice.msi`, `TrackVice.exe`, `Install-TrackViceAgent.ps1`, `Install-TrackViceAgent-Links.ps1`, `Install-TrackViceAgent-Share.ps1` and `New-TrackViceCustomer.ps1`, and a last line `# TrackVice <version>` (`sha256sum -c` skips it with a warning). With `-ReleaseKey`, `release.ps1` also writes `SHA256SUMS.txt.sig`, see [The release key](#the-release-key). Every release must have it: TrackVice installs an update from Settings > Updates or the status bar only when the downloaded MSI or exe has the hash this file gives. A release without it is only offered as a download.
 

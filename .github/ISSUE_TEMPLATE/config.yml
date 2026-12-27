@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Troubleshooting, before you open an issue
+    url: https://github.com/Baldissera88/TrackVice/blob/main/docs/TROUBLESHOOTING.md
+    about: What you see, the usual cause and the fix, in one table. Most problems with an empty device list, a sign-in or a refused link are there.
+  - name: Documentation
+    url: https://github.com/Baldissera88/TrackVice/blob/main/docs/README.md
+    about: The documentation start page, with an "I want to…" table.
   - name: Questions, and telling the author you use TrackVice
     url: https://github.com/Baldissera88/TrackVice/discussions
     about: Ask a question or say how you use TrackVice. Help > Tell the author you use TrackVice can also open an e-mail.

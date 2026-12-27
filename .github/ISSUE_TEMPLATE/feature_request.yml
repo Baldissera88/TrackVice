@@ -6,11 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Help > Suggest a feature in TrackVice fills in this form for you.
+        Help > Suggest a feature in TrackVice fills in this form for you. Leave out customer names, tenant names and device names.
   - type: textarea
     id: what
     attributes:
       label: What you would like
+      description: Say whether it is about Autopilot, task sequences, Mobile or something else.
     validations:
       required: true
   - type: textarea

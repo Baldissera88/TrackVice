@@ -6,12 +6,16 @@ body:
   - type: markdown
     attributes:
       value: |
-        Help > Report a problem in TrackVice fills in this form for you. Do not put customer names, tenants, device names or links here unless they are needed. Never paste an upload link, a link with sig= in it, a customer code, a token or a password: anyone who reads the issue could use it. Attach a log bundle yourself if you made one, after you have looked through it. A security problem does not belong here: report it privately, see SECURITY.md.
+        Help > Report a problem in TrackVice fills in this form for you.
+
+        Before you send it: take out customer names, tenant names, device names and user names. Never paste an upload link, a link with sig= in it, a customer code, a token or a password: anyone who reads the issue could use it. Attach a log bundle only after you have looked through it.
+
+        A security problem does not belong here: report it privately, see SECURITY.md.
   - type: textarea
     id: what-happened
     attributes:
       label: What happened
-      description: What TrackVice did, or the message it showed.
+      description: What you saw, or the message TrackVice showed, word for word.
     validations:
       required: true
   - type: textarea
@@ -33,9 +37,18 @@ body:
     id: version
     attributes:
       label: TrackVice version
-      placeholder: "1.4.0"
+      description: It is in the bottom right corner of the window, and in Help > About TrackVice.
+      placeholder: "3.1.5"
     validations:
       required: true
+  - type: input
+    id: mode
+    attributes:
+      label: What was open
+      description: Autopilot, a task sequence or Mobile. And how you followed it, such as on this PC, from Intune, from the SCCM site or with the TrackVice agent.
+      placeholder: "Autopilot, a device with the TrackVice agent"
+    validations:
+      required: false
   - type: input
     id: windows
     attributes:
@@ -43,18 +56,11 @@ body:
       placeholder: "Windows 11 Enterprise 24H2, build 26100.2605"
     validations:
       required: false
-  - type: input
-    id: mode
-    attributes:
-      label: What was open
-      description: This PC, devices with the TrackVice agent, Autopilot in Intune, task sequences in SCCM, a saved session or a folder of logs.
-    validations:
-      required: false
   - type: textarea
     id: errors
     attributes:
       label: Last errors in TrackVice
-      description: The errors TrackVice showed in this session, newest first.
+      description: The errors TrackVice showed. Or paste the text of Copy for ticket (a device) or Copy diagnostics (a phone on Mobile), with the names taken out.
       render: text
     validations:
       required: false
