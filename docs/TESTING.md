@@ -19,32 +19,7 @@ Everything TrackVice does is read-only.
 - [ ] Watch is on, and the status bar says when it last read the device.
 - [ ] Open > History to read: 7 days shows older SCCM application installs, if the device had any.
 
-## 2. SCCM application install
-
-Deploy a required application, or install an available one from Software Center.
-
-- [ ] The application shows up under Applications, with the deployment type name, then the application name once WMI is read.
-- [ ] Its state goes waiting → downloading or installing → done, at about the times in AppEnforce.log.
-- [ ] The command line and the installer exit code match AppEnforce.log.
-- [ ] Its content shows under Content downloads, matching CAS.log.
-- [ ] Deploy an app with a wrong detection rule. It fails with **Not detected after install** and the installer's exit code.
-- [ ] Deploy an app that exits 1603. It fails, and the finding explains 1603.
-- [ ] Open in LogVice opens AppEnforce.log.
-
-## 3. SCCM task sequence
-
-Run an OSD task sequence. Start TrackVice with F8 once full Windows runs, or in Windows PE if the boot image has WinPE-NetFx.
-
-- [ ] The task sequence name shows in the header.
-- [ ] Steps run in the order of smsts.log, with their exit codes.
-- [ ] Steps in Windows PE and in full Windows land in their own phases.
-- [ ] Skipped steps show as skipped.
-- [ ] Nothing is counted twice when smsts.log moves between folders.
-- [ ] A failing step makes **Task sequence failed** and points at the step.
-- [ ] Software updates installed by the task sequence show under Software updates, with restart needed where it applies.
-- [ ] A step that rolls smsts.log over (a long task sequence, or one with many restarts): no step is missing and none is counted twice.
-
-## 4. Autopilot
+## 2. Autopilot
 
 Reset a device and run a user-driven Autopilot deployment with an ESP. Press Shift+F10 at the ESP and start TrackVice from USB.
 
@@ -63,12 +38,37 @@ Export the ESP tracking key for comparison:
 reg export HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking esp.reg
 ```
 
-## 5. Apps after the ESP
+## 3. Apps after the ESP
 
 - [ ] A Win32 app assigned after enrollment shows under Apps, in Device, after the ESP or User, after the ESP. An available app shows under Available in Company Portal and is not counted as waiting.
 - [ ] The ESP step Apps in device setup and account setup says which app it waits for.
 - [ ] On a device whose time zone changes during the deployment (an en-US image moved to another region), the Started time in the header matches when the deployment started, not hours before.
 - [ ] A retried install counts its attempts.
+
+## 4. SCCM application install
+
+Deploy a required application, or install an available one from Software Center.
+
+- [ ] The application shows up under Applications, with the deployment type name, then the application name once WMI is read.
+- [ ] Its state goes waiting → downloading or installing → done, at about the times in AppEnforce.log.
+- [ ] The command line and the installer exit code match AppEnforce.log.
+- [ ] Its content shows under Content downloads, matching CAS.log.
+- [ ] Deploy an app with a wrong detection rule. It fails with **Not detected after install** and the installer's exit code.
+- [ ] Deploy an app that exits 1603. It fails, and the finding explains 1603.
+- [ ] Open in LogVice opens AppEnforce.log.
+
+## 5. SCCM task sequence
+
+Run an OSD task sequence. Start TrackVice with F8 once full Windows runs, or in Windows PE if the boot image has WinPE-NetFx.
+
+- [ ] The task sequence name shows in the header.
+- [ ] Steps run in the order of smsts.log, with their exit codes.
+- [ ] Steps in Windows PE and in full Windows land in their own phases.
+- [ ] Skipped steps show as skipped.
+- [ ] Nothing is counted twice when smsts.log moves between folders.
+- [ ] A failing step makes **Task sequence failed** and points at the step.
+- [ ] Software updates installed by the task sequence show under Software updates, with restart needed where it applies.
+- [ ] A step that rolls smsts.log over (a long task sequence, or one with many restarts): no step is missing and none is counted twice.
 
 ## 6. Saving and sharing
 
