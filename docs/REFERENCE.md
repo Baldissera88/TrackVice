@@ -1,6 +1,6 @@
 # TrackVice reference
 
-The details behind the [README](../README.md): what TrackVice shows and follows, the findings, every device list and what it needs, settings, the command line, keys, privacy and limits.
+The details behind the [front page](../README.md) and [What TrackVice does](FEATURES.md): what TrackVice shows and follows, the findings, every device list and what it needs, settings, the command line, keys, the same setup on every PC, permissions, privacy and limits. Every page of the documentation is listed on the [documentation start page](README.md).
 
 Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does not work? See [Troubleshooting](TROUBLESHOOTING.md). The agent has its own guide: [AGENT.md](AGENT.md).
 
@@ -20,10 +20,12 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 - [Phones and tablets (Mobile)](#phones-and-tablets-mobile)
 - [Command line](#command-line)
 - [Keyboard](#keyboard)
-- [Privacy and safety](#privacy-and-safety)
+- [Privacy and safety](#privacy-and-safety): [Privacy and data](#privacy-and-data)
 - [Hosted storage and the separate windows](#hosted-storage-and-the-separate-windows)
 - [Names of storage accounts](#names-of-storage-accounts)
 - [Limitations](#limitations)
+- [Same setup on every PC](#same-setup-on-every-pc)
+- [Permissions](#permissions)
 - [Build from source](#build-from-source)
 
 ## Requirements
@@ -669,6 +671,18 @@ What the agent sends:
 | Alerts | With `/alert`, the device name, the deployment, the progress, the title, text and advice of each failure, and how long the deployment took when it finished go to the webhook address you gave, and from there into Teams. Nothing else is sent there |
 | Log zips | The zip of logs holds the session and the log files of the device: every log the session read, the Intune Management Extension logs and the task sequence logs. The log files are masked line by line like the session; a line without a secret is byte for byte as on the device, and a log viewer reads the copy as it reads the log. With `/raw-logs` they go in as they are. A log over 20 MB goes in as its last 20 MB, and a zip over 60 MB is not uploaded |
 
+### Privacy and data
+
+TrackVice only reads. It never starts, retries or cancels a deployment, and writes nothing to the device except its own settings in `HKCU\Software\TrackVice` and the files you save.
+
+- **Network.** At every start and every 6 hours while it is open, it asks `api.github.com` for the latest release, unless you turn that off in Settings > Updates (or the policy value `DisableUpdateCheck`). It sends nothing about you or your devices. Otherwise it connects to what you set up and follow: Overview and the device lists read the customers' upload places, Intune and SCCM on their own (more often while something deploys, not while the window is minimised; Settings > General > Refresh), and **Devices**, **Hosted storage** and **Update the agents** talk to Microsoft Graph, the SMS Provider you name, the upload location you enter, Azure and your Key Vault.
+- **What is kept, and how.** Upload links, the Intune sign-in, the account key of Hosted storage and customer codes are encrypted for your Windows account. The update signature is in `%LOCALAPPDATA%\TrackVice\agent-update-key.bin`, encrypted the same way.
+- **The agent** is the one exception, and only where you install it: it adds a scheduled task, a folder in Program Files and a registry key, uploads the device's session to the location you gave it (a change within seconds, and every minute while nothing changes, every 10 minutes when idle), and removes itself when its time is up. Passwords, keys and tokens are masked before anything leaves the device.
+- **Checks.** **Security check of this PC** (Settings > Data and privacy, or Ctrl+K) checks the TrackVice folders, the update signature and the kept sign-ins; `TrackVice.exe /agent-check`, as administrator on a device, checks the installed agent and changes nothing. What is collected and how to delete it is in [PRIVACY.md](PRIVACY.md).
+- **Nothing is sent by TrackVice itself**, unless you turn on anonymous usage data (Settings > Data and privacy, off until you do). The Help menu can open a pre-filled GitHub issue or e-mail, and you send it.
+
+The full list of what changes where, and what the agent sends, is in [REFERENCE.md](#privacy-and-safety) and [AGENT.md](AGENT.md#what-is-uploaded-and-security).
+
 ## Hosted storage and the separate windows
 
 This is the setup with the separate windows and Hosted storage, one storage account in your Azure for all customers. It is for a PC that has Hosted storage set up already; on a new PC use **Set up a customer**, which keeps each customer's data in customer storage (see [QUICKSTART.md](QUICKSTART.md#3-the-steps)). Hosted storage is not offered on a PC that never set it up, and the windows below do not show there.
@@ -677,7 +691,7 @@ This is the setup with the separate windows and Hosted storage, one storage acco
 
 <img src="images/trackvice-get-started.png" width="620" alt="The Get started page">
 
-1. **Hosted storage.** On a PC that has it, **Settings > Agents and updates** shows it, with **Set up again**. It is one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](../README.md#permissions).
+1. **Hosted storage.** On a PC that has it, **Settings > Agents and updates** shows it, with **Set up again**. It is one storage account in your own Azure for all customers. You need Contributor on the subscription for a new account, or Storage Account Contributor on an existing one. See [Permissions](#permissions).
 
    <img src="images/trackvice-your-storage.png" width="620" alt="Hosted storage: what you need, then sign in to Azure">
 
@@ -721,6 +735,67 @@ Set up a customer suggests the names of what it makes with the naming style of *
 - Add customer has no fields for the 24, 48 and 30 in the customer code.
 - A release without `SHA256SUMS.txt` is offered only as a download, not installed. Pre-releases are not offered.
 - Show earlier runs lists the runs of the period read. Status messages the site no longer keeps are not shown.
+
+## Same setup on every PC
+
+Your customers, Hosted storage and the update signature live on one PC and one Windows user. With an **Azure Key Vault** in your own subscription, a second PC gets the same setup after one Entra ID sign-in.
+
+1. **Make the vault.** It must use **Azure RBAC** as its permission model. Give people the role **Key Vault Secrets User** to read, and **Key Vault Secrets Officer** to add and change.
+2. **On the first PC,** choose **Settings > Customers > Key Vault**, enter the vault name or its address, and press **Sign in**. Then press **Save customers to the vault** and pick the customers. Press **Save my setup to the vault** to save Hosted storage and the update signature too.
+3. **On another PC,** enter the vault, press **Sign in**, then **Get customers from the vault** and **Get my setup from the vault**. That PC can now update the agents and add customers like the first one.
+
+<img src="images/trackvice-key-vault.png" width="620" alt="Customers in the Key Vault: sign in, get customers, save customers">
+
+<img src="images/trackvice-vault-setup.png" width="620" alt="My setup in the vault: save, get and check">
+
+What to know:
+
+- Customers are one secret each. **My setup** is two secrets whose names start with `trackvice-`: one for Hosted storage (the account, the links and the account key) and one for the update signature.
+- **Save** only adds and updates. TrackVice never deletes anything in the vault, asks before it overwrites a secret that changed after your last sync, and never replaces a key on the PC without asking.
+- The update signature is the one secret that lets someone sign updates for every device. Give the role on that one secret only to the people who may update the agents. Azure RBAC can be set per secret. An account that can read the customers but not the update signature gets the rest, and TrackVice says so.
+- Key Vault encrypts the secrets and logs who read them. Conditional Access and MFA apply to the sign-in. Each PC keeps its own copy, so it works offline.
+- **Get my setup from the vault** is also in **Update the agents** (when it finds another update signature) and on **Get started**.
+
+## Permissions
+
+TrackVice only reads, except where you press a button that creates something. This table says what each feature needs. Graph permissions are **delegated** (they work as the signed-in account) and need consent in the tenant. [Who gives consent, and how](AGENT.md#what-you-need).
+
+| Feature | Azure role | Microsoft Graph permission | Other |
+|---|---|---|---|
+| Autopilot in Intune (the list) | None | `DeviceManagementManagedDevices.Read.All` | An Intune role that can read devices |
+| Check devices before enrollment | None | `DeviceManagementServiceConfig.Read.All`; optional `DeviceManagementApps.Read.All` (names of blocking apps) and `Device.Read.All` (groups of a device) | |
+| Names from Intune: scripts and remediations | None | `DeviceManagementScripts.Read.All` | Each lookup is its own switch |
+| Names from Intune: apps | None | `DeviceManagementApps.Read.All` | |
+| Names from Intune: configuration profiles | None | `DeviceManagementConfiguration.Read.All` | |
+| Download scripts, remediations | None | `DeviceManagementScripts.Read.All` | Turn on **Allow downloading** for the customer |
+| Download app details | None | `DeviceManagementApps.Read.All` | The same switch |
+| Set up a customer, the Intune part | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | Intune Administrator role, or an Intune role that can add and assign platform scripts. A dynamic group needs Entra ID P1 |
+| Customer code…, Update the script in Intune | None | `DeviceManagementScripts.ReadWrite.All` | The same Intune role |
+| Status through Intune, set up | None | `DeviceManagementScripts.ReadWrite.All` and `Group.ReadWrite.All` | An Intune role that can add remediations, and a Remediations licence (Windows Enterprise E3/E5, Education A3/A5 or VDA) |
+| Status through Intune, the list | None | `DeviceManagementScripts.Read.All` | Turned on in Names from Intune > Remediations by the setup |
+| Own web server | None | As Set up a customer, the Intune part | A server with https that you or the customer runs |
+| New customer with links, the Intune part | As Hosted storage | `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All` | The same Intune role |
+| Make the app registration | None | `Application.ReadWrite.All` | Application Developer, Application Administrator or Cloud Application Administrator |
+| Phones and tablets (Mobile) | None | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementApps.Read.All`, `DeviceManagementConfiguration.Read.All` | An Intune role that can read devices, apps and configuration, such as Read Only Operator |
+| Hosted storage, list subscriptions and accounts | **Reader** (or Contributor or Owner) on the subscription | None | See [Troubleshooting](TROUBLESHOOTING.md#longer-answers) |
+| Hosted storage, a new account | **Contributor** or **Owner** on the subscription | None | Makes the resource group and the account |
+| Hosted storage, an existing account | **Storage Account Contributor** on the account | None | TrackVice reads its key and makes the container |
+| Set up a customer in Hosted storage | **Storage Account Contributor** on the Hosted storage account, only when the key is not kept on this PC | None | |
+| Set up a customer, customer storage (the default) | **Contributor** on a subscription of the customer, or on the resource group `rg-trackvice`, for a new account; **Storage Account Contributor** on an existing one | None | Signs in to Azure in the tenant of the Intune sign-in. A guest account there works when it has the role |
+| Set up a customer in Hosted storage, with the customer's own Azure | **Contributor** on a subscription or resource group for a new account, or **Storage Account Contributor** on an existing one | None | Sign in with an account of the customer's tenant |
+| Key Vault: read customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets User** on the vault. Sign-in is Entra ID, with Azure Key Vault `user_impersonation` |
+| Key Vault: save customers and setup | None (Azure RBAC on the vault) | None | **Key Vault Secrets Officer** on the vault |
+| Download SCCM steps and applications | None | None | The SMS Provider connection |
+| Task sequences in SCCM | None | None | Remote WMI to the SMS Provider, and a role that reads deployment status, such as Read-only Analyst |
+| Agent in a task sequence | None | None | A security role in the console that can modify packages and task sequences |
+| Follow this PC | None | None | Run as administrator to see everything |
+
+Notes:
+
+- **Consent.** A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator can give it. In the Microsoft Entra admin center, open **Enterprise apps**, the app, **Permissions** and **Grant admin consent**.
+- **The app.** TrackVice signs in as Microsoft Graph Command Line Tools, or as your own app registration set in Settings. See [App registration](AGENT.md#app-registration), which lists each permission and its ID.
+- **Azure roles.** Contributor cannot give roles to others, so an Owner of the subscription gives them: in the Azure portal, open the subscription, then **Access control (IAM)** and **Add role assignment**. A role given a minute ago can take a few minutes to work.
+- **The Reader row.** Listing subscriptions, resource groups and storage accounts is a read on the subscription. The code does not name the role; Reader, Contributor and Owner all allow it.
 
 ## Build from source
 

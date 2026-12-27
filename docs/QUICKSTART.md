@@ -182,7 +182,7 @@ For problems after the setup, such as an empty device list or an agent on an old
 | No agent: Intune only | An Intune role that can read devices, and `DeviceManagementManagedDevices.Read.All` | As above |
 | Status through Intune | The Remediations licence above, and the same Intune role and consent as the script | As above |
 
-The full table is in [Permissions](../README.md#permissions).
+The full table is in [Permissions](REFERENCE.md#permissions).
 
 ## Advanced
 

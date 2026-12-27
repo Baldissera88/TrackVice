@@ -48,11 +48,11 @@ One line per problem: what you see, the usual cause, and the fix. The link at th
 | **Own web server…** is not there | Devices of a web server customer still get TrackVice and its updates from Hosted storage, so the button shows only on a PC that has Hosted storage set up | On a PC without it, use Azure (customer storage) or Status through Intune. [Your own web server](WITHOUT-AZURE.md#your-own-web-server) |
 | **Live view…** is greyed out | The customer in use keeps its data in Hosted storage. Live view works with customer storage only | Set the customer up with Set up a customer. [TrackVice Live](LIVE.md) |
 | A line in "What your account can do" is Missing | The account lacks an Azure role or Intune role, or consent | **Copy request** (on the Storage step **Copy request to the customer**) puts the exact role and who can give it on the clipboard. [What you need](QUICKSTART.md#what-you-need) |
-| "Your account may not create the resource group ..." | Wrong subscription, or no Contributor on it | Check the subscription and its ID line, or use an existing account with Storage Account Contributor. [README, Troubleshooting](../README.md#troubleshooting) |
+| "Your account may not create the resource group ..." | Wrong subscription, or no Contributor on it | Check the subscription and its ID line, or use an existing account with Storage Account Contributor. [Longer answers](#longer-answers) |
 | The browser sign-in never finishes, or `AADSTS50011` in the browser | Your own app registration has no redirect URI `http://localhost` | Add it, or choose **Sign in with a code instead**. [App registration](AGENT.md#app-registration) |
 | `AADSTS65001` or `AADSTS90094` | The tenant has not given consent for the permissions | An administrator gives admin consent. Press **Copy message to admin** in the sign-in step and send it. [When a role or consent is missing](AGENT.md#when-a-role-or-consent-is-missing) |
 | The browser says "Needs admin approval" and TrackVice says "The sign-in was not finished in 3 minutes" | The tenant lets only an administrator approve Microsoft Graph Command Line Tools, and the browser is not sent back | Press **Copy message to admin**, which is there from the start of the sign-in, and send it to an administrator of the tenant. When it is approved, press Retry |
-| Update the agents: "signed with another update signature than the one on this PC" | Another PC put the versions in those places | **Get my setup from the vault**, or run Update the agents on the first PC. Do not make a new update signature. [Same setup on every PC](../README.md#same-setup-on-every-pc) |
+| Update the agents: "signed with another update signature than the one on this PC" | Another PC put the versions in those places | **Get my setup from the vault**, or run Update the agents on the first PC. Do not make a new update signature. [Same setup on every PC](REFERENCE.md#same-setup-on-every-pc) |
 | **Customer code…** is not on a customer's row | The customer was not made on this PC and Windows user | Get the customer from the Key Vault, or make the code on the PC that has it |
 | No names from Intune for scripts or apps | Names come from the customer in use, and each lookup needs its own permission | Choose the customer, run **Devices > Names from Intune**, give consent. **Settings > Intune / cloud > Intune sign-in > Sign out** clears a stale sign-in |
 
@@ -107,3 +107,30 @@ Approve it once for the whole organization. A Global Administrator, Privileged R
 - **Send it.** **Copy message to admin**, beside each Microsoft sign-in, puts a message with the link to approve it on the clipboard.
 
 Afterwards everyone in the tenant can sign in to TrackVice without an administrator. Press Retry. "Grant admin consent" on the enterprise app's Permissions page does not add a permission that is not on its list.
+
+## Longer answers
+
+The tables above are short. These problems have more detail.
+
+**The Existing account list in Hosted storage is empty.**
+It says "This subscription has no storage accounts" and, under it, what Azure answered: the subscription, how many resource groups and storage accounts it found, and the account you are signed in as. Check two things. First, the subscription in the **Subscription** box and the **ID** line under it: it must be the one that holds the account. Pick another subscription if not. Second, your account needs **Reader** (or more) on that subscription, or Azure returns an empty list. If the subscription is in another tenant, enter that tenant in **Azure tenant** and sign in again.
+
+**"Your account may not create the resource group …" or "not authorized … resourcegroups/write".**
+You chose **New account**, and your account cannot make the resource group. Either the box shows the wrong subscription (check the ID line), or you lack **Contributor** or **Owner** on it. Ask an Owner of the subscription to give the role, or choose **Existing account** instead: that makes no resource group, and needs only **Storage Account Contributor** on the account.
+
+**Update the agents says "The devices did not get it: latest.json … is signed with another update signature than the one on this PC".**
+The version in Hosted storage was signed with a different update signature, often from the first PC, so devices would refuse what this PC makes. Do not make a new update signature: that would break every customer code. Press **Get my setup from the vault** in Update the agents (see [Same setup on every PC](REFERENCE.md#same-setup-on-every-pc)), or run Update the agents on the first PC.
+
+**Agents never update, and Overview says "update here".**
+A customer made with its own storage account or a share checks that place for updates, not Hosted storage. Open **Customers > Update the agents…** (in the new layout **More > Update the agents…** on a customer's card): it lists every place the agents check, what is there now and whether this PC can write there. For a place without write access, press **Add a link** and paste a link with Read, Create and Write for that container, then press **Update the agents**. See [Update locations](AGENT.md#update-locations).
+
+**No names from Intune.**
+Names come from the customer in use, so choose that customer and run **Devices > Names from Intune** for its tenant. Sign in with an account of that tenant and give consent when it asks. Each switch needs its own permission, and a lookup without it fails alone while the others still work. If the sign-in is stale, use **Settings > Intune / cloud > Intune sign-in > Sign out** and try again.
+
+**The update is refused while you follow a deployment.**
+TrackVice says "It is not installed while TrackVice follows a deployment on this device, because the update restarts TrackVice." Update when the deployment is done, or download it and install it on another PC.
+
+**The browser sign-in never finishes, or Microsoft shows `AADSTS50011` in the browser.**
+Microsoft shows this error in the browser and does not send it back to TrackVice, so TrackVice only sees a timeout after 3 minutes. It means the app registration you set as Client ID has no redirect URI `http://localhost`. Add it under Authentication > Mobile and desktop applications, or choose **Sign in with a code instead**, or set **Settings > Intune / cloud > Sign in with** to A code.
+
+**Something else.** Look in [AGENT.md, Troubleshooting](AGENT.md#troubleshooting). It lists the messages of the platform script, the agent and Set up a customer, and what each one means.
