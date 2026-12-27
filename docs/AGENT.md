@@ -17,17 +17,17 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 | Way | What TrackVice does | Pick it when |
 |---|---|---|
 | **Intune / Autopilot** | Adds a script in Intune (under Platform scripts) and assigns it to a group | The devices are set up with Autopilot. Start with a group that holds one test device |
-| **SCCM task sequence** | Makes the package **TrackVice agent** on the site and adds two steps to the task sequence you pick, after you confirm | The devices are installed with a task sequence. See [SCCM task sequences](#sccm-task-sequences) |
 | **I add the script myself** (a choice under Intune / Autopilot) | Gives you the script and the command, and changes nothing in Intune or on the site | Someone else adds scripts in the tenant, or you want to try it by hand on one test PC first. See [Test on one device first](#test-on-one-device-first) |
+| **SCCM task sequence** | Makes the package **TrackVice agent** on the site and adds two steps to the task sequence you pick, after you confirm | The devices are installed with a task sequence. See [SCCM task sequences](#sccm-task-sequences) |
 
-**Both** on the same step does the first two for one customer.
+**Both** on the same step does Intune / Autopilot and SCCM task sequence for one customer.
 
 **Where the data goes** is the other choice, on the first page of Set up a customer:
 
 | Place | Pick it when |
 |---|---|
 | **Azure** (the default) | Always, unless one of the next two fits better. The data is kept in customer storage, a storage account in the customer's own Azure, and devices reach it from anywhere, also during Autopilot at home. See [Customer storage](#customer-storage) |
-| **A file share in your network** | The devices are on the company network (task sequences, Hybrid Autopilot) and the customer has no Azure subscription. See [Alternative: a folder instead of a storage account](#alternative-a-folder-instead-of-a-storage-account) |
+| **A file share in your network** | The devices are on the company network (Hybrid Autopilot, task sequences) and the customer has no Azure subscription. See [Alternative: a folder instead of a storage account](#alternative-a-folder-instead-of-a-storage-account) |
 | **Status through Intune** | No storage at all is wanted. It is not the agent: a remediation reports about once an hour. See [Alternative: no Azure at all](#alternative-no-azure-at-all) |
 
 ```text
@@ -50,10 +50,10 @@ On your own PC, **Devices > Intune / cloud > Devices with the TrackVice agent** 
 | Set this up for the first time | [QUICKSTART.md](QUICKSTART.md): Set up a customer, with customer storage. Or the separate windows: [Set up once: Hosted storage](#set-up-once-hosted-storage), then [Add a customer in three steps](#add-a-customer-in-three-steps), then [Test on one device first](#test-on-one-device-first) |
 | Keep each customer's data in its own Azure | [Customer storage](#customer-storage) |
 | Use the same setup on a second PC | [Same setup on every PC: Key Vault](#same-setup-on-every-pc-key-vault) |
-| Follow SCCM task sequences | [SCCM task sequences](#sccm-task-sequences) |
 | Send a new TrackVice version to the devices | [New TrackVice versions](#new-trackvice-versions) |
 | Fix a problem | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) (symptom, cause, fix), [Troubleshooting](#troubleshooting) below, and [Where the logs are](#where-the-logs-are) |
 | Know who needs which role | [What you need](#what-you-need) |
+| Follow SCCM task sequences | [SCCM task sequences](#sccm-task-sequences) |
 
 Setups made before customer codes, with a storage account and links per customer, keep working. They are described in [Setup with links](#setup-with-links-existing-setups).
 
@@ -94,10 +94,10 @@ Setups made before customer codes, with a storage account and links per customer
 - [Assigned apps (3.0.5 agents)](#assigned-apps-305-agents)
 - [Collect diagnostics](#collect-diagnostics)
 - [Statistics and Compare](#statistics-and-compare)
-- [SCCM task sequences](#sccm-task-sequences)
 - [Alternative: a Win32 app](#alternative-a-win32-app)
 - [Alternative: no Azure at all](#alternative-no-azure-at-all)
 - [Alternative: a folder instead of a storage account](#alternative-a-folder-instead-of-a-storage-account)
+- [SCCM task sequences](#sccm-task-sequences)
 - [Time zone and clock](#time-zone-and-clock)
 
 **Older setups, upkeep and problems**
@@ -831,72 +831,6 @@ The same uploads make a report from the command line, for example every enrollme
 .\TrackVice.exe /fleet-report fleet.html /upload "<viewer link>" /hours 168
 ```
 
-## SCCM task sequences
-
-The agent can also follow an SCCM task sequence, from Windows PE to the end, as one session in the list. In a task sequence it is not installed: `/agent-start` starts it in the background and returns at once, and it stops by itself when the task sequence ends.
-
-**What you need**
-
-- A boot image with the **WinPE-NetFx** component, for the part in Windows PE. Without it, the agent can only start once Windows runs.
-- A network path from Windows PE and Windows to the storage account, or to the share.
-- A package with `TrackVice.exe` in it, distributed to your distribution points. No program is needed.
-- The customer code, or an upload link from [step 3](#step-3-the-three-links) of the setup with links.
-
-**Customers > Agent in a task sequence** (in the new layout, **More > Agent in a task sequence…** on the customer's card of the Customers page; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
-
-<img src="images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
-
-**Let TrackVice do it.** In **Agent in a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**, in the new layout **Settings > SCCM / on-premises**; TrackVice asks once before it connects to a server this PC has not used). TrackVice then:
-
-- Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there with the customer code of the customer in use in a file next to it, `TrackVice-<8 characters>.customer`, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
-- Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and `TrackVice.exe /agent-start /customer-file TrackVice-<8 characters>.customer`, which reads the code from the package. A step that is there already is set again, not added twice.
-- When the package holds no code file yet, or an older TrackVice, the steps get the code itself, `/customer "<customer code>"`, and the page says so. Update the package, then add the steps again: they then name the file.
-- Says whether the boot image has WinPE-NetFx. It does not change boot images.
-- Never adds a second step beside one you made by hand that already starts the agent (with `/customer`, `/customer-file` or `/upload`), so the agent does not start twice. **Replace hand-made steps** sets such a step to its own, after you confirm.
-- **Change…** next to the source folder of a package that is there gives the package another source folder through the SMS Provider (`PkgSourcePath`), after you confirm: TrackVice copies itself (and the code file) there first, then updates the content. The package ID stays, so the steps keep working; the old folder is left as it is. Keep the source folder apart from the upload share: a folder in it, or one that holds `sessions` or `logs`, would put the devices' uploads in the package, and devices may add files there. The page and the confirm warn about it.
-
-The top of the window names the customer it works for and where its devices upload. **A file share customer** has no customer code: the steps are `TrackVice.exe /agent-start /upload "\\server\share"`, no code file is written (the confirm says so), and the rest works the same. In Windows PE a device has no computer account on the network, so the agent uploads as the network access account of the site: give that account the same right as Domain Computers on the share, `icacls "\\server\share" /grant:r "DOMAIN\NetworkAccessAccount:(CI)(X,RA,WD,AD)"` (the page has **Copy**). **Set up a customer** does the same inside the guide: on its Devices step choose **SCCM task sequence** (or **Both**), and it connects, makes or updates the package, lets you pick the task sequence, shows the two steps in plain words and as the exact command, and adds them after you confirm, with **Undo**. It uses the same code as this window, so the result is the same. **Settings > Customers > Add a task sequence** opens it for a customer that exists. Both record the task sequence for the Customers page; **Undo** forgets it again.
-
-**Why the file, and where it can still be read.** The task sequence writes the command line of every step to `smsts.log`, and every user of the device can read `C:\Windows\CCM\Logs\smsts.log`; a code in the command line gives them the upload link and the alert link. In the package, the device reads the code from its task sequence cache, which only SYSTEM and administrators can open, and only the file name is in the log. The agent reads the file only when it is the file at its path (no junction or hard link) and, on the device, owned by SYSTEM or the administrators. But the package is on the distribution points: anyone who may download package content there can read the code, which includes the network access account and, when a distribution point allows clients to connect anonymously, anyone on the network. Keep the code in the package when the distribution points use HTTPS or Enhanced HTTP and do not allow anonymous connections (the properties of each distribution point in the console). Otherwise **Customer code in the package** on the page can be turned off: the steps then get the code in the command line, and every user of a device can read it in smsts.log. It is on by default, since most sites do not allow anonymous connections.
-- Says whether the boot image has WinPE-NetFx. It does not change boot images.
-
-<img src="images/trackvice-ts-agent-setup.png" width="620" alt="Agent in a task sequence: the package">
-
-It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Update the agents banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. In the new layout the card of the customer says the same with **Update the package**, also for a customer on a file share or its own storage, who has no such banner. Opened for a customer that is not the one in use, the window connects to that customer's SMS Provider and starts with the source folder recorded for that customer, or with none: the folder saved for the customer in use is never offered for another customer's site. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
-
-**The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
-
-```text
-TrackVice.exe /agent-start /customer-file Contoso.customer
-```
-
-The agent reads the file only from the folder of TrackVice.exe itself. `/customer "<customer code>"` still works, and TrackVice 2.1.1 and older only know that one, but the code is then in smsts.log.
-
-With links, use `/upload "<upload link>"` instead of `/customer "<customer code>"`. From the code, the agent in a task sequence uses the upload link and the alert link. It does not update itself, so the package decides the version.
-
-| Where | Why |
-|---|---|
-| After **Partition Disk** | Starts the agent in Windows PE |
-| After **Setup Windows and ConfigMgr** | The restart into Windows ends the agent from Windows PE. This starts it again in Windows |
-| After each **Restart Computer** step | A restart ends the agent. This starts it again |
-| Last step, optional | `TrackVice.exe /agent-stop` makes the last upload and stops the agent at once, instead of when it sees the end in smsts.log |
-
-On every one of these steps, tick **Continue on error** on the Options tab, so the task sequence goes on if the agent cannot start or stop. `/agent-start` returns at once when the agent already runs, so an extra step does no harm.
-
-Add `/alert "<alert link>"` to send [alerts](#alerts-in-teams), and `/no-mask` to turn off [masking](#masking-of-secrets). Give them on every `/agent-start` step.
-
-**One session from Windows PE to Windows.** The session ID comes from the device's SMBIOS UUID, or its wired MAC address when the UUID is missing, hashed, so it is the same in Windows PE and in Windows. The agent also writes it to `Windows\Temp\TrackVice` on the Windows being installed, once Apply Operating System has put that there. The list shows the device under its current name; the earlier names, such as the `MININT-` name of Windows PE, are kept in the session, and searching the list for one finds the device. Give `/id <id>` on every step only when the hardware has no usable UUID or MAC address. A new run of a task sequence on the same device uses the same ID, so it replaces the earlier session.
-
-| | |
-|---|---|
-| In Windows PE | Reads smsts.log only. ConfigMgr client WMI and the event logs come once Windows runs |
-| In Windows | Reads everything, as the installed agent does |
-| End | When smsts.log says the task sequence ended, when no step has run for 30 minutes, after `/keep <hours>` (default 48), or with `/agent-stop`. It uploads the session and the logs one last time |
-| Its log | `%WINDIR%\Temp\TrackVice\agent.log`. In Windows PE that is on `X:` and is gone after the restart |
-| On the device | Nothing is installed: no task, no registry key. The state file and log stay in `%WINDIR%\Temp\TrackVice` |
-
-To check the steps before a real deployment, run a task sequence with them on a test device, keep the list open on your PC, and look at `agent.log` with F8 in Windows PE.
-
 ## Agent updates
 
 An installed agent can update itself, so a new TrackVice version reaches the devices without a new hash in the platform script. Update the agents puts a version there with a signed file next to it, and the agents install it only when it is signed with your update signature.
@@ -1000,7 +934,73 @@ icacls "\\server\TrackVice\Contoso\agent" /inheritance:r /grant:r "NT AUTHORITY\
 
 The share itself also needs the share permission Change for Domain Computers. The `agent`, `sessions` and `logs` folders are made by you, so no device owns them. Domain Computers can create files and folders but not list or read what other devices sent; the right is on the folders only, so a device cannot write over another device's file, and `CREATOR OWNER` lets a device replace its own session file. The `agent` folder gets its owner and rights anew, and devices can only read there. The group name is localized on non-English servers. A share set up with an earlier version needs these lines run again, see [Security in this release](#security-in-this-release).
 
-Limits: it fits SCCM task sequences in full Windows, and Hybrid Autopilot devices that can reach the share. It does not fit cloud-only Autopilot devices on the internet, and Windows PE only when the share accepts the account it has there.
+Limits: it fits Hybrid Autopilot devices that can reach the share, and SCCM task sequences in full Windows. It does not fit cloud-only Autopilot devices on the internet, and Windows PE only when the share accepts the account it has there.
+
+## SCCM task sequences
+
+The agent can also follow an SCCM task sequence, from Windows PE to the end, as one session in the list. In a task sequence it is not installed: `/agent-start` starts it in the background and returns at once, and it stops by itself when the task sequence ends.
+
+**What you need**
+
+- A boot image with the **WinPE-NetFx** component, for the part in Windows PE. Without it, the agent can only start once Windows runs.
+- A network path from Windows PE and Windows to the storage account, or to the share.
+- A package with `TrackVice.exe` in it, distributed to your distribution points. No program is needed.
+- The customer code, or an upload link from [step 3](#step-3-the-three-links) of the setup with links.
+
+**Customers > Agent in a task sequence** (in the new layout, **More > Agent in a task sequence…** on the customer's card of the Customers page; in both, Ctrl+K) shows the command with the customer code of the customer in use, with **Copy**, and where the steps go. **Devices > SCCM / on-premises > Devices with the agent in a task sequence** lists these devices.
+
+<img src="images/trackvice-ts-agent.png" width="620" alt="The agent in a task sequence: the command and where the steps go">
+
+**Let TrackVice do it.** In **Agent in a task sequence**, connect to the SMS Provider (the server saved in **SMS Provider connection**, in the new layout **Settings > SCCM / on-premises**; TrackVice asks once before it connects to a server this PC has not used). TrackVice then:
+
+- Makes the package **TrackVice agent** from a source folder you give, a share the site server can read. It copies TrackVice.exe there with the customer code of the customer in use in a file next to it, `TrackVice-<8 characters>.customer`, makes a package without a program, and adds it to the distribution point groups you tick. Next time it updates the package content instead.
+- Adds a step **TrackVice agent (WinPE)** after Partition Disk and a step **TrackVice agent (Windows)** after Setup Windows and ConfigMgr to the task sequence you pick. Both have Continue on error and `TrackVice.exe /agent-start /customer-file TrackVice-<8 characters>.customer`, which reads the code from the package. A step that is there already is set again, not added twice.
+- When the package holds no code file yet, or an older TrackVice, the steps get the code itself, `/customer "<customer code>"`, and the page says so. Update the package, then add the steps again: they then name the file.
+- Says whether the boot image has WinPE-NetFx. It does not change boot images.
+- Never adds a second step beside one you made by hand that already starts the agent (with `/customer`, `/customer-file` or `/upload`), so the agent does not start twice. **Replace hand-made steps** sets such a step to its own, after you confirm.
+- **Change…** next to the source folder of a package that is there gives the package another source folder through the SMS Provider (`PkgSourcePath`), after you confirm: TrackVice copies itself (and the code file) there first, then updates the content. The package ID stays, so the steps keep working; the old folder is left as it is. Keep the source folder apart from the upload share: a folder in it, or one that holds `sessions` or `logs`, would put the devices' uploads in the package, and devices may add files there. The page and the confirm warn about it.
+
+The top of the window names the customer it works for and where its devices upload. **A file share customer** has no customer code: the steps are `TrackVice.exe /agent-start /upload "\\server\share"`, no code file is written (the confirm says so), and the rest works the same. In Windows PE a device has no computer account on the network, so the agent uploads as the network access account of the site: give that account the same right as Domain Computers on the share, `icacls "\\server\share" /grant:r "DOMAIN\NetworkAccessAccount:(CI)(X,RA,WD,AD)"` (the page has **Copy**). **Set up a customer** does the same inside the guide: on its Devices step choose **SCCM task sequence** (or **Both**), and it connects, makes or updates the package, lets you pick the task sequence, shows the two steps in plain words and as the exact command, and adds them after you confirm, with **Undo**. It uses the same code as this window, so the result is the same. **Settings > Customers > Add a task sequence** opens it for a customer that exists. Both record the task sequence for the Customers page; **Undo** forgets it again.
+
+**Why the file, and where it can still be read.** The task sequence writes the command line of every step to `smsts.log`, and every user of the device can read `C:\Windows\CCM\Logs\smsts.log`; a code in the command line gives them the upload link and the alert link. In the package, the device reads the code from its task sequence cache, which only SYSTEM and administrators can open, and only the file name is in the log. The agent reads the file only when it is the file at its path (no junction or hard link) and, on the device, owned by SYSTEM or the administrators. But the package is on the distribution points: anyone who may download package content there can read the code, which includes the network access account and, when a distribution point allows clients to connect anonymously, anyone on the network. Keep the code in the package when the distribution points use HTTPS or Enhanced HTTP and do not allow anonymous connections (the properties of each distribution point in the console). Otherwise **Customer code in the package** on the page can be turned off: the steps then get the code in the command line, and every user of a device can read it in smsts.log. It is on by default, since most sites do not allow anonymous connections.
+- Says whether the boot image has WinPE-NetFx. It does not change boot images.
+
+<img src="images/trackvice-ts-agent-setup.png" width="620" alt="Agent in a task sequence: the package">
+
+It shows what it will change and asks first. Before a change it keeps a copy of the task sequence in `%LOCALAPPDATA%\TrackVice\task-sequence-copies`, and **Undo** puts the last copy back. It needs the right to change packages and task sequences in the console, as a security role that can modify packages and task sequences. When the Update the agents banner shows and the package holds an older TrackVice than this PC, a second line offers **Update the TrackVice package**. In the new layout the card of the customer says the same with **Update the package**, also for a customer on a file share or its own storage, who has no such banner. Opened for a customer that is not the one in use, the window connects to that customer's SMS Provider and starts with the source folder recorded for that customer, or with none: the folder saved for the customer in use is never offered for another customer's site. After a new TrackVice, open the window and connect: an older package is named at the top, with **Update the package**. Devices get the new version at their next task sequence, and the steps stay as they are.
+
+**The steps by hand.** Put the customer code in a file next to TrackVice.exe in the source folder of the package, such as `Contoso.customer` (letters, digits, `-` and `_`, ending with `.customer`), and update the package on its distribution points. Add a **Run Command Line** step at each of these places, all with the same command line and the TrackVice package:
+
+```text
+TrackVice.exe /agent-start /customer-file Contoso.customer
+```
+
+The agent reads the file only from the folder of TrackVice.exe itself. `/customer "<customer code>"` still works, and TrackVice 2.1.1 and older only know that one, but the code is then in smsts.log.
+
+With links, use `/upload "<upload link>"` instead of `/customer "<customer code>"`. From the code, the agent in a task sequence uses the upload link and the alert link. It does not update itself, so the package decides the version.
+
+| Where | Why |
+|---|---|
+| After **Partition Disk** | Starts the agent in Windows PE |
+| After **Setup Windows and ConfigMgr** | The restart into Windows ends the agent from Windows PE. This starts it again in Windows |
+| After each **Restart Computer** step | A restart ends the agent. This starts it again |
+| Last step, optional | `TrackVice.exe /agent-stop` makes the last upload and stops the agent at once, instead of when it sees the end in smsts.log |
+
+On every one of these steps, tick **Continue on error** on the Options tab, so the task sequence goes on if the agent cannot start or stop. `/agent-start` returns at once when the agent already runs, so an extra step does no harm.
+
+Add `/alert "<alert link>"` to send [alerts](#alerts-in-teams), and `/no-mask` to turn off [masking](#masking-of-secrets). Give them on every `/agent-start` step.
+
+**One session from Windows PE to Windows.** The session ID comes from the device's SMBIOS UUID, or its wired MAC address when the UUID is missing, hashed, so it is the same in Windows PE and in Windows. The agent also writes it to `Windows\Temp\TrackVice` on the Windows being installed, once Apply Operating System has put that there. The list shows the device under its current name; the earlier names, such as the `MININT-` name of Windows PE, are kept in the session, and searching the list for one finds the device. Give `/id <id>` on every step only when the hardware has no usable UUID or MAC address. A new run of a task sequence on the same device uses the same ID, so it replaces the earlier session.
+
+| | |
+|---|---|
+| In Windows PE | Reads smsts.log only. ConfigMgr client WMI and the event logs come once Windows runs |
+| In Windows | Reads everything, as the installed agent does |
+| End | When smsts.log says the task sequence ended, when no step has run for 30 minutes, after `/keep <hours>` (default 48), or with `/agent-stop`. It uploads the session and the logs one last time |
+| Its log | `%WINDIR%\Temp\TrackVice\agent.log`. In Windows PE that is on `X:` and is gone after the restart |
+| On the device | Nothing is installed: no task, no registry key. The state file and log stay in `%WINDIR%\Temp\TrackVice` |
+
+To check the steps before a real deployment, run a task sequence with them on a test device, keep the list open on your PC, and look at `agent.log` with F8 in Windows PE.
 
 ## Setup with links (existing setups)
 
@@ -1259,7 +1259,6 @@ It stops the running agent and deletes its task, registry key and folder. TrackV
 | The device is in the list twice | The agent was installed again, which starts a new session. The older row stops updating |
 | No alerts arrive | Run the test in [Alerts in Teams](#alerts-in-teams). `agent.log` says "Alerts are off" when the link is not an https address, and "Alert not sent" with the reason when the workflow refused it |
 | "The device has not uploaded its logs yet" | The agent uploads them when something fails, when the device goes idle and at the end. Try again later |
-| In a task sequence, the device is not in the list | Look at `%WINDIR%\Temp\TrackVice\agent.log` with F8. No log in Windows PE usually means the boot image lacks WinPE-NetFx |
 | New customer with links: "Your account may not ..." in Azure | The account lacks a role on the subscription or the storage account. A blocked sign-in usually means the Azure PowerShell client is not allowed: enter your own app under Client ID |
 | New customer with links or Hosted storage: "has no account key" | The storage account has Allow storage account key access turned off. The links need it |
 | New customer with links: "Access denied" in Intune | The account needs an Intune role that can add scripts, and consent for `DeviceManagementScripts.ReadWrite.All` and `GroupMember.Read.All`. Or skip the Intune part and add the saved script by hand |
@@ -1271,18 +1270,19 @@ It stops the running agent and deletes its task, registry key and folder. TrackV
 | The script says PowerShell runs in ConstrainedLanguage | AppLocker or App Control for Business script rules apply to the script, and it cannot check its download in that mode. Sign the script with a certificate the policy trusts, or allow it |
 | The script says the agent "uploads to another place than this script" | Another customer's TrackVice script installed the agent first, or it was installed for earlier storage. A device has one agent at a time; it is kept until it removes itself. Assign one TrackVice script to the device |
 | `agent.log` says a version "did not start on this device" | The update helper put the earlier version back because the new one did not start within 3 minutes. Check AppLocker or App Control for Business, then run Update the agents with a newer version |
+| In a task sequence, the device is not in the list | Look at `%WINDIR%\Temp\TrackVice\agent.log` with F8. No log in Windows PE usually means the boot image lacks WinPE-NetFx |
 
 ## Where the logs are
 
 | Where | Path | What it says |
 |---|---|---|
 | The installed agent, on the device | `C:\Program Files\TrackVice Agent\agent.log` | The agent started, each upload and why one failed, alerts ("Alert sent" or why not), and self-update ("Update check:", "Self-update is off", the signature messages) |
-| The agent in a task sequence | `%WINDIR%\Temp\TrackVice\agent.log` | The same. In Windows PE this is on `X:` and is gone after the restart. Open it with F8 |
 | The platform script, on the device | `IntuneManagementExtension.log` of the Intune Management Extension | The output of the script and its exit code |
 | Alerts already sent, on the device | `alerts.txt` in the agent's folder | So a restart does not send them again |
 | MDM packs already sent, on the device | `mdm-pack.txt` in the agent's folder | How many MDM errors the last pack had, and when, so a restart does not send the same pack again |
 | The MDM pack of a device, on your PC | `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>-mdm` | The event logs and the snapshot the buttons under the finding opened |
 | The device's logs, on your PC | `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` | The zip from **Vice tools > Logs from the device**, unpacked |
+| The agent in a task sequence | `%WINDIR%\Temp\TrackVice\agent.log` | The same as for the installed agent. In Windows PE this is on `X:` and is gone after the restart. Open it with F8 |
 | Copies of task sequences, on your PC | `%LOCALAPPDATA%\TrackVice\task-sequence-copies` | What **Undo** puts back |
 
 ## Live view (2.8)
