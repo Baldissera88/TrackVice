@@ -13,7 +13,7 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 - [Gantt](#gantt)
 - [Where to run it](#where-to-run-it)
 - [Percentage and time left](#percentage-and-time-left): [Expected apps](#expected-apps)
-- [Other devices](#other-devices): [Autopilot in Intune](#autopilot-in-intune), [Task sequences in SCCM](#task-sequences-in-sccm), [Devices with the TrackVice agent](#devices-with-the-trackvice-agent), [Wall view](#wall-view), [Check devices before enrollment](#check-devices-before-enrollment), [Pre-flight check](#pre-flight-check), [Customers](#customers), [Customers that are probably one](#customers-that-are-probably-one), [Statistics](#statistics), [Compare](#compare), [Reference enrollment](#reference-enrollment), [Names from Intune](#names-from-intune), [Logs from the device](#logs-from-the-device)
+- [Other devices](#other-devices): [Autopilot in Intune](#autopilot-in-intune), [Devices with the TrackVice agent](#devices-with-the-trackvice-agent), [Wall view](#wall-view), [Check devices before enrollment](#check-devices-before-enrollment), [Pre-flight check](#pre-flight-check), [Task sequences in SCCM](#task-sequences-in-sccm), [Customers](#customers), [Customers that are probably one](#customers-that-are-probably-one), [Statistics](#statistics), [Compare](#compare), [Reference enrollment](#reference-enrollment), [Names from Intune](#names-from-intune), [Logs from the device](#logs-from-the-device)
 - [Watch, save and share](#watch-save-and-share)
 - [Settings](#settings) and [Updates](#updates)
 - [The new layout](#the-new-layout)
@@ -33,8 +33,8 @@ Looking for setup? Start with the [Quick start](QUICKSTART.md). Something does n
 | Running TrackVice | Windows 10 or 11, or Windows Server, with .NET Framework 4.5 or later. No install needed: the exe runs from a USB stick or a share |
 | Seeing everything on the device | Run as administrator. Without it, logs and registry keys that need administrator rights are left out |
 | Autopilot OOBE and the ESP | Shift+F10 must be allowed on the device |
-| Task sequence | Command support (F8) on the boot image. The Windows PE part also needs WinPE-NetFx, and shows smsts.log only |
 | Autopilot in Intune | A sign-in to the customer's tenant with `DeviceManagementManagedDevices.Read.All`, delegated. [Names from Intune](#names-from-intune) and [Check devices before enrollment](#check-devices-before-enrollment) need more read permissions, listed there |
+| Task sequence | Command support (F8) on the boot image. The Windows PE part also needs WinPE-NetFx, and shows smsts.log only |
 | Task sequences in SCCM | Network access and remote WMI to the SMS Provider, and a role that can read deployment status, such as Read-only Analyst |
 | The agent | A storage account: customer storage in each customer's own Azure (the default), or Hosted storage, one storage account in your Azure for all customers. And outbound HTTPS (port 443) from the devices to `<account>.blob.core.windows.net`. See [AGENT.md](AGENT.md#what-you-need) |
 | Hosted storage | Only on a PC that set it up already. Contributor on the subscription for a new storage account, or Storage Account Contributor on an existing one |
@@ -57,18 +57,19 @@ TrackVice reads only. The exceptions are the agent's own folder, task and regist
 | Timeline | Every event from every source, newest first, with a filter for errors and warnings or the selected item |
 | Gantt | One bar per item across time, grouped by phase. See [Gantt](#gantt) |
 | Findings | What needs attention, with what happened, what it means, what to do next and the evidence |
-| Session | The device, the deployment (task sequence, Autopilot profile, tenant, join type, ESP time limit), and every log and key that was read |
+| Session | The device, the deployment (Autopilot profile, tenant, join type, ESP time limit, task sequence), and every log and key that was read |
 
 ### The Progress list
 
 In the new layout the head says what runs now: the phase, how many of its items are done, "N failed: ..." when items failed and "waiting for: ..." for what is still open. It agrees with the phase bars below it. For a task sequence the head names the step, "Step 19 of 43 · Dynamically Apply Drivers", and the phase bars are the top groups of the task sequence.
 
-![A running task sequence in the new layout: the finished groups folded, and the step that is probably running](images/trackvice-new-watch-ts.png)
-
 ![The classic layout with every group folded](images/trackvice-watch-groups.png)
+
+![A running task sequence in the new layout: the finished groups folded, and the step that is probably running](images/trackvice-new-watch-ts.png)
 
 - **Which layout.** The bullets about Still running, the task sequence as one list, the chosen step and hidden or unreported steps describe the new layout. The classic list groups by phase, without Still running, and lists the skipped steps of a task sequence as rows; it says **Probably now**, in the list and in the details, and shows how long each step took too. Its tiles, tab, phase strip and group headers count the steps the status bar counts ("Steps 38", "1 of 6 done, 1 skipped"), the step that probably runs is counted as In progress, and a phase that has not started shows no time.
 - **Still running** is the first group. It holds the items that have not finished, failed ones on top. Finished phases fold to one line, for example "Device preparation, 2 of 2 done, 2 min".
+- **Apps sit where they were assigned.** Apps assigned to the device are listed under **Device setup**, apps assigned to the user under **Account setup**, in both layouts. An app that installed after the Enrollment Status Page ended stays in its group with a small "after setup" tag. Apps that are only offered in Company Portal (Available) are in their own group **Available**, folded and not counted. A required app the finished deployment did not show is in the group **Not on the device**: a calm group, not a failure, and the phase says "1 not seen". The step of the ESP that waits for apps is called **Apps (ESP)**. Apps whose target is not known, for example on a device without ESP phases, are in **Apps**, or in **Other apps** when the ESP has its own Apps step. In the classic layout the same groups are phase rows, and the Apps section holds the rest.
 - **A task sequence is one list in its own order**, without Still running. Each group of the task sequence is one group of the list and holds all of its steps: the finished ones, the one that runs and the ones to come. The steps of a nested group sit in their top group, drawn in under the name of the nested group ("Modern BIOS Management", then "Update BIOS"). A finished group is folded and says what it did ("4 done, 3 skipped · 12 s"), the group with the step that runs is open, and the groups whose turn has not come are folded and quiet ("3 to go"). A group with a failed step is open. Groups you open or fold yourself stay that way.
 - **The step that runs now is marked and chosen**, and the list follows it from step to step until you choose a row yourself. On the device and with the agent, `smsts.log` says which step runs: the row says **Now** with its running time. Through the site only a step that has ended is known, so the next step in the task sequence after the last one that ended says **Probably now**, with the time since that step ended; a step that has installed applications from a variable list is known to run and says **Now**. The head says the same: "Step 19 of 43 · Dynamically Apply Drivers", with "probably" before the name when the step is worked out. Steps are counted without the skipped ones, and the tab ("Steps 38"), the phase strip, the group headers and the status bar ("Task sequence: 14 of 38 steps done, 7 skipped.") count the same steps. When the task sequence itself could not be read, the head says how many steps are done and which was the last. The choice follows the step that runs only from the row that was chosen for you and while that row is in the window: after you pick a row, move the keys to a header, or scroll the row out of sight, the choice and the list stay where you put them.
 - **A step that runs another task sequence.** The steps of the child task sequence report under their own names and are not in the task sequence TrackVice read, so they show in a group of their own, in the order they ended. While they report, the step that runs the child is the one that says **Probably now**. A step of the child with the name of a later step of the parent does not take that step's place.
@@ -79,7 +80,6 @@ In the new layout the head says what runs now: the phase, how many of its items 
 - **A step the run went past without a status message stays a row** and says **Not reported**: nothing tells whether it was skipped or its message is late or lost. It is counted apart ("8 done, 2 skipped, 1 not reported"), and when its message comes after all the row shows what it says.
 - **A finished step shows how long it took** in the right column. Status messages say when a step ended, not when it started, so through the site the time is counted from the end of the step before it; a restart between two steps counts for the step after it.
 - The item that stands for the whole task sequence has no row: the head says how far the task sequence is. It shows only when the task sequence failed and no step did. Apps that are expected and not on the device yet are in their own group **Not on the device yet**, at the end.
-- **Apps sit where they were assigned.** Apps assigned to the device are listed under **Device setup**, apps assigned to the user under **Account setup**, in both layouts. An app that installed after the Enrollment Status Page ended stays in its group with a small "after setup" tag. Apps that are only offered in Company Portal (Available) are in their own group **Available**, folded and not counted. A required app the finished deployment did not show is in the group **Not on the device**: a calm group, not a failure, and the phase says "1 not seen". The step of the ESP that waits for apps is called **Apps (ESP)**. Apps whose target is not known, for example on a device without ESP phases, are in **Apps**, or in **Other apps** when the ESP has its own Apps step. In the classic layout the same groups are phase rows, and the Apps section holds the rest.
 - Click a group header to open or fold it. With the keys: Right opens, Left folds (on an item, Left goes to its group), Up, Down, Home, End and Page Up and Down move, Enter and Space open or fold a header. **Expand all** and **Collapse all** do every group at once. TrackVice remembers which groups are open for each device, for the last devices only.
 - **Comfortable** rows have two lines per item, **Compact** rows one, so about twice as many fit. The switch is above the list, and **Settings > Appearance > Row size on Watch** sets it for both layouts. When the window is narrow the switch becomes one small button, and then Expand all and Collapse all go first; a click on a header still folds. "finished: success" is not repeated next to Done; anything other than plain success keeps its words. Long text ends with "…".
 - A refresh does not move the selection or the keyboard cursor.
@@ -90,11 +90,6 @@ In the new layout the head says what runs now: the phase, how many of its items 
 
 | Deployment | Phases | Read from |
 |---|---|---|
-| SCCM task sequence | Windows PE, full Windows | `smsts.log` in all its places as it moves: `X:\Windows\Temp\SMSTSLog`, `_SMSTaskSequence\Logs\Smstslog`, `CCM\Logs\SMSTSLog` and `CCM\Logs` |
-| SCCM applications | Applications | `AppEnforce.log`, `AppDiscovery.log`, `AppIntentEval.log`, and `CCM_Application` in `root\ccm\ClientSDK` |
-| SCCM packages and programs | Packages | `execmgr.log` and `CCM_Program` |
-| SCCM content | Content downloads | `CAS.log` |
-| SCCM software updates | Software updates | `UpdatesDeployment.log`, `UpdatesHandler.log` and `CCM_SoftwareUpdate` |
 | Autopilot and the ESP | Device preparation, device setup, account setup | `HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking`, also the keys of the user in account setup, the Autopilot profile and the ESP time limit |
 | Autopilot milestones | Device preparation, and on the timeline | The Autopilot event log (`ModernDeployment-Diagnostics-Provider/Autopilot`), the MDM, User Device Registration and Shell-Core event logs: TPM attestation, device enrollment by Autopilot, MDM enrollment, offline domain join, the domain controller check, hybrid Entra join, pre-provisioning and Autopilot device preparation |
 | Intune Win32 apps | Apps, grouped by device or user, required, available, dependency or uninstall, or the ESP phase that waits for them | `IntuneManagementExtension.log`, `AppWorkload.log`, `AgentExecutor.log` and the `Win32Apps` key |
@@ -105,6 +100,11 @@ In the new layout the head says what runs now: the phase, how many of its items 
 | Remediations | Remediations | `HealthScripts.log` and the `SideCarPolicies\Scripts` key: detection and remediation result and exit codes |
 | MDM policies | Policies, one item per policy area | Every setting the MDM client set, from the DeviceManagement Admin event log |
 | MDM and Entra | On the timeline | The DeviceManagement Admin, User Device Registration and AAD event logs, errors and warnings only |
+| SCCM task sequence | Windows PE, full Windows | `smsts.log` in all its places as it moves: `X:\Windows\Temp\SMSTSLog`, `_SMSTaskSequence\Logs\Smstslog`, `CCM\Logs\SMSTSLog` and `CCM\Logs` |
+| SCCM applications | Applications | `AppEnforce.log`, `AppDiscovery.log`, `AppIntentEval.log`, and `CCM_Application` in `root\ccm\ClientSDK` |
+| SCCM packages and programs | Packages | `execmgr.log` and `CCM_Program` |
+| SCCM content | Content downloads | `CAS.log` |
+| SCCM software updates | Software updates | `UpdatesDeployment.log`, `UpdatesHandler.log` and `CCM_SoftwareUpdate` |
 | Restarts | Restarts, and on the timeline and Gantt | The System event log: who asked for the restart (User32 1074), when Windows stopped and started again, and unexpected shutdowns (6008, Kernel-Power 41) with the stop error |
 
 Every source is mapped to one set of states: waiting, downloading, installing, detecting, restart needed, done, failed, skipped and not applicable. The original code stays on the event. Win32 app names come from the IME logs, the same way PolicyVice finds them. A Win32 app also shows its download size, time and speed from `AppWorkload.log`. Platform scripts, remediations and configuration profiles have no names on the device, only IDs, so a script shows as "Platform script" with the start of its ID, and policies show by policy area and setting. [Names from Intune](#names-from-intune) reads the names from Intune.
@@ -124,7 +124,7 @@ A folder you open can also hold registry exports (`.reg`) of those keys. TrackVi
 | Finding | Meaning |
 |---|---|
 | **Failed** | An item failed. The error is decoded: Windows Installer codes, HRESULTs, Intune Management Extension and ConfigMgr codes, with what they mean and what to do next |
-| **Not detected after install** | The installer finished with a success code, but the detection rule did not find the app afterwards (0x87D00324 in SCCM, 0x87D1041C in Intune) |
+| **Not detected after install** | The installer finished with a success code, but the detection rule did not find the app afterwards (0x87D1041C in Intune, 0x87D00324 in SCCM) |
 | **Retry loop** | An item was tried three times or more and at least two attempts failed |
 | **Restart needed** | An item installed and is waiting for a restart (3010, 1641, pending soft or hard reboot) |
 | **ESP time limit** | Device setup or account setup has run past the time limit in the ESP profile. Lists what it is still waiting for |
@@ -133,10 +133,10 @@ A folder you open can also hold registry exports (`.reg`) of those keys. TrackVi
 | **Same error on several items** | Three or more items in one phase failed with the same code. That usually points at one cause on the device, such as the network or disk space, and it is listed before the items |
 | **Hybrid join** | The domain join blob did not arrive or could not be applied, or no domain controller could be reached, with where to look |
 | **No progress** | While watching: an item has been downloading or installing for 15 minutes without any source saying anything about it |
-| **Task sequence failed** | The task sequence ended with an error |
 | **MDM errors** | The DeviceManagement Admin event log has errors from the deployment. **MDM events in LogVice** opens that log at the first error, and **Policies in PolicyVice** shows the device's policies. On this PC they read this PC. On a device with the agent they open the [MDM pack](AGENT.md#the-mdm-pack) the agent sends by itself; until it has come, **Collect diagnostics…** asks for it |
 | **Slow download** | A Win32 app took over 5 minutes to download, at under 5 Mbit/s on average |
 | **Differs from the reference** | The enrollment is missing items the [reference](#reference-enrollment) has, has items it does not, or failed or ran clearly slower where the reference did not |
+| **Task sequence failed** | The task sequence ended with an error |
 
 Findings say why something failed where the sources tell:
 
@@ -236,22 +236,6 @@ TrackVice signs in to Microsoft Graph in your browser (or with a device code, se
 
 Intune only knows what a device has reported, so this view lags behind the device and has no log lines. For every step as it happens, run TrackVice on the device itself.
 
-### Task sequences in SCCM
-
-**Devices > SCCM / on-premises > SMS Provider connection** (in the new layout, **Settings > SCCM / on-premises**) saves the server, usually the site server, with the customer in use. TrackVice connects to it with your Windows account, the way the console does, and reads the status message each task sequence step sends to the site (`SMS_TaskSequenceExecutionStatus`).
-
-| | |
-|---|---|
-| Rights | A role that can read task sequence deployment status, for example Read-only Analyst, and remote WMI access to the SMS Provider |
-| The list | One row per run: device, state with the last step, task sequence, deployment, when the run started and the last status. A run begins at the start message of the task sequence (11140). Only the newest run of each device and deployment shows; **Show earlier runs** lists the others. Read every 30 seconds while a run is going, every 2 minutes when none is |
-| One run | Every step of the task sequence in its own order, a group per task sequence group, with the step that probably runs now marked (see [The Progress list](#the-progress-list)); each step that reported has its exit code and its output as evidence. Read every 15 seconds; a small query first checks whether anything changed, and when nothing did for a while, every 30 seconds to a minute |
-
-Status messages arrive a little after each step, and a step only shows once it has reported. A device sends the messages it kept during Windows PE and restarts when it can, and they show in their run with the time of the step. A device in Windows PE with no network sends nothing until it can reach the management point.
-
-![Task sequences from the SCCM site](images/trackvice-sccm-list.png)
-
-![A task sequence followed through the site](images/trackvice-sccm-remote.png)
-
 ### Devices with the TrackVice agent
 
 Intune and SCCM only know what a device has reported. With the agent, the device sends everything: TrackVice runs on it without a window while it deploys, and uploads its whole session as it changes to an Azure Storage container or a folder. The list shows every device that has uploaded, and watching one gives the same view as running TrackVice on it, with the log lines behind every event.
@@ -272,8 +256,6 @@ Intune and SCCM only know what a device has reported. With the agent, the device
 The agent can also run in an **SCCM task sequence**, from Windows PE to the end, as one session. It can send **alerts** to a Teams channel when something fails, and it uploads the **device's logs** beside the session. An installed agent **updates itself** to the version **Update the agents** puts there, signed with an update signature only your PC has.
 
 **[AGENT.md](AGENT.md) is the guide**: Hosted storage, Add customer, the customer code, testing on one device, new versions, alerts, task sequences, the setup with links for existing customers, maintenance and troubleshooting.
-
-All three have a demo with made-up devices under **Devices > Demos**, so you can see them without signing in.
 
 ### Wall view
 
@@ -320,6 +302,24 @@ The times are the medians of the finished Autopilot deployments TrackVice has se
 | `GroupMember.Read.All` | Group names, and the groups of the assigned user. Asked for with **Groups** |
 
 A read that is refused says which permission is missing, as a line of its own, and the other checks go on. With a switch off, the sign-in does not ask for its permissions and the lines say what was left out.
+
+### Task sequences in SCCM
+
+**Devices > SCCM / on-premises > SMS Provider connection** (in the new layout, **Settings > SCCM / on-premises**) saves the server, usually the site server, with the customer in use. TrackVice connects to it with your Windows account, the way the console does, and reads the status message each task sequence step sends to the site (`SMS_TaskSequenceExecutionStatus`).
+
+| | |
+|---|---|
+| Rights | A role that can read task sequence deployment status, for example Read-only Analyst, and remote WMI access to the SMS Provider |
+| The list | One row per run: device, state with the last step, task sequence, deployment, when the run started and the last status. A run begins at the start message of the task sequence (11140). Only the newest run of each device and deployment shows; **Show earlier runs** lists the others. Read every 30 seconds while a run is going, every 2 minutes when none is |
+| One run | Every step of the task sequence in its own order, a group per task sequence group, with the step that probably runs now marked (see [The Progress list](#the-progress-list)); each step that reported has its exit code and its output as evidence. Read every 15 seconds; a small query first checks whether anything changed, and when nothing did for a while, every 30 seconds to a minute |
+
+Status messages arrive a little after each step, and a step only shows once it has reported. A device sends the messages it kept during Windows PE and restarts when it can, and they show in their run with the time of the step. A device in Windows PE with no network sends nothing until it can reach the management point.
+
+![Task sequences from the SCCM site](images/trackvice-sccm-list.png)
+
+![A task sequence followed through the site](images/trackvice-sccm-remote.png)
+
+Autopilot in Intune, the devices with the agent and the task sequences in SCCM each have a demo with made-up devices under **Devices > Demos**, so you can see them without signing in.
 
 ### Customers
 
@@ -708,14 +708,14 @@ Set up a customer suggests the names of what it makes with the naming style of *
 - Expected apps from Intune reads a beta Graph API and shows what Intune says at that time; the permission it needs is not documented in one place and could not be checked against every tenant. Expected apps from earlier deployments know apps by name only, so a renamed app counts as a new one.
 - LogVice 1.5 and older cannot open a log at a line, so TrackVice says in the status bar which line to look for. LogVice 2.0 or later opens at the line.
 - The Intune Management Extension log format changes between IME versions. Lines TrackVice does not recognise are left out, and the ESP and Win32Apps registry keys still give the state.
-- The Windows PE part of a task sequence needs WinPE-NetFx in the boot image for TrackVice to start there.
-- User-targeted SCCM applications are only fully visible from the user's own session.
 - The exe and MSI are unsigned. SmartScreen warns on downloaded copies, and AppLocker or WDAC need them signed with your own certificate.
 - Restarts come from the System event log of the device. A folder of logs, Intune and SCCM have none, and the agent in Windows PE reads no event logs.
 - Download size and time are what `AppWorkload.log` says. Delivery Optimization keeps its own data in no documented place, so bytes from peers show only when a log line names them.
 - The wall view reads only what each upload says about itself. An agent older than 1.1.0 does not say when it finished, so the wall counts from when it first saw it finished.
 - Pre-flight check reads beta Graph APIs for Autopilot, the ESPs and the apps, and shows what Intune has at that time. Assignment filters are named but not evaluated, because a filter looks at the enrolled device. An ESP or an app for users is only known for a device with an assigned user; in self-deploying mode nothing that targets users counts. Apps of other platforms are left out. Times match apps by name.
 - Check devices before enrollment reads beta Graph APIs, and shows what Intune has at that time. Without `Device.Read.All` it cannot tell which group-targeted ESP applies, and an ESP for users is only known for a device with an assigned user. The prediction matches apps by name, over at most 300 enrollments.
+- The Windows PE part of a task sequence needs WinPE-NetFx in the boot image for TrackVice to start there.
+- User-targeted SCCM applications are only fully visible from the user's own session.
 - References are kept per Windows user on one PC. `/ship-report` on another PC, such as the device itself, has no reference and judges only the device.
 - Only an installed agent updates itself, not one in a task sequence or started with `/agent`. The update signature file cannot be moved to another PC or Windows user (a Key Vault can carry it); a new update signature means new customer codes, or a new `$UpdateKey` in a script with links.
 - Add customer has no fields for the 24, 48 and 30 in the customer code.
@@ -746,9 +746,9 @@ TrackVice is plain C# 5 and Windows Forms on .NET Framework 4.5, with no NuGet p
 | `src/Model.cs` | Session, phases, items, attempts, events, evidence, findings; JSON save and load |
 | `src/Track.cs` | Observations, the tracker that builds the session, findings and error decoding |
 | `src/CmLog.cs` | CMTrace and simple ConfigMgr log parsing, and the tailer that follows a growing log |
-| `src/Sccm.cs` | smsts.log, AppEnforce, AppDiscovery, AppIntentEval, execmgr, CAS and update logs |
 | `src/Intune.cs` | IME logs, ESP tracking, Win32 app state and the Autopilot profile |
 | `src/Ime.cs` | The Win32 app registry reader and error codes, shared with PolicyVice |
+| `src/Sccm.cs` | smsts.log, AppEnforce, AppDiscovery, AppIntentEval, execmgr, CAS and update logs |
 | `src/Live.cs` | Reads this device: log discovery, registry, ConfigMgr client WMI, event logs; and folders of logs |
 | `src/Engine.cs` | Ties a source (device, folder, file, demo) to the session |
 | `src/Remote.cs` | Other devices through Intune: Graph sign-in, Autopilot events and policy status |
