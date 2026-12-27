@@ -44,7 +44,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 | Choice | Needs | You get |
 |---|---|---|
 | **Azure** (recommended) | An Azure subscription, the customer's or yours, where you may make a storage account | Every step and log line from each device, wherever it is, also during Autopilot at home |
-| **A file share in your network** | A folder on a file server the devices can write to | The same, for devices on the company network: task sequences and Hybrid Autopilot |
+| **A file share in your network** | A folder on a file server the devices can write to | The same, for devices on the company network: Hybrid Autopilot and task sequences |
 | **No agent: Intune only** | An account that can read devices in Intune | What Intune reports about each Autopilot device. Nothing is installed |
 | **Status through Intune** | Intune Remediations: Windows Enterprise E3 or E5, Microsoft 365 F3, E3 or E5, Education A3 or A5, or VDA | The status of each device's apps and setup steps, about once an hour. No storage, and nothing secret on the devices |
 
