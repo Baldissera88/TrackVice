@@ -5,7 +5,7 @@
 <h1 align="center">TrackVice</h1>
 
 <p align="center">
-  Watch a Windows deployment while it happens: Intune Autopilot first, SCCM task sequences too. Also see the status of the phones and tablets enrolled in Intune. TrackVice has no server of its own: a deployment's data is kept in places you or your customer own.
+  Watch a Windows deployment while it happens: Intune Autopilot and SCCM task sequences, on the device or from your own PC. Also see the status of the phones and tablets enrolled in Intune. TrackVice has no server of its own: a deployment's data is kept in places you or your customer own.
 </p>
 
 ![TrackVice following an Autopilot deployment](docs/images/trackvice-autopilot.png)
