@@ -5,7 +5,7 @@
 <h1 align="center">TrackVice</h1>
 
 <p align="center">
-  Watch a Windows deployment while it happens: Intune Autopilot and SCCM task sequences, on the device or from your own PC. Also see the status of the phones and tablets enrolled in Intune. TrackVice has no server of its own: a deployment's data is kept in places you or your customer own.
+  Watch a Windows deployment while it happens: Intune Autopilot and SCCM task sequences, on the device or from your own PC. Also see the status of the phones and tablets enrolled in Intune. No TrackVice service and no account: a deployment's data stays in your own or your customer's tenant, storage or share.
 </p>
 
 ![TrackVice following an Autopilot deployment](docs/images/trackvice-autopilot.png)
@@ -28,7 +28,14 @@
 - **Phones and tablets.** The status of the Android and iOS/iPadOS devices enrolled in Intune.
 - **The log line behind each step.** Where TrackVice reads the device itself, on the PC or through the agent, a step shows its raw log line, and **Open in LogVice** opens the log at that line.
 - **Several customers in one window.** Look at all of them or at one.
-- **No server of its own.** A deployment's data is kept in places you or your customer own.
+
+## Runs inside your own environment
+
+- **No service, no account.** No TrackVice server, sign-up or licence check, and no app of the author in your tenant.
+- **Devices send only to a place you chose:** by default a storage account in the customer's own Azure, or a file share in your network. Nothing goes to the author.
+- **The only other addresses** are Microsoft's, for the Intune and Azure features you use, and GitHub's: for the version check, and for a PolicyVice download by the agent when a device has MDM errors. Both can be turned off. Anonymous usage data, to the author, is off until you turn it on.
+- **A closed network works.** With SCCM or a file share, and those two turned off, nothing is asked outside your network.
+- More: [every address, and how to turn it off](docs/YOUR-ENVIRONMENT.md).
 
 ## Start in 3 minutes
 
@@ -48,8 +55,6 @@ To follow every step and log line of each device, live, add the agent:
 
 ## What it looks like
 
-The picture at the top is an Autopilot deployment: each phase, each app, and why one failed. The next three show the new layout.
-
 <img src="docs/images/trackvice-new-watch-ts.png" width="760" alt="A running task sequence: the finished groups folded, and the step that is probably running">
 
 A task sequence read from the SCCM site, with the step that is probably running now.
@@ -60,21 +65,19 @@ Customers: a card for each one, with its storage, agents, live view and the firs
 
 <img src="docs/images/trackvice-new-mobile.png" width="760" alt="The Mobile page: phones and tablets grouped as Needs attention, Waiting, Not checked in and Healthy">
 
-Mobile: phones and tablets grouped as Needs attention, Waiting, Not checked in and Healthy.
+Mobile: phones and tablets, grouped by what they need.
 
 ## What you need
 
 | | |
 |---|---|
 | Windows | Windows 10 or 11, or Windows Server 2016 or later, on your own PC |
-| .NET | .NET Framework 4.5 or later, which Windows 10 and 11 have |
 | Permissions | Reading from Intune: an account that can read devices there. Adding the agent: an account that may add a script in Intune and, by default, a storage account in the customer's Azure. SCCM: a role that reads deployment status. See [the full table](docs/REFERENCE.md#permissions) |
 
 ## Is it safe?
 
 - **It only reads.** TrackVice never starts, retries or cancels a deployment. It creates something only when you press a button that says so, such as **Set up a customer**.
 - **The agent is optional.** It is TrackVice itself, running without a window on a device while it deploys. It sends what it sees to the place you chose, masks the passwords, keys and tokens it recognises, and removes itself 48 hours after the deployment is done.
-- **The data stays with you or your customer.** By default it is kept in a storage account in the customer's own Azure. A file share in your network is another choice. TrackVice asks GitHub for its latest release, and sends nothing about you or your devices.
 - **The files are not code signed yet.** SmartScreen warns on the first start. Each release has `SHA256SUMS.txt` with the hash of every file.
 - More in [SECURITY.md](SECURITY.md) and [docs/PRIVACY.md](docs/PRIVACY.md).
 

@@ -2,6 +2,8 @@
 
 What TrackVice collects about devices and people, where it keeps it, for how long, who can read it, and how to delete it or turn parts off. Written for administrators and consultants who have to answer for it, for example in a record of processing under the GDPR.
 
+Every address TrackVice and the agent talk to, who owns it and how to turn it off, is on one page: [Runs inside your own environment](YOUR-ENVIRONMENT.md).
+
 TrackVice has no server of its own. The one thing it can send to its author is anonymous usage data, and only after you turn it on (see [Anonymous usage data](#anonymous-usage-data)). Everything below is stored in places you or your customer own: the customer's devices, your PC, Hosted storage or customer storage, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
 
 [SECURITY.md](../SECURITY.md) has the trust model. [AGENT.md](AGENT.md#what-is-uploaded-and-security) has the details of the links and tokens.
@@ -191,14 +193,16 @@ The **Security check of this PC** (Settings > Data and privacy, Check my setup, 
 
 | To | What | When |
 |---|---|---|
-| GitHub | A request for the newest release; the download of an update or of LogVice | At start and every 6 hours while TrackVice is open, unless turned off; downloads when you choose them |
-| Microsoft sign-in and Graph | Your sign-in; what you read from or write to Intune | When you use Intune features |
+| GitHub (`api.github.com`, `github.com`, and `*.githubusercontent.com` for the files and the changelog) | A request for the newest release; the download of an update, of LogVice or of PolicyVice; the download counts of **Help > Downloads** | At start and every 6 hours while TrackVice is open, unless turned off; downloads and Help > Downloads when you choose them. None of them with `DisableUpdateCheck` |
+| Microsoft sign-in and Graph | Your sign-in; what you read from or write to Intune | When you use Intune features. Also one request to `login.microsoftonline.com` without a sign-in, when the name of a saved storage account cannot be found, to tell a missing account from a missing network |
 | Azure Resource Manager, Azure Storage, Key Vault | Your sign-in; reads of the uploads; setup and Update the agents | When you use those features |
 | Your file share or web server | Reads of the uploads | When you follow those devices |
 | The storage or share of each customer | A read of `agent/latest.json`, with the kept link and without a sign-in, to say which devices still get an older agent. Nothing is sent but the request | Once for each new version of TrackVice, at start |
 | A file share you type in Set up a customer | A small test file, `trackvice-check-….txt`, written, read back and deleted | Only when you press **Check now** |
 | Your SCCM server | WMI queries with your Windows sign-in | When you follow task sequences |
-| The author (Azure Application Insights) | [Anonymous usage data](#anonymous-usage-data) | Once a day, only after you turn it on |
+| The author (Azure Application Insights, `northeurope-2.in.applicationinsights.azure.com`) | [Anonymous usage data](#anonymous-usage-data) | Once a day, only after you turn it on |
+| The alert link, from your PC | One test card | Only when you press **Send a test** beside the alert link |
+| The alert link, from the agent on a device | A post to the Teams channel, or other webhook, of the link: the computer name, the profile or task sequence, how many items are done and failed, and what failed ([Alerts in Teams](AGENT.md#alerts-in-teams)) | Only when you gave an alert link: when something fails and when the deployment is done |
 | GitHub, from the agent on a device | A request for the newest PolicyVice release, and the download of `PolicyVice.exe` and its `SHA256SUMS.txt`. Nothing about the device is sent | For the MDM pack, when the device has MDM errors and no PolicyVice 2.1.0 or later is installed: at most once per start of the agent (a restart of the device starts it again), and after a failed download again after 25 minutes at the earliest, for at most 3 more packs. Not when the pack is turned off or with `DisableUpdateCheck` |
 
 Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browser or mail program; nothing is sent until you send it there.

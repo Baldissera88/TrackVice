@@ -1,5 +1,7 @@
 # Security
 
+TrackVice has no service and no account. Every address it and the agent talk to, and how to turn each off, is in [Runs inside your own environment](docs/YOUR-ENVIRONMENT.md).
+
 ## Supported versions
 
 Security fixes go into a new release of the newest version. Older versions do not get fixes of their own.

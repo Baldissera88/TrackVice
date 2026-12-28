@@ -39,7 +39,7 @@ Each step is one page. The button at the bottom right says what it does, such as
 
 ## 3. The steps
 
-**Where.** Choose where the devices send their progress.
+**Where.** Choose where the devices send their progress. Every choice is a place you or the customer own; there is no TrackVice service in between ([Runs inside your own environment](YOUR-ENVIRONMENT.md)).
 
 | Choice | Needs | You get |
 |---|---|---|
