@@ -82,6 +82,6 @@ Usage data, when on, goes to the host in the first table. A storage account or K
 ## Check it yourself
 
 - **Read the source.** It is public. Requests to GitHub are made in `src/GitHub.cs`, usage data is sent in `src/Ui.Usage.cs`, and all other web requests go through `Http.Request` in `src/Remote.cs`. The install script downloads TrackVice.exe from the place written in it. A test compares the hosts in the source with this page.
-- **Security check of this PC** shows whether the update policy is set.
+- **Security check of this PC** shows whether the update policy is set. **Check my setup** shows, for a customer, the settings of its storage.
 - **`TrackVice.exe /agent-check`**, as administrator on a device, shows the agent's links and its last upload.
 - **Watch it.** In PowerShell: `Get-NetTCPConnection -OwningProcess (Get-Process TrackVice).Id`. Or read your firewall's log.
