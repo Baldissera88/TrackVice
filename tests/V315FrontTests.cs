@@ -3,6 +3,7 @@ namespace TrackVice.Tests
     using System;
     using System.Collections.Generic;
     using System.IO;
+    using System.Text;
     using System.Text.RegularExpressions;
 
     // The README is the front page: short, with the download, the fastest first look, "Is it safe?", one version in
@@ -13,6 +14,8 @@ namespace TrackVice.Tests
         public static void Run()
         {
             FrontPage();
+            OwnEnvironment();
+            Addresses();
             WhatsNew();
             StartPage();
             ShortAgentGuide();
@@ -50,14 +53,16 @@ namespace TrackVice.Tests
             T.Check(r.IndexOf("trackvice-autopilot.png", StringComparison.Ordinal) < r.IndexOf("\n## ", StringComparison.Ordinal), "front: the Autopilot picture is above the first heading");
             T.Check(r.Contains("**The fastest first look takes about 3 minutes and installs nothing:**")
                 && r.Contains("**Devices > Intune / cloud > Autopilot in Intune**"), "front: the fastest first look");
-            foreach (string h in new string[] { "## What it is", "## Start in 3 minutes", "## Then follow every step", "## What it looks like", "## What you need", "## Is it safe?", "## Documentation", "## Using TrackVice? Tell me", "## License" })
+            foreach (string h in new string[] { "## What it is", "## Runs inside your own environment", "## Start in 3 minutes", "## Then follow every step", "## What it looks like", "## What you need", "## Is it safe?", "## Documentation", "## Using TrackVice? Tell me", "## License" })
                 T.Check(r.Contains("\n" + h + "\n"), "front: the README has " + h);
             int n = 0;
             foreach (string line in Section(r, "## What it is").Split('\n')) if (line.StartsWith("- ", StringComparison.Ordinal)) n++;
             T.Check(n >= 4 && n <= 6, "front: What it is has 4 to 6 bullets (" + n + ")");
             string what = Section(r, "## What it is");
             T.Check(what.Contains("Autopilot") && what.Contains("SCCM task sequences") && what.Contains("Phones and tablets") && what.Contains("**Open in LogVice**")
-                && what.Contains("Several customers") && what.Contains("No server of its own"), "front: What it is names the six things");
+                && what.Contains("Several customers"), "front: What it is names the five things");
+            // That there is no server is said once, in the section after it.
+            T.Check(!what.Contains("No server of its own") && !Section(r, "## Is it safe?").Contains("stays with you or your customer"), "front: where the data is, is said in one place");
             foreach (string pic in new string[] { "trackvice-new-watch-ts.png", "trackvice-new-customers.png", "trackvice-new-mobile.png" })
                 T.Check(File.Exists(Path.Combine("docs", "images", pic)) && Section(r, "## What it looks like").Contains("docs/images/" + pic), "front: the picture " + pic);
 
@@ -65,19 +70,175 @@ namespace TrackVice.Tests
             string safe = Section(r, "## Is it safe?");
             T.Check(safe.Contains("It only reads") && safe.Contains("never starts, retries or cancels a deployment"), "safe: it only reads");
             T.Check(safe.Contains("The agent is optional") && safe.Contains("removes itself 48 hours after the deployment is done") && AgentLifetime.DefaultKeepHours == 48, "safe: the agent is optional and removes itself, with the code's hours");
-            T.Check(safe.Contains("a storage account in the customer's own Azure") && safe.Contains("file share"), "safe: where the data is kept");
+            T.Check(safe.Contains("sends what it sees to the place you chose"), "safe: the agent sends to the place you chose");
             T.Check(safe.Contains("not code signed yet") && safe.Contains("SmartScreen warns") && safe.Contains("`SHA256SUMS.txt`"), "safe: not code signed, SmartScreen and the hashes");
             T.Check(safe.Contains("](SECURITY.md)") && safe.Contains("](docs/PRIVACY.md)"), "safe: links SECURITY.md and docs/PRIVACY.md");
             n = 0;
             foreach (string line in safe.Split('\n')) if (line.StartsWith("- ", StringComparison.Ordinal)) n++;
             T.Check(n >= 4 && n <= 5, "safe: 4 or 5 lines (" + n + ")");
 
-            foreach (string link in new string[] { "docs/README.md", "docs/FEATURES.md", "docs/QUICKSTART.md", "docs/AGENT-START.md", "docs/TROUBLESHOOTING.md", "docs/PRIVACY.md", "docs/REFERENCE.md#permissions", "docs/HISTORY.md", "CHANGELOG.md", "LICENSE" })
+            foreach (string link in new string[] { "docs/YOUR-ENVIRONMENT.md", "docs/README.md", "docs/FEATURES.md", "docs/QUICKSTART.md", "docs/AGENT-START.md", "docs/TROUBLESHOOTING.md", "docs/PRIVACY.md", "docs/REFERENCE.md#permissions", "docs/HISTORY.md", "CHANGELOG.md", "LICENSE" })
                 T.Check(r.Contains("](" + link + ")"), "front: the README links " + link);
             T.Check(r.Contains("https://github.com/Baldissera88/TrackVice/issues/new/choose") && r.Contains("https://github.com/Baldissera88/TrackVice/discussions"), "front: issues and discussions");
             // What moved out is not on the front page any more.
             foreach (string gone in new string[] { "\n## Features\n", "\n## Permissions\n", "\n## Same setup on every PC\n", "\n## Build from source\n", "\n## Earlier versions\n", "\n## Troubleshooting\n" })
                 T.Check(!r.Contains(gone), "front: the README no longer has" + gone.Replace("\n", " ").TrimEnd());
+        }
+
+        // The front page says, right after What it is, that TrackVice has no service and where the data goes, and the page
+        // docs/YOUR-ENVIRONMENT.md has the whole of it. Nothing is promised that the code does not keep.
+        static void OwnEnvironment()
+        {
+            string r = Doc("README.md");
+            T.Check(r.IndexOf("\n## What it is\n", StringComparison.Ordinal) < r.IndexOf("\n## Runs inside your own environment\n", StringComparison.Ordinal)
+                && r.IndexOf("\n## Runs inside your own environment\n", StringComparison.Ordinal) < r.IndexOf("\n## Start in 3 minutes\n", StringComparison.Ordinal), "own: the section is right after What it is");
+            string own = Section(r, "## Runs inside your own environment");
+            int n = 0;
+            foreach (string line in own.Split('\n')) if (line.StartsWith("- ", StringComparison.Ordinal)) n++;
+            T.Check(n >= 4 && n <= 5, "own: 4 or 5 lines (" + n + ")");
+            T.Check(own.Contains("No service, no account") && own.Contains("no app of the author in your tenant"), "own: no service, no account, no app of the author");
+            T.Check(own.Contains("a storage account in the customer's own Azure") && own.Contains("a file share in your network") && own.Contains("Nothing goes to the author"), "own: where devices send");
+            T.Check(own.Contains("Microsoft's") && own.Contains("GitHub's") && own.Contains("the version check") && own.Contains("PolicyVice download by the agent") && own.Contains("Both can be turned off"), "own: the other addresses, and that they can be turned off");
+            T.Check(own.Contains("usage data, to the author, is off until you turn it on"), "own: usage data is off until turned on");
+            T.Check(own.Contains("A closed network works") && own.Contains("those two turned off"), "own: a closed network, with what has to be off");
+            T.Check(own.Contains("](docs/YOUR-ENVIRONMENT.md)"), "own: links the page");
+            int head = r.IndexOf("\n## ", StringComparison.Ordinal);
+            T.Check(r.Substring(0, head).Contains("No TrackVice service and no account:"), "own: the tagline says it");
+            // No promise wider than the truth: TrackVice does talk to Microsoft and GitHub.
+            foreach (string page in new string[] { "README.md", Path.Combine("docs", "YOUR-ENVIRONMENT.md"), Path.Combine("docs", "README.md") })
+                foreach (string blanket in new string[] { "never leaves", "no external", "nothing leaves", "no outbound", "no internet" })
+                    T.Check(Doc(page).IndexOf(blanket, StringComparison.OrdinalIgnoreCase) < 0, "own: " + page + " does not say \"" + blanket + "\"");
+
+            string path = Path.Combine("docs", "YOUR-ENVIRONMENT.md");
+            T.Check(File.Exists(path), "own: docs/YOUR-ENVIRONMENT.md is there");
+            if (!File.Exists(path)) return;
+            string p = Doc(path);
+            T.Check(p.StartsWith("# Runs inside your own environment\n", StringComparison.Ordinal), "own: the title");
+            foreach (string h in new string[] { "## What there is not", "## Where the data is", "## Every address TrackVice talks to", "### TrackVice on your PC", "### The agent on a device", "## Fully inside your network", "## For the firewall", "## Check it yourself" })
+                T.Check(p.Contains("\n" + h + "\n"), "own: the page has " + h);
+            T.Check(Words(p) > 600 && Words(p) < 1300, "own: the page is short (" + Words(p) + ")");
+            T.Check(Doc(Path.Combine("docs", "README.md")).Contains("](YOUR-ENVIRONMENT.md)") && Doc(Path.Combine("docs", "PRIVACY.md")).Contains("](YOUR-ENVIRONMENT.md)")
+                && Doc("SECURITY.md").Contains("](docs/YOUR-ENVIRONMENT.md)"), "own: the start page, PRIVACY.md and SECURITY.md link it");
+            string privacy = Doc(Path.Combine("docs", "PRIVACY.md")), security = Doc("SECURITY.md");
+            T.Check(privacy.IndexOf("](YOUR-ENVIRONMENT.md)", StringComparison.Ordinal) < privacy.IndexOf("\n## ", StringComparison.Ordinal)
+                && security.IndexOf("](docs/YOUR-ENVIRONMENT.md)", StringComparison.Ordinal) < security.IndexOf("\n## ", StringComparison.Ordinal), "own: both link it before their first heading");
+            // What the page says is what the code does.
+            T.Check(p.Contains("`DisableUpdateCheck`") && UpdateGate.PolicyValue == "DisableUpdateCheck" && p.Contains("`" + UpdateGate.PolicyKey + "`"), "own: the update policy is the code's");
+            T.Check(p.Contains("`DisableUsageData`") && Doc(Path.Combine("policy", "TrackVice.admx")).Contains("valueName=\"DisableUsageData\""), "own: the usage data policy is the template's");
+            T.Check(p.Contains("(`" + MdmPack.Switch + "`)") && p.Contains("$MdmPack = $false") && Doc(Path.Combine("src", "AgentScriptTemplate.cs")).Contains("$MdmPack  = $true"), "own: the switch of the MDM pack");
+            T.Check(p.Contains("at every start and every 6 hours") && AppUpdate.CheckEvery == TimeSpan.FromHours(6) && AppUpdate.FirstCheckAfter == TimeSpan.Zero, "own: when the version is asked for");
+            T.Check(p.Contains("no PolicyVice " + AgentPolicyVice.MinVersion + " or later"), "own: the PolicyVice version");
+            T.Check(p.Contains("Microsoft Graph Command Line Tools (Intune, Key Vault)") && p.Contains("Microsoft Azure PowerShell (Azure)")
+                && GraphClient.DefaultClientId == "14d82eec-204b-4c2f-b7e8-296a70dab67e" && Arm.ClientId == "1950a258-227b-4e31-a9cf-717495945fc2", "own: the two sign-in apps are Microsoft's");
+            T.Check(Doc(Path.Combine("src", "Ui.Usage.cs")).Contains("public const string ConnectionString = \"InstrumentationKey=79bde6ec-049e-459f-9f16-d927278deb8e;IngestionEndpoint=https://northeurope-2.in.applicationinsights.azure.com/;") && p.Contains("`northeurope-2.in.applicationinsights.azure.com`")
+                && p.Contains("**only after you turn it on**"), "own: where usage data goes, and only when on");
+            // The live page asks nothing but its own storage account, and holds no address.
+            string live = Doc(Path.Combine("live", "TrackVice.live.html"));
+            T.Check(live.Contains("default-src 'none'") && live.Contains("connect-src 'self'") && !Regex.IsMatch(live, "https?://[A-Za-z0-9]"), "own: the live page loads nothing from another host");
+            T.Check(p.Contains("It loads nothing from another host, and reads only from that account"), "own: the page says so");
+            // The agent of a task sequence has no MDM pack, so it asks GitHub for nothing.
+            string ts = Doc(Path.Combine("src", "AgentTs.cs"));
+            T.Check(!ts.Contains("MdmPack") && !ts.Contains("PolicyVice") && p.Contains("The agent in a task sequence asks GitHub for nothing"), "own: the task sequence agent and GitHub");
+            // Web requests are made in three places only, as Check it yourself says.
+            int made = 0;
+            foreach (string f in SourceFiles())
+            {
+                if (!Regex.IsMatch(Doc(f), @"WebRequest\.Create|new WebClient|new HttpClient")) continue;
+                made++;
+                string name = Path.GetFileName(f);
+                T.Check(name == "GitHub.cs" || name == "Ui.Usage.cs" || name == "Remote.cs", "own: a web request is made in " + name);
+            }
+            T.Eq(3, made, "own: three files make web requests");
+            T.Check(p.Contains("`src/GitHub.cs`") && p.Contains("`src/Ui.Usage.cs`") && p.Contains("`Http.Request` in `src/Remote.cs`"), "own: the page names them");
+        }
+
+        static List<string> SourceFiles()
+        {
+            List<string> l = new List<string>();
+            l.AddRange(Directory.GetFiles("src", "*.cs"));
+            l.AddRange(Directory.GetFiles("agent", "*.ps1"));
+            l.Sort(StringComparer.Ordinal);
+            return l;
+        }
+
+        // The hosts the source names with http or https that TrackVice itself never asks, each with the reason.
+        static readonly string[][] NotAsked =
+        {
+            new string[] { "schemas.microsoft.com", "the XML namespace of a scheduled task" },
+            new string[] { "adaptivecards.io", "the schema name inside an alert card" },
+            new string[] { "officecdn.microsoft.com", "a comment on the Office channel read from the registry" },
+            new string[] { "learn.microsoft.com", "comments that name Microsoft's documentation" },
+            new string[] { "microsoft.com", "the device code page, opened in the browser" },
+            new string[] { "login.microsoft.com", "a made-up sign-in page for screenshots" },
+            new string[] { "intune.microsoft.com", "portal links, opened in the browser" },
+            new string[] { "portal.azure.com", "portal links, opened in the browser" },
+            new string[] { "dc.services.visualstudio.com", "the default of a connection string without an endpoint; this build's string names its own" },
+            new string[] { "northeurope.livediagnostics.monitor.azure.com", "in the connection string, but only IngestionEndpoint is read" },
+            new string[] { "vault.azure.cn", "Key Vault in Azure China: the page says national clouds have their own names" },
+            new string[] { "vault.usgovcloudapi.net", "Key Vault in Azure US Government: the same" },
+        };
+
+        // The hosts in the tables of docs/YOUR-ENVIRONMENT.md: `host`, `<account>.suffix` or `*.suffix`. A placeholder
+        // or a star gives the suffix with its dot.
+        static List<string> PageHosts(string page)
+        {
+            List<string> l = new List<string>();
+            foreach (Match m in Regex.Matches(page, @"`((?:<[a-z]+>|\*)?[a-z0-9.-]+\.(?:com|net))`"))
+            {
+                string h = Regex.Replace(m.Groups[1].Value, @"^(<[a-z]+>|\*)", "");
+                if (!l.Contains(h)) l.Add(h);
+            }
+            return l;
+        }
+
+        static bool Covered(string host, List<string> pageHosts)
+        {
+            foreach (string h in pageHosts)
+            {
+                if (h.StartsWith(".", StringComparison.Ordinal) ? host.EndsWith(h, StringComparison.Ordinal) || host == h.Substring(1) : host == h) return true;
+            }
+            return false;
+        }
+
+        // The page and the source agree on the addresses: every host of the page is in the source, and every host the
+        // source names with http or https is on the page, is made up, is this PC, or is in NotAsked with its reason.
+        static void Addresses()
+        {
+            string path = Path.Combine("docs", "YOUR-ENVIRONMENT.md");
+            if (!File.Exists(path)) return;
+            List<string> pageHosts = PageHosts(Doc(path));
+            T.Check(pageHosts.Count >= 9, "addresses: the hosts of the page are read (" + pageHosts.Count + ")");
+            StringBuilder all = new StringBuilder();
+            List<string> files = SourceFiles();
+            T.Check(files.Count > 300, "addresses: the source is read (" + files.Count + ")");
+            foreach (string f in files) all.Append(Doc(f)).Append('\n');
+            string source = all.ToString();
+            foreach (string h in pageHosts)
+                T.Check(source.Contains("\"" + h + "\"") || source.Contains("//" + h + "/") || source.Contains("\"" + h) || source.Contains("https://" + h), "addresses: the source names " + h);
+            Dictionary<string, int> seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (Match m in Regex.Matches(source, @"https?://([A-Za-z0-9.\-]+)"))
+            {
+                string host = m.Groups[1].Value.TrimEnd('.', '-').ToLowerInvariant();
+                // A word without a dot is a placeholder in a comment or a piece of a pattern, such as https://server.
+                if (host.IndexOf('.') < 0) continue;
+                int c;
+                seen[host] = seen.TryGetValue(host, out c) ? c + 1 : 1;
+            }
+            T.Check(seen.Count > 15, "addresses: the hosts of the source are read (" + seen.Count + ")");
+            List<string> used = new List<string>();
+            foreach (string host in seen.Keys)
+            {
+                if (host == "127.0.0.1") continue;
+                // Made-up names: the reserved endings, and the customers of the demo and the examples.
+                if (host.EndsWith(".example", StringComparison.Ordinal) || host.EndsWith(".invalid", StringComparison.Ordinal)) continue;
+                if (Covered(host, pageHosts)) continue;
+                string why = null;
+                foreach (string[] n in NotAsked) if (n[0] == host) why = n[1];
+                if (why != null) used.Add(host);
+                T.Check(why != null, "addresses: " + host + " is on the page or has a reason not to be");
+            }
+            foreach (string[] n in NotAsked)
+                T.Check(used.Contains(n[0]) && n[1].Length > 10, "addresses: the reason for " + n[0] + " is still needed");
         }
 
         // What's new on the front page: one version, the one at the top of the changelog, in five lines or fewer.
@@ -128,6 +289,7 @@ namespace TrackVice.Tests
             string want = Section(s, "## I want to");
             string[][] rows =
             {
+                new string[] { "Know what leaves our network", "YOUR-ENVIRONMENT.md" },
                 new string[] { "See it work without installing anything", "QUICKSTART.md" },
                 new string[] { "Follow Autopilot at a customer", "QUICKSTART.md#the-short-way" },
                 new string[] { "Follow SCCM task sequences", "FEATURES.md#b-follow-sccm-task-sequences" },
