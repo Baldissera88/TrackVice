@@ -254,6 +254,31 @@ namespace TrackVice
                 return "No task sequence step has run for " + quietMinutes + " minutes.";
             return null;
         }
+
+        // The same, for the running agent: the quiet time is the time that passed since it last saw a step change
+        // (QuietWatch), not the clock against the time of the last step. A clock that is set between two steps, as
+        // happens in Windows PE and at the first start of Windows, then does not end the agent early.
+        public static string Check(Session s, TimeSpan quietFor, int quietMinutes)
+        {
+            bool any = false;
+            DateTime lastStep = DateTime.MinValue;
+            foreach (Item i in s.Items)
+            {
+                if (i.Kind != Kinds.Step) continue;
+                if (States.IsActive(i.State)) return null;
+                any = true;
+                if (i.LastUtc > lastStep) lastStep = i.LastUtc;
+            }
+            string ended = s.GetInfo("Task sequence ended");
+            DateTime t;
+            if (ended != null && DateTime.TryParse(ended, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t))
+            {
+                if (lastStep <= t.AddMinutes(1)) return "The task sequence ended: " + (s.GetInfo("Task sequence result") ?? "no result") + ".";
+            }
+            if (!any || quietMinutes <= 0) return null;
+            if (quietFor >= TimeSpan.FromMinutes(quietMinutes)) return "No task sequence step has run for " + quietMinutes + " minutes.";
+            return null;
+        }
     }
 
     // Starting and stopping the agent from task sequence steps. The host does the real work, so tests can fake it.
@@ -524,7 +549,12 @@ namespace TrackVice
                 catch (Exception) { }
                 EventWaitHandle stop = AgentGuard.StopEvent(WinAgentHost.StopName, Log);
                 try { if (folderReady) File.Delete(StopFile); } catch (Exception) { }
-                try { return Loop(o, stop); }
+                try { return Loop(o, stop, new AgentRunHost(), null); }
+                catch (Exception ex)
+                {
+                    Log(AgentEnd.Mark + "it failed. " + AgentEnd.Describe(ex));
+                    throw;
+                }
                 finally
                 {
                     if (stop != null) stop.Dispose();
@@ -534,18 +564,33 @@ namespace TrackVice
             }
         }
 
-        static int Loop(AgentOptions o, EventWaitHandle stop)
+        // h: the clock, the engine and the store. stateFolders: where the state is kept, or null for the device's own
+        // folders (tests give a folder of their own and a log).
+        public static int Loop(AgentOptions o, EventWaitHandle stop, AgentRunHost h, List<string> stateFolders)
         {
-            bool pe = InWinPE;
-            ISessionStore store = Stores.Open(o.Upload);
+            return Loop(o, stop, h, stateFolders, null);
+        }
+
+        public static int Loop(AgentOptions o, EventWaitHandle stop, AgentRunHost h, List<string> stateFolders, Action<string> logTo)
+        {
+            Action<string> Log = logTo ?? TsAgent.Log;
+            bool pe = stateFolders == null && InWinPE;
+            ISessionStore store = h.Open(o.Upload);
             HashSet<string> secured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            List<string> folders = Secured(StateFolders(), secured);
+            List<string> folders = stateFolders ?? Secured(StateFolders(), secured);
             TsState state = TsState.Load(folders);
-            string sid = TsId.Derive(o.Id, new WmiDeviceId()) ?? state.Id ?? Guid.NewGuid().ToString("N");
+            string sid = TsId.Derive(o.Id, stateFolders == null ? new WmiDeviceId() : null) ?? state.Id ?? Guid.NewGuid().ToString("N");
             state.Id = sid;
             state.Remember(Environment.MachineName);
             state.Save(folders);
-            DateTime started = DateTime.UtcNow, until = started.AddHours(o.KeepHours);
+            DateTime started = h.UtcNow;
+            // The longest stay, the quiet time and the clock are measured in time that passed (AgentTicks), so a clock
+            // that is set while the agent runs changes none of them.
+            long startMs = h.TickMs;
+            QuietWatch quietWatch = new QuietWatch();
+            ClockJump clock = new ClockJump();
+            CycleGuard guard = new CycleGuard(Log);
+            DateTime? offTold = null;
             Log("Agent " + Program.Version + " started " + (pe ? "in WinPE" : "in Windows") + ", session " + sid + ", uploading to " + store.Title);
 
             AgentCadence.LowerPriority(Log);
@@ -572,17 +617,27 @@ namespace TrackVice
             state.Changed = delegate { state.Save(folders); };
             // The owner of the device's summary is shared with an installed agent on the same device: the newest session has it.
             LiveViewWriter live = o.Once ? null : Agent.LiveFor(state, new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, false, o.UpdateKey, o.UpdateLink, o.Upload, Log);
-            using (Engine e = Engine.ForLive(0, !pe, !pe, 2000))
+            using (Engine e = h.NewEngine(!pe, !pe))
             {
                 while (true)
                 {
-                    DateTime now = DateTime.UtcNow;
-                    try { e.Apply(e.Poll()); }
+                    // One cycle. What it throws is logged and the next cycle goes on (CycleGuard).
+                    try
+                    {
+                    DateTime now = h.UtcNow;
+                    long tick = h.TickMs;
+                    TimeSpan jump = clock.Note(now, tick);
+                    if (jump != TimeSpan.Zero)
+                    {
+                        a.ClockMoved(jump);
+                        Log(ClockJump.Text(jump) + " The agent goes on: its waiting is not measured with the clock.");
+                    }
+                    try { h.Read(e); }
                     catch (Exception ex) { Log("Reading failed: " + ex.Message); }
                     cost.Cycle(e, a, now, false);
                     // The name changes when WinPE gives way to Windows, and may change again later.
                     string name = Environment.MachineName;
-                    if (++cycles % 15 == 0 && pe)
+                    if (++cycles % 15 == 0 && pe && stateFolders == null)
                     {
                         List<string> f = Secured(StateFolders(), secured);
                         if (f.Count != folders.Count) { folders = f; state.Save(folders); }
@@ -592,10 +647,16 @@ namespace TrackVice
                     string earlier = state.Earlier(name);
                     if (earlier != null) e.S.SetInfo("Earlier names", earlier);
 
-                    string why = StopAsked(stop) ? "Asked to stop." : TsEnd.Check(e.S, now, started, QuietMinutes);
-                    if (why == null && now >= until) why = "Time is up after " + o.KeepHours + " hours.";
+                    string why = StopAsked(stop) ? "Asked to stop." : TsEnd.Check(e.S, quietWatch.Note(e.S, tick), QuietMinutes);
+                    if (why == null && tick - startMs >= o.KeepHours * 3600000L) why = "Time is up after " + o.KeepHours + " hours.";
                     bool last = o.Once || why != null;
+                    // The clock as the storage measured it, also for the text of a TLS failure: Windows PE is where a
+                    // wrong clock is most common.
+                    DeviceClock.FromStore(store, e.S);
+                    Agent.NoteClock(store, e.S);
                     if (live != null) Agent.LiveStamp(live, e.S);
+                    // Windows shuts down, as between the steps of a task sequence: upload at once, so the list says it is off.
+                    if (!last && OffTime.ShuttingDown(e.S, ref offTold)) a.Cycle(e.S, now, o, true);
                     if (a.Cycle(e.S, now, o, last) && a.Uploads == 1) Log("First upload done, " + e.S.Items.Count + " items.");
                     if (a.LastError != shownError)
                     {
@@ -607,7 +668,7 @@ namespace TrackVice
                     {
                         try
                         {
-                            if (last) live.Final(e.S, now, idle, a.UploadTimes, delegate { return DateTime.UtcNow; });
+                            if (last) live.Final(e.S, now, idle, a.UploadTimes, delegate { return h.UtcNow; });
                             else live.Tick(e.S, now, idle, a.LastError != null, a.UploadTimes);
                         }
                         catch (Exception ex) { Log("Live view: " + ex.Message); }
@@ -622,16 +683,29 @@ namespace TrackVice
                         if (history != null && history.Pending)
                         {
                             EventWaitHandle wait = stop;
-                            history.Flush(e.S, delegate { return DateTime.UtcNow; }, 3, delegate (TimeSpan t) { if (wait != null) wait.WaitOne(t); else Thread.Sleep(t); });
+                            history.Flush(e.S, delegate { return h.UtcNow; }, 3, delegate (TimeSpan t) { if (wait != null) wait.WaitOne(t); else h.Sleep((int)t.TotalMilliseconds); });
                         }
                         cost.Cycle(e, a, now, true);
-                        if (why != null) Log(why + " Last upload " + (a.LastError == null ? "done." : "failed: " + a.LastError));
+                        if (why != null) Log(AgentEnd.Mark + why + " Last upload " + (a.LastError == null ? "done." : "failed: " + a.LastError));
                         // A finished task sequence: the next one on this device starts with fresh names.
                         if (why != null && why.StartsWith("The task sequence ended", StringComparison.Ordinal)) TsState.Delete(folders);
                         break;
                     }
+                    guard.Worked();
+                    }
+                    catch (Exception ex)
+                    {
+                        guard.Fail(ex);
+                        // /agent /once has one cycle, and it failed. Nor does a failing agent stay past its longest stay.
+                        if (o.Once) throw;
+                        if (h.TickMs - startMs >= o.KeepHours * 3600000L)
+                        {
+                            Log(AgentEnd.Mark + "Time is up after " + o.KeepHours + " hours, and its cycles fail.");
+                            break;
+                        }
+                    }
                     if (stop != null) stop.WaitOne(2000);
-                    else Thread.Sleep(2000);
+                    else h.Sleep(2000);
                 }
             }
             return a.LastError == null ? 0 : 1;

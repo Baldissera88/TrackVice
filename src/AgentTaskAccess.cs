@@ -99,5 +99,11 @@ namespace TrackVice
         {
             Use(delegate (object task) { Call(task, "SetSecurityDescriptor", sddl, 0); return null; });
         }
+
+        // The definition of the task as XML, or null.
+        public string ReadXml()
+        {
+            return Use(delegate (object task) { return task.GetType().InvokeMember("Xml", BindingFlags.GetProperty, null, task, null); }) as string;
+        }
     }
 }
