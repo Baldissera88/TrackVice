@@ -1977,6 +1977,7 @@ namespace TrackVice
                 if (!demo && kind == RemoteDialog.Agents && d.Catalog != null) SetupSawList(d.Listed);
                 if (!demo)
                 {
+                    if (kind == RemoteDialog.Intune && d.Catalog != null) SetupSawIntuneList();
                     if (kind == RemoteDialog.Intune) { intuneCatalog = d.Catalog; graph = d.Graph; KeepSignIn(graph); if (intuneNames == null) LoadIntuneNames(false); }
                     else if (kind == RemoteDialog.Agents) agentCatalog = d.Catalog;
                     else sccmCatalog = d.Catalog;
@@ -2196,6 +2197,7 @@ namespace TrackVice
             }
             if (start.Compact) ToggleCompact();
             Form page = null;
+            SetupPaths.NewLayout = NewLayout;
             if (NewLayout && ShellPages.Is(start.Page))
             {
                 // A page that fails to show still gives a picture and an exit, with the reason on stderr.

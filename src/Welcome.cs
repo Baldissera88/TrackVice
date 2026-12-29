@@ -33,9 +33,20 @@ namespace TrackVice
         bool ListOpened { get; }
     }
 
-    public sealed class FixedSetupFacts : ISetupFacts
+    // For a PC whose customers are all read from Intune: there is no agent to test, and the list to open is another one.
+    public interface IIntuneFacts
+    {
+        bool OnlyIntune { get; }
+        bool IntuneListOpened { get; }
+    }
+
+    public sealed class FixedSetupFacts : ISetupFacts, IIntuneFacts
     {
         public bool Storage, Customer, Upload, List;
+        public bool Intune, IntuneList;
+
+        public bool OnlyIntune { get { return Intune; } }
+        public bool IntuneListOpened { get { return IntuneList; } }
 
         public FixedSetupFacts(bool storage, bool customer, bool upload, bool list)
         {
@@ -63,7 +74,7 @@ namespace TrackVice
     {
         public const string Storage = "storage", Customer = "customer", Test = "test", Follow = "follow";
         public const string Own = "own", Customers = "customers";
-        public const string AudiencePref = "SetupFor", UploadPref = "SetupUploadSeen", ListPref = "SetupListOpened", HiddenPref = "SetupHidden";
+        public const string AudiencePref = "SetupFor", UploadPref = "SetupUploadSeen", ListPref = "SetupListOpened", HiddenPref = "SetupHidden", IntuneListPref = "SetupIntuneListOpened";
 
         public static List<SetupStep> Steps(string audience, ISetupFacts f)
         {
@@ -88,12 +99,19 @@ namespace TrackVice
                 own ? "One window: storage, a code and the platform script for your tenant. Then the first device. About 10 minutes."
                     : "One window: storage, the customer code, the platform script in the customer's tenant, then the first device. About 10 minutes.",
                 own ? "Set up your organization" : "Set up a customer", f.CustomerMade));
-            l.Add(Step(Test, "Test with one device",
-                "Install the agent on one test PC or virtual machine with the " + (own ? "code" : "customer code") + ", and check that it uploads. The guide says what to look for.",
-                "Open the guide", f.UploadSeen));
-            l.Add(Step(Follow, "Open the device list",
-                "A device shows up in the list during device setup, and you can watch it as if you sat at it.",
-                "Open the device list", f.ListOpened));
+            IIntuneFacts only = f as IIntuneFacts;
+            if (only != null && f.CustomerMade && only.OnlyIntune)
+                l.Add(Step(Follow, GetStarted.ListTitle, own ? "The Autopilot devices of your organization, as Intune reports them, after a sign-in. No program is installed on them." : GetStarted.ListText,
+                    GetStarted.ListButton, only.IntuneListOpened));
+            else
+            {
+                l.Add(Step(Test, "Test with one device",
+                    "Install the agent on one test PC or virtual machine, and check that it uploads. The guide says what to look for.",
+                    "Open the guide", f.UploadSeen));
+                l.Add(Step(Follow, "Open the device list",
+                    "A device shows up in the list during device setup, and you can watch it as if you sat at it.",
+                    "Open the device list", f.ListOpened));
+            }
             foreach (SetupStep st in l) st.Text += SetupNeeds.StepNeeds(st.Id);
             // Without a storage step, the customer step also needs what the storage needs.
             if (!hostedOffered) foreach (SetupStep st in l) if (st.Id == Customer) st.Text += " It also needs an Azure account with Contributor on the subscription that keeps the data, or Storage Account Contributor on an existing account.";

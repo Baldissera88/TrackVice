@@ -871,7 +871,7 @@ namespace TrackVice
             List<string> l = new List<string>();
             if (s.Destination == SetupDestinations.Intune)
             {
-                l.Add("Choose " + s.Customer + " at the top, then open Devices > Intune / cloud > Autopilot in Intune.");
+                l.Add("Choose " + s.Customer + " at the top, then open " + SetupPaths.AutopilotList + ".");
                 l.Add("Enroll or reset one device with Autopilot. It shows up when Intune knows it.");
                 return l;
             }

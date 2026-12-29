@@ -27,6 +27,11 @@ namespace TrackVice
 
         public const string Promise = "Set up a customer once, and you can watch every new Windows device of that customer install, step by step, from this PC. It takes about 10 minutes.";
 
+        // The two quick looks beside it, which need no setup: nothing is installed, and no customer is made.
+        public const string LookTitle = "Sign in and see your Autopilot devices", LookText = "About 3 minutes. An account that can read devices in Intune is enough. Nothing is installed and nothing is changed.";
+        public const string DemoTitle = "Look around (demo)", DemoText = "Play a made-up Autopilot deployment. Nothing on this PC or in Intune is used.";
+        public const string WhatItReads = "Following devices only reads. Set up a customer says what it makes before it makes it.";
+
         // True when the start page should be the one with Set up a customer as its only main button: the welcome would
         // show, and this PC has no customer and no storage yet.
         public static bool Show(bool welcomeShows, int customers, bool storageReady)

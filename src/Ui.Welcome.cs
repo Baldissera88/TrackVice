@@ -208,16 +208,21 @@ namespace TrackVice
             get { return mode; }
         }
 
+        // Back on More choices goes to the first page, when that is where it was opened.
+        bool fromFirst;
+
         public void ShowChoices()
         {
+            fromFirst = mode == First;
             mode = Choices;
             Clear();
-            Add(new WelcomeHead("Welcome to TrackVice", "TrackVice follows deployments while they happen: SCCM task sequences, Autopilot with the Enrollment Status Page, and Intune apps, scripts and policies. It only reads. How do you want to start?"));
+            Add(new WelcomeHead("Welcome to TrackVice", "TrackVice follows deployments while they happen: SCCM task sequences, Autopilot with the Enrollment Status Page, and Intune apps, scripts and policies. " + FirstRun.WhatItReads + " How do you want to start?"));
             Add(Card(Glyphs2.Device, "Follow this PC", "Watch what deploys on this PC right now, with the log line behind every step.", "device"));
             Add(Card(Glyphs2.Apps, "Follow devices from my PC", "Follow Autopilot and task sequences on other devices. Set up once for your own organization or for customers.", "setup"));
             Add(Card(Glyphs2.Folder, "Open logs or a session", "Read a folder of logs from a device, such as a collected zip, or a session someone saved.", "open"));
             Add(Card(Glyphs.Watch, "Look around", "Play a made-up Autopilot deployment. Nothing on this PC or in Intune is used.", "demo"));
             FlowLayoutPanel foot = Foot();
+            if (fromFirst) foot.Controls.Add(Small("Back", delegate { ShowFirst(); }));
             FlatButton not = Small("Don't show again", delegate { if (NotAgain != null) NotAgain(this, EventArgs.Empty); });
             foot.Controls.Add(not);
             foot.Controls.Add(Small("Recent devices", delegate { if (RecentClicked != null) RecentClicked(this, EventArgs.Empty); }));
@@ -232,9 +237,14 @@ namespace TrackVice
             mode = First;
             Clear();
             Add(new WelcomeHead("Welcome to TrackVice", FirstRun.Promise));
+            // On a line of its own, above the two quick looks.
             WelcomeCard go = Card(Glyphs2.Device, "Set up a customer", "One window takes you through it: where devices send their progress, the sign-in, the customer and which devices get the agent. It ends when the first device shows up. Your own organization counts as a customer.", "wizard");
             go.Primary = true;
+            go.Tag = "wide";
             Add(go);
+            // The fast looks, up front: neither needs a setup.
+            Add(Card(Glyphs.Search, FirstRun.LookTitle, FirstRun.LookText, "autopilot"));
+            Add(Card(Glyphs.Watch, FirstRun.DemoTitle, FirstRun.DemoText, "demo"));
             FlowLayoutPanel foot = Foot();
             foot.Controls.Add(Small("I just want to follow this PC", delegate { if (Chosen != null) Chosen("device"); }));
             foot.Controls.Add(Small("More choices", delegate { ShowChoices(); }));
@@ -470,7 +480,7 @@ namespace TrackVice
     }
 
     // What Get started looks at on this PC.
-    public sealed class LiveSetupFacts : ISetupFacts
+    public sealed class LiveSetupFacts : ISetupFacts, IIntuneFacts
     {
         public bool StorageReady
         {
@@ -489,7 +499,7 @@ namespace TrackVice
             }
         }
 
-        // A customer made with Add customer has a customer code kept on this PC.
+        // A customer that is set up, whichever way: storage, a file share, Intune only or Status through Intune.
         public bool CustomerMade
         {
             get
@@ -497,11 +507,25 @@ namespace TrackVice
                 try
                 {
                     foreach (Customer c in CustomerUi.Book.All)
-                        if (CustomerCodes.Load(YourStorageUi.Secrets, c.Name) != null) return true;
+                        if (CustomerReady.Done(c)) return true;
                 }
                 catch (Exception) { }
                 return false;
             }
+        }
+
+        public bool OnlyIntune
+        {
+            get
+            {
+                try { return CustomerReady.OnlyIntune(CustomerUi.Book.All); }
+                catch (Exception) { return false; }
+            }
+        }
+
+        public bool IntuneListOpened
+        {
+            get { return Prefs.GetBool(GettingStarted.IntuneListPref, false); }
         }
 
         public bool UploadSeen
@@ -666,7 +690,9 @@ namespace TrackVice
 
         void WelcomeChoice(string id)
         {
-            if (id != "setup") Remember(WelcomeGate.SeenPref, "1");
+            // A quick look from the first page sets nothing up: the first page is there again at the next start.
+            bool look = WelcomeVisible && welcome.Mode == WelcomePage.First && (id == "autopilot" || id == "demo");
+            if (id != "setup" && !look) Remember(WelcomeGate.SeenPref, "1");
             switch (id)
             {
                 case "device":
@@ -676,6 +702,10 @@ namespace TrackVice
                 case "setup":
                     Remember(WelcomeGate.SeenPref, "1");
                     ShowWelcome(WelcomePage.Checklist);
+                    break;
+                case "autopilot":
+                    // The welcome page stays behind the list, for what comes after the look.
+                    OpenRemote(RemoteDialog.Intune);
                     break;
                 case "open":
                     ContextMenuStrip m = Menus.New(theme);
@@ -710,6 +740,8 @@ namespace TrackVice
                     OpenSetupWizard();
                     break;
                 case GettingStarted.Test:
+                    // A file share customer has no customer code to test with: the guide has the test for it.
+                    if (TestCode() == null && CustomerUi.Book.All.Exists(delegate (Customer x) { return CustomerCards.IsShare(x); })) { OpenLink(AgentGuide + "#test-on-one-device-first"); break; }
                     using (TestVmDialog d = new TestVmDialog(theme, a == GettingStarted.Own, TestCode()))
                     {
                         d.ShowDialog(this);
@@ -717,7 +749,8 @@ namespace TrackVice
                     }
                     break;
                 case GettingStarted.Follow:
-                    OpenRemote(RemoteDialog.Agents);
+                    IIntuneFacts only = SetupFacts as IIntuneFacts;
+                    OpenRemote(only != null && only.OnlyIntune ? RemoteDialog.Intune : RemoteDialog.Agents);
                     break;
             }
             if (WelcomeVisible && welcome.Mode == WelcomePage.Checklist) ShowChecklist(welcome.ChecklistAudience ?? a);
@@ -751,6 +784,13 @@ namespace TrackVice
                 if (FirstRun.Arms(Prefs.GetBool(GettingStarted.UploadPref, false))) Remember(FirstRun.WhatNextArmedPref, "1");
                 Remember(GettingStarted.UploadPref, "1");
             }
+            UpdateSetupBar();
+        }
+
+        // The list Autopilot in Intune was read: the last step of a customer that is read from Intune only.
+        void SetupSawIntuneList()
+        {
+            Remember(GettingStarted.IntuneListPref, "1");
             UpdateSetupBar();
         }
 
@@ -827,6 +867,14 @@ namespace TrackVice
         // --page welcome, welcome-setup, gettingstarted (--select done for every step done), testvm.
         public static readonly string[] WelcomePages = { "welcome", "welcome-setup", "welcome-first", "gettingstarted", "gettingstarted-own", "setupbar", "testvm", "whatnext" };
 
+        // --select intune: a customer that is read from Intune only.
+        static FixedSetupFacts OnlyIntuneShot()
+        {
+            FixedSetupFacts f = new FixedSetupFacts(false, true, false, false);
+            f.Intune = true;
+            return f;
+        }
+
         Form ShotWelcome()
         {
             switch (start.Page)
@@ -837,7 +885,7 @@ namespace TrackVice
                 case "welcome-setup": ShowWelcome(WelcomePage.Audience); return null;
                 case "gettingstarted":
                 case "gettingstarted-own":
-                    setupFacts = start.Select == "done" ? new FixedSetupFacts(true, true, true, true) : new FixedSetupFacts(true, true, false, false);
+                    setupFacts = start.Select == "done" ? new FixedSetupFacts(true, true, true, true) : start.Select == "intune" ? OnlyIntuneShot() : new FixedSetupFacts(true, true, false, false);
                     ShowWelcome(WelcomePage.Choices);
                     ShowChecklist(start.Page == "gettingstarted-own" ? GettingStarted.Own : GettingStarted.Customers);
                     return null;

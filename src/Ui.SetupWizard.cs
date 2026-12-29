@@ -2547,7 +2547,7 @@ namespace TrackVice
                 string next = run.Work != null ? run.Work.Next + " " : "";
                 l.Add(new StatusCard(StatusCard.Kinds.Good, state.Customer + " is set up", next + "Choose " + state.Customer + " at the top, then open Autopilot in Intune to see its devices.", list));
                 if (Features.Mobile && Dest == SetupDestinations.Intune)
-                    l.Add(Row(Glyphs2.Device, MobileWizard.Summary(mobileSignIn), mobileSignIn ? "Mobile in the sidebar shows the phones and tablets of " + state.Customer + ". It only reads." : "The sign-in did not ask for it. Mobile in the sidebar asks the first time it is opened.", null));
+                    l.Add(Row(Glyphs2.Device, MobileWizard.Summary(mobileSignIn), mobileSignIn ? "Open " + SetupPaths.Phones + " for the phones and tablets of " + state.Customer + ". It only reads." : "The sign-in did not ask for it. Open " + SetupPaths.Phones + ": it asks the first time.", null));
             }
             else if (state.FirstDeviceSeen)
             {
@@ -2568,7 +2568,7 @@ namespace TrackVice
                 if (test != null) l.Add(Row(Glyphs2.Code, "Try it now", SetupWaiting.WhereToRun, CopyButtonText(SetupWaiting.CopyLabel, "test command", test)));
             }
             if (Features.Mobile && !(intuneOnly && Dest == SetupDestinations.Intune))
-                l.Add(Row(Glyphs2.Device, "Phones and tablets", "Open Mobile in the sidebar. It asks for its own sign-in the first time, and it only reads.", null));
+                l.Add(Row(Glyphs2.Device, "Phones and tablets", "Open " + SetupPaths.Phones + ". It asks for its own sign-in the first time, and it only reads.", null));
             List<string> steps = SetupWizard.TestSteps(state);
             const string first = "Test on one device first";
             if (steps.Count > 0 && steps[0].StartsWith(first, StringComparison.Ordinal))
@@ -2730,6 +2730,8 @@ namespace TrackVice
             Telemetry.Count("wizard_start");
             string after, name;
             SetupWizardDialog open;
+            // The window sends the person to pages by the names of the layout in use.
+            SetupPaths.NewLayout = NewLayout;
             try { open = make == null ? SetupWizardDialog.ForLive(theme) : SetupWizardDialog.ForLive(theme, make); }
             catch (SetupException ex) { Status(ex.Message); return; }
             if (open == null) { Status(SetupWizard.OpenAlready); return; }
