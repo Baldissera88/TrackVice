@@ -411,10 +411,36 @@ namespace TrackVice
             l.ListSeconds = OverviewListSeconds;
             if (sources.Count > 0 && overviewPage != null) overviewPage.StatusText = "Reading…";
             overviewLoading = true;
+            bool nothingYet = overviewSnap == null;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 OverviewSnapshot snap = null;
                 List<AttentionTile> tiles = null;
+                // Before the first read: the lists kept on this PC from the last time, so the window is not empty while
+                // the sources answer. Read from the disk here, away from the window.
+                if (nothingYet)
+                {
+                    OverviewSnapshot kept = null;
+                    try { kept = l.Kept(DateTime.UtcNow); }
+                    catch (Exception) { kept = null; }
+                    if (kept != null)
+                    {
+                        try
+                        {
+                            BeginInvoke((MethodInvoker)delegate
+                            {
+                                Safe.Run(delegate
+                                {
+                                    if (l != overviewLoader || overviewSnap != null) return;
+                                    overviewSnap = kept;
+                                    RenderOverview();
+                                    NotifySnapshot();
+                                });
+                            });
+                        }
+                        catch (Exception) { }
+                    }
+                }
                 try { snap = l.Read(DateTime.UtcNow, force); }
                 catch (Exception ex) { snap = new OverviewSnapshot(); snap.Problems.Add(ex.Message); }
                 tiles = OverviewAttention.Collect();
@@ -468,6 +494,7 @@ namespace TrackVice
         // "Updated 10:42, every minute." and "2 could not be read." The same words on both Overview pages.
         string SnapshotStatusText()
         {
+            if (overviewSnap != null && overviewSnap.KeptOnly && !overviewDemo) return overviewSnap.KeptStatus(DateTime.UtcNow);
             string st = overviewSnap == null ? (overviewLoading ? "Reading\u2026" : "") : overviewDemo ? (overviewSnap.Devices.Count > 0 ? "Demo data, made-up devices." : "") : "Updated " + Txt.LocalTime(overviewSnap.ReadUtc) + ", " + OverviewEvery + ".";
             if (overviewSnap != null && overviewSnap.Failed.Count > 0) st += " " + OverviewModel.ProblemLine(overviewSnap.Failed);
             else if (overviewSnap != null && overviewSnap.Problems.Count > 0) st += " " + overviewSnap.Problems.Count + " could not be read.";

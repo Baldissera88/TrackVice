@@ -847,6 +847,8 @@ namespace TrackVice
                 // A blob with a name TrackVice never writes, put there by anyone with the upload link, is not listed.
                 if (e.Name == null || !Stores.SafeName(e.Name) || !e.Name.EndsWith(".json.gz", StringComparison.OrdinalIgnoreCase)) continue;
                 RemoteDeployment d = AgentData.ToDeployment(e, now);
+                // A folder's version is the size and time of the file, which whoever writes the file can set.
+                if (!(store is FolderStore)) d.StoreTag = e.ETag;
                 if (d.LastUtc >= sinceUtc) l.Add(d);
             }
             l.Sort(delegate (RemoteDeployment a, RemoteDeployment b) { return b.LastUtc.CompareTo(a.LastUtc); });

@@ -403,19 +403,49 @@ namespace TrackVice
                 if (sig != signature) { entries.Clear(); signature = sig; }
             }
             DateTime from = range.FromUtc(nowUtc);
+            // What is due is read side by side, each source no longer than ListTimeout (3.1.6): one that does not answer
+            // delays no other. Its rows of the last read stay, and its answer is kept for the next read when it comes late.
+            List<IOverviewSource> due = new List<IOverviewSource>();
+            List<string> dueKeys = new List<string>();
+            List<Entry> before = new List<Entry>();
+            // In the order of the sources, as before: what was reused, and the place of each read.
+            List<object> order = new List<object>();
             foreach (IOverviewSource src in sources)
             {
                 if (src == null) continue;
                 string key = range.Id + "|" + (src.Customer ?? "") + "|" + (src.Kind ?? "");
                 Entry e;
-                lock (gate) entries.TryGetValue(key, out e);
+                bool out_;
+                lock (gate)
+                {
+                    entries.TryGetValue(key, out e);
+                    out_ = busy.Contains(key);
+                }
                 int every = Math.Max(1, src.RefreshSeconds - 2);
                 if (!force && e != null && nowUtc - e.ReadUtc < TimeSpan.FromSeconds(every))
                 {
                     r.Reused++;
-                    AddShown(r.Rows, e.Rows);
+                    order.Add(e);
                     continue;
                 }
+                if (out_)
+                {
+                    // Its last read has not come back yet: no second one is started.
+                    r.Failed.Add(new KeyValuePair<IOverviewSource, Exception>(src, new TimeoutException(NotAnswered(src))));
+                    if (e != null) order.Add(e);
+                    continue;
+                }
+                lock (gate) busy.Add(key);
+                order.Add(due.Count);
+                due.Add(src);
+                dueKeys.Add(key);
+                before.Add(e);
+            }
+            Entry[] got = new Entry[due.Count];
+            Exception[] failed = new Exception[due.Count];
+            Action<int> read = delegate (int i)
+            {
+                IOverviewSource src = due[i];
                 try
                 {
                     List<RemoteDeployment> l = src.List(from) ?? new List<RemoteDeployment>();
@@ -432,17 +462,52 @@ namespace TrackVice
                         o.Source = src;
                         n.Rows.Add(o);
                     }
-                    lock (gate) entries[key] = n;
+                    lock (gate)
+                    {
+                        // The sources changed while this read was out: its rows belong to no list any more.
+                        if (signature == sig) entries[dueKeys[i]] = n;
+                        got[i] = n;
+                    }
+                }
+                catch (Exception ex) { lock (gate) failed[i] = ex; }
+                finally { lock (gate) busy.Remove(dueKeys[i]); }
+            };
+            bool[] back = new bool[due.Count];
+            if (ListTimeout <= TimeSpan.Zero || due.Count == 0)
+            {
+                for (int i = 0; i < due.Count; i++) { read(i); back[i] = true; }
+            }
+            else back = TimedRuns.Run(due.Count, OverviewLoader.ListParallel, ListTimeout, read);
+            foreach (object at in order)
+            {
+                Entry kept = at as Entry;
+                if (kept != null) { AddShown(r.Rows, kept.Rows); continue; }
+                int i = (int)at;
+                Entry n;
+                Exception ex;
+                lock (gate) { n = got[i]; ex = failed[i]; }
+                if (n != null)
+                {
                     r.Read++;
                     AddShown(r.Rows, n.Rows);
+                    continue;
                 }
-                catch (Exception ex)
-                {
-                    r.Failed.Add(new KeyValuePair<IOverviewSource, Exception>(src, ex));
-                    if (e != null) AddShown(r.Rows, e.Rows);
-                }
+                if (ex == null && !back[i]) ex = new TimeoutException(NotAnswered(due[i]));
+                r.Failed.Add(new KeyValuePair<IOverviewSource, Exception>(due[i], ex ?? new TimeoutException(NotAnswered(due[i]))));
+                if (before[i] != null) AddShown(r.Rows, before[i].Rows);
             }
             return r;
+        }
+
+        // How long one source may take for its list before the others are shown without it.
+        public TimeSpan ListTimeout = TimeSpan.FromSeconds(20);
+        // The lists that are being read now, by their key.
+        readonly HashSet<string> busy = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        static string NotAnswered(IOverviewSource src)
+        {
+            string name = !string.IsNullOrEmpty(src.Customer) ? src.Customer : src.Kind == OverviewKinds.Sccm ? "SMS Provider" : "Storage";
+            return name + " did not answer in time.";
         }
 
         // The rows kept now for a range, without reading.
