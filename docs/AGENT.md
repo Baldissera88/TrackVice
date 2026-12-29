@@ -305,6 +305,7 @@ TrackVice reads Intune and Add customer writes to it with Microsoft Graph, after
 - The customer controls it: they can see it, change it and remove it.
 - It can be limited to the permissions TrackVice uses. The read permissions need no write permission at all.
 - Conditional Access and the sign-in logs can target it by name.
+- An approval of Microsoft Graph Command Line Tools is for every tool that uses that app, and for every user of the tenant within their own rights. An approval of your own app is for TrackVice only.
 - Some tenants block Microsoft Graph Command Line Tools, or ask for admin consent for it.
 
 Microsoft Graph Command Line Tools needs nothing made, which is why it is the default.
@@ -338,7 +339,8 @@ The first six only read. Each is asked for only when the feature that needs it i
 4. Open **Authentication > Add a platform > Mobile and desktop applications**, enter the redirect URI `http://localhost` and save. Open **Advanced settings**, set **Allow public client flows** to **Yes** and save (for the sign-in with a code).
 5. Open **API permissions > Add a permission > Microsoft Graph > Delegated permissions**. Add the permissions in the table, all of them to use Add customer, or only the first six to read.
 6. Choose **Grant admin consent**, or send the consent link to an administrator.
-7. In TrackVice, paste the Client ID in **Settings > Intune / cloud > Client ID**. Sign out there and sign in again, so that TrackVice uses the app. The Client ID is kept for the customer in use.
+7. Recommended: open **Enterprise apps > TrackVice > Properties**, set **Assignment required** to **Yes**, and assign the people who use TrackVice.
+8. In TrackVice, paste the Client ID in **Settings > Intune / cloud > Client ID**. Sign out there and sign in again, so that TrackVice uses the app. The Client ID is kept for the customer in use.
 
 ### The button that makes it
 
@@ -1243,7 +1245,7 @@ The session list gets one more value, `liveid` (the device's code), and the sess
 
 ## What is uploaded, and security
 
-One file per device session, `sessions/<id>.json.gz`, in the same format as a saved session, and the device's logs as `logs/<id>.zip`. It holds the computer name, the serial number, the user's name and sign-in name, the Autopilot profile and tenant, app and policy names, install command lines, exit codes and the log lines about them, the policy settings the MDM client set, and the output and error text of platform scripts. Install command lines and script output can hold secrets when a package passes them that way. The agent [masks](#masking-of-secrets) the ones it recognises, in the session and in the log files in the zip. Names are not masked, and neither is the MDM pack. Treat the container like the logs themselves. Everything that is collected, field by field: [PRIVACY.md](PRIVACY.md#what-the-agent-collects-on-a-device).
+One file per device session, `sessions/<id>.json.gz`, in the same format as a saved session, and the device's logs as `logs/<id>.zip`. It holds the computer name, the serial number, the user's name and sign-in name, the Autopilot profile and tenant, app and policy names, install command lines, exit codes and the log lines about them, the policy settings the MDM client set, and the output and error text of platform scripts. Install command lines and script output can hold secrets when a package passes them that way. The agent [masks](#masking-of-secrets) the ones it recognises, in the session and in the log files in the zip. Names are not masked, and neither is the MDM pack. Treat the container like the logs themselves. Everything that is collected, field by field: [PRIVACY.md](PRIVACY.md#what-the-agent-collects-on-a-device). The trust model: [SECURITY.md](../SECURITY.md#the-trust-model).
 
 | | |
 |---|---|

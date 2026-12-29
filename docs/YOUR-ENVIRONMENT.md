@@ -9,7 +9,7 @@ See also [SECURITY-SUMMARY.md](SECURITY-SUMMARY.md), [PRIVACY.md](PRIVACY.md) an
 - **No service.** TrackVice runs on your PC and your devices.
 - **No account.** No sign-up and no licence key.
 - **No upload to the author.** The agent sends to the links in its customer code: see [its table](#the-agent-on-a-device).
-- **No app of the author in your tenant.** You sign in with Microsoft's own public apps, Microsoft Graph Command Line Tools (Intune, Key Vault) and Microsoft Azure PowerShell (Azure), or an app registration of your own. The author holds no secret, key or token of yours.
+- **No app of the author in your tenant.** You sign in with Microsoft's own public apps, Microsoft Graph Command Line Tools (Intune, Key Vault) and Microsoft Azure PowerShell (Azure), or an app registration of your own. The author holds no key of yours. [What an approval covers](../SECURITY.md#the-trust-model).
 
 ## Where the data is
 

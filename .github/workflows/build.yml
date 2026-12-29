@@ -53,6 +53,10 @@ jobs:
         run: ./release-check.sh --no-tests
 
       - name: Run tests
+        env:
+          # One made-up deployment in the tests (golden: demo-autopilot-restarting) was written in this time zone, and
+          # its times differ in UTC.
+          TZ: Europe/Copenhagen
         run: ./tests/run.sh
 
       - name: Keep TrackVice.exe as an artifact
