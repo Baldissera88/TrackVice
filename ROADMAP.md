@@ -4,15 +4,9 @@ What is planned for the next version of TrackVice.
 
 Everything released so far is in CHANGELOG.md (latest: TrackVice 3.1.5).
 
-## In the next release: version and updates on the Start page
+## Signed files and support
 
-The same in every Vice tool: LogVice, TrackVice, PolicyVice, PxeVice, NotifyVice and PackVice. One shared part, so it looks, reads and works the same everywhere, and a fix in one tool reaches the others.
-
-- **The installed version on the Start page.** A small card at the top of the Start page (Home or Overview, in both layouts) shows the installed version, its build date and whether it is the MSI or the exe, for example "Installed: 3.1.0 (MSI), 16 December 2026".
-- **A check every time TrackVice opens.** TrackVice asks GitHub for the latest release right after the window is shown, in the background so the start is not slower, and also when an earlier check was recent. While TrackVice is open it still checks every 6 hours.
-- **The answer on the card, in plain words:** "Checking for updates…", "Up to date, checked at 08:41", "3.2.0 is ready" with **Update** and **What's new**, "GitHub could not be reached" with **Check again**, or "Updates are managed by your organization". **Check now** is always on the card.
-- **Update looks again on click**, so a release whose files were attached after it was published still installs.
-- **The same rules as today.** Only published releases, no pre-releases or drafts. The setting **Check for updates** and the policy `DisableUpdateCheck` stay in charge. Nothing about you or the PC is sent, only the request for the latest release. No check on the command line, in demo and screenshot runs, as SYSTEM, in Windows PE, during Windows setup or in a task sequence.
+First for customers: the release key that signs the list of hashes of each release (what it does: [docs/RELEASE.md](docs/RELEASE.md#the-release-key)), and then code signing ([below](#3-signed-files-no-unknown-publisher-warning)). What is supported today: [docs/SUPPORT.md](docs/SUPPORT.md).
 
 ## Mobile, next steps
 
@@ -20,7 +14,7 @@ Mobile is read only in 3.1. Planned next:
 
 - **Sync now** for a phone, to ask Intune to check it in. It needs the write permission `DeviceManagementManagedDevices.PrivilegedOperations.All`, so it comes behind its own opt-in, and the page stays read only until it is turned on.
 - **More explained error codes** for apps and profiles on Android and iOS/iPadOS.
-- **Setting-level detail** for Settings catalog profiles, and the names of enrolment profiles.
+- **Setting-level detail** for Settings catalog profiles, and the names of enrollment profiles.
 
 ## 1. First use in a few minutes: Quick start
 
@@ -38,7 +32,7 @@ A first-time user goes from install to watching a first deployment in four steps
 
 ## 2. Upload link that can be revoked: a create-only SAS bound to a stored access policy
 
-TrackVice-hosted storage is not the plan: the uploads stay in storage that you or the customer own. The upload link in the customer code becomes create-only: a SAS bound to the customer's stored access policy that can add files but not read, list, replace or delete them, so a customer code that leaks cannot change what devices uploaded, and **New links** stops it within 30 seconds without touching the other customers.
+TrackVice-hosted storage is not the plan: the uploads stay in storage that you or the customer own. The upload link in the customer code becomes create-only: a SAS bound to the customer's stored access policy that can add files but not read, list, replace or delete them, so a customer code that leaks cannot change what devices uploaded, and **Make new links** stops it within 30 seconds without touching the other customers.
 
 ## 3. Signed files: no "unknown publisher" warning
 
@@ -53,7 +47,7 @@ Today the files are not code signed, so Windows SmartScreen and the UAC prompt w
 
 LogVice and PolicyVice for a device that is not this PC are done in 2.6.0: the agent sends an MDM pack with the MDM event logs and a PolicyVice snapshot, and the buttons under the finding open them. What is left:
 
-- **PolicyVice reaches the device through Hosted storage, signed.** Today the agent uses a PolicyVice installed on the device, or downloads `PolicyVice.exe` from its GitHub release and checks it against that release's `SHA256SUMS.txt`. Update the agents should also put PolicyVice.exe in Hosted storage with a manifest signed by your update signature, and the agent should run only a copy whose signature checks out, the same protection its own updates have.
+- **PolicyVice reaches the device through Hosted storage, signed.** Today the agent uses a PolicyVice installed on the device or, only when that is turned on, downloads `PolicyVice.exe` from its GitHub release and checks it against that release's `SHA256SUMS.txt`. Update the agents should also put PolicyVice.exe in Hosted storage with a manifest signed by your update signature, and the agent should run only a copy whose signature checks out, the same protection its own updates have.
 - **A file share or your own web server** as the place the devices send to gets the same: PolicyVice.exe and its signed manifest are published there too.
 
 ## 5. TrackVice Live, next steps
@@ -72,9 +66,3 @@ TrackVice Live is new in 2.8.0 ([docs/LIVE.md](docs/LIVE.md)). What comes after 
 Planned. Hosted storage, one storage account in your Azure for all your customers, is shown as coming later for new setups in 2.7.2. It is offered again when it is ready; PCs that have it set up keep using it until then.
 
 Wishes are welcome: in TrackVice, Help > Suggest a feature, or [Discussions](https://github.com/Baldissera88/TrackVice/discussions).
-
-## 7. TrackVice 3.0: a sidebar and a Reports page
-
-The main window moves from buttons along the top to a fixed sidebar on the left that can fold to icons: Overview, Watch, Devices, Customers, Reports and Vice tools, with Settings and Help at the bottom. The top keeps the search (Ctrl+K) and one time range (for example Last 7 days) that every card on the page follows. A new Reports page gathers what is spread out today: the customer report, statistics per customer and profile, and exports. Cards get a "View all" link to the full list behind them.
-
-The Vice look stays: the same colours as LogVice, PolicyVice and TrackVice Live, colour that means state (good, needs attention, failed) and not a kind of card, and no decoration that does not carry information. Mockups come first, before anything is built.

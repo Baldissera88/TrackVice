@@ -2,13 +2,13 @@
 
 TrackVice is a program on your PC and, when you add it, an agent on your devices. There is no TrackVice service: no server of the author, no account and no licence check. A device sends what it sees only to the place you chose, by default a storage account in the customer's own Azure, or a file share in your network, and never to the author.
 
-See also [PRIVACY.md](PRIVACY.md) and [SECURITY.md](../SECURITY.md).
+See also [SECURITY-SUMMARY.md](SECURITY-SUMMARY.md), [PRIVACY.md](PRIVACY.md) and [SECURITY.md](../SECURITY.md). På dansk: [da/SIKKERHED.md](da/SIKKERHED.md).
 
 ## What there is not
 
-- **No service.** TrackVice runs on your PC and your devices, nowhere else.
+- **No service.** TrackVice runs on your PC and your devices.
 - **No account.** No sign-up and no licence key.
-- **No upload to the author.** The agent sends to the links in its customer code. It can also ask GitHub for one download: see [the agent's table](#the-agent-on-a-device).
+- **No upload to the author.** The agent sends to the links in its customer code: see [its table](#the-agent-on-a-device).
 - **No app of the author in your tenant.** You sign in with Microsoft's own public apps, Microsoft Graph Command Line Tools (Intune, Key Vault) and Microsoft Azure PowerShell (Azure), or an app registration of your own. The author holds no secret, key or token of yours.
 
 ## Where the data is
@@ -35,7 +35,7 @@ Your PC keeps copies: [On your PC](PRIVACY.md#on-your-pc). The page of [TrackVic
 | Your SMS Provider | You | WMI queries, when you follow task sequences | Do not connect |
 | Your file share | You | Reading the uploads; writing the agent's files | Do not use a share |
 | `api.github.com`, `github.com`, `*.githubusercontent.com` | GitHub, with the author's public releases | The newest version, at every start and every 6 hours. Downloads you choose. Nothing about you or your devices is sent | **Settings > Updates** stops the check. `DisableUpdateCheck` = 1 stops the downloads too |
-| `northeurope-2.in.applicationinsights.azure.com` | The author's Azure Application Insights | [Anonymous usage data](PRIVACY.md#anonymous-usage-data), once a day, **only after you turn it on** | Leave it off, or `DisableUsageData` = 1 |
+| `northeurope-2.in.applicationinsights.azure.com` | The author's Azure Application Insights | [Usage data](PRIVACY.md#usage-data-optional), with a random install ID and no names, once a day, **only after you turn it on** | Leave it off, or `DisableUsageData` = 1 |
 
 Both policy values are DWORDs under `HKLM\SOFTWARE\Policies\TrackVice`; the ADMX files are in [policy/](../policy/). When a storage account's name cannot be found, TrackVice asks `login.microsoftonline.com`, without a sign-in, to see whether the network is there. Links you click, and the Microsoft sign-in page, open in your browser.
 
@@ -45,15 +45,15 @@ Both policy values are DWORDs under `HKLM\SOFTWARE\Policies\TrackVice`; the ADMX
 |---|---|---|---|
 | The place in its customer code: `<account>.blob.core.windows.net`, or `\\server\share` | You or the customer | Uploads of the session and logs; reads of its signed updates, settings and requests | Remove the agent |
 | The alert link | The Teams channel, or other webhook, you chose | A post when something fails and when the deployment is done | Leave the link empty |
-| `api.github.com`, `github.com`, `*.githubusercontent.com` | GitHub, with the author's public releases | The download of `PolicyVice.exe` for the [MDM pack](AGENT.md#the-mdm-pack), only when the device has MDM errors and no PolicyVice 2.1.0 or later. Nothing about the device is sent | `$MdmPack = $false` in the script (`/no-mdm-pack`), **Send the MDM pack** off in Update the agents, or `DisableUpdateCheck` = 1 on the device |
+| `api.github.com`, `github.com`, `*.githubusercontent.com` | GitHub, with the author's public releases | **Nothing, unless you turn it on.** Then: the download of `PolicyVice.exe` for the [MDM pack](AGENT.md#the-mdm-pack), when the device has MDM errors and no PolicyVice 2.1.0 or later. Nothing about the device is sent | Off by default. `DisableUpdateCheck` = 1 on the device always stops it. `$MdmPack = $false` in the script (`/no-mdm-pack`) stops the whole pack |
 
-The agent in a task sequence asks GitHub for nothing. No agent sends usage data. With **Status through Intune** no TrackVice program is on the device. With **Turn on automatic time zone on new devices** ticked, the agent asks Windows to sync its clock, and Windows uses its own time server.
+Agents of 3.1.5 and older ask by default: run Update the agents. The agent in a task sequence asks GitHub for nothing. No agent sends usage data. With **Status through Intune** no TrackVice program is on the device. With **Turn on automatic time zone on new devices** ticked, the agent asks Windows to sync its clock, and Windows uses its own time server.
 
 ## Fully inside your network
 
 1. Read task sequences from your SCCM site, and add the agent with **A file share in your network**, in a task sequence or with the script.
 2. On the PCs with TrackVice, set `DisableUpdateCheck` = 1 and `DisableUsageData` = 1.
-3. In the script, set `$MdmPack = $false` and leave the alert link empty.
+3. Leave the alert link empty, and the download of PolicyVice off, as it is by default.
 4. Do not sign in to Intune or Azure.
 
 Then neither TrackVice nor the agent opens a connection to an address outside your network. What Windows does by itself, such as checking certificates, is not counted here.
@@ -72,7 +72,7 @@ Outbound only. The hosts are asked over HTTPS, TCP 443.
 | Azure storage: setup, Check my setup | Your PC | Also `management.azure.com` |
 | Azure storage: uploads, reads, TrackVice Live | Devices, your PC, viewers | `<account>.blob.core.windows.net` |
 | Key Vault | Your PC | `<vault>.vault.azure.net` |
-| Version check, downloads, PolicyVice | Your PC, devices | `api.github.com`, `github.com`, `*.githubusercontent.com` |
+| Version check, downloads | Your PC. Devices only with the PolicyVice download on | `api.github.com`, `github.com`, `*.githubusercontent.com` |
 | A file share | Devices, your PC | Your file server, SMB (TCP 445) |
 | SCCM | Your PC | Your SMS Provider, WMI: the ports Microsoft lists for the console |
 | Alerts | Devices | The host in your alert link |

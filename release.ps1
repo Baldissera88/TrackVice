@@ -412,7 +412,8 @@ $headText = $null
 if ($NotesHead) {
     $headText = [System.IO.File]::ReadAllText((Resolve-Path -Path $NotesHead).Path)
     $headText = [regex]::Replace($headText, '(?s)<!--.*?-->', '').Trim()
-    if ($headText -match '<[A-Za-z][^>`]*>') {
+    # <version> and <What was wrong ...> are placeholders; a few HTML tags may stay.
+    if ($headText -match '<(?!/?(?:img|br|a|b|p|kbd|details|summary)\b)[A-Za-z][^>`]*>') {
         throw "$NotesHead still has a placeholder: $($Matches[0])"
     }
 }

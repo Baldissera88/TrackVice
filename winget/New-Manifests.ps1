@@ -198,9 +198,9 @@ $localeManifest = @(
     'PackageName: TrackVice'
     "PackageUrl: https://github.com/$repo"
     'License: Vice Tools License (free to use)'
-    "LicenseUrl: https://github.com/$repo/blob/main/LICENSE"
+    "LicenseUrl: https://github.com/$repo/blob/v$version/LICENSE"
     'Copyright: Copyright (c) 2026 Daniel L. Baldissera'
-    'ShortDescription: Follows SCCM task sequences, SCCM apps and updates, Windows Autopilot and Intune apps on one device as they install.'
+    'ShortDescription: Follows SCCM task sequences, SCCM apps and updates, Windows Autopilot and Intune apps as they install, on one device or many.'
     'Description: |-'
     '  TrackVice shows one deployment on one Windows device as a live timeline: the phases, every step, app, update and policy in them, and what each one is doing now.'
     '  It reads smsts.log, the ConfigMgr client logs and WMI, the Enrollment Status Page tracking keys, the Intune Management Extension logs and the Autopilot and MDM event logs, and keeps the log line behind every step.'

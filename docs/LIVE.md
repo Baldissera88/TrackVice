@@ -43,7 +43,7 @@ The page updates by itself: every 15 to 30 seconds while the device works, more 
 
 Once per customer, in **Customers > Live view…** (or Ctrl+K, "Live view settings"):
 
-1. Choose **Turn on live view…**. TrackVice signs in to the customer's Azure (the same sign-in as New links in Customer code: Storage Account Contributor on the customer's storage account).
+1. Choose **Turn on live view…**. TrackVice signs in to the customer's Azure (the same sign-in as Make new links in Customer code: Storage Account Contributor on the customer's storage account).
 2. It reads the account key for this step only; the key is not kept.
 3. In the customer's storage account it makes the private containers `trackvice-live` and `trackvice-web`, sets their access policies, adds the lifecycle rule `trackvice-live-cleanup` (summaries are deleted 7 days after their last change, or 30 days when chosen in Keep data, next to `trackvice-cleanup`), publishes the page `trackvice-web/live/index.html`, and publishes `agent/live.json` signed by your PC.
 4. Agents 2.8 and newer read `agent/live.json` within 10 minutes and start writing.

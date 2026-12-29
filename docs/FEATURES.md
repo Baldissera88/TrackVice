@@ -8,10 +8,6 @@ New here? The [front page](../README.md) has the fastest first look, and the [qu
 
 ## Ways to follow a deployment
 
-**The fastest first look: sign in and read from Intune, nothing installed, about 3 minutes** ([A](#a-follow-intune-autopilot-devices-at-customers)). It shows the Autopilot devices Intune is setting up, as Intune reports them. For every step and log line of each device, live, you add the agent, a small program on each new device:
-
-Most people then use **Set up a customer**: one window from download to the first device, in about 10 minutes. It checks what your account may do first, continues where you stopped, and every step is safe to run twice. Each customer's data is kept in customer storage, a storage account in the customer's own Azure, so the customer holds it and nothing of its devices goes to your Azure. Read [QUICKSTART.md](QUICKSTART.md).
-
 Pick the path that fits. Each one stands on its own.
 
 | I want to | Setup | Go to |
@@ -31,7 +27,7 @@ Pick the path that fits. Each one stands on its own.
 
 **Without storage.** **Status through Intune**, on the same first page, adds the remediation **TrackVice status**, which reports each device's apps and setup steps about once an hour with no agent and nothing secret on the devices. It is in [WITHOUT-AZURE.md](WITHOUT-AZURE.md), with what it gives and leaves out, and with the web server of the customer's own that a PC with Hosted storage can set up.
 
-**Windows from earlier versions.** A PC that set up Hosted storage before also has the separate windows, such as **New customer with links** and **Own web server**. A new PC does not show them: [REFERENCE.md](REFERENCE.md#hosted-storage-and-the-separate-windows).
+**Windows from earlier versions.** A PC that set up Hosted storage before also has separate windows for it, such as **Own web server**. **New customer with links** in the classic Customers menu is the earlier guide. On a new PC, **Set up a customer** does it all: [REFERENCE.md](REFERENCE.md#hosted-storage-and-the-separate-windows).
 
 <img src="images/trackvice-agent-list.png" width="900" alt="Devices with the TrackVice agent">
 
@@ -53,10 +49,10 @@ The details, and doing it by hand, are in [AGENT.md, SCCM task sequences](AGENT.
 ### C. Follow this PC now (no setup)
 
 1. Download `TrackVice.exe` and start it **as administrator**. Without that, logs and registry keys that need administrator rights are left out.
-2. On the welcome page, choose **Follow this PC**. TrackVice reads the PC and keeps watching it.
+2. On the first start, choose **I just want to follow this PC**; on the welcome page (Help > Welcome), **Follow this PC**. TrackVice reads the PC and keeps watching it.
 3. Open the tabs to see what happens: **Progress**, **Timeline**, **Gantt**, **Findings** and **Session**.
 4. To watch an Autopilot device in OOBE or the ESP, press Shift+F10 and run `TrackVice.exe` from a USB stick or a share. In a task sequence, press F8 and run it there. On a device that deploys, TrackVice follows it at once and shows no welcome page.
-5. Want to look around first? Choose **Look around** on the welcome page. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.
+5. Want to look around first? Choose **More choices**, then **Look around**. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.
 
 <img src="images/trackvice-osd-vice.png" width="900" alt="A task sequence demo in the Vice theme">
 
@@ -117,7 +113,7 @@ On a device with the TrackVice agent, **Collect diagnostics** asks the agent for
 
 ### MDM errors on a device with the agent
 
-When the agent sees MDM errors, it sends an MDM pack by itself: the device's MDM event logs and a PolicyVice snapshot of its policies. Under the finding, **MDM events in LogVice** opens the device's MDM event log at the first error, and **Policies in PolicyVice** opens every setting the device got, the same two buttons as for the PC TrackVice runs on. `/no-mdm-pack` turns it off. See [AGENT.md](AGENT.md#the-mdm-pack).
+When the agent sees MDM errors, it sends an MDM pack by itself: the device's MDM event logs, not masked, and, when PolicyVice is on the device or its download is turned on, a snapshot of its policies. Under the finding, **MDM events in LogVice** opens the device's MDM event log at the first error, and **Policies in PolicyVice** opens every setting the device got. `/no-mdm-pack` turns it off. See [AGENT.md](AGENT.md#the-mdm-pack).
 
 <img src="images/trackvice-diagnostics.png" width="620" alt="Collect diagnostics, uploaded">
 
@@ -141,7 +137,7 @@ When the agent sees MDM errors, it sends an MDM pack by itself: the device's MDM
 
 **Mobile** (Ctrl+7) shows the Android and iOS/iPadOS devices that are enrolled in Intune, read from Microsoft Graph with your own sign-in. It follows the customer filter. Phones are grouped as Needs attention, Waiting, Not checked in and Healthy; choose one to see its apps, profiles and compliance. It is status, not live progress: a phone reports to Intune every few hours. Read only, kept in memory only. See [REFERENCE.md](REFERENCE.md#phones-and-tablets-mobile) and [PRIVACY.md](PRIVACY.md#phones-and-tablets-31).
 
-<img src="images/trackvice-new-mobile-detail.png" width="760" alt="A phone selected on the Mobile page, with its enrolment, apps and profiles">
+<img src="images/trackvice-new-mobile-detail.png" width="760" alt="A phone selected on the Mobile page, with its enrollment, apps and profiles">
 
 ### Names from Intune
 
@@ -190,7 +186,7 @@ Save and share the session, export an HTML report or CSV, run reports from the c
 
 ## Help menu: tell the author, report a problem, suggest a feature
 
-TrackVice sends nothing to its author unless you turn on **anonymous usage data** (Settings > Data and privacy, off until you do; see [Privacy](PRIVACY.md#anonymous-usage-data)). Otherwise the author only knows you use it when you say so.
+TrackVice sends nothing to its author unless you turn on **usage data**, which has a random install ID and no names (Settings > Data and privacy, off until you do; see [Privacy](PRIVACY.md#usage-data-optional)). Otherwise the author only knows you use it when you say so.
 
 - **Help > Tell the author you use TrackVice**: name, company, e-mail and what you use it for, all optional. It opens an e-mail to [dbal.itx@gmail.com](mailto:dbal.itx@gmail.com) or a [GitHub discussion](https://github.com/Baldissera88/TrackVice/discussions) with the text, and you send it.
 - **Help > Report a problem**: what happened, what you expected and the steps to repeat it. TrackVice fills in its version, the Windows version, what was open and the last errors it showed, and lists them on the page before anything leaves. Customer names, tenants, device names and links in those errors are replaced. It opens a [bug report](https://github.com/Baldissera88/TrackVice/issues/new?template=bug_report.yml) or an e-mail. A log bundle, with secrets masked, is saved for you to look through and attach yourself.

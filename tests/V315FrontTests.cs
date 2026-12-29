@@ -98,9 +98,10 @@ namespace TrackVice.Tests
             T.Check(n >= 4 && n <= 5, "own: 4 or 5 lines (" + n + ")");
             T.Check(own.Contains("No service, no account") && own.Contains("no app of the author in your tenant"), "own: no service, no account, no app of the author");
             T.Check(own.Contains("a storage account in the customer's own Azure") && own.Contains("a file share in your network") && own.Contains("Nothing goes to the author"), "own: where devices send");
-            T.Check(own.Contains("Microsoft's") && own.Contains("GitHub's") && own.Contains("the version check") && own.Contains("PolicyVice download by the agent") && own.Contains("Both can be turned off"), "own: the other addresses, and that they can be turned off");
-            T.Check(own.Contains("usage data, to the author, is off until you turn it on"), "own: usage data is off until turned on");
-            T.Check(own.Contains("A closed network works") && own.Contains("those two turned off"), "own: a closed network, with what has to be off");
+            T.Check(own.Contains("Microsoft's") && own.Contains("GitHub's") && own.Contains("for the version check on your PC, which can be turned off") && own.Contains("your alert link, if you set one")
+                && own.Contains("The agent asks GitHub for nothing unless you turn that on"), "own: the other addresses, what can be turned off, and that the agent asks GitHub for nothing by default");
+            T.Check(own.Contains("Usage data, to the author, is off until you turn it on"), "own: usage data is off until turned on");
+            T.Check(own.Contains("A closed network works") && own.Contains("the version check turned off"), "own: a closed network, with what has to be off");
             T.Check(own.Contains("](docs/YOUR-ENVIRONMENT.md)"), "own: links the page");
             int head = r.IndexOf("\n## ", StringComparison.Ordinal);
             T.Check(r.Substring(0, head).Contains("No TrackVice service and no account:"), "own: the tagline says it");

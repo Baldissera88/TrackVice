@@ -1,12 +1,19 @@
 # Releasing TrackVice
 
-How a release is made, on the author's Windows PC. `release.ps1` does the build, signing, hashes and the GitHub release in one run. Nothing here signs or publishes anything by itself: the certificate stays on that PC, and `-Publish` is always given by hand.
+How a release is made. Nothing here signs or publishes anything by itself: the keys stay on the author's PC, and `-Publish` is always given by hand.
+
+**The official build is the one `package.sh` makes** on Linux or WSL, with Mono, from the released commit: `TrackVice.exe`, `TrackVice.msi` with that same exe inside, and `SHA256SUMS.txt`. It is built once. Those files are tested, and those files are published: `release.ps1 -Publish` builds nothing and stops when a file does not have the hash in `SHA256SUMS.txt`. The tests are compiled with the same compiler.
+
+The build on GitHub (`.github/workflows/build.yml`) is a check, not a release: it publishes nothing and needs no secret. Its log and summary show the SHA-256 of the `TrackVice.exe` it built. The same commit and the same Mono version give the same exe, so compare that hash with the one in `SHA256SUMS.txt` before you publish. The MSI cannot be compared that way: it holds the time it was made.
+
+`release.ps1` without `-Publish`, which builds with the compiler of Windows and WiX, is the fallback and the way to code sign. Its files are other files: test them again.
 
 ## What you need
 
-- Windows with .NET Framework 4.5 or later. `build.ps1` uses the C# compiler that ships with it.
+- Linux or WSL with Mono, wixl and msitools for `package.sh` (on Ubuntu 24.04: `mono-devel wixl msitools`, the versions the build on GitHub uses).
+- Windows with .NET Framework 4.5 or later, for `release.ps1`.
 - Git and the [GitHub CLI](https://cli.github.com/) (`gh auth login` once).
-- For the MSI: [WiX Toolset 3](https://github.com/wixtoolset/wix3/releases) (3.14), or Linux/WSL with Mono and msitools for `package.sh`. See step 6.
+- For the fallback only: [WiX Toolset 3](https://github.com/wixtoolset/wix3/releases) (3.14). See step 5.
 - For signing: `signtool.exe` from the Windows SDK, and a code signing certificate or an Azure Trusted Signing account. See step 5.
 - For winget: `winget` and `wingetcreate` (`winget install wingetcreate`).
 - For the release key: `openssl.exe`, which comes with Git for Windows (`C:\Program Files\Git\usr\bin\openssl.exe`), and the key itself. See [The release key](#the-release-key).
@@ -28,33 +35,44 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
    .\bump.ps1 1.2.0
    ```
 
-   or `./bump.sh 1.2.0` on Linux. It writes the version to `TrackVice.wxs` with a new product code (the upgrade code stays, so the MSI upgrades the old version), `src/AssemblyInfo.cs` and `tests/Stubs.cs`, and adds a dated section to the top of `CHANGELOG.md`. It refuses a version that is not higher than the current one.
+   or `./bump.sh 1.2.0` on Linux. It writes the version to `TrackVice.wxs` with a new product code (the upgrade code stays, so the MSI upgrades the old version), `src/AssemblyInfo.cs` and `tests/Stubs.cs`, sets it in the README badge, `ROADMAP.md`, the bug form (`.github/ISSUE_TEMPLATE/bug_report.yml`) and the live view page version, and adds a dated section to the top of `CHANGELOG.md`. It refuses a version that is not higher than the current one. **Never release two builds with the same version:** Windows Installer can keep the exe that is there.
 
-   `bump.sh` also sets the version in the README badge, in `ROADMAP.md` and the live view page version (`pageVersion` in `live/contract/contract.json`; `PageVersion` in `src/LiveViewContract.cs` is taken from the assembly version, so it follows by itself), and builds `live/TrackVice.live.html` again with `node live/build.mjs` when Node is installed; without Node, run that yourself. The page version must be the TrackVice version: `live/build.mjs`, the tests and `release-check.sh` refuse anything else. Before you set a new version, add the version and the SHA-256 of the page of the last release to `Released` in `src/LiveViewPage.cs`, so Check my setup knows that page.
+   The live view page version is `pageVersion` in `live/contract/contract.json`; `PageVersion` in `src/LiveViewContract.cs` is taken from the assembly version, so it follows by itself. `bump.sh` builds `live/TrackVice.live.html` again with `node live/build.mjs` when Node is installed; after `bump.ps1`, or without Node, run that yourself. The page version must be the TrackVice version: `live/build.mjs`, the tests and `release-check.sh` refuse anything else. **Add the version and the SHA-256 of the page of the last release to `Released` in `src/LiveViewPage.cs`**, so Check my setup knows the page customers have now: `git show v<last version>:live/TrackVice.live.html | sha256sum`. `release-check.sh` stops when it is missing, and shows the line to add.
 
 2. **Write the changelog.** Fill in the new section in `CHANGELOG.md` in the same style as the others. It becomes the release notes and the winget release notes. `release.ps1` stops while the section has only the date.
 
    **Then the front page.** `README.md` has one section "What's new in <version>": change its heading to the new version and write its highlights in five bullets or fewer, with no other version in it. Put the full highlights at the top of the fitting section of [HISTORY.md](HISTORY.md), where those of the earlier versions stay. The front page stays short: the features are in [FEATURES.md](FEATURES.md), the permissions in [REFERENCE.md](REFERENCE.md#permissions), and a new page gets a line on the documentation start page, [docs/README.md](README.md). The tests refuse a README that is 1,200 words or longer, that names another version than the top of the changelog in What's new, or a page in `docs/` that the start page does not link (`tests/V315FrontTests.cs`).
 
-3. **Build.** `.\build.ps1`, or `./build.sh` on Linux. `release.ps1` builds again in step 5, so this is only to check.
+3. **Check.** `./release-check.sh --no-tests` takes a minute and says what is missing. Commit and push:
 
-4. **Test.** Run `./release-check.sh` on Linux or WSL (below); it ends with the tests, which must end with `0 failed`. Go through the device checklist below for anything that changed. Then commit and push:
-
-   ```powershell
+   ```sh
    git commit -am "TrackVice 1.2.0"
    git push
    ```
+
+4. **Build once, and test those files.** On the pushed commit, on Linux or WSL:
+
+   ```sh
+   ./package.sh           # TrackVice.exe, TrackVice.msi and SHA256SUMS.txt
+   ./release-check.sh     # the checks, and all tests, which must end with "0 failed"
+   ```
+
+   When `SHA256SUMS.txt` is of this version, `release-check.sh` does not build again: it checks that the files have the hashes in it, and leaves them as they are. From here, build nothing more in that folder. Compare the hash of `TrackVice.exe` with the one in the build log of this commit on GitHub. Go through the device checklist below **with these files**: install, upgrade over the previous version with TrackVice running, uninstall, and the parts that changed. When something has to be fixed, start again at step 3.
 
    **`release-check.sh`** stops at the first problem, before the build and the tests, which take long:
 
    - the version differs between `src/AssemblyInfo.cs`, `TrackVice.wxs`, `pageVersion` in `live/contract/contract.json`, the built `live/TrackVice.live.html` (and, with Node, `node live/build.mjs --check` fails), or `PageVersion` in `src/LiveViewContract.cs` is a fixed text instead of the assembly version;
    - the top section of `CHANGELOG.md` is not for this version, or has no date line or no items;
    - a picture in `docs/images/` holds a Linux path (`/tmp/`, `/root/`, `/home/`): in its bytes always, and in its text when `tesseract` and ImageMagick are installed (each picture is enlarged three times first, since small text is not read otherwise; `TV_NO_OCR=1` skips this, which takes a few minutes);
+   - `README.md` (the badge and **What's new in <version>**), `ROADMAP.md` or the bug form does not name this version;
+   - the live view page of the release before this one is not in `Released` in `src/LiveViewPage.cs` (it needs the tag: `git fetch --tags`);
+   - `src/ReleaseSignature.cs` has a release key, and `SECURITY.md` still has the placeholder `RELEASE-KEY-FINGERPRINT` or another fingerprint. While no key is set, the placeholder stays and the check passes;
+   - `SHA256SUMS.txt` is of this version and a built file has another hash, `TrackVice.exe` is older than what it is built from, or the MSI holds another exe;
    - a tracked file has one of the words that must not be in the repository. The list is in `release-check.sh`, encoded; a third-party notice file may name the one web address the list allows.
 
    `./release-check.sh --no-tests` runs only the checks.
 
-5. **Build and sign.** Look first at what would happen. `-WhatIf` runs every check and changes nothing:
+5. **Only when you code sign, or without Linux: build and sign on Windows.** Skip this step for an official build that is not code signed. Signing changes the files, so it comes before the tests: run this step, then test `out\release\<version>` as in step 4, and publish with `-From` in step 8. Look first at what would happen. `-WhatIf` runs every check and changes nothing:
 
    ```powershell
    .\release.ps1 -Thumbprint <thumbprint> -WhatIf
@@ -94,30 +112,25 @@ How a release is made, on the author's Windows PC. `release.ps1` does the build,
 
 6. **The MSI.** `TrackVice.wxs` is plain WiX 3 source, so there are two ways:
 
-   - **WiX Toolset 3 on Windows.** `release.ps1` runs `candle.exe -arch x64` and `light.exe` itself, after signing the exe. `.\build.ps1 -Msi` does the same without signing. WiX 3 should handle the parts `patch_msi.sh` adds for wixl, long file names and closing a running TrackVice before an upgrade. WiX 3 has been out of community support since February 2025; WiX 4 and later use a different source format (`wix convert` converts it) and are not used here.
-   - **Linux or WSL with `package.sh`.** Build it from the same commit, then give it to `release.ps1`:
+   - **`package.sh`**, the official one: wixl, then `patch_msi.sh` for the parts wixl leaves out (long file names, and closing a running TrackVice before an upgrade), then `sums.sh`, which writes `SHA256SUMS.txt`.
+   - **WiX Toolset 3 on Windows**, in step 5: `release.ps1` runs `candle.exe -arch x64` and `light.exe` after signing the exe. `.\build.ps1 -Msi` does the same without signing. WiX 3 has been out of community support since February 2025; WiX 4 and later use a different source format and are not used here. With `-MsiPath` it takes an MSI of `package.sh` instead; the exe inside that MSI is then not the signed one.
 
-     ```sh
-     ./package.sh
-     ```
+7. **The text of the release.** Copy `.github/RELEASE_TEMPLATE.md` to a file outside the repository and fill it in: one sentence, **New** in at most five bullets, **Fixed**, **How to update** and **Files**. Give it to the next step with `-NotesHead`. `release.ps1` stops while a placeholder such as `<version>` is left, takes the comments out, and puts the table of files with their SHA-256, the product code and the install and uninstall commands under it. Without `-NotesHead` the text is the changelog section.
 
-     It ends with `sums.sh`, which writes `SHA256SUMS.txt` next to the MSI and the exe, to check the build there. `release.ps1` writes the one that is published, in step 7.
+   `SHA256SUMS.txt` has one `<hash>  <file>` line, as `sha256sum` writes it, for `TrackVice.msi`, `TrackVice.exe`, `Install-TrackViceAgent.ps1`, `Install-TrackViceAgent-Links.ps1`, `Install-TrackViceAgent-Share.ps1` and `New-TrackViceCustomer.ps1`, and a last line `# TrackVice <version>` (`sha256sum -c` skips it with a warning). `sums.sh` and `release.ps1` both write it so. With `-ReleaseKey`, `release.ps1` also writes `SHA256SUMS.txt.sig`, see [The release key](#the-release-key). Every release must have it: TrackVice installs an update from Settings > Updates or the status bar only when the downloaded MSI or exe has the hash this file gives. A release without it is only offered as a download.
 
-     ```powershell
-     .\release.ps1 -Thumbprint <thumbprint> -MsiPath \\wsl$\Ubuntu\home\<you>\TrackVice\TrackVice.msi
-     ```
+8. **The GitHub release.** In the folder with the files of `package.sh` (on Windows, a checkout of the same commit with `-From` for that folder, such as `\\wsl$\Ubuntu\home\<you>\TrackVice`):
 
-     `release.ps1` checks that its version and product code match `TrackVice.wxs`. The exe inside this MSI is the one Mono built, unsigned; only the MSI itself is signed.
+   ```powershell
+   .\release.ps1 -Publish -NotesHead C:\Temp\notes.md -WhatIf
+   .\release.ps1 -Publish -NotesHead C:\Temp\notes.md
+   ```
 
-   Check the MSI on a test device: install, upgrade over the previous version with TrackVice running, uninstall.
+   Add `-ReleaseKey <file>` once the release key is set, and `-Prerelease` for a pre-release. **It builds nothing.** It stops when a file is missing or has another hash than in `SHA256SUMS.txt`, or is of another version. Then it makes a **draft** release with `TrackVice.exe`, `TrackVice.msi`, `SHA256SUMS.txt` (and `SHA256SUMS.txt.sig`) and the four scripts in `agent/`, downloads them again, compares every hash, and only then makes the release public, with the tag `v<version>` on the pushed commit. When it stops half way, the draft stays and nobody sees it: delete it and start again.
 
-7. **Hashes.** `release.ps1` writes `out\release\<version>\SHA256SUMS.txt` and `out\release\<version>\release-notes.md`: the changelog section, a table of the files with their SHA-256, the product code and the install and uninstall commands. Read the notes before publishing.
+   **By hand**, when `release.ps1` cannot be used: run `./release-check.sh --no-tests`, make a draft release, attach those seven files (eight with `SHA256SUMS.txt.sig`), download them into an empty folder, run `sha256sum -c SHA256SUMS.txt` there, and only then publish the draft. Without `SHA256SUMS.txt`, TrackVice offers the release only as a download.
 
-   The text at the top of the release has a fixed form, in `.github/RELEASE_TEMPLATE.md`: one sentence, **New** in at most five bullets, **Fixed**, **How to update** and **Files**. Fill it in and put it above the notes on the release page.
-
-   `SHA256SUMS.txt` has one `<hash>  <file>` line, as `sha256sum` writes it, for `TrackVice.msi`, `TrackVice.exe`, `Install-TrackViceAgent.ps1`, `Install-TrackViceAgent-Links.ps1`, `Install-TrackViceAgent-Share.ps1` and `New-TrackViceCustomer.ps1`, and a last line `# TrackVice <version>` (`sha256sum -c` skips it with a warning). With `-ReleaseKey`, `release.ps1` also writes `SHA256SUMS.txt.sig`, see [The release key](#the-release-key). Every release must have it: TrackVice installs an update from Settings > Updates or the status bar only when the downloaded MSI or exe has the hash this file gives. A release without it is only offered as a download.
-
-8. **The GitHub release.** Run `release.ps1` again with `-Publish` (and `-Prerelease` for a pre-release). It builds and signs again, so the hashes in the notes are those of the uploaded files. It creates the tag `v<version>` on the pushed commit and the release "TrackVice &lt;version&gt;" with `TrackVice.exe`, `TrackVice.msi`, `SHA256SUMS.txt` (and `SHA256SUMS.txt.sig` with `-ReleaseKey`) and the scripts `agent/Install-TrackViceAgent.ps1`, `agent/Install-TrackViceAgent-Links.ps1`, `agent/Install-TrackViceAgent-Share.ps1` and `agent/New-TrackViceCustomer.ps1`. Check that all seven files are attached, eight with `SHA256SUMS.txt.sig`. When you make or change a release by hand, attach `SHA256SUMS.txt` (the one `release.ps1` wrote, with its version line), `SHA256SUMS.txt.sig` once the release key is built in, and all four agent scripts yourself: without them, TrackVice offers the release only as a download. Then download the files from the release and compare them with `Get-FileHash` and `SHA256SUMS.txt`, as [SECURITY.md](../SECURITY.md#checking-a-download) describes for users. Do not mark a normal release as a pre-release: TrackVice asks GitHub for the latest release, which leaves pre-releases out.
+   Do not mark a normal release as a pre-release: TrackVice asks GitHub for the latest release, which leaves pre-releases out. **A published release is not changed.** Turn on immutable releases in the settings of the repository, so that GitHub does not allow it either, and correct a mistake with a new version.
 
 9. **The agent.** Start the new TrackVice on your PC and run **Update the agents**: **Update…** on the bar, or **Customers > Update the agents…** (in the new layout **More > Update the agents…** on a customer's card; with Hosted storage also **Update the agents** in the status bar). New devices get it from the script at once, and installed agents within 6 hours. The script with the customer code needs no change. See [New TrackVice versions](AGENT.md#new-trackvice-versions) in docs/AGENT.md.
 
@@ -167,13 +180,18 @@ with the hexadecimal characters after `Modulus=`:
 public const string PublicKeyHex = "C3A1...";
 ```
 
-Build and run the tests. Put the text of `trackvice-release.pub.pem` in `SECURITY.md` under "Checking a download", so users can check a release with it. Release that version with the key (below). From then on, every release must be signed with this key.
+Build and run the tests. Then run `./release-check.sh --no-tests`: it stops, and shows the fingerprint of the key. In `SECURITY.md`, under "Checking a download":
+
+1. replace the one word `RELEASE-KEY-FINGERPRINT` with the fingerprint, and put the public key, the text of `trackvice-release.pub.pem`, under that line; `release-check.sh` shows both;
+2. compare the fingerprint with your own key: `openssl pkey -pubin -in trackvice-release.pub.pem -outform DER | openssl dgst -sha256`.
+
+`release-check.sh` fails while the placeholder is there and a key is set, and when the fingerprint or the public key is not the one in the source. While no key is set it passes. Release that version with the key (below). From then on, every release must be signed with this key.
 
 ### Release with the key
 
 ```powershell
-.\release.ps1 -Thumbprint <thumbprint> -ReleaseKey E:\trackvice-release.key -WhatIf
-.\release.ps1 -Thumbprint <thumbprint> -ReleaseKey E:\trackvice-release.key -Publish
+.\release.ps1 -Publish -ReleaseKey E:\trackvice-release.key -NotesHead C:\Temp\notes.md -WhatIf
+.\release.ps1 -Publish -ReleaseKey E:\trackvice-release.key -NotesHead C:\Temp\notes.md
 ```
 
 `release.ps1` asks for the password once and gives it to openssl in an environment variable of its own process, never on a command line, and removes it at the end. It refuses a key inside the repository folder, a key of less than 3072 or more than 4096 bits, an exponent other than 65537, a key whose modulus is not the one in `src/ReleaseSignature.cs`, and checks the signature with the public half before it publishes. Once `src/ReleaseSignature.cs` holds a key, it refuses to release without `-ReleaseKey`.
@@ -269,12 +287,17 @@ A settings page that scrolls to its row shows a little more of the row above whe
 
 Go through [TESTING.md](TESTING.md) on real devices for the parts the release changes, and at least:
 
+- [ ] The files on the test device are the ones to be published: `Get-FileHash` gives the hashes in `SHA256SUMS.txt`.
 - [ ] The idle device test (1) on Windows 10 and Windows 11.
 - [ ] The parts the changelog mentions, with their test from TESTING.md.
 - [ ] The agent (9): install with the new hash, an upload, the device in the list, removal after its time.
 - [ ] The MSI: a clean install, an upgrade over the previous release with TrackVice open, an uninstall.
 - [ ] The update from the previous release, once published: Settings > Updates > Check now, then Install, with the MSI install and with a copy in a folder. TrackVice opens again in the new version and offers Update the agents.
-- [ ] The signed exe and MSI show the publisher in the file properties and the UAC prompt.
+- [ ] What's new in `README.md` names this version, and `docs/HISTORY.md` has the highlights.
+- [ ] The live view page of the last release is in `Released` in `src/LiveViewPage.cs`.
+- [ ] `SECURITY.md`: `RELEASE-KEY-FINGERPRINT` is there while no release key is set, and is replaced by the fingerprint and the public key when one is.
+- [ ] The hash of `TrackVice.exe` is the one in the build log of this commit on GitHub.
+- [ ] When the release is code signed: the exe and MSI show the publisher in the file properties and the UAC prompt.
 - [ ] The pictures in `docs/images/` show this version, see Screenshots for the documentation.
 - [ ] For a release that changes TrackVice Live or its storage: the Azurite tests (`TV_AZURITE`, see `tests/LiveViewAzuriteTests.cs`) and the check against a real Azure storage account, which is kept outside the repository because it needs a subscription and signs in. Azure answers some things differently from Azurite, such as 403 `AuthenticationFailed` for stopped and expired links alike (see [What Azure answers](LIVE.md#what-azure-answers)).
 - [ ] `./release-check.sh` passes on the commit that is released.

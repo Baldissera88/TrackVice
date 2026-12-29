@@ -10,7 +10,7 @@ Names are those of their time: a window that was renamed later keeps its old nam
 
 <img src="images/trackvice-new-mobile.png" width="760" alt="The Mobile page: phones and tablets grouped as Needs attention, Waiting, Not checked in and Healthy">
 
-- **Phones and tablets, grouped.** Needs attention, Waiting, Not checked in and Healthy, each with a count and one line that says why. Choose a phone to see its enrolment, check-in, compliance, apps, configuration profiles and compliance policies. A failed profile names the setting to blame.
+- **Phones and tablets, grouped.** Needs attention, Waiting, Not checked in and Healthy, each with a count and one line that says why. Choose a phone to see its enrollment, check-in, compliance, apps, configuration profiles and compliance policies. A failed profile names the setting to blame.
 - **Set up a customer** with **No agent: Intune only** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. With an agent, Mobile asks for them itself the first time it is opened. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
 - **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](../CHANGELOG.md).
@@ -109,7 +109,7 @@ TrackVice 3.0 has a second layout to try, beside the classic one. The classic la
 
 ### What's new in 2.5
 
-- **Anonymous usage data**, off until you turn it on. TrackVice asks once. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log, and the agent sends nothing. **Settings > Data and privacy > What is sent** shows the exact message, and the policy `DisableUsageData` turns it off for an organisation. See [Privacy](PRIVACY.md#anonymous-usage-data).
+- **Usage data** (called anonymous in the app), off until you turn it on. TrackVice asks once. It never sends the name of a customer, device, user, tenant or storage account, an address, a serial number or a line of a log, and the agent sends nothing. **Settings > Data and privacy > What is sent** shows the exact message, and the policy `DisableUsageData` turns it off for an organization. See [Privacy](PRIVACY.md#usage-data-optional).
 - **A Customers menu** at the top, next to Devices: Set up a customer, Manage customers, Check my setup, Add the agent to a task sequence, Publish agent update, Hosted storage, Add customer and New customer with links. The Devices menu only follows devices.
 - **Vice tools** at the top, for LogVice and PolicyVice, each with the version on this PC. A finding offers the tool that helps with it.
 - **Set up a customer asks how your devices are installed**: Intune / Autopilot, SCCM task sequence or both, and adds the task sequence steps inside the guide.
@@ -138,3 +138,22 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 - **Downloads** of a deployment's scripts and apps, by permission.
 - **A narrow overview.** Tiles shrink and wrap instead of disappearing, down to about 700 pixels.
 - **Clearer errors.** Errors wrap in the footer, and subscriptions show the start of their ID.
+
+## Actions after an update from an old version
+
+What an administrator does once, when a setup was made with one of these versions. The trust model of today is in [SECURITY.md](../SECURITY.md).
+
+### From 2.1.1 or older, to 2.2 or later
+
+- **Scripts with a byte order mark.** Scripts that TrackVice uploads or saves now start with a UTF-8 byte order mark, so Windows PowerShell 5.1 reads every character as written. Update the script in Intune of each customer once (**Customer code… > Update the script in Intune**), and save scripts again that you keep as files.
+- **Agent links that can be stopped.** Hosted storage set up before has agent links without an access policy. Press **Make new agent links** in Settings > Agents and updates once, then update the script in Intune of each customer and the task sequence package; Check my setup names the customers whose script still has the old link.
+- **The tenant is confirmed.** Add customer, Customer code, Status through Intune and Your own web server check that the Intune sign-in is to the customer's tenant by its ID, and ask you to confirm the tenant by name and ID for a customer that has none yet.
+- **Log files are masked** in every bundle and diagnostics upload, wherever the agent uploads to. `/raw-logs` on the agent's command line turns it off.
+
+### From 2.1.0 or older, to 2.1.1 or later
+
+- **Share permissions.** A share set up with an earlier version had rights that let a device read or change files of other devices and of the `agent` folder. Run the lines of **Copy icacls commands** again on the file server, as administrator. They are shown in [Alternative: a folder instead of a storage account](AGENT.md#alternative-a-folder-instead-of-a-storage-account).
+- **SCCM server.** The first time TrackVice connects to an SMS Provider from your Windows account, it asks you to confirm the server, also when you type it in Settings. A server that came with a customer file from someone else is not connected to on its own until you confirm it once.
+- **Customer codes from the vault.** A customer code in Key Vault is only used when it holds the update signature of this PC. A PC with another update signature does not pick the code up: set up the same update signature on that PC, see [Same setup on every PC](REFERENCE.md#same-setup-on-every-pc).
+- **App registration.** **Make** no longer picks up an existing app registration of the same name that has client secrets, certificates, other redirect URIs or lets other tenants sign in. TrackVice says what it found and does not use it: check who made it, or remove it and press **Make** again.
+- **Links and redirects.** Requests that carry a sign-in token, a storage link or an alert link no longer follow redirects, and the browser only opens links to GitHub and to the Microsoft sign-in and portal pages. An alert address that redirects must be replaced with the address it redirects to.

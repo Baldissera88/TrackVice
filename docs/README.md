@@ -1,5 +1,7 @@
 # TrackVice documentation
 
+På dansk: [Kom godt i gang](da/README.md) · [Sikkerhed](da/SIKKERHED.md) · [Databeskyttelse](da/DATABESKYTTELSE.md)
+
 Start here. Pick what you want to do, and read that one page. New to TrackVice? The [front page](../README.md) says what it is and has the fastest first look.
 
 ## I want to…
@@ -14,6 +16,8 @@ Start here. Pick what you want to do, and read that one page. New to TrackVice? 
 | Share a live view | Give someone without TrackVice a link to a web page that follows a device: [TrackVice Live](LIVE.md) |
 | Work without Azure | Use a file share, Status through Intune or a web server of your own: [Following devices without Azure storage](WITHOUT-AZURE.md) |
 | Fix a problem | Find what you see, with its usual cause and fix: [Troubleshooting](TROUBLESHOOTING.md) |
+| Get it approved | One page for a change board: [Security summary](SECURITY-SUMMARY.md). A sheet for the data protection officer: [Data protection sheet](DATA-PROTECTION.md). What it needs: [Requirements](REQUIREMENTS.md) |
+| Remove it | Everything it made, and what is left to do by hand: [Remove TrackVice](REMOVE.md) |
 | Know what is collected | What the agent collects, where it is kept, for how long and how to delete it: [Privacy and data](PRIVACY.md) |
 
 ## All pages
@@ -27,6 +31,17 @@ Start here. Pick what you want to do, and read that one page. New to TrackVice? 
 | [AGENT-START.md](AGENT-START.md) | The agent, in short: what it is, the ways to add it, which to pick, and the five things people ask |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | What you see, the usual cause and the fix, in one table |
 
+**For an approval**
+
+| Page | Contents |
+|---|---|
+| [REQUIREMENTS.md](REQUIREMENTS.md) | Windows, .NET, Intune licences, Azure and SCCM: what is needed, and what is not stated |
+| [SECURITY-SUMMARY.md](SECURITY-SUMMARY.md) | One page: what runs where and as whom, what it can change, addresses, secrets, updates, what to allow |
+| [DATA-PROTECTION.md](DATA-PROTECTION.md) | A sheet to file: roles, which personal data, where, how long, who can read it, how to answer a request |
+| [YOUR-ENVIRONMENT.md](YOUR-ENVIRONMENT.md) | Runs inside your own environment: what there is not, where the data is, every address, a closed network, the firewall list |
+| [SUPPORT.md](SUPPORT.md) | Which versions are supported, how to get help, how security fixes are announced |
+| [REMOVE.md](REMOVE.md) | Leave nothing behind: tenant, Azure, SCCM, devices and the administrator's PC, with a checklist |
+
 **In depth**
 
 | Page | Contents |
@@ -34,7 +49,6 @@ Start here. Pick what you want to do, and read that one page. New to TrackVice? 
 | [AGENT.md](AGENT.md) | The agent, in full: customer storage, Hosted storage, the customer code, task sequences, updates, Key Vault, troubleshooting |
 | [LIVE.md](LIVE.md) | TrackVice Live: turn it on for a customer, share a device or all devices, stop links, what viewers see, cost |
 | [WITHOUT-AZURE.md](WITHOUT-AZURE.md) | Status through Intune and Your own web server: what they give, set up, test and limits |
-| [YOUR-ENVIRONMENT.md](YOUR-ENVIRONMENT.md) | Runs inside your own environment: what there is not, where the data is, every address, a closed network, the firewall list |
 | [PRIVACY.md](PRIVACY.md) | What is collected about devices and users, where it is kept, for how long, and how to delete it |
 | [REFERENCE.md](REFERENCE.md) | What TrackVice shows and follows, every finding, settings, the command line, keys, the same setup on every PC, permissions, privacy and limits |
 | [SECURITY.md](../SECURITY.md) | Supported versions, how to report a vulnerability, what the agent does on a device, and how to check a download |

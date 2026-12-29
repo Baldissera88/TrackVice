@@ -8,7 +8,8 @@
 #   4. no tracked file with a word from the list of words that must not be in the repository (see below).
 #   5. the version in the README badge, What's new in README.md, ROADMAP.md and the bug form;
 #   6. the live page of the release before this one is in Released in src/LiveViewPage.cs, when its tag is here;
-#   7. the release key: with a key in src/ReleaseSignature.cs, SECURITY.md has its fingerprint and no RELEASE-KEY-FINGERPRINT;
+#   7. the release key: with a key in src/ReleaseSignature.cs, SECURITY.md has its fingerprint and the public key, and no
+#      RELEASE-KEY-FINGERPRINT;
 #   8. the built files, when SHA256SUMS.txt is of this version: each has the hash in the list, TrackVice.exe is newer
 #      than what it is built from, and the exe inside the MSI is the same file.
 # Then it builds and runs the tests, unless --no-tests is given. When the files of this version are built already and
@@ -106,6 +107,7 @@ fi
 key=$(sed -n 's/.*public const string PublicKeyHex = "\(Modulus=\)\{0,1\}\([0-9A-Fa-f]*\)";.*/\2/p' src/ReleaseSignature.cs | head -n 1)
 if [ -n "$key" ]; then
   want=""
+  pem=""
   if command -v python3 >/dev/null 2>&1; then
     want=$(python3 - "$key" <<'PY'
 import hashlib, sys
@@ -117,16 +119,25 @@ def number(v):
     return tlv(2, v.to_bytes(v.bit_length() // 8 + 1, 'big'))
 rsa = tlv(0x30, number(int(sys.argv[1], 16)) + number(65537))
 der = tlv(0x30, bytes.fromhex('300d06092a864886f70d0101010500') + tlv(3, b'\0' + rsa))
+import base64
 print(hashlib.sha256(der).hexdigest())
+print(base64.b64encode(der).decode())
 PY
 )
+    pem=$(printf '%s\n' "$want" | sed -n 2p)
+    want=$(printf '%s\n' "$want" | sed -n 1p)
   fi
   if grep -q 'RELEASE-KEY-FINGERPRINT' SECURITY.md; then
-    fail "src/ReleaseSignature.cs has a release key, but SECURITY.md still has the placeholder RELEASE-KEY-FINGERPRINT. Put the fingerprint there${want:+: $want}, and the public key under it (docs/RELEASE.md, The release key)."
+    fail "src/ReleaseSignature.cs has a release key, but SECURITY.md still has the placeholder RELEASE-KEY-FINGERPRINT. Put the fingerprint there${want:+: $want}, and the public key under it (docs/RELEASE.md, The release key).${pem:+
+The public key:
+-----BEGIN PUBLIC KEY-----
+$(printf '%s' "$pem" | fold -w 64)
+-----END PUBLIC KEY-----}"
   fi
   if [ -n "$want" ]; then
     grep -q "$want" SECURITY.md || fail "SECURITY.md does not have the fingerprint of the release key in src/ReleaseSignature.cs: $want"
-    echo "SECURITY.md has the fingerprint of the release key."
+    tr -d '\r\n ' < SECURITY.md | grep -qF "BEGINPUBLICKEY-----$pem" || fail "SECURITY.md does not have the public release key itself under its fingerprint (docs/RELEASE.md, The release key)."
+    echo "SECURITY.md has the fingerprint and the public key of the release key."
   else
     echo "SECURITY.md has no placeholder. Its fingerprint was not compared (no python3)."
   fi

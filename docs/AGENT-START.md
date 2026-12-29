@@ -32,10 +32,10 @@ All of them start in **Set up a customer**. Its first page asks where the device
 ## Five things people ask
 
 **Does it stay on the device?**
-No. 48 hours after the deployment is done it uploads one last time and removes its task, its registry key and its folder. In any case it removes itself 30 days after it was installed. In a task sequence it is not installed at all, and it stops when the task sequence ends. [How it works](AGENT.md#how-it-works).
+No. 48 hours after the deployment is done it uploads one last time and removes its task, its registry key and its files; the folder goes at the next restart. In any case it removes itself 30 days after it was installed. In a task sequence it is not installed at all, and it stops when the task sequence ends. [How it works](AGENT.md#how-it-works).
 
 **What does it send?**
-One session file for each device, and a zip of the device's logs. They hold the computer name, the Autopilot profile and tenant, app and policy names, command lines, exit codes and log lines. Passwords, keys and tokens it recognises are masked first. [What is uploaded, and security](AGENT.md#what-is-uploaded-and-security) and [Privacy and data](PRIVACY.md).
+One session file for each device, and a zip of the device's logs. They hold the computer name, the serial number, the user's name and sign-in name, the Autopilot profile and tenant, app and policy names, command lines, exit codes and log lines. Passwords, keys and tokens it recognises are masked first; names are not. When the device has MDM errors, the agent also sends the MDM event logs of Windows, and these are not masked. You can [turn that off](AGENT.md#the-mdm-pack). [What is uploaded, and security](AGENT.md#what-is-uploaded-and-security) and [Privacy and data](PRIVACY.md).
 
 **How is it updated?**
 You choose **Customers > Update the agents…** (in the new layout, **More > Update the agents…** on the customer's card). That puts the new TrackVice in the customer's storage or share. The agents look there at start, every 30 minutes during a deployment and every 6 hours after it, and install only a newer version signed with your update signature. [New TrackVice versions](AGENT.md#new-trackvice-versions).

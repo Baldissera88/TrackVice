@@ -4,7 +4,9 @@ What TrackVice collects about devices and people, where it keeps it, for how lon
 
 Every address TrackVice and the agent talk to, who owns it and how to turn it off, is on one page: [Runs inside your own environment](YOUR-ENVIRONMENT.md).
 
-TrackVice has no server of its own. The one thing it can send to its author is anonymous usage data, and only after you turn it on (see [Anonymous usage data](#anonymous-usage-data)). Everything below is stored in places you or your customer own: the customer's devices, your PC, Hosted storage or customer storage, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
+This is the full list. The short sheet to file, with the roles and what to fill in, is [DATA-PROTECTION.md](DATA-PROTECTION.md).
+
+TrackVice has no server of its own. The one thing it can send to its author is usage data, with a random install ID and no names, and only after you turn it on (see [Usage data](#usage-data-optional)). Everything below is stored in places you or your customer own: the customer's devices, your PC, Hosted storage or customer storage, a file share or web server you run, Intune, a Teams channel you choose, and your Key Vault if you use one. You (and your customer) decide what is kept there and for how long.
 
 [SECURITY.md](../SECURITY.md) has the trust model. [AGENT.md](AGENT.md#what-is-uploaded-and-security) has the details of the links and tokens.
 
@@ -21,7 +23,7 @@ TrackVice has no server of its own. The one thing it can send to its author is a
 
 ## What the agent collects on a device
 
-The agent is TrackVice.exe running as SYSTEM during the deployment. It reads; it does not change the device (see [SECURITY.md](../SECURITY.md#what-the-agent-does-on-a-device)).
+The agent is TrackVice.exe running as SYSTEM during the deployment. It reads the device and changes nothing in Windows, with one exception that is off by default: with **Turn on automatic time zone on new devices** it allows the Windows location service for the device, sets the automatic time zone service to start when needed, and syncs the clock. These settings stay after the agent has removed itself (see [SECURITY.md](../SECURITY.md#what-the-agent-does-on-a-device)).
 
 | Data | Why | In the session | In the list metadata | In alerts |
 |---|---|---|---|---|
@@ -42,7 +44,7 @@ IP addresses, Wi-Fi names (SSIDs) and e-mail addresses are not collected as fiel
 
 Besides the session, the agent uploads a zip of the device's logs when something fails, when it goes idle and at the end: every log file the session has a line from, every Intune Management Extension log and the task sequence logs (a log over 20 MB goes in as its last 20 MB; a zip over 60 MB is not uploaded). These are the logs as Windows, Intune and SCCM wrote them, masked line by line. They can hold user names, e-mail addresses, IP addresses, server names and paths.
 
-**The MDM pack** (agents from 2.6.0) is sent by itself when the device has MDM errors: the two DeviceManagement event channels (Admin and Operational) from an hour before the deployment started, as `.evtx` files, and a PolicyVice snapshot of the device's policies. At most every 30 minutes and 12 times per session, at most 16 MB. Agents that update themselves to 2.6.0 start sending it too. They hold policy names and values, enrollment IDs and the device's settings, and can hold user names and server addresses where a policy names them. They are uploaded as Windows and PolicyVice wrote them, without masking. **Update the agents > Send the MDM pack** turns it off for all devices of a place, and `/no-mdm-pack`, or `$MdmPack = $false` in the platform script, on the devices that enroll. [The MDM pack](AGENT.md#the-mdm-pack).
+**The MDM pack** (agents from 2.6.0) is sent by itself when the device has MDM errors: the two DeviceManagement event channels (Admin and Operational) from an hour before the deployment started, as `.evtx` files, and, when PolicyVice is on the device or its download is turned on (it is off by default), a PolicyVice snapshot of the device's policies. At most every 30 minutes and 12 times per session, at most 16 MB. Agents that update themselves to 2.6.0 start sending it too. They hold policy names and values, enrollment IDs and the device's settings, and can hold user names and server addresses where a policy names them. They are uploaded as Windows and PolicyVice wrote them, without masking. **Update the agents > Send the MDM pack** turns it off for all devices of a place, and `/no-mdm-pack`, or `$MdmPack = $false` in the platform script, on the devices that enroll. [The MDM pack](AGENT.md#the-mdm-pack).
 
 **Collect diagnostics** adds, only when an administrator asks for one device: the MDM diagnostics cab (Autopilot, enrollment, provisioning, TPM), the same event logs and snapshot as the MDM pack (unless it is turned off), `dsregcmd /status` and two Intune Management Extension registry keys. The cab, the event logs and the snapshot are uploaded as Windows and PolicyVice made them, without masking. [Collect diagnostics](AGENT.md#collect-diagnostics).
 
@@ -52,11 +54,13 @@ Besides the session, the agent uploads a zip of the device's logs when something
 |---|---|---|
 | The upload link or token, the alert link, the update signature and link, the customer name, the session ID and times | `HKLM\SOFTWARE\TrackVice\Agent`, readable by SYSTEM and administrators only | Removed when the agent ends |
 | The scheduled task **TrackVice Agent** | Task Scheduler | Removed when the agent ends |
-| TrackVice.exe and `agent.log` (starts, uploads, errors; at most 256 KB, then started again), `alerts.txt`, `diagnostics.txt`, `mdm-pack.txt`, `update-seen.txt` | `C:\Program Files\TrackVice Agent` | **Stays** after the agent ends, until the folder is deleted |
-| PolicyVice.exe for the MDM pack, and the files of a pack or of Collect diagnostics while they are made | `C:\Program Files\TrackVice Agent\diagnostics-tmp`, for SYSTEM and administrators only | The files of a pack are deleted when it is made; PolicyVice.exe at the next start of the agent |
+| TrackVice.exe and `agent.log` (starts, uploads, errors; at most 256 KB, then started again), `alerts.txt`, `diagnostics.txt`, `mdm-pack.txt`, `update-seen.txt` | `C:\Program Files\TrackVice Agent` | Removed when the agent ends. TrackVice.exe itself, and then the folder, go at the next restart. A file that someone else put in the folder is left there, and the folder with it |
+| `TrackVice.exe.old` (the version before an update) and the folder `update` while an update is fetched | The same folder | As above |
+| Which deployment on the device writes the live view: its session ID and start time | `HKLM\SOFTWARE\TrackVice\Live` | Removed when the agent that wrote it ends |
+| PolicyVice.exe for the MDM pack, when its download is on, and the files of a pack or of Collect diagnostics while they are made | `C:\Program Files\TrackVice Agent\diagnostics-tmp`, for SYSTEM and administrators only | The files of a pack are deleted when it is made; PolicyVice.exe at the next start of the agent |
 | The same, for a task sequence | `%WINDIR%\Temp\TrackVice` | Until Windows cleans its temp folder; in Windows PE gone at the restart |
 
-The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). It then deletes its task, registry key and `C:\Program Files\TrackVice Agent`. To remove it at once, run `TrackVice.exe /agent-remove` ([Maintenance](AGENT.md#maintenance)).
+The agent ends 48 hours after the deployment is done (`keep` in the customer code), and at the latest 30 days after it was installed (`d`). It then deletes its task, its registry key, its files and `C:\Program Files\TrackVice Agent`, as the table says. To remove it at once, run `TrackVice.exe /agent-remove` ([Maintenance](AGENT.md#maintenance)).
 
 ## The live summary (2.8)
 
@@ -100,14 +104,14 @@ The Mobile page reads the Android and iOS/iPadOS devices of the customer you sig
 
 | | |
 |---|---|
-| What | Device name, model, OS version, serial number, user name (UPN) and display name, enrolment type and profile, last check-in, compliance, and the assigned apps and profiles with their states and error codes |
+| What | Device name, model, OS version, serial number, user name (UPN) and display name, enrollment type and profile, last check-in, compliance, and the assigned apps and profiles with their states and error codes |
 | From | Microsoft Graph, with the signed-in administrator's own Intune rights. Read only |
 | Where | The memory of the TrackVice window only. Nothing is written to disk and nothing is uploaded |
 | How long | Until you sign out (also with **Sign out everywhere**), switch customer or close TrackVice. The list is read again after 5 minutes and one phone after 10 minutes |
 | Who sees it | The person at that PC. **Copy details** puts the facts of one phone on the clipboard, with its user and serial number, only when you press it. **Copy diagnostics** holds the reads of one phone with Microsoft Graph's own words; the phone's name, user and serial number, IDs, e-mail addresses and tokens are taken out |
 | Personal devices | Only what Intune already shows for them: the assigned apps and policies, no list of personal apps |
 
-Phones are not in TrackVice Live, the customer report, Reports, the exports or the anonymous usage data. TrackVice keeps only layout choices for the page (row size, open groups, folded top), never a name or an ID.
+Phones are not in TrackVice Live, the customer report, Reports, the exports or the usage data. TrackVice keeps only layout choices for the page (row size, open groups, folded top), never a name or an ID.
 
 ## History records
 
@@ -127,7 +131,7 @@ From 2.9.2 the agent writes one small record of each finished deployment next to
 
 | Destination | Where | Who can read | Kept |
 |---|---|---|---|
-| **Hosted storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Agents and updates > Check security, 7 to 90 days). Set up Hosted storage adds it; Check my setup says when old uploads are kept |
+| **Hosted storage** (Azure, yours) | Container `tv-<customer>`: `sessions/<id>.json.gz`, `logs/<id>.zip`, `logs/<id>-mdm.zip`, `logs/<id>-diagnostics-<request>.zip`. The list metadata (see above) is on the session blob | Whoever has the customer's viewer link (Read, List) or the account key, and Azure accounts with a data role on the account. The upload link in the customer code can add and overwrite files but not read or list. Upload and viewer links work for 2 years, unless **Make new links** stops them earlier | The lifecycle rule `trackvice-customers` deletes blobs in `tv-...` containers 30 days after they last changed (Settings > Agents and updates > Check security, 7 to 90 days). Set up Hosted storage adds it; Check my setup says when old uploads are kept |
 | **Customer storage** | Container `trackvice` in the customer's account, with the same files. Its `trackvice-agent` holds the TrackVice versions, `agent/settings.json` and Collect diagnostics requests (`agent/requests/<session>.json`, the session ID and what to collect) | As above, for the customer's account | The rule `trackvice-cleanup` deletes `sessions/` and `logs/` after 30 days, or after 90, 180 or 365 days when chosen in Set up a customer or Keep data. Sessions and logs can hold user names: keep them no longer than you need |
 | **A file share** | `<share>\sessions`, `<share>\logs` | The accounts the share and folder permissions allow ([the icacls lines](AGENT.md#alternative-a-folder-instead-of-a-storage-account)) | Until deleted. Delete files older than 30 days once a day, for example with a scheduled task; Check my setup says when old uploads are kept |
 | **Your own web server** | `<root>/<folder>/sessions`, `/logs` | Whoever has the viewer token, and the server's administrators | Until deleted: `find <root>/<folder> -type f -mtime +30 -delete` once a day ([WITHOUT-AZURE.md](WITHOUT-AZURE.md)) |
@@ -139,9 +143,11 @@ From 2.9.2 the agent writes one small record of each finished deployment next to
 
 | Where the uploads go | Who holds them | What that means |
 |---|---|---|
-| **Customer storage** (the default in Set up a customer) | The customer. The storage account is in its subscription: it decides the region, who has a role on the account, and how long uploads are kept, and it can remove your access at any time | The devices' data stays with the customer. Their TrackVice versions, agent settings and Collect diagnostics requests are in the same account, so nothing of its devices is in your Azure. You still read the uploads on your PC with the viewer link, to follow the devices: agree with the customer how that is covered |
+| **Customer storage** (the default in Set up a customer) | The customer. The storage account is in its subscription: it decides the region, who has a role on the account, and how long uploads are kept, and it can remove your access at any time | The devices' data stays with the customer. Their TrackVice versions, agent settings and Collect diagnostics requests are in the same account, so nothing of its devices is in your Azure. You still read the uploads on your PC with the viewer link, to follow the devices: see the note under this table |
 | **Hosted storage** | You. One storage account in your subscription holds the uploads of every customer that uses it, each in its own container, and the Collect diagnostics requests for their devices | You keep the customer's personal data for it, so you are its data processor. You need a data processing agreement with each customer, and you answer for the account: its region, who can read it and how long uploads are kept |
 | **A file share or your own web server** | Whoever runs the server | As Hosted storage when the server is yours, as customer storage when it is the customer's |
+
+**Who is who under the GDPR.** The customer decides why and how the data is used, so it is normally the controller. A consultant who reads the uploads for the customer acts for the customer and is normally its processor, also when the storage is the customer's own, because the consultant's PC reads them and keeps copies: that needs a data processing agreement. The author of TrackVice gets none of this data. See the [data protection sheet](DATA-PROTECTION.md#roles).
 
 Set up a customer uses **Customer storage**. **Hosted storage**, one storage account in your Azure that holds all your customers, is coming later for new setups, so a new customer's data is not kept in your Azure. A PC that has Hosted storage set up keeps using it, and the table above still applies to its customers.
 
@@ -200,10 +206,10 @@ The **Security check of this PC** (Settings > Data and privacy, Check my setup, 
 | The storage or share of each customer | A read of `agent/latest.json`, with the kept link and without a sign-in, to say which devices still get an older agent. Nothing is sent but the request | Once for each new version of TrackVice, at start |
 | A file share you type in Set up a customer | A small test file, `trackvice-check-….txt`, written, read back and deleted | Only when you press **Check now** |
 | Your SCCM server | WMI queries with your Windows sign-in | When you follow task sequences |
-| The author (Azure Application Insights, `northeurope-2.in.applicationinsights.azure.com`) | [Anonymous usage data](#anonymous-usage-data) | Once a day, only after you turn it on |
+| The author (Azure Application Insights, `northeurope-2.in.applicationinsights.azure.com`) | [Usage data](#usage-data-optional), with a random install ID and no names | Once a day, only after you turn it on |
 | The alert link, from your PC | One test card | Only when you press **Send a test** beside the alert link |
 | The alert link, from the agent on a device | A post to the Teams channel, or other webhook, of the link: the computer name, the profile or task sequence, how many items are done and failed, and what failed ([Alerts in Teams](AGENT.md#alerts-in-teams)) | Only when you gave an alert link: when something fails and when the deployment is done |
-| GitHub, from the agent on a device | A request for the newest PolicyVice release, and the download of `PolicyVice.exe` and its `SHA256SUMS.txt`. Nothing about the device is sent | For the MDM pack, when the device has MDM errors and no PolicyVice 2.1.0 or later is installed: at most once per start of the agent (a restart of the device starts it again), and after a failed download again after 25 minutes at the earliest, for at most 3 more packs. Not when the pack is turned off or with `DisableUpdateCheck` |
+| GitHub, from the agent on a device | **Nothing by default.** When the download of PolicyVice is turned on: a request for the newest PolicyVice release, and the download of `PolicyVice.exe` and its `SHA256SUMS.txt`. Nothing about the device is sent | When it is on: for the MDM pack, when the device has MDM errors and no PolicyVice 2.1.0 or later is installed: at most once per start of the agent (a restart of the device starts it again), and after a failed download again after 25 minutes at the earliest, for at most 3 more packs. Not when the pack is turned off or with `DisableUpdateCheck` |
 
 Feedback and bug reports open a pre-filled GitHub issue or e-mail in your browser or mail program; nothing is sent until you send it there.
 
@@ -265,7 +271,7 @@ By hand: Security check of this PC > **Sign out everywhere**, Settings > Agents 
 | Not keep an Intune sign-in | Settings > Intune / cloud > Sign out, for the customer in use: the sign-in and the names read with it are deleted, and a read that still runs is ended. **Sign out everywhere** (Security check of this PC) does it for every customer, and signs out of the Key Vault |
 | No update check | Settings > Updates, or for everyone the DWORD `DisableUpdateCheck = 1` under `HKLM\SOFTWARE\Policies\TrackVice` |
 
-The agent has no switch to leave out the user or the serial number, and the log zip cannot be turned off. `/no-mask` and `/raw-logs` upload more, not less; `/no-mdm-pack` uploads less.
+The agent has no switch to leave out the user, the sign-in name or the serial number, and the log zip cannot be turned off. `/no-mask` and `/raw-logs` upload more, not less; `/no-mdm-pack` uploads less.
 
 ## Checking it
 
@@ -273,15 +279,27 @@ The agent has no switch to leave out the user or the serial number, and the log 
 - **Security check of this PC**: the permissions of the TrackVice folders, the update signature, the kept sign-ins and what is kept on the PC.
 - **`TrackVice.exe /agent-check`**, as administrator on a device: the permissions of the agent's folder and registry key, its task, its exe against the signed version, its links and its last upload. It changes nothing and exits with 1 when a check fails.
 
-## Anonymous usage data
+<a id="anonymous-usage-data"></a>
 
-Off until you turn it on. TrackVice asks once, in a window of its own; closing it is the same as No thanks. You can change the answer at any time under **Settings > Data and privacy**.
+## Usage data (optional)
 
-- **What is sent**, once a day, for each day TrackVice was used: the TrackVice version, the Windows build and version, the .NET release, the theme, the language of Windows, MSI or exe, which features were used and how often (for example Overview, the wall, a device watched through the agent or Intune, LogVice or PolicyVice opened, Set up a customer started and finished), how many customers are saved as a range (0, 1, 2-5, 6-20, 21+), the kinds of place they send to (azure, share, web, intune) and the ways devices were set up (intune, ts). After a crash, the type of the error and the names of the TrackVice functions it went through, not its message.
-- **What is never sent:** the name of a customer, device, user, tenant or storage account, an address, a link, a serial number, a path or a line of a log. A message can only hold names from a fixed list, and every value is cut down to letters, digits and a few signs before it is sent.
-- **The install ID** is a random number made when you turn usage data on, and is sent with each message, so the messages of one PC can be told to belong together (pseudonymous data in the words of the GDPR). It is not made from anything on the PC and is deleted when you turn usage data off; turning it on again makes a new one.
-- **Where it goes:** Azure Application Insights of the author, in the EU, over HTTPS. Every message asks the service not to keep the address of the PC. Data is kept for 90 days.
-- **Only the TrackVice window** sends. The command line and the agent on a device never count and never send, and nothing is sent as SYSTEM, in Windows PE, during Windows setup or the ESP, while a task sequence runs, or from a screenshot run.
-- **See it yourself:** Settings > Data and privacy > What is sent shows the next message exactly as it is sent, with Copy the text.
-- **Turn it off for an organisation** with the policy **Turn off usage data** in the ADMX templates (`policy/`), which is the DWORD `DisableUsageData = 1` under `HKLM\SOFTWARE\Policies\TrackVice`. TrackVice then counts nothing, sends nothing, does not ask, and the user cannot turn it on.
+Off until you turn it on. TrackVice asks once, in a window of its own; closing it is the same as No thanks. You can change the answer at any time under **Settings > Data and privacy**. The app calls it anonymous, because it names nobody. Under the GDPR it is **pseudonymous**: a random install ID ties the messages of one PC together.
 
+**What is sent**, once a day, for each day TrackVice was used:
+
+- the TrackVice version, and whether it is the MSI or the exe;
+- the Windows build and version, the .NET release, the theme and the language of Windows;
+- which features were used and how often, such as Overview, the wall, a device watched through the agent or Intune, LogVice or PolicyVice opened, Set up a customer started and finished;
+- how many customers are saved, as a range (0, 1, 2-5, 6-20, 21+), the kinds of place they send to (azure, share, web, intune) and the ways devices were set up (intune, ts);
+- after a crash, the type of the error and the names of the TrackVice functions it went through, not its message.
+
+**What is never sent:** the name of a customer, device, user, tenant or storage account, an address, a link, a serial number, a path or a line of a log. A message can only hold names from a fixed list, and every value is cut down to letters, digits and a few signs before it is sent.
+
+| | |
+|---|---|
+| The install ID | A random number made when you turn usage data on, and sent with each message. It is not made from anything on the PC and is deleted when you turn usage data off; turning it on again makes a new one |
+| Who is responsible | The author, Daniel L. Baldissera, receives usage data and is the controller for it. Questions, also about data that was sent: [dbal.itx@gmail.com](mailto:dbal.itx@gmail.com). The author can find your messages only by the install ID: copy it from **What is sent** before you turn usage data off |
+| Where it goes | Azure Application Insights of the author, in the EU, over HTTPS. Every message asks the service not to keep the address of the PC. Data is kept for 90 days |
+| What sends | Only the TrackVice window. The command line and the agent on a device never count and never send, and nothing is sent as SYSTEM, in Windows PE, during Windows setup or the ESP, while a task sequence runs, or from a screenshot run |
+| See it yourself | Settings > Data and privacy > What is sent shows the next message exactly as it is sent, with Copy the text |
+| Turn it off for an organization | The policy **Turn off usage data** in the ADMX templates (`policy/`), which is the DWORD `DisableUsageData = 1` under `HKLM\SOFTWARE\Policies\TrackVice`. TrackVice then counts nothing, sends nothing, does not ask, and the user cannot turn it on |
