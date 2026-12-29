@@ -26,6 +26,8 @@ namespace TrackVice
         public Action SignIn;
         // The message for the administrator, and the request for a role.
         public Func<string> AdminMessage, RoleRequest;
+        // The note on the request limit the default sign-in app shares, or null.
+        public Func<string> SharedLimit;
         // Opens Intune on a phone (the id of the managed device), or on the list of devices when null.
         public Action<string> OpenIntune;
         public Action<string> Copy;
@@ -43,6 +45,8 @@ namespace TrackVice
         bool compact;
         public event Action<string> SelectionChanged;
         public event Action<MobileGroup> HeaderClicked;
+        // True while a key moves the selection: the page then waits a moment before it reads the phone.
+        public bool ByKey;
 
         public MobileListView() : base("Phones and tablets")
         {
@@ -280,6 +284,13 @@ namespace TrackVice
 
         protected override void Key(KeyEventArgs e)
         {
+            ByKey = true;
+            try { KeyMove(e); }
+            finally { ByKey = false; }
+        }
+
+        void KeyMove(KeyEventArgs e)
+        {
             int cur = CursorRow;
             int n = entries.Count;
             switch (e.KeyCode)
@@ -376,6 +387,8 @@ namespace TrackVice
         readonly System.Windows.Forms.Timer typing = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer();
+        // Runs while the keys move through the phones: only the phone they stop on is read.
+        readonly System.Windows.Forms.Timer settle = new System.Windows.Forms.Timer();
         Control card;
         string cardSig = "";
         readonly ToolTip tip = new ToolTip();
@@ -452,7 +465,7 @@ namespace TrackVice
             typing.Interval = 250;
             typing.Tick += Safe.Wrap(delegate { typing.Stop(); model.Search = search.Text; Render(); });
             search.TextChanged += delegate { typing.Stop(); typing.Start(); };
-            bRefresh.Click += Safe.Wrap(delegate { if (model.ExpiredText.Length > 0) Button(MobileButtons.SignInAgain); else Refresh(true); });
+            bRefresh.Click += Safe.Wrap(delegate { if (model.ExpiredText.Length > 0) Button(MobileButtons.SignInAgain); else RefreshNow(); });
             rowSize.Changed += Safe.Wrap(delegate { if (building) return; Prefs.Compact = rowSize.Selected == 1; Render(); });
             bExpand.Click += Safe.Wrap(delegate { model.ExpandAll(); SaveFolds(); Render(); });
             bCollapse.Click += Safe.Wrap(delegate { model.CollapseAll(); SaveFolds(); Render(); });
@@ -476,6 +489,8 @@ namespace TrackVice
                 string rl = ReadLineText();
                 if (readLine.Text != rl) { readLine.Text = rl; LayoutAll(); }
             });
+            settle.Interval = 350;
+            settle.Tick += Safe.Wrap(delegate { settle.Stop(); ReadOneIfNeeded(false); Render(); });
             retry.Tick += Safe.Wrap(delegate { retry.Stop(); if (active) Refresh(true); });
             Resize += delegate { LayoutAll(); };
         }
@@ -498,6 +513,7 @@ namespace TrackVice
                 typing.Dispose();
                 tick.Dispose();
                 retry.Dispose();
+                settle.Dispose();
                 tip.Dispose();
             }
             base.Dispose(disposing);
@@ -519,6 +535,7 @@ namespace TrackVice
             active = false;
             tick.Stop();
             retry.Stop();
+            settle.Stop();
             Cancel();
         }
 
@@ -559,6 +576,22 @@ namespace TrackVice
             search.Focus();
             search.SelectAll();
             return true;
+        }
+
+        // Refresh and F5: the person asks. A wait Graph asked for does not hold this read back, and after a refusal the sign-in
+        // gets a new access token first (a role that was just activated counts then).
+        public void RefreshNow()
+        {
+            if (!busy && !TryNow()) { if (host.Status != null) host.Status(GraphClientErrors.TooSoon); return; }
+            Refresh(true);
+        }
+
+        bool TryNow()
+        {
+            if (host.Demo || shot || host.Source == null) return true;
+            MobileCache c = host.Source() as MobileCache;
+            GraphMobileSource s = c == null ? null : c.Inner as GraphMobileSource;
+            return s == null || s.TryNow();
         }
 
         // Reads the list again (force) or only when the list is older than five minutes.
@@ -632,7 +665,7 @@ namespace TrackVice
             retry.Stop();
             if (got.Throttled && got.WaitUntilUtc > DateTime.UtcNow)
             {
-                double ms = Math.Max(1000, Math.Min((got.WaitUntilUtc - DateTime.UtcNow).TotalMilliseconds + 1000, 15 * 60 * 1000));
+                double ms = Math.Max(1000, Math.Min((got.WaitUntilUtc - DateTime.UtcNow).TotalMilliseconds + 1000, int.MaxValue));
                 retry.Interval = (int)ms;
                 retry.Start();
             }
@@ -659,7 +692,9 @@ namespace TrackVice
         void Picked(string id)
         {
             model.Selected = id;
-            ReadOneIfNeeded(false);
+            settle.Stop();
+            // Moved with a key: the phone is read when the keys rest on it, not every phone on the way.
+            if (list.ByKey) settle.Start(); else ReadOneIfNeeded(false);
             Render();
         }
 
@@ -668,9 +703,15 @@ namespace TrackVice
         void ReadOneIfNeeded(bool force)
         {
             string id = model.Selected;
-            if (id == null || frozen || reading.Contains(id)) return;
+            if (id == null || frozen || settle.Enabled || reading.Contains(id)) return;
             DateTime now = DateTime.UtcNow;
             if (!model.ShouldRead(id, now, force)) return;
+            ReadOne(id, force);
+        }
+
+        void ReadOne(string id, bool force)
+        {
+            DateTime now = DateTime.UtcNow;
             MobileRow row = model.RowOf(id);
             if (row == null || host.Source == null) return;
             IMobileSource src = host.Source();
@@ -716,6 +757,16 @@ namespace TrackVice
         {
             string id = model.Selected;
             if (id == null) return;
+            settle.Stop();
+            // A part waits for Microsoft Graph: the button asks for what is missing now.
+            if (model.MayTryNow(id, DateTime.UtcNow))
+            {
+                if (!TryNow()) { if (host.Status != null) host.Status(GraphClientErrors.TooSoon); return; }
+                if (reader != null && reader.TryNow(id)) model.Tried(id, DateTime.UtcNow);
+                else if (!reading.Contains(id)) ReadOne(id, false);
+                Render();
+                return;
+            }
             if (!model.MayReadAgain(id, DateTime.UtcNow)) { if (host.Status != null) host.Status(model.NotYetText(id, DateTime.UtcNow)); return; }
             ReadOneIfNeeded(true);
             Render();
@@ -757,6 +808,7 @@ namespace TrackVice
                 customer.Text = string.IsNullOrEmpty(model.Customer) ? "" : model.Customer;
                 platforms.Text = model.PlatformLine();
                 readLine.Text = ReadLineText();
+                if (!shot) model.SharedLimit = !host.Demo && host.SharedLimit != null ? host.SharedLimit() ?? "" : "";
                 string n = model.ThrottleLine();
                 if (n.Length == 0) n = model.PartialLine();
                 note.Text = n;
@@ -856,7 +908,7 @@ namespace TrackVice
                     if (host.OpenIntune != null) host.OpenIntune(null);
                     break;
                 case MobileButtons.ReadAgain:
-                    Refresh(true);
+                    RefreshNow();
                     break;
                 case MobileButtons.CopyDetails:
                     if (host.Copy != null) host.Copy(model.ErrorDetails());
@@ -939,7 +991,8 @@ namespace TrackVice
             bool beside = w >= Dpi.S(900);
             int introH = Math.Max(Dpi.S(22), TextHeight(introFull, Fonts.Ui, w));
             int explainH = explain.Text.Length > 0 ? Math.Max(Dpi.S(20), TextHeight(explain.Text, Fonts.Small, w)) + Dpi.S(6) : Dpi.S(4);
-            int above = y + (top ? Dpi.S(4) : introH + Dpi.S(4) + chips[0].Height + Dpi.S(6) + explainH) + (note.Text.Length > 0 ? Dpi.S(28) : 0);
+            int noteH = Math.Max(Dpi.S(22), TextHeight(note.Text, Fonts.Ui, w));
+            int above = y + (top ? Dpi.S(4) : introH + Dpi.S(4) + chips[0].Height + Dpi.S(6) + explainH) + (note.Text.Length > 0 ? noteH + Dpi.S(6) : 0);
             int level = ready ? MobileFit.Level((bottom - above) * 100 / Dpi.S(100), top ? 0 : explainH * 100 / Dpi.S(100), beside) : 0;
             tools.Visible = level < 2;
             details.Tight = level == 2 && !beside;
@@ -974,7 +1027,7 @@ namespace TrackVice
             }
             else if (strip) y += Dpi.S(4);
             note.Visible = ready && note.Text.Length > 0;
-            if (note.Visible) { note.SetBounds(pad, y, w, Dpi.S(22)); y += Dpi.S(28); }
+            if (note.Visible) { note.SetBounds(pad, y, w, noteH); y += noteH + Dpi.S(6); }
             else if (!strip) y += Dpi.S(4);
             else y += 0;
             int bh = Math.Max(Dpi.S(160), bottom - y);
@@ -1066,6 +1119,7 @@ namespace TrackVice
                 case "error": model.Clear(); model.ErrorText = "Microsoft Graph answered with an error (HTTP 500). Intune did not give the list of devices."; break;
                 case "loading": model.Clear(); model.Loading = true; busy = true; break;
                 case "throttled": if (model.List != null) { model.List.Throttled = true; model.List.WaitUntilUtc = now.AddMinutes(5); model.SetList(model.List, now); } break;
+                case "throttled-shared": ForceState("throttled"); model.SharedLimit = GraphClientErrors.SharedLimit; break;
                 // One phone part by part: a part that waits for Microsoft Graph, and the parts while they are read.
                 case "partwait":
                 case "partreading":
@@ -1163,7 +1217,7 @@ namespace TrackVice
 
         public override void CustomerChanged(string customer) { panel.CustomerChanged(); }
 
-        public override void RefreshNow(bool force) { panel.Refresh(true); }
+        public override void RefreshNow(bool force) { panel.RefreshNow(); }
 
         public override bool FocusSearch() { return panel.FocusSearch(); }
 

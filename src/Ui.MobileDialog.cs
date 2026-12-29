@@ -40,7 +40,7 @@ namespace TrackVice
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == Keys.Escape) { Close(); return true; }
-            if (keyData == Keys.F5) { panel.Refresh(true); return true; }
+            if (keyData == Keys.F5) { panel.RefreshNow(); return true; }
             if (keyData == (Keys.Control | Keys.F)) { if (panel.FocusSearch()) return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }
@@ -67,6 +67,7 @@ namespace TrackVice
             // The sign-in is the one of the customer in use: a page filtered to another customer asks to sign in (which switches).
             h.SignedIn = delegate { return demo || (graph != null && graph.SignedIn && MobileCustomerInUse()); };
             h.ConsentMissing = delegate { return graph != null && graph.SignedIn && !graph.CanReadMobile; };
+            h.SharedLimit = delegate { return graph != null ? graph.SharedLimitText : null; };
             h.ExpiredText = delegate { return graph != null ? graph.ExpiredText : null; };
             h.Source = delegate
             {

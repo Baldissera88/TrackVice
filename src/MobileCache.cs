@@ -87,7 +87,7 @@ namespace TrackVice
         // own), and not a list that is cut at the page cap.
         static bool Failed(MobileList l)
         {
-            if (l == null || l.NoRole || l.NeedsScope) return false;
+            if (l == null || l.NoRole || l.NeedsScope || l.NotForTenant) return false;
             return l.Throttled || (l.Problems.Count > 0 && (l.Devices.Count == 0 || l.WaitUntilUtc > DateTime.MinValue));
         }
 
@@ -128,6 +128,7 @@ namespace TrackVice
             r.Problems = new List<string>(kept.Problems);
             foreach (string p in throttled.Problems) if (!r.Problems.Contains(p)) r.Problems.Add(p);
             r.Throttled = true;
+            r.WaitStatus = throttled.WaitStatus;
             r.WaitUntilUtc = throttled.WaitUntilUtc;
             r.Partial = kept.Partial;
             r.ReadUtc = kept.ReadUtc;

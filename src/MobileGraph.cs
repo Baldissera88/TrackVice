@@ -237,7 +237,8 @@ namespace TrackVice
                     }
                     catch (GraphException ex)
                     {
-                        if (ex.Status == 400 && !(ex is GraphWaitException) && l.Devices.Count == 0 && v < variants.Count - 1) continue;
+                        // The answer for a tenant without Intune is the same for every form of the request.
+                        if (ex.Status == 400 && !ex.NotForTenant && !(ex is GraphWaitException) && l.Devices.Count == 0 && v < variants.Count - 1) continue;
                         throw;
                     }
                 }
@@ -264,9 +265,10 @@ namespace TrackVice
                 if (pages >= MaxPages)
                 {
                     l.Partial = true;
-                    l.Problems.Add("Only the first " + l.Devices.Count.ToString("N0", CultureInfo.InvariantCulture) + " phones and tablets were read. Search for the one you need.");
+                    l.Problems.Add("Showing the first " + l.Devices.Count.ToString("N0", CultureInfo.InvariantCulture) + " phones and tablets, from " + MaxPages.ToString(CultureInfo.InvariantCulture) + " pages of the list. The rest is only in Intune.");
                     return;
                 }
+                l.Requests++;
                 Dictionary<string, object> r = g.Get(url);
                 pages++;
                 List<object> value = MobileText.Find(r, "value") as List<object>;
@@ -279,6 +281,7 @@ namespace TrackVice
                 }
                 foreach (Dictionary<string, object> d in MobileText.Items(value))
                 {
+                    l.DevicesRead++;
                     MobileDevice m = MobileDevices.Parse(d, now);
                     if (m != null && seen.Add(m.Id)) l.Devices.Add(m);
                 }
@@ -289,13 +292,21 @@ namespace TrackVice
         void ListFailed(MobileList l, GraphException ex, DateTime now)
         {
             if (l.Devices.Count > 0) l.Partial = true;
+            l.Raw = ex.Raw;
+            if (ex.NotForTenant)
+            {
+                l.NotForTenant = true;
+                l.Problems.Add(GraphClientErrors.NotForTenant);
+                return;
+            }
             DateTime? until = WaitUntil(ex, now);
             if (until.HasValue)
             {
                 l.Throttled = true;
                 l.WaitUntilUtc = until.Value;
+                l.WaitStatus = ex.Status;
                 l.Partial = true;
-                l.Problems.Add(WaitText(until.Value));
+                l.Problems.Add(WaitText(until.Value, ex.Status));
                 return;
             }
             if (ex.Status == 401 || ex.Status == 403)
@@ -303,7 +314,7 @@ namespace TrackVice
                 if (ex.Status == 403 && Has(ScopeDevices) != false && !LooksLikeScope(ex.Message))
                 {
                     l.NoRole = true;
-                    l.Problems.Add("Intune refused to show devices to your account. Ask for an Intune role that can read devices, apps and configuration, such as Read Only Operator.");
+                    l.Problems.Add("Intune refused to show devices to your account. Ask for an Intune role that can read devices, apps and configuration, such as Read Only Operator. " + GraphClientErrors.Pim);
                 }
                 else
                 {
@@ -351,6 +362,8 @@ namespace TrackVice
             public DateTime? Wait;
             // Sent on its own, not in a batch.
             public bool Alone;
+            // The whole batch was told to wait: the sign-in knows it already.
+            public bool Told;
             // No answer came because the connection is gone: nothing more is sent for this phone.
             public bool Lost;
             // Nothing was sent: the endpoint waits for Microsoft Graph.
@@ -389,6 +402,17 @@ namespace TrackVice
 
         // The time until which each endpoint (by part) is not asked, because Microsoft Graph asked to wait for it.
         readonly Dictionary<string, DateTime> holds = new Dictionary<string, DateTime>();
+        // The HTTP status of the answer behind each hold.
+        readonly Dictionary<string, int> holdStatus = new Dictionary<string, int>();
+
+        // The person pressed Refresh this during a wait: the next reads are sent now. False when they did so a moment ago.
+        public bool TryNow()
+        {
+            GraphClient c = g as GraphClient;
+            if (c != null && !c.TryNow()) return false;
+            lock (holds) holds.Clear();
+            return true;
+        }
 
         bool Held(string key, out DateTime until)
         {
@@ -401,13 +425,19 @@ namespace TrackVice
             return false;
         }
 
-        void Hold(string key, DateTime until)
+        void Hold(string key, DateTime until, int status)
         {
             lock (holds)
             {
                 DateTime have;
-                if (!holds.TryGetValue(key, out have) || until > have) holds[key] = until;
+                if (!holds.TryGetValue(key, out have) || until > have) { holds[key] = until; holdStatus[key] = status; }
             }
+        }
+
+        int StatusOfHold(string key)
+        {
+            int s;
+            lock (holds) return holdStatus.TryGetValue(key, out s) && s > 0 ? s : 429;
         }
 
         // The time until which an endpoint waits, or null: for tests and for the page.
@@ -507,6 +537,15 @@ namespace TrackVice
                 string listWhy;
                 List<MobileApp> apps = AppsOf(list, device.Id, AppsScope(), out listWhy);
                 Note(d, "Apps (list of the user)", list, NeedsApps, ps.Apps);
+                // A user with many devices: the entry of this phone can be on a later page.
+                for (int page = 1; page < MaxUserPages && apps == null && list.Ok; page++)
+                {
+                    string more = NextPath(list);
+                    if (more == null) break;
+                    list = GetAlone(Req("applist", more));
+                    apps = AppsOf(list, device.Id, AppsScope(), out listWhy);
+                    Note(d, "Apps (list of the user)", list, NeedsApps, ps.Apps);
+                }
                 if (list.Lost) { job.Lost = true; job.LostWhy = list.Message; }
                 if (apps == null) NotRead(ps.Apps, list.Ok || list.Wait.HasValue ? listWhy : job.AppsWhy, list);
                 else GotApps(d, job, apps);
@@ -541,7 +580,7 @@ namespace TrackVice
             DateTime until;
             if (!Held(part.Key, out until)) return true;
             Part p = FromRequest(r);
-            p.Status = 429;
+            p.Status = StatusOfHold(part.Key);
             p.Wait = until;
             p.NotSent = true;
             Note(d, name, p, needs, part);
@@ -585,7 +624,8 @@ namespace TrackVice
                 DateTime until = p.Wait ?? Clock();
                 part.State = MobilePartState.Waiting;
                 part.WaitUntilUtc = until;
-                Hold(part.Key, until);
+                part.WaitStatus = p.Status;
+                Hold(part.Key, until, p.Status);
                 return;
             }
             part.State = MobilePartState.Failed;
@@ -691,7 +731,7 @@ namespace TrackVice
             if (!ok)
             {
                 bool wait = part.Wait.HasValue || part.Status == 429;
-                NotRead(cat, job.ReportPage > 0 && wait ? CatalogWhat + " not read in full: " + WaitText(part.Wait ?? Clock()) : Why(CatalogWhat, ScopeConfig, part), part);
+                NotRead(cat, job.ReportPage > 0 && wait ? CatalogWhat + " not read in full: " + WaitText(part.Wait ?? Clock(), part.Status) : Why(CatalogWhat, ScopeConfig, part), part);
                 // After the wait the report goes on at the page that did not come; any other failure starts it anew.
                 if (!wait) { job.Rows = new List<MobilePolicy>(); job.ReportSkip = 0; job.ReportPage = 0; }
                 return;
@@ -739,6 +779,13 @@ namespace TrackVice
         void Note(MobileDetail d, string part, Part p, string needs, MobilePart of)
         {
             if (p == null) return;
+            GraphClient c = g as GraphClient;
+            // Said to the sign-in for the calls inside a batch: a call sent alone has told it already.
+            if (c != null && !p.Alone && !p.Told && !p.NotSent)
+            {
+                if (p.Status == 403) c.NoteDenied();
+                else if (p.Status == 429) c.NoteThrottled();
+            }
             MobileDiagLine l = MobileDiag.Make(part, p.Method, p.Url, p.Status, p.Code, p.Message, p.Wait, needs);
             l.Ms = p.Ms;
             l.Batch = p.Batch;
@@ -775,7 +822,7 @@ namespace TrackVice
             catch (GraphWaitException w)
             {
                 ms = Elapsed(now);
-                foreach (BatchRequest r in reqs) { Part t = FromRequest(r); t.Status = 429; t.Wait = w.RetryAfterUtc; t.Code = w.Code; t.Batch = reqs.Count; t.Ms = ms; t.AtUtc = now; res[r.Id] = t; }
+                foreach (BatchRequest r in reqs) { Part t = FromRequest(r); t.Status = w.Status > 0 ? w.Status : 429; t.Told = true; t.Wait = w.RetryAfterUtc; t.Code = w.Code; t.Batch = reqs.Count; t.Ms = ms; t.AtUtc = now; res[r.Id] = t; }
                 return res;
             }
             catch (Exception ex)
@@ -790,6 +837,7 @@ namespace TrackVice
             bool waiting = false;
             string gone = null;
             DateTime until = DateTime.MinValue;
+            int waitStatus = 429;
             // Graph counts its wait from its answer.
             DateTime answered = Clock();
             foreach (BatchRequest r in reqs)
@@ -800,7 +848,7 @@ namespace TrackVice
                 if (a == null || a.Status == 0)
                 {
                     if (gone != null) part = LostPart(r, gone);
-                    else if (waiting) { part = FromRequest(r); part.Status = 429; part.Wait = until; part.NotSent = true; }
+                    else if (waiting) { part = FromRequest(r); part.Status = waitStatus; part.Wait = until; part.NotSent = true; }
                     else part = GetAlone(r);
                 }
                 else
@@ -817,7 +865,7 @@ namespace TrackVice
                 }
                 if (part.Lost) gone = part.Message;
                 // Only a call that was sent alone and told to wait stops the calls after it: a wait inside the batch is its own.
-                if (part.Wait.HasValue && part.Alone) { waiting = true; if (part.Wait.Value > until) until = part.Wait.Value; }
+                if (part.Wait.HasValue && part.Alone) { waiting = true; waitStatus = part.Status; if (part.Wait.Value > until) until = part.Wait.Value; }
                 res[r.Id] = part;
             }
             return res;
@@ -892,7 +940,7 @@ namespace TrackVice
                 part.Status = ex.Status == 0 ? 500 : ex.Status;
                 part.Code = ex.Code;
                 DateTime? until = WaitUntil(ex, Clock());
-                if (until.HasValue) { part.Status = 429; part.Wait = until; }
+                if (until.HasValue) { part.Status = ex.Status > 0 ? ex.Status : 429; part.Wait = until; }
                 else part.Message = Say(ex);
             }
             catch (Exception ex)
@@ -923,17 +971,34 @@ namespace TrackVice
         // are shown as they are, never explained. The full account (endpoint, code) is in the diagnostics under the lists.
         string Why(string what, string scope, Part p)
         {
-            if (p.Wait.HasValue || p.Status == 429) return what + " not read: " + WaitText(p.Wait ?? Clock());
+            if (p.Wait.HasValue || p.Status == 429) {
+                DateTime until = p.Wait ?? Clock();
+                // A long wait is not read after by itself (MobileReader.MaxAutoWait): the person does it.
+                if (p.Status != 504 && until - Clock() >= MobileReader.MaxAutoWait) return what + " not read: " + GraphClientErrors.WaitWords(p.Status) + " until " + until.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ". Refresh this reads it now.";
+                return what + " not read: " + WaitText(until, p.Status);
+            }
             if (p.Status == 401 || p.Status == 403)
             {
                 if (Has(scope) == false || LooksLikeScope(p.Message)) return what + " not read: the sign-in needs " + scope + ".";
-                return what + " not read: Intune refused it (HTTP " + p.Status.ToString(CultureInfo.InvariantCulture) + "). The sign-in needs " + scope + " and the account an Intune role that can read it.";
+                return what + " not read: Intune refused it (HTTP " + p.Status.ToString(CultureInfo.InvariantCulture) + "). The sign-in needs " + scope + " and the account an Intune role that can read it. " + GraphClientErrors.Pim;
             }
             if (p.Ok) return what + " not read: Intune's answer was in a shape TrackVice does not know.";
             string code = p.Code != null ? ", " + MobileDiag.SafeText(p.Code) : "";
             if (p.Status == 400 || p.Status == 404)
                 return what + " not read: Intune " + (p.Status == 404 ? "did not find" : "refused") + " the request (HTTP " + p.Status.ToString(CultureInfo.InvariantCulture) + code + "). The endpoint is named under the lists.";
             return what + " not read: " + (p.Message ?? "HTTP " + p.Status.ToString(CultureInfo.InvariantCulture)) + (p.Message == null ? "." : "");
+        }
+
+        // The most pages of the list of a user that are looked through for one phone.
+        const int MaxUserPages = 5;
+
+        // The next page of an answer as a path of the beta, or null.
+        static string NextPath(Part p)
+        {
+            string url;
+            try { url = GraphLinks.Next(p.Json); }
+            catch (GraphException) { return null; }
+            return url != null && url.StartsWith(Beta + "/", StringComparison.OrdinalIgnoreCase) ? url.Substring(Beta.Length) : null;
         }
 
         const string NoAppList = "App status not read: Intune has no app list for this phone yet.";
@@ -1093,7 +1158,7 @@ namespace TrackVice
             {
                 namesRetryUtc = Clock().AddSeconds(60);
                 DateTime? until = WaitUntil(ex, Clock());
-                d.Diag.Add(MobileDiag.Make("App names", "GET", url, until.HasValue ? 429 : (ex.Status == 0 ? 500 : ex.Status), ex.Code, ex.Message, until, ScopeApps));
+                d.Diag.Add(MobileDiag.Make("App names", "GET", url, ex.Status == 0 ? (until.HasValue ? 429 : 500) : ex.Status, ex.Code, ex.Message, until, ScopeApps));
             }
             catch (Exception) { namesRetryUtc = Clock().AddSeconds(60); }
             return appNames;
@@ -1128,13 +1193,13 @@ namespace TrackVice
             GraphWaitException w = ex as GraphWaitException;
             if (w != null) return w.RetryAfterUtc;
             if (ex.RetryAfter.HasValue) return nowUtc + ex.RetryAfter.Value;
-            if (ex.Status == 429 || ex.Status == 503) return nowUtc.AddSeconds(30);
+            if (ex.Status == 429 || ex.Status == 503 || ex.Status == 504) return nowUtc.AddSeconds(30);
             return null;
         }
 
-        static string WaitText(DateTime untilUtc)
+        static string WaitText(DateTime untilUtc, int status)
         {
-            return "Microsoft Graph asked to wait. Reads again at " + untilUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
+            return GraphClientErrors.WaitWords(status) + ". Reads again at " + untilUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
         }
 
         static string Say(Exception ex)

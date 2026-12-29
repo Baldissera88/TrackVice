@@ -178,7 +178,7 @@ namespace TrackVice.Tests
             T.Eq(MobileGroup.Healthy, m.RowOf(d.Id).Group, "demo parts: while its apps were never read the phone is judged on the list (compliant)");
 
             m.SetDetail(d.Id, MobileDemo.PartState(full, "partretried", Now));
-            T.Eq("Microsoft Graph asked to wait until 14:03. Refresh this reads it after that.", V314MobData.Section(m.Detail(d.Id), "apps").Status, "demo parts: told to wait a second time, the person reads again");
+            T.Eq("Microsoft Graph asked to wait until 14:03. Refresh this reads it now.", V314MobData.Section(m.Detail(d.Id), "apps").Status, "demo parts: told to wait a second time, the person reads again");
 
             m.SetDetail(d.Id, MobileDemo.PartState(full, "partreading", Now));
             v = m.Detail(d.Id);
