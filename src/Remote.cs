@@ -106,6 +106,7 @@ namespace TrackVice
                     }
                 url = GraphLinks.Next(r);
             }
+            // Not in use by the window (IntuneLookup reads the names there and says when a list was cut).
             return names;
         }
     }
@@ -151,6 +152,10 @@ namespace TrackVice
         public TimeSpan? RetryAfter;
         // The code Graph put in the error ("Forbidden", "BadRequest", ...), or null when the answer had none.
         public string Code;
+        // The address that was read and Graph's message as it came, for Copy diagnostics. Never shown as the main text.
+        public string Request, Raw;
+        // Intune does not serve the tenant (no licence, or the wrong tenant): the same request gets the same answer every time.
+        public bool NotForTenant;
 
         public GraphException(string message) : base(message) { }
 
@@ -421,6 +426,8 @@ namespace TrackVice
                 if (tid != null && TenantId != null && !string.Equals(tid, TenantId, StringComparison.OrdinalIgnoreCase)) return false;
                 if (tid != null) TenantId = tid;
                 access = token;
+                denied = false;
+                renewedUtc = Gate.Clock();
                 expiredWhy = null;
                 if (Account == null) Account = AccountFrom(token);
                 string rt = Http.Str(r, "refresh_token");
@@ -468,11 +475,84 @@ namespace TrackVice
                 "grant_type=refresh_token&client_id=" + Uri.EscapeDataString(ClientId) + "&refresh_token=" + Uri.EscapeDataString(rt) + "&scope=" + Uri.EscapeDataString(Scopes + " offline_access"), out status, out retry);
             if (Take(r)) return;
             lock (gate) if (closed) throw new GraphException("Signed out. Sign in again.");
-            GraphException problem = TokenRenewal.Problem(r, status, retry, DateTime.UtcNow);
+            GraphException problem = TokenRenewal.Problem(r, status, retry, DateTime.UtcNow, SetupErrors.AppName(ClientId), SetupErrors.Permissions(Scopes));
             // A busy service is no refusal. Another thread may have renewed the sign-in meanwhile.
             if (!(problem is GraphWaitException) && TokenRenewal.NeedsSignIn(r)) 
                 lock (gate) if (rt == refresh) { expiredWhy = problem.Message; expiredAt = Environment.TickCount; }
             throw problem;
+        }
+
+        // ---------- a role that came or went ----------
+
+        // The roles of the account travel in the access token, which lives about an hour. After a refusal (HTTP 403) the next read
+        // gets a new token first, so a role that was just activated in PIM counts within minutes. While the refusals go on, the
+        // token is renewed less and less often, unless the person asks.
+        bool denied;
+        int deniedInRow;
+        DateTime renewedUtc = DateTime.MinValue;
+        public static readonly TimeSpan DeniedFirst = TimeSpan.FromMinutes(1), DeniedMost = TimeSpan.FromMinutes(10);
+
+        // A read was refused with HTTP 403. A batch tells it here for the calls inside it.
+        public void NoteDenied()
+        {
+            lock (gate) denied = true;
+        }
+
+        bool RenewAfterDenied()
+        {
+            lock (gate)
+            {
+                if (!denied || refresh == null || expiredWhy != null) return false;
+                double min = Math.Min(DeniedMost.TotalMinutes, DeniedFirst.TotalMinutes * Math.Pow(2, Math.Min(deniedInRow, 10)));
+                if (renewedUtc != DateTime.MinValue && Gate.Clock() - renewedUtc < TimeSpan.FromMinutes(min)) return false;
+                deniedInRow++;
+                return true;
+            }
+        }
+
+        // The person pressed Refresh: a wait Graph asked for does not hold this read back, and after a refusal it gets a new
+        // access token first. Not more than once in 30 seconds. False when it was pressed again too soon.
+        public bool TryNow()
+        {
+            if (!Gate.Lift()) return false;
+            lock (gate)
+            {
+                deniedInRow = 0;
+                if (denied && Gate.Clock() - renewedUtc >= GraphGate.LiftEvery) renewedUtc = DateTime.MinValue;
+            }
+            return true;
+        }
+
+        // ---------- how often Graph asked to wait ----------
+
+        readonly List<DateTime> waits = new List<DateTime>();
+        // Throttled answers in a row, for a wait Graph gives no time for.
+        int waitsInRow;
+
+        // Graph answered HTTP 429. A batch tells it here for the calls inside it.
+        public void NoteThrottled()
+        {
+            lock (waits)
+            {
+                DateTime now = Gate.Clock();
+                waits.RemoveAll(delegate (DateTime t) { return now - t >= TimeSpan.FromHours(1) || t > now; });
+                waits.Add(now);
+            }
+        }
+
+        // One sentence when the default sign-in app was told to wait three times within an hour, else null: its request limit is
+        // shared with everything else that signs in with it.
+        public string SharedLimitText
+        {
+            get
+            {
+                if (!string.Equals(ClientId, DefaultClientId, StringComparison.OrdinalIgnoreCase)) return null;
+                lock (waits)
+                {
+                    DateTime now = Gate.Clock();
+                    return waits.FindAll(delegate (DateTime t) { return now - t < TimeSpan.FromHours(1); }).Count >= 3 ? GraphClientErrors.SharedLimit : null;
+                }
+            }
         }
 
         public Dictionary<string, object> Get(string url)
@@ -537,6 +617,12 @@ namespace TrackVice
             if (access == null && refresh == null) throw new GraphException("Not signed in.");
             Gate.Enter(priority, MaxInlineWait);
             if (access == null || DateTime.UtcNow > expires) Renew();
+            else if (RenewAfterDenied())
+            {
+                // The token in hand is still good when the sign-in service is busy.
+                try { Renew(); }
+                catch (GraphWaitException) { }
+            }
             int status;
             string retry;
             Dictionary<string, object> r = Dispatch(url, body, post, out status, out retry);
@@ -547,34 +633,54 @@ namespace TrackVice
             }
             // Throttled: every reader of this sign-in waits (Gate). A short wait is waited here, once, by a Watch read; a
             // longer one, and any wait of a Names read, goes back to the caller, who reads again later.
-            TimeSpan? wait = TrackVice.RetryAfter.Of(status, retry, Gate.Clock());
-            if (wait.HasValue) Gate.Block(wait.Value);
+            TimeSpan? wait = Waits(status, retry);
             if (wait.HasValue && wait.Value <= MaxInlineWait && priority == GraphPriority.Watch)
             {
                 Throttles++;
                 Gate.Sleep(wait.Value);
                 r = Dispatch(url, body, post, out status, out retry);
-                wait = TrackVice.RetryAfter.Of(status, retry, Gate.Clock());
-                if (wait.HasValue) Gate.Block(wait.Value);
+                wait = Waits(status, retry);
             }
-            string err = Error(r, status);
+            string err = Error(url, r, status);
             if (err != null)
             {
-                string code = ErrorCode(r);
+                string code = ErrorCode(r), raw = RawMessage(r);
                 if (wait.HasValue)
                 {
                     Throttles++;
                     string specific = Sentence(err);
                     if (specific != null && IsGeneric(specific)) specific = null;
-                    GraphWaitException w = new GraphWaitException("Microsoft Graph asked TrackVice to wait (HTTP " + status + ")." + (specific != null ? " " + specific : ""), status, Gate.Clock().Add(wait.Value), wait.Value);
+                    GraphWaitException w = new GraphWaitException((status == 504 ? GraphClientErrors.WaitWords(504) : "Microsoft Graph asked TrackVice to wait") + " (HTTP " + status + ")." + (specific != null ? " " + specific : ""), status, Gate.Clock().Add(wait.Value), wait.Value);
                     w.Code = code;
+                    w.Request = url;
+                    w.Raw = raw;
                     throw w;
                 }
                 GraphException ge = new GraphException(err, status);
                 ge.Code = code;
+                ge.Request = url;
+                ge.Raw = raw;
+                ge.NotForTenant = GraphClientErrors.IsNotForTenant(raw);
+                if (status == 403) NoteDenied();
                 throw ge;
             }
             return r;
+        }
+
+        // The wait an answer asks for, or null. Every reader of this sign-in then waits.
+        TimeSpan? Waits(int status, string retry)
+        {
+            TimeSpan? w = TrackVice.RetryAfter.ForGraph(status, retry, Gate.Clock(), waitsInRow);
+            if (!w.HasValue) { waitsInRow = 0; return null; }
+            waitsInRow++;
+            if (status == 429) NoteThrottled();
+            Gate.Block(w.Value, status);
+            return w;
+        }
+
+        static string RawMessage(Dictionary<string, object> r)
+        {
+            return Http.Str(ImeJson.Get(r, "error") as Dictionary<string, object>, "message");
         }
 
         static string ErrorCode(Dictionary<string, object> r)
@@ -584,7 +690,7 @@ namespace TrackVice
         }
 
         // Graph's catch-all text for a throttled read says nothing the status does not.
-        static bool IsGeneric(string s)
+        internal static bool IsGeneric(string s)
         {
             string t = (s ?? "").Trim().TrimEnd('.').Trim();
             return t.Length == 0 || t.Equals("An error has occurred", StringComparison.OrdinalIgnoreCase);
@@ -605,15 +711,16 @@ namespace TrackVice
         // How often Graph has asked this sign-in to wait.
         public int Throttles;
 
-        static string Error(Dictionary<string, object> r, int status)
+        string Error(string url, Dictionary<string, object> r, int status)
         {
             Dictionary<string, object> e = ImeJson.Get(r, "error") as Dictionary<string, object>;
-            if (e == null) return status >= 400 ? "Microsoft Graph answered HTTP " + status + "." : null;
+            if (e == null) return status == 403 ? GraphClientErrors.Denied(url, null, Scopes) : status >= 400 ? "Microsoft Graph answered HTTP " + status + "." : null;
             string code = Http.Str(e, "code"), msg = Http.Str(e, "message");
             if (status == 403 || code == "Forbidden" || code == "Authorization_RequestDenied")
-                return "Access denied. The account needs an Intune role that can read devices, and the app needs consent for DeviceManagementManagedDevices.Read.All." + (msg != null ? " (" + Txt.Short(msg, 200) + ")" : "");
+                return GraphClientErrors.Denied(url, msg, Scopes);
+            if (GraphClientErrors.IsNotForTenant(msg)) return GraphClientErrors.NotForTenant;
             msg = Clean(msg);
-            return msg ?? code ?? "Microsoft Graph answered HTTP " + status + ".";
+            return !string.IsNullOrEmpty(msg) ? msg : code ?? "Microsoft Graph answered HTTP " + status + ".";
         }
 
         // Intune puts its own JSON in the message, ending with an operation ID and a time: only the sentence is kept.
@@ -631,6 +738,8 @@ namespace TrackVice
                 }
                 catch (Exception) { }
             }
+            // JSON that is not understood is no text for a person: Copy diagnostics has it.
+            if (m.StartsWith("{")) return "";
             int op = m.IndexOf(" - Operation ID", StringComparison.OrdinalIgnoreCase);
             if (op > 0) m = m.Substring(0, op);
             return Txt.Short(m.Trim(), 200);
@@ -826,6 +935,14 @@ namespace TrackVice
         // Every page of the list, at most maxPages.
         public static List<Dictionary<string, object>> All(IGraph g, int maxPages)
         {
+            bool cut;
+            return All(g, maxPages, out cut);
+        }
+
+        // cut: there are more pages than were read.
+        public static List<Dictionary<string, object>> All(IGraph g, int maxPages, out bool cut)
+        {
+            cut = false;
             List<Dictionary<string, object>> l = new List<Dictionary<string, object>>();
             Dictionary<string, object> r = FirstPage(g);
             for (int pages = 1; r != null; pages++)
@@ -833,7 +950,8 @@ namespace TrackVice
                 List<object> value = ImeJson.Get(r, "value") as List<object>;
                 if (value != null) foreach (object o in value) { Dictionary<string, object> e = o as Dictionary<string, object>; if (e != null) l.Add(e); }
                 string next = GraphLinks.Next(r);
-                if (string.IsNullOrEmpty(next) || pages >= maxPages) break;
+                if (string.IsNullOrEmpty(next)) break;
+                if (pages >= maxPages) { cut = true; break; }
                 r = g.Get(next);
             }
             return l;
@@ -841,12 +959,15 @@ namespace TrackVice
 
         readonly IGraph graph;
         readonly Dictionary<string, Dictionary<string, object>> raw = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
-        public int MaxPages = 50;
+        public int MaxPages = RemoteIntuneList.PagesAtOnce;
         public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
+        // What was read of the list, and what to say about it (RemoteIntuneList.Note).
+        public readonly RemoteIntuneList Pages;
 
         public IntuneCatalog(IGraph g)
         {
             graph = g;
+            Pages = new RemoteIntuneList(g);
         }
 
         public string Title
@@ -867,7 +988,9 @@ namespace TrackVice
         public List<RemoteDeployment> List(DateTime sinceUtc)
         {
             List<RemoteDeployment> list = new List<RemoteDeployment>();
-            foreach (Dictionary<string, object> e in All(graph, MaxPages))
+            Pages.MaxPages = MaxPages;
+            Pages.Clock = Clock;
+            foreach (Dictionary<string, object> e in Pages.Read())
             {
                 RemoteDeployment d = ToDeployment(e);
                 if (d == null) continue;
@@ -1032,8 +1155,10 @@ namespace TrackVice
             ListReads++;
             try
             {
-                foreach (Dictionary<string, object> x in IntuneCatalog.All(graph, 50))
+                bool cut;
+                foreach (Dictionary<string, object> x in IntuneCatalog.All(graph, RemoteIntuneList.PagesAtOnce, out cut))
                     if (string.Equals(Http.Str(x, "id"), id, StringComparison.OrdinalIgnoreCase)) return x;
+                if (cut) problem = (problem ?? "") + " It is not in the first " + RemoteIntuneList.PagesAtOnce + " pages of the list either.";
             }
             catch (GraphException ex) { problem = ex.Message; }
             return null;

@@ -43,7 +43,7 @@ namespace TrackVice
 
         public bool Waited
         {
-            get { return Status == 429 || Status == 503 || WaitUntilUtc.HasValue; }
+            get { return Status == 429 || Status == 503 || Status == 504 || WaitUntilUtc.HasValue; }
         }
     }
 
@@ -106,6 +106,13 @@ namespace TrackVice
         public static string SafeText(string s)
         {
             return Cut(Cleaned(s));
+        }
+
+        // The same with a length of its own, for the raw answer.
+        public static string SafeLong(string s, int max)
+        {
+            string t = Cleaned(s);
+            return t.Length > max ? t.Substring(0, max).TrimEnd() + "..." : t;
         }
 
         static string Cut(string t)
@@ -207,7 +214,7 @@ namespace TrackVice
             string http = "HTTP " + l.Status.ToString(CultureInfo.InvariantCulture);
             if (l.Ok) return what + "read, " + http + ".";
             if (l.Waited)
-                return what + "Microsoft Graph asked to wait (" + http + ")." + (l.WaitUntilUtc.HasValue ? " Reads again at " + At(l.WaitUntilUtc.Value) + "." : "");
+                return what + GraphClientErrors.WaitWords(l.Status) + " (" + http + ")." + (l.WaitUntilUtc.HasValue ? " Reads again at " + At(l.WaitUntilUtc.Value) + "." : "");
             switch (l.Status)
             {
                 case 0:

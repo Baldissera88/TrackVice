@@ -120,7 +120,8 @@ namespace TrackVice
         // Waits are kept within these, whatever the mode and the answers say.
         public static readonly TimeSpan Shortest = TimeSpan.FromSeconds(3);
         public static readonly TimeSpan Longest = TimeSpan.FromMinutes(10);
-        // How long a source is believed when it asks to wait: Retry-After of a day is not taken.
+        // How long storage and SCCM are believed when they ask to wait: Retry-After of a day is not taken. Microsoft Graph is
+        // believed for as long as it says, up to a day (RetryAfter.MaxGraph): asking sooner only makes its wait longer.
         public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromMinutes(5);
 
         public RefreshCadence(RefreshKind kind, string source, RefreshMode mode)
@@ -169,9 +170,16 @@ namespace TrackVice
         public void Throttled(TimeSpan? retryAfter, DateTime nowUtc)
         {
             TimeSpan w = retryAfter.HasValue && retryAfter.Value > TimeSpan.Zero ? retryAfter.Value : TimeSpan.FromSeconds(30);
-            if (w > MaxRetryAfter) w = MaxRetryAfter;
+            TimeSpan most = Source == Modes.Intune ? RetryAfter.MaxGraph : MaxRetryAfter;
+            if (w > most) w = most;
             DateTime until = nowUtc + w;
             if (until > throttledUntilUtc) throttledUntilUtc = until;
+        }
+
+        // The person asked to read now: a wait that was asked for does not hold the next reads back any more.
+        public void Lift()
+        {
+            throttledUntilUtc = DateTime.MinValue;
         }
 
         public DateTime LastChangeUtc
@@ -196,13 +204,14 @@ namespace TrackVice
             }
             // Up to a tenth either way, so many windows and PCs do not read at the same moment.
             if (jitter != null) b = TimeSpan.FromMilliseconds(b.TotalMilliseconds * (0.9 + 0.2 * jitter.NextDouble()));
+            if (b < Shortest) b = Shortest;
+            if (b > Longest) b = Longest;
+            // A wait the source asked for may be longer than Longest: nothing is read before its end.
             if (throttledUntilUtc > nowUtc && throttledUntilUtc - nowUtc > b)
             {
                 b = throttledUntilUtc - nowUtc;
                 why = "the source asked TrackVice to wait";
             }
-            if (b < Shortest) b = Shortest;
-            if (b > Longest) b = Longest;
             return b;
         }
 
@@ -287,11 +296,27 @@ namespace TrackVice
     // Says when a reply asks to wait: Retry-After in seconds or as an HTTP date, for HTTP 429 and 503.
     public static class RetryAfter
     {
+        // The longest wait taken from Microsoft Graph and its sign-in service. The person can ask sooner with Refresh.
+        public static readonly TimeSpan MaxGraph = TimeSpan.FromHours(24);
+
         // Null when the reply does not ask to wait. A value above MaxRetryAfter is cut to it.
         public static TimeSpan? Of(int status, string header, DateTime nowUtc)
         {
+            return Of(status, header, nowUtc, RefreshCadence.MaxRetryAfter, 0);
+        }
+
+        // For Microsoft Graph: the time it names is kept. Without one the wait doubles with each such answer in a row (before:
+        // how many came just before this one), up to 5 minutes.
+        public static TimeSpan? ForGraph(int status, string header, DateTime nowUtc, int before)
+        {
+            return Of(status, header, nowUtc, MaxGraph, before);
+        }
+
+        static TimeSpan? Of(int status, string header, DateTime nowUtc, TimeSpan most, int before)
+        {
             if (status != 429 && status != 503 && status != 504) return null;
-            TimeSpan w = TimeSpan.FromSeconds(status == 429 ? 30 : 10);
+            double usual = (status == 429 ? 30 : 10) * Math.Pow(2, Math.Max(0, Math.Min(before, 6)));
+            TimeSpan w = TimeSpan.FromSeconds(Math.Min(usual, RefreshCadence.MaxRetryAfter.TotalSeconds));
             string h = (header ?? "").Trim();
             int secs;
             DateTime at;
@@ -302,7 +327,7 @@ namespace TrackVice
                     w = at > nowUtc ? at - nowUtc : TimeSpan.Zero;
             }
             if (w < TimeSpan.Zero) w = TimeSpan.Zero;
-            if (w > RefreshCadence.MaxRetryAfter) w = RefreshCadence.MaxRetryAfter;
+            if (w > most) w = most;
             return w;
         }
     }

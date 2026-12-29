@@ -21,7 +21,8 @@ namespace TrackVice.Tests
         {
             string m = TokenRenewal.Problem(Answer("invalid_grant", Frequency), 400, null, DateTime.UtcNow).Message;
             T.Eq("The sign-in has expired. Sign in again. (AADSTS70043: Conditional Access asks for a new sign-in at set times)", m, "expired: short reason with the code");
-            T.Check(TokenRenewal.Problem(Answer("invalid_grant", "AADSTS65001: No consent."), 400, null, DateTime.UtcNow).Message.Contains("AADSTS65001: No consent."), "expired: other reasons stay in Microsoft's words");
+            T.Check(TokenRenewal.Problem(Answer("invalid_grant", "AADSTS65001: No consent."), 400, null, DateTime.UtcNow).Message.Contains("has not given consent"), "expired: a missing consent says so");
+            T.Eq("The sign-in has expired. Sign in again. (AADSTS99999: Something new.)", TokenRenewal.Problem(Answer("invalid_grant", "AADSTS99999: Something new.\r\nTrace ID: 1"), 400, null, DateTime.UtcNow).Message, "expired: other reasons stay in Microsoft's words");
             T.Check(!TokenRenewal.NeedsSignIn(Answer("temporarily_unavailable", "")) && !TokenRenewal.NeedsSignIn(new Dictionary<string, object>()), "expired: a busy service or an empty answer is not the end");
             Client("invalid_grant", 400, 1, true);
             Client("temporarily_unavailable", 503, 2, false);
