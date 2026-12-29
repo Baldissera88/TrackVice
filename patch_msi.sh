@@ -33,7 +33,9 @@ patch('Directory', d); patch('File', f); patch('Shortcut', s)
 # InstallFinalize: Windows Installer allows no action between InstallInitialize and RemoveExistingProducts (error 2613).
 # taskkill.exe is named by its full path in the 64-bit system folder, in quotes, so no search order decides what runs
 # as SYSTEM. A row wixl wrote itself is replaced, so the command is always this one.
-close = ['CloseTrackVice', '3170', 'SystemFolder', '"[System64Folder]taskkill.exe" /F /IM TrackVice.exe', '']
+# Only the windows are closed: SESSION ne 0 leaves out session 0, where the TrackVice agent (same file name, SYSTEM,
+# its own folder) runs as a scheduled task or in a task sequence. It must go on while the package is installed or removed.
+close = ['CloseTrackVice', '3170', 'SystemFolder', '"[System64Folder]taskkill.exe" /F /FI "SESSION ne 0" /IM TrackVice.exe', '']
 found = []
 def a(c):
     if c[0] != 'CloseTrackVice': return '\t'.join(c)
@@ -67,5 +69,5 @@ patch('Property', sec)
 PY
 msibuild "$msi" -i Directory.idt File.idt Shortcut.idt CustomAction.idt InstallExecuteSequence.idt Property.idt
 # Stop when the MSI does not hold the command and the condition: a release must never go out with another one.
-msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /IM TrackVice.exe' || { echo "CloseTrackVice is not in $msi." >&2; exit 1; }
+msiinfo export "$msi" CustomAction | grep -qF '"[System64Folder]taskkill.exe" /F /FI "SESSION ne 0" /IM TrackVice.exe' || { echo "CloseTrackVice is not in $msi." >&2; exit 1; }
 msiinfo export "$msi" InstallExecuteSequence | grep -q '^CloseTrackVice.NOT REINSTALL AND NOT QUIETCLOSE.1501' || { echo "CloseTrackVice has no condition in $msi." >&2; exit 1; }
