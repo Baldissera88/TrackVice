@@ -436,11 +436,18 @@ namespace TrackVice
             return n.Rows.Count == 0 ? "" : n.Problem() ?? "";
         }
 
+        // A storage account name that someone else has in Azure, in the demo.
+        public const string DemoTakenName = "northwindtrackvice";
+
         // The demo of the Names card: typed over with a name that is taken, then scrolled to it.
         void DemoNames(string sel)
         {
             TextBox b;
-            if (sel == "names-taken" && nameBoxes.TryGetValue(Key("storage", NameKind.StorageAccount), out b)) b.Text = "northwindtrackvice";
+            // The card is behind Change, folded: both are opened, as a person would.
+            changing = true;
+            namesOpen.Add("storage");
+            Rebuild();
+            if (sel == "names-taken" && nameBoxes.TryGetValue(Key("storage", NameKind.StorageAccount), out b)) b.Text = DemoTakenName;
             Rebuild();
             Nav();
             ShotScrollTo("Names");

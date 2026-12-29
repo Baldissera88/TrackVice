@@ -354,7 +354,7 @@ namespace TrackVice
         // The question for a customer without a tenant. name is the tenant's name and domain, or null when it cannot be read.
         public static string Question(string customer, string tid, string name, string account)
         {
-            return "Is this " + Txt.Clean(customer, 100, false) + "'s tenant?\n\n"
+            return "Is this the tenant of " + Txt.Clean(customer, 100, false) + "?\n\n"
                 + (string.IsNullOrEmpty(name) ? "" : Txt.Clean(name, 200, false) + "\n")
                 + "Tenant ID: " + tid + "\n"
                 + (string.IsNullOrEmpty(account) ? "" : "Signed in as: " + Txt.Clean(account, 200, false) + "\n")
@@ -725,7 +725,7 @@ namespace TrackVice
                     if (g.Question) return AnswerAbove;
                     if (g.OtherTenant) return "Choose Sign in again above to use the tenant you typed.";
                     if (g.NeedsAzure) return "Sign in to Azure above.";
-                    if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
+                    if (g.NeedsIntune) return "Sign in to " + SetupWords.Whose(g.OwnOrg) + " Intune above.";
                     return null;
                 case Storage:
                     if (g.IsShare) return (g.Share ?? "").Trim().Length > 0 ? null : "Type the path of the file share.";
@@ -747,7 +747,7 @@ namespace TrackVice
                         if (g.Sub == SetupWays.TaskSequence) return SetupWays.TsBlocked(g);
                         if (g.Sub != SetupWays.Intune) return null;
                     }
-                    if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
+                    if (g.NeedsIntune) return "Sign in to " + SetupWords.Whose(g.OwnOrg) + " Intune above.";
                     if (g.NeedsGroup) return "Search for the group and choose it.";
                     return string.IsNullOrEmpty(g.NamesProblem) ? null : g.NamesProblem;
                 default:
@@ -1286,6 +1286,46 @@ namespace TrackVice
             return b.ToString();
         }
 
+        // The card under "what your account can do" when something is Missing: what to do, and that the setup can go on and
+        // what does not work until then.
+        public static string MissingText(string destination, List<PreflightLine> lines)
+        {
+            string t = "Ask for what is marked Missing, then choose Sign in again. Copy request puts a short message with the exact roles on the clipboard.";
+            bool azure = false, intune = false;
+            if (lines != null)
+                foreach (PreflightLine l in lines)
+                {
+                    if (l == null || l.State != PreflightState.Missing) continue;
+                    if (l.Id == "subscription" || l.Id == "storage" || l.Id == "provider") azure = true;
+                    else intune = true;
+                }
+            if (!azure && !intune) return t;
+            string later = azure ? "Set up storage" : destination == SetupDestinations.Intune ? "the list of devices" : "Add to Intune";
+            if (azure && intune) later += " and Add to Intune";
+            return t + "\nYou can go on with Next, but " + later + " will not work until it is there.";
+        }
+
+        // Azure refused to make the storage account: the line that said Ready, or could not say, is put right, so the page
+        // does not say yes and no at once and the request asks for the role. False for any other failure, such as a policy.
+        public static bool MarkDenied(List<PreflightLine> lines, Exception failure)
+        {
+            SetupException se = failure as SetupException;
+            if (lines == null || se == null) return false;
+            bool denied = se.Code == "AuthorizationFailed" || (se.Status == 403 && se.Message.StartsWith("Your account may not", StringComparison.Ordinal) && se.Code != "LinkedAuthorizationFailed" && se.Code != "RequestDisallowedByPolicy");
+            if (!denied) return false;
+            PreflightLine line = lines.Find(delegate (PreflightLine l) { return l != null && l.Id == "storage"; });
+            if (line == null)
+            {
+                line = Line("storage", PreflightState.Missing, "Create the storage account", "", "", "");
+                lines.Add(line);
+            }
+            line.State = PreflightState.Missing;
+            line.Detail = "Azure refused it when TrackVice tried.";
+            line.Ask = "the Azure role Contributor on the subscription, or on a resource group that already exists";
+            line.Who = SetupNeeds.AzureWho + " gives it.";
+            return true;
+        }
+
         public static string StateText(PreflightState s)
         {
             return s == PreflightState.Ok ? "Ready" : s == PreflightState.Missing ? "Missing" : "Checked later";
@@ -1322,7 +1362,7 @@ namespace TrackVice
             SetupProblem p = new SetupProblem();
             p.What = "Could not " + doing + ".";
             // Shown on the page and copied with Copy details: never with a token or key in it.
-            string msg = (ShareMask.Text(Txt.Clean(ex.Message, 2000, false) ?? "") ?? "").Trim();
+            string msg = (ShareMask.Text(Txt.Clean(ex.Message, 2000, false) ?? "") ?? "").Trim().Replace(SetupErrors.PickGroup, SetupErrors.PickGroupWizard);
             SetupException se = ex as SetupException;
             int status = se != null ? se.Status : 0;
             string code = se != null ? se.Code ?? "" : "";
@@ -1424,6 +1464,7 @@ namespace TrackVice
         }
 
         public const string SignInRetry = "Press Retry to sign in again.";
+        public const string CodeAfterRetry = "To sign in with a code, press Retry, then Sign in with a code instead at the bottom of the window.";
         public const string SignInCancelled = "The sign-in was cancelled in the browser.";
 
         // A sign-in that failed or was cancelled. The card's Retry starts the same sign-in again, so the advice says that,
@@ -1459,7 +1500,8 @@ namespace TrackVice
                 return p;
             }
             p.Why = First(msg);
-            string rest = Rest(msg);
+            // The button for a code shows only while a sign-in waits, so the way to it is Retry.
+            string rest = Rest(msg).Replace(BrowserErrors.CodeHelp, CodeAfterRetry);
             p.Do = (rest.Length > 0 ? rest + " " : "") + SignInRetry;
             return p;
         }
@@ -2355,7 +2397,7 @@ namespace TrackVice
             State.StorageAccount = acct.Name;
             State.Forget(SetupWizard.Storage);
             bool there = plan.Existing != null;
-            State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Sessions and logs are deleted after " + Retention.Days(st.RetentionDays) + ", history records after 13 months. Nothing of this customer goes to Hosted storage.", PortalLink(acct.Id), there);
+            State.Note(SetupWizard.Storage, "Storage account " + acct.Name, (there ? "Was there. " : "") + "In the customer's subscription " + plan.Subscription.Name + ". Sessions and logs are deleted after " + Retention.Days(st.RetentionDays) + ", history records after 13 months." + (HostedOffered ? " Nothing of this customer goes to Hosted storage." : ""), PortalLink(acct.Id), there);
             foreach (string w in st.Warnings) State.Note(SetupWizard.Storage, "History records off", w, "", false);
             if (keyCreated) State.Note(SetupWizard.Storage, "Update signature", "Made on this PC. It signs the TrackVice versions the devices accept.", "", false);
             if (publishedNow && place.Found != PlaceFound.Nothing) State.Note(SetupWizard.Storage, "TrackVice " + published + " is there for the devices", place.Line + " Update the agents lists it.", "", false);

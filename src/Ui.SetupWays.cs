@@ -260,7 +260,7 @@ namespace TrackVice
                 foreach (string way in SetupWays.All)
                 {
                     string id = way;
-                    ChoiceCard c = new ChoiceCard(SetupWays.Title(way), "Needs: " + SetupWays.Needs(way, Dest) + "\n" + SetupWays.Happens(way, state.Customer));
+                    ChoiceCard c = new ChoiceCard(SetupWays.Title(way), "Needs: " + SetupWords.For(SetupWays.Needs(way, Dest), OwnOrg) + "\n" + SetupWays.Happens(way, state.Customer));
                     c.IsChosen = state.Way == way;
                     c.Group = group;
                     c.Chosen += delegate { ChooseWay(id); };
@@ -269,6 +269,7 @@ namespace TrackVice
                 }
             }
             string warn = SetupWays.Warning(Dest, state.Way);
+            if (warn != null && ReceiverOffered()) warn = warn.Replace(SetupWays.InternetWarning, SetupWays.InternetWarningServer);
             if (warn != null && !state.IntuneDone)
             {
                 if (SetupWays.NeedsShareOk(state))
@@ -343,37 +344,21 @@ namespace TrackVice
                 if (id == SetupWizard.TargetTaskSequence) continue;
                 string desc = x[2];
                 if (id == SetupWizard.TargetAutopilot) desc = "The default. " + desc;
-                ChoiceCard c = new ChoiceCard(id == SetupWizard.TargetGroup ? "A group you pick" : x[1], desc);
+                ChoiceCard c = new ChoiceCard(x[1], desc);
                 c.IsChosen = state.Target == id;
                 c.Group = group;
-                c.Chosen += delegate { state.Target = id; SaveState(); Later(); };
+                c.Chosen += delegate { PickTarget(id); };
                 group.Add(c);
                 l.Add(c);
+                if (id == SetupWizard.TargetGroup && state.Target == id && IntuneReady) GroupRows(l);
             }
             string t = state.Target;
             if (SetupWizard.UsesIntune(t))
             {
                 if (!IntuneReady)
                 {
-                    bGraph.Text = pending != null && graphIn != null ? "Copy code and open" : "Sign in";
-                    bGraph.AutoWidth();
-                    bGraph.Width += Dpi.S(8);
-                    bGraph.Primary = true;
-                    l.Add(Row(Glyphs2.Sync, "Sign in to the customer's Intune", graphText.Length > 0 ? graphText : "An Intune Administrator of " + (state.Customer.Length > 0 ? state.Customer : "the customer") + "'s tenant. Signing in changes nothing.", bGraph));
-                }
-                else if (t == SetupWizard.TargetGroup)
-                {
-                    l.Add(Row(Glyphs.Search, "Find the group", searchText.Length > 0 ? searchText : "A word of the group's name, or empty for the first groups.", new ButtonStrip(tSearch, bSearch)));
-                    if (found != null)
-                        foreach (TenantGroup g in found)
-                        {
-                            if (l.Count > 60) break;
-                            TenantGroup pick = g;
-                            ChoiceCard c = new ChoiceCard(g.Name, g.Members);
-                            c.IsChosen = chosen != null && chosen.Id == g.Id;
-                            c.Chosen += delegate { chosen = pick; Later(); };
-                            l.Add(c);
-                        }
+                    string known = WantedTenant();
+                    IntuneSignInRows(l, "An Intune Administrator in the tenant" + (known.Length > 0 ? " " + known : state.Customer.Length > 0 ? " of " + state.Customer : " of the customer") + ".");
                 }
                 l.Add(Row(Glyphs.Info, "What this makes in Intune", IntunePlan(), null));
                 DeviceNamesCard(l);
@@ -433,7 +418,7 @@ namespace TrackVice
                 string words = "";
                 for (int i = 0; i < plain.Count; i++) words += (i > 0 ? "\n" : "") + (i < 2 ? (i + 1) + ". " : "") + plain[i];
                 l.Add(Row(Glyphs.Info, "What it adds", words, null));
-                if (tsPlan.Length > 0) l.Add(Row(Glyphs2.Code, "In " + TsChosen().Name, tsPlan + (target.Problem != null ? "\n" + target.Problem : ""), null));
+                if (tsPlan.Length > 0) l.Add(Row(Glyphs2.Code, "In " + TsChosen().Name, SetupWays.PlanShown(tsPlan, TsHasPackage) + (target.Problem != null ? "\n" + target.Problem : ""), null));
                 if (tsHandMade > 0 || (tsReplace != null && tsReplace.On))
                 {
                     if (tsReplace == null)
@@ -566,6 +551,7 @@ namespace TrackVice
                 return SetupWords.TsNext(state, TsConnected, TsHasPackage, TsPackageCurrent, q != null ? q.Name : "");
             }
             string n = SetupWords.Next(state, step, run.Own != null, Dest == SetupDestinations.Azure && OwnOrg);
+            if (step == SetupWizard.SignIn && CustomerPlace && AzureReady) n = n.Replace("you sign in to Azure, for the storage.", "TrackVice finds or makes the storage.");
             // "Next: you name the customer." reads "You name the customer." after the words What happens next.
             if (n.StartsWith("Next: ", StringComparison.Ordinal)) n = char.ToUpperInvariant(n[6]) + n.Substring(7);
             return n;
@@ -609,7 +595,7 @@ namespace TrackVice
                 AfterSub();
                 return;
             }
-            if (!IntuneReady) { note.Say("Sign in to the customer's Intune first.", true); return; }
+            if (!IntuneReady) { note.Say(SetupWords.For("Sign in to the customer's Intune first.", OwnOrg), true); return; }
             run.SignedTenantId = SignedTenantId();
             if (run.NeedsTenantConfirm(state.Customer)) { AskTenant(state.Customer, TakeIntune); return; }
             IntuneSetup api = new IntuneSetup(web, graphIn.Token);

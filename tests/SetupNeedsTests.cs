@@ -208,7 +208,7 @@ namespace TrackVice.Tests
             m = Reject("token", "invalid_grant", "AADSTS65004: The user declined to consent.", Arm.ClientId, Arm.Scope);
             T.Check(m.Contains("declined"), "sign-in: 65004: " + m);
             m = Reject("token", "invalid_grant", "AADSTS65001: no consent for Azure PowerShell", Arm.ClientId, Arm.Scope);
-            T.Check(m.Contains("to Azure PowerShell") && !m.Contains("user_impersonation"), "sign-in: Azure PowerShell is named: " + m);
+            T.Check(m.Contains("to " + SignInText.AzureApp) && !m.Contains("user_impersonation"), "sign-in: Azure PowerShell is named: " + m);
             m = Reject("token", "access_denied", "The user denied.", null, graph);
             T.Eq("The sign-in was declined.", m, "sign-in: a plain decline is as it was");
             m = Reject("token", "invalid_grant", "Something else went wrong.", null, graph);

@@ -52,6 +52,23 @@ namespace TrackVice
             return !uploadSeenBefore;
         }
 
+        // How many of the buttons fit beside the text, from the left; the rest go under More, which has its own width. widths
+        // and room in pixels, each with the gap after it.
+        public static int Fitting(IList<int> widths, int room, int moreWidth)
+        {
+            int all = 0;
+            foreach (int w in widths) all += w;
+            if (all <= room) return widths.Count;
+            int used = moreWidth, n = 0;
+            foreach (int w in widths)
+            {
+                if (used + w > room) break;
+                used += w;
+                n++;
+            }
+            return n;
+        }
+
         // The things to offer. Publish only with storage to publish to; sharing only before the setup is in a vault.
         public static List<WhatNextItem> Items(bool storageReady, bool vaultUsed)
         {

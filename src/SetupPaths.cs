@@ -14,7 +14,7 @@ namespace TrackVice
 
         public static string AutopilotListIn(bool newLayout)
         {
-            return newLayout ? "Devices in the sidebar and choose Intune list\u2026" : "Devices > Intune / cloud > Autopilot in Intune\u2026";
+            return newLayout ? "Devices in the sidebar and choose Intune list" : "Devices > Intune / cloud > Autopilot in Intune";
         }
 
         // Completes "open ...": the phones and tablets.
@@ -25,7 +25,7 @@ namespace TrackVice
 
         public static string PhonesIn(bool newLayout)
         {
-            return newLayout ? "Mobile in the sidebar" : "Devices > " + MobilePageText.MenuEntry;
+            return newLayout ? "Mobile in the sidebar" : "Devices > " + MobilePageText.MenuEntry.TrimEnd('\u2026');
         }
     }
 }

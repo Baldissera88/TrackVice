@@ -120,7 +120,7 @@ namespace TrackVice.Tests
 
         static void Paths()
         {
-            T.Eq("Devices > Intune / cloud > Autopilot in Intune\u2026", SetupPaths.AutopilotListIn(false), "paths: the list in the classic layout");
+            T.Eq("Devices > Intune / cloud > Autopilot in Intune", SetupPaths.AutopilotListIn(false), "paths: the list in the classic layout");
             T.Check(SetupPaths.AutopilotListIn(true).Contains("Intune list") && File.ReadAllText("src/Ui.V3Devices.cs").Contains("\"Intune list\u2026\""), "paths: the button in the new layout");
             T.Eq("Mobile in the sidebar", SetupPaths.PhonesIn(true), "paths: phones in the new layout");
             T.Check(SetupPaths.PhonesIn(false).StartsWith("Devices > Phones and tablets", StringComparison.Ordinal), "paths: phones in the classic layout, which has no sidebar");
