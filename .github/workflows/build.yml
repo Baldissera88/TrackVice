@@ -1,5 +1,8 @@
 name: Build
 
+# Builds and checks every push. It publishes nothing and needs no secret: a release is made by hand from the author's
+# PC (docs/RELEASE.md). The log and the summary show the SHA-256 of TrackVice.exe, so anyone can compare the released
+# exe with the one built here from the same commit.
 on:
   push:
   pull_request:
@@ -9,26 +12,45 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The tags too: release-check.sh compares the live page of the release before this one.
+          fetch-depth: 0
 
-      - name: Install Mono
+      - name: Install Mono and msitools
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo rm -f /var/lib/man-db/auto-update
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends mono-devel
+          sudo apt-get install -y -q --no-install-recommends mono-devel msitools wixl
 
-      - name: Build TrackVice.exe
+      - name: Build TrackVice.exe and TrackVice.msi
         run: |
           chmod +x *.sh tests/*.sh
-          ./build.sh
+          mono --version | head -n 1
+          ./package.sh
+
+      - name: SHA-256 of the build
+        run: |
+          sha256sum TrackVice.exe
+          {
+            echo "TrackVice.exe built from $GITHUB_SHA with $(mono --version | head -n 1):"
+            echo
+            echo '```'
+            sha256sum TrackVice.exe
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Release checks
+        env:
+          TV_NO_OCR: 1
+        run: ./release-check.sh --no-tests
 
       - name: Run tests
         run: ./tests/run.sh
@@ -38,3 +60,33 @@ jobs:
         with:
           name: TrackVice-${{ github.sha }}
           path: TrackVice.exe
+
+  windows:
+    # The PowerShell scripts in the PowerShell that runs them, and build.ps1 with the compiler of Windows.
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read every PowerShell script
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Path . -Filter *.ps1 -Recurse | ForEach-Object {
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+              foreach ($e in $errors) {
+                  Write-Output "$($_.Name):$($e.Extent.StartLineNumber) $($e.Message)"
+                  $bad++
+              }
+              Write-Output "Read $($_.Name)"
+          }
+          if ($bad -gt 0) { throw "$bad errors in the PowerShell scripts." }
+
+      - name: Build with build.ps1
+        shell: powershell
+        run: .\build.ps1

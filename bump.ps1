@@ -81,6 +81,17 @@ if ($PSCmdlet.ShouldProcess('TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs,
         -Pattern '("pageVersion": ")[^"]*"' `
         -Replacement "`${1}$Version`""
 
+    # The version badge of README.md, the latest version in ROADMAP.md and the example version in the bug form, as bump.sh does.
+    Update-TextFile -Path 'README.md' `
+        -Pattern 'alt="Version [0-9.]*"', 'badge/version-[0-9.]*-' `
+        -Replacement "alt=`"Version $Version`"", "badge/version-$Version-"
+    Update-TextFile -Path 'ROADMAP.md' `
+        -Pattern '\(latest: TrackVice [0-9.]*\)' `
+        -Replacement "(latest: TrackVice $Version)"
+    Update-TextFile -Path '.github/ISSUE_TEMPLATE/bug_report.yml' `
+        -Pattern '^([ ]*placeholder: )"[0-9][0-9.]*"' `
+        -Replacement "`${1}`"$Version`""
+
     $newline = "`n"
     if ($changelog.Contains("`r`n")) {
         $newline = "`r`n"
@@ -94,6 +105,7 @@ if ($PSCmdlet.ShouldProcess('TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs,
     }
 
     Write-Output "TrackVice $current -> $Version, product code {$guid}"
-    Write-Output 'Changed TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs and CHANGELOG.md.'
+    Write-Output 'Changed TrackVice.wxs, src/AssemblyInfo.cs, tests/Stubs.cs, live/contract/contract.json, the README badge, ROADMAP.md, the bug form and CHANGELOG.md.'
+    Write-Output 'Run node live/build.mjs to build live/TrackVice.live.html with the new page version.'
     Write-Output 'Write the changes in CHANGELOG.md, then build, test and commit.'
 }

@@ -1,0 +1,5 @@
+# Every text file has LF line ends in every checkout. The agent scripts are released files: with CRLF from a Windows
+# checkout they would have other hashes than the ones in SHA256SUMS.txt.
+* text=auto eol=lf
+*.png binary
+*.ico binary

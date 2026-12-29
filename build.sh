@@ -3,7 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 API=/usr/lib/mono/4.5-api
-SRC=$(ls src/*.cs | sort)
+# The same order everywhere, whatever the language of the PC: the same commit and the same Mono then give the same exe.
+SRC=$(ls src/*.cs | LC_ALL=C sort)
 # The live view page: the built live/TrackVice.live.html (or live/index.html) when it is there, else a placeholder page that says so.
 LIVE=live/TrackVice.live.html
 [ -f "$LIVE" ] || LIVE=live/index.html
