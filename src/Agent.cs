@@ -379,11 +379,42 @@ namespace TrackVice
             return b.Append('?').Append(sas).ToString();
         }
 
+        // 3.1.6: an upload link lets its holder write any name in the container, so a holder of one customer code can
+        // write over the file of another device. The storage cannot stop that with one link for every device. What this
+        // store does: it remembers how the storage named what it wrote last under each name (the ETag), and the next
+        // upload of that name asks for "only if it is still that one". When it is not, someone else wrote or removed the
+        // file in between: that is counted, and the file is written again as before. Only for as long as this store lives:
+        // after a restart of the agent the first upload of a name is not checked.
+        readonly Dictionary<string, string> wrote = new Dictionary<string, string>(StringComparer.Ordinal);
+        const int MaxRemembered = 256;
+        // How often a file this store wrote was found changed or removed by another writer, the last such name, and when.
+        public int OtherWriter;
+        public string OtherWriterName;
+        public DateTime OtherWriterUtc;
+
+        sealed class ChangedByOther : Exception { }
+
         public void Put(string name, byte[] data, Dictionary<string, string> meta)
+        {
+            string expect;
+            lock (wrote) wrote.TryGetValue(name, out expect);
+            try { PutOnce(name, data, meta, expect); }
+            catch (ChangedByOther)
+            {
+                OtherWriter++;
+                OtherWriterName = name;
+                OtherWriterUtc = DateTime.UtcNow;
+                lock (wrote) wrote.Remove(name);
+                PutOnce(name, data, meta, null);
+            }
+        }
+
+        void PutOnce(string name, byte[] data, Dictionary<string, string> meta, string ifMatch)
         {
             HttpWebRequest req = Http.Request(UrlOf(name));
             req.Method = "PUT";
             req.Headers["x-ms-blob-type"] = "BlockBlob";
+            if (ifMatch != null) req.Headers["If-Match"] = ifMatch;
             req.ContentType = "application/octet-stream";
             if (meta != null)
                 foreach (KeyValuePair<string, string> kv in meta)
@@ -400,9 +431,24 @@ namespace TrackVice
                     LastReceivedUtc = DateTime.UtcNow;
                     LastSentUtc = sent;
                     LastDate = r.Headers["Date"];
+                    string etag = StoreVersion.Clean(r.Headers["ETag"]);
+                    lock (wrote)
+                    {
+                        if (etag == null) wrote.Remove(name);
+                        else if (wrote.ContainsKey(name) || wrote.Count < MaxRemembered) wrote[name] = etag;
+                    }
                 }
             }
-            catch (WebException ex) { throw ExplainUpload(ex); }
+            catch (WebException ex)
+            {
+                HttpWebResponse no = ex.Response as HttpWebResponse;
+                if (ifMatch != null && no != null && (int)no.StatusCode == 412)
+                {
+                    try { no.Close(); } catch (Exception) { }
+                    throw new ChangedByOther();
+                }
+                throw ExplainUpload(ex);
+            }
             // The connection broke while the body was sent.
             catch (IOException ex) { throw new UploadException(UploadFault.Network, "Could not reach " + new Uri(container).Host + ": " + ex.Message); }
         }
@@ -1156,6 +1202,7 @@ namespace TrackVice
                 summary[AgentCadence.MetaContent] = body.Content;
                 summary[AgentCadence.MetaBeat] = UploadCadence.BeatSeconds(idle).ToString(CultureInfo.InvariantCulture);
                 store.Put(AgentData.BlobName(id), data, summary);
+                NoteOtherWriter(store, s);
                 stored = body.Content;
                 pendingSince = DateTime.MinValue;
                 Cadence.Done(nowUtc, true, built);
@@ -1207,6 +1254,26 @@ namespace TrackVice
                 logs.Queue = new UploadQueue(log);
                 logs.Online = delegate { return a.LastError == null; };
             }
+        }
+
+        // 3.1.6: the session's file in the storage was changed or removed by another writer since this agent wrote it
+        // (AzureStore.OtherWriter). The session says so from its next upload, where the viewer shows it with the device.
+        public const string OtherWriterInfo = "Storage warning";
+
+        public static string OtherWriterText(int times, string name, DateTime lastUtc)
+        {
+            return "Something other than this agent changed or removed a file of this session in the storage (" + Txt.Short(name ?? "", 120) + "), " + (times == 1 ? "once" : times + " times") + ", last noticed at "
+                + lastUtc.ToUniversalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC. The agent wrote it again. Everyone who holds a customer code or the upload link of this customer can write there.";
+        }
+
+        public static void NoteOtherWriter(ISessionStore store, Session s)
+        {
+            AzureStore z = store as AzureStore;
+            if (z == null || s == null || z.OtherWriter == 0) return;
+            string text = OtherWriterText(z.OtherWriter, z.OtherWriterName, z.OtherWriterUtc);
+            if (s.GetInfo(OtherWriterInfo) == text) return;
+            s.SetInfo(OtherWriterInfo, text);
+            try { Log(text); } catch (Exception) { }
         }
 
         // The device clock as the last upload measured it, for the text of a TLS failure.
