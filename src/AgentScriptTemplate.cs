@@ -12,7 +12,8 @@ namespace TrackVice
 # The customer code is made by TrackVice. It holds the links and settings, and the public key of the update signature the TrackVice versions for the devices are signed with.
 
 $Customer = ''   # The customer code from TrackVice > Customers > Add customer
-$MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
+$MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs, and a PolicyVice snapshot where there is one) when MDM errors appear
+$PolicyViceDownload = $false   # $true: on a device without PolicyVice, the agent downloads PolicyVice.exe from its GitHub release for the snapshot. $false: the agent asks GitHub for nothing
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 downloads much more slowly while it draws a progress bar.
@@ -231,6 +232,18 @@ $exe = Join-Path $work 'TrackVice.exe'
 $out = Join-Path $work 'install.out'
 $err = Join-Path $work 'install.err'
 
+# The oldest agent this script installs. A signed agent/latest.json of an older version, put back in the storage by
+# someone who can write there, is refused: a new device does not start with an agent that has known flaws.
+$MinVersion = '3.1.6'
+function Get-VersionNumber {
+    param([string]$Text)
+    $number = $Text.Split('-')[0]
+    while ($number.Split('.').Count -lt 4) {
+        $number += '.0'
+    }
+    return [version]$number
+}
+
 try {
     if ($useInstalled) {
         $exe = $agentExe
@@ -280,8 +293,23 @@ try {
         if (-not $valid) {
             throw 'agent/latest.json is not signed with the update signature in the customer code. It is refused.'
         }
+        if ((Get-VersionNumber $version) -lt (Get-VersionNumber $MinVersion)) {
+            throw ""agent/latest.json names version $version, and this script installs no agent older than $MinVersion. It is refused. Run Update the agents in TrackVice (Customers > More), so the storage has the current version.""
+        }
 
         $blobLink = Get-BlobLink -Container $code.a -Blob $blob
+        # The storage is asked for the size first: a file that is not the signed size is not downloaded at all.
+        $announced = -1
+        try {
+            $head = Invoke-WebRequest -Uri $blobLink -Method Head -UseBasicParsing
+            $announced = [long][string]@($head.Headers['Content-Length'])[0]
+        }
+        catch {
+            $announced = -1
+        }
+        if ($announced -ge 0 -and $announced -ne $size) {
+            throw ""$blob has $announced bytes in the storage, the signed size is $size. It is refused.""
+        }
         Invoke-WithRetry -HostName $storageHost -Path $exe -Name $blob -Action { Invoke-WebRequest -Uri $blobLink -OutFile $exe -UseBasicParsing }
 
         $length = (Get-Item -Path $exe).Length
@@ -294,6 +322,9 @@ try {
     $arguments = '/agent-install', '/customer', ""`""$Customer`""""
     if (-not $MdmPack) {
         $arguments += '/no-mdm-pack'
+    }
+    if ($MdmPack -and $PolicyViceDownload) {
+        $arguments += '/policyvice-download'
     }
     try {
         $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
@@ -331,7 +362,8 @@ $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
 $UpdateKey = ''   # Optional: the public key from TrackVice > Customers > More > Update the agents. With it the agent installs the new versions it finds in $UpdateLink
 $UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads new versions: a container SAS link with Read, or a folder
-$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
+$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs, and a PolicyVice snapshot where there is one) when MDM errors appear
+$PolicyViceDownload = $false  # $true: on a device without PolicyVice, the agent downloads PolicyVice.exe from its GitHub release for the snapshot. $false: the agent asks GitHub for nothing
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -348,6 +380,8 @@ if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') {
 if (-not $Download -or -not $Sha256 -or -not $Upload) {
     throw 'Fill in $Download, $Sha256 and $Upload at the top of the script.'
 }
+# A folder with \ at its end would take the closing quote of its argument with it.
+$UpdateLink = ([string]$UpdateLink).Trim().TrimEnd('\')
 
 # Without this, a device that was enrolled long ago also installs the agent when the script is assigned to it.
 if ($MaxAgeHours -gt 0) {
@@ -551,6 +585,9 @@ if ($UpdateLink) {
 if (-not $MdmPack) {
     $arguments += '/no-mdm-pack'
 }
+if ($MdmPack -and $PolicyViceDownload) {
+    $arguments += '/policyvice-download'
+}
 try {
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
 }
@@ -585,7 +622,8 @@ $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
 $UpdateKey = ''   # Optional: the public key from TrackVice > Customers > More > Update the agents. With it the agent installs the new versions it finds in $UpdateLink
 $UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads new versions: the share folder, which has agent\latest.json
-$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
+$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs, and a PolicyVice snapshot where there is one) when MDM errors appear
+$PolicyViceDownload = $false  # $true: on a device without PolicyVice, the agent downloads PolicyVice.exe from its GitHub release for the snapshot. $false: the agent asks GitHub for nothing
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -601,6 +639,9 @@ if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') {
 if (-not $Download -or -not $Sha256 -or -not $Upload) {
     throw 'Fill in $Download, $Sha256 and $Upload at the top of the script.'
 }
+# A folder with \ at its end would take the closing quote of its argument with it.
+$Upload = ([string]$Upload).Trim().TrimEnd('\')
+$UpdateLink = ([string]$UpdateLink).Trim().TrimEnd('\')
 
 # Without this, a device that was enrolled long ago also installs the agent when the script is assigned to it.
 if ($MaxAgeHours -gt 0) {
@@ -805,6 +846,9 @@ if ($UpdateLink) {
 }
 if (-not $MdmPack) {
     $arguments += '/no-mdm-pack'
+}
+if ($MdmPack -and $PolicyViceDownload) {
+    $arguments += '/policyvice-download'
 }
 try {
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err

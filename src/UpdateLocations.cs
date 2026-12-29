@@ -660,9 +660,15 @@ namespace TrackVice
         // whose agents follow another key, is skipped.
         public static List<PublishLine> SaveSettings(IList<UpdateLocation> places, bool mdmPack, RSACryptoServiceProvider key, DateTime nowUtc, Func<string, ISessionStore> open)
         {
+            return SaveSettings(places, mdmPack, false, key, nowUtc, open);
+        }
+
+        // policyViceDownload (3.1.6): the agents may download PolicyVice from GitHub for the snapshot. Off unless asked for.
+        public static List<PublishLine> SaveSettings(IList<UpdateLocation> places, bool mdmPack, bool policyViceDownload, RSACryptoServiceProvider key, DateTime nowUtc, Func<string, ISessionStore> open)
+        {
             List<PublishLine> lines = new List<PublishLine>();
             string publicKey = UpdateKeys.PublicKey(key);
-            AgentSettings st = AgentSettings.Make(mdmPack, nowUtc);
+            AgentSettings st = AgentSettings.Make(mdmPack, policyViceDownload, nowUtc);
             st.Sign(key);
             byte[] json = st.ToJson();
             List<string> keys = new List<string>();
@@ -682,7 +688,7 @@ namespace TrackVice
                     open(l.WriteLink).Put(AgentSettings.Name, json, null);
                     PublishHistory(l, key, nowUtc, open);
                     line.Outcome = PublishOutcome.Published;
-                    line.Text = "the MDM pack is " + (mdmPack ? "on" : "off") + " for its agents from their next check, within 10 minutes.";
+                    line.Text = MdmPackWords.Saved(st.MdmPack, st.PolicyViceDownload);
                 }
                 catch (Exception ex)
                 {

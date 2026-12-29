@@ -475,15 +475,27 @@ namespace TrackVice
         const string IsoFormat = "yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'";
 
         public bool MdmPack = true;
+        // 3.1.6: the agents may download PolicyVice.exe from its GitHub release for the snapshot. Off unless it is turned
+        // on here or on the device. Never on in a file that turns the MDM pack off.
+        public bool PolicyViceDownload;
+        public const string DownloadWord = "download";
         public DateTime PublishedUtc;
         public string Signature;
         // As read: "on" or "off". Anything else is not valid.
         string mdmText;
+        // As read: nothing, or "download". Anything else is not valid.
+        string pvText;
 
         public static AgentSettings Make(bool mdmPack, DateTime nowUtc)
         {
+            return Make(mdmPack, false, nowUtc);
+        }
+
+        public static AgentSettings Make(bool mdmPack, bool policyViceDownload, DateTime nowUtc)
+        {
             AgentSettings s = new AgentSettings();
             s.MdmPack = mdmPack;
+            s.PolicyViceDownload = mdmPack && policyViceDownload;
             s.PublishedUtc = DiagnosticsRequest.Whole(nowUtc);
             return s;
         }
@@ -493,16 +505,25 @@ namespace TrackVice
             get { return mdmText ?? (MdmPack ? "on" : "off"); }
         }
 
+        string PvText
+        {
+            get { return pvText ?? (PolicyViceDownload && MdmPack ? DownloadWord : ""); }
+        }
+
         // The exact text that is signed. It starts with its own title, so a signed latest.json or request is never one.
+        // The policyvice line is there only when the download is on: a file without it is signed as before 3.1.6, so
+        // agents of 3.1.5 and older still follow it. They ignore a file that has the line, and keep what they followed.
         public byte[] Payload()
         {
-            return Encoding.UTF8.GetBytes("TrackVice agent settings\nmdmpack=" + MdmText + "\npublished=" + PublishedUtc.ToUniversalTime().ToString(IsoFormat, CultureInfo.InvariantCulture) + "\n");
+            string pv = PvText;
+            return Encoding.UTF8.GetBytes("TrackVice agent settings\nmdmpack=" + MdmText + (pv.Length > 0 ? "\npolicyvice=" + pv : "") + "\npublished=" + PublishedUtc.ToUniversalTime().ToString(IsoFormat, CultureInfo.InvariantCulture) + "\n");
         }
 
         public void Sign(System.Security.Cryptography.RSACryptoServiceProvider key)
         {
             if (key.KeySize < UpdateManifest.KeyBits) throw new ArgumentException("The update signature is shorter than " + UpdateManifest.KeyBits + " bits.");
             mdmText = null;
+            pvText = null;
             Signature = Convert.ToBase64String(key.SignData(Payload(), "SHA256"));
         }
 
@@ -522,6 +543,7 @@ namespace TrackVice
             [System.Runtime.Serialization.DataMember(Name = "mdmpack", Order = 1)] public string MdmPack;
             [System.Runtime.Serialization.DataMember(Name = "published", Order = 2)] public string Published;
             [System.Runtime.Serialization.DataMember(Name = "signature", Order = 3)] public string Signature;
+            [System.Runtime.Serialization.DataMember(Name = "policyvice", Order = 4, EmitDefaultValue = false)] public string PolicyVice;
         }
 
         public byte[] ToJson()
@@ -530,6 +552,7 @@ namespace TrackVice
             d.MdmPack = MdmText;
             d.Published = PublishedUtc.ToUniversalTime().ToString(IsoFormat, CultureInfo.InvariantCulture);
             d.Signature = Signature;
+            d.PolicyVice = PvText.Length > 0 ? PvText : null;
             using (MemoryStream ms = new MemoryStream())
             {
                 new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Doc)).WriteObject(ms, d);
@@ -551,6 +574,8 @@ namespace TrackVice
             AgentSettings s = new AgentSettings();
             s.mdmText = d.MdmPack ?? "";
             s.MdmPack = s.mdmText != "off";
+            s.pvText = d.PolicyVice ?? "";
+            s.PolicyViceDownload = s.MdmPack && s.pvText == DownloadWord;
             s.Signature = d.Signature;
             DateTime t;
             if (d.Published != null && DateTime.TryParseExact(d.Published, IsoFormat, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t))
@@ -571,10 +596,39 @@ namespace TrackVice
             catch (Exception ex) { return "The update signature cannot be used: " + ex.Message; }
             if (!ok) return Name + " is not signed with the update signature of this device.";
             if (s.mdmText != "on" && s.mdmText != "off") return Name + " is signed but its mdmpack is not on or off.";
+            if (s.pvText != "" && s.pvText != DownloadWord) return Name + " is signed but its policyvice is not " + DownloadWord + ".";
             if (s.PublishedUtc.Year < 2020) return Name + " is signed but has no time it was made.";
             if (s.PublishedUtc < newestUtc) return Name + " is older than the one the agent follows.";
             settings = s;
             return null;
+        }
+    }
+
+    // The sentences of the two settings in Update the agents.
+    public static class MdmPackWords
+    {
+        public const string DownloadTitle = "Let the agents download PolicyVice from GitHub";
+        public const string DownloadPref = "AgentPolicyViceDownload";
+
+        public static string PackDesc(bool on)
+        {
+            return on
+                ? "On: agents send their MDM event logs by themselves when MDM errors appear, with a PolicyVice snapshot where there is one (see the next setting). Update the agents, or Save to the places, writes this to agent/settings.json in the places turned on above, signed by this PC."
+                : "Off: the agents of the places turned on above send no MDM pack, and Collect diagnostics leaves the event logs and the snapshot out. Agents that run follow it within 10 minutes once it is saved. Update the agents, or Save to the places, writes it.";
+        }
+
+        // pack: Send the MDM pack is on. Without it there is no snapshot, so the download cannot be on.
+        public static string DownloadDesc(bool pack, bool on, bool releaseKey)
+        {
+            if (!pack) return "Not used while Send the MDM pack is off: the agents ask GitHub for nothing.";
+            return on
+                ? "On: an agent of 3.1.6 or later on a device without PolicyVice " + AgentPolicyVice.MinVersion + " or later downloads PolicyVice.exe from github.com/" + ToolGet.PolicyVice.Repo + " and runs it as SYSTEM for the snapshot. It is checked against the release's " + AppUpdate.SumsName + (releaseKey ? " and its signature with the release key." : " only: this build has no release key, so GitHub is trusted for it.") + " Those devices then talk to github.com. Agents of 3.1.5 and older do not read a setting saved with this on."
+                : "Off: the agents ask GitHub for nothing. The snapshot is made only where PolicyVice " + AgentPolicyVice.MinVersion + " or later is installed on the device under Program Files, for example as a required app. The event logs are sent either way.";
+        }
+
+        public static string Saved(bool pack, bool download)
+        {
+            return "the MDM pack is " + (pack ? "on" : "off") + (pack ? (download ? ", with the PolicyVice download," : ", without the PolicyVice download,") : "") + " for its agents from their next check, within 10 minutes.";
         }
     }
 
@@ -601,6 +655,9 @@ namespace TrackVice
         readonly List<MdmPackEntry> entries = new List<MdmPackEntry>();
         int sent, packs, retries;
         bool noSnapshot, retrying, centralOff;
+        // 3.1.6: the PolicyVice download. localDownload: turned on at install on this device. centralDownload: turned on
+        // in agent/settings.json. settingsRead: the file was read and followed, or is not there, so its word is known.
+        bool localDownload, centralDownload, settingsRead;
         DateTime triedUtc = DateTime.MinValue, seenUtc = DateTime.MinValue, settingsUtc = DateTime.MinValue, nextSettingsUtc = DateTime.MinValue;
         bool toldMax;
         string settingsTold;
@@ -639,19 +696,29 @@ namespace TrackVice
         // The agent installed on a device. on: false with /no-mdm-pack or MdmPack = 0 under the agent's key.
         public static AgentMdmPack For(bool on, ISessionStore upload, string sessionId, string installDir, string updateKey, string updateLink, Action<string> log)
         {
+            return For(on, false, upload, sessionId, installDir, updateKey, updateLink, log);
+        }
+
+        // download: /policyvice-download at install, PolicyViceDownload = 1 under the agent's key. Without it, and without
+        // the same in agent/settings.json, the agent asks GitHub for nothing.
+        public static AgentMdmPack For(bool on, bool download, ISessionStore upload, string sessionId, string installDir, string updateKey, string updateLink, Action<string> log)
+        {
             string tmp = Path.Combine(installDir, AgentDiagnostics.TempFolder);
             MdmPackMaker maker = null;
+            AgentPolicyVice pv = null;
             if (on)
             {
                 // What an earlier run left there, such as its copy of PolicyVice, is not used again.
                 try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch (Exception) { }
-                AgentPolicyVice pv = new AgentPolicyVice(tmp, delegate
+                pv = new AgentPolicyVice(tmp, delegate
                 {
                     using (LiveRegistry reg = new LiveRegistry()) return UpdateGate.BlockedByPolicy(reg);
                 }, log);
                 maker = new MdmPackMaker(new WinMdmPackTools(pv), tmp);
             }
             AgentMdmPack p = new AgentMdmPack(upload, sessionId, maker, Path.Combine(installDir, StateFile), log);
+            p.localDownload = download;
+            if (pv != null) pv.NoDownload = p.NoDownload;
             if (on && !string.IsNullOrWhiteSpace(updateKey) && UpdateKeys.Problem(updateKey) == null && !string.IsNullOrWhiteSpace(updateLink))
             {
                 try
@@ -678,6 +745,27 @@ namespace TrackVice
         public bool CentrallyOff
         {
             get { return centralOff; }
+        }
+
+        // Set by the tests, as /policyvice-download sets it on a device.
+        public bool LocalDownload
+        {
+            get { return localDownload; }
+            set { localDownload = value; }
+        }
+
+        public const string DownloadNotOn = "PolicyVice " + AgentPolicyVice.MinVersion + " or later is not installed on the device, and its download from GitHub is not turned on (Update the agents, or $PolicyViceDownload in the script).";
+        public const string DownloadNotYet = "PolicyVice " + AgentPolicyVice.MinVersion + " or later is not installed on the device, and " + AgentSettings.Name + " has not been read yet, so the agent does not know whether it may download it.";
+
+        // Null when the agent may download PolicyVice.exe from GitHub now, else why not. later: the reason can pass.
+        // Closed until it is known: an agent that reads its settings from a place downloads nothing before it has read
+        // them, or found that there are none. A file that is unsigned, changed or cannot be read does not count as read.
+        public string NoDownload(out bool later)
+        {
+            later = false;
+            if (centralOff) return "The MDM pack is turned off in " + AgentSettings.Name + ".";
+            if (ReadSettings != null && !string.IsNullOrEmpty(UpdateKey) && !settingsRead) { later = true; return DownloadNotYet; }
+            return localDownload || centralDownload ? null : DownloadNotOn;
         }
 
         // The same collector serves Collect diagnostics, so PolicyVice is downloaded once.
@@ -748,11 +836,15 @@ namespace TrackVice
                     else if (l.StartsWith("retries ", StringComparison.Ordinal) && int.TryParse(l.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out n)) retries = n;
                     else if (l == "nosnapshot") noSnapshot = true;
                     else if (l == "central off") centralOff = true;
+                    else if (l == "central download") centralDownload = true;
                     else if (l.StartsWith("tried ", StringComparison.Ordinal)) triedUtc = AgentVersions.Time(l.Substring(6)) ?? DateTime.MinValue;
                     else if (l.StartsWith("settings ", StringComparison.Ordinal)) settingsUtc = AgentVersions.Time(l.Substring(9)) ?? DateTime.MinValue;
                     else if (l.StartsWith("entry ", StringComparison.Ordinal)) entries.AddRange(MdmPackInfo.Decode(l.Substring(6)));
                 }
                 if (entries.Count > MdmPackInfo.Keep) entries.RemoveRange(0, entries.Count - MdmPackInfo.Keep);
+                // A file this agent followed before, in this session: its word is known until a newer one is read.
+                if (settingsUtc != DateTime.MinValue) settingsRead = true;
+                else centralDownload = false;
             }
             catch (Exception ex) { log("The MDM pack state could not be read from " + statePath + ": " + ex.Message); }
         }
@@ -769,6 +861,7 @@ namespace TrackVice
                 b.Append("retries ").Append(retries.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
                 if (noSnapshot) b.Append("nosnapshot\r\n");
                 if (centralOff) b.Append("central off\r\n");
+                if (centralDownload) b.Append("central download\r\n");
                 if (triedUtc != DateTime.MinValue) b.Append("tried ").Append(Iso(triedUtc)).Append("\r\n");
                 if (settingsUtc != DateTime.MinValue) b.Append("settings ").Append(Iso(settingsUtc)).Append("\r\n");
                 foreach (MdmPackEntry e in entries)
@@ -801,8 +894,8 @@ namespace TrackVice
                 Tell(AgentSettings.Name + " could not be read: " + ex.Message);
                 return;
             }
-            // Not there: what was followed last stays.
-            if (raw == null) return;
+            // Not there: what was followed last stays. With no file ever followed, only the switch on the device counts.
+            if (raw == null) { settingsRead = true; return; }
             AgentSettings st;
             string why = AgentSettings.Refuse(raw, UpdateKey, settingsUtc, out st);
             if (why != null)
@@ -813,8 +906,12 @@ namespace TrackVice
             settingsTold = null;
             bool off = !st.MdmPack;
             if (off != centralOff) log(off ? "The MDM pack is turned off in " + AgentSettings.Name + "." : "The MDM pack is turned on again in " + AgentSettings.Name + ".");
-            bool changed = off != centralOff || st.PublishedUtc != settingsUtc;
+            bool download = st.PolicyViceDownload;
+            if (download != centralDownload) log(download ? "The PolicyVice download is turned on in " + AgentSettings.Name + "." : "The PolicyVice download is not turned on in " + AgentSettings.Name + " any more.");
+            bool changed = off != centralOff || download != centralDownload || st.PublishedUtc != settingsUtc;
             centralOff = off;
+            centralDownload = download;
+            settingsRead = true;
             settingsUtc = st.PublishedUtc;
             if (changed) SaveState();
         }
@@ -1071,10 +1168,11 @@ namespace TrackVice
     }
 
     // PolicyVice on the device, for the MDM pack. A PolicyVice of MinVersion or later installed under Program Files is used
-    // as it is. Otherwise PolicyVice.exe is downloaded from its GitHub release once per agent run, into a folder that only
-    // SYSTEM and the administrators can use, and checked against the release's SHA256SUMS.txt. Before each run the file is
-    // checked again and held open, so it cannot be changed while it runs. Not downloaded when the organization turned
-    // GitHub downloads off with DisableUpdateCheck.
+    // as it is. Otherwise there is no snapshot, unless the download was turned on (3.1.6: it is off by default, and
+    // NoDownload decides): then PolicyVice.exe is downloaded from its GitHub release once per agent run, into a folder
+    // that only SYSTEM and the administrators can use, and checked against the release's SHA256SUMS.txt, and against its
+    // signature when this build has a release key. Before each run the file is checked again and held open, so it cannot
+    // be changed while it runs. Not downloaded when the organization turned GitHub downloads off with DisableUpdateCheck.
     public sealed class AgentPolicyVice
     {
         // The first PolicyVice whose /snapshot the agent relies on: snapshots with size limits, exit codes 0 and 2. An older
@@ -1087,11 +1185,14 @@ namespace TrackVice
         readonly Func<bool> blocked;
         readonly Action<string> log;
         readonly object gate = new object();
-        string exe, hash, version, failed, toldOld;
+        string exe, hash, version, failed, toldOld, toldNo;
         bool failedLater;
         DateTime failedUtc = DateTime.MinValue;
         volatile bool stopping;
         volatile Process running;
+        // Null when PolicyVice may be downloaded from GitHub now, else why not, and whether that can pass. Not set: no download.
+        public delegate string DownloadCheck(out bool later);
+        public DownloadCheck NoDownload = delegate (out bool later) { later = false; return AgentMdmPack.DownloadNotOn; };
         // Where an installed PolicyVice is, its version, and how to check that a file is there. Replaced in the tests.
         public Func<string> Installed = delegate { return ToolGet.PolicyVice.InstalledExe(); };
         public Func<string, string> VersionOf = ToolGet.VersionOf;
@@ -1143,9 +1244,21 @@ namespace TrackVice
                             tool = "PolicyVice " + v + " (installed)";
                             return Saved(Run(installed, file), out later);
                         }
-                        string old = "The installed PolicyVice " + (v ?? "of an unknown version") + " is older than " + MinVersion + ": the download is used instead.";
+                        string old = "The installed PolicyVice " + (v ?? "of an unknown version") + " is older than " + MinVersion + ", so it is not used.";
                         if (old != toldOld) log(old);
                         toldOld = old;
+                    }
+                    // A copy this run already downloaded and checked is used again without asking GitHub.
+                    if (exe == null || !Exists(exe))
+                    {
+                        DownloadCheck check = NoDownload;
+                        string no = check == null ? AgentMdmPack.DownloadNotOn : check(out later);
+                        if (no != null)
+                        {
+                            if (no != toldNo) log(no);
+                            toldNo = no;
+                            return no;
+                        }
                     }
                     string why = Ensure(DateTime.UtcNow, out later);
                     if (why != null) return why;
@@ -1208,7 +1321,7 @@ namespace TrackVice
                 hash = h;
                 version = r.Version;
                 failed = null;
-                log("PolicyVice " + r.Version + " downloaded for the MDM pack and checked against its " + AppUpdate.SumsName + ".");
+                log("PolicyVice " + r.Version + " downloaded for the MDM pack and checked against its " + AppUpdate.SumsName + (ReleaseSignature.Configured ? " and the release key." : "."));
                 return null;
             }
             catch (Exception ex)

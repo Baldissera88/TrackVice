@@ -1021,6 +1021,10 @@ namespace TrackVice
         public bool AutoTimeZone;
         // /no-mdm-pack: no MDM pack when MDM errors appear, and no MDM event logs or PolicyVice snapshot in Collect diagnostics.
         public bool MdmPack = true;
+        // /policyvice-download (3.1.6): the agent may download PolicyVice.exe from its GitHub release for the snapshot in
+        // the MDM pack, when no PolicyVice is installed on the device. Off without it: the agent then asks GitHub for nothing.
+        public bool PolicyViceDownload;
+        public const string PolicyViceDownloadValue = "PolicyViceDownload";
 
         // A switch of the command line without a value, as /no-mask. False when it is not one of these.
         public bool Flag(string name)
@@ -1030,6 +1034,7 @@ namespace TrackVice
                 case "no-mask": Mask = false; return true;
                 case "raw-logs": RawLogs = true; return true;
                 case "no-mdm-pack": MdmPack = false; return true;
+                case "policyvice-download": PolicyViceDownload = true; return true;
                 default: return false;
             }
         }
@@ -1041,6 +1046,7 @@ namespace TrackVice
             d["Mask"] = Mask ? null : "0";
             d["RawLogs"] = RawLogs ? "1" : null;
             d[TrackVice.MdmPack.RegValue] = MdmPack ? null : "0";
+            d[PolicyViceDownloadValue] = PolicyViceDownload && MdmPack ? "1" : null;
             return d;
         }
 
@@ -1050,6 +1056,7 @@ namespace TrackVice
             if (reg("Mask") == "0") Mask = false;
             if (reg("RawLogs") == "1") RawLogs = true;
             if (reg(TrackVice.MdmPack.RegValue) == "0") MdmPack = false;
+            if (reg(PolicyViceDownloadValue) == "1") PolicyViceDownload = true;
         }
     }
 
@@ -1535,7 +1542,7 @@ namespace TrackVice
                 AgentDiagnostics diag = installed && !o.Once ? AgentDiagnostics.For(Reg("UpdateKey"), Reg("UpdateLink"), store, sid, delegate (Session x) { return LogBundle.Make(mask ? Secrets.MaskedCopy(x) : x, maskLogs); }, mask, InstallDir, Log) : null;
                 // The MDM pack: the MDM event logs and a PolicyVice snapshot, sent by itself when MDM errors appear.
                 // It also follows agent/settings.json, signed with the update key, where the administrator can turn it off for every device.
-                AgentMdmPack pack = installed && !o.Once ? AgentMdmPack.For(o.MdmPack, store, sid, InstallDir, Reg("UpdateKey"), Reg("UpdateLink"), Log) : null;
+                AgentMdmPack pack = installed && !o.Once ? AgentMdmPack.For(o.MdmPack, o.PolicyViceDownload, store, sid, InstallDir, Reg("UpdateKey"), Reg("UpdateLink"), Log) : null;
                 if (pack != null && pack.Maker == null) Log("The MDM pack is turned off on this device.");
                 if (diag != null && pack != null && pack.Maker != null)
                 {
