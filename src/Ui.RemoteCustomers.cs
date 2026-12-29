@@ -117,8 +117,19 @@ namespace TrackVice
             }
             else
             {
-                // Another tenant: the sign-in of the customer before is dropped, never reused.
+                // Another tenant: the sign-in of the customer before is dropped, never reused. The one kept for this customer
+                // is taken when the window has it.
                 Graph = null;
+                before = null;
+                GraphClient own = Current == null ? null : Current();
+                if (own != null && own.SignedIn && own.ExpiredText == null)
+                {
+                    Graph = own;
+                    Catalog = IntuneStatusUi.For(own);
+                    ShowSignIn(false);
+                    Connected();
+                    return;
+                }
                 codeText.Text = "Signed in to Intune, read-only.";
                 signIn.Show(SignInPanel.Start);
                 ShowSignIn(true);

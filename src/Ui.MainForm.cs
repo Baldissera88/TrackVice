@@ -1968,16 +1968,24 @@ namespace TrackVice
         // presetHours: the period the list starts with (the Devices page passes its range), -1 for the list's own default.
         void OpenRemote(string kind, bool demo, string side, int presetHours)
         {
+            // The sign-in that was kept from the last start, or made on another page, is used here too: nobody signs in twice.
+            if (!demo && kind == RemoteDialog.Intune && intuneCatalog == null && graph != null && graph.SignedIn && graph.ExpiredText == null) intuneCatalog = IntuneStatusUi.For(graph);
             IRemoteCatalog existing = demo ? null : kind == RemoteDialog.Intune ? intuneCatalog : kind == RemoteDialog.Agents ? agentCatalog : sccmCatalog;
             using (RemoteDialog d = new RemoteDialog(kind, theme, existing, graph, demo))
             {
                 if (presetHours >= 0) d.PresetHours = presetHours;
                 d.Side = side;
+                d.Current = delegate { return graph; };
                 d.ShowDialog(this);
                 if (!demo && kind == RemoteDialog.Agents && d.Catalog != null) SetupSawList(d.Listed);
                 if (!demo)
                 {
-                    if (kind == RemoteDialog.Intune) { intuneCatalog = d.Catalog; graph = d.Graph; KeepSignIn(graph); if (intuneNames == null) LoadIntuneNames(false); }
+                    if (kind == RemoteDialog.Intune)
+                    {
+                        // Only a sign-in that worked takes the place of the one in use.
+                        if (d.Graph != null && d.Graph.SignedIn) { intuneCatalog = d.Catalog; graph = d.Graph; KeepSignIn(graph); }
+                        if (intuneNames == null) LoadIntuneNames(false);
+                    }
                     else if (kind == RemoteDialog.Agents) agentCatalog = d.Catalog;
                     else sccmCatalog = d.Catalog;
                 }
