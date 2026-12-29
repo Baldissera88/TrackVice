@@ -302,7 +302,10 @@ try {
         $announced = -1
         try {
             $head = Invoke-WebRequest -Uri $blobLink -Method Head -UseBasicParsing
-            $announced = [long][string]@($head.Headers['Content-Length'])[0]
+            $lengthText = [string]@($head.Headers['Content-Length'])[0]
+            if ($lengthText -match '^\d{1,18}$') {
+                $announced = [long]$lengthText
+            }
         }
         catch {
             $announced = -1
