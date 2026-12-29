@@ -31,7 +31,7 @@ namespace TrackVice
             bool technicianDone = pp != null && pp.State == State.Succeeded && AutopilotFlow.Believed(s, pp);
             foreach (Item i in s.Items)
             {
-                if (i.State == State.Failed) v.Failed++;
+                if (i.State == State.Failed) { if (!TsOutcome.WentOn(s, i)) v.Failed++; }
                 else if (States.IsActive(i.State)) v.Running++;
                 else if ((i.State == State.Pending || i.State == State.Unknown) && !(technicianDone && i.PhaseKey == Phases.AccountSetup)) v.Waiting++;
             }
@@ -146,11 +146,11 @@ namespace TrackVice
             }
             if (groups == 0) b.Append("<div class=\"group\"><p>No apps, scripts or policies were found.</p></div>");
             b.Append("<div class=\"group\"><h3>Failed</h3><p>");
-            if (v.Failed == 0) b.Append("None.");
+            if (s.Count(State.Failed) == 0) b.Append("None.");
             else
             {
                 List<string> names = new List<string>();
-                foreach (Item i in s.Items) if (i.State == State.Failed) names.Add(H(i.DisplayName) + (i.ExitCode.HasValue && i.ExitCode.Value != 0 ? " (" + H(Errors.Short(i.ExitCode)) + ")" : ""));
+                foreach (Item i in s.Items) if (i.State == State.Failed) names.Add(H(i.DisplayName) + (i.ExitCode.HasValue && i.ExitCode.Value != 0 ? " (" + H(Errors.Short(i.ExitCode)) + ")" : "") + (TsOutcome.WentOn(s, i) ? ", and the task sequence went on" : ""));
                 b.Append("<span class=\"bad\">").Append(string.Join(", ", names.ToArray())).Append("</span>");
             }
             b.Append("</p></div></div>");

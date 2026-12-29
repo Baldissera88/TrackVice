@@ -33,6 +33,16 @@ namespace TrackVice
         public WallState State;
         public StoreEntry Entry;
 
+        // The percent every other page shows for this device (DevicePercent), or null when only the counts of its upload are
+        // known. Then the tile shows the counts, and no percent of its own.
+        public int? Known;
+
+        // What the bar shows: that percent, else the share of the items that is done, as the count beside it says.
+        public double Bar
+        {
+            get { return Known.HasValue ? Known.Value / 100.0 : Progress; }
+        }
+
         public double Progress
         {
             get { return Items <= 0 ? 0 : Math.Max(0, Math.Min(1.0, (double)Done / Items)); }
@@ -140,6 +150,7 @@ namespace TrackVice
                     if (!seenFinal.TryGetValue(t.Key, out seen)) { seen = nowUtc; seenFinal[t.Key] = seen; }
                     t.EndUtc = seen;
                 }
+                t.Known = DevicePercent.OfTile(t, nowUtc);
                 l.Add(t);
             }
             Tiles = l;

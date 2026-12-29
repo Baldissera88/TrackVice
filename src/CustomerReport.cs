@@ -105,31 +105,21 @@ namespace TrackVice
             return !i.Expected && (i.State == State.Pending || i.State == State.Unknown);
         }
 
-        // The last activity of the deployment, or now while something still runs.
+        // The last activity of the deployment, or now while it goes on.
         public static DateTime End(Session s, DateTime nowUtc)
         {
+            DateTime end = RunEnd.Of(s, nowUtc);
             DateTime? first = s.FirstUtc;
-            DateTime end = first ?? nowUtc;
-            bool open = false;
-            foreach (Item i in s.Items)
-            {
-                if (i.Expected) continue;
-                if (States.IsActive(i.State) || Waiting(i)) open = true;
-                DateTime e = GanttLayout.BarEnd(i, nowUtc);
-                if (e > end) end = e;
-            }
-            if (open && nowUtc > end) end = nowUtc;
-            return end;
+            return first.HasValue && end < first.Value ? first.Value : end;
         }
 
         // The device could not be set up: the task sequence, or the steps the user waits for, failed.
         static bool CoreFailed(Session s)
         {
-            string ts = s.GetInfo("Task sequence result");
-            if (ts != null && ts.StartsWith("Failed", StringComparison.Ordinal)) return true;
+            if (TsOutcome.Failed(s)) return true;
             foreach (Item i in s.Items)
             {
-                if (i.State != State.Failed) continue;
+                if (i.State != State.Failed || TsOutcome.WentOn(s, i)) continue;
                 string k = i.PhaseKey ?? "";
                 if (k.StartsWith("ts:", StringComparison.Ordinal) || Phases.IsEsp(k) || k == "intune:autopilot") return true;
             }
@@ -138,17 +128,26 @@ namespace TrackVice
             return false;
         }
 
+        // The same at a time: a deployment that is not done and has not been heard of for a day is not in progress.
+        public static string ResultOf(Session s, DateTime nowUtc)
+        {
+            string r = ResultOf(s);
+            return r == ReportResult.Running && RunEnd.Left(s, nowUtc) ? ReportResult.NotFinished : r;
+        }
+
         public static string ResultOf(Session s)
         {
             if (s == null || s.Items.Count == 0) return ReportResult.None;
             if (CoreFailed(s)) return ReportResult.Failed;
             bool open = false;
+            // The steps of a task sequence that ended wait for nothing.
+            bool over = TsOutcome.Succeeded(s);
             int failed = 0, real = 0;
             foreach (Item i in s.Items)
             {
                 if (i.Expected || i.Key == SccmFeed.RunKey) continue;
                 real++;
-                if (States.IsActive(i.State) || Waiting(i)) open = true;
+                if (States.IsActive(i.State) || (Waiting(i) && !(over && (i.PhaseKey ?? "").StartsWith("ts:", StringComparison.Ordinal)))) open = true;
                 if (i.State == State.Failed) failed++;
             }
             if (real == 0) return ReportResult.None;
@@ -268,7 +267,7 @@ namespace TrackVice
         // page of the last finding or of the restarts, so it never stands alone on a page of its own.
         public static void Section(StringBuilder b, Session s, DateTime nowUtc, CustomerReportOptions o, bool newPage, string id, bool footer)
         {
-            string result = ResultOf(s);
+            string result = ResultOf(s, nowUtc);
             string css = ReportResult.Css(result);
             DateTime? first = s.FirstUtc;
             bool running = result == ReportResult.Running;
@@ -289,8 +288,8 @@ namespace TrackVice
             Meta(b, "User", Who.Label(s));
             Meta(b, s.GetInfo("Task sequence") != null ? "Task sequence" : "Autopilot profile", profile);
             Meta(b, "Started", When(first));
-            Meta(b, running ? "Last activity" : "Finished", first.HasValue ? When(end) : "");
-            Meta(b, running ? "Running for" : "Total time", total.HasValue ? Txt.Duration(total) : "");
+            Meta(b, running ? "As of" : result == ReportResult.NotFinished ? "Last heard of" : "Finished", first.HasValue ? When(end) : "");
+            Meta(b, running ? "Running for" : result == ReportResult.NotFinished ? "Time until then" : "Total time", total.HasValue ? Txt.Duration(total) : "");
             b.Append("</dl>");
 
             Summary(b, s, result, nowUtc);
@@ -332,11 +331,12 @@ namespace TrackVice
             {
                 b.Append(Int(done)).Append(" of ").Append(Int(n)).Append(n == 1 ? " item" : " items").Append(" finished");
                 if (failed > 0) b.Append(", <b class=\"bad\">").Append(Int(failed)).Append(" failed</b>");
-                if (waiting > 0) b.Append(", ").Append(Int(waiting)).Append(" still waiting or running");
+                if (waiting > 0) b.Append(", ").Append(Int(waiting)).Append((result == ReportResult.NotFinished || result == ReportResult.Failed ? " not finished" : " still waiting or running"));
                 b.Append(".");
                 if (result == ReportResult.Failed) b.Append(" The deployment did not complete.");
-                else if (result == ReportResult.DoneWithFailures) b.Append(" The device is set up; the items that failed are listed below.");
+                else if (result == ReportResult.DoneWithFailures) b.Append(TsOutcome.Failing(s) == 0 ? " The task sequence completed. " + E(TsOutcome.PassedText(s)) + "; it is listed below." : " The device is set up; the items that failed are listed below.");
                 else if (result == ReportResult.Done) b.Append(" Everything was set up without errors.");
+                else if (result == ReportResult.NotFinished) b.Append(" Nothing has been heard of this deployment for more than a day, and it was not finished then.");
             }
             b.Append("</p>");
         }
@@ -400,6 +400,8 @@ namespace TrackVice
                 if (pe < ps) pe = ps;
                 if (pe > to) pe = to;
                 if (ps < from) ps = from;
+                if (ps > to) ps = to;
+                if (pe < ps) pe = ps;
                 double x1 = trackX + (ps - from).TotalSeconds / span * trackW;
                 double w = Math.Max(3, (pe - ps).TotalSeconds / span * trackW);
                 if (x1 + w > trackX + trackW) w = trackX + trackW - x1;
@@ -464,7 +466,7 @@ namespace TrackVice
                 b.Append("<tr><td>").Append(H(i.DisplayName));
                 Phase ph = phasesOf != null && i.PhaseKey != null ? phasesOf.FindPhase(i.PhaseKey) : null;
                 if (ph != null && !string.IsNullOrEmpty(ph.Name) && !string.Equals(ph.Name, i.DisplayName, StringComparison.OrdinalIgnoreCase)) b.Append("<span class=\"ph\">").Append(H(ph.Name)).Append("</span>");
-                b.Append("</td><td class=\"st ").Append(SvgCss(st)).Append("\">").Append(H(AppGroups.StateLabel(i))).Append("</td><td class=\"num\">")
+                b.Append("</td><td class=\"st ").Append(SvgCss(st)).Append("\">").Append(H(AppGroups.StateLabel(i) + (i.WentOn && st == State.Failed ? ", went on" : ""))).Append("</td><td class=\"num\">")
                  .Append(i.Attempts.Count > 0 ? Int(i.Attempts.Count) : "").Append("</td><td class=\"num").Append(isSlow ? " warn" : "").Append("\">").Append(H(Txt.Duration(i.Duration(nowUtc)))).Append("</td></tr>");
                 if (st == State.Failed)
                 {

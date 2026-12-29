@@ -65,16 +65,16 @@ namespace TrackVice
         public static bool StillRuns(Session s)
         {
             if (s.CountActive > 0) return true;
-            if (s.Count(State.Failed) > 0) return false;
+            if (TsOutcome.HasFailure(s)) return false;
             if ((s.GetInfo("Task sequence result") ?? "").Length > 0) return false;
-            if (s.CountComplete >= s.Items.Count) return false;
+            if (TsOutcome.CountSettled(s) >= s.Items.Count) return false;
             // What is left must be an item of the deployment, by the head's own rule: an expected app that does not hold the
             // deployment open, a required app not seen on a finished one, an app only offered in Company Portal and a hidden
             // registry duplicate are not. Else a finished deployment read "Taking longer than usual".
             AppLayout l = AppPlace.Of(s, DateTime.UtcNow);
             foreach (Phase p in l.Phases)
                 foreach (Item i in p.Items)
-                    if (!States.IsComplete(i.State)) return true;
+                    if (!TsOutcome.Settled(s, i)) return true;
             return false;
         }
 
@@ -164,7 +164,7 @@ namespace TrackVice
                 if (i.State != State.Failed) continue;
                 failed++;
                 if (n++ >= MaxFailed) continue;
-                Line(b, "Failed", i.DisplayName + (i.ExitCode.HasValue ? ": " + Errors.Describe(i.ExitCode.Value) : ""));
+                Line(b, "Failed", i.DisplayName + (i.ExitCode.HasValue ? ": " + Errors.Describe(i.ExitCode.Value) : "") + (TsOutcome.WentOn(s, i) ? ", the task sequence went on" : ""));
             }
             if (failed > MaxFailed) Line(b, "Failed", (failed - MaxFailed) + " more");
             string ts = s.GetInfo("Task sequence result");
@@ -176,7 +176,7 @@ namespace TrackVice
             DateTime? first = s.FirstUtc;
             if (first.HasValue)
             {
-                bool running = s.CountActive > 0 || (s.Count(State.Failed) == 0 && s.CountComplete < s.Items.Count);
+                bool running = s.CountActive > 0 || (!TsOutcome.HasFailure(s) && TsOutcome.CountSettled(s) < s.Items.Count);
                 DateTime end = running ? nowUtc : (LastEnd(s) ?? nowUtc);
                 Line(b, "Started", Txt.Local(first.Value) + ", " + (running ? "running for " : "took ") + Txt.DurationShort(end - first.Value - notCounted));
             }

@@ -474,6 +474,8 @@ namespace TrackVice
         {
             EnrollmentAnchor.Apply(s);
             OffTime.Mark(s);
+            TsOutcome.Close(s);
+            TsOutcome.Mark(s);
             List<Finding> list = new List<Finding>();
             Reconciler.Apply(s, nowUtc, list);
             foreach (Item i in s.Items)
@@ -484,7 +486,10 @@ namespace TrackVice
                 if (i.State == State.Failed)
                 {
                     long code = i.ExitCode ?? 0;
-                    if (code != 0 && Errors.IsNotDetected(code) && i.Kind != Kinds.Step)
+                    if (i.WentOn)
+                        list.Add(F(FindingKinds.WentOn, 1, i, i.DisplayName + " failed, and the task sequence went on", FailText(i) + " " + WentOnText(s, i),
+                            (Errors.Hint(code) ?? "") + (Errors.Hint(code) != null ? " " : "") + "If the device needs what this step does, do it on this device by hand and fix the step for the next one. If the step may fail, nothing is left to do."));
+                    else if (code != 0 && Errors.IsNotDetected(code) && i.Kind != Kinds.Step)
                         list.Add(F(FindingKinds.NotDetected, 2, i, i.DisplayName + " was not detected after install",
                             "The installer finished" + ExitText(i) + ", but the detection rule did not find the app afterwards.",
                             "Check the detection rule against what the installer really writes: the product code, file version or registry value."));
@@ -509,7 +514,7 @@ namespace TrackVice
             }
 
             string tsResult = s.GetInfo("Task sequence result");
-            if (tsResult != null && tsResult.StartsWith("Failed", StringComparison.Ordinal))
+            if (TsOutcome.Failed(s))
             {
                 Finding f = new Finding();
                 f.Kind = FindingKinds.TaskSequence;
@@ -601,6 +606,14 @@ namespace TrackVice
             if (x != null) return " with exit code " + x;
             if (i.ExitCode.HasValue && Errors.IsSuccess(i.ExitCode.Value)) return " with exit code " + i.ExitCode.Value.ToString(CultureInfo.InvariantCulture);
             return "";
+        }
+
+        // What is known of why the task sequence went on: the step has the option, or the run succeeded all the same.
+        static string WentOnText(Session s, Item i)
+        {
+            if (TsOutcome.Succeeded(s))
+                return "The task sequence went on after it and ended as succeeded, so this did not stop the deployment.";
+            return "The step has Continue on error, so the task sequence went on after it.";
         }
 
         static string FailText(Item i)

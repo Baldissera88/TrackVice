@@ -295,7 +295,7 @@ namespace TrackVice
             Tip(cActive, "Downloading, installing or detecting now");
             Tip(cWaiting, "Known, but not started yet");
             Tip(cFailed, "Failed items");
-            Tip(cFindings, "What needs attention: failures, retries, restarts, time limits");
+            Tip(cFindings, "Everything TrackVice found: failures, retries, restarts, time limits, and notes");
 
             rail.Dock = DockStyle.Top;
             rail.PhaseClicked += delegate (Phase p) { Safe.Run(delegate { tabs.Selected = TabProgress; rail.Selected = p.Key; list.SelectPhase(p.Key); list.Focus(); }); };
@@ -999,7 +999,9 @@ namespace TrackVice
             cFailed.Count = TsClassic.FailedCount(s);
             int warn = 0;
             foreach (Finding x in s.Findings) if (x.Severity >= 1) warn++;
-            cFindings.Count = warn;
+            // The number of the tab beside it; amber only when one of them is more than a note.
+            cFindings.Count = s.Findings.Count;
+            cFindings.Tone = warn > 0 ? 1 : 0;
             cItems.Selected = chipFilter == null && search.Text.Length == 0 && s.Items.Count > 0;
             bClearFilters.Enabled = chipFilter != null || search.Text.Length > 0;
             cActive.Selected = chipFilter == "active";
@@ -1038,7 +1040,7 @@ namespace TrackVice
             if (compact != null && !compact.IsDisposed) { compact.Expected = expected; compact.UpdateFrom(engine, watching); }
             UpdateStatusRight();
             if (shownSummary != null && statusLeft.Text == shownSummary) ShowSummary();
-            Text = (s.Items.Count > 0 && !engine.NewsStopped ? ((int)Math.Round(overall.Progress * 100)).ToString(Inv) + " % · " : "") + s.Computer + " - TrackVice";
+            Text = (s.Items.Count > 0 && !engine.NewsStopped && !overall.HeroWords.NoPercent ? DevicePercent.Whole(overall.Progress).ToString(Inv) + " % · " : "") + s.Computer + " - TrackVice";
             UpdateRecent();
         }
 

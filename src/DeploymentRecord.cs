@@ -123,15 +123,18 @@ namespace TrackVice
             r.EndUtc = r.StartUtc.HasValue && end >= r.StartUtc.Value ? end : (DateTime?)null;
             TimeSpan? total = CustomerReport.Total(s, nowUtc);
             r.Seconds = total.HasValue ? Math.Round(total.Value.TotalSeconds) : 0;
-            Item failed = null;
+            Item failed = null, passed = null;
             foreach (Item i in s.Items)
             {
                 if (i.Expected || i.Key == SccmFeed.RunKey) continue;
                 r.Items++;
                 if (i.State != State.Failed) continue;
+                // A step the task sequence went past is no failed item of the record, only the item named when nothing else failed.
+                if (TsOutcome.WentOn(s, i)) { if (passed == null) passed = i; continue; }
                 r.Failed++;
                 if (failed == null || (i.EndUtc ?? i.LastUtc) < (failed.EndUtc ?? failed.LastUtc)) failed = i;
             }
+            if (failed == null) failed = passed;
             if (failed != null)
             {
                 r.FailedItem = Text(failed.DisplayName, redact);
@@ -513,6 +516,7 @@ namespace TrackVice
             b.StartUtc = r.StartUtc;
             b.EndUtc = r.EndUtc;
             b.Seconds = r.Seconds;
+            b.OnlyWentOn = r.Result == ReportResult.DoneWithFailures && r.Failed == 0;
             b.FromHistory = true;
             b.RecordKey = r.Id + "|" + r.Run;
             return b;

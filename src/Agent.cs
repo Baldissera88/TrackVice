@@ -702,9 +702,13 @@ namespace TrackVice
             m["kind"] = s.Kind;
             m["profile"] = s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile");
             m["tenant"] = s.GetInfo("Tenant");
-            m["items"] = s.Items.Count.ToString(CultureInfo.InvariantCulture);
-            m["done"] = s.CountComplete.ToString(CultureInfo.InvariantCulture);
-            m["failed"] = s.Count(State.Failed).ToString(CultureInfo.InvariantCulture);
+            // Counted as the head card of the viewer counts them. A step the task sequence went past is settled: viewers call a
+            // device done when done reaches items, and failed when failed is above 0.
+            ItemCounts n = ItemCounts.Of(s);
+            m["items"] = n.Total.ToString(CultureInfo.InvariantCulture);
+            m["done"] = (n.Done + TsOutcome.Passed(s)).ToString(CultureInfo.InvariantCulture);
+            // A task sequence that says it failed counts as one failure when no step of it says so.
+            m["failed"] = Math.Max(TsOutcome.Failed(s) ? 1 : 0, TsOutcome.Failing(s)).ToString(CultureInfo.InvariantCulture);
             m["active"] = s.CountActive.ToString(CultureInfo.InvariantCulture);
             Item cur = null;
             foreach (Item i in s.Items)

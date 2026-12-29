@@ -169,7 +169,7 @@ namespace TrackVice
             k2.Link = now != null && now.Failed + now.WithFailures > 0;
             int lv;
             string rd = RateDelta(now, before, r, out lv);
-            k2.Delta = rd.Length > 0 ? rd : done == 0 ? "Nothing finished" : "";
+            k2.Delta = done == 0 ? "Nothing finished" : now.RunsText + (rd.Length > 0 ? " \u00b7 " + rd : "");
             k2.Level = lv;
             l.Add(k2);
 
@@ -181,6 +181,23 @@ namespace TrackVice
             k3.Level = lv;
             l.Add(k3);
             return l;
+        }
+
+        // The last line of a device deploying now, the same in both layouts: "~25 min left", "Failed at 82 %", and without a
+        // known total "Step 2, 17 min so far, total not known".
+        public static string LeftText(NowRow n)
+        {
+            if (n.Percent.HasValue)
+            {
+                if (n.Failed) return "Failed at " + Math.Round(Math.Max(0, Math.Min(100, n.Percent.Value))).ToString("0", CultureInfo.InvariantCulture) + " %";
+                return string.IsNullOrEmpty(n.Left) ? "Running" : n.Left;
+            }
+            List<string> l = new List<string>();
+            if (!string.IsNullOrEmpty(n.Step)) l.Add(n.Failed ? "Failed at " + n.Step.ToLowerInvariant() : n.Step);
+            else l.Add(n.Failed ? "Failed" : "Running");
+            if (!string.IsNullOrEmpty(n.SoFar)) l.Add(n.SoFar);
+            if (!n.Failed && !string.IsNullOrEmpty(n.Step)) l.Add(DevicePercent.NoTotalShort);
+            return string.Join(", ", l.ToArray());
         }
 
         // The cards of Now: the first max devices deploying.
@@ -207,10 +224,8 @@ namespace TrackVice
                 c.Failed = n.Failed;
                 c.Slow = n.Slow;
                 c.Percent = n.Percent.HasValue ? Math.Max(0, Math.Min(100, n.Percent.Value)) : 0;
-                c.PercentText = n.Percent.HasValue ? Math.Round(c.Percent).ToString("0", CultureInfo.InvariantCulture) + "%" : "";
-                if (n.Failed) c.Left = n.Percent.HasValue ? "Failed at " + Math.Round(c.Percent).ToString("0", CultureInfo.InvariantCulture) + " %" : "Failed";
-                else if (!string.IsNullOrEmpty(n.Left)) c.Left = n.Left;
-                else c.Left = "Running";
+                c.PercentText = n.Percent.HasValue ? Math.Round(c.Percent).ToString("0", CultureInfo.InvariantCulture) + "%" : "\u2013";
+                c.Left = LeftText(n);
                 l.Add(c);
             }
             return l;
@@ -235,12 +250,14 @@ namespace TrackVice
                 if (l.Count >= max) { more++; continue; }
                 CustomerBar b = new CustomerBar();
                 b.Name = string.IsNullOrEmpty(g.Name) ? Unnamed : g.Name;
-                b.Done = g.N.Done + g.N.WithFailures;
-                b.Failed = g.N.Failed;
+                // The same split as the success rate, so the bar and the rate say one thing.
+                b.Done = g.N.Success;
+                b.Failed = g.N.Ended - g.N.Success;
                 int total = b.Done + b.Failed;
                 List<string> text = new List<string>();
                 if (b.Done > 0) text.Add(b.Done + " done");
-                if (b.Failed > 0) text.Add(b.Failed + " failed");
+                if (b.Failed > g.N.Failed) text.Add((b.Failed - g.N.Failed) + " with failures");
+                if (g.N.Failed > 0) text.Add(g.N.Failed + " failed");
                 if (g.N.Unfinished > 0) text.Add(g.N.Unfinished + " still running");
                 if (text.Count == 0) text.Add("nothing yet");
                 b.Text = string.Join(" \u00b7 ", text.ToArray());

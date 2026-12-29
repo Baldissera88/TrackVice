@@ -158,7 +158,7 @@ namespace TrackVice
         int fittedFor = -1;
         double progress;
         int level;
-        bool noNumber;
+        bool noNumber, noShare;
         readonly Hero.Glide glide;
         readonly V3FoldChevron fold = new V3FoldChevron();
         public event Action FoldClicked;
@@ -213,6 +213,7 @@ namespace TrackVice
             State o = w.Overall;
             HeroText words = w.Words ?? new HeroText();
             noNumber = words.NoNumber;
+            noShare = noNumber || words.NoPercent;
             kicker = noNumber ? (words.StateWords ?? "").ToUpperInvariant() : WatchHead.Kicker(o, w.Elapsed);
             if (noNumber)
             {
@@ -225,13 +226,14 @@ namespace TrackVice
                 titleSession = s;
                 titleState = o;
                 line = WatchHead.Line(s, o);
-                if (o == State.Installing && words.Lead.Length > 0) line += " " + words.Lead + (words.Details.Length > 0 ? ", " + words.Details[0] : "") + ".";
+                if (words.NoPercent) line += " " + DevicePercent.NoTotal;
+                else if (o == State.Installing && words.Lead.Length > 0) line += " " + words.Lead + (words.Details.Length > 0 ? ", " + words.Details[0] : "") + ".";
             }
             if (noNumber) titleSession = null;
             fittedFor = -1;
             progress = Math.Max(0, Math.Min(1, w.Progress));
             glide.To(progress);
-            level = WatchHead.OverallLevel(o, noNumber);
+            level = WatchHead.OverallLevel(s, o, noNumber);
             bTicket.Enabled = s.Items.Count > 0 || !string.IsNullOrEmpty(s.User);
             bShare.Visible = w.LiveShown;
             bDiag.Visible = w.DiagShown;
@@ -346,8 +348,8 @@ namespace TrackVice
             Shapes.Stroke(g, r, Dpi.S(14), bad ? T.ErrFg : T.Divider, 1f);
             int rs = RingSize;
             RectangleF rr = new RectangleF(Pad + Dpi.S(4), Wide(Width) ? (Height - rs) / 2f : Pad, rs, rs);
-            Hero.Ring(g, rr, noNumber ? 0 : glide.Value, Dpi.S(9), ac, Theme.Mix(T.Card, T.Text3, 0.35f));
-            string pct = noNumber ? "\u2013" : ((int)Math.Round(glide.Value * 100)).ToString() + "%";
+            Hero.Ring(g, rr, noShare ? 0 : glide.Value, Dpi.S(9), ac, Theme.Mix(T.Card, T.Text3, 0.35f));
+            string pct = noShare ? "\u2013" : ((int)Math.Round(glide.Value * 100)).ToString() + "%";
             Draw.Text(g, pct, Hero.Number(T), Rectangle.Round(rr), T.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             int x = Pad + Dpi.S(4) + rs + Dpi.S(24), tw = TextWidth(Width);
             int th = TextHeight(Width);

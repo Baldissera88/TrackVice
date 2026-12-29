@@ -29,6 +29,8 @@ namespace TrackVice
         public int Done, Skipped, Failed, Left;
         // Of Skipped: the steps the run went past without a word. They are rows, never hidden.
         public int Unreported;
+        // Of Failed: the steps the task sequence went past.
+        public int WentOn;
         public bool HasCurrent;
         public TimeSpan? Took;
     }
@@ -333,7 +335,7 @@ namespace TrackVice
             foreach (Item i in v.Steps)
             {
                 TsGroup g = v.GroupOf[i];
-                if (i.State == State.Failed) { v.FailedSteps++; g.Failed++; }
+                if (i.State == State.Failed) { v.FailedSteps++; g.Failed++; if (i.WentOn) g.WentOn++; }
                 else if (i.State == State.Skipped || i.State == State.NotApplicable)
                 {
                     v.SkippedSteps++;
@@ -717,7 +719,7 @@ namespace TrackVice
                 TimeSpan took;
                 if (v.Took.TryGetValue(i, out took)) r.Time = Txt.DurationShort(took);
                 string when = "ended " + Txt.LocalTime(EndOf(i)).Substring(0, 5);
-                r.Sub = i.State == State.Failed ? Join(kind, "failed " + Txt.LocalTime(EndOf(i)).Substring(0, 5)) : Join(kind, i.State == State.WaitingReboot ? "needs a restart" : when);
+                r.Sub = i.State == State.Failed ? Join(kind, "failed " + Txt.LocalTime(EndOf(i)).Substring(0, 5) + (i.WentOn ? ", the task sequence went on" + (i.ExitCode.HasValue && i.ExitCode.Value != 0 ? " \u00b7 " + Errors.Short(i.ExitCode) : "") : "")) : Join(kind, i.State == State.WaitingReboot ? "needs a restart" : when);
                 return r;
             }
             r.Sub = Join(kind, States.Label(i.State).ToLowerInvariant());

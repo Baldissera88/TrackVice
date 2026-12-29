@@ -496,7 +496,7 @@ namespace TrackVice
         void EaseTo(WallTile t)
         {
             string key = string.Intern("wall|" + t.Key);
-            float to = (float)t.Progress, from;
+            float to = (float)t.Bar, from;
             if (!progress.TryGetValue(key, out from)) { progress[key] = to; return; }
             if (from == to) return;
             Motion.Animate(from, to, 200, Motion.EaseOut, delegate (float v) { progress[key] = v; Invalidate(); }, key);
@@ -505,7 +505,7 @@ namespace TrackVice
         double ShownProgress(WallTile t)
         {
             float v;
-            return progress.TryGetValue(string.Intern("wall|" + t.Key), out v) ? v : t.Progress;
+            return progress.TryGetValue(string.Intern("wall|" + t.Key), out v) ? v : t.Bar;
         }
 
         // The pointer has rested for a while: no tile stays lit on the screen in the room.
@@ -662,11 +662,13 @@ namespace TrackVice
             int lineH = mid.Height + 2;
             int gapY = Math.Max(Dpi.S(2), (free - rowH - lineH) / 3);
             int rowY = y + gapY;
-            string percent = t.Percent.ToString(CultureInfo.InvariantCulture);
+            // The percent the other pages show, or the count of items done where the wall has only the list of uploads.
+            string percent = (t.Known ?? t.Done).ToString(CultureInfo.InvariantCulture);
+            string unit = t.Known.HasValue ? "%" : "of " + t.Items.ToString(CultureInfo.InvariantCulture);
             int pw = Draw.Measure("100", big).Width + Dpi.S(2);
             Draw.Text(g, percent, big, new Rectangle(x, rowY, pw, rowH), T.Text, Draw.Line | TextFormatFlags.Right);
-            int sw = Draw.Measure("%", pct).Width + Dpi.S(2);
-            Draw.Text(g, "%", pct, new Rectangle(x + pw + Dpi.S(2), rowY + (int)(rowH * 0.80f) - pct.Height, sw, pct.Height + 2), T.Text3, Draw.Line);
+            int sw = Draw.Measure(unit, pct).Width + Dpi.S(2);
+            Draw.Text(g, unit, pct, new Rectangle(x + pw + Dpi.S(2), rowY + (int)(rowH * 0.80f) - pct.Height, sw, pct.Height + 2), T.Text3, Draw.Line);
             int bx = x + pw + sw + Dpi.S(16), bw = Math.Max(10, r.Right - p - bx);
             int etaH = eta != null ? small.Height + Dpi.S(5) : 0;
             float barY = rowY + (rowH - etaH - barH) / 2f + etaH;
@@ -684,7 +686,7 @@ namespace TrackVice
             // What runs now and how many items are done.
             int curY = rowY + rowH + gapY;
             string line = t.Line(now);
-            string count = t.Items > 0 && t.State != WallState.Finished ? t.Done + " of " + t.Items : "";
+            string count = t.Known.HasValue && t.Items > 0 && t.State != WallState.Finished ? t.Done + " of " + t.Items : "";
             int cw = count.Length > 0 ? Draw.Measure(count, mid).Width + Dpi.S(4) : 0;
             Color lc = t.State == WallState.Failed ? T.ErrFg : t.State == WallState.Silent ? T.WarnFg : t.State == WallState.Finished ? T.OkFg : T.Text;
             Draw.Text(g, line, mid, new Rectangle(x, curY, w - cw - Dpi.S(10), mid.Height + 2), lc, Draw.Line);

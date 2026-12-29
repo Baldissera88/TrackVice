@@ -303,7 +303,7 @@ namespace TrackVice
             Color rc = RingColor();
             int rs = RingSize;
             RectangleF rr = new RectangleF(Pad, (Height - rs) / 2f, rs, rs);
-            Hero.Ring(g, rr, ring.Value, Dpi.S(6), rc, Theme.Mix(T.Card, rc, T.IsDark ? 0.2f : 0.15f));
+            Hero.Ring(g, rr, words.NoPercent ? 0 : ring.Value, Dpi.S(6), rc, Theme.Mix(T.Card, rc, T.IsDark ? 0.2f : 0.15f));
             Percent(g, rr);
             Words(g);
         }
@@ -311,7 +311,7 @@ namespace TrackVice
         // The percent in the middle of the ring, the digits large and the sign small on the same baseline.
         void Percent(Graphics g, RectangleF rr)
         {
-            if (words.NoNumber)
+            if (words.NoNumber || words.NoPercent)
             {
                 // Not known: a dash, and no percent.
                 Font df = Hero.Number(T);

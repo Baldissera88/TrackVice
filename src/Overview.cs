@@ -113,6 +113,8 @@ namespace TrackVice
         public RemoteDeployment D;
         public Session S;
         public IOverviewSource Source;
+        // The snapshot the device is shown from, for the expected times of its customer (DevicePercent).
+        internal OverviewSnapshot In;
         // A newer deployment of the same device exists, so this one will never finish: the VM or PC was reset or reinstalled.
         public bool Replaced;
         // A newer deployment of the same device exists, finished or not: this one's agent is gone, so it is history.
@@ -138,7 +140,7 @@ namespace TrackVice
         {
             // The session, once read, is the truth: its verdicts can clear what an agent before 3.0.1 put in the list, such as a
             // script reported failed after it had succeeded.
-            get { return S != null && S.Items.Count > 0 ? S.Count(State.Failed) > 0 : D.State == State.Failed; }
+            get { return S != null && S.Items.Count > 0 ? TsOutcome.HasFailure(S) : D.State == State.Failed; }
         }
 
         // Every item that is still open only waits for Intune to report what is already on the device (an Office channel
@@ -210,7 +212,7 @@ namespace TrackVice
         {
             if (Replaced || Running(nowUtc) || Silent) return false;
             if (Waiting) return true;
-            if (S != null && S.Items.Count > 0) return S.CountActive == 0 && (S.Count(State.Failed) > 0 || S.CountComplete == S.Items.Count);
+            if (S != null && S.Items.Count > 0) return S.CountActive == 0 && (TsOutcome.HasFailure(S) || TsOutcome.CountSettled(S) == S.Items.Count);
             return D.State == State.Succeeded || D.State == State.Failed;
         }
 
@@ -254,6 +256,8 @@ namespace TrackVice
         public readonly List<OverviewDevice> Runs = new List<OverviewDevice>();
         public bool Agents, Sccm;
         public DateTime ReadUtc;
+        // What DevicePercent worked out from the devices, by customer. Lock it to use it.
+        internal readonly Dictionary<string, object> ItemTimes = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         // Sources (customer names) whose last read lost the connection, and the oldest last good read among them
         // (DateTime.MinValue when none read yet). Their rows are the last ones read.
         public readonly List<string> Offline = new List<string>();
@@ -678,6 +682,8 @@ namespace TrackVice
         // When the estimate says it will be done, and whether it already takes longer than usual.
         public DateTime? FinishUtc;
         public bool Slow;
+        // Without a percent: "Step 2", and "17 min so far".
+        public string Step, SoFar;
     }
 
     public sealed class PeriodStats
@@ -687,10 +693,13 @@ namespace TrackVice
         public readonly List<OverviewDevice> FinishedDevices = new List<OverviewDevice>();
         public readonly List<OverviewDevice> FailedDevices = new List<OverviewDevice>();
 
-        // Out of the finished devices, or null when none finished.
+        // The runs that started in the period, counted by CustomerReportBatch.Count as the new layout and the reports do.
+        public CustomerReportBatch.Numbers Runs;
+
+        // The share of the runs that ended well, or null when none ended.
         public double? SuccessRate
         {
-            get { return Finished == 0 ? (double?)null : Succeeded * 100.0 / Finished; }
+            get { return Runs != null ? (Runs.Rate < 0 ? (double?)null : Runs.Rate) : Finished == 0 ? (double?)null : Succeeded * 100.0 / Finished; }
         }
     }
 
@@ -818,28 +827,22 @@ namespace TrackVice
                 data.HasAgents = snap.Agents;
                 data.HasSccm = snap.Sccm;
                 data.Read = snap.ReadUtc != default(DateTime);
-                foreach (OverviewDevice o in snap.Devices) if (f.Shows(o)) data.Devices.Add(o);
+                foreach (OverviewDevice o in snap.Devices) { o.In = snap; if (f.Shows(o)) data.Devices.Add(o); }
+                DevicePercent.Latest = snap;
             }
             if (f.Side == DeviceSides.Intune) data.HasSccm = false;
             DateTime weekStart = nowUtc - OverviewLoader.Window;
             List<Session> weekSessions = new List<Session>();
             List<OverviewDevice> weekWithSession = new List<OverviewDevice>();
-            List<Session> known = new List<Session>();
-            foreach (OverviewDevice o in data.Devices) if (o.S != null && o.D.LastUtc >= weekStart) known.Add(o.S);
-            ExpectedTimes history = ExpectedTimes.From(known, null, null, nowUtc);
             // The finished deployments seen so far (and read now) give each running device its expected total and time left.
-            DeploymentHistory finished = DeploymentHistory.Shared ?? new DeploymentHistory();
+            DeploymentHistory finished = DevicePercent.History;
             if (snap != null) finished.Learn(snap.Devices, nowUtc);
             foreach (OverviewDevice o in data.Devices)
             {
                 if (o.Running(nowUtc))
                 {
-                    ExpectedTimes own = history;
-                    if (o.S != null && o.S.Items.Count > 0)
-                    {
-                        HistoryStats hs = finished.Get(o.Customer ?? "", o.S.Kind, o.S.GetInfo("Task sequence") ?? o.S.GetInfo("Autopilot profile"));
-                        if (hs != null) own = history.WithHistory(hs);
-                    }
+                    // The same expected times as everywhere else, whatever the filter shows (DevicePercent).
+                    ExpectedTimes own = o.S != null && o.S.Items.Count > 0 ? DevicePercent.For(snap, o, nowUtc) : null;
                     data.Now.Add(NowOf(o, own, nowUtc));
                 }
                 if (o.Finished(nowUtc))
@@ -859,6 +862,12 @@ namespace TrackVice
                 if (a.Failed != b.Failed) return a.Failed ? -1 : 1;
                 return b.Dev.D.LastUtc.CompareTo(a.Dev.D.LastUtc);
             });
+            if (snap != null)
+            {
+                List<BatchRow> runs = CustomerReportBatch.Rows(snap, f, TimeRange.Week.FromUtc(nowUtc), nowUtc, nowUtc);
+                data.Week.Runs = CustomerReportBatch.Count(runs);
+                data.Today.Runs = CustomerReportBatch.Count(runs.FindAll(delegate (BatchRow r) { return (r.StartUtc ?? r.Dev.D.LastUtc) >= todayStartUtc; }));
+            }
             data.Counts = OverviewCounts.Build(snap, f, nowUtc, todayStartUtc);
             Average(data.Week, nowUtc);
             Average(data.Today, nowUtc);
@@ -1001,13 +1010,21 @@ namespace TrackVice
             Session s = o.S;
             if (s != null && s.Items.Count > 0)
             {
-                r.Percent = OverallProgress.Percent(s, nowUtc, history);
+                DateTime at = DevicePercent.Clock(s, o.Kind == OverviewKinds.Agents, nowUtc);
+                r.Percent = DevicePercent.Of(s, at, history);
+                if (!r.Percent.HasValue)
+                {
+                    // Only the steps that have started are known: which one runs, and for how long the whole has.
+                    r.Step = DevicePercent.StepText(s, at);
+                    string sofar = OffTime.Elapsed(s, at);
+                    if (sofar.Length > 0) r.SoFar = sofar + (r.Failed ? "" : " so far");
+                }
                 if (!r.Failed)
                 {
                     DeploymentEstimate est = null;
-                    try { est = DeploymentEstimate.Make(s, nowUtc, AutopilotFlow.BoxedTime(s, nowUtc), history); }
+                    try { est = DeploymentEstimate.Make(s, at, AutopilotFlow.BoxedTime(s, at), history); }
                     catch (Exception) { est = null; }
-                    if (est != null) { r.Left = est.Brief; r.Slow = est.Over; if (!est.Over) r.FinishUtc = est.FinishUtc; }
+                    if (est != null) { r.Left = est.Brief; r.Slow = est.Over; if (!est.Over && !est.Rough) r.FinishUtc = est.FinishUtc; }
                 }
                 Item cur = null;
                 foreach (Item i in s.Items)
@@ -1127,7 +1144,7 @@ namespace TrackVice
         {
             if (f == null || f.Severity < 1) return false;
             return f.Kind != FindingKinds.Failed && f.Kind != FindingKinds.NoUploads && f.Kind != FindingKinds.Stuck
-                && f.Kind != FindingKinds.TaskSequence && f.Kind != FindingKinds.MdmErrors;
+                && f.Kind != FindingKinds.TaskSequence && f.Kind != FindingKinds.WentOn && f.Kind != FindingKinds.MdmErrors;
         }
 
         static void Attention(OverviewData data, DateTime nowUtc)

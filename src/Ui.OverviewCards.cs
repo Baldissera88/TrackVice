@@ -171,7 +171,7 @@ namespace TrackVice
             Color ring = r.Level >= 2 ? T.ErrFg : r.Level == 1 ? T.WarnFg : T.Accent;
             RectangleF box = new RectangleF(rect.X + Dpi.S(18), rect.Y + (rect.Height - d) / 2f, d, d);
             Ring(g, box, r.Percent, ring, Theme.Mix(fill, ring, T.IsDark ? 0.22f : 0.16f), Dpi.S(5));
-            string pct = r.Percent.HasValue ? Math.Round(r.Percent.Value).ToString("0", CultureInfo.InvariantCulture) + "%" : "…";
+            string pct = r.Percent.HasValue ? Math.Round(r.Percent.Value).ToString("0", CultureInfo.InvariantCulture) + "%" : "\u2013";
             Draw.Text(g, pct, T.Num(Fonts.UiSemibold), Rectangle.Round(box), r.Percent.HasValue ? (r.Level >= 2 ? T.ErrFg : T.Text) : T.Text3, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
 
             // The lines beside the ring, centred as a block.

@@ -190,9 +190,9 @@ namespace TrackVice.Tests
             RangeReport without = Report(TimeRange.Week, rows, null);
             List<RangeKpi> k1 = OverviewRange.Kpis(Data(0, 0, 0), withBefore, TimeRange.Week);
             List<RangeKpi> k2 = OverviewRange.Kpis(Data(0, 0, 0), without, TimeRange.Week);
-            T.Eq("\u22126 pts against the 7 days before", k1[2].Delta, "card has the rate delta");
+            T.Eq("19 of 25 runs \u00b7 \u22126 pts against the 7 days before", k1[2].Delta, "card says of how many runs, and has the rate delta");
             T.Eq("4 min faster", k1[3].Delta, "card has the time delta");
-            T.Eq("", k2[2].Delta, "card has none without Before");
+            T.Eq("19 of 25 runs", k2[2].Delta, "card has only the runs without Before");
             T.Eq("", k2[3].Delta, "card has none without Before (time)");
             // Done with failures is finished, but not a success.
             List<BatchRow> mixed = new List<BatchRow>();

@@ -174,7 +174,7 @@ namespace TrackVice
 
         public static int TileCount(Session s, TsView v, AppLayout layout)
         {
-            return WatchSummary.OnlyTs(s, v, layout) ? v.Total : AppPlace.VisibleItems(s);
+            return WatchSummary.OnlyTs(s, v, layout) ? v.Total : ItemCounts.Of(s, layout).Total;
         }
     }
 }

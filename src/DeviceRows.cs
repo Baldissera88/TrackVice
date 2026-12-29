@@ -81,6 +81,7 @@ namespace TrackVice
                 foreach (OverviewDevice o in snap.Devices)
                 {
                     if (o == null || o.D == null) continue;
+                    o.In = snap;
                     all.Add(o);
                     have.Add(KeyOf(o));
                 }
@@ -152,8 +153,10 @@ namespace TrackVice
                     {
                         try
                         {
-                            double p = OverallProgress.Percent(o.S, nowUtc, null);
-                            return "Deploying " + Math.Round(p, MidpointRounding.AwayFromZero).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %";
+                            int? p = DevicePercent.Of(o, nowUtc);
+                            string how = p.HasValue ? p.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + " %" : DevicePercent.StepText(o.S, nowUtc).ToLowerInvariant();
+                            int failed = TsOutcome.Failing(o.S);
+                            return ("Deploying " + how).TrimEnd() + (failed > 0 ? ", " + failed.ToString(System.Globalization.CultureInfo.InvariantCulture) + " failed" : "");
                         }
                         catch (Exception) { }
                     }

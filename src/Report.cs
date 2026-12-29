@@ -246,16 +246,8 @@ namespace TrackVice
         static DateTime End(Session s, DateTime nowUtc)
         {
             DateTime? first = s.FirstUtc;
-            DateTime end = first ?? nowUtc;
-            bool open = false;
-            foreach (Item i in s.Items)
-            {
-                if (States.IsActive(i.State) || Waiting(i)) open = true;
-                DateTime e = GanttLayout.BarEnd(i, nowUtc);
-                if (e > end) end = e;
-            }
-            if (open && nowUtc > end) end = nowUtc;
-            return end;
+            DateTime end = RunEnd.Of(s, nowUtc);
+            return first.HasValue && end < first.Value ? first.Value : end;
         }
 
         static void Summary(StringBuilder b, Session s, DateTime nowUtc)
@@ -270,15 +262,16 @@ namespace TrackVice
             DateTime end = End(s, nowUtc);
             TimeSpan total = OffTime.Active(s, start, end);
             TimeSpan off = OffTime.Off(s, start, end);
-            int failed = s.Count(State.Failed), active = s.CountActive, waiting = 0, done = s.CountComplete, n = s.Items.Count;
+            int failed = TsOutcome.Failing(s), passed = TsOutcome.Passed(s), active = s.CountActive, waiting = 0, done = s.CountComplete, n = s.Items.Count;
             foreach (Item i in s.Items) if (Waiting(i)) waiting++;
-            bool running = active > 0 || waiting > 0;
+            bool left = RunEnd.Left(s, nowUtc);
+            bool running = !left && !RunEnd.Over(s);
 
             b.Append("<p>").Append(H(s.Kind)).Append(" on ").Append(H(s.Computer)).Append(". It started on ").Append(H(Day(start))).Append(" at ").Append(H(Clock(start)));
             if (running) b.Append(" and has run for ").Append(H(Txt.Duration(total))).Append(" so far.");
             else
             {
-                b.Append(" and ended ");
+                b.Append(left ? " and was last heard of " : " and ended ");
                 if (Day(end) != Day(start)) b.Append("on ").Append(H(Day(end))).Append(" ");
                 b.Append("at ").Append(H(Clock(end))).Append(", after ").Append(H(Txt.Duration(total))).Append(".");
             }
@@ -287,12 +280,12 @@ namespace TrackVice
             if (failed > 0)
             {
                 List<string> names = new List<string>();
-                foreach (Item i in s.Items) if (i.State == State.Failed && names.Count < 3) names.Add(Txt.Short(i.DisplayName, 60));
+                foreach (Item i in s.Items) if (i.State == State.Failed && !TsOutcome.WentOn(s, i) && names.Count < 3) names.Add(Txt.Short(i.DisplayName, 60));
                 if (failed > names.Count) names.Add(Int(failed - names.Count) + " more");
                 b.Append("<b class=\"bad\">Result: failed.</b> ").Append(Int(failed)).Append(" of ").Append(Int(n)).Append(failed == 1 ? " item failed: " : " items failed: ").Append(H(Join(names))).Append(".");
                 if (running) b.Append(" Others are still running.");
             }
-            else if (running)
+            else if (running && !TsOutcome.Failed(s))
             {
                 List<string> parts = new List<string>();
                 parts.Add(Int(done) + " are done");
@@ -300,6 +293,9 @@ namespace TrackVice
                 if (waiting > 0) parts.Add(Int(waiting) + " waiting");
                 b.Append("<b class=\"run\">Result: still running.</b> Of ").Append(Int(n)).Append(" items, ").Append(H(Join(parts))).Append(".");
             }
+            else if (TsOutcome.Failed(s)) b.Append("<b class=\"bad\">Result: failed.</b> The task sequence did not complete.");
+            else if (left) b.Append("<b>Result: not finished.</b> ").Append(Int(done)).Append(" of ").Append(Int(n)).Append(" items are done, and nothing has been heard of the others for more than a day.");
+            else if (passed > 0) b.Append("<b class=\"ok\">Result: done.</b> ").Append(Int(done)).Append(" of ").Append(Int(n)).Append(" items finished; ").Append(H(TsOutcome.PassedText(s))).Append(".");
             else b.Append("<b class=\"ok\">Result: done.</b> ").Append(n == 1 ? "The one item finished" : "All " + Int(n) + " items finished").Append(" without errors.");
             b.Append("</p>");
 

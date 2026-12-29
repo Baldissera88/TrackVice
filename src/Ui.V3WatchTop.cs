@@ -277,10 +277,10 @@ namespace TrackVice
             else
             {
                 HeroText words = w.Words ?? new HeroText();
-                noNumber = words.NoNumber;
+                noNumber = words.NoNumber || words.NoPercent;
                 text = WatchSummary.FoldLine(w.S, w.Overall, w.Progress, words, w.Elapsed);
                 progress = Math.Max(0, Math.Min(1, w.Progress));
-                level = WatchHead.OverallLevel(w.Overall, noNumber);
+                level = WatchHead.OverallLevel(w.S, w.Overall, words.NoNumber);
             }
             AccessibleName = text;
             Invalidate();

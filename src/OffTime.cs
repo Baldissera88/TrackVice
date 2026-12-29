@@ -231,6 +231,8 @@ namespace TrackVice
         {
             DateTime? f = s.FirstUtc;
             if (!f.HasValue) return "";
+            // A deployment that is over, or that has not been heard of for a day, took what it took.
+            nowUtc = RunEnd.Of(s, nowUtc);
             // The spans once for both: each look at them goes over every item.
             List<OffSpan> spans = Spans(s);
             string t = Txt.DurationShort(Active(s, spans, f.Value, nowUtc));
