@@ -5,7 +5,7 @@ namespace TrackVice
     using System.Globalization;
 
     // What the main button of a customer card does. Every one opens a dialog that exists already.
-    public enum CardAction { None, Publish, NewLinks, OpenLive, OpenShare, Edit, SetUpLive, AddAgent }
+    public enum CardAction { None, Publish, NewLinks, OpenLive, OpenShare, Edit, SetUpLive, AddAgent, AddIntune, AddTs }
 
     // One customer on the Customers page of the new layout: only text and numbers, no controls.
     public sealed class CustomerCard
@@ -32,6 +32,10 @@ namespace TrackVice
         public string TsNote = "";
         // No storage and no SCCM server: its devices are read from Intune, and nothing is installed on them.
         public bool IntuneOnly;
+        // It has storage, but this PC has recorded no way its devices get the agent, and none has been seen (3.1.6).
+        public bool Unfinished;
+        // The same, but which devices there are has not been read yet, so nothing is claimed.
+        public bool NotChecked;
     }
 
     // Builds the cards from the customers and what was read. No network and no storage reads here.
@@ -57,6 +61,52 @@ namespace TrackVice
             }
             Sort(l);
             return l;
+        }
+
+        public const string UnfinishedState = "Not finished", NotCheckedState = "Not checked";
+        public const string UnfinishedNote = "Not set up yet: this PC has added no script in Intune and no task sequence steps for it, and none of its devices has been seen lately.";
+        public const string NotCheckedNote = "This PC has no record of how its devices get the agent, and its devices are not read yet.";
+        public const string NoCodeNote = " Its customer code is not on this PC: Set up a customer makes it.";
+        public const string AddIntuneText = "Add Intune", AddTsText = "Add a task sequence";
+
+        // How the devices of each customer get the agent, as this PC recorded it (CustomerWays). A customer with storage and
+        // nothing recorded is not "All good": it is not finished, unless its devices are seen, because then another PC or a
+        // person set it up. wayOf gives the record of a customer or null; canAdd whether Add Intune and Add a task sequence
+        // work for it on this PC. The cards are sorted again.
+        public static void TakeWays(List<CustomerCard> cards, IList<Customer> customers, OverviewSnapshot snap, Func<Customer, CustomerWay> wayOf, Func<Customer, bool> canAdd)
+        {
+            if (cards == null || customers == null || wayOf == null) return;
+            foreach (CustomerCard k in cards)
+            {
+                if (!k.HasStorage) continue;
+                Customer c = null;
+                foreach (Customer x in customers) if (x != null && x.Name == k.Name) { c = x; break; }
+                if (c == null) continue;
+                CustomerWay way = wayOf(c);
+                if (CustomerWays.HasIntune(way) || CustomerWays.HasTs(way) || Seen(k, snap)) continue;
+                int n;
+                bool known = int.TryParse(k.Devices, NumberStyles.Integer, CultureInfo.InvariantCulture, out n);
+                k.Unfinished = known;
+                k.NotChecked = !known;
+                // What is to fix comes first, as its note and its button.
+                if (k.ToFix > 0) continue;
+                k.State = known ? UnfinishedState : NotCheckedState;
+                k.Note = known ? UnfinishedNote : NotCheckedNote;
+                if (!known) continue;
+                if (canAdd == null || !canAdd(c)) { if (canAdd != null && !k.IsShare) k.Note += NoCodeNote; continue; }
+                // The way a destination starts with: a share is for task sequences, storage for Intune.
+                k.Action = k.IsShare ? CardAction.AddTs : CardAction.AddIntune;
+                k.ActionText = k.IsShare ? AddTsText : AddIntuneText;
+            }
+            Sort(cards);
+        }
+
+        static bool Seen(CustomerCard k, OverviewSnapshot snap)
+        {
+            int n;
+            if (int.TryParse(k.Devices, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n > 0) return true;
+            if (snap != null) foreach (OverviewDevice o in snap.Devices) if (o != null && string.Equals(o.Customer, k.Name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         static Dictionary<string, int> Fold(IDictionary<string, int> d)
@@ -155,13 +205,14 @@ namespace TrackVice
             return k;
         }
 
-        // To fix first, then by name.
+        // To fix first, then what is not finished, then by name.
         public static void Sort(List<CustomerCard> l)
         {
             l.Sort(delegate (CustomerCard a, CustomerCard b)
             {
                 bool fa = a.ToFix > 0, fb = b.ToFix > 0;
                 if (fa != fb) return fa ? -1 : 1;
+                if (a.Unfinished != b.Unfinished) return a.Unfinished ? -1 : 1;
                 return string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
             });
         }
