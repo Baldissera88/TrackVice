@@ -233,6 +233,8 @@ namespace TrackVice
         public const string AppsUrl = "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,displayName";
         public const string RemediationsUrl = "https://graph.microsoft.com/beta/deviceManagement/deviceHealthScripts?$select=id,displayName";
         public const string DevicesUrl = "https://graph.microsoft.com/beta/deviceManagement/managedDevices";
+        // Finding a device by name needs nothing of the beta. The profile states of a device are in the beta only.
+        public const string FindDevicesUrl = "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices";
         public const string ProfilePhase = "intune:profiles";
         public const string ProfilePhaseName = "Configuration profiles";
         const int MaxPages = 200;
@@ -262,15 +264,15 @@ namespace TrackVice
             if (c.Scripts) Part(r, LookupResult.PartScripts, "Script names", GraphClient.ScriptScope, ref waitUntil, nowUtc, delegate
             {
                 // Read with Names, which follows a next page only on Microsoft Graph.
-                r.Scripts = Merge(r.Names, Names(g, IntuneNames.ScriptsUrl));
+                r.Scripts = Merge(r, "script names", Named(g, IntuneNames.ScriptsUrl));
             });
             if (c.Apps) Part(r, LookupResult.PartApps, "App names", LookupChoice.AppScope, ref waitUntil, nowUtc, delegate
             {
-                r.Apps = Merge(r.Names, Names(g, AppsUrl));
+                r.Apps = Merge(r, "app names", Named(g, AppsUrl));
             });
             if (c.Remediations) Part(r, LookupResult.PartRemediations, "Remediation names", GraphClient.ScriptScope, ref waitUntil, nowUtc, delegate
             {
-                r.Remediations = Merge(r.Names, Names(g, RemediationsUrl));
+                r.Remediations = Merge(r, "remediation names", Named(g, RemediationsUrl));
             });
             if (c.Profiles)
             {
@@ -313,10 +315,18 @@ namespace TrackVice
             }
         }
 
-        static int Merge(Dictionary<string, string> into, Dictionary<string, string> found)
+        static int Merge(LookupResult into, string what, NameList found)
         {
-            foreach (KeyValuePair<string, string> kv in found) into[kv.Key] = kv.Value;
-            return found.Count;
+            foreach (KeyValuePair<string, string> kv in found.Names) into.Names[kv.Key] = kv.Value;
+            if (found.Cut) into.Problems.Add("Only the first " + found.Names.Count.ToString("N0", CultureInfo.InvariantCulture) + " " + what + " were read.");
+            return found.Names.Count;
+        }
+
+        // The names of a list, and whether it has more pages than were read.
+        sealed class NameList
+        {
+            public Dictionary<string, string> Names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public bool Cut;
         }
 
         // A refusal names the permission that is missing; other errors keep Graph's own message.
@@ -354,7 +364,13 @@ namespace TrackVice
         // Every id and displayName in a list, page by page.
         public static Dictionary<string, string> Names(IGraph g, string url)
         {
-            Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return Named(g, url).Names;
+        }
+
+        static NameList Named(IGraph g, string url)
+        {
+            NameList all = new NameList();
+            Dictionary<string, string> names = all.Names;
             for (int page = 0; page < MaxPages && url != null; page++)
             {
                 Dictionary<string, object> r = Read(g, url);
@@ -365,7 +381,8 @@ namespace TrackVice
                 }
                 url = GraphLinks.Next(r);
             }
-            return names;
+            all.Cut = url != null;
+            return all;
         }
 
         static List<Dictionary<string, object>> Values(Dictionary<string, object> r)
@@ -384,7 +401,7 @@ namespace TrackVice
         public static string DeviceUrl(string deviceName)
         {
             string filter = "deviceName eq '" + deviceName.Replace("'", "''") + "'";
-            return DevicesUrl + "?$filter=" + Uri.EscapeDataString(filter) + "&$select=id,deviceName,lastSyncDateTime";
+            return FindDevicesUrl + "?$filter=" + Uri.EscapeDataString(filter) + "&$select=id,deviceName,lastSyncDateTime";
         }
 
         // The Intune ID of the device with this name. Device names are not unique in Intune, so with more than

@@ -254,6 +254,10 @@ namespace TrackVice
         public string Problem;
         // The sign-in has no consent to read scripts, so nothing was asked. Not an error: most tenants do not use the remediation.
         public bool NoConsent;
+        // The read itself failed (a wait, a time-out, a refusal): Problem says why.
+        public bool ReadFailed;
+        // More devices than were read.
+        public bool Cut;
     }
 
     // Reads the output of the remediation "TrackVice status" for every device, through Microsoft Graph. Read-only.
@@ -357,11 +361,17 @@ namespace TrackVice
                         }
                     url = GraphLinks.Next(r);
                 }
+                if (url != null || res.Devices > MaxDevices)
+                {
+                    res.Cut = true;
+                    res.Problem = "Only the first " + Math.Min(res.Devices, MaxDevices).ToString("N0", CultureInfo.InvariantCulture) + " device statuses were read. The rest show what Intune itself reports.";
+                }
                 res.Records.AddRange(newest.Values);
                 res.Records.Sort(delegate (StatusRecord a, StatusRecord b) { return b.WhenUtc.CompareTo(a.WhenUtc); });
             }
             catch (GraphException ex)
             {
+                res.ReadFailed = true;
                 res.Problem = IntuneLookup.Problem("The device statuses", GraphClient.ScriptScope, ex);
             }
             catch (Exception ex)
@@ -369,6 +379,7 @@ namespace TrackVice
                 // The statuses are an addition to the list: whatever goes wrong reading them, the list itself is still shown.
                 if (ex is System.Threading.ThreadAbortException || ex is OutOfMemoryException) throw;
                 res.Records.Clear();
+                res.ReadFailed = true;
                 res.Problem = "The device statuses could not be read: " + Txt.Short(ex.Message, 200);
             }
             return res;
@@ -438,8 +449,19 @@ namespace TrackVice
             {
                 StatusReadResult r = last;
                 if (r == null || r.NoConsent || r.Problem == null) return null;
+                if (r.Cut) return Txt.Short(r.Problem, 160);
+                if (r.Records.Count > 0) return "device statuses of " + statusUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ", not read again: " + Txt.Short(r.Problem, 160);
                 return "device statuses not read: " + Txt.Short(r.Problem, 160);
             }
+        }
+
+        // When the statuses that are shown were read.
+        DateTime statusUtc = DateTime.MinValue;
+
+        // The pages of the Autopilot list, or null when it is another list.
+        public RemoteIntuneList Pages
+        {
+            get { IntuneCatalog c = inner as IntuneCatalog; return c == null ? null : c.Pages; }
         }
 
         public string Title
@@ -498,6 +520,21 @@ namespace TrackVice
                     r.Problem = "The device statuses were not read: this sign-in has no consent for " + LookupChoice.Permission(GraphClient.ScriptScope) + ".";
                 }
                 else r = IntuneStatusReader.Read(graph, nowUtc, BoundId);
+                // A read that failed does not take away what was read before: the old statuses stay, with the reason.
+                if (r.ReadFailed && r.Records.Count == 0 && last != null && last.Records.Count > 0)
+                {
+                    StatusReadResult both = new StatusReadResult();
+                    both.Records.AddRange(last.Records);
+                    both.ScriptId = last.ScriptId;
+                    both.Devices = last.Devices;
+                    both.NotStatus = last.NotStatus;
+                    both.Named = last.Named;
+                    both.NotOurs = last.NotOurs;
+                    both.Problem = r.Problem;
+                    both.ReadFailed = true;
+                    r = both;
+                }
+                else statusUtc = nowUtc;
                 last = r;
                 lastRead = nowUtc;
                 return r;

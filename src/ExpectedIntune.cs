@@ -34,7 +34,7 @@ namespace TrackVice
 
     // Reads the apps Intune has assigned as required to a device and its user, with Microsoft Graph. Read-only.
     //
-    //   GET beta/deviceManagement/managedDevices/{id}                       the device and its primary user (userId)
+    //   GET v1.0/deviceManagement/managedDevices/{id}                       the device and its primary user (userId)
     //   GET beta/users/{userId}/mobileAppIntentAndStates/{managedDeviceId}  the apps with their intent for this device and user
     //
     // The second call is what the Intune admin center reads for the apps of a device. It lists what Intune will deliver to the
@@ -44,18 +44,19 @@ namespace TrackVice
     public static class ExpectedIntune
     {
         const string Beta = "https://graph.microsoft.com/beta/";
+        const string V1 = "https://graph.microsoft.com/v1.0/";
         const string ZeroGuid = "00000000-0000-0000-0000-000000000000";
         const int MaxPages = 50;
 
         public static string DeviceUrl(string intuneDeviceId)
         {
-            return Beta + "deviceManagement/managedDevices/" + GraphLinks.Segment(intuneDeviceId) + "?$select=id,deviceName,userId,userPrincipalName,serialNumber,lastSyncDateTime";
+            return V1 + "deviceManagement/managedDevices/" + GraphLinks.Segment(intuneDeviceId) + "?$select=id,deviceName,userId,userPrincipalName,serialNumber,lastSyncDateTime";
         }
 
         public static string FindUrl(string property, string value)
         {
             string filter = property + " eq '" + value.Replace("'", "''") + "'";
-            return Beta + "deviceManagement/managedDevices?$filter=" + Uri.EscapeDataString(filter) + "&$select=id,deviceName,userId,userPrincipalName,serialNumber,lastSyncDateTime";
+            return V1 + "deviceManagement/managedDevices?$filter=" + Uri.EscapeDataString(filter) + "&$select=id,deviceName,userId,userPrincipalName,serialNumber,lastSyncDateTime";
         }
 
         public static string IntentsUrl(string userId, string managedDeviceId)
@@ -68,10 +69,11 @@ namespace TrackVice
             return Beta + "users/" + GraphLinks.Segment(userId) + "/mobileAppIntentAndStates";
         }
 
-        // The Microsoft 365 Apps apps of the tenant with their product IDs.
+        // The Microsoft 365 Apps apps of the tenant with their product IDs. Whole records: productIds belongs to this app type
+        // only, so naming it in $select of the general list can be refused. A tenant has only a few of these apps.
         public static string OfficeAppsUrl
         {
-            get { return Beta + "deviceAppManagement/mobileApps?$filter=isof('microsoft.graph.officeSuiteApp')&$select=id,displayName,productIds"; }
+            get { return Beta + "deviceAppManagement/mobileApps?$filter=isof('microsoft.graph.officeSuiteApp')"; }
         }
 
         public static string UserUrl(string upn)
@@ -162,9 +164,14 @@ namespace TrackVice
         {
             try { return g.Get(IntentsUrl(userId, deviceId)); }
             catch (GraphException ex) { if (ex.Status != 404 && ex.Status != 400) throw; }
-            Dictionary<string, object> list = g.Get(IntentsListUrl(userId));
-            foreach (Dictionary<string, object> d in Values(list))
-                if (string.Equals(Http.Str(d, "managedDeviceIdentifier") ?? Http.Str(d, "id"), deviceId, StringComparison.OrdinalIgnoreCase)) return d;
+            string url = IntentsListUrl(userId);
+            for (int page = 0; page < 5 && url != null; page++)
+            {
+                Dictionary<string, object> list = g.Get(url);
+                foreach (Dictionary<string, object> d in Values(list))
+                    if (string.Equals(Http.Str(d, "managedDeviceIdentifier") ?? Http.Str(d, "id"), deviceId, StringComparison.OrdinalIgnoreCase)) return d;
+                url = GraphLinks.Next(list);
+            }
             return null;
         }
 

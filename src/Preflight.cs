@@ -164,6 +164,8 @@ namespace TrackVice
         // Assigned apps by ID. Null when they were not read, with AppsProblem saying why.
         public Dictionary<string, PfApp> Apps;
         public string AppsProblem;
+        // Only the first pages of the apps were read.
+        public bool AppsCut;
         // Reading apps was turned off in the dialog.
         public bool AppsOff;
         // Assignment filters by ID, read only when an app uses one. Null when they were not read.
@@ -492,6 +494,7 @@ namespace TrackVice
                     t.AppsOff ? "Turn on Apps in this dialog and check again." : "Consent to DeviceManagementApps.Read.All for the sign-in, then check again.");
                 return;
             }
+            if (t.AppsCut) r.Add(PfLevel.Warn, G, "App list", "The tenant has more apps than were read, so a required app can be missing below.", "Compare with the assignments in the Intune admin center.");
             bool groupsKnown;
             List<PfApp> required = RequiredFor(d, t, out groupsKnown);
             if (!groupsKnown)

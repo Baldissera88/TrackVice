@@ -241,6 +241,14 @@ namespace TrackVice
         // Every device registered in Windows Autopilot, to pick from. Stops after max devices.
         public static List<AutopilotEntry> ListIdentities(IGraph g, int max)
         {
+            bool cut;
+            return ListIdentities(g, max, out cut);
+        }
+
+        // cut: Intune has more than were read.
+        public static List<AutopilotEntry> ListIdentities(IGraph g, int max, out bool cut)
+        {
+            cut = false;
             List<AutopilotEntry> list = new List<AutopilotEntry>();
             string url = IdentitiesUrl;
             for (int page = 0; page < MaxPages && url != null && list.Count < max; page++)
@@ -249,7 +257,8 @@ namespace TrackVice
                 foreach (Dictionary<string, object> x in Values(r))
                 {
                     string serial = (Http.Str(x, "serialNumber") ?? "").Trim();
-                    if (serial.Length == 0 || list.Count >= max) continue;
+                    if (serial.Length == 0) continue;
+                    if (list.Count >= max) { cut = true; continue; }
                     AutopilotEntry e = new AutopilotEntry();
                     e.Serial = serial;
                     e.Manufacturer = Http.Str(x, "manufacturer") ?? "";
@@ -263,6 +272,7 @@ namespace TrackVice
                 }
                 url = NextLink(r);
             }
+            if (url != null) cut = true;
             list.Sort(delegate (AutopilotEntry a, AutopilotEntry b) { return string.Compare(a.Serial, b.Serial, StringComparison.OrdinalIgnoreCase); });
             return list;
         }
