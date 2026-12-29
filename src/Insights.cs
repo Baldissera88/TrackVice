@@ -934,6 +934,16 @@ namespace TrackVice
             return s.Substring(0, max - 3) + "...";
         }
 
+        // Teams shows a Markdown link in a card's text as a link: [Sign in again](https://...) from the name of an app or a
+        // line of a log on the device would be a link with words of the sender's choice in the administrator's channel.
+        // A zero-width space between ] and ( leaves the text as it reads and makes it no link. An address written out is
+        // still shown as the address it is.
+        public static string CardText(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf("](", StringComparison.Ordinal) < 0) return s ?? "";
+            return s.Replace("](", "]\u200B(");
+        }
+
         // An adaptive card for Teams, with the same words as plain text for everything else.
         public static string Payload(Alert a)
         {
@@ -945,13 +955,13 @@ namespace TrackVice
             {
                 if (facts.Length > 0) facts.Append(',');
                 string v = Cut(p.Value, MaxFact);
-                facts.Append("{\"title\":").Append(Json(p.Key)).Append(",\"value\":").Append(Json(v)).Append('}');
+                facts.Append("{\"title\":").Append(Json(CardText(p.Key))).Append(",\"value\":").Append(Json(CardText(v))).Append('}');
                 plain.Append("\n").Append(p.Key).Append(": ").Append(v);
             }
             return "{\"type\":\"message\",\"text\":" + Json(plain.ToString()) + ",\"attachments\":[{\"contentType\":\"application/vnd.microsoft.card.adaptive\",\"contentUrl\":null,\"content\":{"
                 + "\"$schema\":\"http://adaptivecards.io/schemas/adaptive-card.json\",\"type\":\"AdaptiveCard\",\"version\":\"1.4\",\"body\":["
-                + "{\"type\":\"TextBlock\",\"size\":\"Medium\",\"weight\":\"Bolder\",\"wrap\":true,\"color\":\"" + color + "\",\"text\":" + Json(title) + "},"
-                + "{\"type\":\"TextBlock\",\"wrap\":true,\"text\":" + Json(text) + "},"
+                + "{\"type\":\"TextBlock\",\"size\":\"Medium\",\"weight\":\"Bolder\",\"wrap\":true,\"color\":\"" + color + "\",\"text\":" + Json(CardText(title)) + "},"
+                + "{\"type\":\"TextBlock\",\"wrap\":true,\"text\":" + Json(CardText(text)) + "},"
                 + "{\"type\":\"FactSet\",\"facts\":[" + facts + "]},"
                 + "{\"type\":\"TextBlock\",\"isSubtle\":true,\"size\":\"Small\",\"wrap\":true,\"text\":" + Json("TrackVice " + Program.Version) + "}]}}]}";
         }
