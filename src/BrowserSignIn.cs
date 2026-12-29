@@ -132,6 +132,12 @@ namespace TrackVice
             lock (last) return last.TryGetValue(kind ?? "", out a) ? a : null;
         }
 
+        // One kind is not offered any more: the person asked to sign in again, maybe with another account.
+        public static void Forget(string kind)
+        {
+            lock (last) last.Remove(kind ?? "");
+        }
+
         public static void Clear()
         {
             lock (last) last.Clear();

@@ -657,6 +657,24 @@ namespace TrackVice
             return GraphClient.IsGuid(tid) ? tid : null;
         }
 
+        // The tenant the list has for the customer of this run, or empty: the customer is not in the list yet, or has none.
+        // A sign-in for that customer is asked for this tenant, and one to another tenant is refused.
+        public static string KnownTenant(SetupWizardState s, CustomerBook book)
+        {
+            Customer c = s == null || book == null || (s.Customer ?? "").Length == 0 ? null : book.Find(s.Customer);
+            return c == null ? "" : (c.Tenant ?? "").Trim();
+        }
+
+        // Whether a sign-in made earlier in this TrackVice may be shown for a run that belongs to the tenant known: the
+        // same tenant ID, or the account's own domain. Not known is no: the person signs in, and nothing is guessed.
+        public static bool FitsTenant(string known, string signedTid, string account)
+        {
+            string k = (known ?? "").Trim();
+            if (k.Length == 0) return true;
+            if (GraphClient.IsGuid(k)) return string.Equals(k.Trim('{', '}'), (signedTid ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+            return (account ?? "").IndexOf('#') < 0 && string.Equals(k, DomainOf(account), StringComparison.OrdinalIgnoreCase);
+        }
+
         // Whether the Devices step still writes to Intune: the Intune sub-step is open with a target that writes there,
         // or the destination does its own Intune work.
         public static bool IntuneAtDevices(SetupWizardState s)
@@ -704,6 +722,8 @@ namespace TrackVice
             switch (g.Step)
             {
                 case SignIn:
+                    if (g.Question) return AnswerAbove;
+                    if (g.OtherTenant) return "Choose Sign in again above to use the tenant you typed.";
                     if (g.NeedsAzure) return "Sign in to Azure above.";
                     if (g.NeedsIntune) return "Sign in to the customer's Intune above.";
                     return null;
@@ -752,7 +772,7 @@ namespace TrackVice
         public static bool QuestionStands(string step, string askedOnStep, string askedFor, string name)
         {
             if (string.IsNullOrEmpty(askedFor) || string.IsNullOrEmpty(askedOnStep)) return false;
-            if (step != askedOnStep || (step != Customer && step != Devices)) return false;
+            if (step != askedOnStep || (step != SignIn && step != Customer && step != Devices)) return false;
             return string.Equals(askedFor.Trim(), (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
@@ -2206,6 +2226,8 @@ namespace TrackVice
             if (State.Destination != SetupDestinations.Azure) throw new SetupException("Choose Azure first.");
             string problem = plan.Problem();
             if (problem != null) throw new SetupException(problem);
+            // Checked here again, before the first request that makes something: the Azure sign-in, else the Intune one.
+            if (State.StorageTenant.Length > 0 || SignedTenantId.Length > 0) CheckSignIn(State.StorageTenant.Length > 0 ? State.StorageTenant : SignedTenantId);
             string name = plan.Existing != null ? plan.Existing.Name : (plan.AccountName ?? "").Trim();
             OwnStorage own = Own;
             if (own != null && string.Equals(own.Account, name, StringComparison.OrdinalIgnoreCase))
@@ -2544,6 +2566,33 @@ namespace TrackVice
             if (!UsesSignedTenant) return;
             string clash = SetupWizard.TenantClash(book.Find((name ?? "").Trim()), SignedTenantId, delegate (string domain) { return SetupWizard.TenantIdOf(web, domain); });
             if (clash != null) throw new SetupException(clash, 0, SetupWizard.WrongTenant);
+        }
+
+        // Before the Sign in step is left, and before anything is made in Azure, for a customer that is in the list with a
+        // tenant (Add the agent): the sign-in must be to that tenant. A guest account signs in to its own tenant unless
+        // told otherwise, and the storage would be made there. tid is the tenant ID of the sign-in; one that cannot be
+        // read is refused too.
+        public void CheckSignIn(string tid)
+        {
+            if (!UsesSignedTenant || SetupWizard.KnownTenant(State, book).Length == 0) return;
+            string t = (tid ?? "").Trim();
+            string clash = SetupWizard.TenantClash(book.Find(State.Customer), t.Length > 0 ? t : "unknown", delegate (string domain) { return SetupWizard.TenantIdOf(web, domain); });
+            // The customer is chosen already: there is no other name to give here.
+            if (clash != null) throw new SetupException(clash.Replace(", or give another name.", ".") + " Nothing was made.", 0, SetupWizard.WrongTenant);
+        }
+
+        // The person signed in again, to another tenant: storage made before in the tenant of the earlier sign-in is not
+        // this customer's. It stays where it is, and the Storage step starts again. Not once the customer is saved.
+        public bool SignedInElsewhere(string tid)
+        {
+            if (!SetupWizard.InCustomerAzure(State) || State.CustomerDone || !GraphClient.IsGuid(tid)) return false;
+            if (State.StorageTenant.Length == 0 || string.Equals(State.StorageTenant, tid.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            State.StorageDone = false;
+            State.StorageAccount = State.StorageTenant = "";
+            State.Forget(SetupWizard.Storage);
+            customerStorage = null;
+            customerStorageOk = false;
+            return true;
         }
 
         // True when the customer has no tenant yet and the sign-in's tenant was not confirmed: nothing may be written for
@@ -3060,7 +3109,13 @@ namespace TrackVice
             State.Place = State.StorageAccount = State.StorageTenant = "";
             State.Names.Clear();
             State.Made.Clear();
-            Script = "";
+            Script = ScriptProblem = "";
+            // The tenant of the last customer's sign-in is not the next one's.
+            SignedTenantId = "";
+            DeviceNames = null;
+            OtherKeyPlace = null;
+            State.KeepDays = State.LiveKeepDays = 0;
+            State.Waiting = "";
             storageRun = null;
             customerStorage = null;
             customerStorageOk = false;
@@ -3151,6 +3206,8 @@ namespace TrackVice
         public bool Busy;
         // A question is on the page (a tenant to confirm, or a customer of that name to update).
         public bool Question;
+        // Signed in to Intune, and another tenant was typed since: the sign-in is not for that one.
+        public bool OtherTenant;
         public string Name = "";
         public string Tenant = "";
         public bool IsShare;

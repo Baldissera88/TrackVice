@@ -54,6 +54,18 @@ namespace TrackVice
             lock (gate) return kept.Remove(Key(s));
         }
 
+        // Sign in again: the sign-in kept for the app and tenant is forgotten with its token, and so is the account the
+        // browser would offer. The new one is not signed in yet and asks which account to use.
+        public static WebSignIn Again(IWeb web, string clientId, string tenant, string scopes)
+        {
+            WebSignIn fresh = new WebSignIn(web, clientId, tenant, scopes);
+            fresh.AskAccount = true;
+            string key = Key(fresh);
+            SignInHints.Forget(key.StartsWith("azure|", StringComparison.Ordinal) ? "azure" : "graph");
+            lock (gate) kept[key] = fresh;
+            return fresh;
+        }
+
         public static void Clear()
         {
             lock (gate) kept.Clear();

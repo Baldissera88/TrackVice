@@ -329,6 +329,17 @@ namespace TrackVice
             return ownOrg ? "your organization's" : "the customer's";
         }
 
+        // Beside Sign in again: the account, and the tenant by its name, with its ID when the name is not known or to tell
+        // two apart. tenantName is what SetupWizard.TenantName gives, or empty.
+        public static string SignedIn(string account, string tenantName, string tid)
+        {
+            string t = "Signed in" + (string.IsNullOrEmpty(account) ? "." : " as " + account + ".");
+            string n = (tenantName ?? "").Trim();
+            if (n.Length > 0) t += "\nTenant: " + n;
+            if (!string.IsNullOrEmpty(tid)) t += "\nTenant ID: " + tid;
+            return t + (t.IndexOf('\n') > 0 ? "\n" : " ") + "Another account or a new role? Choose Sign in again.";
+        }
+
         // One sentence for the bottom of a step: what the main button does, and what comes after it.
         public static string Next(SetupWizardState s, string step, bool storageSaved)
         {

@@ -382,20 +382,19 @@ namespace TrackVice
                 e.Cancel = MessageBox.Show(this, "Close while TrackVice is still working? The step finishes on its own. Nothing is made twice when you open Set up a customer again.", "Set up a customer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
             };
 
-            // Sign-ins made earlier in this run of TrackVice are used again.
-            string gs = state.Destination == SetupDestinations.Intune ? GraphClient.Scope : IntuneSetup.Scopes;
-            if (SignIns.Has(web, null, "", gs))
-            {
-                WebSignIn g = SignIns.Get(web, null, "", gs);
-                if (g.SignedIn) { graphIn = g; graphText = "Signed in" + (string.IsNullOrEmpty(g.Account) ? "." : " as " + g.Account + "."); }
-            }
-            PickArm();
+            // A sign-in made earlier in this run of TrackVice is used again by a setup that goes on. A new setup starts
+            // without one: it may be the account of another customer, and the storage would be made in that tenant.
+            bool picked = state.HasStarted && PickGraph();
+            if (state.HasStarted) PickArm();
             // The MDM pack setting of Publish agent update goes to the customer's storage with its first agent/settings.json.
             if (live) run.MdmPackOn = Prefs.Get(PublishDialog.MdmPref, "1") != "0";
             // A setup kept with Hosted storage, on a PC where Hosted storage is not offered, goes on with customer storage.
             string switched = run.SettleHostedPlace();
             if (switched != null) SaveState();
             string open = SetupWizard.Resume(state, Facts());
+            // Whose tenant that sign-in is, is shown before anything is made with it, when this setup cannot tell itself.
+            if (picked && !state.AddOnly && !state.CustomerDone && KnownTenant().Length == 0 && state.StorageTenant.Length == 0
+                && (open == SetupWizard.Storage || open == SetupWizard.Customer) && SetupWizard.Steps(state).Contains(SetupWizard.SignIn)) open = state.Step = SetupWizard.SignIn;
             resumed = state.HasStarted && open != SetupWizard.Where && !state.AddOnly;
             if (state.Customer.Length > 0) tName.Text = state.Customer;
             if (state.Share.Length > 0) tShare.Text = state.Share;
@@ -708,7 +707,21 @@ namespace TrackVice
         // Signed in to Azure in the tenant the storage needs: the customer's for its own storage, your own for Hosted storage.
         bool AzureReady
         {
-            get { return armIn != null && armIn.SignedIn && SameTenant(armIn.Tenant, ArmTenant()); }
+            get
+            {
+                if (armIn == null || !armIn.SignedIn) return false;
+                string want = ArmTenant();
+                // A sign-in without a tenant went to the tenant of the account: that is the one it is for.
+                return SameTenant(armIn.Tenant, want) || (GraphClient.IsGuid(want) && string.Equals(ArmSignedTenantId(), want, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        // The tenant ID the Azure sign-in went to, or empty. The token held now: nothing asks the network here.
+        string ArmSignedTenantId()
+        {
+            if (armIn == null || !armIn.SignedIn) return "";
+            try { return AddCustomerRun.TenantOf(armIn.HeldToken()) ?? ""; }
+            catch (Exception) { return ""; }
         }
 
         bool CustomerPlace
@@ -724,7 +737,43 @@ namespace TrackVice
             string tid = SignedTenantId();
             if (tid.Length > 0) return tid;
             if (state.StorageTenant.Length > 0) return state.StorageTenant;
-            return tTenant.Text.Trim();
+            return WantedTenant();
+        }
+
+        // The tenant the list has for the customer of this run, or empty.
+        string KnownTenant()
+        {
+            return SetupWizard.KnownTenant(state, book);
+        }
+
+        // The tenant to sign in to: the one typed, else the one of the customer. Empty: the tenant of the account.
+        string WantedTenant()
+        {
+            string typed = tTenant.Text.Trim();
+            return typed.Length > 0 ? typed : KnownTenant();
+        }
+
+        // Takes an Intune sign-in made earlier in this run of TrackVice, when it is known to fit the tenant of this setup.
+        bool PickGraph()
+        {
+            string known = KnownTenant();
+            if (known.Length == 0) known = state.StorageTenant;
+            string gs = state.Destination == SetupDestinations.Intune ? GraphClient.Scope : IntuneSetup.Scopes;
+            foreach (string t in known.Length > 0 ? new string[] { known, "" } : new string[] { "" })
+            {
+                if (!SignIns.Has(web, null, t, gs)) continue;
+                WebSignIn g = SignIns.Get(web, null, t, gs);
+                if (!g.SignedIn) continue;
+                string tid = "";
+                try { tid = AddCustomerRun.TenantOf(g.HeldToken()) ?? ""; }
+                catch (Exception) { tid = ""; }
+                if (t.Length == 0 && !SetupWizard.FitsTenant(known, tid, g.Account)) continue;
+                graphIn = g;
+                lastTenant = tid;
+                graphText = SetupWords.SignedIn(g.Account, "", tid);
+                return true;
+            }
+            return false;
         }
 
         static bool SameTenant(string a, string b)
@@ -740,6 +789,8 @@ namespace TrackVice
         {
             if (AzureReady) return;
             string t = ArmTenant();
+            // No tenant is known yet: an earlier sign-in may be of another customer, so the person signs in.
+            if (CustomerPlace && t.Length == 0) return;
             if (!SignIns.Has(web, Arm.ClientId, t, Arm.Scope)) return;
             WebSignIn a = SignIns.Get(web, Arm.ClientId, t, Arm.Scope);
             if (!a.SignedIn) return;
@@ -850,7 +901,9 @@ namespace TrackVice
             string step = state.Step;
             g.Step = step;
             g.Busy = busy;
-            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices)) || SameAsked;
+            g.Question = (asking && step == SetupWizard.Customer) || (confirmFor.Length > 0 && (step == SetupWizard.SignIn || step == SetupWizard.Customer || step == SetupWizard.Devices)) || SameAsked;
+            string typed = tTenant.Text.Trim();
+            g.OtherTenant = step == SetupWizard.SignIn && IntuneReady && typed.Length > 0 && !SameTenant(typed, graphIn.Tenant) && !string.Equals(typed, SignedTenantId(), StringComparison.OrdinalIgnoreCase);
             g.Name = tName.Text;
             g.Tenant = tenantBoxShown ? tTenant.Text : "";
             g.IsShare = Dest == SetupDestinations.Share;
@@ -942,8 +995,7 @@ namespace TrackVice
                     }
                 case SetupWizard.SignIn:
                     if (!CanLeave()) { note.Say("Sign in first: each Sign in button opens your browser.", true); return; }
-                    if (Dest == SetupDestinations.Intune && IntuneReady && state.Tenant.Length == 0) state.Tenant = SignedTenant();
-                    Go(SetupWizard.Next(Dest, SetupWizard.SignIn));
+                    LeaveSignIn();
                     return;
                 case SetupWizard.Storage:
                     if (Dest == SetupDestinations.Share) TakeShare();
@@ -961,6 +1013,30 @@ namespace TrackVice
                     Close();
                     return;
             }
+        }
+
+        // A customer that is in the list already (Add the agent): the sign-in is compared with its tenant here, before the
+        // Storage step can make anything. A customer without a tenant asks whether this is the one.
+        void LeaveSignIn()
+        {
+            string name = state.Customer;
+            if (IntuneReady && !state.CustomerDone && name.Length > 0 && book.Find(name) != null)
+            {
+                string tid = SignedTenantId();
+                run.SignedTenantId = tid;
+                if (run.NeedsTenantConfirm(name)) { AskTenant(name, LeaveSignIn); return; }
+                if (KnownTenant().Length > 0 && !string.Equals(tenantChecked, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    Step("Checking the tenant of " + name + "...", "use this sign-in for " + name, delegate { run.CheckSignIn(tid); }, delegate
+                    {
+                        tenantChecked = name;
+                        Go(SetupWizard.Next(Dest, SetupWizard.SignIn));
+                    });
+                    return;
+                }
+            }
+            if (Dest == SetupDestinations.Intune && IntuneReady && (state.Tenant.Length == 0 || KnownTenant().Length == 0)) state.Tenant = SignedTenant();
+            Go(SetupWizard.Next(Dest, SetupWizard.SignIn));
         }
 
         // Runs the work of a step away from the window. A failure becomes a card with what happened, why, what to do and Retry.
@@ -1040,7 +1116,7 @@ namespace TrackVice
         {
             string step = state.Step;
             if (problem != null) l.Add(ProblemCard());
-            if (confirmFor.Length > 0 && (step == SetupWizard.Customer || step == SetupWizard.Devices)) l.Add(TenantCard());
+            if (confirmFor.Length > 0 && (step == SetupWizard.SignIn || step == SetupWizard.Customer || step == SetupWizard.Devices)) l.Add(TenantCard());
             if (resumed)
             {
                 FlatButton over = SmallButton("Start over", delegate { StartOver(); });
@@ -1111,15 +1187,35 @@ namespace TrackVice
         void SignInAgain()
         {
             if (busy) return;
-            // A destination without a Sign in step (the file share) stays where it is: the step would be hidden.
-            if (!SetupWizard.Steps(Dest).Contains(SetupWizard.SignIn)) { SignIns.Clear(); graphIn = null; graphText = ""; tenantChecked = ""; confirmFor = ""; confirmThen = null; Rebuild(); Nav(); return; }
+            DropSignIns();
+            askGraph = askArm = true;
+            // A run without a Sign in step stays where it is, as the step would be hidden: a file share, and a run that only
+            // adds Intune or a task sequence to a customer.
+            if (!SetupWizard.Steps(state).Contains(SetupWizard.SignIn)) { problem = null; retry = null; Rebuild(); Nav(); return; }
+            Go(SetupWizard.SignIn);
+        }
+
+        // The next sign-in asks which account to use: the one before was to be replaced, and it may not have worked yet.
+        bool askGraph, askArm;
+        // The tenant ID of the last Intune sign-in that worked here.
+        string lastTenant = "";
+
+        // Both sign-ins of this window go, with what was read with them.
+        void DropSignIns()
+        {
             SignIns.Clear();
             tenantChecked = "";
             armIn = null;
             graphIn = null;
             armText = graphText = "";
             azureLines = intuneLines = null;
-            Go(SetupWizard.SignIn);
+            subs = null;
+            chosen = null;
+            found = null;
+            searchText = "";
+            confirmFor = "";
+            confirmThen = null;
+            run.SignedTenantId = "";
         }
 
         // 1. Where
@@ -1223,8 +1319,26 @@ namespace TrackVice
         {
             if (busy) return;
             run.StartOver();
+            // The next customer has another tenant: nothing of this one's sign-ins, tenant or site goes along.
+            DropSignIns();
+            lastTenant = "";
+            askGraph = askArm = true;
+            tTenant.Text = tShare.Text = tSearch.Text = "";
+            tenantOpen = mobileSignIn = changing = false;
+            sameSeparate = "";
+            shareProbe = null;
+            devNames = null;
+            tsSetup = null;
+            tsState = null;
+            tsCopy = null;
+            tsConnectText = tsBoot = tsPlan = tsLast = "";
+            tsHandMade = 0;
             resumed = false;
             plan = cplan = null;
+            sKeep.Selected = Math.Max(0, Array.IndexOf(Retention.SessionChoices, state.SessionDays));
+            sKeepLive.Selected = Math.Max(0, Array.IndexOf(Retention.LiveChoices, state.LiveDays));
+            // Setting the choices back is not choosing them.
+            state.KeepDays = state.LiveKeepDays = 0;
             storageLines = null;
             tenantLabel = "";
             tenantFull = tenantNameOf = "";
@@ -1290,18 +1404,19 @@ namespace TrackVice
                 bGraph.Primary = !IntuneReady && !azureFirst;
                 string who = Dest == SetupDestinations.Intune ? "To read the customer's Autopilot devices."
                     : "To add the " + (run.HasAgent ? "agent" : "remediation") + " to the customer's Intune. An Intune Administrator, in the customer's tenant.";
-                string tenant = tTenant.Text.Trim();
+                string tenant = WantedTenant();
                 string second = need.Contains("azure") ? "This is a second sign-in, under another app name, because Intune and Azure are two separate Microsoft apps. " : "";
                 string desc = graphText.Length > 0 ? graphText : second + who + (tenant.Length > 0 ? " Tenant: " + tenant + "." : "") + " " + SignInText.For(null);
                 string scopes = Dest == SetupDestinations.Intune ? MobileWizard.ReadScopes(GraphClient.Scope, Features.Mobile && gMobile.On) : IntuneSetup.Scopes;
                 FlatButton admin = AdminButton(tenant, null, scopes);
-                ButtonStrip strip = IntuneReady || tenantOpen ? SignInStrip(IntuneReady, null, admin, bGraph) : SignInStrip(false, null, admin, bGraph, bTenant);
+                // Other tenant stays when signed in: it is how a sign-in that went to the wrong tenant is put right.
+                ButtonStrip strip = tenantOpen ? SignInStrip(IntuneReady, null, admin, bGraph) : SignInStrip(IntuneReady, null, admin, bGraph, bTenant);
                 SettingRow intune = Row(Glyphs2.Sync, (need.Contains("azure") ? "2. " : "") + "The customer's Intune", desc, strip);
                 intune.WrapAccessory = true;
                 l.Add(intune);
                 if (Features.Mobile && Dest == SetupDestinations.Intune)
                     l.Add(Row(Glyphs2.Device, MobilePageText.ToggleTitle, MobilePageText.ToggleText + (IntuneReady && gMobile.On && !MobileAsked ? " Choose Sign in again to ask for them." : ""), gMobile));
-                if (tenantOpen && !IntuneReady) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there. Empty: the tenant of your account.", tTenant));
+                if (tenantOpen) l.Add(Row(Glyphs.Shield, "Tenant", "The customer's domain, such as contoso.onmicrosoft.com, when your account is a guest there." + (IntuneReady ? " Then choose Sign in again." : " Empty: the tenant of your account."), tTenant));
                 if (Dest == SetupDestinations.Azure && !IntuneReady)
                     l.Add(Row(Glyphs2.Help, "No Intune here?", "For task sequences in SCCM, skip this. Nothing is changed in Intune then.", bSkipIntune));
             }
@@ -1356,8 +1471,12 @@ namespace TrackVice
             if (busy) return;
             bool customer = CustomerPlace;
             string want = ArmTenant();
-            WebSignIn s = SignIns.Get(web, Arm.ClientId, want, Arm.Scope);
+            // Signed in already, the button reads Sign in again: the token goes and the browser asks for the account.
+            bool again = AzureReady || askArm;
+            askArm = again;
+            WebSignIn s = again ? SignIns.Again(web, Arm.ClientId, want, Arm.Scope) : SignIns.Get(web, Arm.ClientId, want, Arm.Scope);
             armIn = s;
+            if (again) { armText = ""; azureLines = null; subs = null; }
             problem = null;
             List<AzureSubscription> got = null;
             List<PreflightLine> lines = null;
@@ -1378,11 +1497,14 @@ namespace TrackVice
                         SignIns.Forget(s);
                         throw new SetupException("The Azure sign-in went to the tenant " + (tid.Length > 0 ? tid : "that could not be read") + ", not to the customer's tenant " + want + ". Sign in again with an account of the customer's tenant, or a guest account there.");
                     }
+                    try { run.CheckSignIn(tid); }
+                    catch (SetupException) { SignIns.Forget(s); throw; }
                 }
                 got = a.Subscriptions();
                 if (!customer) lines = SetupPreflight.Azure(a, got, got.Count > 0 ? got[0] : null);
             }, delegate
             {
+                askArm = false;
                 subs = got;
                 if (customer)
                 {
@@ -1396,7 +1518,7 @@ namespace TrackVice
                     plan = null;
                 }
                 if (state.Step == SetupWizard.Storage) LookForStorage();
-            }, delegate { armText = ""; armIn = null; signInFailed = true; });
+            }, delegate { armText = ""; armIn = null; askArm = again || CustomerPlace; signInFailed = true; });
         }
 
         void SignInIntune()
@@ -1406,8 +1528,16 @@ namespace TrackVice
             bool read = Dest == SetupDestinations.Intune;
             bool mobileAsked = read && Features.Mobile && gMobile.On;
             mobileSignIn = mobileAsked;
-            WebSignIn s = SignIns.Get(web, null, tTenant.Text.Trim(), read ? MobileWizard.ReadScopes(GraphClient.Scope, mobileAsked) : IntuneSetup.Scopes);
+            string scopes = read ? MobileWizard.ReadScopes(GraphClient.Scope, mobileAsked) : IntuneSetup.Scopes;
+            // Signed in already, the button reads Sign in again. The kept token is forgotten, since a role given in the
+            // meantime is only in a new one, and the browser asks for the account, since it may have been the wrong one.
+            bool again = IntuneReady || askGraph;
+            askGraph = again;
+            if (again && graphIn != null) SignIns.Forget(graphIn);
+            WebSignIn s = again ? SignIns.Again(web, null, WantedTenant(), scopes) : SignIns.Get(web, null, WantedTenant(), scopes);
             graphIn = s;
+            if (again) { graphText = ""; intuneLines = null; }
+            tenantChecked = "";
             problem = null;
             found = null;
             chosen = null;
@@ -1416,17 +1546,38 @@ namespace TrackVice
             signInDoing = "sign in to Intune";
             signInRetry = SignInIntune;
             signInAdmin = AdminConsent.Message(s.Tenant, s.ClientId, s.Scopes);
+            string named = null;
             SignIn(s, delegate (string text) { graphText = text; }, delegate
             {
                 string token = s.Token();
+                named = SetupWizard.TenantName(web, token);
                 Func<int> probe = delegate { return web.Send(WebCall.Json("GET", read ? SetupWizard.DevicesProbe : SetupWizard.ScriptsProbe, token, null)).Status; };
                 lines = read ? MobileWizard.Lines(mobileAsked, token, probe) : SetupPreflight.Intune(token, probe, makesGroup);
             }, delegate
             {
+                askGraph = false;
                 intuneLines = lines;
-                string t = SignedTenant();
-                if (t.Length > 0) graphText = "Signed in" + (string.IsNullOrEmpty(s.Account) ? "" : " as " + s.Account) + ".";
+                string tid = SignedTenantId();
+                if (!string.IsNullOrEmpty(named)) { tenantFull = named; tenantLabel = SetupWizard.DomainLabel(named); tenantNameOf = tid; }
+                graphText = SetupWords.SignedIn(s.Account, named, tid);
+                MovedTenant(tid);
             }, delegate { graphText = ""; graphIn = null; signInFailed = true; });
+        }
+
+        // Signed in to another tenant than before: what was read and made in the earlier one is not this customer's.
+        void MovedTenant(string tid)
+        {
+            bool moved = lastTenant.Length > 0 && !string.Equals(lastTenant, tid, StringComparison.OrdinalIgnoreCase);
+            lastTenant = tid;
+            if (run.SignedInElsewhere(tid)) moved = true;
+            if (moved)
+            {
+                cplan = null;
+                storageLines = null;
+                // The name this window filled in was that tenant's; one the person typed stays.
+                if (!state.CustomerDone && tName.Text.Trim() == suggested) tName.Text = "";
+            }
+            if (CustomerPlace && !AzureReady) { armIn = null; armText = ""; }
         }
 
         // The tenant of the Intune sign-in, as the customer keeps it: the tenant that was typed, else the tenant ID of the
@@ -1434,8 +1585,8 @@ namespace TrackVice
         string SignedTenant()
         {
             if (!IntuneReady) return "";
-            string typed = tTenant.Text.Trim();
-            if (typed.Length > 0) return typed;
+            // The tenant this sign-in was asked for, not what the box holds now.
+            if (!SameTenant(graphIn.Tenant, "") && !SameTenant(graphIn.Tenant, "common")) return graphIn.Tenant;
             string tid = SignedTenantId();
             return tid.Length > 0 ? tid : SetupWizard.DomainOf(graphIn.Account);
         }
@@ -1969,6 +2120,10 @@ namespace TrackVice
                 note.Say(problem.What, true);
                 return;
             }
+            // The tenant the storage is made in is the one of this Azure sign-in: the run compares it with the customer's.
+            string inTenant = ArmSignedTenantId();
+            if (GraphClient.IsGuid(inTenant)) state.StorageTenant = inTenant;
+            run.SignedTenantId = SignedTenantId();
             Arm arm = ArmApi();
             StoragePlan pl = cplan;
             byte[] exe = Exe();
