@@ -824,14 +824,8 @@ namespace TrackVice
         // GitHub account that uploaded it. Without a key nothing is asked, as before. Throws with the reason for the user.
         public static string SignedSums(byte[] sums, byte[] sig, string version)
         {
-            if (sums == null) throw new InvalidOperationException(SumsName + " in the release could not be read, so nothing was installed.");
-            string problem = ReleaseSignature.Problem(sums, sig, version);
-            if (problem != null) throw new InvalidOperationException(problem);
-            // Without a key the list is read as before; with one, as the check read it.
-            if (!ReleaseSignature.Configured) using (StreamReader r = new StreamReader(new MemoryStream(sums), new UTF8Encoding(false), true)) return r.ReadToEnd();
-            string text = ReleaseSignature.Text(sums);
-            if (text == null) throw new InvalidOperationException(SumsName + " in the release is not UTF-8 text, so nothing was installed.");
-            return text;
+            // The one check that LogVice and PolicyVice downloads go through too.
+            return ReleaseSignature.CheckedSums(sums, sig, ReleaseSignature.Product, version);
         }
 
         // The arguments for the helper: --apply-update msi|exe[:<sha256>] "<file>" "<target>" <pid> ["<path to open>"].
