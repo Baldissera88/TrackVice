@@ -618,17 +618,57 @@ namespace TrackVice
 
         public static List<LogLine> ReadAll(string path, TimeZoneInfo zone, Func<FileStream, bool> trusted)
         {
+            string note;
+            return ReadAll(path, zone, trusted, out note);
+        }
+
+        // A file over this size is read from its end: the newest lines.
+        public const long MaxWhole = 64L * 1024 * 1024;
+
+        // note: null, or what a person must know about the read: the file was not trusted, or it is larger than
+        // MaxWhole, so only its end was read. The note then says where the lines that were read start.
+        public static List<LogLine> ReadAll(string path, TimeZoneInfo zone, Func<FileStream, bool> trusted, out string note)
+        {
+            List<LogLine> all = ReadWhole(path, zone, trusted, MaxWhole, out note);
+            return all;
+        }
+
+        public static List<LogLine> ReadWhole(string path, TimeZoneInfo zone, Func<FileStream, bool> trusted, long maxRead, out string note)
+        {
             LogTail t = new LogTail(path);
             t.Zone = zone;
             t.Trusted = trusted;
-            t.MaxRead = 64L * 1024 * 1024;
+            t.MaxRead = maxRead;
+            long size = 0;
+            try { size = new FileInfo(path).Length; } catch (Exception) { }
             List<LogLine> l = t.Read();
             if (t.pending.Length > 0)
             {
                 int used, ln = t.lineNo;
                 l.AddRange(CmLog.Parse(t.pending, path, ref ln, true, zone, out used, ref t.lastUtc));
             }
+            note = t.Note;
+            if (note != null && size > maxRead) note = CutNote(System.IO.Path.GetFileName(path), size, maxRead, l);
             return l;
+        }
+
+        // "smsts.log is 200 MB. Only its last 64 MB were read, from 2026-12-28 09:14 UTC on: what the log says before
+        // that is not shown, so the first steps, the start time and the counts may be missing."
+        public static string CutNote(string name, long size, long read, List<LogLine> lines)
+        {
+            DateTime? first = null;
+            if (lines != null)
+                foreach (LogLine x in lines)
+                    if (x != null && x.Utc.HasValue) { first = x.Utc; break; }
+            return name + " is " + Mb(size) + " MB. Only its last " + Mb(read) + " MB were read"
+                + (first.HasValue ? ", from " + first.Value.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC on" : "")
+                + ": what the log says before that is not shown, so the first steps, the start time and the counts may be missing.";
+        }
+
+        static string Mb(long bytes)
+        {
+            long mb = bytes / (1024 * 1024);
+            return (mb < 1 ? 1 : mb).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 

@@ -585,7 +585,7 @@ namespace TrackVice.Tests
             string src = File.ReadAllText(Path.Combine("src", "Agent.cs"));
             int at = src.IndexOf("public static int Remove(bool stopOthers)", StringComparison.Ordinal);
             T.Check(at > 0 && src.IndexOf("AskToRemove(", at, StringComparison.Ordinal) < src.IndexOf("/End /TN", at, StringComparison.Ordinal), "removed: /agent-remove asks the agent before it ends the task");
-            T.Check(src.Contains("bool last = o.Once || decision.Remove || asked;") && src.Contains("if (asked) AgentRemoval.Mark(e.S, now);"), "removed: the request makes the next upload the last one, marked");
+            T.Check(src.Contains("bool last = o.Once || (decision.Remove && !hold) || asked;") && src.Contains("if (asked) AgentRemoval.Mark(e.S, now);"), "removed: the request makes the next upload the last one, marked");
         }
 
         static StoreEntry Entry(DateTime last, string removed)

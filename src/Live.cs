@@ -143,7 +143,9 @@ namespace TrackVice
                     foreach (FileInfo f in old)
                     {
                         known.Add(f.FullName);
-                        foreach (LogLine l in LogTail.ReadAll(f.FullName, null, SmstsTrust)) Feed(smsts, l, b);
+                        string cut;
+                        foreach (LogLine l in LogTail.ReadAll(f.FullName, null, SmstsTrust, out cut)) Feed(smsts, l, b);
+                        if (cut != null) b.Notes.Add(cut);
                         b.Sources.Add(f.FullName);
                     }
                 }
@@ -174,7 +176,9 @@ namespace TrackVice
                 old.Sort(CmLog.RollOrder);
                 foreach (FileInfo f in old)
                 {
-                    foreach (LogLine l in LogTail.ReadAll(f.FullName, null)) Feed(parser, l, b);
+                    string cut;
+                    foreach (LogLine l in LogTail.ReadAll(f.FullName, null, null, out cut)) Feed(parser, l, b);
+                    if (cut != null) b.Notes.Add(cut);
                     b.Sources.Add(f.FullName);
                 }
             }
@@ -767,7 +771,10 @@ namespace TrackVice
                 }
                 try
                 {
-                    foreach (LogLine l in LogTail.ReadAll(f.FullName, zone)) LogParser.Safe(p, l, b.Obs);
+                    // A log over 64 MB is read from its end, and the session says so and from where (LogTail.CutNote).
+                    string cut;
+                    foreach (LogLine l in LogTail.ReadAll(f.FullName, zone, null, out cut)) LogParser.Safe(p, l, b.Obs);
+                    if (cut != null) b.Notes.Add(cut);
                     b.Sources.Add(f.FullName);
                 }
                 catch (Exception ex) { b.Notes.Add("Could not read " + f.FullName + ": " + ex.Message); }
