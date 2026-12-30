@@ -294,7 +294,7 @@ try {
         # The storage is asked for the size first: a file that is not the signed size is not downloaded at all.
         $announced = -1
         try {
-            $head = Invoke-WebRequest -Uri $blobLink -Method Head -UseBasicParsing
+            $head = Invoke-WebRequest -Uri $blobLink -Method Head -UseBasicParsing -TimeoutSec 30
             $lengthText = [string]@($head.Headers['Content-Length'])[0]
             if ($lengthText -match '^\d{1,18}$') {
                 $announced = [long]$lengthText
