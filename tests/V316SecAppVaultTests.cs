@@ -33,10 +33,10 @@ namespace TrackVice.Tests
             T.Check(VaultSetup.SaveWarning("contoso-vault.vault.azure.net", false, false, false) == null, "vault: nothing to save, nothing to ask");
             string all = VaultSetup.SaveWarning("contoso-vault.vault.azure.net", true, true, true);
             T.Check(all.Contains("contoso-vault.vault.azure.net") && all.Contains(VaultSetup.KeyName) && all.Contains(VaultSetup.StorageName), "vault: the question names the vault and both secrets");
-            T.Check(all.Contains("private key of the update signature") && all.Contains("storage account key") && all.Contains("sign an agent update and publish it") && all.Contains("SYSTEM"), "vault: the question says what a reader can do");
+            T.Check(all.Contains("private key of the update signature") && all.Contains("storage account key") && all.Contains("sign an agent update and put it where the devices get it") && all.Contains("SYSTEM"), "vault: the question says what a reader can do");
             T.Check(all.Contains("TrackVice cannot see who has that role") && all.Contains("Access control (IAM)") && all.Contains("access policies"), "vault: the question says where to look, and about access policies");
             string noKey = VaultSetup.SaveWarning("v", true, false, true);
-            T.Check(noKey.Contains("without the storage account key") && !noKey.Contains("and publish it"), "vault: without a kept storage key it does not say publish");
+            T.Check(noKey.Contains("without the storage account key") && !noKey.Contains("and put it where the devices get it"), "vault: without a kept storage key it does not say that the update can be put there");
             string storageOnly = VaultSetup.SaveWarning("v", true, true, false);
             T.Check(!storageOnly.Contains(VaultSetup.KeyName) && !storageOnly.Contains("sign an agent update"), "vault: without an update signature on this PC it does not speak of signing");
             string ui = File.ReadAllText(Path.Combine("src", "Ui.VaultSetup.cs"));
