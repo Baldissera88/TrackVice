@@ -12,7 +12,12 @@ namespace TrackVice
         public int CustomerStorages;
         // The version published to Hosted storage is known, and this TrackVice is newer than it.
         public bool PublishedKnown, PublishedOlder;
-        public int Customers, CustomersWithLocation;
+        // Customers: all in the list. CustomersWithLocation: their devices send to a storage account, a file share or a web
+        // server. CustomersFromIntune: read from Intune only, or through Intune, so nothing is missing. CustomersUnread:
+        // Windows cannot read the saved storage link now.
+        public int Customers, CustomersWithLocation, CustomersFromIntune, CustomersUnread;
+        // The list Autopilot in Intune was opened and read on this PC.
+        public bool IntuneListOpened;
         // A customer code was made on this PC, or the agent was added to a task sequence.
         public bool ScriptMade, TaskSequenceAdded;
         public bool UploadSeen;
@@ -25,6 +30,56 @@ namespace TrackVice
         public bool HostedOffered
         {
             get { return StorageSet || HostedForNew; }
+        }
+
+        // Counts one customer of the list.
+        public void Take(Customer c)
+        {
+            if (c == null) return;
+            Customers++;
+            switch (CustomerReady.Of(c))
+            {
+                case ReadyKind.Storage: CustomersWithLocation++; break;
+                case ReadyKind.Intune: CustomersFromIntune++; break;
+                case ReadyKind.Unread: CustomersUnread++; break;
+            }
+        }
+
+        // Every customer that is set up is read from Intune: there is no agent to test and no script to add.
+        public bool OnlyIntune
+        {
+            get { return CustomersFromIntune > 0 && CustomersWithLocation == 0; }
+        }
+    }
+
+    // Storage: its devices send to storage, a share or a web server. Intune: read from Intune (also Status through
+    // Intune). Sccm: only a site server is saved. Unread: the saved link cannot be read by Windows now.
+    public enum ReadyKind { None, Storage, Intune, Sccm, Unread }
+
+    // Whether a customer in the list is set up, for every way Set up a customer offers.
+    public static class CustomerReady
+    {
+        public static ReadyKind Of(Customer c)
+        {
+            if (c == null || Customer.Blank(c.Name)) return ReadyKind.None;
+            if (!Customer.Blank(c.AgentLocation)) return ReadyKind.Storage;
+            if (c.UnreadLink != null) return ReadyKind.Unread;
+            if (!Customer.Blank(c.SccmServer) && Customer.Blank(c.Tenant)) return ReadyKind.Sccm;
+            return ReadyKind.Intune;
+        }
+
+        public static bool Done(Customer c)
+        {
+            ReadyKind k = Of(c);
+            return k == ReadyKind.Storage || k == ReadyKind.Intune;
+        }
+
+        // True when at least one customer is set up and all that are, are read from Intune.
+        public static bool OnlyIntune(IEnumerable<Customer> all)
+        {
+            GetStartedState s = new GetStartedState();
+            if (all != null) foreach (Customer c in all) s.Take(c);
+            return s.OnlyIntune;
         }
     }
 
@@ -47,7 +102,10 @@ namespace TrackVice
     // The steps of the Get started page in order, with a status each and the next one to do.
     public static class GetStarted
     {
-        public const string Storage = "storage", Publish = "publish", Customer = "customer", Script = "script", Test = "test", Sccm = "sccm";
+        public const string Storage = "storage", Publish = "publish", Customer = "customer", Script = "script", Test = "test", Sccm = "sccm", List = "list";
+        public const string UnreadReason = "Windows could not decrypt the saved storage link of a customer. It is kept: start TrackVice again, or enter the link again under Edit in Customers.";
+        public const string SccmReason = "A customer with only an SCCM server is saved. Set up a customer adds where its devices send their progress.";
+        public const string ListTitle = "See its devices", ListText = "The Autopilot devices of the customer, as Intune reports them, after a sign-in. No program is installed on them.", ListButton = "Open Autopilot in Intune";
         public const string HiddenPref = "GetStartedHidden", ShownPref = "GetStartedShown";
         public const string GuideLink = "The guide, in the part \"Test on one device first\",";
 
@@ -81,11 +139,10 @@ namespace TrackVice
 
             st = Make(Customer, "Set up a customer", "Set up a customer adds it with its storage and a customer code with the links the devices use. Use your own organization as the customer if you follow your own devices.",
                 "Set up a customer");
-            if (s.CustomersWithLocation > 0) st.Status = StepStatus.Done;
-            else if (s.Customers > 0) { st.Status = StepStatus.Attention; st.Reason = "A customer is saved, but it has no agent location. Set up a customer makes one."; }
-            else st.Status = StepStatus.ToDo;
+            CustomerStatus(st, s);
             foreach (NeedItem n in SetupNeeds.Checklist(true, false)) st.Needs.Add(n.Text);
             l.Add(st);
+            if (s.OnlyIntune) { l.Add(ListStep(s)); return l; }
 
             st = Make(Script, "Put the script in Intune or the agent in a task sequence", "The platform script installs the agent on a device during Autopilot. In SCCM, a step in the task sequence starts it.",
                 s.SccmSide ? "Agent in a task sequence" : "Open the customer code");
@@ -114,16 +171,18 @@ namespace TrackVice
         {
             List<GetStartedStep> l = new List<GetStartedStep>();
             GetStartedStep st = Make(Customer, "Set up a customer", "One window: storage, the customer code, the platform script in Intune and the first device. Use your own organization as the customer if you follow your own devices. About 10 minutes.", "Set up a customer");
-            if (s.CustomersWithLocation > 0) st.Status = StepStatus.Done;
-            else if (s.Customers > 0) { st.Status = StepStatus.Attention; st.Reason = "A customer is saved, but it has no agent location. Choose Set up a customer to make one."; }
-            else st.Status = StepStatus.ToDo;
+            CustomerStatus(st, s);
             SignInNeed own = SetupNeeds.Find("own-azure");
             if (own != null) st.Needs.Add("For the storage: " + own.Account + ", with " + own.Role + ". " + own.Who + ".");
             foreach (NeedItem n in SetupNeeds.Checklist(true, false)) st.Needs.Add(n.Text);
             l.Add(st);
 
-            st = Make(Test, "Test with one device", "Install the agent on one test PC or virtual machine and check that it uploads. " + GuideLink + " says what to look for.", "Open the guide");
-            st.Status = s.UploadSeen ? StepStatus.Done : StepStatus.ToDo;
+            if (s.OnlyIntune) st = ListStep(s);
+            else
+            {
+                st = Make(Test, "Test with one device", "Install the agent on one test PC or virtual machine and check that it uploads. " + GuideLink + " says what to look for.", "Open the guide");
+                st.Status = s.UploadSeen ? StepStatus.Done : StepStatus.ToDo;
+            }
             l.Add(st);
 
             // Optional until SCCM is in use here (the SCCM side is open, or the agent was added to a task sequence): then it counts.
@@ -134,6 +193,24 @@ namespace TrackVice
             st.Needs.Add("A package with TrackVice.exe and the right to change the task sequence in the console.");
             l.Add(st);
             return l;
+        }
+
+        // Done with any of the ways: storage, a share, Intune only, Status through Intune. Red only for a link that Windows
+        // cannot read.
+        static void CustomerStatus(GetStartedStep st, GetStartedState s)
+        {
+            if (s.CustomersWithLocation > 0 || s.CustomersFromIntune > 0) { st.Status = StepStatus.Done; return; }
+            st.Status = s.CustomersUnread > 0 ? StepStatus.Attention : StepStatus.ToDo;
+            if (s.CustomersUnread > 0) st.Reason = UnreadReason;
+            else if (s.Customers > 0) st.Reason = SccmReason;
+        }
+
+        // In place of the test of the agent, when no customer has one.
+        static GetStartedStep ListStep(GetStartedState s)
+        {
+            GetStartedStep st = Make(List, ListTitle, ListText, ListButton);
+            st.Status = s.IntuneListOpened ? StepStatus.Done : StepStatus.ToDo;
+            return st;
         }
 
         static GetStartedStep Make(string id, string title, string text, string button)
@@ -184,7 +261,7 @@ namespace TrackVice
         public static bool AutoShow(GetStartedState s)
         {
             if (s.Hidden || s.AutoShown) return false;
-            return !s.StorageSet && s.CustomerStorages == 0 && s.CustomersWithLocation == 0;
+            return !s.StorageSet && s.CustomerStorages == 0 && s.CustomersWithLocation == 0 && s.CustomersFromIntune == 0;
         }
     }
 }

@@ -13,6 +13,10 @@ namespace TrackVice
         public event Action<string> Picked;
         readonly ToolTip tips = new ToolTip();
         readonly FlowLayoutPanel row = new FlowLayoutPanel();
+        // The buttons that do not fit beside the text, so none is cut off in a narrow window.
+        readonly FlatButton more = new FlatButton("More \u25be", null);
+        readonly List<FlatButton> buttons = new List<FlatButton>();
+        ContextMenuStrip menu;
         Theme theme = Theme.Light();
 
         public WhatNextBar()
@@ -33,12 +37,21 @@ namespace TrackVice
             Controls.Add(row);
             Controls.Add(HideButton);
             row.Controls.Add(Lead);
-            Disposed += delegate { tips.Dispose(); };
+            more.Compact = true;
+            more.AutoWidth();
+            more.Margin = new Padding(0, 0, Dpi.S(6), 0);
+            more.Visible = false;
+            more.AccessibleDescription = "What else there is";
+            more.Click += Safe.Wrap(delegate { ShowMenu(); });
+            row.Controls.Add(more);
+            row.SizeChanged += delegate { FitButtons(); };
+            Disposed += delegate { tips.Dispose(); if (menu != null) menu.Dispose(); };
         }
 
         public void SetItems(List<WhatNextItem> items)
         {
-            while (row.Controls.Count > 1) { Control c = row.Controls[1]; row.Controls.RemoveAt(1); c.Dispose(); }
+            foreach (FlatButton old in buttons) { row.Controls.Remove(old); old.Dispose(); }
+            buttons.Clear();
             foreach (WhatNextItem i in items)
             {
                 string id = i.Id;
@@ -50,8 +63,37 @@ namespace TrackVice
                 b.Click += Safe.Wrap(delegate { if (Picked != null) Picked(id); });
                 tips.SetToolTip(b, i.Why);
                 b.ApplyTheme(theme);
+                b.Tag = id;
+                buttons.Add(b);
                 row.Controls.Add(b);
             }
+            row.Controls.SetChildIndex(more, row.Controls.Count - 1);
+            FitButtons();
+        }
+
+        void FitButtons()
+        {
+            if (row.Width <= 0) return;
+            List<int> widths = new List<int>();
+            foreach (FlatButton b in buttons) widths.Add(b.Width + b.Margin.Horizontal);
+            int n = FirstRun.Fitting(widths, row.ClientSize.Width - Lead.PreferredWidth - Lead.Margin.Horizontal, more.Width + more.Margin.Horizontal);
+            for (int i = 0; i < buttons.Count; i++) if (buttons[i].Visible != (i < n)) buttons[i].Visible = i < n;
+            shownButtons = n;
+            more.Visible = n < buttons.Count;
+        }
+
+        int shownButtons;
+
+        void ShowMenu()
+        {
+            if (menu != null) menu.Dispose();
+            menu = Menus.New(theme);
+            for (int i = shownButtons; i < buttons.Count; i++)
+            {
+                string id = (string)buttons[i].Tag;
+                Menus.Add(menu, buttons[i].Text, delegate { if (Picked != null) Picked(id); });
+            }
+            menu.Show(more, new Point(0, more.Height));
         }
 
         public void ApplyTheme(Theme t)

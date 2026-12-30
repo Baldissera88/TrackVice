@@ -451,6 +451,27 @@ namespace TrackVice
                 Controls.Add(c);
             }
             Size = new Size(Math.Max(0, x - Dpi.S(8)), h);
+            Natural = Width;
+        }
+
+        // The width of the buttons on one line, also while they stand on more.
+        public int Natural { get; private set; }
+
+        // Puts the buttons on as many lines as they need in this width, so none is cut off; on one line when they fit.
+        public void WrapTo(int width)
+        {
+            int gap = Dpi.S(8), x = 0, y = 0, line = 0, wide = 0;
+            foreach (Control c in Controls)
+            {
+                if (x > 0 && x + c.Width > width) { x = 0; y += line + gap; line = 0; }
+                Point at = new Point(x, y);
+                if (c.Location != at) c.Location = at;
+                x += c.Width + gap;
+                wide = Math.Max(wide, x - gap);
+                line = Math.Max(line, c.Height);
+            }
+            Size s = new Size(wide, y + line);
+            if (Size != s) Size = s;
         }
 
         public void Fit()
@@ -463,6 +484,7 @@ namespace TrackVice
                 x += c.Width + Dpi.S(8);
             }
             Width = Math.Max(0, x - Dpi.S(8));
+            Natural = Width;
         }
 
         public void ApplyTheme(Theme t)
@@ -554,7 +576,12 @@ namespace TrackVice
 
         bool Under(int width)
         {
-            return Accessory != null && NarrowFit.AccessoryUnder(width - TextX(), Accessory.Width + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth));
+            ButtonStrip strip = Accessory as ButtonStrip;
+            int w = strip != null ? strip.Natural : Accessory != null ? Accessory.Width : 0;
+            bool under = Accessory != null && NarrowFit.AccessoryUnder(width - TextX(), w + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth));
+            // Under the text the buttons have the width of the row, and go on a next line when even that is too little.
+            if (strip != null && WrapAccessory && width > 0) strip.WrapTo(under ? Math.Max(Dpi.S(80), width - TextX() - Dpi.S(16)) : int.MaxValue);
+            return under;
         }
 
         int RightW(int width)

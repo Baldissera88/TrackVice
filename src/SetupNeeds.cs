@@ -177,6 +177,11 @@ namespace TrackVice
 
         // ---------- Microsoft Graph ----------
 
+        // What to choose instead of the dynamic group, in the words of Add customer. Set up a customer has other choices, so
+        // it says PickGroupWizard (SetupErrorMap.Explain).
+        public const string PickGroup = "Choose Assign to a group I choose or Do not assign in step 3.";
+        public const string PickGroupWizard = "On the Devices step, choose A group you pick instead.";
+
         public static string Graph(int status, string code, string message, string doing, GraphUse use)
         {
             string c = code ?? "";
@@ -185,7 +190,7 @@ namespace TrackVice
             if (!denied)
             {
                 if (use == GraphUse.Groups && status == 400 && (m.IndexOf("license", StringComparison.OrdinalIgnoreCase) >= 0 || m.IndexOf("premium", StringComparison.OrdinalIgnoreCase) >= 0))
-                    return "The tenant cannot make a dynamic group: it needs Microsoft Entra ID P1 (or Intune for Education). Choose Assign to a group I choose or Do not assign in step 3. (" + Txt.Short(m.Trim(), 160) + ")";
+                    return "The tenant cannot make a dynamic group: it needs Microsoft Entra ID P1 (or Intune for Education). " + PickGroup + " (" + Txt.Short(m.Trim(), 160) + ")";
                 return null;
             }
             string said = m.Trim().Length > 0 ? " (" + Txt.Short(m.Trim(), 200) + ")" : "";
@@ -197,7 +202,7 @@ namespace TrackVice
                 case GraphUse.Scripts:
                     return "Access denied: the account may not " + doing + ". It needs the role " + IntuneRoleText + ", and consent for DeviceManagementScripts.ReadWrite.All. " + SetupNeeds.IntuneRoleWho + " " + SetupNeeds.ConsentWho + " gives the consent." + said;
                 case GraphUse.Groups:
-                    return "Access denied: the account may not " + doing + ". It needs " + SetupNeeds.GroupRole + ", and consent for Group.ReadWrite.All. A Groups Administrator can make the group, or choose Assign to a group I choose in step 3. " + SetupNeeds.ConsentWho + " gives the consent." + said;
+                    return "Access denied: the account may not " + doing + ". It needs " + SetupNeeds.GroupRole + ", and consent for Group.ReadWrite.All. A Groups Administrator can make the group. " + PickGroup + " " + SetupNeeds.ConsentWho + " gives the consent." + said;
                 case GraphUse.AppRegistration:
                     return "Access denied: the account may not " + doing + ". It needs the Application Developer, Application Administrator or Cloud Application Administrator role, or the tenant must let users register applications. A Global Administrator or Privileged Role Administrator gives the role, in Roles and administrators in the Microsoft Entra admin center." + said;
                 default:
@@ -221,8 +226,8 @@ namespace TrackVice
 
         public static string AppName(string clientId)
         {
-            if (string.Equals(clientId, Arm.ClientId, StringComparison.OrdinalIgnoreCase)) return "Azure PowerShell";
-            if (string.Equals(clientId, GraphClient.DefaultClientId, StringComparison.OrdinalIgnoreCase)) return "Microsoft Graph Command Line Tools";
+            if (string.Equals(clientId, Arm.ClientId, StringComparison.OrdinalIgnoreCase)) return SignInText.AzureApp;
+            if (string.Equals(clientId, GraphClient.DefaultClientId, StringComparison.OrdinalIgnoreCase)) return SignInText.GraphApp;
             return "the app registration " + clientId;
         }
 

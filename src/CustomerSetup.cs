@@ -342,6 +342,13 @@ namespace TrackVice
             set { browser.LoginHint = value; }
         }
 
+        // The browser asks which account to use, also when it has one signed in (Sign in again).
+        public bool AskAccount
+        {
+            get { return browser.SelectAccountFirst; }
+            set { browser.SelectAccountFirst = value; }
+        }
+
         // Signs in with the browser when the setting says so, else with a code. Check IsBrowser of the answer.
         public DeviceCode Begin()
         {

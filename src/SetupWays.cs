@@ -125,13 +125,27 @@ namespace TrackVice
             }
         }
 
-        public const string InternetWarning = "A file share is only reached from your network. Autopilot devices on the internet cannot upload to it: choose Azure or your own web server for those.";
+        public const string InternetWarning = "A file share is only reached from your network. Autopilot devices on the internet cannot upload to it: choose Azure for those.";
+        // On a PC that has Hosted storage, your own web server is a choice too (OldWays.ReceiverOffered).
+        public const string InternetWarningServer = "A file share is only reached from your network. Autopilot devices on the internet cannot upload to it: choose Azure or your own web server for those.";
 
         // The note for a way that does not fit the destination, or null. It does not block: it asks to confirm.
         public static string Warning(string destination, string way)
         {
             if (destination != SetupDestinations.Share) return null;
             return way == Intune || way == Both ? InternetWarning : null;
+        }
+
+        // What the page says about the steps before they are added. The line about the code in the command line is true of
+        // a package without the file with the code: it is not said before there is a package, because the one TrackVice
+        // makes has that file, and the page says so.
+        public static string PlanShown(string plan, bool hasPackage)
+        {
+            string p = plan ?? "";
+            if (hasPackage) return p;
+            List<string> keep = new List<string>();
+            foreach (string line in p.Split('\n')) if (line != TsAgentPlan.CodeInCommandLine) keep.Add(line);
+            return string.Join("\n", keep.ToArray()).Trim('\n');
         }
 
         // True when the warning is on the page and not confirmed yet.
@@ -213,7 +227,7 @@ namespace TrackVice
             bool ts = s.Way == TaskSequence || s.Way == Both;
             if (s.Way == Later)
             {
-                l.Add("Nothing to test yet. When you are ready, open Customers and choose Add Intune or Add a task sequence on the row of " + s.Customer + ".");
+                l.Add("Nothing to test yet. When you are ready, open Customers and choose Add Intune or Add a task sequence for " + s.Customer + ".");
                 return l;
             }
             if (ts)
@@ -323,10 +337,28 @@ namespace TrackVice
             return audience == GettingStarted.Own;
         }
 
+        // A sentence about the customer, in the words for your own organization when that is who is set up.
+        public static string For(string text, bool ownOrg)
+        {
+            if (!ownOrg || text == null) return text;
+            return text.Replace("The customer's", "Your organization's").Replace("the customer's", "your organization's");
+        }
+
         // "the customer's" or "your organization's", for a sentence about the customer's Azure.
         public static string Whose(bool ownOrg)
         {
             return ownOrg ? "your organization's" : "the customer's";
+        }
+
+        // Beside Sign in again: the account, and the tenant by its name, with its ID when the name is not known or to tell
+        // two apart. tenantName is what SetupWizard.TenantName gives, or empty.
+        public static string SignedIn(string account, string tenantName, string tid)
+        {
+            string t = "Signed in" + (string.IsNullOrEmpty(account) ? "." : " as " + account + ".");
+            string n = (tenantName ?? "").Trim();
+            if (n.Length > 0) t += "\nTenant: " + n;
+            if (!string.IsNullOrEmpty(tid)) t += "\nTenant ID: " + tid;
+            return t + (t.IndexOf('\n') > 0 ? "\n" : " ") + "Another account or a new role? Choose Sign in again.";
         }
 
         // One sentence for the bottom of a step: what the main button does, and what comes after it.
@@ -390,7 +422,9 @@ namespace TrackVice
             switch (n)
             {
                 case SetupWizard.SignIn: return "you sign in. Signing in changes nothing.";
-                case SetupWizard.Storage: return s.Destination == SetupDestinations.Share ? "you give the path of the file share." : "TrackVice finds or makes the storage.";
+                case SetupWizard.Storage: return s.Destination == SetupDestinations.Share ? "you give the path of the file share."
+                    // The sign-in to Azure is asked there, under another app name: said before it comes.
+                    : step == SetupWizard.SignIn && SetupWizard.InCustomerAzure(s) && !s.StorageDone ? "you sign in to Azure, for the storage." : "TrackVice finds or makes the storage.";
                 case SetupWizard.Customer: return "you name the customer.";
                 case SetupWizard.Devices: return "you choose how the devices are installed.";
                 default: return "you test with one device.";

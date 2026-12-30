@@ -161,7 +161,7 @@ namespace TrackVice.Tests
             T.Eq(SetupWays.InternetWarning, SetupWays.Warning(SetupDestinations.Share, SetupWays.Both), "warning: share with both");
             T.Eq(null, SetupWays.Warning(SetupDestinations.Share, SetupWays.TaskSequence), "warning: none for a share with a task sequence");
             T.Eq(null, SetupWays.Warning(SetupDestinations.Azure, SetupWays.Intune), "warning: none for Azure");
-            T.Check(SetupWays.InternetWarning.Contains("only reached from your network") && SetupWays.InternetWarning.Contains("Azure or your own web server"), "warning: says it plainly");
+            T.Check(SetupWays.InternetWarning.Contains("only reached from your network") && SetupWays.InternetWarning.Contains("choose Azure") && SetupWays.InternetWarningServer.Contains("Azure or your own web server"), "warning: says it plainly");
             SetupWizardState s = State("share", true, true, false);
             SetupWays.Choose(s, SetupWays.Intune);
             T.Check(SetupWays.NeedsShareOk(s), "warning: asks to confirm");

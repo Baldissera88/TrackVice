@@ -27,6 +27,11 @@ namespace TrackVice
 
         public const string Promise = "Set up a customer once, and you can watch every new Windows device of that customer install, step by step, from this PC. It takes about 10 minutes.";
 
+        // The two quick looks beside it, which need no setup: nothing is installed, and no customer is made.
+        public const string LookTitle = "Sign in and see your Autopilot devices", LookText = "About 3 minutes. An account that can read devices in Intune is enough. Nothing is installed and nothing is changed.";
+        public const string DemoTitle = "Look around (demo)", DemoText = "Play a made-up Autopilot deployment. Nothing on this PC or in Intune is used.";
+        public const string WhatItReads = "Following devices only reads. Set up a customer says what it makes before it makes it.";
+
         // True when the start page should be the one with Set up a customer as its only main button: the welcome would
         // show, and this PC has no customer and no storage yet.
         public static bool Show(bool welcomeShows, int customers, bool storageReady)
@@ -45,6 +50,23 @@ namespace TrackVice
         public static bool Arms(bool uploadSeenBefore)
         {
             return !uploadSeenBefore;
+        }
+
+        // How many of the buttons fit beside the text, from the left; the rest go under More, which has its own width. widths
+        // and room in pixels, each with the gap after it.
+        public static int Fitting(IList<int> widths, int room, int moreWidth)
+        {
+            int all = 0;
+            foreach (int w in widths) all += w;
+            if (all <= room) return widths.Count;
+            int used = moreWidth, n = 0;
+            foreach (int w in widths)
+            {
+                if (used + w > room) break;
+                used += w;
+                n++;
+            }
+            return n;
         }
 
         // The things to offer. Publish only with storage to publish to; sharing only before the setup is in a vault.

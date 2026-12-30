@@ -88,7 +88,7 @@ namespace TrackVice.Tests
             s.PublishedKnown = true;
             s.Customers = 1;
             List<GetStartedStep> l = GetStarted.Steps(s);
-            T.Eq(StepStatus.Attention, Of(l, GetStarted.Customer), "customer without location needs attention");
+            T.Eq(StepStatus.ToDo, Of(l, GetStarted.Customer), "customer with only a site server is still to do");
             T.Eq(StepStatus.ToDo, Of(l, GetStarted.Script), "script is not asked for yet");
             T.Eq(GetStarted.Customer, GetStarted.Next(l).Id, "customer is still next");
             T.Check(l[2].Reason != null && l[2].Reason.Length > 0, "a reason is given");

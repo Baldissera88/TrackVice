@@ -10,6 +10,13 @@ namespace TrackVice
     {
         public const string ButtonLabel = "Copy request to the customer";
         public const string Copied = "The request is copied. Send it to the customer by mail or chat.";
+        // The same for your own organization.
+        public const string OwnButtonLabel = "Copy request", OwnCopied = "The request is copied. Send it to whoever gives the roles in your organization.";
+
+        public static string Label(bool ownOrg)
+        {
+            return ownOrg ? OwnButtonLabel : ButtonLabel;
+        }
 
         const string Approval = "Approval of the sign-in app, once, by an administrator of the tenant.";
         const string AddScripts = "The role Intune Administrator, or an Intune role that can add and assign platform scripts.";
@@ -115,6 +122,7 @@ namespace TrackVice
     public static class SetupWaiting
     {
         public const string CopyLabel = "Copy test command";
+        public const string Turns = "This turns green when a device of {0} has sent its progress. You can close this window: the device list shows it too.";
         public const string WhereToRun = "Quick test: run it in PowerShell as administrator on a test PC or VM, in the folder with TrackVice.exe. It holds the customer code.";
 
         public static string Title(TimeSpan waited)

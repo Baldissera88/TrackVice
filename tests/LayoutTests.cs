@@ -25,7 +25,7 @@ namespace TrackVice.Tests
         static void SettingRows()
         {
             string pages = Src("src/Ui.Pages.cs");
-            T.Check(pages.Contains("NarrowFit.AccessoryUnder(width - TextX(), Accessory.Width + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth))"), "settings rows put a wide control under the text when the text would be too narrow");
+            T.Check(pages.Contains("NarrowFit.AccessoryUnder(width - TextX(), w + Dpi.S(32), WrapAccessory, Dpi.S(MinTextWidth))"), "settings rows put a wide control under the text when the text would be too narrow");
         }
 
         // Every window follows the theme with Draw.Follow: its title bar and every native scroll bar and drop-down in

@@ -494,15 +494,21 @@ namespace TrackVice
             th.Start();
         }
 
-        // Clean up devices, Hide from the dashboard and Hidden devices for one customer. The main window opens the choice
-        // when this page has closed.
-        void CleanMenu(Control at, Customer c)
+        // What is used less often, under More on the row, as on the customer's card in the new layout. Clean up, Hide from
+        // the dashboard and Hidden devices are opened by the main window when this page has closed.
+        void MoreMenu(Control at, Customer c)
         {
             ContextMenuStrip m = Menus.New(theme);
+            if (CustomerCodeDialog.Has(c.Name)) Menus.Add(m, "Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, c); });
+            Menus.Add(m, "Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, c); });
+            if (live && KeepDataDialog.AccountFor(c, YourStorageUi.Secrets) != null) Menus.Add(m, "Keep data\u2026", delegate { KeepDataDialog.Open(this, theme, c); Fill(); });
+            Menus.Separator(m);
             Menus.Add(m, CleanUpTexts.CleanUp + "\u2026", delegate { CleanChosen = c; CleanChosenMode = CleanMode.Clean; Close(); });
             Menus.Add(m, CleanUpTexts.Hide + "\u2026", delegate { CleanChosen = c; CleanChosenMode = CleanMode.Hide; Close(); });
             int hidden = HiddenDevices.Shared.Count(c.Name);
             Menus.Add(m, CleanUpTexts.Hidden + (hidden > 0 ? " (" + hidden + ")" : "") + "\u2026", delegate { CleanChosen = c; CleanChosenMode = CleanMode.Hidden; Close(); });
+            Menus.Separator(m);
+            Menus.Add(m, "Remove\u2026", delegate { Remove(c); });
             m.Show(at, new Point(0, at.Height));
         }
 
@@ -525,13 +531,11 @@ namespace TrackVice
                 if (!inUse) buttons.Add(SmallButton("Use", delegate { Use(one); }));
                 buttons.Add(SmallButton("Check my setup", delegate { CheckChosen = one; Close(); }));
                 buttons.Add(SmallButton("Edit", delegate { Edit(one); }));
-                if (CustomerCodeDialog.Has(one.Name)) buttons.Add(SmallButton("Customer code\u2026", delegate { CustomerCodeDialog.Open(this, theme, one); }));
-                buttons.Add(SmallButton("Intune status\u2026", delegate { IntuneStatusDialog.Open(this, theme, one); }));
-                if (live && KeepDataDialog.AccountFor(one, YourStorageUi.Secrets) != null) buttons.Add(SmallButton("Keep data\u2026", delegate { KeepDataDialog.Open(this, theme, one); Fill(); }));
-                FlatButton clean = SmallButton("Clean up\u2026", null);
-                clean.Click += delegate { CleanMenu(clean, one); };
-                buttons.Add(clean);
-                buttons.Add(SmallButton("Remove\u2026", delegate { Remove(one); }));
+                FlatButton more = SmallButton("More \u25be", null);
+                more.AccessibleName = "More for " + one.Name;
+                more.AccessibleDescription = "Customer code, Intune status, keep data, clean up and remove";
+                more.Click += delegate { MoreMenu(more, one); };
+                buttons.Add(more);
                 string summary = CustomerUi.Summary(c);
                 // How its devices get the agent, in words, with the way that is missing as a button.
                 if (!Customer.Blank(c.AgentLocation))
@@ -569,9 +573,10 @@ namespace TrackVice
                     open.AccessibleDescription = p.Line;
                     buttons.Insert(0, open);
                 }
+                foreach (Control x in buttons) { FlatButton f = x as FlatButton; if (f != null && !f.Primary) f.Outline = true; }
                 SettingRow r = new SettingRow(Glyphs2.Device, c.Name + (inUse ? "  ·  in use" : ""), summary, new ButtonStrip(buttons.ToArray()));
-                // With Add Intune or Add a task sequence the buttons go under the text when the window is narrow.
-                r.WrapAccessory = buttons.Count > 5;
+                // The buttons go under the text when the row is too narrow for both, and on a next line rather than cut off.
+                r.WrapAccessory = true;
                 l.Add(r);
             }
             if (l.Count == 0) l.Add(new SettingRow(Glyphs.Info, "No customers yet", "Add one for each customer you work for. A device list that connects with details you type in also saves them as the customer Default.", null));

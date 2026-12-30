@@ -388,8 +388,7 @@ namespace TrackVice
             {
                 foreach (Customer c in CustomerUi.Book.All)
                 {
-                    s.Customers++;
-                    if (!string.IsNullOrEmpty(c.AgentLocation)) s.CustomersWithLocation++;
+                    s.Take(c);
                     // A storage account that is not Hosted storage: the customer's own (Set up a customer, Add customer).
                     string acct = StorageFinder.AccountOf(c.AgentLocation);
                     OwnStorage yours = YourStorageUi.Load();
@@ -400,6 +399,7 @@ namespace TrackVice
             catch (Exception) { }
             s.TaskSequenceAdded = !string.IsNullOrEmpty(Prefs.Get("TsAgentSource", ""));
             s.UploadSeen = Prefs.GetBool(GettingStarted.UploadPref, false);
+            s.IntuneListOpened = Prefs.GetBool(GettingStarted.IntuneListPref, false);
             s.SccmSide = DevicesSide == DeviceSides.Sccm;
             s.Hidden = Prefs.GetBool(GetStarted.HiddenPref, false);
             s.AutoShown = Prefs.GetBool(GetStarted.ShownPref, false);
@@ -461,6 +461,9 @@ namespace TrackVice
                 case GetStartedDialog.WizardId:
                     OpenSetupWizard();
                     break;
+                case GetStarted.List:
+                    OpenRemote(RemoteDialog.Intune);
+                    break;
                 case GetStarted.Sccm:
                     OpenTsAgent();
                     break;
@@ -503,7 +506,8 @@ namespace TrackVice
                 s.Customers = s.CustomersWithLocation = s.CustomerStorages = 1;
                 s.ScriptMade = s.UploadSeen = true;
             }
-            else if (start.Select == "attention") s.Customers = 1;
+            else if (start.Select == "attention") s.Customers = s.CustomersUnread = 1;
+            else if (start.Select == "intune") s.Customers = s.CustomersFromIntune = 1;
             else if (start.Select == "theirs") s.Customers = s.CustomersWithLocation = s.CustomerStorages = 1;
             shotGetStarted = s;
             return new GetStartedDialog(theme, GetStarted.Steps(s), false);

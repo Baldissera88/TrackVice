@@ -19,6 +19,11 @@ namespace TrackVice
         public Action<Customer> TsAgent;
         // Add the agent: Set up a customer for a customer that is read from Intune so far (3.1.5).
         public Action<Customer> AddAgent;
+        // Add Intune or Add a task sequence (SetupWays): the guide at that part, for a customer that has storage.
+        public Action<Customer, string> AddWay;
+        // How its devices get the agent, as recorded on this PC, and whether a way can be added here.
+        public Func<CustomerWays> Ways;
+        public Func<Customer, bool> CanAddWay;
         // The window for two customers that are probably one.
         public Action<CustomerPair> SameCustomers;
         public Action PublishUpdate, AddCustomer, ManageCustomers;
@@ -218,8 +223,8 @@ namespace TrackVice
             int tw = Math.Max(Dpi.S(40), chip.X - Dpi.S(10) - tx);
             Draw.Text(g, Card.Name, Fonts.Heading, new Rectangle(tx, h.Y + Dpi.S(2), tw, Fonts.Heading.Height + 2), T.Text, Draw.Line);
             Draw.Text(g, Card.Store, Fonts.Small, new Rectangle(tx, h.Y + Dpi.S(4) + Fonts.Heading.Height, tw, Fonts.Small.Height + 2), T.Text2, Draw.Line);
-            Color chipFg = warn ? T.WarnFg : T.OkFg;
-            Color chipBg = warn ? T.WarnBg : Theme.Mix(T.Card, T.OkFg, 0.16f);
+            Color chipFg = warn || Card.Unfinished ? T.WarnFg : Card.NotChecked ? T.Text2 : T.OkFg;
+            Color chipBg = warn || Card.Unfinished ? T.WarnBg : Card.NotChecked ? T.CardAlt : Theme.Mix(T.Card, T.OkFg, 0.16f);
             Shapes.Fill(g, chip, chip.Height / 2f, chipBg);
             Draw.Text(g, Card.State, Fonts.SmallSemibold, chip, chipFg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
@@ -518,7 +523,18 @@ namespace TrackVice
             // A customer on a file share whose package for task sequences is older.
             tsOlder["Adatum"] = "2.9.0";
             bool more = r.Select == "more";
-            highlight = string.IsNullOrEmpty(r.Select) || more || sameDemo ? null : r.Select;
+            // --select unfinished: a customer with storage and one with a share whose devices have no way to get the agent.
+            bool unfinished = r.Select == "unfinished";
+            if (unfinished)
+            {
+                cs.Add(Demo("Tailspin Toys", "sttailspintv01", false, 30));
+                counts["Tailspin Toys"] = 0;
+                counts["Adatum"] = 0;
+                tsOlder.Clear();
+                demoWays = new CustomerWays();
+                foreach (string n in new string[] { "Contoso", "Fabrikam", "Northwind" }) demoWays.RecordIntune(n, AddCustomerRun.GroupName, false, "", "");
+            }
+            highlight = string.IsNullOrEmpty(r.Select) || more || sameDemo || unfinished ? null : r.Select;
             if (sameDemo)
             {
                 linkEnds.Clear();
@@ -613,6 +629,7 @@ namespace TrackVice
             bool partial = snap != null && demoCounts == null && !range.InSnapshot && !listed;
             if (snap != null && demoCounts == null && !range.InSnapshot && lists != null && !Demoing && active) ReadLists(lists, range);
             List<CustomerCard> cards = CustomerCards.Build(customers, snap, counts, range, demoCustomers != null ? demoPublished : AgentVersions.PublishedNow(), demoCustomers != null ? null : AgentVersions.PlacesNow(), linkEnds, now);
+            CustomerCards.TakeWays(cards, customers, snap, WayOf(), CanAddWay());
             head.Extra = partial ? "Older than 7 days: the Devices number counts the devices seen in the last 7 days." : "";
             foreach (CustomerCard card in cards)
             {
@@ -632,6 +649,22 @@ namespace TrackVice
             if (readLinks && !Demoing && active) ReadTsPackages(customers);
             if (!Demoing && active) UpdatePlacesUi.RefreshIfStale(delegate { try { BeginInvoke((MethodInvoker)delegate { if (active) Rebuild(false); }); } catch (Exception) { } });
         }
+
+        // The ways as recorded on this PC: read once for the page, not for each card. The demos have their own.
+        Func<Customer, CustomerWay> WayOf()
+        {
+            CustomerWays w = demoWays ?? (Demoing || host.Ways == null ? null : host.Ways());
+            if (w == null) return null;
+            return delegate (Customer c) { return w.Find(c.Name); };
+        }
+
+        Func<Customer, bool> CanAddWay()
+        {
+            if (Demoing) return delegate { return true; };
+            return host.CanAddWay;
+        }
+
+        CustomerWays demoWays;
 
         void ReadPairs(IList<Customer> customers)
         {
@@ -871,8 +904,15 @@ namespace TrackVice
                 case CardAction.SetUpLive: Done(delegate { host.LiveView(c); }); break;
                 case CardAction.OpenShare: Done(delegate { host.OpenShare(c); }); break;
                 case CardAction.Edit: Done(delegate { host.Edit(c); }); break;
+                case CardAction.AddIntune: AddWay(c, SetupWays.Intune); break;
+                case CardAction.AddTs: AddWay(c, SetupWays.TaskSequence); break;
                 case CardAction.AddAgent: if (host.AddAgent != null) Done(delegate { host.AddAgent(c); }); break;
             }
+        }
+
+        void AddWay(Customer c, string way)
+        {
+            if (host.AddWay != null) Done(delegate { host.AddWay(c, way); });
         }
 
         CheckLevel NoteChecked(string name)
@@ -910,6 +950,15 @@ namespace TrackVice
             Menus.Add(menu, "Edit\u2026", delegate { Done(delegate { host.Edit(c); }); });
             if (host.HasCode != null && host.HasCode(c.Name))
                 Menus.Add(menu, "Customer code\u2026", delegate { Done(delegate { host.CustomerCode(c); }); });
+            // The ways its devices do not have yet, as on its row in Manage customers and in Check my setup.
+            Func<Customer, bool> can = CanAddWay();
+            if (host.AddWay != null && v.Card.HasStorage && can != null && can(c))
+            {
+                Func<Customer, CustomerWay> wayOf = WayOf();
+                CustomerWay way = wayOf != null ? wayOf(c) : null;
+                if (!CustomerWays.HasIntune(way) && v.Card.Action != CardAction.AddIntune) Menus.Add(menu, CustomerCards.AddIntuneText + "\u2026", delegate { AddWay(c, SetupWays.Intune); });
+                if (!CustomerWays.HasTs(way) && v.Card.Action != CardAction.AddTs) Menus.Add(menu, CustomerCards.AddTsText + "\u2026", delegate { AddWay(c, SetupWays.TaskSequence); });
+            }
             Menus.Separator(menu);
             // What the classic Customers menu has and the card's own buttons do not show.
             CustomerCard card = v.Card;
@@ -920,6 +969,7 @@ namespace TrackVice
                 Menus.Add(menu, "Update the agents\u2026", delegate { Done(delegate { host.PublishUpdate(); }); });
             if (Features.LiveView && card.HasStorage && !card.IsShare && card.Action != CardAction.OpenLive && card.Action != CardAction.SetUpLive && card.Action != CardAction.NewLinks)
                 Menus.Add(menu, "Live view\u2026", delegate { Done(delegate { host.LiveView(c); }); });
+            if (card.IsShare && card.Action != CardAction.OpenShare) Menus.Add(menu, "Open share", delegate { Done(delegate { host.OpenShare(c); }); });
             Menus.Separator(menu);
             if (host.CleanUp != null) Menus.Add(menu, CleanUpTexts.CleanUp + "\u2026", delegate { Done(delegate { host.CleanUp(c); }); });
             if (host.HideDevices != null) Menus.Add(menu, CleanUpTexts.Hide + "\u2026", delegate { Done(delegate { host.HideDevices(c); }); });
@@ -1007,6 +1057,9 @@ namespace TrackVice
             h.OpenShare = delegate (Customer c) { V3OpenShare(c); };
             h.TsAgent = delegate (Customer c) { OpenTsAgent(c); };
             h.AddAgent = delegate (Customer c) { OpenAddAgent(c); };
+            h.AddWay = delegate (Customer c, string way) { OpenSetupWizard(c, way); };
+            h.Ways = delegate { return CustomerWaysUi.Load(); };
+            h.CanAddWay = delegate (Customer c) { return CustomerWaysUi.CanAdd(c, YourStorageUi.Secrets); };
             h.SameCustomers = delegate (CustomerPair p) { OpenSameCustomers(p); };
             h.CleanUp = delegate (Customer c) { OpenCleanUp(c, CleanMode.Clean); };
             h.HideDevices = delegate (Customer c) { OpenCleanUp(c, CleanMode.Hide); };
