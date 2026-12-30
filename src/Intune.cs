@@ -30,7 +30,7 @@ namespace TrackVice
         static readonly Regex RxId = new Regex(@"(?:app with id|policy with id|app ids|app id|appid|application id|for app|of app|\(id =|id:|app:)\s*(?::\s*)?\{?(?<id>[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})", Ci);
         static readonly Regex RxDelta = new Regex("\"(?<f>EnforcementState|DetectionState|ApplicabilityState|ErrorCode)\"\\s*:\\s*\"(?<from>[^\"]*?)->(?<to>[^\"]*)\"", Ci);
         static readonly Regex RxDetect = new Regex(@"detection state:?\s*(?<d>NotDetected|Detected)|resulted in[^.]{0,300}?\b(?<d2>NotDetected|Detected)\b|detection (?:result|returned)[^.]{0,300}?\b(?<d3>NotDetected|Detected)\b", Ci);
-        static readonly Regex RxExit = new Regex(@"(?:lpExitCode|exit code|exitcode)[:= ]+(?<c>-?\d+)", Ci);
+        static readonly Regex RxExit = new Regex(@"(?:lpExitCode|exit code|exitcode)[:= ]+(?<c>0x[0-9A-Fa-f]{1,8}\b|-?\d+)", Ci);
         static readonly Regex RxNoMapping = new Regex(@"did NOT set mapping for lpExitCode", Ci);
         static readonly Regex RxBytes = new Regex(@"(?:BytesTransferred|BytesDownloaded|bytes downloaded)\D{0,20}(?<a>\d+)\D{1,40}(?:BytesTotal|total bytes|of)\D{0,20}(?<b>\d+)", Ci);
         static readonly Regex RxPercent = new Regex(@"download(?:ed|ing)?[^%]{0,60}?(?<p>\d{1,3}(?:\.\d+)?)\s?%", Ci);
