@@ -46,6 +46,22 @@ namespace TrackVice
             }
         }
 
+        // The Intune sign-ins of this run that hold a token for these scopes, whatever tenant or app each was asked for. A
+        // setup signs in to the tenant the customer has, so its sign-in is kept under that tenant and not under "any".
+        public static List<WebSignIn> GraphHeld(IWeb web, string scopes)
+        {
+            List<WebSignIn> r = new List<WebSignIn>();
+            lock (gate)
+            {
+                foreach (KeyValuePair<string, WebSignIn> kv in kept)
+                {
+                    if (!kv.Key.StartsWith("graph|", StringComparison.Ordinal) || !kv.Value.UsesWeb(web) || !kv.Value.Has(scopes)) continue;
+                    r.Add(kv.Value.Scopes == scopes ? kv.Value : kv.Value.For(scopes));
+                }
+            }
+            return r;
+        }
+
         // Forgets the sign-in kept for the app and tenant of this one, so the next Get starts a new one. For a sign-in
         // that worked but went to an account that cannot be used, such as one of another tenant.
         public static bool Forget(WebSignIn s)

@@ -1636,7 +1636,11 @@ namespace TrackVice
         {
             bool moved = lastTenant.Length > 0 && !string.Equals(lastTenant, tid, StringComparison.OrdinalIgnoreCase);
             lastTenant = tid;
-            if (run.SignedInElsewhere(tid)) moved = true;
+            if (run.SignedInElsewhere(tid))
+            {
+                moved = true;
+                if (run.LeftBehind.Length > 0) note.Say(SetupWizardRun.LeftBehindText(run.LeftBehind), false);
+            }
             if (moved)
             {
                 cplan = null;
@@ -2668,10 +2672,10 @@ namespace TrackVice
                     if (cmd != null) l.Add(Row(Glyphs2.Code, "Task sequence step", "Run Command Line, after Partition Disk and after Setup Windows and ConfigMgr." + (Dest == SetupDestinations.Azure ? " This command puts the customer code in smsts.log; the task sequence window (Ctrl+K: Agent in a task sequence) keeps it in the package instead." : ""), CopyButton("command", delegate { return cmd; })));
                 }
                 ScriptRow(l, "Script for the devices", state.Target == SetupWizard.TargetAutopilot || state.Target == SetupWizard.TargetGroup
-                    ? "It is in Intune already. Copy it only to run it by hand on a test PC. Customer code… in Customers shows it again."
+                    ? "It is in Intune already. Copy it only to run it by hand on a test PC." + " " + SetupPaths.CustomerCodeAgain
                     : state.Target == SetupWizard.TargetTaskSequence
-                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC. Customer code… in Customers shows it again."
-                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC. Customer code… in Customers shows it again.");
+                        ? "Not needed for the task sequence. Copy it to run it by hand on a test PC." + " " + SetupPaths.CustomerCodeAgain
+                        : "Add it to Intune as a platform script (system context, 64-bit), or run it by hand on a test PC." + " " + SetupPaths.CustomerCodeAgain);
             }
             l.Add(new SectionTitle("What was made"));
             AddMadeRows(l, null);

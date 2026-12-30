@@ -81,10 +81,22 @@ namespace TrackVice
             return status == 504 ? "Microsoft Graph did not answer in time" : "Microsoft Graph asked to wait";
         }
 
+        // The time a wait ends, as a person reads it: the hour when it is today, with the day when it is not. A wait can be
+        // as long as a day, and "at 14:32" alone would then be read as today.
+        public static string At(DateTime local, DateTime nowLocal)
+        {
+            return local.ToString(local.Date == nowLocal.Date ? "HH:mm" : "d MMM HH:mm", CultureInfo.InvariantCulture);
+        }
+
+        public static string AtLocal(DateTime utc, DateTime nowUtc)
+        {
+            return At(utc.ToLocalTime(), nowUtc.ToLocalTime());
+        }
+
         // The line of a list while Graph's wait runs: until when, that TrackVice reads again by itself, and the way to try sooner.
         public static string WaitLine(GraphWaitException w, string shared)
         {
-            return WaitWords(w.Status) + " (HTTP " + w.Status.ToString(CultureInfo.InvariantCulture) + "). TrackVice reads again at " + w.RetryAfterUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)
+            return WaitWords(w.Status) + " (HTTP " + w.Status.ToString(CultureInfo.InvariantCulture) + "). TrackVice reads again at " + AtLocal(w.RetryAfterUtc, DateTime.UtcNow)
                 + ". Refresh tries now." + (shared == null ? "" : " " + shared);
         }
 

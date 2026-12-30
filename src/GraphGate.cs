@@ -89,7 +89,7 @@ namespace TrackVice
             if (left.HasValue)
             {
                 if (p == GraphPriority.Names || left.Value > maxInline)
-                    throw new GraphWaitException(GraphClientErrors.WaitWords(BlockedStatus) + ". TrackVice reads again at " + Clock().Add(left.Value).ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ".", BlockedStatus, Clock().Add(left.Value), left.Value);
+                    throw new GraphWaitException(GraphClientErrors.WaitWords(BlockedStatus) + ". TrackVice reads again at " + GraphClientErrors.AtLocal(Clock().Add(left.Value), Clock()) + ".", BlockedStatus, Clock().Add(left.Value), left.Value);
                 Sleep(left.Value);
             }
             if (p != GraphPriority.Names) return;

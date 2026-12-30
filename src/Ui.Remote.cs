@@ -102,7 +102,8 @@ namespace TrackVice
             desc.AutoSize = false;
             desc.Location = new Point(Dpi.S(24), Dpi.S(44));
             desc.Size = new Size(Dpi.S(1000), Dpi.S(34));
-            desc.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            // As wide as the window, so that the text goes on a second line in a narrow one and is not cut off.
+            head.Resize += delegate { desc.Width = Math.Max(Dpi.S(200), head.ClientSize.Width - Dpi.S(48)); };
             desc.Font = Fonts.Small;
             desc.Text = kind == Intune
                 ? "Autopilot deployments as Intune reports them, read-only through Microsoft Graph. Intune only knows what the devices have reported, so it lags behind the device and has no log lines."
@@ -200,6 +201,7 @@ namespace TrackVice
                 signIn.CodeInstead.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = signing; if (w != null) w.UseCode(); } else SignIn(true, false); });
                 signIn.Another.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = signing; if (w != null) w.UseAnotherAccount(); } else SignIn(false, true); });
                 signIn.Copy.Click += Safe.Wrap(delegate { if (code != null) { Menus.Copy(code.UserCode); signIn.Copied(); } });
+                signIn.Diag.Click += Safe.Wrap(delegate { if (signIn.DiagText.Length > 0 && Menus.Copy(signIn.DiagText)) Status(AadErrors.DiagCopied); });
                 signIn.Open.Click += Safe.Wrap(delegate { OpenSignIn(); });
                 signIn.Cancel.Click += Safe.Wrap(delegate { CancelSignIn(); });
                 signIn.Admin.Click += Safe.Wrap(delegate
@@ -403,9 +405,10 @@ namespace TrackVice
             ShowSignIn(true);
             if (state == "code") { signIn.ShowCode("GG9PRR88C", "https://login.microsoft.com/device", DateTime.UtcNow.AddMinutes(15)); signIn.Opened(true, true); }
             else if (state == "browser") signIn.ShowBrowser("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize", DateTime.UtcNow.AddMinutes(3));
-            else if (state == "error") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS65001: The user or administrator has not consented to use the application.", "", "", GraphClient.Scope));
-            else if (state == "error-policy") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS53003: Access has been blocked by Conditional Access policies.", "", "", GraphClient.Scope));
-            else if (state == "error-tenant") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS90002: Tenant 'contoso.example' not found.", "contoso.example", "", GraphClient.Scope));
+            else if (state == "error") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS65001: The user or administrator has not consented to use the application.", "", "", GraphClient.Scope), AadErrors.Diagnostics("AADSTS65001: The user or administrator has not consented to use the application.", "", "", GraphClient.Scope, DateTime.UtcNow));
+            else if (state == "error-policy") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS53003: Access has been blocked by Conditional Access policies.", "", "", GraphClient.Scope), AadErrors.Diagnostics("AADSTS53003: Access has been blocked by Conditional Access policies.", "", "", GraphClient.Scope, DateTime.UtcNow));
+            else if (state == "error-tenant") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS90002: Tenant 'contoso.example' not found.", "contoso.example", "", GraphClient.Scope), AadErrors.Diagnostics("AADSTS90002: Tenant 'contoso.example' not found.", "contoso.example", "", GraphClient.Scope, DateTime.UtcNow));
+            else if (state == "error-unknown") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS50199: For security reasons, user confirmation is required for this request. Please repeat the request allowing user interaction.\r\nTrace ID: 3f1c2b7a-5d4e-4f6a-9b8c-0a1b2c3d4e00\r\nCorrelation ID: 7e6d5c4b-3a2f-4e1d-8c9b-0f1e2d3c4b00\r\nTimestamp: 2026-12-29 09:14:02Z", "", "", GraphClient.Scope), "TrackVice diagnostics, sign-in to Intune");
             else if (state == "list-cut")
             {
                 // The list when Intune has more pages than were read, with both buttons that show only then or after a failure.
@@ -563,7 +566,8 @@ namespace TrackVice
                     Ui(delegate
                     {
                         if (attempt != mine) return;
-                        signIn.ShowError(AadErrors.PanelWithAdmin(ex.Message, Prefs.Get("GraphTenant", ""), g.ClientId, g.Scopes));
+                        string tenantSet = Prefs.Get("GraphTenant", "");
+                        signIn.ShowError(AadErrors.PanelWithAdmin(ex.Message, tenantSet, g.ClientId, g.Scopes), AadErrors.Diagnostics(ex.Message, tenantSet, g.ClientId, g.Scopes, DateTime.UtcNow));
                     });
                 }
             });
@@ -910,6 +914,9 @@ namespace TrackVice
         public readonly FlatButton Another = new FlatButton("Use another account", null);
         // Copy message to admin: in every state of the panel, from before the first try.
         public readonly FlatButton Admin = new FlatButton(AdminConsent.CopyLabel, null);
+        // Copy diagnostics: after a sign-in that failed, Microsoft's whole answer for an administrator. Empty: no button.
+        public readonly FlatButton Diag = new FlatButton("Copy diagnostics", null);
+        public string DiagText = "";
         int mode;
 
         public int Mode
@@ -937,7 +944,10 @@ namespace TrackVice
             Admin.Compact = true;
             Admin.AutoWidth();
             Admin.Width += Dpi.S(8);
-            foreach (FlatButton b in new FlatButton[] { Main, Copy, Open, Cancel, CodeInstead, Another, Admin }) Controls.Add(b);
+            Diag.Compact = true;
+            Diag.AutoWidth();
+            Diag.Width += Dpi.S(8);
+            foreach (FlatButton b in new FlatButton[] { Main, Copy, Open, Cancel, CodeInstead, Another, Admin, Diag }) Controls.Add(b);
             anim.Interval = 60;
             anim.Tick += delegate
             {
@@ -976,6 +986,7 @@ namespace TrackVice
             CodeInstead.Visible = Another.Visible = m == Start || m == Error || m == Browser;
             Cancel.Visible = m == Code || m == Working || m == Browser;
             Admin.Visible = true;
+            Diag.Visible = m == Error && DiagText.Length > 0;
             Place();
             Invalidate();
         }
@@ -1004,7 +1015,14 @@ namespace TrackVice
 
         public void ShowError(string message)
         {
+            ShowError(message, "");
+        }
+
+        // diagnostics: what Copy diagnostics gives, or empty for an error that has nothing more to tell.
+        public void ShowError(string message, string diagnostics)
+        {
             error = message ?? "";
+            DiagText = diagnostics ?? "";
             Show(Error);
         }
 
@@ -1066,7 +1084,7 @@ namespace TrackVice
             int markH = mode == Code || mode == Working || mode == Browser ? 0 : Dpi.S(56) + Dpi.S(14);
             int headH = Fonts.Title.Height + Dpi.S(8);
             int codeH = mode == Code ? Dpi.S(76) + Dpi.S(18) : 0;
-            int btnH = mode == Working ? 0 : mode == Start || mode == Error ? Dpi.S(38) + Dpi.S(8) + Another.Height + Dpi.S(18) : Dpi.S(38) + Dpi.S(18);
+            int btnH = mode == Working ? 0 : mode == Start || mode == Error ? Dpi.S(38) + Dpi.S(8) + Another.Height + Dpi.S(18) + (mode == Error && DiagText.Length > 0 ? Diag.Height + Dpi.S(8) : 0) : Dpi.S(38) + Dpi.S(18);
             // Under the waiting line and Cancel: Copy message to admin.
             int footH = mode == Start ? Draw.WrapHeight(Small1, Fonts.Small, w) : mode == Code || mode == Working || mode == Browser ? Dpi.S(56) + Cancel.Height + Dpi.S(8) : 0;
             int total = markH + headH + leadH + Dpi.S(18) + codeH + btnH + footH;
@@ -1092,6 +1110,8 @@ namespace TrackVice
                 Another.Location = new Point(cx - w / 2, y);
                 CodeInstead.Location = new Point(Another.Right + gap, y);
                 Admin.Location = new Point(CodeInstead.Right + gap, y);
+                // On a line of its own, so the row above stays as wide as it is without it.
+                if (Diag.Visible) Diag.Location = new Point(cx - Diag.Width / 2, y + Another.Height + Dpi.S(8));
             }
             if (mode == Browser)
             {

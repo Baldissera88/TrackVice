@@ -458,27 +458,28 @@ namespace TrackVice
             if (checkedLive || !live) return;
             checkedLive = true;
             IWeb web = YourStorageUi.Web;
-            if (!SignIns.Has(web, null, "", IntuneSetup.Scopes)) return;
-            WebSignIn g = SignIns.Get(web, null, "", IntuneSetup.Scopes);
-            if (!g.SignedIn) return;
-            string tenant;
-            try { tenant = AddCustomerRun.TenantOf(g.HeldToken()) ?? ""; }
-            catch (Exception) { return; }
-            List<CustomerWay> check = ways.All.FindAll(delegate (CustomerWay x) { return CustomerWays.CanCheckIntune(x, tenant); });
-            if (check.Count == 0) return;
+            // Every sign-in of this run counts: Set up a customer keeps one under the tenant of its customer. Each is asked
+            // only about the customers whose script was added in its own tenant.
+            List<LiveCheck> checks = CustomerWays.LiveChecks(ways.All, SignIns.GraphHeld(web, IntuneSetup.Scopes), delegate (WebSignIn g) { return AddCustomerRun.TenantOf(g.HeldToken()); });
+            if (checks.Count == 0) return;
             System.Threading.Thread th = new System.Threading.Thread(delegate ()
             {
                 Dictionary<string, bool?> got = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
-                try
+                foreach (LiveCheck one in checks)
                 {
-                    List<Dictionary<string, object>> scripts = new IntuneSetup(web, g.Token).ListScripts();
-                    foreach (CustomerWay x in check)
+                    // A tenant that does not answer says nothing about the others.
+                    try
                     {
-                        FoundScript found = ScriptNames.Pick(scripts, x.Customer, x.ScriptId);
-                        got[x.Customer] = CustomerWays.IntuneThere(x, tenant, found == null ? "" : found.Id);
+                        List<Dictionary<string, object>> scripts = new IntuneSetup(web, one.SignIn.Token).ListScripts();
+                        foreach (CustomerWay x in one.Customers)
+                        {
+                            FoundScript found = ScriptNames.Pick(scripts, x.Customer, x.ScriptId);
+                            got[x.Customer] = CustomerWays.IntuneThere(x, one.Tenant, found == null ? "" : found.Id);
+                        }
                     }
+                    catch (Exception) { }
                 }
-                catch (Exception) { return; }
+                if (got.Count == 0) return;
                 try
                 {
                     BeginInvoke((MethodInvoker)delegate
