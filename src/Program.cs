@@ -140,11 +140,37 @@ namespace TrackVice
                 Console.WriteLine();
                 return Cli.Run(args);
             }
+            // The names Report a problem takes out of an error are taken out of errors.log as well.
+            ErrorLog.Names = delegate
+            {
+                List<string> names = new List<string>();
+                names.Add(Environment.MachineName);
+                names.Add(Environment.UserName);
+                names.Add(Environment.UserDomainName);
+                try { foreach (Customer c in CustomerUi.Book.All) names.Add(c.Name); }
+                catch (Exception) { }
+                return names;
+            };
+            string[] startArgs = args;
             AppDomain.CurrentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
             {
                 Exception ex = e.ExceptionObject as Exception;
                 Telemetry.Crash(ex);
-                MessageBox.Show(LaunchGuard.Details(ex), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                // Something is left to look at and to send: errors.log on this PC (ErrorLog). The next start offers it.
+                ErrorLog.Write(ErrorLog.CrashKind, ex, DateTime.Now, Version);
+                // A wall screen starts again once instead of staying on a box nobody closes.
+                if (ErrorLog.ShouldRestart(startArgs))
+                {
+                    try
+                    {
+                        System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath, ErrorLog.RestartArgs(startArgs));
+                        psi.UseShellExecute = false;
+                        System.Diagnostics.Process.Start(psi).Dispose();
+                        Environment.Exit(1);
+                    }
+                    catch (Exception) { }
+                }
+                MessageBox.Show(LaunchGuard.Details(ex) + ErrorLog.BoxNote(), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
             StartTrace.Begin();
             StartTrace.Mark("main");
@@ -171,8 +197,13 @@ namespace TrackVice
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
                 Telemetry.Crash(e.Exception);
+                // Safe.Report writes it to errors.log; without a window to report to, it is written here.
                 if (Safe.Reporter != null) Safe.Report(e.Exception);
-                else MessageBox.Show(LaunchGuard.Message(e.Exception), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else
+                {
+                    ErrorLog.Write(ErrorLog.ErrorKind, e.Exception, DateTime.Now, Version);
+                    MessageBox.Show(LaunchGuard.Message(e.Exception), "TrackVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             };
 
             if (args.Length == 2 && string.Equals(args[0], "--report-demo", StringComparison.OrdinalIgnoreCase)) return CustomerReportDemo.Write(args[1]);
@@ -228,8 +259,32 @@ namespace TrackVice
             ShownPath.Pretend = o.Demo != null || o.Shot != null;
             if (o.Shot != null) { WatchPrefs.Current.ReadOnly = true; MobilePrefs.Current.ReadOnly = true; }
             StartTrace.Mark("arguments");
+            // TrackVice ended unexpectedly the last time: this start says so once, and where the log of it is. Not in a
+            // picture or a demo, and on a wall screen as a line in the status bar instead of a box.
+            string crashed = o.Shot == null && o.Demo == null ? ErrorLog.PendingCrash() : null;
             using (MainForm f = new MainForm(o))
             {
+                if (crashed != null)
+                {
+                    bool wall = o.Wall;
+                    f.Shown += delegate
+                    {
+                        try
+                        {
+                            f.BeginInvoke((MethodInvoker)delegate
+                            {
+                                ErrorLog.MarkOffered(crashed);
+                                if (wall) { Safe.Say(ErrorLog.OfferText(crashed)); return; }
+                                if (MessageBox.Show(f, ErrorLog.OfferText(crashed) + "\r\n\r\nOpen the folder with the file?", "TrackVice", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                                {
+                                    string show = LaunchGuard.ExplorerArgument(ErrorLog.Folder);
+                                    try { if (show != null) System.Diagnostics.Process.Start(LaunchGuard.ExplorerPath, show); } catch (Exception) { }
+                                }
+                            });
+                        }
+                        catch (Exception) { }
+                    };
+                }
                 StartTrace.Mark("window built");
                 Application.Run(f);
             }
