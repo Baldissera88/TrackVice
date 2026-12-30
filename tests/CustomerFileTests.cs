@@ -46,8 +46,8 @@ namespace TrackVice.Tests
             bool refused = false;
             try { CustomerFile.Seal(json, "short"); } catch (ArgumentException) { refused = true; }
             T.Check(refused, "short password refused");
-            T.Check(CustomerFile.PasswordProblem("1234567") != null, "password problem for 7 characters");
-            T.Check(CustomerFile.PasswordProblem("12345678") == null, "no problem for 8 characters");
+            T.Check(CustomerFile.PasswordProblem("12345678901") != null, "password problem for 11 characters");
+            T.Check(CustomerFile.PasswordProblem("123456789012") == null, "no problem for 12 characters");
 
             byte[] again = CustomerFile.Seal(json, Pw, Old);
             bool same = again.Length == sealedData.Length;
