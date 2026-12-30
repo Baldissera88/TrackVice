@@ -816,7 +816,7 @@ namespace TrackVice
         public string ThrottleLine()
         {
             if (list == null || !list.Throttled) return "";
-            string at = list.WaitUntilUtc > DateTime.MinValue ? " Reads again at " + Local(list.WaitUntilUtc).ToString("HH:mm", CultureInfo.InvariantCulture) + "." : "";
+            string at = list.WaitUntilUtc > DateTime.MinValue ? " Reads again at " + GraphClientErrors.At(Local(list.WaitUntilUtc), Local(NowUtc)) + "." : "";
             return GraphClientErrors.WaitWords(list.WaitStatus) + "." + at + " Refresh tries now." + (string.IsNullOrEmpty(SharedLimit) ? "" : " " + SharedLimit);
         }
 
@@ -1072,7 +1072,7 @@ namespace TrackVice
         // that one read was used, with what the person can do.
         public string PartWaitText(MobilePart p)
         {
-            string at = p.WaitUntilUtc.HasValue ? Local(p.WaitUntilUtc.Value).ToString("HH:mm", CultureInfo.InvariantCulture) : "";
+            string at = p.WaitUntilUtc.HasValue ? GraphClientErrors.At(Local(p.WaitUntilUtc.Value), Local(NowUtc)) : "";
             string words = GraphClientErrors.WaitWords(p.WaitStatus);
             if (!p.Retried) return words + "." + (at.Length > 0 ? " Reads again at " + at + "." : "");
             return words + (at.Length > 0 && p.WaitStatus != 504 ? " until " + at : "") + ". Refresh this reads it now.";
@@ -1187,7 +1187,7 @@ namespace TrackVice
 
         public string WaitNote(DateTime untilUtc)
         {
-            return "Microsoft Graph asked to wait. Reading again at " + Local(untilUtc).ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
+            return "Microsoft Graph asked to wait. Reading again at " + GraphClientErrors.At(Local(untilUtc), Local(NowUtc)) + ".";
         }
 
         // The diagnostics of a phone for the clipboard: endpoints without ids, statuses, Graph's codes and words. No phone,

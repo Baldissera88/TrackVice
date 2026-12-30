@@ -1197,9 +1197,9 @@ namespace TrackVice
             return null;
         }
 
-        static string WaitText(DateTime untilUtc, int status)
+        string WaitText(DateTime untilUtc, int status)
         {
-            return GraphClientErrors.WaitWords(status) + ". Reads again at " + untilUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) + ".";
+            return GraphClientErrors.WaitWords(status) + ". Reads again at " + GraphClientErrors.AtLocal(untilUtc, Clock()) + ".";
         }
 
         static string Say(Exception ex)

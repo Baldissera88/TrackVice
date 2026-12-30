@@ -193,10 +193,10 @@ namespace TrackVice
             }
         }
 
-        static string Why(GraphException ex)
+        string Why(GraphException ex)
         {
             GraphWaitException w = ex as GraphWaitException;
-            if (w != null) return GraphClientErrors.WaitWords(w.Status) + ". Read on at " + w.RetryAfterUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (w != null) return GraphClientErrors.WaitWords(w.Status) + ". Read on at " + GraphClientErrors.AtLocal(w.RetryAfterUtc, Clock());
             return (ex.Message ?? "").Trim().TrimEnd('.') + ". The next read goes on there";
         }
 

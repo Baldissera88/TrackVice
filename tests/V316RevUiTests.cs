@@ -40,6 +40,7 @@ namespace TrackVice.Tests
             EveryCodeHasAStep();
             Diagnostics();
             LeftBehind();
+            LongWait();
             Words();
             Wiring();
         }
@@ -253,6 +254,27 @@ namespace TrackVice.Tests
             T.Check(t.Contains("stnorthwindtv01") && t.Contains("stays there") && t.Contains("delete it in the Azure portal"), "left: what it is and what to do with it: " + t);
             r.State.StorageTenant = TenantA;
             T.Check(r.SignedInElsewhere(TenantB) && r.LeftBehind == "", "left: a tenant that was only signed in to, with nothing made, leaves nothing");
+        }
+
+        // Microsoft Graph may ask to wait for up to a day: a time on another day is written with its day.
+        static void LongWait()
+        {
+            DateTime now = new DateTime(2026, 12, 29, 14, 0, 0, DateTimeKind.Local);
+            T.Eq("14:32", GraphClientErrors.At(now.AddMinutes(32), now), "wait: today, the hour is enough");
+            T.Eq("30 Dec 13:00", GraphClientErrors.At(now.AddHours(23), now), "wait: tomorrow has its day");
+            T.Eq("30 Dec 00:05", GraphClientErrors.At(now.Date.AddDays(1).AddMinutes(5), now), "wait: just after midnight is another day too");
+            DateTime utc = DateTime.UtcNow, until = utc.AddHours(26);
+            GraphWaitException w = new GraphWaitException("x", 429, until, TimeSpan.FromHours(26));
+            string line = GraphClientErrors.WaitLine(w, null);
+            T.Check(line.Contains("reads again at " + until.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture) + ".") && line.Contains("Refresh tries now"), "wait: the line of the Autopilot list has the day and the way to try sooner: " + line);
+            GraphGate gate = new GraphGate();
+            DateTime t = new DateTime(2026, 12, 29, 9, 0, 0, DateTimeKind.Utc);
+            gate.Clock = delegate { return t; };
+            gate.Block(TimeSpan.FromHours(20), 429);
+            string said = "";
+            try { gate.Enter(GraphPriority.Names, TimeSpan.Zero); }
+            catch (GraphWaitException ex) { said = ex.Message; }
+            T.Check(said.Contains("reads again at " + GraphClientErrors.AtLocal(t.AddHours(20), t)) && said.Length > 0, "wait: a read that is held back says the same time: " + said);
         }
 
         sealed class PlainProtector : ICustomerProtector
