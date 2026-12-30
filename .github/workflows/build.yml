@@ -30,6 +30,11 @@ jobs:
           chmod +x *.sh tests/*.sh
           ./build.sh
 
+      # The hash of the exe built here from this commit, in the log for anyone to read. It is the hash of the
+      # artifact kept below: a released TrackVice.exe with the same hash is this build of this commit.
+      - name: Print the SHA-256 of TrackVice.exe
+        run: sha256sum TrackVice.exe
+
       - name: Run tests
         run: ./tests/run.sh
 
