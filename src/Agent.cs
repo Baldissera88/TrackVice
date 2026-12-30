@@ -458,20 +458,31 @@ namespace TrackVice
         public string OtherWriterName;
         public DateTime OtherWriterUtc;
 
-        sealed class ChangedByOther : Exception { }
+        sealed class ChangedByOther : Exception
+        {
+            // The storage said the file is not there (404) instead of "not that one" (412).
+            public bool Gone;
+        }
+
+        void NoteOther(string name)
+        {
+            OtherWriter++;
+            OtherWriterName = name;
+            OtherWriterUtc = DateTime.UtcNow;
+        }
 
         public void Put(string name, byte[] data, Dictionary<string, string> meta)
         {
             string expect;
             lock (wrote) wrote.TryGetValue(name, out expect);
             try { PutOnce(name, data, meta, expect); }
-            catch (ChangedByOther)
+            catch (ChangedByOther other)
             {
-                OtherWriter++;
-                OtherWriterName = name;
-                OtherWriterUtc = DateTime.UtcNow;
                 lock (wrote) wrote.Remove(name);
+                // "Not found" can also be the container: then the second try fails as well, and nothing is counted.
+                if (!other.Gone) NoteOther(name);
                 PutOnce(name, data, meta, null);
+                if (other.Gone) NoteOther(name);
             }
         }
 
@@ -508,10 +519,14 @@ namespace TrackVice
             catch (WebException ex)
             {
                 HttpWebResponse no = ex.Response as HttpWebResponse;
-                if (ifMatch != null && no != null && (int)no.StatusCode == 412)
+                // 412: the file is not the one this store wrote. 404 to a conditional write: it was removed (a lifecycle
+                // rule, a clean-up), which must not read as "the container was not found" and stop the uploads for an hour.
+                if (ifMatch != null && no != null && ((int)no.StatusCode == 412 || (int)no.StatusCode == 404))
                 {
+                    ChangedByOther other = new ChangedByOther();
+                    other.Gone = (int)no.StatusCode == 404;
                     try { no.Close(); } catch (Exception) { }
-                    throw new ChangedByOther();
+                    throw other;
                 }
                 throw ExplainUpload(ex);
             }
