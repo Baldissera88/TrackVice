@@ -1096,7 +1096,7 @@ namespace TrackVice
             if (problem.Admin.Length > 0)
             {
                 string text = problem.Admin;
-                FlatButton copy = SmallButton(AdminConsent.CopyLabel, delegate { Menus.Copy(text); note.Say(AdminConsent.Copied, false); });
+                FlatButton copy = SmallButton(AdminConsent.CopyLabel, delegate { AdminCopy.CopyText(text); note.Say(AdminConsent.Copied, false); });
                 b.Add(copy);
             }
             if (problem.StorageGone && Dest == SetupDestinations.Azure)

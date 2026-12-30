@@ -10,7 +10,16 @@ namespace TrackVice
     {
         public static bool Copy(string tenant, string clientId, string scopes)
         {
-            return Menus.Copy(AdminConsent.Message(tenant, string.IsNullOrEmpty(clientId) ? GraphClient.DefaultClientId : clientId, scopes));
+            return CopyText(AdminConsent.Message(tenant, string.IsNullOrEmpty(clientId) ? GraphClient.DefaultClientId : clientId, scopes));
+        }
+
+        // Copies a message made by AdminConsent.Message. When its link is for an app that is not one of Microsoft's two,
+        // the window says so first: only the person at this PC can know whose app registration that client ID is.
+        public static bool CopyText(string message)
+        {
+            string warn = AdminConsent.OwnAppWarning(AdminConsent.ClientOf(message));
+            if (warn != null) MessageBox.Show(Form.ActiveForm, warn, AdminConsent.CopyLabel, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return Menus.Copy(message);
         }
     }
 

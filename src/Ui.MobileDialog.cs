@@ -91,7 +91,7 @@ namespace TrackVice
                 string link = PortalLinks.Intune(id) ?? "https://intune.microsoft.com/";
                 OpenLink(link);
             };
-            h.Copy = delegate (string text) { if (Menus.Copy(text)) Status("Copied to the clipboard."); };
+            h.Copy = delegate (string text) { if (AdminCopy.CopyText(text)) Status("Copied to the clipboard."); };
             h.Status = delegate (string text) { Status(text); };
             return h;
         }
