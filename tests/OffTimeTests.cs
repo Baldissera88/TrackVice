@@ -286,8 +286,8 @@ namespace TrackVice.Tests
             t.ApplyAll(w.Add(all));
             Finder.Run(s, At(9, 59, 0), true);
             T.Check(!s.Findings.Exists(delegate (Finding f) { return f.Kind == FindingKinds.Stuck; }), "Rules: no No progress finding for the time the device was off");
-            Finder.Run(s, At(10, 20, 0), true);
-            T.Check(s.Findings.Exists(delegate (Finding f) { return f.Kind == FindingKinds.Stuck && f.ItemKey == IntuneKeys.App(Office); }), "Rules: No progress again 15 min after the start");
+            Finder.Run(s, At(10, 45, 0), true);
+            T.Check(s.Findings.Exists(delegate (Finding f) { return f.Kind == FindingKinds.Stuck && f.ItemKey == IntuneKeys.App(Office); }), "Rules: No progress again when Office has been silent for twice its usual time after the start");
 
             // The agent's alerts: nothing is sent for the night, and the finish says 26 min.
             Session whole = Whole();

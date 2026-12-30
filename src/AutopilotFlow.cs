@@ -94,7 +94,7 @@ namespace TrackVice
                 Item i = s.Find(f.ItemKey);
                 if (i == null) return false;
                 TimeSpan quiet = nowUtc - i.LastUtc - Overlap(i.LastUtc, nowUtc, from, end);
-                return quiet <= Finder.StuckAfter;
+                return quiet <= Finder.QuietFor(i);
             });
         }
 

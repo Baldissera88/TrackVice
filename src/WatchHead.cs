@@ -133,6 +133,8 @@ namespace TrackVice
             if (TsOutcome.HasFailure(s)) return State.Failed;
             if (total > 0 && complete == total) return State.Succeeded;
             if (total > 0) return State.Pending;
+            // Nothing was set up on the device, and an event says why.
+            if (FindingsEnroll.Blocks(s) != null) return State.Failed;
             return State.Unknown;
         }
 
@@ -151,6 +153,7 @@ namespace TrackVice
             if (overall == State.Failed)
             {
                 Item f = FirstFailed(s);
+                if (f == null && s.Items.Count == 0 && FindingsEnroll.Blocks(s) != null) return FindingsEnroll.Blocks(s).Title;
                 if (f != null && f.Key == SccmFeed.RunKey) return "The task sequence failed";
                 if (f != null) return ExpectedApps.TitleOf(f) + " failed";
                 return TsOutcome.Failed(s) ? "The task sequence failed" : "The deployment failed";
@@ -205,7 +208,11 @@ namespace TrackVice
                 if (i == layout.HiddenRun) continue;
                 if (!ts.Has(i)) onlyTs = false;
             }
-            if (total == 0) return "Nothing has been seen on this device yet.";
+            if (total == 0)
+            {
+                Finding why = FindingsEnroll.Blocks(s);
+                return why != null ? why.Message + (why.Hint != null ? " What to do is on the Findings tab." : "") : "Nothing has been seen on this device yet.";
+            }
             List<string> parts = new List<string>();
             if (overall == State.Failed)
             {
@@ -535,8 +542,19 @@ namespace TrackVice
             }
             if (string.IsNullOrEmpty(e.Todo) && i.State == State.Failed)
             {
-                string hint = i.ExitCode.HasValue ? Errors.Hint(i.ExitCode.Value) : null;
+                string hint = i.ExitCode.HasValue ? Errors.HintOrOwn(i.ExitCode.Value) : null;
                 e.Todo = hint ?? (i.LogFile != null ? "Open the log of this item and read the lines around the error." : null);
+            }
+            // A hint that begins with the cause: the cause belongs to what happened, as in the classic layout.
+            if (i.State == State.Failed && !string.IsNullOrEmpty(e.Todo))
+            {
+                string why, todo;
+                DetailText.SplitHint(e.Todo, out why, out todo);
+                if (!string.IsNullOrEmpty(why) && !string.IsNullOrEmpty(todo))
+                {
+                    if ((e.What ?? "").IndexOf(why.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) < 0) e.What = (string.IsNullOrEmpty(e.What) ? "" : e.What + " ") + "Likely why: " + why;
+                    e.Todo = todo;
+                }
             }
             return e;
         }

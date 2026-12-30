@@ -283,7 +283,7 @@ namespace TrackVice
                 if (i == null) return false;
                 if (i.Kind == Kinds.Restart) return true;
                 TimeSpan quiet = nowUtc - i.LastUtc - o.Within(i.LastUtc, nowUtc);
-                return quiet <= Finder.StuckAfter;
+                return quiet <= Finder.QuietFor(i);
             });
         }
 
