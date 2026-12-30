@@ -269,31 +269,87 @@ namespace TrackVice
             File.Move(tmp, path);
         }
 
+        // The summary of an upload as its .meta file had it, kept by the size and time of that file: a list of 2,000
+        // uploads on a share then opens only the .meta files that are new or were written since, not all of them each time.
+        sealed class KeptMeta
+        {
+            public long Size;
+            public DateTime ModifiedUtc;
+            public Dictionary<string, string> Values;
+        }
+
+        static readonly Dictionary<string, KeptMeta> metaKept = new Dictionary<string, KeptMeta>(StringComparer.OrdinalIgnoreCase);
+        const int MaxMetaKept = 20000;
+        // How many .meta files were opened, for the tests.
+        public static int MetaReads;
+
+        // Forgets what was kept for a folder, after files were deleted there.
+        public static void ForgetMeta(string folder)
+        {
+            string top = (folder ?? "").TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            lock (metaKept)
+            {
+                List<string> drop = new List<string>();
+                foreach (string k in metaKept.Keys) if (k.StartsWith(top, StringComparison.OrdinalIgnoreCase)) drop.Add(k);
+                foreach (string k in drop) metaKept.Remove(k);
+            }
+        }
+
+        static Dictionary<string, string> MetaOf(FileInfo meta)
+        {
+            long size = meta.Length;
+            DateTime at = meta.LastWriteTimeUtc;
+            KeptMeta k;
+            lock (metaKept)
+            {
+                if (metaKept.TryGetValue(meta.FullName, out k) && k.Size == size && k.ModifiedUtc == at) return k.Values;
+            }
+            Dictionary<string, string> v = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Interlocked.Increment(ref MetaReads);
+            foreach (string line in File.ReadAllLines(meta.FullName))
+            {
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                try { v[line.Substring(0, eq)] = Uri.UnescapeDataString(line.Substring(eq + 1)); }
+                catch (UriFormatException) { v[line.Substring(0, eq)] = line.Substring(eq + 1); }
+            }
+            k = new KeptMeta();
+            k.Size = size;
+            k.ModifiedUtc = at;
+            k.Values = v;
+            lock (metaKept)
+            {
+                if (metaKept.Count >= MaxMetaKept) metaKept.Clear();
+                metaKept[meta.FullName] = k;
+            }
+            return v;
+        }
+
         public List<StoreEntry> List(string prefix)
         {
             List<StoreEntry> l = new List<StoreEntry>();
             if (!Directory.Exists(root)) throw new StoreException("The folder " + root + " was not found.");
             string dir = PathOf(prefix.TrimEnd('/'));
             if (!Directory.Exists(dir)) return l;
-            foreach (string f in Directory.GetFiles(dir))
+            // One pass over the folder gives the name, size and time of every file, the .meta files among them: no
+            // question to the file server per upload.
+            FileInfo[] files = new DirectoryInfo(dir).GetFiles();
+            Dictionary<string, FileInfo> metas = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (FileInfo f in files)
+                if (f.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) metas[f.Name] = f;
+            foreach (FileInfo fi in files)
             {
-                if (f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                if (fi.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
                 StoreEntry e = new StoreEntry();
-                e.Name = prefix.TrimEnd('/') + "/" + Path.GetFileName(f);
+                e.Name = prefix.TrimEnd('/') + "/" + fi.Name;
                 try
                 {
-                    FileInfo fi = new FileInfo(f);
                     e.ModifiedUtc = fi.LastWriteTimeUtc;
                     e.Size = fi.Length;
                     e.ETag = StoreVersion.OfFile(fi.Length, fi.LastWriteTimeUtc);
-                    if (File.Exists(f + ".meta") && new FileInfo(f + ".meta").Length <= Stores.MaxMeta)
-                        foreach (string line in File.ReadAllLines(f + ".meta"))
-                        {
-                            int eq = line.IndexOf('=');
-                            if (eq <= 0) continue;
-                            try { e.Meta[line.Substring(0, eq)] = Uri.UnescapeDataString(line.Substring(eq + 1)); }
-                            catch (UriFormatException) { e.Meta[line.Substring(0, eq)] = line.Substring(eq + 1); }
-                        }
+                    FileInfo meta;
+                    if (metas.TryGetValue(fi.Name + ".meta", out meta) && meta.Length <= Stores.MaxMeta)
+                        foreach (KeyValuePair<string, string> kv in MetaOf(meta)) e.Meta[kv.Key] = kv.Value;
                 }
                 catch (IOException) { continue; }
                 catch (UnauthorizedAccessException) { continue; }
