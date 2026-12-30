@@ -247,6 +247,9 @@ namespace TrackVice
     public sealed class LogUploads
     {
         public static readonly TimeSpan MinGap = TimeSpan.FromMinutes(10);
+        // A zip over this size is not sent in the middle of a deployment (see Cycle).
+        public const int HoldBytes = 5 * 1024 * 1024;
+        bool heldTold;
 
         readonly ISessionStore store;
         readonly string blob;
@@ -303,6 +306,15 @@ namespace TrackVice
                 if (zip == null || zip.Length > LogBundle.MaxBytes)
                 {
                     log("Logs not uploaded: nothing to send, or more than " + (LogBundle.MaxBytes / (1024 * 1024)) + " MB.");
+                    return false;
+                }
+                // A large zip goes up in the same thread as the session: on a slow line the device would look silent for
+                // as long as it takes. While the deployment runs it waits for the device to be quiet, or for the end.
+                if (!final && !idle && zip.Length > HoldBytes)
+                {
+                    pending = true;
+                    if (!heldTold) log("Logs of " + (zip.Length / (1024 * 1024)) + " MB are held until the deployment is quiet, so the uploads of its progress are not delayed.");
+                    heldTold = true;
                     return false;
                 }
                 try { store.Put(blob, zip, null); }

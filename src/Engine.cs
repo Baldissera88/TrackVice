@@ -133,7 +133,8 @@ namespace TrackVice
         TimeSpan clockLag;
 
         // How long the device has been silent, when that is longer than its agent ever waits between uploads.
-        // A running agent uploads at least every 30 seconds while something installs, and every 5 minutes when nothing does.
+        // A running agent uploads at least every 60 seconds while something installs, and every 10 minutes when nothing
+        // does (UploadCadence.ActiveBeatSeconds and IdleBeatSeconds): the limits below are 100 seconds and 12 minutes.
         public TimeSpan? Silent
         {
             get

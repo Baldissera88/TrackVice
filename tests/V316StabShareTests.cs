@@ -18,6 +18,7 @@ namespace TrackVice.Tests
                 Listing(dir);
                 Clean(dir);
                 Lines();
+                LargeLogs();
             }
             finally
             {
@@ -114,6 +115,51 @@ namespace TrackVice.Tests
             string ui = File.ReadAllText(Path.Combine("src", "Ui.SetupCheck.cs"));
             T.Check(ui.Contains("if (!demo && place == SetupCheck.PlaceShare)") && ui.Contains("ShareCleanUp.Run(customer.AgentLocation.Trim(), Retention.SessionDays(customer), DateTime.UtcNow)"), "clean-up: Check my setup runs it for a share, with the customer's days kept, and never in a demo");
             T.Check(ui.IndexOf("ShareCleanUp.Run(", StringComparison.Ordinal) < ui.IndexOf("sessions = store.List(AgentData.Prefix)", StringComparison.Ordinal), "clean-up: before the uploads are listed");
+        }
+
+        // R4-13: a large zip of logs does not go up in the middle of a deployment.
+        sealed class CountStore : ISessionStore
+        {
+            public int Puts;
+            public string Title { get { return "store"; } }
+            public void Put(string name, byte[] data, Dictionary<string, string> meta) { Puts++; }
+            public List<StoreEntry> List(string prefix) { return new List<StoreEntry>(); }
+            public byte[] Get(string name) { return null; }
+        }
+
+        static void LargeLogs()
+        {
+            CountStore store = new CountStore();
+            List<string> log = new List<string>();
+            byte[] zip = new byte[LogUploads.HoldBytes + 1];
+            LogUploads up = new LogUploads(store, "sessions/0123456789abcdef0123456789abcdef.json.gz", delegate (Session x) { return zip; }, delegate (string t) { log.Add(t); });
+            Session s = new Session();
+            Item failed = new Item();
+            failed.Key = "intune:1";
+            failed.State = State.Failed;
+            Item running = new Item();
+            running.Key = "intune:2";
+            running.State = State.Installing;
+            s.Items.Add(failed);
+            s.Items.Add(running);
+            T.Check(!up.Cycle(s, false, false, Now) && store.Puts == 0, "large logs: not sent at the first failure while the deployment runs");
+            T.Check(log.Count == 1 && log[0].StartsWith("Logs of 5 MB are held until the deployment is quiet"), "large logs: the log says why: " + (log.Count > 0 ? log[0] : ""));
+            up.Cycle(s, false, false, Now.AddMinutes(11));
+            T.Check(store.Puts == 0 && log.Count == 1, "large logs: still held, and said once");
+            running.State = State.Succeeded;
+            T.Check(up.Cycle(s, true, false, Now.AddMinutes(22)) && store.Puts == 1, "large logs: sent once the device is quiet");
+
+            // A small zip goes up at the first failure, as before; and the last upload sends a large one whatever runs.
+            CountStore store2 = new CountStore();
+            byte[] small = new byte[4096];
+            LogUploads up2 = new LogUploads(store2, "sessions/0123456789abcdef0123456789abcdef.json.gz", delegate (Session x) { return small; }, null);
+            running.State = State.Installing;
+            T.Check(up2.Cycle(s, false, false, Now) && store2.Puts == 1, "small logs: sent at the first failure");
+            CountStore store3 = new CountStore();
+            LogUploads up3 = new LogUploads(store3, "sessions/0123456789abcdef0123456789abcdef.json.gz", delegate (Session x) { return zip; }, null);
+            T.Check(up3.Cycle(s, false, true, Now) && store3.Puts == 1, "large logs: the last upload sends them");
+            string engine = File.ReadAllText(Path.Combine("src", "Engine.cs"));
+            T.Check(engine.Contains("every 60 seconds while something installs, and every 10 minutes when nothing") && UploadCadence.ActiveBeatSeconds == 60 && UploadCadence.IdleBeatSeconds == 600, "silent: the comment states the heartbeats the agent has");
         }
 
         static void Lines()
