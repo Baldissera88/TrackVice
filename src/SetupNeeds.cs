@@ -24,7 +24,10 @@ namespace TrackVice
     {
         public const string ConsentWho = "A Global Administrator, Privileged Role Administrator, Cloud Application Administrator or Application Administrator of the tenant";
         public const string AzureWho = "An Owner of the subscription";
+        // For an app registration of one's own, whose permissions are on its list.
         public const string ConsentWhere = "In the Microsoft Entra admin center, open Enterprise apps, the app and Permissions, and choose Grant admin consent.";
+        // For Microsoft's own apps: the page above grants only what is on the app's list already, and the wanted permission is often not.
+        public const string ConsentLink = "Send them the text of \"" + AdminConsent.CopyLabel + "\": its link approves exactly these permissions.";
         public const string IntuneRole = "Intune Administrator, or an Intune role that can add and assign platform scripts";
         public const string IntuneRoleWho = "A Global Administrator or Privileged Role Administrator gives the Microsoft Entra role Intune Administrator (Roles and administrators in the Microsoft Entra admin center). An Intune Role Administrator gives an Intune role (Tenant administration > Roles in the Intune admin center).";
         public const string GroupRole = "the right to make groups, which every user has unless the tenant limited it, or the Groups Administrator role";
@@ -188,7 +191,7 @@ namespace TrackVice
             string said = m.Trim().Length > 0 ? " (" + Txt.Short(m.Trim(), 200) + ")" : "";
             // A token that lacks the permission is refused with the scopes the call accepts.
             if (m.IndexOf("scope", StringComparison.OrdinalIgnoreCase) >= 0)
-                return "Access denied: the account may not " + doing + ". The sign-in lacks the permission " + Permission(use) + ". " + SetupNeeds.ConsentWho + " can give admin consent. " + SetupNeeds.ConsentWhere + " Then sign in again." + said;
+                return "Access denied: the account may not " + doing + ". The sign-in lacks the permission " + Permission(use) + ". " + SetupNeeds.ConsentWho + " can give admin consent. " + SetupNeeds.ConsentLink + " Then sign in again." + said;
             switch (use)
             {
                 case GraphUse.Scripts:
@@ -255,7 +258,7 @@ namespace TrackVice
             if (n == 65001 || n == 90094 || e == "consent_required")
             {
                 string what = perms != null && perms.Length > 0 ? " for " + perms : "";
-                return "The tenant has not given consent" + what + " to " + app + ". " + SetupNeeds.ConsentWho + " can give it. " + SetupNeeds.ConsentWhere + " Then sign in again." + tag;
+                return "The tenant has not given consent" + what + " to " + app + ". " + SetupNeeds.ConsentWho + " can give it. " + ((app ?? "").StartsWith("the app registration", StringComparison.Ordinal) ? SetupNeeds.ConsentWhere : SetupNeeds.ConsentLink) + " Then sign in again." + tag;
             }
             if (n == 50011) return "The browser sign-in is not set up for " + app + ": it has no redirect URI http://localhost. Add it under Mobile and desktop applications in the Authentication page of the app registration in the Microsoft Entra admin center, or sign in with a code." + tag;
             if (n == 65004) return "The consent was declined in the browser. Sign in again and accept it, or ask an administrator to give admin consent." + tag;
@@ -267,8 +270,10 @@ namespace TrackVice
             if (n == 50105) return "The account is not assigned to " + app + ", and the app needs an assignment. An administrator can add the account under Enterprise apps, the app and Users and groups." + tag;
             if (n == 70011) return app + " does not know one of the permissions asked for" + (perms != null && perms.Length > 0 ? " (" + perms + ")" : "") + ". For an app registration, add it under API permissions." + tag;
             if (n == 50020) return "The account is not a user of this tenant. Sign in with an account of the tenant, or set Tenant to the tenant the account belongs to." + tag;
-            if (n == 90002 || n == 50059) return "The tenant was not found. Check the tenant ID or domain. Empty uses the tenant of the account you sign in with." + tag;
-            return null;
+            if (n == 90002) return "The tenant was not found. Check the tenant ID or domain. Empty uses the tenant of the account you sign in with." + tag;
+            if (n == 50059) return "Microsoft could not tell which tenant to sign in to. Enter the tenant ID or domain of the customer, then sign in again." + tag;
+            string more = AadErrors.More(n, app);
+            return more == null ? null : more + tag;
         }
     }
 }

@@ -250,7 +250,13 @@ namespace TrackVice.Tests
             T.Eq(90, Secs(th, T0, false), "Retry-After is waited for");
             T.Eq(30, Secs(th, T0.AddSeconds(100), false), "then the usual cadence again");
             th.Throttled(TimeSpan.FromDays(2), T0);
-            T.Eq(300, Secs(th, T0, false), "a Retry-After of days is cut to 5 minutes");
+            T.Eq(86400, Secs(th, T0, false), "a Retry-After of days from Microsoft Graph is cut to one day");
+            RefreshCadence store = new RefreshCadence(RefreshKind.Watch, Modes.Agent, RefreshMode.Fast);
+            store.Read(true, T0);
+            store.Throttled(TimeSpan.FromDays(2), T0);
+            T.Eq(300, Secs(store, T0, false), "and from storage to 5 minutes");
+            th = new RefreshCadence(RefreshKind.Watch, Modes.Intune, RefreshMode.Fast);
+            th.Read(true, T0);
             th.Throttled(null, T0.AddHours(1));
             T.Eq(30, Secs(th, T0.AddHours(1), false), "a 429 without Retry-After waits 30 s");
             RefreshCadence f = new RefreshCadence(RefreshKind.List, Modes.Agent, RefreshMode.Automatic);

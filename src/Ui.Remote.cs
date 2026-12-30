@@ -13,7 +13,14 @@ namespace TrackVice
         public const string Intune = "intune", Sccm = "sccm", Agents = "agents";
         public IRemoteCatalog Catalog;
         public RemoteDeployment Picked;
+        // The sign-in in use: the one the window was opened with until a new one has worked. A sign-in that is cancelled or fails
+        // never takes its place.
         public GraphClient Graph;
+        // The sign-in of the customer in use, after a switch in this window.
+        public Func<GraphClient> Current;
+        // The sign-in that is under way, and the list from before Use another account.
+        GraphClient signing;
+        IRemoteCatalog before;
         // Opened only to sign in: the dialog closes as soon as that is done.
         public bool NamesOnly;
         // Permissions this sign-in asks for besides the usual ones, such as those of the check before enrollment.
@@ -31,9 +38,15 @@ namespace TrackVice
         readonly Table<RemoteDeployment> table = new Table<RemoteDeployment>();
         readonly Panel footer = new Panel();
         readonly Label status = new Label();
+        // Takes the place of the status line for a text that does not fit on it, so a reason and its next step are never cut.
+        readonly Label longStatus = new Label();
         readonly FlatButton bWatch = new FlatButton("Watch this device", Glyphs.Watch);
         readonly FlatButton bClose = new FlatButton("Close", null);
         readonly FlatButton bRefresh = new FlatButton("Refresh", Glyphs2.Sync);
+        // Shown only when the list was cut, and when a read failed.
+        readonly FlatButton bMore = new FlatButton("Load more", null);
+        readonly FlatButton bDiag = new FlatButton("Copy diagnostics", null);
+        string diagText = "";
         readonly TextBox search = new TextBox();
         readonly Segmented since = new Segmented("24 h", "3 d", "7 d", "30 d", "All");
         readonly System.Windows.Forms.Timer typing = new System.Windows.Forms.Timer();
@@ -123,11 +136,22 @@ namespace TrackVice
             bRefresh.Compact = true;
             bRefresh.AutoWidth();
             bRefresh.Margin = new Padding(0, Dpi.S(2), 0, 0);
-            bRefresh.Click += Safe.Wrap(delegate { LoadList(); });
+            bRefresh.Click += Safe.Wrap(delegate { LoadNow(); });
             themed.Add(bRefresh);
             bar.Controls.Add(search);
             bar.Controls.Add(since);
             bar.Controls.Add(bRefresh);
+            foreach (FlatButton b in new FlatButton[] { bMore, bDiag })
+            {
+                b.Compact = true;
+                b.AutoWidth();
+                b.Margin = new Padding(Dpi.S(8), Dpi.S(2), 0, 0);
+                b.Visible = false;
+                themed.Add(b);
+                bar.Controls.Add(b);
+            }
+            bMore.Click += Safe.Wrap(delegate { RemoteIntuneList p = Pages; if (p != null && !loading) { p.More(); LoadList(); } });
+            bDiag.Click += Safe.Wrap(delegate { if (diagText.Length > 0 && Menus.Copy(diagText)) Status("Diagnostics copied. They hold no device, user or ID."); });
             if (kind == Sccm) BuildEarlierRuns();
             if (kind == Agents) BuildSideFilter();
 
@@ -173,8 +197,8 @@ namespace TrackVice
                 signIn.Dock = DockStyle.Fill;
                 signIn.Visible = existing == null && !demo;
                 signIn.Main.Click += Safe.Wrap(delegate { SignIn(false, false); });
-                signIn.CodeInstead.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = Graph; if (w != null) w.UseCode(); } else SignIn(true, false); });
-                signIn.Another.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = Graph; if (w != null) w.UseAnotherAccount(); } else SignIn(false, true); });
+                signIn.CodeInstead.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = signing; if (w != null) w.UseCode(); } else SignIn(true, false); });
+                signIn.Another.Click += Safe.Wrap(delegate { if (signIn.Mode == SignInPanel.Browser) { GraphClient w = signing; if (w != null) w.UseAnotherAccount(); } else SignIn(false, true); });
                 signIn.Copy.Click += Safe.Wrap(delegate { if (code != null) { Menus.Copy(code.UserCode); signIn.Copied(); } });
                 signIn.Open.Click += Safe.Wrap(delegate { OpenSignIn(); });
                 signIn.Cancel.Click += Safe.Wrap(delegate { CancelSignIn(); });
@@ -213,7 +237,14 @@ namespace TrackVice
             footer.Controls.Add(gap);
             footer.Controls.Add(bWatch);
 
+            longStatus.Dock = DockStyle.Bottom;
+            longStatus.AutoSize = false;
+            longStatus.Visible = false;
+            longStatus.Padding = new Padding(Dpi.S(24), Dpi.S(4), Dpi.S(24), 0);
+            footer.Resize += delegate { FitStatus(); };
+
             Controls.Add(card);
+            Controls.Add(longStatus);
             Controls.Add(bar);
             Controls.Add(connect);
             Controls.Add(head);
@@ -256,6 +287,8 @@ namespace TrackVice
             {
                 cancel.Set();
                 if (attempt != null) attempt.Set();
+                // Closed while another account was to sign in: the list and its sign-in stay as they were.
+                if (Catalog == null && before != null) Catalog = before;
                 typing.Stop();
                 refresher.Dispose();
                 NetworkWatch w = NetworkWatch.Shared;
@@ -342,7 +375,7 @@ namespace TrackVice
             theme = t;
             BackColor = t.Bg;
             ForeColor = t.Text;
-            foreach (Control c in new Control[] { head, connect, bar, card, footer }) { c.BackColor = t.Bg; c.ForeColor = t.Text; }
+            foreach (Control c in new Control[] { head, connect, bar, card, footer, longStatus }) { c.BackColor = t.Bg; c.ForeColor = t.Text; }
             foreach (Control c in card.Controls) if ("border".Equals(c.Tag)) c.BackColor = t.Divider;
             title.ForeColor = t.Text;
             desc.ForeColor = t.Text3;
@@ -370,14 +403,39 @@ namespace TrackVice
             ShowSignIn(true);
             if (state == "code") { signIn.ShowCode("GG9PRR88C", "https://login.microsoft.com/device", DateTime.UtcNow.AddMinutes(15)); signIn.Opened(true, true); }
             else if (state == "browser") signIn.ShowBrowser("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize", DateTime.UtcNow.AddMinutes(3));
-            else if (state == "error") signIn.ShowError(WithAdmin("AADSTS65001: The user or administrator has not consented to use the application."));
+            else if (state == "error") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS65001: The user or administrator has not consented to use the application.", "", "", GraphClient.Scope));
+            else if (state == "error-policy") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS53003: Access has been blocked by Conditional Access policies.", "", "", GraphClient.Scope));
+            else if (state == "error-tenant") signIn.ShowError(AadErrors.PanelWithAdmin("AADSTS90002: Tenant 'contoso.example' not found.", "contoso.example", "", GraphClient.Scope));
+            else if (state == "list-cut")
+            {
+                // The list when Intune has more pages than were read, with both buttons that show only then or after a failure.
+                all = DemoCatalog(Intune).List(DateTime.UtcNow.AddDays(-30));
+                ShowSignIn(false);
+                Bind();
+                bMore.Visible = bDiag.Visible = true;
+                Status("Page 30 of the list could not be read, so older rows may be out of date or missing. Microsoft Graph asked to wait. Read on at 14:32. " + all.Count + " deployments in this period");
+            }
             else if (state == "working") signIn.Show(SignInPanel.Working);
             else signIn.Show(SignInPanel.Start);
         }
 
         void Status(string s)
         {
-            status.Text = s;
+            said = s ?? "";
+            FitStatus();
+        }
+
+        string said = "";
+
+        void FitStatus()
+        {
+            // The line has the room left of the buttons, which are docked in the footer.
+            int room = footer.Width - footer.Padding.Horizontal - bWatch.Width - bClose.Width - Dpi.S(24);
+            bool fits = room < Dpi.S(80) || Draw.Measure(said, status.Font).Width <= room;
+            status.Text = fits ? said : "";
+            longStatus.Text = fits ? "" : said;
+            if (!fits) longStatus.Height = Draw.WrapHeight(said, longStatus.Font, footer.Width - Dpi.S(56)) + Dpi.S(8);
+            longStatus.Visible = !fits;
         }
 
         void Ui(MethodInvoker m)
@@ -402,21 +460,30 @@ namespace TrackVice
         {
             if (isDemo) return;
             refresher.Stop();
+            if (Catalog != null) before = Catalog;
             Catalog = null;
-            Graph = null;
             all = new List<RemoteDeployment>();
             Bind();
             signIn.Show(SignInPanel.Start);
             ShowSignIn(true);
-            Status("");
+            Status(Graph != null && Graph.SignedIn && Graph.ExpiredText == null ? "The sign-in in use stays until another account has signed in." : "");
         }
 
         void CancelSignIn()
         {
             if (attempt != null) attempt.Set();
             code = null;
+            signing = null;
             signIn.Show(SignInPanel.Start);
             Status("");
+            // Use another account was cancelled: back to the list, with the sign-in that is still good.
+            if (before != null && Graph != null && Graph.SignedIn && Graph.ExpiredText == null)
+            {
+                Catalog = before;
+                before = null;
+                ShowSignIn(false);
+                Connected();
+            }
         }
 
         // The sign-in this window makes, with every permission it asks for: the message to the administrator names them.
@@ -425,6 +492,8 @@ namespace TrackVice
             GraphClient g = new GraphClient(Prefs.Get("GraphClientId", null), Prefs.Get("GraphTenant", null));
             g.Scopes += NamesDialog.ExtraScopes();
             if (MoreScopes != null) foreach (string s in MoreScopes) if (!NamesDialog.Has(g, s)) g.Scopes += " " + s;
+            // This sign-in takes the place of the one that is kept, so it asks for what that one had too.
+            if (!isDemo) g.Scopes = SignInScopes.Union(g.Scopes, SignInScopes.Held(KeptSignIn.Load(new PrefsSecrets(), new PrefsSettingStore(), CustomerUi.CurrentName ?? CustomerBook.DefaultName), Prefs.Get("GraphTenant", null), Prefs.Get("GraphClientId", null)));
             return g;
         }
 
@@ -433,9 +502,9 @@ namespace TrackVice
         // anotherAccount: the browser asks which account to use.
         void SignIn(bool useCode, bool anotherAccount)
         {
-            Graph = NewClient();
-            Graph.AskAccount = anotherAccount;
-            GraphClient g = Graph;
+            GraphClient g = NewClient();
+            g.AskAccount = anotherAccount;
+            signing = g;
             ManualResetEvent mine = new ManualResetEvent(false);
             attempt = mine;
             signIn.Show(SignInPanel.Working);
@@ -474,14 +543,16 @@ namespace TrackVice
                         if (ask != null && MessageBox.Show(this, ask, "Another tenant", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                         {
                             g.Close();
-                            if (Graph == g) Graph = null;
+                            signing = null;
                             signIn.Show(SignInPanel.Start);
                             Status("Not signed in: the account is in another tenant.");
                             return;
                         }
+                        Graph = g;
+                        signing = null;
+                        before = null;
                         Catalog = IntuneStatusUi.For(g);
                         CustomerUi.Remember(delegate (Customer cu) { cu.Tenant = Prefs.Get("GraphTenant", ""); cu.GraphClientId = Prefs.Get("GraphClientId", ""); });
-                        codeText.Text = string.IsNullOrEmpty(g.Account) ? "Signed in to Intune, read-only." : "Signed in as " + g.Account + ", read-only.";
                         ShowSignIn(false);
                         Connected();
                     });
@@ -492,7 +563,7 @@ namespace TrackVice
                     Ui(delegate
                     {
                         if (attempt != mine) return;
-                        signIn.ShowError(WithAdmin(ex.Message));
+                        signIn.ShowError(AadErrors.PanelWithAdmin(ex.Message, Prefs.Get("GraphTenant", ""), g.ClientId, g.Scopes));
                     });
                 }
             });
@@ -500,31 +571,10 @@ namespace TrackVice
             th.Start();
         }
 
-        // The error, and where an administrator's approval is what may be missing, what to do about it.
-        static string WithAdmin(string m)
-        {
-            string help = SignInHelp(m);
-            return AdminConsent.Helps(m) ? help + "\n\nPress \"" + AdminConsent.CopyLabel + "\", send it to an administrator of the tenant, and try again when it is approved." : help;
-        }
-
-        // Says what to do about the sign-in errors people actually meet.
-        static string SignInHelp(string m)
-        {
-            m = (m ?? "").Trim();
-            string low = m.ToLowerInvariant();
-            if (low.Contains("aadsts65001") || low.Contains("consent") || low.Contains("aadsts90094"))
-                return "Your organization has not approved this yet. An administrator has to consent to DeviceManagementManagedDevices.Read.All for Microsoft Graph Command Line Tools, or for your own app set in Settings.\n\n" + m;
-            if (low.Contains("expired")) return "The code expired before the sign-in was finished. Try again: you get a new code.";
-            if (low.Contains("declined") || low.Contains("access_denied") || low.Contains("cancelled in the browser")) return "The sign-in was cancelled or declined in the browser.";
-            if (low.Contains("could not reach")) return "TrackVice could not reach Microsoft's sign-in service. Check the internet connection and any proxy.\n\n" + m;
-            if (low.Contains("aadsts50059") || low.Contains("aadsts90002") || low.Contains("tenant")) return "The tenant in Settings was not found. Clear it to sign in to the tenant of your account.\n\n" + m;
-            return m;
-        }
-
         void OpenSignIn()
         {
             if (code == null) return;
-            if (code.IsBrowser) { GraphClient w = Graph; if (w != null) w.Reopen(); return; }
+            if (code.IsBrowser) { GraphClient w = signing; if (w != null) w.Reopen(); return; }
             bool copied = Menus.Copy(code.UserCode);
             bool opened = true;
             try { opened = LaunchGuard.OpenWeb(code.VerificationUri); }
@@ -668,11 +718,65 @@ namespace TrackVice
         void Connected()
         {
             if (NamesOnly) { Close(); return; }
+            if (codeText != null)
+            {
+                codeText.Text = Graph == null || string.IsNullOrEmpty(Graph.Account) ? "Signed in to Intune, read-only." : "Signed in as " + Graph.Account + ", read-only.";
+                bSignIn.Text = "Use another account";
+                bSignIn.AutoWidth();
+            }
             table.EmptyText = "No deployments in this period.";
             // How often depends on the source and on whether something deploys: RefreshTimer.
             refresher.Cadence.Source = RefreshTimer.SourceOf(Catalog);
             refresher.Start();
             LoadList();
+        }
+
+        // The pages of the Autopilot list, or null for another list.
+        RemoteIntuneList Pages
+        {
+            get { IntuneStatusCatalog c = Catalog as IntuneStatusCatalog; return c == null ? null : c.Pages; }
+        }
+
+        // Refresh and F5: the person asks, so the whole list is read, also before the end of a wait Graph asked for.
+        void LoadNow()
+        {
+            if (Catalog == null || loading) return;
+            RemoteIntuneList p = Pages;
+            if (p != null)
+            {
+                if (!isDemo && Graph != null && !Graph.TryNow()) { Status(GraphClientErrors.TooSoon); return; }
+                p.Ask();
+                refresher.Cadence.Lift();
+                // It stands still after an answer that would only repeat itself.
+                refresher.Start();
+            }
+            LoadList();
+        }
+
+        // What a failed read of the Autopilot list says and does. True when it took care of the line.
+        bool IntuneFailed(IRemoteCatalog c, Exception err)
+        {
+            if (Pages == null) return false;
+            diagText = GraphClientDiag.Text(c.Title, err, DateTime.UtcNow);
+            bDiag.Visible = true;
+            GraphException g = err as GraphException;
+            // The same answer would come every time: nothing is read until the person asks.
+            if (g != null && g.NotForTenant) { refresher.Stop(); Status(g.Message + " Then press Refresh."); return true; }
+            if (Graph != null && Graph.ExpiredText != null)
+            {
+                refresher.Stop();
+                if (all.Count == 0) { signIn.ShowError(Graph.ExpiredText); ShowSignIn(true); Status(""); }
+                else
+                {
+                    bSignIn.Text = "Sign in again";
+                    bSignIn.AutoWidth();
+                    Status(Graph.ExpiredText + " The rows are from the last good read.");
+                }
+                return true;
+            }
+            GraphWaitException w = err as GraphWaitException;
+            if (w != null) { Status(GraphClientErrors.WaitLine(w, Graph == null ? null : Graph.SharedLimitText)); return true; }
+            return false;
         }
 
         void LoadList()
@@ -707,7 +811,9 @@ namespace TrackVice
                     bool deploying = false;
                     if (l != null) foreach (RemoteDeployment d in l) if (States.IsActive(d.State)) { deploying = true; break; }
                     refresher.Deploying = deploying;
-                    refresher.Done(false, err);
+                    RemoteIntuneList pages = c == Catalog ? Pages : null;
+                    // A page that failed counts for the time of the next read, though the rows of the others are shown.
+                    refresher.Done(false, err ?? (pages != null ? pages.Failed : null));
                     // The customer was changed while this was read: read the new one instead.
                     if (c != Catalog) { if (Catalog != null) LoadList(); return; }
                     if (err != null)
@@ -715,7 +821,7 @@ namespace TrackVice
                         // No connection: the rows of the last good read stay, and the line says when that was.
                         readState.Failed(err, DateTime.UtcNow);
                         string line = OfflineText.Line(readState, DateTime.UtcNow, null);
-                        Status(line ?? problem);
+                        if (line != null || !IntuneFailed(c, err)) Status(line ?? problem);
                         return;
                     }
                     readState.Good(DateTime.UtcNow);
@@ -725,7 +831,13 @@ namespace TrackVice
                     foreach (RemoteDeployment d in l) { if (States.IsActive(d.State)) running++; if (d.State == State.Failed) failed++; }
                     Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + ", " + running + " running, " + failed + " failed · updated " + DateTime.Now.ToString("HH:mm:ss") + ", read " + refresher.Text);
                     IntuneStatusCatalog sc = c as IntuneStatusCatalog;
-                    if (sc != null && sc.Warning != null) Status(c.Source + " · " + l.Count + " deployment" + (l.Count == 1 ? "" : "s") + " · " + sc.Warning);
+                    string count = l.Count + " deployment" + (l.Count == 1 ? "" : "s");
+                    if (sc != null && sc.Warning != null) Status(c.Source + " · " + count + " · " + sc.Warning);
+                    string note = pages == null ? null : pages.Note;
+                    if (note != null) Status(char.ToUpperInvariant(note[0]) + note.Substring(1) + ". " + count + " in this period, " + running + " running, " + failed + " failed · " + c.Source + (sc.Warning != null ? " · " + sc.Warning : ""));
+                    bMore.Visible = pages != null && pages.Cut;
+                    bDiag.Visible = pages != null && pages.Failed != null;
+                    if (bDiag.Visible) diagText = GraphClientDiag.Text(c.Title, pages.Failed, DateTime.UtcNow);
                     NoteEarlierRuns(c);
                 });
             });
@@ -778,7 +890,7 @@ namespace TrackVice
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == Keys.Escape) { Close(); return true; }
-            if (keyData == Keys.F5) { Safe.Run(LoadList); return true; }
+            if (keyData == Keys.F5) { Safe.Run(LoadNow); return true; }
             if (keyData == Keys.Enter && table.Grid.Focused) { Safe.Run(Pick); return true; }
             return base.ProcessCmdKey(ref msg, keyData);
         }

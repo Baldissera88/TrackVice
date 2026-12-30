@@ -191,13 +191,13 @@ namespace TrackVice.Tests
             T.Check(Uri.UnescapeDataString(IntuneLookup.DeviceUrl("O'NEIL-PC")).Contains("'O''NEIL-PC'"), "a quote in a name is doubled");
             string note;
             FakeGraph g = new FakeGraph();
-            g.Answers[IntuneLookup.DevicesUrl + "?"] = "{\"value\":[]}";
+            g.Answers[IntuneLookup.FindDevicesUrl + "?"] = "{\"value\":[]}";
             T.Eq(null, IntuneLookup.FindDevice(g, "CONTOSO-PC01", out note), "no device with that name");
             T.Check(note != null && note.Contains("no device named CONTOSO-PC01"), "and the note says so");
-            g.Answers[IntuneLookup.DevicesUrl + "?"] = "{\"value\":[" + DeviceRow(DevId, "2026-11-14T08:00:00Z") + "]}";
+            g.Answers[IntuneLookup.FindDevicesUrl + "?"] = "{\"value\":[" + DeviceRow(DevId, "2026-11-14T08:00:00Z") + "]}";
             T.Eq(DevId, IntuneLookup.FindDevice(g, "CONTOSO-PC01", out note), "one device with that name");
             T.Eq(null, note, "one match needs no note");
-            g.Answers[IntuneLookup.DevicesUrl + "?"] = "{\"value\":[" + DeviceRow(OldDevId, "2026-10-01T08:00:00Z") + "," + DeviceRow(DevId, "2026-11-14T08:00:00Z") + "]}";
+            g.Answers[IntuneLookup.FindDevicesUrl + "?"] = "{\"value\":[" + DeviceRow(OldDevId, "2026-10-01T08:00:00Z") + "," + DeviceRow(DevId, "2026-11-14T08:00:00Z") + "]}";
             T.Eq(DevId, IntuneLookup.FindDevice(g, "CONTOSO-PC01", out note), "with two matches the one that synced last");
             T.Check(note != null && note.Contains("2 devices named"), "and the note says there are two");
         }
@@ -206,7 +206,7 @@ namespace TrackVice.Tests
         {
             DateTime now = new DateTime(2026, 11, 14, 9, 0, 0, DateTimeKind.Utc);
             FakeGraph g = Tenant();
-            g.Answers[IntuneLookup.DevicesUrl + "?"] = "{\"value\":[" + DeviceRow(DevId, "2026-11-14T08:00:00Z") + "]}";
+            g.Answers[IntuneLookup.FindDevicesUrl + "?"] = "{\"value\":[" + DeviceRow(DevId, "2026-11-14T08:00:00Z") + "]}";
             g.Answers[IntuneLookup.ProfilesUrl(DevId)] = "{\"value\":["
                 + "{\"id\":\"p1\",\"displayName\":\"Contoso Wi-Fi\",\"state\":\"compliant\",\"platformType\":\"windows10AndLater\",\"settingCount\":3},"
                 + "{\"id\":\"p2\",\"displayName\":\"Contoso BitLocker\",\"state\":\"error\"}],\"@odata.nextLink\":\"https://graph.microsoft.com/beta/profiles-page-2\"}";

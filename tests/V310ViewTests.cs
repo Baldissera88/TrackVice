@@ -181,7 +181,7 @@ namespace TrackVice.Tests
             l.Throttled = true;
             l.WaitUntilUtc = new DateTime(2026, 12, 20, 14, 5, 0, DateTimeKind.Utc);
             m.SetList(l, Now);
-            T.Eq("Microsoft Graph asked to wait. Reads again at 14:05.", m.ThrottleLine(), "throttle: the strip line with the time");
+            T.Eq("Microsoft Graph asked to wait. Reads again at 14:05. Refresh tries now.", m.ThrottleLine(), "throttle: the strip line with the time");
             T.Check(m.Kind == MobilePageKind.Ready && m.Total == 9, "throttle: the phones already read stay shown");
             T.Eq("Read 14:00", m.ReadLine(), "throttle: the read time");
         }

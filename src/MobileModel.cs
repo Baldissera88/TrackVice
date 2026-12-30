@@ -101,6 +101,8 @@ namespace TrackVice
         // When the answer that is shown was read. MinValue: never (or the detail has one time for all, MobileDetail.ReadUtc).
         public DateTime ReadUtc;
         public DateTime? WaitUntilUtc;
+        // The HTTP status of the answer that asked for the wait.
+        public int WaitStatus;
         // The one line for the person when the part is not read, or null.
         public string Why;
         // True once the one automatic read after a wait was used (or will not be made): the next read is the person's.
@@ -123,6 +125,7 @@ namespace TrackVice
             ReadUtc = p.ReadUtc;
             WaitUntilUtc = p.WaitUntilUtc;
             Why = p.Why;
+            WaitStatus = p.WaitStatus;
             Retried = p.Retried;
         }
     }

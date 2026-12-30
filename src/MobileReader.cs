@@ -116,14 +116,15 @@ namespace TrackVice
     //   - It keeps what it read (in memory only), so a later read asks only for what is missing or old.
     public sealed class MobileReader
     {
-        // A wait of this long or longer is not waited for here: the part says until when and the person reads again. The
-        // longest wait TrackVice takes from Microsoft Graph is this long too (RefreshCadence.MaxRetryAfter), so a wait of
-        // that length may have been cut: reading by itself at its end could be before the time Graph asked for.
+        // A wait of this long or longer is not waited for here: the part says until when and the person reads again.
         public static readonly TimeSpan MaxAutoWait = TimeSpan.FromMinutes(5);
         // What a request may take between Graph's answer and the look at its wait.
         static readonly TimeSpan WaitSlack = TimeSpan.FromSeconds(10);
         // At most this many phones sleep for a read after a wait: when Graph's wait ends they are not all read at once.
         public const int MaxSleeping = 3;
+        // At most this many phones the person moved past are read on when they are half read. An older one stops where it is and
+        // goes on when it is opened again.
+        public const int MaxHalfRead = 1;
 
         // For tests.
         public Func<DateTime> Clock = delegate { return DateTime.UtcNow; };
@@ -218,11 +219,16 @@ namespace TrackVice
                         job.Work = work;
                         job.Last = first = work.Copy();
                         // The person moved on: a phone whose read has sent nothing yet is not read behind their back.
+                        jobs.Sort(delegate (Job a, Job b) { return a.Seq.CompareTo(b.Seq); });
+                        int half = 0;
                         for (int i = jobs.Count - 1; i >= 0; i--)
                         {
-                            if (jobs[i].Begun) continue;
+                            if (jobs[i].Sleeping || (jobs[i].Begun && half++ < MaxHalfRead)) continue;
                             dropped.AddRange(jobs[i].Done);
                             jobs[i].Cancelled = true;
+                            // Taken up again while its request is on its way, it must not tell those that were told already.
+                            jobs[i].Done.Clear();
+                            jobs[i].Progress.Clear();
                             jobs.RemoveAt(i);
                         }
                         jobs.Add(job);
@@ -239,6 +245,20 @@ namespace TrackVice
             if (progress != null && first != null) progress(first);
             if (nothing) { if (done != null) done(true); return; }
             EnsureThread();
+        }
+
+        // The person pressed Refresh this during a wait: a phone that sleeps for it is read at the next step. False when it does
+        // not sleep.
+        public bool TryNow(string id)
+        {
+            lock (sync)
+            {
+                Job job = jobs.Find(delegate (Job x) { return x.Sleeping && string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase); });
+                if (job == null) return false;
+                job.DueUtc = Clock();
+                Monitor.PulseAll(sync);
+                return true;
+            }
         }
 
         // What is kept of a phone (a copy), or null.

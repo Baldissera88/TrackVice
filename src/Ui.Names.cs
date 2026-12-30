@@ -126,18 +126,22 @@ namespace TrackVice
             foreach (string s in want.Scopes()) if (!NamesDialog.Has(graph, s)) missing = true;
             if (graph == null || !graph.SignedIn || missing)
             {
-                intuneCatalog = null;
-                graph = null;
+                // The sign-in in use stays until the new one has worked.
+                bool signed = false;
                 using (RemoteDialog d = new RemoteDialog(RemoteDialog.Intune, theme, null, null, false))
                 {
                     d.Text = "Sign in to read from Intune";
                     d.NamesOnly = true;
                     d.ShowDialog(this);
-                    intuneCatalog = d.Catalog;
-                    graph = d.Graph;
+                    if (d.Graph != null && d.Graph.SignedIn)
+                    {
+                        signed = true;
+                        intuneCatalog = d.Catalog;
+                        graph = d.Graph;
+                    }
                 }
-                KeepSignIn(graph);
-                if (graph == null || !graph.SignedIn)
+                if (signed) KeepSignIn(graph);
+                else
                 {
                     Status("Not signed in, so nothing was read from Intune.");
                     return;

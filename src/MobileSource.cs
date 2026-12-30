@@ -30,5 +30,12 @@ namespace TrackVice
         public bool NoRole;
         // True when the sign-in lacks a needed scope.
         public bool NeedsScope;
+        // The HTTP status of the answer that asked for the wait (429, 503 or 504), 0 when none did.
+        public int WaitStatus;
+        // Intune does not serve this tenant: read again only when the person asks.
+        public bool NotForTenant;
+        // For Copy details: how many requests the list took, how many devices Graph gave, and Graph's own words of a failure.
+        public int Requests, DevicesRead;
+        public string Raw;
     }
 }

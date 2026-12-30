@@ -272,7 +272,8 @@ namespace TrackVice
             }
             else
             {
-                try { t.Apps = ReadApps(graph); }
+                bool cut;
+                try { t.Apps = ReadApps(graph, out cut); t.AppsCut = cut; }
                 catch (Exception ex) { t.AppsProblem = IntuneLookup.Problem("The apps", LookupChoice.AppScope, ex); }
             }
             if (t.Apps != null && UsesFilter(t.Apps))
@@ -291,6 +292,14 @@ namespace TrackVice
         // The Windows apps that are assigned, by ID.
         public static Dictionary<string, PfApp> ReadApps(IGraph g)
         {
+            bool cut;
+            return ReadApps(g, out cut);
+        }
+
+        // cut: the tenant has more apps than were read.
+        public static Dictionary<string, PfApp> ReadApps(IGraph g, out bool cut)
+        {
+            cut = false;
             Dictionary<string, PfApp> apps = new Dictionary<string, PfApp>(StringComparer.OrdinalIgnoreCase);
             string url = AppsUrl;
             for (int page = 0; page < MaxPages && url != null; page++)
@@ -303,6 +312,7 @@ namespace TrackVice
                 }
                 url = GraphLinks.Next(r);
             }
+            cut = url != null;
             return apps;
         }
 

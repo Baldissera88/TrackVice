@@ -46,7 +46,7 @@ namespace TrackVice.Tests
                 if (url.StartsWith(IntuneNames.ScriptsUrl, StringComparison.Ordinal)) json = List(Script, "Set time zone");
                 else if (url.StartsWith(IntuneLookup.AppsUrl, StringComparison.Ordinal)) json = List(AppA, "Contoso VPN");
                 else if (url.StartsWith(IntuneLookup.RemediationsUrl, StringComparison.Ordinal)) json = List(Rem, "Clear the Teams cache");
-                else if (url.StartsWith(IntuneLookup.DevicesUrl + "?", StringComparison.Ordinal)) json = List(DevId, null).Replace("\"displayName\":null", "\"deviceName\":\"CONTOSO-PC01\"");
+                else if (url.StartsWith(IntuneLookup.FindDevicesUrl + "?", StringComparison.Ordinal)) json = List(DevId, null).Replace("\"displayName\":null", "\"deviceName\":\"CONTOSO-PC01\"");
                 else if (url.EndsWith("/deviceConfigurationStates", StringComparison.Ordinal))
                     json = "{\"value\":[{\"id\":\"6a1b2c3d-0000-4000-8000-000000000001\",\"displayName\":\"Contoso Wi-Fi\",\"state\":\"compliant\"}]}";
                 else json = "{\"value\":[]}";
@@ -141,7 +141,7 @@ namespace TrackVice.Tests
             T.Check(r.Parts[LookupResult.PartApps].Skipped, "the throttled part is skipped");
             T.Check(r.Parts[LookupResult.PartRemediations].Skipped && r.Parts[LookupResult.PartProfiles].Skipped, "the parts after it are skipped");
             T.Eq(1, f.Count(IntuneLookup.AppsUrl), "Graph was asked once for apps");
-            T.Eq(0, f.Count(IntuneLookup.RemediationsUrl) + f.Count(IntuneLookup.DevicesUrl), "no read of the skipped parts reached Graph");
+            T.Eq(0, f.Count(IntuneLookup.RemediationsUrl) + f.Count(IntuneLookup.DevicesUrl) + f.Count(IntuneLookup.FindDevicesUrl), "no read of the skipped parts reached Graph");
             T.Eq(f.Now.AddSeconds(120), r.RetryAtUtc.Value, "the retry time is Graph's Retry-After");
             string at = r.RetryAtUtc.Value.ToLocalTime().ToString("HH:mm");
             T.Eq("Read from Intune: 1 script name. App names, remediation names and configuration profile names will be read again at " + at + ".", r.Summary(), "the status text is plain");
@@ -155,7 +155,7 @@ namespace TrackVice.Tests
             f.ThrottleUntil = f.Now.AddMinutes(10);
             f.Client.Gate.BlockedUntilUtc = null;
             f.Throttle.Clear();
-            f.Throttle.Add(IntuneLookup.DevicesUrl);
+            f.Throttle.Add(IntuneLookup.FindDevicesUrl);
             LookupResult p = IntuneLookup.Run(f.Client, c, "CONTOSO-PC01", f.Now);
             T.Eq("Configuration profile names will be read again at " + p.RetryAtUtc.Value.ToLocalTime().ToString("HH:mm") + ".", p.Summary(), "one skipped part is named alone");
         }

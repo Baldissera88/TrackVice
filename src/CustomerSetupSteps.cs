@@ -154,7 +154,7 @@ namespace TrackVice
         public static string SearchUrl(string text)
         {
             string t = (text ?? "").Replace("\"", "").Trim();
-            return "https://graph.microsoft.com/v1.0/groups?$search=" + Uri.EscapeDataString("\"displayName:" + t + "\"") + "&$select=id,displayName&$orderby=displayName&$top=25";
+            return "https://graph.microsoft.com/v1.0/groups?$search=" + Uri.EscapeDataString("\"displayName:" + t + "\"") + "&$select=id,displayName&$orderby=displayName&$count=true&$top=25";
         }
 
         public List<DirectoryGroup> FindGroups(string text)

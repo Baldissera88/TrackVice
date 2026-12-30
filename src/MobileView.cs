@@ -817,8 +817,11 @@ namespace TrackVice
         {
             if (list == null || !list.Throttled) return "";
             string at = list.WaitUntilUtc > DateTime.MinValue ? " Reads again at " + Local(list.WaitUntilUtc).ToString("HH:mm", CultureInfo.InvariantCulture) + "." : "";
-            return "Microsoft Graph asked to wait." + at;
+            return GraphClientErrors.WaitWords(list.WaitStatus) + "." + at + " Refresh tries now." + (string.IsNullOrEmpty(SharedLimit) ? "" : " " + SharedLimit);
         }
+
+        // Set by the page: the note on the request limit the default sign-in app shares (GraphClient.SharedLimitText), or "".
+        public string SharedLimit = "";
 
         // A line for a list that holds only a part of the phones, and for a problem of the list that did not stop it.
         public string PartialLine()
@@ -882,8 +885,9 @@ namespace TrackVice
                 case MobilePageKind.NoRole:
                     c.Tone = MobileCardKind.Problem;
                     c.Title = "Intune does not show devices to this account";
-                    c.Text = "Intune refused to show devices to your account. Ask for an Intune role such as Read Only Operator.";
+                    c.Text = "Intune refused to show devices to your account. Ask for an Intune role such as Read Only Operator. " + GraphClientErrors.Pim;
                     c.Buttons.Add(MobileButtons.CopyRequest);
+                    c.Buttons.Add(MobileButtons.ReadAgain);
                     break;
                 case MobilePageKind.Loading:
                     c.Tone = MobileCardKind.Waiting;
@@ -917,6 +921,7 @@ namespace TrackVice
             b.Append("Customer: ").Append(string.IsNullOrEmpty(Customer) ? "(none)" : Customer).Append("\r\n");
             if (ErrorText.Length > 0) b.Append("Problem: ").Append(ErrorText).Append("\r\n");
             if (list != null) foreach (string p in list.Problems) if (!string.IsNullOrEmpty(p)) b.Append("Problem: ").Append(Txt.Clean(p, 300, false)).Append("\r\n");
+            if (list != null && !string.IsNullOrEmpty(list.Raw)) b.Append("Raw answer: ").Append(MobileDiag.SafeLong(list.Raw, 1000)).Append("\r\n");
             return b.ToString().TrimEnd('\r', '\n');
         }
 
@@ -924,6 +929,8 @@ namespace TrackVice
 
         public bool ListIsFresh(DateTime nowUtc)
         {
+            // The tenant has no Intune: the answer stays the same until the person asks again.
+            if (list != null && list.NotForTenant) return true;
             // Graph asked to wait, or the last read failed: the list is not read again before the time that was set then.
             if (list != null && list.WaitUntilUtc > DateTime.MinValue) return nowUtc < list.WaitUntilUtc;
             return list != null && list.ReadUtc != DateTime.MinValue && nowUtc - list.ReadUtc < TimeSpan.FromMinutes(ListFreshMinutes);
@@ -953,6 +960,16 @@ namespace TrackVice
             DateTime at;
             if (id != null && tried.TryGetValue(id, out at) && nowUtc - at < TimeSpan.FromSeconds(SameDeviceSeconds)) return false;
             return d == null || nowUtc - d.ReadUtc >= TimeSpan.FromSeconds(SameDeviceSeconds);
+        }
+
+        // True when a part of the phone waits for Microsoft Graph and the person may ask before the end of the wait: with the
+        // button only, and not within 30 seconds of the last try.
+        public bool MayTryNow(string id, DateTime nowUtc)
+        {
+            MobileDetail d = DetailOf(id);
+            if (d == null || MobileSteps.Unfinished(d) || !d.WaitUntilUtc.HasValue || nowUtc >= d.WaitUntilUtc.Value) return false;
+            DateTime at;
+            return id == null || !tried.TryGetValue(id, out at) || nowUtc - at >= TimeSpan.FromSeconds(SameDeviceSeconds);
         }
 
         // Why MayReadAgain says no.
@@ -1056,8 +1073,9 @@ namespace TrackVice
         public string PartWaitText(MobilePart p)
         {
             string at = p.WaitUntilUtc.HasValue ? Local(p.WaitUntilUtc.Value).ToString("HH:mm", CultureInfo.InvariantCulture) : "";
-            if (!p.Retried) return "Microsoft Graph asked to wait." + (at.Length > 0 ? " Reads again at " + at + "." : "");
-            return "Microsoft Graph asked to wait" + (at.Length > 0 ? " until " + at : "") + ". Refresh this reads it after that.";
+            string words = GraphClientErrors.WaitWords(p.WaitStatus);
+            if (!p.Retried) return words + "." + (at.Length > 0 ? " Reads again at " + at + "." : "");
+            return words + (at.Length > 0 && p.WaitStatus != 504 ? " until " + at : "") + ". Refresh this reads it now.";
         }
 
         // What a section says about the read of its part: it is being read, it waits for Microsoft Graph, it was not read, or
@@ -1177,7 +1195,13 @@ namespace TrackVice
         public string CopyDiagnostics(string id)
         {
             MobileDetail det = DetailOf(id);
-            return det == null ? "" : MobileDiag.Copy(det.Diag);
+            if (det == null) return "";
+            string t = MobileDiag.Copy(det.Diag);
+            // How many devices the list read for its phones: a filter that Intune ignores would read every PC too.
+            if (list != null && list.Requests > 0)
+                t += "\r\nThe list | " + list.Requests.ToString(CultureInfo.InvariantCulture) + (list.Requests == 1 ? " request | " : " requests | ")
+                    + list.DevicesRead.ToString(CultureInfo.InvariantCulture) + " devices read | " + list.Devices.Count.ToString(CultureInfo.InvariantCulture) + " phones and tablets shown";
+            return t;
         }
 
         public const string NotReadText = "Not read. The reason is under the lists.";

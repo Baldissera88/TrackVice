@@ -686,7 +686,8 @@ namespace TrackVice
             {
                 List<AutopilotEntry> l = null;
                 string err = null;
-                try { l = ReadinessCheck.ListIdentities(g, MaxDevices); }
+                bool cut = false;
+                try { l = ReadinessCheck.ListIdentities(g, MaxDevices, out cut); }
                 catch (Exception ex) { err = IntuneLookup.Problem("The Autopilot devices", ReadinessCheck.Scope, ex); }
                 try
                 {
@@ -698,7 +699,7 @@ namespace TrackVice
                             all = l;
                             table.EmptyText = "No devices are registered in Windows Autopilot.";
                             Bind();
-                            status.Text = l.Count + (l.Count == 1 ? " device" : " devices") + (l.Count >= MaxDevices ? ", the first " + MaxDevices : "") + ".";
+                            status.Text = l.Count + (l.Count == 1 ? " device" : " devices") + (cut ? ", the first of the list. For a device that is not here, type its serial number in the check." : ".");
                         });
                     });
                 }

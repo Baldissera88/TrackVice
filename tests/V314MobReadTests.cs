@@ -241,10 +241,10 @@ namespace TrackVice.Tests
             m.SetDetail(d.Id, s.Last);
             m.Tried(d.Id, x.Clock);
             T.Check(!m.ShouldRead(d.Id, x.Clock.AddSeconds(5), false), "one attempt: the page does not read the phone again by itself");
-            T.Check(!m.MayReadAgain(d.Id, x.Clock.AddSeconds(5)), "one attempt: nor may the person before Graph's time");
+            T.Check(!m.MayReadAgain(d.Id, x.Clock.AddSeconds(5)), "one attempt: a plain read by the person does not go before Graph's time either (MayTryNow is the button)");
             T.Check(m.NotYetText(d.Id, x.Clock.AddSeconds(5)).StartsWith("Microsoft Graph asked to wait.", StringComparison.Ordinal), "one attempt: Refresh this says why not yet");
             T.Check(m.MayReadAgain(d.Id, x.Clock.AddSeconds(40)), "one attempt: after Graph's time the person may");
-            T.Eq("Microsoft Graph asked to wait until 14:01. Refresh this reads it after that.", V314MobData.Section(m.Detail(d.Id), "apps").Status, "one attempt: the section says what the person can do");
+            T.Eq("Microsoft Graph asked to wait until 14:01. Refresh this reads it now.", V314MobData.Section(m.Detail(d.Id), "apps").Status, "one attempt: the section says what the person can do");
         }
 
         static void NoLoopWithoutTheClock()

@@ -248,7 +248,7 @@ namespace TrackVice.Tests
             s.MaxPages = 3;
             MobileList l = s.ReadList();
             T.Eq(3, g.Gets.Count, "cap: stops at the page cap");
-            T.Check(l.Partial && l.Problems.Count == 1 && l.Problems[0].Contains("Only the first"), "cap: partial with one sentence");
+            T.Check(l.Partial && l.Problems.Count == 1 && l.Problems[0].Contains("Showing the first"), "cap: partial with one sentence");
             T.Eq(2, l.Devices.Count, "cap: the same phone on every page counts once");
 
             g.OnGet = delegate (string url)

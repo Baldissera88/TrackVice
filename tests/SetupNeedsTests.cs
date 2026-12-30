@@ -149,7 +149,7 @@ namespace TrackVice.Tests
             m = Fail(delegate { setup.CreateGroup("Contoso devices", "rule"); });
             T.Check(m.Contains("Groups Administrator") && m.Contains("Group.ReadWrite.All") && m.Contains("Assign to a group I choose"), "graph: groups: the role, the consent and the way round: " + m);
             m = Fail(delegate { setup.FindScript("x"); });
-            T.Check(m.Contains("lacks the permission DeviceManagementScripts.ReadWrite.All") && m.Contains("Grant admin consent"), "graph: a token without the scope points to the consent: " + m);
+            T.Check(m.Contains("lacks the permission DeviceManagementScripts.ReadWrite.All") && m.Contains("Copy message to admin"), "graph: a token without the scope points to the consent: " + m);
 
             FakeWeb lic = new FakeWeb();
             lic.On("POST", "/groups", 400, "{\"error\":{\"code\":\"Request_BadRequest\",\"message\":\"A premium license is required for dynamic membership.\"}}");
@@ -188,7 +188,7 @@ namespace TrackVice.Tests
             string m = Reject("token", "interaction_required", "AADSTS65001: The user or administrator has not consented to use the application. Trace ID: x", null, graph);
             T.Check(m.Contains("has not given consent for DeviceManagementScripts.ReadWrite.All, Group.ReadWrite.All to Microsoft Graph Command Line Tools") && m.Contains("Cloud Application Administrator") && m.Contains("AADSTS65001"), "sign-in: 65001 says which consent and who: " + m);
             m = Reject("token", "invalid_grant", "AADSTS90094: The grant requires admin permission.", null, graph);
-            T.Check(m.Contains("has not given consent") && m.Contains("Grant admin consent"), "sign-in: 90094: " + m);
+            T.Check(m.Contains("has not given consent") && m.Contains("Copy message to admin") && !m.Contains("Grant admin consent"), "sign-in: 90094: " + m);
             m = Reject("token", "consent_required", "needs consent", null, graph);
             T.Check(m.Contains("has not given consent"), "sign-in: the consent_required error name: " + m);
             m = Reject("token", "invalid_client", "AADSTS7000218: The request body must contain the following parameter: 'client_assertion' or 'client_secret'.", "7c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f", graph);

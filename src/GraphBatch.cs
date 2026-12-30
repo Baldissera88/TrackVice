@@ -94,7 +94,7 @@ namespace TrackVice
                 a.Status = st.HasValue && st.Value > 0 && st.Value < 1000 ? (int)st.Value : 0;
                 object body = ImeJson.Get(d, "body");
                 a.Json = body as Dictionary<string, object> ?? Unpack(body as string);
-                a.RetryAfter = RetryAfter.Of(a.Status, HeaderOf(d, "Retry-After"), nowUtc);
+                a.RetryAfter = RetryAfter.ForGraph(a.Status, HeaderOf(d, "Retry-After"), nowUtc, 0);
                 list.Add(a);
             }
             return list;
