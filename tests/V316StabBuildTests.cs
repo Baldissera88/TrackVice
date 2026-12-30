@@ -24,6 +24,12 @@ namespace TrackVice.Tests
             // The test build has no day in it: the day its file was written stands in.
             string own = BuildInfo.DateOf(typeof(V316StabBuildTests).Assembly);
             T.Check(BuildInfo.IsDate(own), "build date: without the build's day, the day the file was written (" + own + ")");
+            // R4-19: the small file that says which version to fetch has 30 seconds, so a firewall that drops traffic
+            // holds the script for minutes less. The exe keeps the default: a slow line needs longer for it.
+            string script = File.ReadAllText(Path.Combine("agent", "Install-TrackViceAgent.ps1"));
+            string line = "-Name 'agent/latest.json' -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing -TimeoutSec 30 }";
+            T.Check(script.Contains(line) && AgentScriptTemplate.Text.Contains(line), "install script: latest.json is given 30 seconds, in the script and in the one TrackVice makes");
+            T.Check(script.Contains("-Name $blob -Action { Invoke-WebRequest -Uri $blobLink -OutFile $exe -UseBasicParsing }"), "install script: the exe keeps its time");
             if (File.Exists("TrackVice.exe"))
             {
                 string d = BuildInfo.DateOf(Assembly.ReflectionOnlyLoadFrom(Path.GetFullPath("TrackVice.exe")));

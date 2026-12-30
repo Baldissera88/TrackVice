@@ -234,7 +234,7 @@ try {
             $storageLink = Get-BlobLink -Container $code.a -Blob 'agent/latest.json'
             $storageHost = ([Uri]$storageLink).Host
             $null = Wait-ForHost -HostName $storageHost
-            Invoke-WithRetry -HostName $storageHost -Path $json -Name 'agent/latest.json' -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing }
+            Invoke-WithRetry -HostName $storageHost -Path $json -Name 'agent/latest.json' -Action { Invoke-WebRequest -Uri $storageLink -OutFile $json -UseBasicParsing -TimeoutSec 30 }
         }
         catch {
             throw "agent/latest.json could not be downloaded: $($_.Exception.Message) Run Update the agents in TrackVice (Customers > More), and check that the device can reach the storage account."
