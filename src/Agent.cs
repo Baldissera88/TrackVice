@@ -168,6 +168,8 @@ namespace TrackVice
     public sealed class FolderStore : ISessionStore, IFindStore, ICappedStore, IConditionalStore
     {
         readonly string root;
+        // The most files one listing returns, as for a container (AzureStore.MaxListed). Tests lower it.
+        public static int MaxListed = 250000;
 
         public FolderStore(string folder)
         {
@@ -275,9 +277,12 @@ namespace TrackVice
             if (!Directory.Exists(root)) throw new StoreException("The folder " + root + " was not found.");
             string dir = PathOf(prefix.TrimEnd('/'));
             if (!Directory.Exists(dir)) return l;
-            foreach (string f in Directory.GetFiles(dir))
+            // One file at a time, and no further than MaxListed: a device that fills the share with files cannot make the
+            // list grow without end. The Azure and receiver listings stop the same way.
+            foreach (string f in Directory.EnumerateFiles(dir))
             {
                 if (f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                if (l.Count >= MaxListed) break;
                 StoreEntry e = new StoreEntry();
                 e.Name = prefix.TrimEnd('/') + "/" + Path.GetFileName(f);
                 try

@@ -1221,7 +1221,18 @@ namespace TrackVice
             string v = value ?? "";
             bool plain = v.Length > 0;
             foreach (char ch in v) if (!(char.IsLetterOrDigit(ch) && ch < 128) && ".-_@+".IndexOf(ch) < 0) plain = false;
-            return plain ? v : "'" + v.Replace("'", "''") + "'";
+            if (plain) return v;
+            // PowerShell reads the typographic quotes U+2018, U+2019, U+201A and U+201B as a single quote too: each is
+            // doubled like the plain one, so none of them ends the value. A line break or another control character
+            // never belongs in an account name and is left out.
+            System.Text.StringBuilder b = new System.Text.StringBuilder("'");
+            foreach (char ch in v)
+            {
+                if (char.IsControl(ch) || ch == '\u2028' || ch == '\u2029') continue;
+                b.Append(ch);
+                if (ch == '\'' || ch == '\u2018' || ch == '\u2019' || ch == '\u201A' || ch == '\u201B') b.Append(ch);
+            }
+            return b.Append('\'').ToString();
         }
 
         // A short message to send to whoever gives the roles: what to give, to which account, and why.

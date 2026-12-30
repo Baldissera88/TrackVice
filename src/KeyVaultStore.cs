@@ -23,7 +23,10 @@ namespace TrackVice
     public static class VaultAddress
     {
         public const string Api = "api-version=7.4";
-        public const string RoleText = "Your account needs the role Key Vault Secrets User on this vault (Secrets Officer to add or change).";
+        public const string RoleText = "Your account needs the role Key Vault Secrets User on the secrets it reads (Key Vault Secrets Officer to add or change). The role on the whole vault reads every secret in it, the update signature and the storage key of My setup included, so give it on the whole vault only to the people who may update the agents.";
+        // Who can read what, said wherever the vault is set up.
+        public const string ReadersText = "Everyone with the role Key Vault Secrets User on the whole vault, or on something above it (the resource group or the subscription), reads every secret in it. A customer's secret (tv-<name>) holds that customer's storage links, the viewer link that reads every session of the customer included, and the customer code. For a colleague who should only get some customers: the role Key Vault Reader on the vault, which lists the names and reads no values, and Key Vault Secrets User on each of those tv- secrets.";
+        public const string RbacText = "The vault must use Azure role-based access control. With access policies, the older permission model, a right cannot be given per secret: everyone who reads one secret reads them all.";
 
         static readonly string[][] Clouds = new string[][]
         {
@@ -223,6 +226,38 @@ namespace TrackVice
             return s;
         }
 
+        // Every customer secret with its value. A secret this account may not read (the vault answers 403 for it) is left
+        // out and counted, so an account with the role on some customers' secrets only gets those customers. When not one
+        // can be read, that is the role error itself.
+        public List<VaultSecret> GetAll(out int refused)
+        {
+            refused = 0;
+            List<VaultSecret> got = new List<VaultSecret>();
+            VaultException first = null;
+            foreach (VaultSecret s in List())
+            {
+                try
+                {
+                    VaultSecret full = Get(s.Name);
+                    if (full != null) got.Add(full);
+                }
+                catch (VaultException ex)
+                {
+                    if (ex.Status != 403 || ex.Message != VaultAddress.RoleText) throw;
+                    if (first == null) first = ex;
+                    refused++;
+                }
+            }
+            if (got.Count == 0 && first != null) throw first;
+            return got;
+        }
+
+        public static string RefusedText(int refused)
+        {
+            if (refused <= 0) return "";
+            return " " + refused + " customer" + (refused == 1 ? " was" : "s were") + " not read: this account may not read " + (refused == 1 ? "that secret" : "those secrets") + ".";
+        }
+
         // Adds the secret, or adds a new version of it. Returns the time the vault gives it.
         public DateTime? Put(string name, string realName, string value)
         {
@@ -237,6 +272,13 @@ namespace TrackVice
     }
 
     // ---------- the sign-in ----------
+
+    // The app every Key Vault sign-in uses. The vault is the consultant's own, in the consultant's own tenant, so it is never
+    // the app registration of a customer: that app lives in the customer's tenant and has nothing to do with the vault.
+    public static class VaultApp
+    {
+        public const string ClientId = GraphClient.DefaultClientId;
+    }
 
     // A device code sign-in for the Key Vault permission user_impersonation. The refresh token can be kept by the caller,
     // encrypted for the Windows account, and used to sign in again without a code.

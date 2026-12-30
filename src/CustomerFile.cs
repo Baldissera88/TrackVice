@@ -9,7 +9,10 @@ namespace TrackVice
     // IV (16), AES-256-CBC text, then an HMAC-SHA256 over everything before it.
     public static class CustomerFile
     {
-        public const int MinPassword = 8;
+        // For new files. A file holds the customers' viewer links, and it is the password alone that protects it once the
+        // file is sent or stored somewhere. A file made with a shorter password by 3.1.5 or earlier (8 at least) still
+        // opens: Open never looks at the length.
+        public const int MinPassword = 12;
         // For new files. The count is in the file, so files made with the 200,000 of 3.1.1 and earlier still open, and those
         // versions open the new ones. It takes a few seconds: call Seal and Open away from the window.
         public const int Iterations = 1300000;
@@ -41,6 +44,12 @@ namespace TrackVice
         {
             string problem = PasswordProblem(password);
             if (problem != null) throw new ArgumentException(problem);
+            return SealAny(json, password, rounds);
+        }
+
+        // Without the check of the password's length: the files of earlier versions, for the tests that open them.
+        internal static byte[] SealAny(string json, string password, int rounds)
+        {
             byte[] salt = Random(SaltLen), iv = Random(IvLen);
             byte[] encKey, macKey;
             Keys(password, salt, rounds, out encKey, out macKey);

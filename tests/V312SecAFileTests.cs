@@ -17,7 +17,7 @@ namespace TrackVice.Tests
                 byte[] b = CustomerFile.Seal(json, pw, rounds);
                 T.Check(Rounds(b) == rounds && CustomerFile.Open(b, pw) == json, "file: one with " + rounds + " rounds opens");
             }
-            T.Eq(8, CustomerFile.MinPassword, "file: the shortest password is as before");
+            T.Eq(12, CustomerFile.MinPassword, "file: the shortest password of a new file is 12 from 3.1.6");
         }
     }
 }

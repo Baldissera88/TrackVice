@@ -193,7 +193,7 @@ namespace TrackVice.Tests
             catch (VaultException ex)
             {
                 T.Eq(403, ex.Status, "status");
-                T.Eq("Your account needs the role Key Vault Secrets User on this vault (Secrets Officer to add or change).", ex.Message, "403 message");
+                T.Eq(VaultAddress.RoleText, ex.Message, "403 message");
             }
             vault.CanRead = true;
             vault.CanWrite = false;
