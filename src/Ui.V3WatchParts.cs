@@ -158,7 +158,7 @@ namespace TrackVice
         int fittedFor = -1;
         double progress;
         int level;
-        bool noNumber;
+        bool noNumber, noShare;
         readonly Hero.Glide glide;
         readonly V3FoldChevron fold = new V3FoldChevron();
         public event Action FoldClicked;
@@ -213,6 +213,7 @@ namespace TrackVice
             State o = w.Overall;
             HeroText words = w.Words ?? new HeroText();
             noNumber = words.NoNumber;
+            noShare = noNumber || words.NoPercent;
             kicker = noNumber ? (words.StateWords ?? "").ToUpperInvariant() : WatchHead.Kicker(o, w.Elapsed);
             if (noNumber)
             {
@@ -225,13 +226,14 @@ namespace TrackVice
                 titleSession = s;
                 titleState = o;
                 line = WatchHead.Line(s, o);
-                if (o == State.Installing && words.Lead.Length > 0) line += " " + words.Lead + (words.Details.Length > 0 ? ", " + words.Details[0] : "") + ".";
+                if (words.NoPercent && o == State.Installing) line += " " + DevicePercent.NoTotal;
+                else if (o == State.Installing && words.Lead.Length > 0) line += " " + words.Lead + (words.Details.Length > 0 ? ", " + words.Details[0] : "") + ".";
             }
             if (noNumber) titleSession = null;
             fittedFor = -1;
             progress = Math.Max(0, Math.Min(1, w.Progress));
             glide.To(progress);
-            level = WatchHead.OverallLevel(o, noNumber);
+            level = WatchHead.OverallLevel(s, o, noNumber);
             bTicket.Enabled = s.Items.Count > 0 || !string.IsNullOrEmpty(s.User);
             bShare.Visible = w.LiveShown;
             bDiag.Visible = w.DiagShown;
@@ -346,8 +348,8 @@ namespace TrackVice
             Shapes.Stroke(g, r, Dpi.S(14), bad ? T.ErrFg : T.Divider, 1f);
             int rs = RingSize;
             RectangleF rr = new RectangleF(Pad + Dpi.S(4), Wide(Width) ? (Height - rs) / 2f : Pad, rs, rs);
-            Hero.Ring(g, rr, noNumber ? 0 : glide.Value, Dpi.S(9), ac, Theme.Mix(T.Card, T.Text3, 0.35f));
-            string pct = noNumber ? "\u2013" : ((int)Math.Round(glide.Value * 100)).ToString() + "%";
+            Hero.Ring(g, rr, noShare ? 0 : glide.Value, Dpi.S(9), ac, Theme.Mix(T.Card, T.Text3, 0.35f));
+            string pct = noShare ? "\u2013" : ((int)Math.Round(glide.Value * 100)).ToString() + "%";
             Draw.Text(g, pct, Hero.Number(T), Rectangle.Round(rr), T.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             int x = Pad + Dpi.S(4) + rs + Dpi.S(24), tw = TextWidth(Width);
             int th = TextHeight(Width);
@@ -1175,6 +1177,7 @@ namespace TrackVice
 
         public void Set(WatchHead.Explain e, bool intune, bool log)
         {
+            if (e == null || info == null || e.Title != info.Title || e.Where != info.Where) scroll = 0;
             info = e;
             intuneOn = intune;
             logOn = log;
@@ -1201,23 +1204,75 @@ namespace TrackVice
             return info.What;
         }
 
-        // When the card is shorter than its text (a small window): first "What to do" is left out, then the facts, so the
-        // explanation and the buttons stay in view.
-        int Squeeze()
+        // When the card is shorter than its text (a small window) nothing is left out: the title and the buttons stay, what
+        // happened and what to do come first, the facts after them, and the part between scrolls.
+        bool Tight
         {
-            if (info == null || folded || Height <= 0 || Width <= 0) return 0;
-            if (Need(0) <= Height) return 0;
-            return Need(1) <= Height ? 1 : 2;
+            get { return info != null && !folded && Height > 0 && Width > 0 && Measure(Width) > Height; }
         }
 
-        int Need(int level)
+        int scroll;
+
+        int HeadH(int inner)
         {
-            int inner = Width - Pad * 2;
-            int h = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
-            if (level < 2) h += FactsH(inner);
-            int a = BoxH("", WhatShown(), inner), b = level == 0 ? BoxH("", info.Todo, inner) : 0;
-            h += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
-            return h + Dpi.S(40) + Pad;
+            return Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
+        }
+
+        // The text between the title and the buttons.
+        int BodyH(int inner)
+        {
+            int a = BoxH("", WhatShown(), inner), b = BoxH("", info.Todo, inner);
+            return FactsH(inner) + a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
+        }
+
+        // The rows the buttons take in this width.
+        int ButtonRows(int width)
+        {
+            int x = Pad, rows = 1;
+            foreach (FlatButton bt in new FlatButton[] { bCopy, bIntune, bLog })
+            {
+                if (bt == bIntune && !intuneOn) continue;
+                if (x + bt.Width > width - Pad && x > Pad) { x = Pad; rows++; }
+                x += bt.Width + Dpi.S(8);
+            }
+            return rows;
+        }
+
+        int ButtonsH(int width)
+        {
+            int rows = ButtonRows(width);
+            return rows * Dpi.S(40) + (rows - 1) * Dpi.S(8);
+        }
+
+        // The part that scrolls in a card that is too short.
+        Rectangle Body()
+        {
+            int top = HeadH(Width - Pad * 2), bottom = Height - ButtonsH(Width) - Dpi.S(20);
+            return new Rectangle(0, top, Width, Math.Max(0, bottom - top));
+        }
+
+        int ScrollMax
+        {
+            get { return Tight ? Math.Max(0, BodyH(Width - Pad * 2) - Dpi.S(14) - Body().Height) : 0; }
+        }
+
+        int Body0() { return info == null || folded ? 0 : Math.Max(Dpi.S(32), Body().Height - Dpi.S(32)); }
+
+        void ScrollBy(int d)
+        {
+            int to = Math.Max(0, Math.Min(ScrollMax, scroll + d));
+            if (to == scroll) return;
+            scroll = to;
+            Invalidate();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (ScrollMax <= 0) return;
+            HandledMouseEventArgs h = e as HandledMouseEventArgs;
+            if (h != null) h.Handled = true;
+            ScrollBy(-Math.Sign(e.Delta) * Dpi.S(48));
         }
 
         int BoxH(string label, string text, int w)
@@ -1246,11 +1301,7 @@ namespace TrackVice
             if (folded) return Rail(width) ? Dpi.S(160) : FoldedWidth;
             if (info == null) return Dpi.S(120);
             int inner = width - Pad * 2;
-            int h = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
-            h += FactsH(inner);
-            int a = BoxH("", WhatShown(), inner), b = BoxH("", info.Todo, inner);
-            h += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
-            return h + Dpi.S(40) + Pad;
+            return HeadH(inner) + BodyH(inner) + ButtonsH(width) + Pad;
         }
 
         protected override void OnLayout(LayoutEventArgs e)
@@ -1263,13 +1314,12 @@ namespace TrackVice
         {
             if (info == null || Width <= 0 || folded) return;
             int inner = Width - Pad * 2;
-            int y = Pad + Fonts.Small.Height + Dpi.S(4) + Draw.WrapHeight(info.Title, OvFonts.Section, HeadW(inner)) + Dpi.S(14);
-            if (Squeeze() < 2) y += FactsH(inner);
-            int a = BoxH("", WhatShown(), inner), b = BoxH("", Squeeze() == 0 ? info.Todo : null, inner);
-            y += a + (a > 0 ? Dpi.S(14) : 0) + b + (b > 0 ? Dpi.S(14) : 0);
+            foreach (FlatButton bt in new FlatButton[] { bCopy, bIntune, bLog }) bt.AutoWidth();
+            int y = HeadH(inner) + BodyH(inner);
             int x = Pad, bh = Dpi.S(40), gap = Dpi.S(8);
             // A card shorter than its text keeps the buttons in view, at the bottom.
-            if (Height > 0 && y + bh + Dpi.S(10) > Height) y = Math.Max(0, Height - bh - Dpi.S(10));
+            if (Height > 0 && y + ButtonsH(Width) + Dpi.S(10) > Height) y = Math.Max(0, Height - ButtonsH(Width) - Dpi.S(10));
+            scroll = Math.Max(0, Math.Min(scroll, ScrollMax));
             foreach (FlatButton bt in new FlatButton[] { bCopy, bIntune, bLog })
             {
                 if (!bt.Visible) continue;
@@ -1310,12 +1360,14 @@ namespace TrackVice
         protected override bool IsInputKey(Keys keyData)
         {
             Keys k = keyData & Keys.KeyCode;
-            return k == Keys.Enter || k == Keys.Space || base.IsInputKey(keyData);
+            return k == Keys.Enter || k == Keys.Space || k == Keys.Up || k == Keys.Down || k == Keys.PageUp || k == Keys.PageDown || k == Keys.Home || k == Keys.End || base.IsInputKey(keyData);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
+            int by = e.KeyCode == Keys.Down ? Dpi.S(32) : e.KeyCode == Keys.Up ? -Dpi.S(32) : e.KeyCode == Keys.PageDown ? Body0() : e.KeyCode == Keys.PageUp ? -Body0() : e.KeyCode == Keys.End ? 100000 : e.KeyCode == Keys.Home ? -100000 : 0;
+            if (by != 0) { e.Handled = true; ScrollBy(by); return; }
             if ((e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) && FoldToggled != null) { e.Handled = true; FoldToggled(); }
         }
 
@@ -1370,9 +1422,30 @@ namespace TrackVice
             int th = Draw.WrapHeight(info.Title, OvFonts.Section, hw);
             Draw.Text(g, info.Title, OvFonts.Section, new Rectangle(Pad, y, hw, th), T.Text, Draw.Wrap);
             y += th + Dpi.S(14);
-            if (Squeeze() < 2) y = PaintFacts(g, y, inner);
+            if (!Tight)
+            {
+                y = PaintFacts(g, y, inner);
+                PaintBoxes(g, y, inner);
+                return;
+            }
+            Rectangle body = Body();
+            System.Drawing.Drawing2D.GraphicsState all = g.Save();
+            g.SetClip(body);
+            y = PaintBoxes(g, body.Top - scroll, inner);
+            PaintFacts(g, y, inner);
+            g.Restore(all);
+            int max = ScrollMax;
+            if (max <= 0) return;
+            // A thin bar says that there is more, and how far down it is.
+            int track = body.Height, thumb = Math.Max(Dpi.S(24), track * track / (track + max));
+            Shapes.Fill(g, new RectangleF(Width - Dpi.S(9), body.Top + (track - thumb) * (scroll / (float)max), Dpi.S(4), thumb), Dpi.S(2), Theme.Mix(T.Card, T.Text3, 0.5f));
+            using (Pen p = new Pen(T.Divider)) g.DrawLine(p, Pad, body.Bottom, Width - Pad, body.Bottom);
+        }
+
+        int PaintBoxes(Graphics g, int y, int inner)
+        {
             y = Box(g, y, inner, "WHAT HAPPENED", WhatShown(), info.Bad ? T.ErrFg : T.Text3, info.Bad ? V3Look.Tint(T, T.Card, T.ErrFg, 0.20f, 0.10f) : T.CardAlt);
-            Box(g, y, inner, "WHAT TO DO", Squeeze() == 0 ? info.Todo : null, T.OkFg, T.CardAlt);
+            return Box(g, y, inner, "WHAT TO DO", info.Todo, T.OkFg, T.CardAlt);
         }
 
         int PaintFacts(Graphics g, int y, int inner)

@@ -43,6 +43,8 @@ namespace TrackVice
         {
             if (s == null || s.Items.Count == 0 || !TimeLeft.StillRuns(s)) return null;
             if (OnlyWaits(s)) return null;
+            // The steps still to come are not known: no time can be given for them.
+            if (!DevicePercent.Known(s, exp)) return null;
             DateTime? a = EnrollmentAnchor.Of(s) ?? s.FirstUtc;
             if (!a.HasValue || nowUtc <= a.Value) return null;
             TimeSpan elapsed = OffTime.Active(s, a.Value, nowUtc) - notCounted;
@@ -194,7 +196,7 @@ namespace TrackVice
         // The short text for a list row: "~25 min left", "longer than usual".
         public string Brief
         {
-            get { return Over ? "longer than usual" : "~" + TimeLeft.Words(Left).Substring("about ".Length); }
+            get { return Over ? "longer than usual" : "~" + TimeLeft.Words(Left).Substring("about ".Length) + (Rough ? ", rough" : ""); }
         }
 
         // The first text that fits, as the width the caller measures allows; else the shortest.

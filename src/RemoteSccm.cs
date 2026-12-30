@@ -657,7 +657,7 @@ namespace TrackVice
     }
 
     // What a task sequence status message says, from its ID and its name. The IDs below 11143 vary between
-    // versions, so the name decides; 11143 is the task sequence completing.
+    // versions, so the name decides, and the ID only when the name has no English word; 11143 is the task sequence completing.
     public sealed class TsMessage
     {
         public const int Other = 0, StepStarted = 1, StepDone = 2, StepFailed = 3, StepSkipped = 4, TsStarted = 5, TsDone = 6, TsFailed = 7, Reboot = 8, GroupEvent = 9, BypassWarning = 10, AppInstalled = 11, AppFailed = 12;
@@ -685,6 +685,21 @@ namespace TrackVice
             else if (n.Contains("failed")) m.Kind = StepFailed;
             else if (n.Contains("successfully completed") || n.Contains("completed an action") || n.Contains("completed the action")) m.Kind = StepDone;
             else if (n.Contains("started") || n.Contains("executing") || n.Contains("start executing")) m.Kind = StepStarted;
+            else
+            {
+                // No English word: a site that gives its messages in another language. Then the number decides.
+                bool named = !string.IsNullOrEmpty(SccmCatalog.Str(r, "ActionName"));
+                switch (id)
+                {
+                    case 11124: m.Kind = GroupEvent; break;
+                    case 11130: if (named) m.Kind = StepSkipped; break;
+                    case 11134: if (named) m.Kind = StepDone; break;
+                    case 11135: if (named) m.Kind = StepFailed; break;
+                    case 11140: m.Kind = TsStarted; break;
+                    case 11141: if (!named) m.Kind = TsFailed; break;
+                    case 11144: m.Kind = Reboot; break;
+                }
+            }
             return m;
         }
     }

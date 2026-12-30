@@ -1046,7 +1046,7 @@ namespace TrackVice
             foreach (Finding f in engine.S.Findings)
             {
                 if (f.ItemKey != i.Key) continue;
-                if (f.Severity >= 2) explained = true;
+                if (f.Severity >= 2 || f.Kind == FindingKinds.WentOn) explained = true;
                 AddFinding(m, f, i);
             }
             bool unexplained = !explained && i.ExitCode.HasValue && i.ExitCode.Value != 0;

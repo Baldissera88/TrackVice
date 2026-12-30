@@ -27,6 +27,7 @@ namespace TrackVice
         {
             Verdict v = WatchHead.VerdictOf(i);
             if (v != null && v.Level == WatchHead.Warn) return t.WarnFg;
+            if (i.WentOn && i.State == State.Failed) return t.WarnFg;
             return Color(i.State, t);
         }
 
@@ -137,6 +138,7 @@ namespace TrackVice
         {
             Verdict v = WatchHead.VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            if (i.WentOn && i.State == State.Failed) return TsOutcome.Chip;
             string notYet = ExpectedApps.ChipOf(i);
             if (notYet != null) return notYet;
             string s = AppGroups.StateLabel(i);
@@ -150,6 +152,7 @@ namespace TrackVice
         {
             Verdict v = WatchHead.VerdictOf(i);
             if (v != null && !string.IsNullOrEmpty(v.Chip)) return v.Chip;
+            if (i.WentOn && i.State == State.Failed) return TsOutcome.Chip;
             string notYet = ExpectedApps.ChipOf(i);
             if (notYet != null) return notYet;
             return AppGroups.StateLabel(i) + (i.State == State.Failed && i.ExitCode.HasValue ? " \u00b7 " + Errors.Short(i.ExitCode) : "");

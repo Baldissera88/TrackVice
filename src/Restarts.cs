@@ -98,13 +98,30 @@ namespace TrackVice
         // Who asked for the restart, in plain words, from the process in event 1074 and its user.
         public static string Requester(string process, string reason, string comment, string user)
         {
+            return Requester(process, reason, null, comment, user);
+        }
+
+        // Of event 1074's reason code: the operating system is the cause (major reason 2), for an upgrade, a reconfiguration,
+        // a service pack, a hotfix or a security fix. The text of the reason is in the language of Windows, the code is not.
+        static bool IsUpdateCode(string code)
+        {
+            string c = (code ?? "").Trim();
+            long n;
+            if (!c.StartsWith("0x", StringComparison.OrdinalIgnoreCase) || !long.TryParse(c.Substring(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out n)) return false;
+            if ((n & 0x00FF0000) != 0x00020000) return false;
+            long minor = n & 0xFFFF;
+            return minor == 0x3 || minor == 0x4 || minor == 0x10 || minor == 0x11 || minor == 0x12;
+        }
+
+        public static string Requester(string process, string reason, string code, string comment, string user)
+        {
             string p = (process ?? "").ToLowerInvariant();
             string file = Txt.FileName(p);
             string r = (reason ?? "").ToLowerInvariant();
             if (p.Contains("intune management extension") || file.Contains("intunewindowsagent") || file.Contains("agentexecutor") || file.Contains("intunemanagementextension"))
                 return "Microsoft Intune Management Extension";
             if (file.Contains("trustedinstaller") || file.Contains("tiworker") || file.Contains("mousocoreworker") || file.Contains("usoclient") || file.Contains("wuauclt") || file.Contains("musnotification") || file.Contains("sihclient")
-                || (file == "svchost.exe" && r.StartsWith("operating system:") && (r.Contains("service pack") || r.Contains("upgrade") || r.Contains("hotfix") || r.Contains("security fix") || r.Contains("reconfiguration"))))
+                || (file == "svchost.exe" && IsUpdateCode(code)) || (file == "svchost.exe" && r.StartsWith("operating system:") && (r.Contains("service pack") || r.Contains("upgrade") || r.Contains("hotfix") || r.Contains("security fix") || r.Contains("reconfiguration"))))
                 return "TrustedInstaller / Windows Update";
             if (file.Contains("cloudexperiencehost") || file.Contains("deviceenroller") || file.Contains("wwahost") || file.Contains("msoobe") || p.Contains("\\oobe\\"))
                 return "Enrollment Status Page";
@@ -218,7 +235,7 @@ namespace TrackVice
                 r.ShutdownType = request.P(4);
                 r.Comment = request.P(5);
                 r.User = request.P(6);
-                r.Requester = Requester(r.Process, r.Reason, r.Comment, r.User);
+                r.Requester = Requester(r.Process, r.Reason, r.ReasonCode, r.Comment, r.User);
             }
             else r.Requester = r.Unexpected ? "unexpected, no clean shutdown" : "unknown";
             if (kernelStop != null) { r.StopEvent = kernelStop; r.StopUtc = TimeProp(kernelStop) ?? kernelStop.TimeUtc; }
@@ -341,7 +358,7 @@ namespace TrackVice
             if (p == "user32")
             {
                 string type = e.P(4).ToLowerInvariant().Contains("power off") || e.P(4).ToLowerInvariant().Contains("shutdown") ? "Shutdown" : "Restart";
-                string s = type + " requested by " + (r != null ? r.Requester : Requester(ProcessPath(e.P(0)), e.P(2), e.P(5), e.P(6)));
+                string s = type + " requested by " + (r != null ? r.Requester : Requester(ProcessPath(e.P(0)), e.P(2), e.P(3), e.P(5), e.P(6)));
                 string proc = Txt.FileName(ProcessPath(e.P(0)));
                 if (proc.Length > 0 && r != null && !string.Equals(proc, r.Requester, StringComparison.OrdinalIgnoreCase)) s += " (" + proc + ")";
                 if (e.P(2).Length > 0) s += ". Reason: " + e.P(2);

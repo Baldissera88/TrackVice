@@ -242,7 +242,7 @@ namespace TrackVice
                 if (Weightless(i) || (i.Expected && !holds)) continue;
                 double w = Expected(i, history);
                 total += w;
-                if (i.State == State.Failed) failed = true;
+                if (i.State == State.Failed && !TsOutcome.WentOn(s, i)) failed = true;
                 if (Settled(i))
                 {
                     done += w;
@@ -253,7 +253,7 @@ namespace TrackVice
                 if (i.Verdict != null && i.Verdict.Code == VerdictCodes.InstalledWaiting && i.State == i.Verdict.State) done += w * RunningCap;
                 else if (timed && States.IsActive(i.State)) done += w * RunningShare(i, w, nowUtc);
             }
-            if ((s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) failed = true;
+            if (TsOutcome.Failed(s)) failed = true;
             // What earlier deployments took in all, and is not visible as items yet, still has to come.
             if (open && history != null && history.History != null && history.History.Total > total) total = history.History.Total;
             if (total <= 0) return open || s.Items.Count == 0 ? 0 : 1;

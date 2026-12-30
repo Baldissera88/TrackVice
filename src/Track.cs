@@ -469,11 +469,51 @@ namespace TrackVice
     public static class Finder
     {
         public static TimeSpan StuckAfter = TimeSpan.FromMinutes(15);
+        // Steps that say nothing for a long time while they work: writing an image, drivers, updates, Windows setup.
+        public static readonly TimeSpan SlowAfter = TimeSpan.FromMinutes(45);
+        static readonly string[] SlowNames = { "apply operating system", "apply data image", "install software updates", "apply driver", "driver package", "setup windows", "upgrade operating system", "capture operating system" };
+        static readonly string[] SlowCommands = { "osdapplyos", "osdsetupwindows", "osddriverclient", "osdupgradeos" };
+
+        public static bool KnownSlow(Item i)
+        {
+            if (i == null) return false;
+            if (i.Kind == Kinds.Update) return true;
+            if (i.Kind != Kinds.Step) return false;
+            foreach (string n in SlowNames) if (i.DisplayName != null && i.DisplayName.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            // A step that was renamed is known by the program the task sequence runs for it.
+            string cmd = i.Get("Command line");
+            if (cmd != null) foreach (string c in SlowCommands) if (cmd.IndexOf(c, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        // How long an item may be silent before it is a finding: the setting, twice the time its kind is expected to take, or
+        // SlowAfter for a step that is known to be slow, whichever is longest.
+        public static TimeSpan QuietFor(Item i)
+        {
+            TimeSpan t = StuckAfter, twice = TimeSpan.FromSeconds(OverallProgress.DefaultFor(i) * 2);
+            if (twice > t) t = twice;
+            if (KnownSlow(i) && SlowAfter > t) t = SlowAfter;
+            return t;
+        }
+
+        static string StuckHint(Item i)
+        {
+            if (i.State == State.Downloading) return "Check the content location and the download logs (CAS.log, DataTransferService.log, or Delivery Optimization for Intune).";
+            if (i.Kind == Kinds.Step)
+                return KnownSlow(i)
+                    ? "This step can be silent for a long time, but not usually this long. Look at the last lines of smsts.log on the device, and at its network connection and disk."
+                    : "Look at the last lines of smsts.log on the device, and at its network connection. If the step runs an installer or a script, check that it is silent: it may be waiting for input.";
+            if (i.Kind == Kinds.Update) return "Look at UpdatesHandler.log and WUAHandler.log on the device. Large updates can take long, and one may be waiting for a restart.";
+            if (i.Kind == Kinds.Enrollment || i.Kind == Kinds.Esp) return "Check the network connection of the device, and look at the newest events on the Timeline tab.";
+            return "The installer may be waiting for input. Check that the install command is silent.";
+        }
 
         public static void Run(Session s, DateTime nowUtc, bool live)
         {
             EnrollmentAnchor.Apply(s);
             OffTime.Mark(s);
+            TsOutcome.Close(s);
+            TsOutcome.Mark(s);
             List<Finding> list = new List<Finding>();
             Reconciler.Apply(s, nowUtc, list);
             foreach (Item i in s.Items)
@@ -484,12 +524,15 @@ namespace TrackVice
                 if (i.State == State.Failed)
                 {
                     long code = i.ExitCode ?? 0;
-                    if (code != 0 && Errors.IsNotDetected(code) && i.Kind != Kinds.Step)
+                    if (i.WentOn)
+                        list.Add(F(FindingKinds.WentOn, 1, i, i.DisplayName + " failed, and the task sequence went on", FailText(i) + " " + WentOnText(s, i),
+                            (Errors.Hint(code) ?? "") + (Errors.Hint(code) != null ? " " : "") + "If the device needs what this step does, do it on this device by hand and fix the step for the next one. If the step may fail, nothing is left to do."));
+                    else if (code != 0 && Errors.IsNotDetected(code) && i.Kind != Kinds.Step)
                         list.Add(F(FindingKinds.NotDetected, 2, i, i.DisplayName + " was not detected after install",
                             "The installer finished" + ExitText(i) + ", but the detection rule did not find the app afterwards.",
                             "Check the detection rule against what the installer really writes: the product code, file version or registry value."));
                     else
-                        list.Add(F(FindingKinds.Failed, 2, i, i.DisplayName + " failed", FailText(i), Errors.Hint(code)));
+                        list.Add(F(FindingKinds.Failed, 2, i, i.DisplayName + " failed", FailText(i), Errors.HintOrOwn(code)));
                 }
                 if (i.Attempts.Count >= 3 && i.FailedAttempts >= 2)
                     list.Add(F(FindingKinds.Retries, 1, i, i.DisplayName + " was tried " + i.Attempts.Count + " times",
@@ -502,14 +545,14 @@ namespace TrackVice
                     list.Add(F(FindingKinds.Stuck, 1, i, i.DisplayName + " has not changed since " + Txt.Local(i.LastUtc),
                         "It is still recorded as " + States.Label(i.State).ToLowerInvariant() + ", but nothing has changed for " + Txt.DurationShort(nowUtc - i.LastUtc) + ". The deployment it belonged to probably ended without it.",
                         "If the app should be on this device, check its install status in Intune or Software Center. The Enrollment Status Page keeps the last state it saw."));
-                else if (live && i.Verdict == null && States.IsActive(i.State) && nowUtc - i.LastUtc > StuckAfter)
+                else if (live && i.Verdict == null && States.IsActive(i.State) && nowUtc - i.LastUtc > QuietFor(i))
                     list.Add(F(FindingKinds.Stuck, 1, i, "No progress on " + i.DisplayName + " for " + Txt.DurationShort(nowUtc - i.LastUtc),
                         States.Label(i.State) + " since " + Txt.LocalTime(i.StateUtc) + ", and no source has said anything about it since " + Txt.LocalTime(i.LastUtc) + ".",
-                        i.State == State.Downloading ? "Check the content location and the download logs (CAS.log, DataTransferService.log, or Delivery Optimization for Intune)." : "The installer may be waiting for input. Check that the install command is silent."));
+                        StuckHint(i)));
             }
 
             string tsResult = s.GetInfo("Task sequence result");
-            if (tsResult != null && tsResult.StartsWith("Failed", StringComparison.Ordinal))
+            if (TsOutcome.Failed(s))
             {
                 Finding f = new Finding();
                 f.Kind = FindingKinds.TaskSequence;
@@ -573,6 +616,7 @@ namespace TrackVice
 
             ScriptRerun.Add(s, list);
             AutopilotFlow.Apply(s, list, nowUtc);
+            FindingsEnroll.Apply(s, list, nowUtc);
             OffTime.Apply(s, list, nowUtc);
             DeviceClock.Apply(s, list, nowUtc);
             EspSteps.Apply(s, list, nowUtc);
@@ -601,6 +645,14 @@ namespace TrackVice
             if (x != null) return " with exit code " + x;
             if (i.ExitCode.HasValue && Errors.IsSuccess(i.ExitCode.Value)) return " with exit code " + i.ExitCode.Value.ToString(CultureInfo.InvariantCulture);
             return "";
+        }
+
+        // What is known of why the task sequence went on: the step has the option, or the run succeeded all the same.
+        static string WentOnText(Session s, Item i)
+        {
+            if (TsOutcome.Succeeded(s))
+                return "The task sequence went on after it and ended as succeeded, so this did not stop the deployment.";
+            return "The step has Continue on error, so the task sequence went on after it.";
         }
 
         static string FailText(Item i)
@@ -651,13 +703,13 @@ namespace TrackVice
 
         static readonly Dictionary<uint, string> Hints = new Dictionary<uint, string>
         {
-            { 0x87D00324, "The installer finished, but the detection method did not find the app. Check the detection method against what the installer writes." },
+            { 0x87D00324, "Check the detection method against what the installer writes: the product code, file version or registry value." },
             { 0x87D00607, "Distribute the content to a distribution point in the device's boundary group, or allow fallback." },
             { 0x87D00213, "The installer ran longer than the maximum run time. Check that it is silent and does not wait for input." },
             { 0x80070002, "A file the step needs is missing: check the content, the command line and the working folder." },
-            { 1603, "A fatal error inside the installer. Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log." },
-            { 1618, "Another installation was running. The agent normally retries later." },
-            { 0x80070643, "A fatal error inside the installer. Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log." },
+            { 1603, "Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log." },
+            { 1618, ErrorBase.BusyInstaller },
+            { 0x80070643, "Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log." },
         };
 
         public static bool IsNotDetected(long code)
@@ -711,6 +763,14 @@ namespace TrackVice
             h = ErrorBase.Next(code);
             if (h != null) return h;
             return ImeCodes.Hint(code);
+        }
+
+        // The same for a failed installer, script or step; a plain number TrackVice does not know says where it comes from.
+        public static string HintOrOwn(long code)
+        {
+            string h = Hint(code);
+            if (h != null) return h;
+            return code > 0 && code < 0x10000 ? "This code comes from the installer or script itself. Open its log, or look the code up with the maker of the software." : null;
         }
 
         // Parses 0x80070002, -2147024894, 80070002 (as hex when it has letters or 8 digits) and 1603.

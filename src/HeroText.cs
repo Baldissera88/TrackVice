@@ -15,6 +15,8 @@ namespace TrackVice
         // Set when the state is not known: the words for the state, the one line under the details, and no percent.
         public string StateWords, Foot;
         public bool NoNumber;
+        // The state is known and the share done is not: a task sequence of which only the started steps are known.
+        public bool NoPercent;
 
         // A deployment whose source has gone quiet, or that a newer one of the same device replaced: what is known of it,
         // instead of a time left. Null when the clocks run as usual.
@@ -38,6 +40,16 @@ namespace TrackVice
                 h.Details = new string[] { IntuneNews.Late, "Intune reports late" };
             }
             h.Foot = startUtc.HasValue ? "Started " + OffTime.At(startUtc.Value, nowUtc) + " \u00b7 " + Txt.DurationShort(nowUtc - startUtc.Value) + " ago" : "Last news " + Txt.Ago(n.LastUtc, nowUtc);
+            return h;
+        }
+
+        // A task sequence whose steps to come are not known: the step, and why there is no percent and no time left.
+        public static HeroText NoTotal(string step)
+        {
+            HeroText h = new HeroText();
+            h.NoPercent = true;
+            h.Leads = new string[] { string.IsNullOrEmpty(step) ? "Task sequence" : step };
+            h.Details = new string[] { "Total number of steps not known", "Total not known" };
             return h;
         }
 
@@ -73,7 +85,7 @@ namespace TrackVice
 
         public bool Same(HeroText o)
         {
-            return o != null && o.Over == Over && o.Rough == Rough && o.NoNumber == NoNumber && o.StateWords == StateWords && o.Foot == Foot && Equal(o.Leads, Leads) && Equal(o.Details, Details);
+            return o != null && o.Over == Over && o.Rough == Rough && o.NoNumber == NoNumber && o.NoPercent == NoPercent && o.StateWords == StateWords && o.Foot == Foot && Equal(o.Leads, Leads) && Equal(o.Details, Details);
         }
 
         static bool Equal(string[] a, string[] b)

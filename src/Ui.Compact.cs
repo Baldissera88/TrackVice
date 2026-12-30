@@ -77,7 +77,8 @@ namespace TrackVice
             panel.Expected = Expected;
             panel.Set(e, watching);
             Session s = e.S;
-            Text = ((int)Math.Round(panel.Overall * 100)).ToString(CultureInfo.InvariantCulture) + " % · " + s.Computer;
+            string far = panel.Known ? DevicePercent.Whole(panel.Overall).ToString(CultureInfo.InvariantCulture) + " %" : DevicePercent.StepText(s, e.Now);
+            Text = (far.Length > 0 ? far + " · " : "") + s.Computer;
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -90,6 +91,8 @@ namespace TrackVice
     sealed class CompactPanel : FlatControl
     {
         public double Overall;
+        // False for a task sequence of which only the started steps are known: no percent.
+        public bool Known = true;
         public ExpectedTimes Expected;
         string[] left = new string[0];
         string device = "", kind = "", phase = "", itemName = "", stateText = "", counts = "", last = "", elapsed = "";
@@ -123,7 +126,8 @@ namespace TrackVice
             DateTime now = e.Now;
             device = s.Computer;
             kind = s.Items.Count > 0 ? s.Kind : (watching ? "Watching" : "Paused");
-            Overall = OverallProgress.Fraction(s, now, Expected);
+            Known = DevicePercent.Known(s, Expected);
+            Overall = Known ? OverallProgress.Fraction(s, e.PercentClock, Expected) : 0;
             RingTo(Overall);
             strip.Clear();
             TsView ts = TsWatch.Of(s, now);
@@ -165,16 +169,16 @@ namespace TrackVice
                 percent = null;
                 last = "";
             }
-            int failed = s.Count(State.Failed);
+            ItemCounts n = ItemCounts.Of(s);
             overallState = WatchHead.StripState(s);
-            counts = s.CountComplete + " done  ·  " + s.CountActive + " running  ·  " + failed + " failed  ·  " + (s.Count(State.Pending) + s.Count(State.Unknown)) + " waiting";
+            counts = n.Done + " of " + n.Total + " done  ·  " + n.Active + " running  ·  " + n.Failed + " failed  ·  " + n.Waiting + " waiting";
             // Only a task sequence: the steps as the status bar of the main window counts them, without the skipped ones.
             string steps = TsCompact.Counts(s, ts, AppPlace.Of(s, now), WatchHead.Overall(s, e.NewsStopped) == State.Failed);
             if (steps != null) counts = steps;
             DeploymentEstimate est = null;
             try { est = DeploymentEstimate.Make(s, now, AutopilotFlow.BoxedTime(s, now), Expected); }
             catch (Exception) { est = null; }
-            left = est != null ? est.Variants() : new string[0];
+            left = est != null ? est.Variants() : !Known && WatchHead.Overall(s, e.NewsStopped) == State.Installing ? HeroText.NoTotal(null).Details : new string[0];
             // Intune has gone quiet, or a newer deployment replaced this one: no time left, but what is known.
             HeroText news = HeroText.From(e.NewsStopped ? e.News : null, s.FirstUtc, DateTime.UtcNow);
             if (news != null) { left = news.Leads; overallState = State.Unknown; }
@@ -229,9 +233,9 @@ namespace TrackVice
                     p.EndCap = LineCap.Round;
                     g.DrawArc(p, ri, -90f, Math.Min(sweep, 359.5f));
                 }
-            string pct = ((int)Math.Round(Overall * 100)).ToString(CultureInfo.InvariantCulture);
+            string pct = Known ? DevicePercent.Whole(Overall).ToString(CultureInfo.InvariantCulture) : "\u2013";
             TextRenderer.DrawText(g, pct, Fonts.Title, Rectangle.Round(new RectangleF(rr.X, rr.Y, rr.Width, rr.Height - Dpi.S(6))), T.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "%", Fonts.Small, Rectangle.Round(new RectangleF(rr.X, rr.Y + rr.Height * 0.62f, rr.Width, Dpi.S(14))), T.Text3, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+            if (Known) TextRenderer.DrawText(g, "%", Fonts.Small, Rectangle.Round(new RectangleF(rr.X, rr.Y + rr.Height * 0.62f, rr.Width, Dpi.S(14))), T.Text3, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
 
             int tx = card.X + Dpi.S(14) + rs + Dpi.S(16), tw = card.Right - Dpi.S(14) - tx;
             bool bar = States.IsActive(itemState) && percent.HasValue && percent.Value > 0 && percent.Value < 100;

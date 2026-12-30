@@ -233,6 +233,13 @@ namespace TrackVice
             }
         }
 
+        // The time the percent is measured at: a device with the agent said how far it was when it uploaded, so the figure
+        // is the same here as in the lists; other sources are read now.
+        public DateTime PercentClock
+        {
+            get { return Mode == Modes.Agent && clockAtUpload.Year > 2000 ? clockAtUpload : Now; }
+        }
+
         // What reading this device costs, by part. Null when the engine does not read this device.
         public ReadCost Cost
         {

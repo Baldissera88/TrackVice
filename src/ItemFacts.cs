@@ -38,6 +38,7 @@ namespace TrackVice
             bool tsStep = ts != null && ts.Has(i);
             if (!end.HasValue && tsStep) end = TsWatch.EndedAt(ts, i);
             if (end.HasValue) Add(l, "Ended", Txt.Local(end.Value));
+            Add(l, TsOutcome.ClockInfo, i.Get(TsOutcome.ClockInfo));
             string time = ItemClock.ListTime(i, nowUtc);
             TimeSpan? tsTook = tsStep && ts.FromMessages ? TsWatch.TookOf(ts, i) : null;
             if (tsTook.HasValue) Add(l, "Took", Txt.Duration(tsTook) + " (since the step before it)");
@@ -90,7 +91,7 @@ namespace TrackVice
                 if (Guid.TryParse(i.Key, out g)) id = i.Key;
             }
             Add(l, "ID", id);
-            if (i.ExitCode.HasValue) Add(l, "Exit code", i.ExitCode.Value.ToString(CultureInfo.InvariantCulture));
+            if (i.ExitCode.HasValue) Add(l, "Exit code", Errors.Short(i.ExitCode));
             if (i.Attempts != null && i.Attempts.Count > 1) Add(l, "Tries", i.Attempts.Count.ToString(CultureInfo.InvariantCulture));
             // A step that is only known from the task sequence has not been heard of.
             bool unheard = tsStep && !TsWatch.HasReported(i);

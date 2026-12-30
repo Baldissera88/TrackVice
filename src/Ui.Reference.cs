@@ -33,12 +33,16 @@ namespace TrackVice
             if (UseDemo) return DemoReference();
             if (customer == DemoCustomer) return demo;
             string c = CustomerName(customer);
-            Reference r;
-            if (cache.TryGetValue(c, out r)) return r;
-            try { r = Store.Get(c); }
-            catch (Exception) { r = null; }
-            cache[c] = r;
-            return r;
+            // Overview asks for it away from the window's thread too.
+            lock (cache)
+            {
+                Reference r;
+                if (cache.TryGetValue(c, out r)) return r;
+                try { r = Store.Get(c); }
+                catch (Exception) { r = null; }
+                cache[c] = r;
+                return r;
+            }
         }
 
         public static void Set(string customer, Reference r)
@@ -46,7 +50,7 @@ namespace TrackVice
             if (customer == DemoCustomer) { demo = r; return; }
             string c = CustomerName(customer);
             Store.Set(c, r);
-            cache[c] = r;
+            lock (cache) cache[c] = r;
         }
 
         public static void Clear(string customer)
@@ -54,7 +58,7 @@ namespace TrackVice
             if (customer == DemoCustomer) { demo = null; return; }
             string c = CustomerName(customer);
             Store.Clear(c);
-            cache[c] = null;
+            lock (cache) cache[c] = null;
         }
 
         // The reference Statistics compares each enrollment with.

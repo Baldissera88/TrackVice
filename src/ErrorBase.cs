@@ -17,14 +17,41 @@ namespace TrackVice
             }
         }
 
+        public const string BusyInstaller = "The agent normally tries again later. If it keeps failing during setup, look for apps of two kinds that install at the same time, such as an MSI app (line-of-business) and a Win32 app in the Enrollment Status Page: deploy them all as Win32 apps.";
+
+        // Plain exit codes of installers and scripts. They say nothing about 0x8007xxxx codes with the same last part.
+        static readonly Dictionary<uint, Entry> Plain = new Dictionary<uint, Entry>
+        {
+            { 1, new Entry("The installer or script reports a general failure of its own.", "This code does not say what went wrong. Open the log of the installer or script, or run the same command by hand as SYSTEM to see its message.") },
+            { 2, new Entry("The installer or script reports a failure of its own, often a file it did not find.", "Check that every file the command names is in the content and that the paths are relative to the working folder. Then open the log of the installer or script.") },
+            { 1625, new Entry("The installation is forbidden by system policy.", "Look for a policy that stops it: AppLocker or App Control for Business, or the Windows Installer policies. Check too that the app installs in the system context.") },
+            { 60001, new Entry("A script made with PSAppDeployToolkit stopped on an error.", "Open the log of the toolkit, by default in C:\\Windows\\Logs\\Software, and look for the last error in it.") },
+        };
+
         static readonly Dictionary<uint, Entry> Codes = new Dictionary<uint, Entry>
         {
+            // Enrollment in Intune and joining Entra ID.
+            { 0x80180003, new Entry("The user is not allowed to enroll.", "Check the MDM user scope in Entra ID, the enrollment restrictions in Intune, and that the user has an Intune license.") },
+            { 0x8018000A, new Entry("The device is already enrolled.", "Remove the old enrollment first: disconnect the account under Settings > Accounts > Access work or school, or reset the device. Then enroll again.") },
+            { 0x80180013, new Entry("The user has enrolled the most devices allowed.", "Remove old devices of the user in Intune, or raise the device limit restriction for the user.") },
+            { 0x80180014, new Entry("Intune does not allow this device to enroll.", "Check the enrollment restrictions in Intune: Windows (MDM) must be allowed, and personally owned devices too when this one is not known as a company device. A device that was set up before in self-deploying mode or with pre-provisioning must be unblocked under Windows Autopilot devices, or its old Intune device deleted.") },
+            { 0x80180018, new Entry("The license of the user does not allow the enrollment.", "Give the user a license with Intune, or check that the one the user has is not expired, wait until it shows on the user, and enroll again.") },
+            { 0x801C0003, new Entry("The user may not join devices to Entra ID, or has reached the device limit.", "Check in Entra ID, under Devices > Device settings, who may join devices and the most devices per user. Remove old devices of the user if the limit is reached.") },
+            { 0x801C03EA, new Entry("Entra ID did not accept the device, usually because TPM attestation failed.", "Install the newest BIOS and TPM firmware of the maker, clear the TPM in the firmware setup, and set the device up again. Self-deploying mode and pre-provisioning need a TPM 2.0 that supports attestation.") },
+            { 0x801C03ED, new Entry("Entra ID refused to join the device.", "Check in Entra ID, under Devices > Device settings, that the user may join devices, and that the Entra ID device of this Autopilot device was not deleted. If it was, delete the Autopilot device and import its hardware hash again.") },
+            { 0x81039001, new Entry("TPM attestation failed on every try.", "Restart the setup to try again. If it fails again, install the newest BIOS and TPM firmware of the maker and check that the network lets the device reach the certificate service of the TPM maker.") },
+            { 0x81039023, new Entry("TPM attestation failed.", "Install the newest Windows updates and the newest BIOS and TPM firmware of the maker, then set the device up again. User-driven mode does not need TPM attestation.") },
+            { 0x80070774, new Entry("No domain controller of the domain could be found.", "In a hybrid join the device needs a network path to a domain controller during setup, on the local network or by VPN. Check the DNS servers the device gets and the domain in the domain join profile.") },
+            { 0x80072EFD, new Entry("The connection to the server could not be made.", "Check the network path to the service: proxy, firewall and VPN, and that the addresses of the service are allowed.") },
+            { 0x800705B4, new Entry("The operation timed out.", "Look at what ran when the time passed. In the Enrollment Status Page it is usually an app that took too long or waited for input; in enrollment it is usually the network.") },
+            { 0x87D01106, new Entry("The program or its command line could not be found or is not valid.", "Check the command line and the working folder of the deployment type, and that the file it starts is in the content.") },
+
             // Windows Installer exit codes. 0x8007xxxx forms fall back to these.
             { 1602, new Entry("The user cancelled the installation.", "Make the install command silent, for example msiexec /qn, so no one can cancel it.") },
             { 1603, new Entry("A fatal error occurred during installation.", "Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log.") },
             { 1605, new Entry("This action is only valid for products that are installed. Usually an uninstall ran for a product that is not on the device.", "Check the product code in the uninstall command against the one that is installed.") },
             { 1612, new Entry("The installation source for this product is not available.", "Windows Installer needs the original MSI to repair, update or remove the product. Check that the cached package or the source folder still exists.") },
-            { 1618, new Entry("Another installation is already in progress.", "Another installation was running. The agent normally retries later.") },
+            { 1618, new Entry("Another installation is already in progress.", BusyInstaller) },
             { 1619, new Entry("The installation package could not be opened.", "Check that the MSI is in the content and that the command line names it correctly, relative to the working folder.") },
             { 1620, new Entry("The installation package could not be opened. It may not be a valid Windows Installer package.", "The file is often damaged or incomplete. Redistribute or upload the content again.") },
             { 1624, new Entry("Error applying transforms.", "Check that the MST file named in TRANSFORMS= is in the content and was made for this MSI.") },
@@ -87,7 +114,7 @@ namespace TrackVice
             if (code == 0 || code < int.MinValue || code > uint.MaxValue) return null;
             uint u = unchecked((uint)code);
             Entry e;
-            if (Codes.TryGetValue(u, out e)) return e;
+            if (Codes.TryGetValue(u, out e) || Plain.TryGetValue(u, out e)) return e;
             if ((u & 0xFFFF0000) == 0x80070000 && Codes.TryGetValue(u & 0xFFFF, out e)) return e;
             return null;
         }

@@ -59,7 +59,7 @@ namespace TrackVice.Tests
             T.Eq("Contoso Waiting", g.Items[4].Name, "then pending");
             T.Eq("Contoso Expected", g.Items[5].Name, "expected, not seen, last");
             T.Check(g.Bad, "bad when something failed");
-            T.Eq("Still running", g.Name, "not only failed: still Still running");
+            T.Eq("Failed and still running", g.Name, "failed and running: the name says both");
             T.Eq("6 items \u00b7 2 failed", g.Line, "header line with failures");
         }
 

@@ -161,7 +161,7 @@ namespace TrackVice
                 {
                     DateTime end = start.Value.AddSeconds(sec.Value);
                     list.Add(Make(path, key, s[2], s[3], phase, State.Succeeded, end > nowUtc ? nowUtc : end,
-                        "ESP: " + s[2].ToLowerInvariant() + " done after " + Txt.DurationShort(TimeSpan.FromSeconds(sec.Value)), s[0] + " = " + sec.Value));
+                        "ESP: " + s[2].ToLowerInvariant() + " ended after " + Txt.DurationShort(TimeSpan.FromSeconds(sec.Value)), s[0] + " = " + sec.Value));
                     said[key] = "done:" + sec.Value;
                 }
             }

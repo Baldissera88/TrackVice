@@ -105,6 +105,7 @@ namespace TrackVice
         void StartHistory()
         {
             if (start.Shot != null) return;
+            DevicePercent.ReferenceOf = ReferenceUi.Get;
             historyIo.Start(delegate
             {
                 StartTrace.Mark("history read");
@@ -258,7 +259,7 @@ namespace TrackVice
                 if (r == null && engine.Mode == Modes.Demo) r = ReferenceUi.DemoReference();
                 UpdateExpected(s, r);
                 DateTime now = engine.Now;
-                double share = OverallProgress.Fraction(s, now, expected);
+                double share = OverallProgress.Fraction(s, engine.PercentClock, expected);
                 overall.Progress = share;
                 overall.Invalidate();
                 estimate = DeploymentEstimate.Make(s, now, AutopilotFlow.BoxedTime(s, now), expected, share);
@@ -266,12 +267,13 @@ namespace TrackVice
             catch (Exception)
             {
                 estimate = null;
-                try { overall.Progress = OverallProgress.Fraction(s, engine.Now, expected); }
+                try { overall.Progress = OverallProgress.Fraction(s, engine.PercentClock, expected); }
                 catch (Exception) { }
             }
             // Intune has gone quiet, or a newer deployment replaced this one: what is known, not a time left.
             HeroText news = HeroText.From(engine.NewsStopped ? engine.News : null, s.FirstUtc, DateTime.UtcNow);
             if (news != null) estimate = null;
+            if (news == null && s.Items.Count > 0 && !DevicePercent.Known(s, expected)) news = HeroText.NoTotal(DevicePercent.StepText(s, engine.Now));
             if (overall.SetWords(news ?? HeroText.From(estimate))) chips.PerformLayout();
             tips.SetToolTip(overall, "How far the deployment has come, counting the items TrackVice has seen. Click to show everything." + (estimate != null ? "\n\nTime left: " + estimate.Basis : ""));
         }
@@ -296,15 +298,9 @@ namespace TrackVice
             string customer = watchedCustomer ?? (engine.Mode == Modes.Demo ? "Contoso" : "");
             string stamp = s.Computer + "|" + (snap != null ? snap.ReadUtc.Ticks : 0) + "|" + (r != null ? r.MarkedUtc.Ticks : 0) + "|" + s.Kind + "|" + (s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile")) + "|" + TimeLeft.StillRuns(s);
             if (expected != null && (string)expectedFor == stamp) return;
-            List<Session> others = new List<Session>();
-            if (snap != null)
-                foreach (OverviewDevice o in snap.Devices)
-                {
-                    if (o.S == null) continue;
-                    if (watchedCustomer != null && o.Customer != null && !string.Equals(o.Customer, watchedCustomer, StringComparison.OrdinalIgnoreCase)) continue;
-                    others.Add(o.S);
-                }
-            expected = ExpectedTimes.From(others, s.Computer, r, DateTime.UtcNow);
+            // The same expected times as Overview and Devices use for this device (DevicePercent), so all show one percent.
+            string whose = watchedCustomer ?? (engine.Mode == Modes.Demo ? customer : null);
+            expected = DevicePercent.For(snap, whose, s, r, DateTime.UtcNow);
             // The finished deployments seen so far, kept on this PC, make the expected times of the whole deployment.
             bool keep = engine.Mode != Modes.Demo && start.Shot == null;
             DeploymentHistory h = HistoryFor(keep);
@@ -316,7 +312,7 @@ namespace TrackVice
             if (r != null) h.Learn(r, string.IsNullOrEmpty(r.Customer) ? customer : r.Customer);
             h.Learn(s, customer, DateTime.UtcNow);
             if (h.Dirty && keep) SaveHistory(h);
-            expected.History = h.Get(customer, s.Kind, s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile"));
+            expected = DevicePercent.For(snap, whose, s, r, DateTime.UtcNow);
         }
 
         // The user in the header: who enrolls or signed in, else the account TrackVice runs as on this PC.

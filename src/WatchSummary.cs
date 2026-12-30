@@ -5,6 +5,44 @@ namespace TrackVice
     using System.Collections.Generic;
 
     // The words of the head and the cells of the phase strip. No UI types: the controls only draw what this returns.
+    // The items of a deployment, counted one way everywhere: the head card, the tab, the tiles, the status bar, the Compact
+    // window, the lists and the wall. Not counted: apps that are only expected or only offered in Company Portal, a second
+    // entry of the same app, and the entry that stands for a whole task sequence.
+    public sealed class ItemCounts
+    {
+        public int Total, Done, Failed, Active, Waiting;
+
+        public static ItemCounts Of(Session s, AppLayout layout)
+        {
+            ItemCounts c = new ItemCounts();
+            if (s == null) return c;
+            foreach (Item i in s.Items)
+            {
+                if (i.Expected || layout.Available.Contains(i) || layout.Duplicates.ContainsKey(i) || i == layout.HiddenRun) continue;
+                c.Total++;
+                if (States.IsComplete(i.State)) c.Done++;
+                else if (i.State == State.Failed) c.Failed++;
+                else if (States.IsActive(i.State)) c.Active++;
+                else c.Waiting++;
+            }
+            return c;
+        }
+
+        public static ItemCounts Of(Session s)
+        {
+            return Of(s, AppPlace.Of(s, DateTime.UtcNow));
+        }
+
+        // "23 of 26 done", "20 of 26 done, 2 failed".
+        public string DoneText
+        {
+            get
+            {
+                return Done.ToString(CultureInfo.InvariantCulture) + " of " + Total.ToString(CultureInfo.InvariantCulture) + " done" + (Failed > 0 ? ", " + Failed.ToString(CultureInfo.InvariantCulture) + " failed" : "");
+            }
+        }
+    }
+
     public static class WatchSummary
     {
         public sealed class StripCell
@@ -164,7 +202,7 @@ namespace TrackVice
             if (s == null) return "Items";
             TsView ts = TsWatch.Of(s, nowUtc);
             if (OnlyTs(s, ts, AppPlace.Of(s, nowUtc))) return "Steps " + ts.Total.ToString(CultureInfo.InvariantCulture);
-            return "Items " + AppPlace.VisibleItems(s).ToString(CultureInfo.InvariantCulture);
+            return "Items " + ItemCounts.Of(s).Total.ToString(CultureInfo.InvariantCulture);
         }
 
         // The counts of the status bar. A session that is only a task sequence counts its steps as the headline does
@@ -178,7 +216,8 @@ namespace TrackVice
             {
                 return s.Kind + ": " + TsWatch.CountsShort(ts, WatchHead.Overall(s, newsStopped) == State.Failed);
             }
-            return s.Kind + ": " + AppPlace.VisibleItems(s) + " items, " + s.CountComplete + " done, " + AppPlace.VisibleActive(s) + " in progress, " + s.Count(State.Failed) + " failed.";
+            ItemCounts c = ItemCounts.Of(s);
+            return s.Kind + ": " + c.Total + (c.Total == 1 ? " item, " : " items, ") + c.Done + " done, " + c.Active + " in progress, " + c.Failed + " failed.";
         }
 
         // The head title in at most maxLines lines: two waiting names, then one ("A and 3 more"), then one failed name, then
@@ -215,7 +254,9 @@ namespace TrackVice
                 if (sw.Length == 0) return lead.Length > 0 ? lead : "No news yet";
                 return lead.Length > 0 ? sw + " \u00b7 " + lead : sw;
             }
-            string pct = (int)Math.Round(Math.Max(0, Math.Min(1, progress)) * 100) + " %";
+            string pct = DevicePercent.Whole(progress) + " %";
+            if (words != null && words.NoPercent && overall != State.Failed && overall != State.Succeeded)
+                return HeadTitle(s, overall) + (string.IsNullOrEmpty(elapsed) ? "" : " \u00b7 " + elapsed) + " \u00b7 " + DevicePercent.NoTotalShort;
             if (overall == State.Failed)
             {
                 Item f = WatchHead.FirstFailed(s);
@@ -280,6 +321,7 @@ namespace TrackVice
         {
             Dictionary<string, StripCell> by = new Dictionary<string, StripCell>(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, int[]> counts = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> open = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (TsGroup g in ts.Groups)
             {
                 StripCell x;
@@ -289,7 +331,7 @@ namespace TrackVice
                     x.Key = g.BaseKey;
                     x.Name = g.Name;
                     by[g.BaseKey] = x;
-                    counts[g.BaseKey] = new int[6];
+                    counts[g.BaseKey] = new int[7];
                     l.Add(x);
                 }
                 int[] n = counts[g.BaseKey];
@@ -300,6 +342,8 @@ namespace TrackVice
                 n[3] += g.HasCurrent ? 1 : 0;
                 n[4] += g.Skipped;
                 n[5] += g.Unreported;
+                n[6] += g.WentOn;
+                if (g.NoTotal) open.Add(g.BaseKey);
             }
             foreach (KeyValuePair<string, StripCell> k in by)
             {
@@ -312,10 +356,17 @@ namespace TrackVice
                 x.Current = n[3] > 0;
                 bool left = false;
                 foreach (TsGroup g in ts.Groups) if (string.Equals(g.BaseKey, k.Key, StringComparison.OrdinalIgnoreCase) && g.Left > 0) left = true;
-                x.Level = n[2] > 0 ? WatchHead.Bad : !left && n[0] > 0 ? WatchHead.Good : x.Current ? WatchHead.Running : WatchHead.Quiet;
+                x.Level = n[2] > n[6] ? WatchHead.Bad : n[2] > 0 ? WatchHead.Warn : !left && n[0] > 0 ? WatchHead.Good : x.Current ? WatchHead.Running : WatchHead.Quiet;
                 // The step that runs counts for a part, as a running item does in a phase.
                 x.Percent = n[1] == 0 ? (left ? 0 : 100) : Math.Round((n[0] + n[2] + (x.Current ? 0.35 : 0)) * 100.0 / n[1]);
                 x.Tip = x.Name + ", " + (none ? x.Count : n[0] + " of " + n[1] + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : ""));
+                if (open.Contains(k.Key))
+                {
+                    // Only the steps that have started are known: how many are done, and no bar towards a total.
+                    x.Count = n[0].ToString(CultureInfo.InvariantCulture) + " done";
+                    x.Percent = 0;
+                    x.Tip = x.Name + ", " + x.Count + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : "") + ", " + DevicePercent.NoTotalShort;
+                }
             }
         }
 

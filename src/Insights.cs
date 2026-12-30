@@ -624,7 +624,7 @@ namespace TrackVice
                 if (!Timed(i)) continue;
                 r.Items++;
                 if (States.IsComplete(i.State)) r.Done++;
-                if (i.State == State.Failed) r.Failed++;
+                if (i.State == State.Failed && !TsOutcome.WentOn(s, i)) r.Failed++;
                 if (States.IsActive(i.State)) r.Running++;
                 if (i.State == State.Pending) r.Waiting++;
                 DateTime a = i.StartUtc ?? i.FirstUtc;
@@ -835,8 +835,14 @@ namespace TrackVice
             a.Facts.Add(new Pair("Device", s.Computer));
             string profile = s.GetInfo("Task sequence") ?? s.GetInfo("Autopilot profile");
             if (profile != null) a.Facts.Add(new Pair("Deployment", profile));
-            a.Facts.Add(new Pair("Progress", s.CountComplete + " of " + s.Items.Count + " done, " + s.Count(State.Failed) + " failed"));
+            a.Facts.Add(new Pair("Progress", CountsText(s)));
             return a;
+        }
+
+        static string CountsText(Session s)
+        {
+            ItemCounts c = ItemCounts.Of(s);
+            return c.Done + " of " + c.Total + " done, " + c.Failed + " failed";
         }
 
         // Titles such as "tried 3 times" or "no progress for 12 min" change as time passes, so an item's finding is known by its kind and item.

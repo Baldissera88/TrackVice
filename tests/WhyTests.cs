@@ -43,7 +43,7 @@ namespace TrackVice.Tests
             T.Check(Errors.Hint(unchecked((int)0x80091007)).Contains("redistribute"), "hash mismatch says redistribute");
             T.Check(ErrorBase.OfficeMeaning(17006).Contains("Running Office apps"), "Office 17006");
             T.Eq(null, ErrorBase.Meaning(0x12345), "unknown code has no meaning");
-            T.Eq("A fatal error inside the installer. Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log.", Errors.Hint(1603), "existing hint wins");
+            T.Eq("Add /l*v to the msiexec command line and look for \"return value 3\" in the MSI log.", Errors.Hint(1603), "existing hint wins");
 
             // A failed platform script that ran in the 32-bit host.
             Session s = new Session();

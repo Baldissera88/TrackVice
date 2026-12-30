@@ -318,6 +318,8 @@ namespace TrackVice
         [DataMember] public List<Pair> Info = new List<Pair>();
         // The times the device was off, set by OffTime.Mark, not saved.
         public OffSpans Off;
+        // It failed and the task sequence went on (TsOutcome.Mark), not saved.
+        public bool WentOn;
         // What the reconciler decided from all sources, set by Reconciler.Set, not saved.
         public Verdict Verdict;
         // An app the deployment is expected to bring that the device has not shown yet (ExpectedApps). It exists only in the
@@ -459,6 +461,8 @@ namespace TrackVice
                 foreach (Item i in Items)
                 {
                     State s = i.State;
+                    // A step the task sequence went past does not make its phase a failed one.
+                    if (s == State.Failed && i.WentOn) continue;
                     if (s == State.Failed) return State.Failed;
                     if (States.IsActive(s)) active = true;
                     if (s == State.Pending || s == State.Unknown) pending = true;
@@ -574,6 +578,8 @@ namespace TrackVice
         public const string ScriptUsers = "Script runs for users";
         public const string ExpectedMissing = "Not installed";
         public const string Reconciled = "Reported differently";
+        public const string WentOn = "Failed, went on";
+        public const string Enrollment = "Enrollment";
     }
 
     [DataContract]
@@ -894,6 +900,8 @@ namespace TrackVice
             foreach (Phase p in Phases) p.Items.Sort(ItemOrder);
             EnrollmentAnchor.Apply(this);
             OffTime.Mark(this);
+            TsOutcome.Close(this);
+            TsOutcome.Mark(this);
         }
 
         public static int ItemOrder(Item a, Item b)

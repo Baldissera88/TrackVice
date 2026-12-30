@@ -270,7 +270,7 @@ namespace TrackVice.Tests
                 T.Eq(0, TsClassic.RunsUnseen(v), "autopilot: nothing runs unseen");
                 T.Eq(s.Count(State.Failed), TsClassic.FailedCount(s), "autopilot: Failed counts every failed item");
                 T.Eq("Items", TsClassic.TileLabel(s, v, layout), "autopilot: the tile says Items");
-                T.Eq(AppPlace.VisibleItems(s), TsClassic.TileCount(s, v, layout), "autopilot: and counts the items of the list");
+                T.Eq(ItemCounts.Of(s, layout).Total, TsClassic.TileCount(s, v, layout), "autopilot: and counts the items the head counts");
                 foreach (Item i in s.Items)
                 {
                     T.Check(TsWatch.NowText(null, i) == null && TsWatch.NowText(v, i) == null, "autopilot: no pill is changed");

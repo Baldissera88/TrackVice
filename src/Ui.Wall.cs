@@ -496,7 +496,7 @@ namespace TrackVice
         void EaseTo(WallTile t)
         {
             string key = string.Intern("wall|" + t.Key);
-            float to = (float)t.Progress, from;
+            float to = (float)t.Bar, from;
             if (!progress.TryGetValue(key, out from)) { progress[key] = to; return; }
             if (from == to) return;
             Motion.Animate(from, to, 200, Motion.EaseOut, delegate (float v) { progress[key] = v; Invalidate(); }, key);
@@ -505,7 +505,7 @@ namespace TrackVice
         double ShownProgress(WallTile t)
         {
             float v;
-            return progress.TryGetValue(string.Intern("wall|" + t.Key), out v) ? v : t.Progress;
+            return progress.TryGetValue(string.Intern("wall|" + t.Key), out v) ? v : t.Bar;
         }
 
         // The pointer has rested for a while: no tile stays lit on the screen in the room.
@@ -645,13 +645,13 @@ namespace TrackVice
             int y = r.Y + p;
             Rectangle ic = IconRect(r);
             StateLook.Icon(g, IconState(t.State), new RectangleF(ic.X + 2, ic.Y + 2, ic.Width - 4, ic.Height - 4), T, spin);
-            Draw.Text(g, t.Device, name, new Rectangle(x, y, ic.X - Dpi.S(10) - x, name.Height + 2), T.Text, Draw.Line);
+            Draw.Text(g, Fit.Text(t.Device, name, ic.X - Dpi.S(10) - x), name, new Rectangle(x, y, ic.X - Dpi.S(10) - x, name.Height + 2), T.Text, Draw.Line);
             y += name.Height + Dpi.S(2);
             // Whose device it is and what it deploys. The customer is left out where the device name starts with it.
             string who = t.User ?? "";
             if (Customer.Length > 0 && (t.Device == null || !t.Device.StartsWith(Customer, StringComparison.OrdinalIgnoreCase))) who = Customer + (who.Length > 0 ? " · " : "") + who;
             if (t.Deployment.Length > 0) who += (who.Length > 0 ? " · " : "") + t.Deployment;
-            Draw.Text(g, who, small, new Rectangle(x, y, w, small.Height + 2), T.Text2, Draw.Line);
+            Draw.Text(g, Fit.Text(who, small, w), small, new Rectangle(x, y, w, small.Height + 2), T.Text2, Draw.Line);
             y += small.Height;
 
             // The big percent, with the time left above a thick bar beside it.
@@ -662,11 +662,13 @@ namespace TrackVice
             int lineH = mid.Height + 2;
             int gapY = Math.Max(Dpi.S(2), (free - rowH - lineH) / 3);
             int rowY = y + gapY;
-            string percent = t.Percent.ToString(CultureInfo.InvariantCulture);
+            // The percent the other pages show, or the count of items done where the wall has only the list of uploads.
+            string percent = (t.Known ?? t.Done).ToString(CultureInfo.InvariantCulture);
+            string unit = t.Known.HasValue ? "%" : "of " + t.Items.ToString(CultureInfo.InvariantCulture);
             int pw = Draw.Measure("100", big).Width + Dpi.S(2);
             Draw.Text(g, percent, big, new Rectangle(x, rowY, pw, rowH), T.Text, Draw.Line | TextFormatFlags.Right);
-            int sw = Draw.Measure("%", pct).Width + Dpi.S(2);
-            Draw.Text(g, "%", pct, new Rectangle(x + pw + Dpi.S(2), rowY + (int)(rowH * 0.80f) - pct.Height, sw, pct.Height + 2), T.Text3, Draw.Line);
+            int sw = Draw.Measure(unit, pct).Width + Dpi.S(2);
+            Draw.Text(g, unit, pct, new Rectangle(x + pw + Dpi.S(2), rowY + (int)(rowH * 0.80f) - pct.Height, sw, pct.Height + 2), T.Text3, Draw.Line);
             int bx = x + pw + sw + Dpi.S(16), bw = Math.Max(10, r.Right - p - bx);
             int etaH = eta != null ? small.Height + Dpi.S(5) : 0;
             float barY = rowY + (rowH - etaH - barH) / 2f + etaH;
@@ -684,10 +686,10 @@ namespace TrackVice
             // What runs now and how many items are done.
             int curY = rowY + rowH + gapY;
             string line = t.Line(now);
-            string count = t.Items > 0 && t.State != WallState.Finished ? t.Done + " of " + t.Items : "";
+            string count = t.Known.HasValue && t.Items > 0 && t.State != WallState.Finished ? t.Done + " of " + t.Items : "";
             int cw = count.Length > 0 ? Draw.Measure(count, mid).Width + Dpi.S(4) : 0;
             Color lc = t.State == WallState.Failed ? T.ErrFg : t.State == WallState.Silent ? T.WarnFg : t.State == WallState.Finished ? T.OkFg : T.Text;
-            Draw.Text(g, line, mid, new Rectangle(x, curY, w - cw - Dpi.S(10), mid.Height + 2), lc, Draw.Line);
+            Draw.Text(g, Fit.Text(line, mid, w - cw - Dpi.S(10)), mid, new Rectangle(x, curY, w - cw - Dpi.S(10), mid.Height + 2), lc, Draw.Line);
             if (cw > 0) Draw.Text(g, count, mid, new Rectangle(r.Right - p - cw, curY, cw, mid.Height + 2), T.Text3, Draw.Line | TextFormatFlags.Right);
 
             TimeSpan? el = t.Elapsed(now);

@@ -126,12 +126,15 @@ namespace TrackVice
                 foreach (Item i in p.Items)
                 {
                     total++;
-                    if (States.IsComplete(i.State)) complete++;
+                    if (TsOutcome.Settled(s, i)) complete++;
                 }
             if (s.CountActive > 0) return State.Installing;
-            if (s.Count(State.Failed) > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) return State.Failed;
+            // The result of the task sequence decides about its steps: one it went past does not make the run a failure.
+            if (TsOutcome.HasFailure(s)) return State.Failed;
             if (total > 0 && complete == total) return State.Succeeded;
             if (total > 0) return State.Pending;
+            // Nothing was set up on the device, and an event says why.
+            if (FindingsEnroll.Blocks(s) != null) return State.Failed;
             return State.Unknown;
         }
 
@@ -139,7 +142,7 @@ namespace TrackVice
         // that has not shown does not hold it open), and Waiting while nothing is known yet.
         public static State StripState(Session s)
         {
-            if (s.Count(State.Failed) > 0) return State.Failed;
+            if (TsOutcome.HasFailure(s)) return State.Failed;
             State o = Overall(s, false);
             return o == State.Unknown ? State.Pending : o;
         }
@@ -150,15 +153,16 @@ namespace TrackVice
             if (overall == State.Failed)
             {
                 Item f = FirstFailed(s);
+                if (f == null && s.Items.Count == 0 && FindingsEnroll.Blocks(s) != null) return FindingsEnroll.Blocks(s).Title;
                 if (f != null && f.Key == SccmFeed.RunKey) return "The task sequence failed";
                 if (f != null) return ExpectedApps.TitleOf(f) + " failed";
-                return "The deployment failed";
+                return TsOutcome.Failed(s) ? "The task sequence failed" : "The deployment failed";
             }
             if (overall == State.Installing)
             {
                 return WatchSummary.HeadTitle(s, overall);
             }
-            if (overall == State.Succeeded) return "Deployment finished";
+            if (overall == State.Succeeded) return "Deployment finished" + (TsOutcome.Passed(s) > 0 ? ", " + TsOutcome.PassedText(s) : "");
             if (overall == State.Pending)
             {
                 // Only Intune's report is missing, or a restart: say what it waits for (the words of Overview).
@@ -176,20 +180,24 @@ namespace TrackVice
 
         public static Item FirstFailed(Session s)
         {
-            Item best = null;
+            Item best = null, passed = null;
             foreach (Item i in s.Items)
             {
                 if (i.State != State.Failed) continue;
+                // A step the task sequence went past is not what stopped it.
+                if (TsOutcome.WentOn(s, i)) { if (passed == null || i.LastUtc < passed.LastUtc) passed = i; continue; }
                 if (best == null || i.LastUtc < best.LastUtc) best = i;
             }
-            return best;
+            if (best == null && TsOutcome.Failed(s)) return null;
+            return best ?? passed;
         }
 
         // "Platform script, exit code 8. 56 of 68 items done; 11 were still waiting when it stopped."
         public static string Line(Session s, State overall)
         {
             AppLayout layout = AppPlace.Of(s, DateTime.UtcNow);
-            int total = 0, done = 0, waiting = 0, failedItems = 0;
+            ItemCounts n = ItemCounts.Of(s, layout);
+            int total = n.Total, done = n.Done, waiting = n.Waiting, failedItems = n.Failed;
             TsView ts = TsWatch.Of(s, DateTime.UtcNow);
             bool onlyTs = ts.Is && ts.Steps.Count > 0;
             foreach (Item i in s.Items)
@@ -199,12 +207,12 @@ namespace TrackVice
                 // Nor is the item that stands for the whole task sequence.
                 if (i == layout.HiddenRun) continue;
                 if (!ts.Has(i)) onlyTs = false;
-                total++;
-                if (States.IsComplete(i.State)) done++;
-                if (i.State == State.Failed) failedItems++;
-                if (i.State == State.Pending || i.State == State.Unknown) waiting++;
             }
-            if (total == 0) return "Nothing has been seen on this device yet.";
+            if (total == 0)
+            {
+                Finding why = FindingsEnroll.Blocks(s);
+                return why != null ? why.Message + (why.Hint != null ? " What to do is on the Findings tab." : "") : "Nothing has been seen on this device yet.";
+            }
             List<string> parts = new List<string>();
             if (overall == State.Failed)
             {
@@ -234,6 +242,13 @@ namespace TrackVice
                 count += "; " + yet + " expected " + (yet == 1 ? "app" : "apps") + " not on the device yet";
             parts.Add(count + ".");
             return string.Join(" ", parts.ToArray());
+        }
+
+        // The same with the session: a deployment that is done with a step the task sequence went past is not plain green.
+        public static int OverallLevel(Session s, State overall, bool noNumber)
+        {
+            int l = OverallLevel(overall, noNumber);
+            return l == Good && TsOutcome.Passed(s) > 0 ? Warn : l;
         }
 
         public static int OverallLevel(State overall, bool noNumber)
@@ -282,7 +297,7 @@ namespace TrackVice
                 if (notSeen > 0) sub += " \u00b7 " + notSeen + " not seen";
                 c.Sub = sub;
                 c.Percent = Math.Round(p.Progress * 100);
-                c.Level = failed > 0 ? Bad : p.State == State.Succeeded || p.State == State.WaitingReboot ? Good : p.State == State.Installing ? Running : Quiet;
+                c.Level = failed > 0 ? (p.State == State.Failed ? Bad : Warn) : p.State == State.Succeeded || p.State == State.WaitingReboot ? Good : p.State == State.Installing ? Running : Quiet;
                 l.Add(c);
             }
             return l;
@@ -363,6 +378,7 @@ namespace TrackVice
         {
             if (ExpectedApps.NotSeen(i) || AppGroups.Idle(i)) return Quiet;
             Verdict v = VerdictOf(i);
+            if (v == null && i.WentOn && i.State == State.Failed) return Warn;
             return v != null ? v.Level : ChipLevel(i.State);
         }
 
@@ -388,6 +404,7 @@ namespace TrackVice
             string notYet = ExpectedApps.ChipOf(i);
             if (notYet != null) return notYet;
             if (AppGroups.Idle(i)) return "Available";
+            if (i.State == State.Failed && i.WentOn) return TsOutcome.Chip;
             if (i.State == State.Failed && i.ExitCode.HasValue && i.ExitCode.Value != 0) return "Failed \u00b7 " + Errors.Short(i.ExitCode);
             if (States.IsActive(i.State) && ItemClock.ShowPercent(i)) return States.Label(i.State) + " " + i.Percent.Value.ToString(CultureInfo.InvariantCulture) + " %";
             return States.Label(i.State);
@@ -412,7 +429,7 @@ namespace TrackVice
             switch (i.State)
             {
                 case State.Succeeded: l.Add("finished: success"); break;
-                case State.Failed: l.Add("finished: failed"); break;
+                case State.Failed: l.Add(i.WentOn ? "finished: failed, the task sequence went on" : "finished: failed"); break;
                 case State.WaitingReboot: l.Add("needs a restart"); break;
                 case State.Downloading: l.Add("downloading"); break;
                 case State.Installing: l.Add("installing"); break;
@@ -445,7 +462,7 @@ namespace TrackVice
             r.Chip = Chip(i);
             r.Level = ChipLevel(i);
             r.Time = Time(i, nowUtc);
-            r.Failed = i.State == State.Failed;
+            r.Failed = i.State == State.Failed && !i.WentOn;
             return r;
         }
 
@@ -476,7 +493,7 @@ namespace TrackVice
             if (!string.IsNullOrEmpty(i.Key) && i.Key.Length > 8 && IsGuid(i.Key)) where.Add(i.Key);
             e.Where = string.Join(" \u00b7 ", where.ToArray());
             e.Title = ExpectedApps.TitleOf(i);
-            e.Bad = i.State == State.Failed;
+            e.Bad = i.State == State.Failed && !i.WentOn;
             Finding f = null;
             foreach (Finding x in s.Findings)
             {
@@ -525,8 +542,19 @@ namespace TrackVice
             }
             if (string.IsNullOrEmpty(e.Todo) && i.State == State.Failed)
             {
-                string hint = i.ExitCode.HasValue ? Errors.Hint(i.ExitCode.Value) : null;
+                string hint = i.ExitCode.HasValue ? Errors.HintOrOwn(i.ExitCode.Value) : null;
                 e.Todo = hint ?? (i.LogFile != null ? "Open the log of this item and read the lines around the error." : null);
+            }
+            // A hint that begins with the cause: the cause belongs to what happened, as in the classic layout.
+            if (i.State == State.Failed && !string.IsNullOrEmpty(e.Todo))
+            {
+                string why, todo;
+                DetailText.SplitHint(e.Todo, out why, out todo);
+                if (!string.IsNullOrEmpty(why) && !string.IsNullOrEmpty(todo))
+                {
+                    if ((e.What ?? "").IndexOf(why.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) < 0) e.What = (string.IsNullOrEmpty(e.What) ? "" : e.What + " ") + "Likely why: " + why;
+                    e.Todo = todo;
+                }
             }
             return e;
         }

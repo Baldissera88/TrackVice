@@ -361,12 +361,8 @@ namespace TrackVice
             state = State.Unknown;
             text = "";
             if (s == null || s.Items.Count == 0) { text = "Nothing found yet"; return; }
-            int failed = s.Count(State.Failed);
-            if (s.CountActive > 0) state = State.Installing;
-            else if (failed > 0 || (s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) state = State.Failed;
-            else if (s.CountComplete == s.Items.Count) state = State.Succeeded;
-            else state = State.Pending;
-            text = s.CountComplete + " of " + s.Items.Count + " done" + (failed > 0 ? ", " + failed + " failed" : "");
+            state = WatchHead.Overall(s, false);
+            text = ItemCounts.Of(s).DoneText;
         }
     }
 

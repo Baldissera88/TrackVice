@@ -435,6 +435,13 @@ namespace TrackVice
             return false;
         }
 
+        // Continue on error is set on the step or on a group it sits in, so a failure of the step does not end the run.
+        static bool GoesOn(TsNode n)
+        {
+            for (TsNode p = n; p != null; p = p.Parent) if (p.ContinueOnError) return true;
+            return false;
+        }
+
         Obs Make(TsNode n, State st)
         {
             Obs o = new Obs();
@@ -458,6 +465,7 @@ namespace TrackVice
             o.AddInfo("Place in the task sequence", n.Index.ToString(CultureInfo.InvariantCulture));
             // A step in a nested group says where: "Modern BIOS Management › Update BIOS". The list shows it under its top group.
             if (n.Parent != null && n.Parent.Parent != null) o.AddInfo(TsWatch.PathKey, GroupPath(n));
+            if (GoesOn(n)) o.AddInfo(TsOutcome.ContinueInfo, "Yes");
             if (n.IsOff) o.AddInfo(DisabledKey, DisabledText);
             if (n.BaseVariable != null) o.AddInfo(ListKey, n.BaseVariable + "01, " + n.BaseVariable + "02 and so on");
             return o;

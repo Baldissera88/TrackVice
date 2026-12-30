@@ -20,6 +20,8 @@ namespace TrackVice
         // From a history record: its customer and the item that failed (RangeReport, per customer and apps that fail).
         public string Customer, FailedItem, Kind, ErrorCode;
         public int Items, FailedItems;
+        // Done, and all that failed were steps the task sequence went past (TsOutcome.WentOn).
+        public bool OnlyWentOn;
 
         public bool Finished
         {
@@ -141,7 +143,8 @@ namespace TrackVice
             r.User = o.D.EnrollUser;
             if (s != null && s.Items.Count > 0)
             {
-                r.Result = CustomerReport.ResultOf(s);
+                r.Result = CustomerReport.ResultOf(s, nowUtc);
+                r.OnlyWentOn = r.Result == ReportResult.DoneWithFailures && !TsOutcome.HasFailure(s);
                 FleetRun run = FleetStats.RunOf(s, nowUtc);
                 if (run.StartUtc.HasValue) r.StartUtc = run.StartUtc;
                 if (run.EndUtc.HasValue) r.EndUtc = run.EndUtc;
@@ -152,6 +155,8 @@ namespace TrackVice
             else if (o.D.State == State.Succeeded) r.Result = ReportResult.Done;
             else if (o.D.State == State.Failed) r.Result = ReportResult.Failed;
             else r.Result = ReportResult.Running;
+            // A device that still deploys has not ended yet, also when something has failed on it already.
+            if (r.Result == ReportResult.Failed && s != null && o.Running(nowUtc)) r.Result = ReportResult.Running;
             if (r.Result == ReportResult.Running)
             {
                 bool old = nowUtc - (r.EndUtc ?? o.D.LastUtc) > Stale;
@@ -196,8 +201,23 @@ namespace TrackVice
         {
             public int Devices, Done, WithFailures, Failed, Unfinished;
             public double Median, P90;
-            // Of the devices that finished or failed, the share that finished with nothing failed. -1 when none finished.
+            // The runs that ended well, of those that ended: the one success rate of both layouts, the Reports page and the
+            // report for the customer. Every run counts, also an earlier one of a device that was set up again: a failure
+            // that was repaired by doing it again was still a failure. A run ended well when nothing failed, or only steps
+            // the task sequence went past (Continue on error). -1 when none ended.
+            public int Success;
             public double Rate = -1;
+
+            public int Ended
+            {
+                get { return Done + WithFailures + Failed; }
+            }
+
+            // "13 of 19 runs", or "" when none ended.
+            public string RunsText
+            {
+                get { return Ended == 0 ? "" : Success.ToString(Inv) + " of " + Ended.ToString(Inv) + (Ended == 1 ? " run" : " runs"); }
+            }
         }
 
         public static Numbers Count(List<BatchRow> rows)
@@ -207,14 +227,14 @@ namespace TrackVice
             foreach (BatchRow r in rows)
             {
                 n.Devices++;
+                if (r.Result == ReportResult.Done || (r.Result == ReportResult.DoneWithFailures && r.OnlyWentOn)) n.Success++;
                 if (r.Result == ReportResult.Done) n.Done++;
                 else if (r.Result == ReportResult.DoneWithFailures) n.WithFailures++;
                 else if (r.Result == ReportResult.Failed) n.Failed++;
                 else n.Unfinished++;
                 if (r.Finished && r.Seconds > 0) secs.Add(r.Seconds);
             }
-            int ended = n.Done + n.WithFailures + n.Failed;
-            if (ended > 0) n.Rate = n.Done * 100.0 / ended;
+            if (n.Ended > 0) n.Rate = n.Success * 100.0 / n.Ended;
             secs.Sort();
             if (secs.Count > 0)
             {
@@ -246,7 +266,7 @@ namespace TrackVice
             Kpi(b, Int(n.Devices), "Devices", n.Unfinished > 0 ? Int(n.Unfinished) + " not finished" : null, null);
             Kpi(b, Int(n.Done), "Done", n.WithFailures > 0 ? Int(n.WithFailures) + " more done with failures" : null, n.Done > 0 ? "ok" : null);
             Kpi(b, Int(n.Failed), "Failed", null, n.Failed > 0 ? "bad" : null);
-            Kpi(b, n.Rate < 0 ? "–" : Math.Round(n.Rate).ToString("0", Inv) + " %", "Success rate", "Done with no failed item", null);
+            Kpi(b, n.Rate < 0 ? "–" : Math.Round(n.Rate).ToString("0", Inv) + " %", "Success rate", n.Ended == 0 ? null : n.RunsText + " ended with no failure; steps with Continue on error do not count", null);
             Kpi(b, n.Median > 0 ? Txt.DurationShort(Span(n.Median)) : "–", "Median time", null, null);
             Kpi(b, n.P90 > 0 ? Txt.DurationShort(Span(n.P90)) : "–", "90 % finished within", null, null);
             b.Append("</div>");

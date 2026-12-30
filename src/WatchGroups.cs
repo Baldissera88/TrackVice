@@ -71,10 +71,10 @@ namespace TrackVice
                     g.Items.Add(k.Value);
                     string vk;
                     if (layout.PhaseOf.TryGetValue(k.Value, out vk)) g.ItemPhase[k.Value] = vk;
-                    if (k.Value.State == State.Failed) failed++;
+                    if (k.Value.State == State.Failed && !k.Value.WentOn) failed++;
                 }
                 g.Bad = failed > 0;
-                g.Name = failed == g.Items.Count ? "Failed" : "Still running";
+                g.Name = failed == g.Items.Count ? "Failed" : failed > 0 ? "Failed and still running" : "Still running";
                 g.Total = g.Items.Count;
                 g.Line = g.Items.Count + (g.Items.Count == 1 ? " item" : " items") + (failed > 0 ? " \u00b7 " + failed + " failed" : "");
                 l.Add(g);
@@ -148,7 +148,7 @@ namespace TrackVice
                     g.Items.AddRange(tg.Items);
                     g.Total = tg.Steps.Count;
                     g.Done = tg.Done + tg.Skipped;
-                    g.Bad = tg.Failed > 0;
+                    g.Bad = tg.Failed > tg.WentOn;
                     g.Finished = tg.Left == 0 && tg.Failed == 0;
                     g.Current = tg.HasCurrent;
                     g.Later = !tg.HasCurrent && tg.Failed == 0 && tg.Left > 0 && tg.Done == 0;
@@ -158,7 +158,7 @@ namespace TrackVice
                     int hidden;
                     g.Rows = TsWatch.Rows(ts, tg, showSkipped, out hidden);
                     g.HiddenSkipped = hidden;
-                    g.Open = g.Current || g.Bad;
+                    g.Open = g.Current || tg.Failed > 0;
                     if (g.Open.Value) anyOpen = true;
                     l.Add(g);
                 }

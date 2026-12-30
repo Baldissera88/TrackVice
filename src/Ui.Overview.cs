@@ -829,13 +829,8 @@ namespace TrackVice
                 r.State = n.Failed ? State.Failed : State.Installing;
                 r.Percent = n.Percent;
                 List<string> when = new List<string>();
-                if (n.Failed) when.Add(n.Percent.HasValue ? "Failed at " + n.Percent.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %" : "Failed");
-                else
-                {
-                    if (!string.IsNullOrEmpty(n.Left)) when.Add(n.Left);
-                    if (n.FinishUtc.HasValue) when.Add("done " + n.FinishUtc.Value.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
-                    if (when.Count == 0) when.Add("Running");
-                }
+                when.Add(OverviewRange.LeftText(n));
+                if (!n.Failed && n.FinishUtc.HasValue) when.Add("done " + n.FinishUtc.Value.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
                 r.Right = string.Join(" \u00b7 ", when.ToArray());
                 r.Level = n.Failed ? 2 : n.Slow ? 1 : 0;
                 r.Tag = n.Dev;
@@ -882,14 +877,14 @@ namespace TrackVice
                 c2.Label = "Success rate, 7 days";
                 c2.Value = OverviewModel.Rate(d.Week.SuccessRate);
                 c2.Ring = d.Week.SuccessRate;
-                c2.Link = d.Week.Failed > 0;
+                c2.Link = d.Week.Runs != null ? d.Week.Runs.Success < d.Week.Runs.Ended : d.Week.Failed > 0;
                 if (d.Today.SuccessRate.HasValue && d.Week.SuccessRate.HasValue)
                 {
                     int diff = (int)Math.Round(d.Today.SuccessRate.Value - d.Week.SuccessRate.Value);
-                    c2.Delta = "Today " + OverviewModel.Rate(d.Today.SuccessRate) + " (" + (diff >= 0 ? "+" : "\u2212") + Math.Abs(diff) + " pts)";
+                    c2.Delta = (d.Week.Runs != null ? d.Week.Runs.RunsText + " \u00b7 today " : "Today ") + OverviewModel.Rate(d.Today.SuccessRate) + " (" + (diff >= 0 ? "+" : "\u2212") + Math.Abs(diff) + " pts)";
                     c2.Level = diff >= 3 ? 1 : diff <= -10 ? 2 : 0;
                 }
-                else c2.Delta = d.Week.Finished == 0 ? "Nothing finished yet" : "None finished today";
+                else c2.Delta = !d.Week.SuccessRate.HasValue ? "Nothing finished yet" : d.Week.Runs != null ? d.Week.Runs.RunsText : "None finished today";
                 kpi.Cells.Add(c2);
                 KpiCell c3 = new KpiCell();
                 c3.Label = "Median time, 7 days";
@@ -944,7 +939,7 @@ namespace TrackVice
                 double maxAvg = 1, maxFail = 1;
                 foreach (StepStat s in d.Slowest) maxAvg = Math.Max(maxAvg, s.AvgSeconds);
                 foreach (StepStat s in d.FailingMost) maxFail = Math.Max(maxFail, s.Failed);
-                if (d.Slowest.Count > 0) period.Rows.Add(Head("Slowest steps"));
+                if (d.Slowest.Count > 0) period.Rows.Add(Head(d.NewestOnly != null ? "Slowest steps, newest " + OverviewLoader.MaxSessions + " devices" : "Slowest steps"));
                 int rank = 0;
                 foreach (StepStat s in d.Slowest)
                 {
@@ -957,7 +952,7 @@ namespace TrackVice
                     r.Tag = s;
                     period.Rows.Add(r);
                 }
-                if (d.FailingMost.Count > 0) period.Rows.Add(Head("Fail most"));
+                if (d.FailingMost.Count > 0) period.Rows.Add(Head(d.NewestOnly != null ? "Fail most, newest " + OverviewLoader.MaxSessions + " devices" : "Fail most"));
                 rank = 0;
                 foreach (StepStat s in d.FailingMost)
                 {

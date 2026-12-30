@@ -108,7 +108,42 @@ namespace TrackVice
         public static void Apply(Session s, List<Finding> list, DateTime nowUtc)
         {
             Close(s, nowUtc);
+            Ended(s);
             list.RemoveAll(delegate (Finding f) { return f.Kind == FindingKinds.Stuck && f.ItemKey != null && f.ItemKey.StartsWith(StepPrefix, StringComparison.OrdinalIgnoreCase); });
+        }
+
+        // Windows stops counting the Apps step when the ESP no longer waits for it, also when it gave up: left with Continue
+        // anyway, an app that failed, or the time limit. Then the step has ended, and nothing says that it is done.
+        static void Ended(Session s)
+        {
+            int limit;
+            if (!int.TryParse(s.GetInfo("ESP time limit (min)"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out limit)) limit = 0;
+            foreach (string key in new string[] { Phases.DeviceSetup, Phases.AccountSetup })
+            {
+                Phase p = s.FindPhase(key);
+                if (p == null) continue;
+                string failed = null;
+                foreach (Item i in p.Items) if (failed == null && AppGroups.IsApp(i) && i.State == State.Failed) failed = i.DisplayName;
+                foreach (Item i in p.Items)
+                {
+                    if (!IsStep(i) || !AppGroups.IsAppsStep(i) || i.State != State.Succeeded || i.Verdict != null) continue;
+                    TimeSpan? took = i.StartUtc.HasValue && i.EndUtc.HasValue ? i.EndUtc.Value - i.StartUtc.Value : (TimeSpan?)null;
+                    string why = null;
+                    if (key == Phases.DeviceSetup && s.Find("esp:continued") != null) why = "The Enrollment Status Page was left with Continue anyway before device setup was done.";
+                    else if (failed != null) why = failed + " failed, and the Enrollment Status Page stopped waiting.";
+                    else if (limit > 0 && took.HasValue && took.Value >= TimeSpan.FromMinutes(limit)) why = "It ran as long as the time limit of the Enrollment Status Page, " + limit + " min.";
+                    if (why == null) continue;
+                    Verdict v = new Verdict();
+                    v.Code = VerdictCodes.StepEnded;
+                    v.State = State.Succeeded;
+                    v.Chip = "Ended";
+                    v.Sub = "ended before all of it was done";
+                    v.Level = WatchHead.Warn;
+                    v.What = "Windows stopped counting this step" + (took.HasValue ? " after " + Txt.DurationShort(took) : "") + ". " + why + " That does not say that every app was installed.";
+                    v.Todo = "Look at the apps of this phase: the list shows the state of each.";
+                    i.Verdict = v;
+                }
+            }
         }
 
         public static void Close(Session s, DateTime nowUtc)
