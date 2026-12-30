@@ -202,7 +202,7 @@ namespace TrackVice
             if (AsOfUtc.HasValue && nowUtc - AsOfUtc.Value > StaleRunning) return false;
             if (Waiting) return InEsp(nowUtc);
             if ((D.StateText ?? "").StartsWith("Off since", StringComparison.Ordinal)) return false;
-            if (S != null && S.CountActive > 0) return true;
+            if (S != null && TsOutcome.Running(S, nowUtc)) return true;
             if (States.IsActive(D.State)) return true;
             return D.State == State.Pending && !D.EndUtc.HasValue && nowUtc - D.LastUtc < TimeSpan.FromMinutes(15);
         }

@@ -149,6 +149,8 @@ namespace TrackVice
         {
             if (s == null || s.Items.Count == 0) return null;
             if ((s.GetInfo("Task sequence result") ?? "").StartsWith("Failed", StringComparison.Ordinal)) return null;
+            // Between two steps of a task sequence: it has not ended, so there is nothing to learn from yet.
+            if (TsOutcome.Between(s, nowUtc)) return null;
             foreach (Item i in s.Items)
             {
                 if (i.State == State.Failed || States.IsActive(i.State)) return null;

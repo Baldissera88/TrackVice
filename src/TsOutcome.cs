@@ -33,6 +33,56 @@ namespace TrackVice
             return null;
         }
 
+        // Between two steps of a task sequence read from smsts.log: a step was seen, none runs now, nothing failed that
+        // stops it, and the log has no line that says the task sequence ended. That is no end: the next step, or a
+        // restart with the next step after it, is what usually follows. It lasts as long as the agent's own rule waits
+        // for a next step (TsAgent.QuietMinutes); after that a log without an end line is read as before.
+        // A task sequence read from status messages has its own item for the whole run, and is not asked here.
+        public static readonly TimeSpan BetweenFor = TimeSpan.FromMinutes(30);
+        public const string BetweenText = "Waiting for the next step";
+
+        public static bool Between(Session s, DateTime nowUtc)
+        {
+            if (s == null || Succeeded(s) || Failed(s)) return false;
+            DateTime last = DateTime.MinValue;
+            bool step = false;
+            foreach (Item i in s.Items)
+            {
+                if (i.Key == SccmFeed.RunKey) return false;
+                if (i.Expected || i.Kind != Kinds.Step || !IsTsPhase(i.PhaseKey)) continue;
+                if (States.IsActive(i.State)) return false;
+                step = true;
+                DateTime t = i.EndUtc ?? i.LastUtc;
+                if (t > last) last = t;
+            }
+            if (!step || Failing(s) > 0) return false;
+            return nowUtc - last < BetweenFor;
+        }
+
+        public static bool Between(Session s)
+        {
+            return Between(s, DateTime.UtcNow);
+        }
+
+        // Something runs, or the task sequence is between two steps.
+        public static bool Running(Session s, DateTime nowUtc)
+        {
+            return s != null && (s.CountActive > 0 || Between(s, nowUtc));
+        }
+
+        // The step that ended last, for "last: ..." between two steps.
+        public static Item LastStep(Session s)
+        {
+            Item last = null;
+            if (s != null)
+                foreach (Item i in s.Items)
+                {
+                    if (i.Expected || i.Key == SccmFeed.RunKey || i.Kind != Kinds.Step || !IsTsPhase(i.PhaseKey)) continue;
+                    if (last == null || (i.EndUtc ?? i.LastUtc) >= (last.EndUtc ?? last.LastUtc)) last = i;
+                }
+            return last;
+        }
+
         static bool IsTsPhase(string key)
         {
             return key != null && key.StartsWith("ts:", StringComparison.OrdinalIgnoreCase);

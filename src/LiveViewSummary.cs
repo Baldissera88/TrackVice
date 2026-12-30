@@ -320,7 +320,8 @@ namespace TrackVice
             if (s.Items.Count == 0) return "waiting";
             if (OffTime.OffSince(s).HasValue) return "restarting";
             bool failed = TsOutcome.HasFailure(s);
-            if (s.CountActive > 0) return "running";
+            // Between two steps of a task sequence it still runs: no step has said that it was the last.
+            if (s.CountActive > 0 || TsOutcome.Between(s)) return "running";
             if (!TimeLeft.StillRuns(s)) return failed ? "failed" : (idle && (KindOf(s) == "intune" || KindOf(s) == "sccm" || KindOf(s) == "none") ? "idle" : "done");
             if (idle) return "idle";
             return "waiting";

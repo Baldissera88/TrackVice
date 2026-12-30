@@ -132,13 +132,15 @@ namespace TrackVice
             return Of(o.S, Clock(o.S, o.Kind == OverviewKinds.Agents, nowUtc), For(o.In, o, nowUtc));
         }
 
-        // "Step 2": the step that runs, or the one that failed. "" when the session has none.
+        // "Step 2": the step that runs, or the one that failed; "6 steps done" between two steps. "" when the session has none.
         public static string StepText(Session s, DateTime nowUtc)
         {
             TsView v = TsWatch.Of(s, nowUtc);
             if (!v.Is) return "";
             string t = TsWatch.StepOf(v);
             if (t.Length > 0) return t;
+            // Between two steps no step runs: "6 steps done", not the number of a step.
+            if (TsOutcome.Between(s, nowUtc)) return TsWatch.Short(v);
             Item f = WatchHead.FirstFailed(s);
             if (f != null && v.Has(f)) return "Step " + TsCompact.Ordinal(v, f).ToString(CultureInfo.InvariantCulture);
             int n = v.DoneSteps + v.FailedSteps;

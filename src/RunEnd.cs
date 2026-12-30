@@ -21,6 +21,7 @@ namespace TrackVice
         {
             if (s == null || s.Items.Count == 0 || s.CountActive > 0) return false;
             if (TsOutcome.HasFailure(s)) return true;
+            if (TsOutcome.Between(s)) return false;
             bool result = TsOutcome.Succeeded(s);
             foreach (Item i in s.Items)
                 if (Waits(i) && !(result && (i.PhaseKey ?? "").StartsWith("ts:", StringComparison.Ordinal))) return false;

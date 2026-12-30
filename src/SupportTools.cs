@@ -64,7 +64,7 @@ namespace TrackVice
         // Something still runs or waits, and nothing failed with nothing left running.
         public static bool StillRuns(Session s)
         {
-            if (s.CountActive > 0) return true;
+            if (s.CountActive > 0 || TsOutcome.Between(s)) return true;
             if (TsOutcome.HasFailure(s)) return false;
             if ((s.GetInfo("Task sequence result") ?? "").Length > 0) return false;
             if (TsOutcome.CountSettled(s) >= s.Items.Count) return false;
@@ -176,7 +176,7 @@ namespace TrackVice
             DateTime? first = s.FirstUtc;
             if (first.HasValue)
             {
-                bool running = s.CountActive > 0 || (!TsOutcome.HasFailure(s) && TsOutcome.CountSettled(s) < s.Items.Count);
+                bool running = TsOutcome.Running(s, nowUtc) || (!TsOutcome.HasFailure(s) && TsOutcome.CountSettled(s) < s.Items.Count);
                 DateTime end = running ? nowUtc : (LastEnd(s) ?? nowUtc);
                 Line(b, "Started", Txt.Local(first.Value) + ", " + (running ? "running for " : "took ") + Txt.DurationShort(end - first.Value - notCounted));
             }

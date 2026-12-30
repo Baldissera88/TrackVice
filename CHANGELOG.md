@@ -28,6 +28,7 @@ TrackVice 3.1.6 makes TrackVice ready for more customers: the agent asks GitHub 
 - A task sequence that succeeded is **Done**, also when a step with Continue on error failed. That step says "Failed, went on" and has its own finding.
 - One percent and one count for a device on every page, and one success rate: of the runs that ended.
 - A task sequence the agent reads shows the step and the time, and no percent, time left or bar until its total is known. The live view page does the same.
+- A task sequence read from smsts.log (the agent, or This PC) no longer says "Deployment finished" between two steps or during a restart. It says "Waiting for the next step" with the step that ended last, and the lists show the device as deploying. It is finished when the log says the task sequence ended, or when no step has run for 30 minutes. In that gap the agent no longer counts the device as idle, so it sends no "finished" message and does not start the count to its own removal there.
 - New findings when a device does not get into Autopilot or Intune: no profile, not registered, no valid MDM, a refused enrollment, a hybrid join that does not register. Most show with Follow this PC or a folder of logs, because the agent comes through Intune.
 - **No progress** waits for twice the usual time of an item, and 45 minutes for steps that are known to be slow.
 - The time of a finished deployment stops at its end, and one without news for a day is "Not finished" in the reports.

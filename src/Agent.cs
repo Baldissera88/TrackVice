@@ -838,7 +838,10 @@ namespace TrackVice
             m["done"] = (n.Done + TsOutcome.Passed(s)).ToString(CultureInfo.InvariantCulture);
             // A task sequence that says it failed counts as one failure when no step of it says so.
             m["failed"] = Math.Max(TsOutcome.Failed(s) ? 1 : 0, TsOutcome.Failing(s)).ToString(CultureInfo.InvariantCulture);
-            m["active"] = s.CountActive.ToString(CultureInfo.InvariantCulture);
+            // Between two steps of a task sequence nothing runs, and it has not ended: counted as one thing in progress, so
+            // every viewer, an older one too, lists the device as deploying and not as done.
+            bool between = TsOutcome.Between(s, nowUtc);
+            m["active"] = (s.CountActive + (between ? 1 : 0)).ToString(CultureInfo.InvariantCulture);
             // A task sequence of which only the steps that started are known: "4 of 5" would read as nearly done. Lists
             // and the wall then say what is done, and no total. An older viewer does not read this value.
             if (!DevicePercent.Known(s, null)) m[NoTotalMeta] = "1";
@@ -846,9 +849,10 @@ namespace TrackVice
             foreach (Item i in s.Items)
                 if (States.IsActive(i.State) && i.Key != SccmFeed.RunKey && (cur == null || i.LastUtc > cur.LastUtc)) cur = i;
             if (cur != null) m["current"] = Txt.Short(WallModel.Doing(cur), 120);
+            else if (between) m["current"] = TsOutcome.BetweenText;
             DateTime? first = s.FirstUtc;
             if (first.HasValue) m["started"] = Iso(first.Value);
-            DateTime? ended = WallModel.Ended(s);
+            DateTime? ended = between ? null : WallModel.Ended(s);
             if (ended.HasValue) m["ended"] = Iso(ended.Value);
             m["updated"] = Iso(nowUtc);
             m["idle"] = idle ? "1" : "0";
@@ -1256,6 +1260,9 @@ namespace TrackVice
 
         public bool Idle(Session s, DateTime nowUtc, int idleMinutes)
         {
+            // Between two steps of a task sequence the device is not idle, however short the idle time is set: "deployment
+            // done", its message and the count to the agent's removal must not start there.
+            if (TsOutcome.Between(s, nowUtc)) return false;
             return s.Items.Count > 0 && s.CountActive == 0 && nowUtc - lastChange >= TimeSpan.FromMinutes(idleMinutes);
         }
 

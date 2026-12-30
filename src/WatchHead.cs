@@ -131,6 +131,8 @@ namespace TrackVice
             if (s.CountActive > 0) return State.Installing;
             // The result of the task sequence decides about its steps: one it went past does not make the run a failure.
             if (TsOutcome.HasFailure(s)) return State.Failed;
+            // Between two steps of a task sequence nothing runs and every step seen is done: it waits, it has not ended.
+            if (TsOutcome.Between(s)) return State.Pending;
             if (total > 0 && complete == total) return State.Succeeded;
             if (total > 0) return State.Pending;
             // Nothing was set up on the device, and an event says why.
@@ -165,6 +167,11 @@ namespace TrackVice
             if (overall == State.Succeeded) return "Deployment finished" + (TsOutcome.Passed(s) > 0 ? ", " + TsOutcome.PassedText(s) : "");
             if (overall == State.Pending)
             {
+                if (TsOutcome.Between(s))
+                {
+                    Item last = TsOutcome.LastStep(s);
+                    return TsOutcome.BetweenText + (last != null ? " \u00b7 last: " + last.DisplayName : "");
+                }
                 // Only Intune's report is missing, or a restart: say what it waits for (the words of Overview).
                 foreach (Item i in s.Items)
                 {
