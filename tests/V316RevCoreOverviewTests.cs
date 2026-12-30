@@ -17,6 +17,7 @@ namespace TrackVice.Tests
             LateAnswer();
             KeptOnly();
             UnchangedUpload();
+            DemoState();
             ManyCustomers();
         }
 
@@ -155,6 +156,12 @@ namespace TrackVice.Tests
             foreach (NowRow r in d2.Now) T.Check(r.Dev.Customer != "Contoso", "a day later: " + r.Dev.D.Device + " of a customer not reached for a day is not shown as deploying now");
             CustomerReportBatch.Numbers f2 = Week(late, "Fabrikam", now);
             T.Check(f2.Ended == f0.Ended && f2.Success == f0.Success, "a day later: the other customer is read as before");
+
+            // By customer: a run that is not finished is not said to be still running.
+            RangeReport rep = RangeReport.Build(late, null, new OverviewFilter(), TimeRange.Week, t2, false);
+            int more;
+            foreach (CustomerBar b in OverviewRange.ByCustomer(rep, 5, out more))
+                T.Check(!b.Text.Contains("still running") && (b.Name != "Contoso" || b.Text.Contains(" not ended")), "a day later: By customer says not ended, not still running: " + b.Name + ": " + b.Text);
 
             // It answers again: read at once with Refresh, and reached.
             foreach (Gate g in gates) g.Dead = false;
@@ -423,6 +430,22 @@ namespace TrackVice.Tests
 
         // 20 customers with 25 devices each: read side by side with a bounded number of threads, off the caller's
         // thread, and the second round downloads nothing.
+        // The demo state of the pictures: one customer not reached, and its card says so.
+        public static void DemoState()
+        {
+            DateTime now = DateTime.UtcNow;
+            OverviewLoader l = Loader(OverviewDemo.Sources(now));
+            OverviewSnapshot snap = l.Read(now, true);
+            OverviewDemo.MarkNotReached(snap, now);
+            SourceReach r = snap.NotReachedOf(OverviewDemo.NotReachedCustomer);
+            T.Check(r != null && r.Text(now).StartsWith("Not reached, last seen ", StringComparison.Ordinal) && r.Text(now).Contains("Asked again at "), "demo: the customer is not reached: " + (r != null ? r.Text(now) : ""));
+            int marked = 0;
+            foreach (OverviewDevice o in snap.Devices) if (o.AsOfUtc.HasValue) { marked++; T.Check(o.Customer == OverviewDemo.NotReachedCustomer && o.Kind == OverviewKinds.Agents, "demo: only its devices with the agent are from the last read"); }
+            T.Check(marked > 0, "demo: its devices say when they were read");
+            string shell = File.ReadAllText(Path.Combine("src", "Ui.ShellHost.cs")), cust = File.ReadAllText(Path.Combine("src", "Ui.V3Customers.cs"));
+            T.Check(shell.Contains("if (start.Select == OverviewDemo.NotReachedSelect) OverviewDemo.MarkNotReached(overviewSnap, now);") && cust.Contains("OverviewDemo.MarkNotReached(snap, now);"), "demo: --select notreached shows it on Overview and Customers");
+        }
+
         static void ManyCustomers()
         {
             DateTime now = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);

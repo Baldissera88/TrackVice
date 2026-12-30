@@ -265,7 +265,8 @@ namespace TrackVice
                 if (b.Done > 0) text.Add(b.Done + " done");
                 if (b.Failed > g.N.Failed) text.Add((b.Failed - g.N.Failed) + " with failures");
                 if (g.N.Failed > 0) text.Add(g.N.Failed + " failed");
-                if (g.N.Unfinished > 0) text.Add(g.N.Unfinished + " still running");
+                // Not all of them run: a run that stopped uploading or was left for a day has not ended either.
+                if (g.N.Unfinished > 0) text.Add(g.N.Unfinished + " not ended");
                 if (text.Count == 0) text.Add("nothing yet");
                 b.Text = string.Join(" \u00b7 ", text.ToArray());
                 if (total > 0)

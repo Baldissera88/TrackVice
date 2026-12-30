@@ -1068,6 +1068,7 @@ namespace TrackVice
             shotEmpty = empty;
             List<IOverviewSource> sources = empty ? new List<IOverviewSource>() : OverviewDemo.Sources(now);
             shotSnap = new OverviewLoader(empty ? null : sources).Read(now, true);
+            if (r != null && r.Select == OverviewDemo.NotReachedSelect) OverviewDemo.MarkNotReached(shotSnap, now);
             OverviewFilter f = Filter;
             TimeRange range = Range;
             report = RangeReport.Build(shotSnap, sources, f, range, now, false);
