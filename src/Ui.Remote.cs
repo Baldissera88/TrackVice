@@ -102,7 +102,8 @@ namespace TrackVice
             desc.AutoSize = false;
             desc.Location = new Point(Dpi.S(24), Dpi.S(44));
             desc.Size = new Size(Dpi.S(1000), Dpi.S(34));
-            desc.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            // As wide as the window, so that the text goes on a second line in a narrow one and is not cut off.
+            head.Resize += delegate { desc.Width = Math.Max(Dpi.S(200), head.ClientSize.Width - Dpi.S(48)); };
             desc.Font = Fonts.Small;
             desc.Text = kind == Intune
                 ? "Autopilot deployments as Intune reports them, read-only through Microsoft Graph. Intune only knows what the devices have reported, so it lags behind the device and has no log lines."
