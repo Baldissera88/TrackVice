@@ -128,10 +128,11 @@ namespace TrackVice
             strips = new ButtonStrip[] { first, getStrip, saveStrip };
             List<SettingRow> l = new List<SettingRow>();
             SettingRow vault = new SettingRow(Glyphs.Shield, "Key Vault",
-                "Your own Azure Key Vault holds one secret per customer, so a new PC gets the same customers after you sign in. Enter the name of the vault or its address. The vault must use Azure role-based access control: the role Key Vault Secrets User reads, Key Vault Secrets Officer adds and changes.", first);
+                "Your own Azure Key Vault holds one secret per customer, so a new PC gets the same customers after you sign in. Enter the name of the vault or its address. The role Key Vault Secrets User reads, Key Vault Secrets Officer adds and changes. " + VaultAddress.RbacText, first);
             vault.WrapAccessory = true;
             l.Add(vault);
             l.Add(new SettingRow(Glyphs2.Sync, "Get customers from the vault", "Adds the customers of the vault and updates the ones with the same name on this PC, the way Import does. Nothing is removed.", getStrip));
+            l.Add(new SettingRow(Glyphs.Shield, "Who can read the vault", VaultAddress.ReadersText, null));
             l.Add(new SettingRow(Glyphs.Save, "Save customers to the vault", "You pick the customers. It needs the role Key Vault Secrets Officer. The storage links and customer codes go into the secrets. A secret that changed after your last sync is only written over when you agree.", saveStrip));
             l.Add(new SettingRow(Glyphs.Info, "Status", status.Length == 0 ? "Not signed in." : status, null));
             l.AddRange(SetupRows());
@@ -193,13 +194,6 @@ namespace TrackVice
             return t;
         }
 
-        // The app of the customer in use when it has one, otherwise Microsoft Graph Command Line Tools.
-        string ClientId()
-        {
-            Customer c = book.Current;
-            return c != null && GraphClient.IsGuid(c.GraphClientId) ? c.GraphClientId : null;
-        }
-
         // The sign-in kept from an earlier start, when it is for the same cloud.
         void Restore()
         {
@@ -223,7 +217,7 @@ namespace TrackVice
 
         void MakeSignIn(VaultTarget target)
         {
-            signIn = new VaultSignIn(web, target, ClientId(), null);
+            signIn = new VaultSignIn(web, target, VaultApp.ClientId, null);
             signInHost = target.LoginHost;
             VaultSignIn s = signIn;
             SignInKeeper.FollowVault(s, delegate (string rt)
@@ -369,16 +363,13 @@ namespace TrackVice
             Say("Reading the customers of the vault...", false);
             Work(delegate
             {
-                List<VaultSecret> got = new List<VaultSecret>();
-                foreach (VaultSecret s in store.List())
-                {
-                    VaultSecret full = store.Get(s.Name);
-                    if (full != null) got.Add(full);
-                }
-                return got;
+                int refused;
+                List<VaultSecret> all = store.GetAll(out refused);
+                return new object[] { all, refused };
             }, delegate (object o)
             {
-                List<VaultSecret> got = (List<VaultSecret>)o;
+                List<VaultSecret> got = (List<VaultSecret>)((object[])o)[0];
+                int refused = (int)((object[])o)[1];
                 string updateKey = demo ? null : AddCustomerUi.PublicKey(YourStorageUi.Keys);
                 // Whoever may set one secret decides where this PC connects and where the customer's devices send: asked first.
                 List<string> changes = VaultCustomers.Changes(book, got, secrets, updateKey);
@@ -402,6 +393,7 @@ namespace TrackVice
                 string text = got.Count == 0
                     ? "The vault has no customers yet."
                     : "Got from the vault: " + r.Added + " new, " + r.Updated + " updated." + (r.Skipped > 0 ? " " + r.Skipped + " could not be read." : "")
+                        + KeyVaultStore.RefusedText(refused)
                         + (r.CodesNotKept > 0 ? " " + r.CodesNotKept + " customer code" + (r.CodesNotKept == 1 ? " was" : "s were") + " not kept: they do not hold the update signature of this PC. Get my setup from the vault first, then get the customers again." : "");
                 status = Describe();
                 Build();

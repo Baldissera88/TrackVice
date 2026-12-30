@@ -56,7 +56,24 @@ namespace TrackVice
 
         public const string AskReplaceVault = "The vault already has another update signature. Replacing it makes the devices that have it refuse updates.";
         public const string AskReplaceLocal = "The vault has another update signature than this PC. Customer codes made on this PC contain this PC's signature. If you replace it, the devices that have those codes refuse updates.";
-        public const string RoleNote = "Key Vault Secrets User reads. The update signature is the one secret that lets someone sign updates for every device, so give the role on that one secret only to the people who may update the agents.";
+        public const string RoleNote = "The secret " + KeyName + " holds the private key of the update signature, and " + StorageName + " holds the Hosted storage settings with the storage account key and the link that publishes versions, when this PC keeps them. Whoever reads both can sign an agent update and put it where the devices of every customer in Hosted storage get it, and it runs there as SYSTEM. Key Vault Secrets User on the whole vault reads both, so give the role on these two secrets only to the people who may update the agents.";
+        // Asked before Save writes anything: what goes into the vault and who can read it there.
+        public const string SaveTitle = "Save my setup to the vault";
+        public static string SaveWarning(string vault, bool storage, bool storageKey, bool updateKey)
+        {
+            if (!storage && !updateKey) return null;
+            System.Text.StringBuilder b = new System.Text.StringBuilder();
+            b.Append("This writes to the vault ").Append(vault).Append(":\n");
+            if (storage) b.Append("- ").Append(StorageName).Append(": the Hosted storage settings").Append(storageKey ? ", with the storage account key and the link that publishes versions" : ", without the storage account key, which this PC does not keep").Append(".\n");
+            if (updateKey) b.Append("- ").Append(KeyName).Append(": the private key of the update signature.\n");
+            b.Append("\n");
+            if (updateKey) b.Append("Everyone who can read these secrets can sign an agent update").Append(storageKey ? " and publish it" : "").Append(": a program that runs as SYSTEM on the devices that have the agent. ");
+            else b.Append("Everyone who can read this secret gets what is listed above. ");
+            b.Append("The role Key Vault Secrets User on the whole vault, on its resource group or on its subscription reads them. TrackVice cannot see who has that role: look under Access control (IAM) of the vault in the Azure portal first.\n\n");
+            b.Append(VaultAddress.RbacText);
+            b.Append("\n\nSave to the vault?");
+            return b.ToString();
+        }
         public const string KeyDeniedText = "This account can read the setup but not the update signature (the vault answered 403). Ask for the role Key Vault Secrets User on the secret " + KeyName + ", or update the agents from a PC that has it.";
 
         public const string NotAzureText = "The storage settings in the vault have an address that is not of their storage account in Azure, so they were not used.";

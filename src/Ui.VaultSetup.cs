@@ -80,10 +80,8 @@ namespace TrackVice
             string rt = tokens.Load("VaultToken");
             if (string.IsNullOrEmpty(rt) || settings.Get("VaultLogin") != target.LoginHost)
                 return "Sign in to the Key Vault first, in Settings > Customers.";
-            Customer c = CustomerUi.Book.Current;
-            string clientId = c != null && GraphClient.IsGuid(c.GraphClientId) ? c.GraphClientId : null;
             IWeb web = new HttpWeb();
-            VaultSignIn s = new VaultSignIn(web, target, clientId, null);
+            VaultSignIn s = new VaultSignIn(web, target, VaultApp.ClientId, null);
             s.Resume(rt, settings.Get("VaultAccount"));
             SignInKeeper.FollowVault(s, delegate (string t) { tokens.Save("VaultToken", t); });
             Cursor was = owner.Cursor;
@@ -180,11 +178,11 @@ namespace TrackVice
             setupStrips = new ButtonStrip[] { strip };
             List<SettingRow> l = new List<SettingRow>();
             SettingRow main = new SettingRow(Glyphs.Save, "My setup in the vault",
-                "Hosted storage settings and the update signature of this PC, as two secrets in the vault. A PC you sign in on gets them, and can then update the agents. Save needs the role Key Vault Secrets Officer. Nothing in the vault is deleted.", strip);
+                "Hosted storage settings and the update signature of this PC, as two secrets in the vault. A PC you sign in on gets them, and can then update the agents. Save asks first and says what it writes; it needs the role Key Vault Secrets Officer. Nothing in the vault is deleted.", strip);
             main.WrapAccessory = true;
             l.Add(main);
             l.Add(new SettingRow(Glyphs.Info, "What the vault holds", setupStatus, null));
-            l.Add(new SettingRow(Glyphs.Shield, "Who may do what", VaultSetup.RoleNote + " Roles can be set per secret in Azure role-based access control.", null));
+            l.Add(new SettingRow(Glyphs.Shield, "Who may do what", VaultSetup.RoleNote, null));
             bSetSave.Enabled = bSetGet.Enabled = bSetCheck.Enabled = !busy;
             return l;
         }
@@ -236,6 +234,14 @@ namespace TrackVice
             if (vs == null) { Say("Sign in first.", true); return; }
             OwnStorage own = OwnStorage.Load(secrets);
             IUpdateKeyStore keys = SetupKeys();
+            bool hasKey = false;
+            try { hasKey = keys.Load() != null; } catch (Exception) { }
+            string warn = VaultSetup.SaveWarning(target.Display, own != null, own != null && (own.KeyKept || !string.IsNullOrEmpty(own.AgentWrite)), hasKey);
+            if (warn != null && MessageBox.Show(owner, warn, VaultSetup.SaveTitle, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+            {
+                Say("Nothing was saved to the vault.", false);
+                return;
+            }
             Say("Saving your setup to the vault...", false);
             Work(delegate
             {

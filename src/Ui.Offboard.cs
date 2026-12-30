@@ -475,8 +475,7 @@ namespace TrackVice
             VaultTarget t = VaultTargetOf();
             if (t == null) return;
             ISettingStore set = new PrefsSettingStore();
-            Customer cur = book.Current;
-            VaultSignIn s = new VaultSignIn(web, t, cur != null && GraphClient.IsGuid(cur.GraphClientId) ? cur.GraphClientId : null, null);
+            VaultSignIn s = new VaultSignIn(web, t, VaultApp.ClientId, null);
             string hint = set.Get("VaultAccount");
             if (Pkce.IsHint(hint)) s.LoginHint = hint;
             SignInKeeper.FollowVault(s, delegate (string rt) { secrets.Save("VaultToken", rt); });
@@ -618,8 +617,7 @@ namespace TrackVice
             if (vaultIn != null && vaultIn.SignedIn) { x.VaultToken = vaultIn.Token; return; }
             string rt = secrets.Load("VaultToken");
             if (string.IsNullOrEmpty(rt) || settings.Get("VaultLogin") != t.LoginHost) return;
-            Customer cur = book.Current;
-            VaultSignIn s = new VaultSignIn(web, t, cur != null && GraphClient.IsGuid(cur.GraphClientId) ? cur.GraphClientId : null, null);
+            VaultSignIn s = new VaultSignIn(web, t, VaultApp.ClientId, null);
             s.Resume(rt, settings.Get("VaultAccount"));
             SignInKeeper.FollowVault(s, delegate (string token) { secrets.Save("VaultToken", token); });
             vaultIn = s;
