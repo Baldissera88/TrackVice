@@ -338,6 +338,34 @@ namespace TrackVice
         }
     }
 
+    // More devices than tiles: the wall shows them a page at a time and changes the page by itself, so every device
+    // is seen on a screen nobody touches.
+    public static class WallPages
+    {
+        public const int Seconds = 15;
+
+        public static int Count(int devices, int perPage)
+        {
+            if (devices <= 0 || perPage <= 0) return 1;
+            return (devices + perPage - 1) / perPage;
+        }
+
+        // The devices of a page: where it starts and how many it has. A page past the end is the first one.
+        public static void Slice(int devices, int perPage, ref int page, out int from, out int count)
+        {
+            int pages = Count(devices, perPage);
+            if (page < 0 || page >= pages) page = 0;
+            from = pages <= 1 ? 0 : page * perPage;
+            count = pages <= 1 ? Math.Max(0, devices) : Math.Min(perPage, devices - from);
+        }
+
+        // "Page 2 of 3 · 41 devices. The page changes every 15 seconds."
+        public static string Text(int page, int pages, int devices)
+        {
+            return "Page " + (page + 1) + " of " + pages + " \u00b7 " + devices + " devices. The page changes every " + Seconds + " seconds.";
+        }
+    }
+
     // The demo devices with the agent, and a few that finished, failed or stopped uploading earlier today.
     public sealed class WallDemoStore : ISessionStore
     {
