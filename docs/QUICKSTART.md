@@ -140,7 +140,7 @@ After the first device, a small **What next** bar offers the rest: update the ag
 
 ## Check my setup
 
-**Check my setup** reads the setup of one customer. It is on the customer's card or row in **Customers**, or **Ctrl+K** "check". Each line says OK, Soon or Fix, with one button that fixes it. Checking changes nothing, with one exception: for a customer on a file share it deletes the uploads older than 30 days there, and says so ([why](PRIVACY.md#where-the-uploads-are-who-can-read-them-and-for-how-long)). It looks at:
+**Check my setup** reads the setup of one customer. It is on the customer's card or row in **Customers**, or **Ctrl+K** "check". Each line says OK, Soon or Fix, with one button that fixes it. Checking changes nothing. For a customer on a file share it counts the uploads older than 30 days there, and **Delete old uploads…** on that line deletes them after you confirm ([why](PRIVACY.md#where-the-uploads-are-who-can-read-them-and-for-how-long)). It looks at:
 
 - the storage, share or web server: can it be read;
 - the customer code: when it stops working (its links are valid 2 years);

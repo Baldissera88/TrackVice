@@ -692,7 +692,7 @@ TrackVice never starts, retries or cancels a deployment. It writes nothing to th
 | Button | What it changes |
 |---|---|
 | **Set up a customer**, and on older setups **Hosted storage**, **Add customer** and **New customer with links** | Makes the storage account, containers and rules in Azure, and, when you choose it, the group and the platform script in Intune, or the package and the steps in SCCM |
-| **Check my setup**, for a customer on a file share | Deletes the uploads there that are older than 30 days, and says how many |
+| **Delete old uploads…** in **Check my setup** (file share) | Deletes the uploads there that are older than 30 days, after you confirm |
 | **Check now** on the File share step | Writes a small test file in the folder, reads it back and deletes it |
 | **Customer code…** | **Make new links** changes the access policies of the customer's storage. **Update the script in Intune** replaces the content of the platform script |
 | **Update the agents** | Writes the new version, and the agent settings, to the storage or share of each customer |

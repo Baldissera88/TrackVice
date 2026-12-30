@@ -112,9 +112,10 @@ namespace TrackVice.Tests
             // Only the administrator's PC runs it: the agent has no call to it.
             foreach (string file in new string[] { "Agent.cs", "AgentTs.cs", "AgentRuntime.cs", "Insights.cs" })
                 T.Check(!File.ReadAllText(Path.Combine("src", file)).Contains("ShareCleanUp.Run("), "clean-up: " + file + " never deletes from the share");
+            // Check my setup only counts (V316LastShareTests has the rest): the deletion is behind the button and its question.
             string ui = File.ReadAllText(Path.Combine("src", "Ui.SetupCheck.cs"));
-            T.Check(ui.Contains("if (!demo && place == SetupCheck.PlaceShare)") && ui.Contains("ShareCleanUp.Run(customer.AgentLocation.Trim(), Retention.SessionDays(customer), DateTime.UtcNow)"), "clean-up: Check my setup runs it for a share, with the customer's days kept, and never in a demo");
-            T.Check(ui.IndexOf("ShareCleanUp.Run(", StringComparison.Ordinal) < ui.IndexOf("sessions = store.List(AgentData.Prefix)", StringComparison.Ordinal), "clean-up: before the uploads are listed");
+            T.Check(ui.Contains("if (!demo && place == SetupCheck.PlaceShare)") && ui.Contains("ShareCleanUp.Count(customer.AgentLocation.Trim(), Retention.SessionDays(customer), DateTime.UtcNow)"), "clean-up: Check my setup counts for a share, with the customer's days kept, and never in a demo");
+            T.Check(!ui.Contains("ShareCleanUp.Run("), "clean-up: Check my setup has no call that deletes without a question");
         }
 
         // R4-13: a large zip of logs does not go up in the middle of a deployment.
@@ -169,22 +170,24 @@ namespace TrackVice.Tests
             e.Name = Name(1);
             e.ModifiedUtc = Now.AddDays(-3);
             sessions.Add(e);
-            ShareCleanResult r = new ShareCleanResult();
+            ShareOldCount r = new ShareOldCount();
             r.Days = 30;
             CheckLine l = SetupCheck.RetentionLine(SetupCheck.PlaceShare, sessions, 30, Now, r);
-            T.Check(l.Level == CheckLevel.Good && l.Detail.EndsWith(SetupCheck.ShareCleanNote), "line: nothing old, and the line says who deletes on a share");
-            r.Deleted = 12;
+            T.Check(l.Level == CheckLevel.Good && l.ActionId == "" && l.Detail.EndsWith(SetupCheck.ShareCleanNote), "line: nothing old, and the line says what happens on a share when something is");
+            r.Uploads = 12;
             r.Bytes = 4 * 1024 * 1024;
+            r.OldestUtc = Now.AddDays(-45);
             l = SetupCheck.RetentionLine(SetupCheck.PlaceShare, sessions, 30, Now, r);
-            T.Check(l.Level == CheckLevel.Good && l.Title == "Old uploads are deleted" && l.Detail.StartsWith("Deleted 12 uploads older than 30 days (4 MB) from the share. Uploads are kept 30 days."), "line: says what was deleted: " + l.Detail);
-            r.Failed = 3;
+            T.Check(l.Level == CheckLevel.Warn && l.Title == "Old uploads are kept" && l.Detail.StartsWith("12 uploads on the share are older than 30 days (4 MB)."), "line: says what was counted: " + l.Detail);
+            T.Check(l.Action == "Delete old uploads\u2026" && l.ActionId == SetupCheck.DoDeleteOld && !l.Safe, "line: with the button, which Fix all never runs");
+            r.Uploads = 0;
             r.Problem = "Access to the path is denied";
             l = SetupCheck.RetentionLine(SetupCheck.PlaceShare, sessions, 30, Now, r);
-            T.Check(l.Level == CheckLevel.Warn && l.Detail.Contains("3 old uploads could not be deleted: Access to the path is denied.") && l.Detail.Contains("Give your account the right to delete"), "line: what could not be deleted, and what to do: " + l.Detail);
+            T.Check(l.Level == CheckLevel.Unknown && l.Detail.Contains("could not be read") && l.Detail.Contains("Access to the path is denied"), "line: a share that could not be counted says so: " + l.Detail);
             // Without a clean-up (another kind of place, or a demo) the lines are the ones of before.
             e.ModifiedUtc = Now.AddDays(-90);
             l = SetupCheck.RetentionLine(SetupCheck.PlaceShare, sessions, 30, Now);
-            T.Check(l.Level == CheckLevel.Warn && l.Detail.Contains("On the file server, delete files older than 30 days"), "line: unchanged without a clean-up");
+            T.Check(l.Level == CheckLevel.Warn && l.Detail.Contains("On the file server, delete files older than 30 days"), "line: unchanged without a count");
         }
     }
 }

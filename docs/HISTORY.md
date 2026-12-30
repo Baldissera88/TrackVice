@@ -153,7 +153,7 @@ What an administrator does once, when a setup was made with one of these version
 
 - **Update the agents, then the script.** An install script made by TrackVice 3.1.6 installs no agent older than 3.1.6. Run **Update the agents** for the customer before you replace its script in Intune. The scripts that are there go on working.
 - **PolicyVice snapshots.** Devices without PolicyVice send the MDM pack without a snapshot after the update. Install PolicyVice on the devices, or turn on **Let the agents download PolicyVice from GitHub** in Update the agents, if you want it.
-- **File shares.** **Check my setup** deletes uploads older than 30 days from a customer's share. Copy what you want to keep first.
+- **File shares.** **Check my setup** counts the uploads older than 30 days on a customer's share and deletes nothing. **Delete old uploads…** on that line deletes them after you confirm. Copy what you want to keep first.
 - **Key Vault.** A vault sign-in that was kept with a customer's own app registration cannot be renewed: sign in to the vault once.
 
 ### From 2.1.1 or older, to 2.2 or later

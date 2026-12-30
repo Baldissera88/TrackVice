@@ -11,7 +11,7 @@ TrackVice 3.1.6 makes TrackVice ready for more customers: the agent asks GitHub 
 - **PolicyVice snapshots.** The agent no longer downloads PolicyVice from GitHub unless you turn it on. The MDM pack still sends Windows' MDM event logs, but has a PolicyVice snapshot only where PolicyVice 2.1.0 or later is installed on the device. To get the download back: **Update the agents > Let the agents download PolicyVice from GitHub**, or `$PolicyViceDownload = $true` in the script.
 - **The install script.** The new script installs no agent older than 3.1.6. Run **Update the agents** first, then replace the script in Intune.
 - **Overview and other customers' servers.** Overview reads a file share or an SCCM site only for the customer in use and for customers you opened since TrackVice started. The others show their kept list and "Not read", with **Read now**. Storage in Azure is read for every customer, as before.
-- **File shares.** **Check my setup** now deletes uploads older than 30 days from a customer's file share, without asking first. Copy what you want to keep before you run it.
+- **File shares.** **Check my setup** now counts the uploads on a customer's file share that are older than 30 days and says how many there are. It deletes nothing: checking reads only. **Delete old uploads…** on that line deletes them after you confirm; the question names the customer, the share, how many uploads and how old the oldest is. It cannot be undone, so copy what you want to keep first.
 - **Key Vault.** The vault sign-in now always uses Microsoft Graph Command Line Tools. If yours was kept with a customer's own app registration, sign in to the vault once more.
 
 **Security**

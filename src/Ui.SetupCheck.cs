@@ -289,7 +289,7 @@ namespace TrackVice
                 if (customer.LiveOn && !liveDemo) { try { pageUrl = secrets.Load(LiveViewService.PageSecret(customer.Name)); } catch (Exception) { } }
 
                 List<StoreEntry> sessions = null;
-                ShareCleanResult shareCleaned = null;
+                ShareOldCount shareOld = null;
                 Exception storeError = null;
                 List<AccessPolicy> policies = null;
                 SecurityCheck sec = null;
@@ -306,12 +306,12 @@ namespace TrackVice
                 CheckWork.Run(!demo,
                     delegate
                     {
-                        // A file share: uploads older than the customer's days kept are deleted first, from this PC, as a
-                        // lifecycle rule does for storage in Azure (ShareCleanUp). Never in a demo.
+                        // A file share: uploads older than the customer's days kept are counted, and only counted
+                        // (ShareCleanUp.Count reads the folders). Delete old uploads on the line deletes, after a question.
                         if (!demo && place == SetupCheck.PlaceShare)
                         {
-                            try { shareCleaned = ShareCleanUp.Run(customer.AgentLocation.Trim(), Retention.SessionDays(customer), DateTime.UtcNow); }
-                            catch (Exception) { shareCleaned = null; }
+                            try { shareOld = ShareCleanUp.Count(customer.AgentLocation.Trim(), Retention.SessionDays(customer), DateTime.UtcNow); }
+                            catch (Exception) { shareOld = null; }
                         }
                         try
                         {
@@ -409,7 +409,7 @@ namespace TrackVice
                 if (stopped != null) got.Add(stopped);
                 CheckLine clocks = SetupCheck.DeviceClockLine(sessions, now);
                 if (clocks != null) got.Add(clocks);
-                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : place == SetupCheck.PlaceAzure || place == SetupCheck.PlaceShare ? Retention.SessionDays(customer) : StorageSecurity.DefaultDays, now, shareCleaned);
+                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : place == SetupCheck.PlaceAzure || place == SetupCheck.PlaceShare ? Retention.SessionDays(customer) : StorageSecurity.DefaultDays, now, shareOld);
                 if (kept != null) got.Add(kept);
                 CheckLine rulesLine = SetupCheck.KeptRulesLine(customer, place, keptRules, keptError);
                 if (rulesLine != null) got.Add(rulesLine);
@@ -441,7 +441,8 @@ namespace TrackVice
                 placeLook = foundPlace;
                 foundScript = script;
                 checkedOnce = true;
-            }, delegate { checkedOnce = true; });
+                SayKept();
+            }, delegate { checkedOnce = true; keptSay = null; });
         }
 
         // The tenant line for the Intune sign-in: the tenant ID in its token against the one kept for the customer, or the
@@ -602,6 +603,55 @@ namespace TrackVice
             return delegate { new IntuneSetup(web, g.Token).RenameScript(f.Id, name, desc); };
         }
 
+        // Delete old uploads, for a customer on a file share: counts again, asks with what would go (the default answer
+        // is Cancel), and only then deletes, away from the window. Then the check runs again.
+        void DeleteOldUploads()
+        {
+            if (busy || demo || Customer.Blank(customer.AgentLocation)) return;
+            string share = customer.AgentLocation.Trim();
+            int days = Retention.SessionDays(customer);
+            string name = customer.Name;
+            ShareOldCount old = null;
+            Work("Counting the old uploads on the share...", delegate { old = ShareCleanUp.Count(share, days, DateTime.UtcNow); }, delegate
+            {
+                if (old == null || old.Uploads == 0) { note.Say("No upload on the share is older than " + days + " days. Nothing was deleted.", false); return; }
+                if (MessageBox.Show(this, ShareCleanUp.Question(name, share, old, DateTime.UtcNow), ShareCleanUp.Button, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                {
+                    note.Say("Nothing was deleted.", false);
+                    return;
+                }
+                ShareCleanResult r = null;
+                Work("Deleting " + old.Uploads + (old.Uploads == 1 ? " old upload..." : " old uploads..."), delegate
+                {
+                    r = ShareCleanUp.Delete(share, old, delegate (int done, int all)
+                    {
+                        try { BeginInvoke((MethodInvoker)delegate { if (busy) note.Say("Deleting old uploads: " + done + " of " + all + "...", false); }); }
+                        catch (Exception) { }
+                    });
+                }, delegate
+                {
+                    // The result stays under the lines when the check has run again.
+                    string said = r == null ? "" : r.Text();
+                    keptSay = said.Length > 0 ? said : "Nothing was deleted: the uploads were written again or are gone.";
+                    keptSayBad = r != null && r.Failed > 0;
+                    note.Say(keptSay, keptSayBad);
+                    BeginInvoke((MethodInvoker)delegate { RunChecks(); });
+                }, null);
+            }, null);
+        }
+
+        // What an action did, said again after the check that follows it (a check clears the note when it ends).
+        string keptSay;
+        bool keptSayBad;
+
+        void SayKept()
+        {
+            if (keptSay == null) return;
+            string t = keptSay;
+            keptSay = null;
+            note.Say(t, keptSayBad);
+        }
+
         // Fix all: the fixes that need no choice, after one question, one after the other. Then the check runs again.
         void FixAll()
         {
@@ -699,6 +749,9 @@ namespace TrackVice
                     break;
                 case SetupCheck.DoFixScript:
                     FixScript();
+                    break;
+                case SetupCheck.DoDeleteOld:
+                    DeleteOldUploads();
                     break;
                 case SetupCheck.DoRenameScript:
                     RenameScript();

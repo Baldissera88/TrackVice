@@ -260,22 +260,25 @@ namespace TrackVice
             return RetentionLine(place, sessions, days, nowUtc, null);
         }
 
-        // cleaned: what the clean-up of a file share did just before the listing (ShareCleanUp), or null. A share has no
-        // rule that deletes old uploads, so Check my setup deletes them itself, from this PC.
-        public const string ShareCleanNote = " A file share has no rule of its own: TrackVice deletes older uploads from this PC each time Check my setup runs for the customer.";
+        // old: what Check my setup counted on a file share that is older than the days kept (ShareCleanUp.Count, which
+        // reads only), or null. A share has no rule that deletes old uploads, so the line offers Delete old uploads,
+        // which asks first.
+        public const string DoDeleteOld = "deleteold";
+        public const string ShareCleanNote = " A file share has no rule of its own: when uploads are older, Check my setup counts them and offers Delete old uploads.";
 
-        public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc, ShareCleanResult cleaned)
+        public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc, ShareOldCount old)
         {
-            if (place == PlaceShare && cleaned != null && sessions != null)
+            if (place == PlaceShare && old != null && sessions != null)
             {
                 if (days <= 0) days = StorageSecurity.DefaultDays;
-                if (cleaned.Failed > 0)
-                    return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", cleaned.Text() + " They hold device names, users and logs. Give your account the right to delete files in sessions and logs on the share and run Check my setup again, or delete files older than " + days + " days there on the file server.", "", "");
-                if (cleaned.Deleted > 0)
-                    return CheckLine.Make(Retention, CheckLevel.Good, "Old uploads are deleted", cleaned.Text() + " Uploads are kept " + days + " days." + ShareCleanNote, "", "");
-                CheckLine plain = RetentionLine(place, sessions, days, nowUtc, null);
-                if (plain != null && plain.Level == CheckLevel.Good) return CheckLine.Make(Retention, CheckLevel.Good, plain.Title, plain.Detail + ShareCleanNote, "", "");
-                return plain;
+                if (old.Uploads > 0)
+                    return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", old.Text() + " They hold device names, users and logs. A file share has no rule of its own that deletes them: Delete old uploads deletes them from this PC, after you confirm.", ShareCleanUp.Button + "\u2026", DoDeleteOld);
+                if (old.Problem != null)
+                    return CheckLine.Make(Retention, CheckLevel.Unknown, "Old uploads", "The folders sessions and logs on the share could not be read to count what is older than " + days + " days: " + Plain(old.Problem) + ".", "", "");
+                int n0 = 0;
+                foreach (StoreEntry e in Sessions(sessions)) if (e.ModifiedUtc > DateTime.MinValue) n0++;
+                if (n0 == 0) return CheckLine.Make(Retention, CheckLevel.Good, "Old uploads", "Nothing is there yet. Uploads are kept " + days + " days." + ShareCleanNote, "", "");
+                return CheckLine.Make(Retention, CheckLevel.Good, "No old uploads", "No upload on the share is older than " + days + " days." + ShareCleanNote, "", "");
             }
 
             if (place == null || sessions == null) return null;
