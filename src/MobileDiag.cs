@@ -73,6 +73,15 @@ namespace TrackVice
         static readonly Regex Mail = new Regex("[^\\s@<>\"'()/=&?]+(?:@|%40)(?!odata\\b|microsoft\\.graph)[^\\s@<>\"'(),;/&?]*[^\\s@<>\"'(),;/&?.:]", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         static readonly Regex Token = new Regex("eyJ[A-Za-z0-9_\\-]{10,}(\\.[A-Za-z0-9_\\-]+){0,2}", RegexOptions.CultureInvariant);
         static readonly Regex Name = new Regex("^[\\$A-Za-z][A-Za-z\\.]*$", RegexOptions.CultureInvariant);
+        // A value that is named as a token, a code or a secret, in a form, a query or JSON: the name stays, the value goes.
+        static readonly Regex Named = new Regex("((?:access_token|refresh_token|id_token|device_code|client_secret|client_assertion|code_verifier|password|skiptoken|sig)\\\\?\"?\\s*[=:]\\s*\\\\?\"?)[^\\s\"&,;}\\\\]{4,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+        // The text without anything that is or may be a token. IDs and names stay: for a text whose trace IDs are the point.
+        public static string NoTokens(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return Named.Replace(Token.Replace(s, "{token}"), "$1{token}");
+        }
 
         // The path of an address with every id replaced by {id}, and no query: "/users/{id}/mobileAppIntentAndStates".
         public static string SafePath(string url)
@@ -171,7 +180,7 @@ namespace TrackVice
         static string Cleaned(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            string t = Token.Replace(s, "{token}");
+            string t = NoTokens(s);
             t = GuidRx.Replace(t, "{id}");
             t = Mail.Replace(t, "{user}");
             t = LongRx.Replace(t, "{id}");

@@ -47,7 +47,7 @@ namespace TrackVice
         // Microsoft's own text (the sign-in with a code). tenant is the one in Settings, or empty.
         public static string Panel(string message, string tenant, string clientId, string scopes)
         {
-            string m = (message ?? "").Trim();
+            string m = Readable(message);
             int code = SetupErrors.Aadsts(m);
             // A sign-in that was not finished in time names a code only as an example: it is not the reason.
             if (m.StartsWith("The sign-in was not finished in", StringComparison.Ordinal)) return m;
@@ -62,6 +62,42 @@ namespace TrackVice
             if (m == "The sign-in was declined." || m == "The sign-in was cancelled in the browser.") return "The sign-in was cancelled or declined in the browser. Try again when you are ready.";
             if (m.StartsWith("Could not reach", StringComparison.Ordinal)) return "TrackVice could not reach Microsoft's sign-in service. Check the internet connection and any proxy.\n\n" + m;
             return m.Length == 0 ? "The sign-in failed." : m;
+        }
+
+        public const string DiagCopied = "Diagnostics copied: Microsoft's answer with its trace ID, for an administrator. They hold no token.";
+        public const string NotReadable = "The sign-in failed, and the answer of Microsoft's sign-in service was not a text TrackVice can show. Try again. Copy diagnostics has the answer.";
+
+        // The text of an answer that came as JSON: its description, never the JSON itself.
+        public static string Readable(string message)
+        {
+            string m = (message ?? "").Trim();
+            if (!m.StartsWith("{", StringComparison.Ordinal) && !m.StartsWith("[", StringComparison.Ordinal) && !m.StartsWith("<", StringComparison.Ordinal)) return m;
+            try
+            {
+                System.Collections.Generic.Dictionary<string, object> r = ImeJson.Parse(m) as System.Collections.Generic.Dictionary<string, object>;
+                string text = Http.Str(r, "error_description");
+                if (!string.IsNullOrEmpty(text) && !text.TrimStart().StartsWith("{", StringComparison.Ordinal)) return text.Trim();
+            }
+            catch (Exception) { }
+            return NotReadable;
+        }
+
+        // What Copy diagnostics of a failed sign-in holds: which app and tenant were asked, and Microsoft's whole answer with
+        // its trace ID, correlation ID and time, which is what an administrator looks up in the sign-in logs. No token: an
+        // answer to a failed sign-in holds none, and anything that looks like one is taken out.
+        public static string Diagnostics(string message, string tenant, string clientId, string scopes, DateTime atUtc)
+        {
+            System.Text.StringBuilder b = new System.Text.StringBuilder();
+            b.Append("TrackVice diagnostics, sign-in to Intune\r\n");
+            b.Append("At: ").Append(atUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(" UTC\r\n");
+            b.Append("App: ").Append(SetupErrors.AppName(string.IsNullOrEmpty(clientId) ? GraphClient.DefaultClientId : clientId)).Append("\r\n");
+            string t = (tenant ?? "").Trim();
+            b.Append("Tenant asked for: ").Append(t.Length > 0 ? Txt.Short(t, 80) : "the tenant of the account").Append("\r\n");
+            b.Append("Permissions asked for: ").Append(SetupErrors.Permissions(scopes)).Append("\r\n");
+            int code = SetupErrors.Aadsts(message);
+            if (code > 0) b.Append("Microsoft's code: AADSTS").Append(code.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+            b.Append("Microsoft's answer: ").Append(MobileDiag.NoTokens(Txt.Short((message ?? "").Trim(), 1500)));
+            return b.ToString();
         }
 
         // The same, with the way to an administrator's approval where that is what is missing.

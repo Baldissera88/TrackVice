@@ -428,7 +428,7 @@ namespace TrackVice
                 string known = Explain(r);
                 if (known != null) throw new SetupException(known);
                 if (err == "authorization_declined" || err == "access_denied") throw new SetupException("The sign-in was declined.");
-                throw new SetupException(Http.Str(r, "error_description") ?? err ?? "The sign-in failed.");
+                throw new SetupException(BrowserErrors.Describe(err, Http.Str(r, "error_description"), SetupErrors.AppName(ClientId), SetupErrors.Permissions(Scopes)));
             }
             throw new SetupException("The code expired. Start again.");
         }

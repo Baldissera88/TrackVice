@@ -452,8 +452,20 @@ namespace TrackVice
             if (known != null) return known;
             if (string.Equals(error, "access_denied", StringComparison.OrdinalIgnoreCase)) return "The sign-in was cancelled in the browser.";
             string line = Line(description);
+            int code = SetupErrors.Aadsts(line);
+            if (code > 0) return Unknown(code, line);
             if (line.Length == 0) line = error ?? "";
             return line.Length == 0 ? "The sign-in failed." : line;
+        }
+
+        // A code TrackVice has no sentence for: said as it is, with Microsoft's own first line and the code to look up or send.
+        public static string Unknown(int code, string line)
+        {
+            string n = code.ToString(CultureInfo.InvariantCulture);
+            string said = (line ?? "").Trim();
+            if (said.StartsWith("AADSTS" + n, StringComparison.Ordinal)) said = said.Substring(6 + n.Length).TrimStart(':', ' ');
+            if (said.Length > 0 && ".!?".IndexOf(said[said.Length - 1]) < 0) said += ".";
+            return "Microsoft refused the sign-in." + (said.Length > 0 ? " Microsoft says: " + said : "") + " TrackVice has no advice of its own for this code; an administrator can look it up in the sign-in logs of the Microsoft Entra admin center. Microsoft's code: AADSTS" + n + ".";
         }
 
         // The text when no answer came back in time. Microsoft shows a redirect URI mismatch (AADSTS50011) in the browser and
