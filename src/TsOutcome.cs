@@ -121,7 +121,7 @@ namespace TrackVice
             foreach (Item i in s.Items)
             {
                 if (!IsTsPhase(i.PhaseKey) || i.Kind != Kinds.Step || i.Key == SccmFeed.RunKey || !States.IsActive(i.State)) continue;
-                DateTime began = i.StartUtc ?? i.StateUtc;
+                DateTime began = i.Current != null ? i.Current.StartUtc : i.StateUtc;
                 TEvent end = null;
                 int starts = 0;
                 foreach (TEvent e in i.Events)

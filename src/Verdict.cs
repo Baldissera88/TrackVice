@@ -32,5 +32,7 @@ namespace TrackVice
         public const string ReportedFailedNoError = "ReportedFailedNoError";
         // A Win32 app the IME holds until a restart, not known to be installed (W3).
         public const string WaitsForRestart = "WaitsForRestart";
+        // The ESP stopped waiting for this step before everything in it was done.
+        public const string StepEnded = "StepEnded";
     }
 }
