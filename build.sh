@@ -8,6 +8,12 @@ SRC=$(ls src/*.cs | sort)
 LIVE=live/TrackVice.live.html
 [ -f "$LIVE" ] || LIVE=live/index.html
 [ -f "$LIVE" ] || LIVE=src/LiveViewPlaceholder.html
+# The day of the build goes into the exe (src/BuildInfo.cs reads it), in UTC and in English. SOURCE_DATE_EPOCH, when
+# set, gives the day instead, so a build can be repeated.
+mkdir -p out
+if [ -n "$SOURCE_DATE_EPOCH" ]; then BUILD_DATE=$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" '+%-d %B %Y'); else BUILD_DATE=$(LC_ALL=C date -u '+%-d %B %Y'); fi
+printf '[assembly: System.Reflection.AssemblyMetadata("BuildDate", "%s")]\n' "$BUILD_DATE" > out/BuildDate.cs
+SRC="$SRC out/BuildDate.cs"
 mcs -langversion:5 -target:winexe -platform:anycpu -optimize+ -warn:4 -warnaserror+ -noconfig -nostdlib \
   -r:$API/mscorlib.dll -r:$API/System.dll -r:$API/System.Core.dll -r:$API/System.Xml.dll -r:$API/System.Runtime.Serialization.dll \
   -r:$API/System.Management.dll -r:$API/System.Drawing.dll -r:$API/System.Windows.Forms.dll -r:$API/Accessibility.dll -r:$API/System.IO.Compression.dll -r:$API/System.Security.dll \

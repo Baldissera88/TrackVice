@@ -14,7 +14,8 @@ namespace TrackVice
     public static class Program
     {
         public const string Developer = "Daniel L. Baldissera";
-        public const string BuildDate = "23 November 2026";
+        // The day this exe was built, written into it by the build (BuildInfo).
+        public static readonly string BuildDate = BuildInfo.DateOf(typeof(Program).Assembly);
 
         [DllImport("kernel32.dll")]
         static extern bool AttachConsole(int pid);
