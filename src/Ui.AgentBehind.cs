@@ -11,21 +11,45 @@ namespace TrackVice
     {
         bool customersBanner;
 
+        bool customersWatch;
+
         // At start. Not in the demo or a picture, and not where the Help pages that go online are off (FeedbackGate).
         void CheckCustomerStorages()
         {
             if (start.Shot != null || start.Demo != null || FeedbackBlocked() != null) return;
+            if (!SemVer.IsValid(YourStorageUi.RunningVersion)) return;
+            if (!customersWatch)
+            {
+                customersWatch = true;
+                UpdateLocations.AfterPublish += PublishedForCustomers;
+                // Another customer is taken into use: its share may be read now, and only its share.
+                EventHandler<CustomerSwitch> switched = delegate
+                {
+                    try
+                    {
+                        if (IsDisposed || Disposing || !IsHandleCreated) return;
+                        BeginInvoke((MethodInvoker)delegate { Safe.Run(delegate { if (!IsDisposed && !Disposing) ReadCustomerStorages(); }); });
+                    }
+                    catch (Exception) { }
+                };
+                CustomerUi.Switched += switched;
+                FormClosed += delegate { UpdateLocations.AfterPublish -= PublishedForCustomers; CustomerUi.Switched -= switched; };
+            }
+            ReadCustomerStorages();
+        }
+
+        // Reads what was not read for this version: storage behind an https link, and the share of the customer in use.
+        // The shares of the other customers are not touched (AgentBehind.TakeUnasked). The reading is done away from the window.
+        void ReadCustomerStorages()
+        {
             string running = YourStorageUi.RunningVersion;
-            if (!SemVer.IsValid(running)) return;
             List<UpdateLocation> places;
             try { places = UpdatePlacesUi.Build(); }
             catch (Exception) { return; }
             AgentBehind kept = AgentBehind.Parse(Prefs.Get(AgentBehind.Pref, ""));
             kept.For(running);
-            List<UpdateLocation> ask = kept.Take(places);
+            List<UpdateLocation> ask = kept.TakeUnasked(places, CustomerUi.CurrentName);
             Prefs.Set(AgentBehind.Pref, kept.Text());
-            UpdateLocations.AfterPublish += PublishedForCustomers;
-            FormClosed += delegate { UpdateLocations.AfterPublish -= PublishedForCustomers; };
             if (ask.Count == 0) { SayCustomersBehind(places, kept); return; }
             string key = UpdatePlacesUi.PublicKeyOrNull();
             HttpWeb web = new HttpWeb();

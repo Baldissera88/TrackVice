@@ -7,7 +7,8 @@ namespace TrackVice
 
     // After an update of TrackVice: which customers' devices still get an older agent from their storage. Each customer's
     // storage is read once per version of TrackVice, with the kept links and without a sign-in; what was found is kept
-    // with the settings of the account. Nothing is published from here.
+    // with the settings of the account. Storage behind an https link is read at start. A file share is read only for the
+    // customer in use (TakeUnasked). Nothing is published from here.
     public sealed class AgentBehind
     {
         public const string Pref = "AgentBehind";
@@ -71,6 +72,30 @@ namespace TrackVice
                 if (fresh) l.Add(p);
             }
             return l;
+        }
+
+        // True when reading the place needs no Windows sign-in to a server: an https link with its own token. A share or a
+        // folder is read with the Windows account, and on another network than the customer's a machine that answers for
+        // the server's name would be offered that account.
+        public static bool ReadsByLink(UpdateLocation p)
+        {
+            return p != null && !p.IsFolder && p.ReadLink.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The places TrackVice reads by itself, at start and when another customer is taken into use: every place that is
+        // read by an https link, and the share or folder of the customer in use only. The share of another customer is
+        // left alone and stays unread, until that customer is the one in use.
+        public List<UpdateLocation> TakeUnasked(IList<UpdateLocation> places, string inUse)
+        {
+            List<UpdateLocation> mine = new List<UpdateLocation>();
+            foreach (UpdateLocation p in places)
+            {
+                if (ReadsByLink(p)) { mine.Add(p); continue; }
+                if (string.IsNullOrEmpty(inUse)) continue;
+                foreach (string c in p.Customers)
+                    if (string.Equals(c, inUse, StringComparison.OrdinalIgnoreCase)) { mine.Add(p); break; }
+            }
+            return Take(mine);
         }
 
         // Takes what is known about places now: read just now, or after a publish. A place that could not be read, or
