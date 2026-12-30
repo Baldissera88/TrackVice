@@ -1712,7 +1712,13 @@ namespace TrackVice
                     if (o.Upload == null && !h.InstalledAgentRuns()) Log(OtherRunsText);
                     return 0;
                 }
-                if (one == null) Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                if (one == null)
+                {
+                    // The name is held by a program that is not the agent, so it cannot say whether an agent runs. The
+                    // installed agent that runs already can: the task's repetition must not start a second one beside it.
+                    if (o.Upload == null && h.InstalledAgentRuns()) return 0;
+                    Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                }
                 if (o.Upload == null) h.Starting();
                 ISessionStore store = h.Open(upload);
                 bool installed = o.Upload == null;
