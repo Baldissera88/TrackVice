@@ -1239,7 +1239,8 @@ namespace TrackVice
         public static string PsArg(string value)
         {
             string v = value ?? "";
-            bool plain = v.Length > 0;
+            // A value that starts with - would be read as the name of a parameter: it is quoted.
+            bool plain = v.Length > 0 && v[0] != '-';
             foreach (char ch in v) if (!(char.IsLetterOrDigit(ch) && ch < 128) && ".-_@+".IndexOf(ch) < 0) plain = false;
             if (plain) return v;
             // PowerShell reads the typographic quotes U+2018, U+2019, U+201A and U+201B as a single quote too: each is

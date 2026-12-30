@@ -215,7 +215,8 @@ namespace TrackVice
             else b.AppendLine("What the approval covers: users in your tenant can then sign in to that app with these permissions without being asked. The permissions are delegated: nobody can do more through the app than the roles of the own account allow. In Enterprise applications you can limit the app to named users with \"Assignment required\".");
             b.AppendLine();
             b.AppendLine("If you do not hold one of those roles all the time, activate it with PIM (Privileged Identity Management) first.");
-            if (microsoft && !IsAzure(scopes) && !IsVault(scopes))
+            // Connect-MgGraph signs in with Microsoft Graph Command Line Tools: the line approves that app and no other.
+            if (string.Equals(id, GraphClient.DefaultClientId, StringComparison.OrdinalIgnoreCase) && !IsAzure(scopes) && !IsVault(scopes))
             {
                 b.AppendLine("Or approve it in PowerShell instead of the link:");
                 b.AppendLine("  Install-Module Microsoft.Graph.Authentication -Scope CurrentUser   (only if the module is missing)");
