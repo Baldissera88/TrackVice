@@ -864,8 +864,14 @@ describe('goldens from the TrackVice writer', () => {
         const p = d.progress;
         const shownPct = Number((await page.textContent('.hero-main .ring .pct')).replace(/\D/g, '') || NaN);
         const expectPct = d.state === 'done' ? 100 : d.state === 'failed' && d.result && d.result.stoppedAtPct !== null ? d.result.stoppedAtPct : p.pct;
-        if (d.state !== 'done') assert.equal(shownPct, expectPct, 'ring %');
-        if (p.total) assert.equal(await page.textContent('.hero-main .ring .sub'), `${p.done.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')} items`);
+        // 3.1.6: without a known total the ring holds what is done, and no percent or total.
+        const nt = p.noTotal && d.state !== 'done' && d.state !== 'idle';
+        if (nt) {
+          assert.equal(shownPct, p.done, 'ring count');
+          assert.equal(await page.textContent('.hero-main .ring .sub'), 'done, total not known');
+        }
+        if (d.state !== 'done' && !nt) assert.equal(shownPct, expectPct, 'ring %');
+        if (p.total && !nt) assert.equal(await page.textContent('.hero-main .ring .sub'), `${p.done.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')} items`);
         // Phase cards: one per phase, in order, with the phase's own counts.
         const cards = await page.$$eval('.phases .phase', els => els.map(e => [e.querySelector('.ph span:last-child').textContent, e.querySelector('.pm').textContent]));
         assert.equal(cards.length, d.phases.length);
