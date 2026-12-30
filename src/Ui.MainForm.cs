@@ -439,6 +439,8 @@ namespace TrackVice
             timeline.Col("Event", 420, delegate (TEvent e) { return e.Text; }).Fill = true;
             timeline.ForeColor = delegate (TEvent e) { return e.Severity >= 2 ? theme.ErrFg : e.Severity == 1 ? theme.WarnFg : Color.Empty; };
             timeline.SelectionChanged += delegate { ShowEvent(timeline.Current); };
+            // In a narrow window the text of the event is what counts: the source and the state give it their room.
+            timeline.Grid.SizeChanged += delegate { Safe.Run(delegate { FitTimeline(); }); };
             timeline.EmptyText = "No events match.";
             SecondaryViews.AttachTimeline(timeline, delegate { return theme; });
             timeline.MenuExtras = delegate (ContextMenuStrip m, TEvent e)
@@ -980,6 +982,7 @@ namespace TrackVice
             // The same rule as the new layout: an expected app that has not shown does not hold the deployment open.
             State os = WatchHead.Overall(s, engine.NewsStopped);
             overall.State = os;
+            overall.StepsPassed = os == State.Succeeded ? TsOutcome.Passed(s) : 0;
             overall.Elapsed = Elapsed();
             overall.Invalidate();
             BindSupport();
@@ -1076,6 +1079,13 @@ namespace TrackVice
         static bool Has(string s, string q)
         {
             return TextFind.Has(s, q);
+        }
+
+        void FitTimeline()
+        {
+            bool wide = timeline.Grid.Width >= Dpi.S(900);
+            foreach (DataGridViewColumn c in timeline.Grid.Columns)
+                if ((c.HeaderText == "Source" || c.HeaderText == "State") && c.Visible != wide) c.Visible = wide;
         }
 
         void BindTimeline(bool force)
@@ -1250,7 +1260,7 @@ namespace TrackVice
             }
 
             bool explained = false;
-            foreach (Finding f in engine.S.Findings) if (f.ItemKey == i.Key && f.Severity >= 2) explained = true;
+            foreach (Finding f in engine.S.Findings) if (f.ItemKey == i.Key && (f.Severity >= 2 || f.Kind == FindingKinds.WentOn)) explained = true;
             bool notSeen = ExpectedApps.NotSeen(i);
             Section(r, States.IsActive(i.State) ? "Now" : notSeen ? AppPlace.NotSeenName : i.Expected ? "Not on the device yet" : "Result");
             if (notSeen) NotSeenReasons(r, i);

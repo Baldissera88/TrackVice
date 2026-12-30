@@ -197,6 +197,8 @@ namespace TrackVice
         public string Elapsed = "";
         public State State = State.Unknown;
         public string Label = "Overall";
+        // Done, with this many failed steps the task sequence went past: amber, and the words say so.
+        public int StepsPassed;
         HeroText words = new HeroText();
         const TextFormatFlags One = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 
@@ -238,7 +240,7 @@ namespace TrackVice
 
         string StateText
         {
-            get { return words.StateWords != null ? words.StateWords : State == State.Unknown ? "" : States.Label(State); }
+            get { return words.StateWords != null ? words.StateWords : State == State.Unknown ? "" : States.Label(State) + (StepsPassed > 0 ? ", " + StepsPassed + " failed" : ""); }
         }
 
         // Without an estimate the time so far is the large line.
@@ -290,6 +292,7 @@ namespace TrackVice
         {
             if (words.NoNumber) return T.Text3;
             if (State == State.Failed) return T.ErrFg;
+            if (StepsPassed > 0) return T.WarnFg;
             if (State == State.Succeeded || ring.Target >= 0.9995) return T.OkFg;
             if (words.Over) return T.WarnFg;
             return T.Accent;

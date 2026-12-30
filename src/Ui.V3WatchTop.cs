@@ -138,7 +138,7 @@ namespace TrackVice
                 int cw = 0;
                 // The count shows in a wide cell, and in a narrow one whose short name leaves room for it.
                 int countW = Draw.Measure(c.Count, Fonts.Small).Width + Dpi.S(4);
-                if (r.Width >= Dpi.S(110) || Dpi.S(16) + ds + Dpi.S(6) + Draw.Measure(c.Name ?? "", Fonts.SmallSemibold).Width + Dpi.S(6) + countW <= r.Width) cw = countW;
+                if (r.Width >= Dpi.S(56) + countW || Dpi.S(16) + ds + Dpi.S(6) + Draw.Measure(c.Name ?? "", Fonts.SmallSemibold).Width + Dpi.S(6) + countW <= r.Width) cw = countW;
                 int nx = x + ds + Dpi.S(6);
                 int nameW = Math.Max(0, x + w - cw - nx);
                 Draw.Text(g, Fit.Text(c.Name, Fonts.SmallSemibold, nameW), Fonts.SmallSemibold, new Rectangle(nx, y, nameW, lineH), T.Text, Draw.Line);
