@@ -794,6 +794,10 @@ namespace TrackVice
                     l.Rows = f.Rows;
                     lists[src] = l;
                     SaveList(src, l, nowUtc);
+                    // The answer of this read counts, not the error of one before it that came back late in the same round.
+                    errors.Remove(src);
+                    listFailed.Remove(src);
+                    snap.Failed.RemoveAll(delegate (SourceProblem sp) { return ReferenceEquals(sp.Source, src) && !sp.Older; });
                 }
                 else if (f.ListErr != null)
                 {
