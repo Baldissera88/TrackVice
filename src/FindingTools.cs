@@ -122,8 +122,8 @@ namespace TrackVice
             }
             if (off) return "The MDM pack is turned off for this device, on the device or in Update the agents, so it sends no MDM event log or PolicyVice snapshot by itself. " + cab;
             if (SemVer.IsValid(agentVersion) && SemVer.Compare(agentVersion, MdmPack.FirstVersion) < 0)
-                return "This agent is " + agentVersion + ". Agents from " + MdmPack.FirstVersion + " send the MDM event log and a PolicyVice snapshot by themselves when MDM errors appear; Update the agents brings them there. " + cab;
-            return "The agent sends the MDM event log and a PolicyVice snapshot by itself when MDM errors appear, about a minute after it sees them. When they have come, these buttons open them. Collect diagnostics asks for them now, with the rest of the diagnostics.";
+                return "This agent is " + agentVersion + ". Agents from " + MdmPack.FirstVersion + " send the MDM event log, and a PolicyVice snapshot where there is one, by themselves when MDM errors appear; Update the agents brings them there. " + cab;
+            return "The agent sends the MDM event log by itself when MDM errors appear, about a minute after it sees them, with a PolicyVice snapshot when PolicyVice is installed on the device or its download is turned on in Update the agents. When they have come, these buttons open them. Collect diagnostics asks for them now, with the rest of the diagnostics.";
         }
 
         // What to check, for a finding where the tools help. thisPc: TrackVice follows the PC it runs on.

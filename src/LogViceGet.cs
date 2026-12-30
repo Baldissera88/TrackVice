@@ -12,6 +12,8 @@ namespace TrackVice
     {
         public string Version, Url, Error;
         public GitHubAsset Msi, Exe, Sums;
+        // SHA256SUMS.txt.sig, when the release has one. Needed once this TrackVice has a release key.
+        public GitHubAsset Sig;
     }
 
     // How LogVice can be got here, decided before anything is downloaded.
@@ -153,7 +155,7 @@ namespace TrackVice
         public string WhatHappens(LogViceWay w, LogViceRelease r, bool open)
         {
             string size = r != null ? SizeText(w == LogViceWay.Install ? r.Msi : r.Exe) : null;
-            string from = "TrackVice downloads " + (w == LogViceWay.Install ? MsiName : ExeName) + (size != null ? " (" + size + ")" : "") + " from github.com/" + Repo + " and checks it against the release's " + AppUpdate.SumsName + ". ";
+            string from = "TrackVice downloads " + (w == LogViceWay.Install ? MsiName : ExeName) + (size != null ? " (" + size + ")" : "") + " from github.com/" + Repo + " and checks it against the release's " + AppUpdate.SumsName + (ReleaseSignature.Configured ? " and its signature with the release key" : "") + ". ";
             switch (w)
             {
                 case LogViceWay.Install: return from + "Then it installs " + Name + " for everyone on this PC" + (open ? " and " + Opens + "." : ".");
@@ -221,12 +223,15 @@ namespace TrackVice
             r.Version = tag.Groups[1].Value.Trim().TrimStart('v', 'V');
             Match url = rxUrl.Match(json);
             r.Url = url.Success ? LaunchGuard.WebLinkOr(url.Groups[1].Value, ReleasesUrl) : ReleasesUrl;
-            Dictionary<string, GitHubAsset> a = GitHubFiles.Assets(json, Repo, new string[] { MsiName, ExeName, AppUpdate.SumsName });
+            Dictionary<string, GitHubAsset> a = GitHubFiles.Assets(json, Repo, new string[] { MsiName, ExeName, AppUpdate.SumsName, ReleaseSignature.SigName });
+            a.TryGetValue(ReleaseSignature.SigName, out r.Sig);
             a.TryGetValue(MsiName, out r.Msi);
             a.TryGetValue(ExeName, out r.Exe);
             a.TryGetValue(AppUpdate.SumsName, out r.Sums);
             if (r.Sums == null) r.Error = "The " + Name + " release has no " + AppUpdate.SumsName + ", so its files cannot be checked.";
             else if (r.Exe == null && r.Msi == null) r.Error = "The " + Name + " release has no " + ExeName + " or " + MsiName + ".";
+            // With a release key in this build, a release without a signature is told before anything is downloaded.
+            else if (ReleaseSignature.Configured && r.Sig == null) r.Error = ReleaseSignature.Problem(new byte[0], null, Name, r.Version, ReleaseSignature.PublicKeyForCheck);
         }
 
         string keepFolder;
@@ -289,6 +294,27 @@ namespace TrackVice
             Directory.CreateDirectory(dir, ds);
         }
 
+        // Downloads SHA256SUMS.txt of the release into work and returns its text, after the same check TrackVice's own
+        // update goes through (ReleaseSignature.CheckedSums): with a release key in this build the list must carry a valid
+        // SHA256SUMS.txt.sig and name this tool and version; without a key the list is taken as it is, as before 3.1.6.
+        string CheckedSums(LogViceRelease r, string work, Func<bool> cancelled)
+        {
+            string sumsPath = Path.Combine(work, AppUpdate.SumsName);
+            Web.Save(r.Sums.Url, sumsPath, null, cancelled);
+            if (!ReleaseSignature.Configured) return AppUpdate.ReadSums(sumsPath);
+            byte[] sig = null;
+            if (r.Sig != null)
+            {
+                string sigPath = Path.Combine(work, ReleaseSignature.SigName);
+                Web.Save(r.Sig.Url, sigPath, null, cancelled);
+                if (new FileInfo(sigPath).Length > ReleaseSignature.MaxSigBytes) throw new LogViceException(ReleaseSignature.SigName + " in the " + Name + " release is larger than a signature, so nothing was used.");
+                sig = File.ReadAllBytes(sigPath);
+            }
+            if (new FileInfo(sumsPath).Length > AppUpdate.MaxSums) throw new LogViceException(AppUpdate.SumsName + " in the " + Name + " release is larger than expected, so nothing was used.");
+            try { return ReleaseSignature.CheckedSums(File.ReadAllBytes(sumsPath), sig, Name, r.Version); }
+            catch (InvalidOperationException ex) { throw new LogViceException(ex.Message); }
+        }
+
         // Downloads, checks and puts the tool where the way says. work is an empty folder for the download.
         // Throws LogViceException with a plain message when it stops; OperationCanceledException when cancelled.
         public LogViceResult Get(LogViceRelease r, LogViceContext c, string work, IUpdatePrefs prefs, Action<long, long> progress, Func<bool> cancelled)
@@ -302,10 +328,8 @@ namespace TrackVice
             GitHubAsset asset = w == LogViceWay.Install ? r.Msi : r.Exe;
             if (asset == null) throw new LogViceException("The " + Name + " release has no " + (w == LogViceWay.Install ? MsiName : ExeName) + ". Download it from " + (r.Url ?? ReleasesUrl) + ".");
             Directory.CreateDirectory(work);
-            string sumsPath = Path.Combine(work, AppUpdate.SumsName);
             string file = Path.Combine(work, asset.Name);
-            Web.Save(r.Sums.Url, sumsPath, null, cancelled);
-            string sums = AppUpdate.ReadSums(sumsPath);
+            string sums = CheckedSums(r, work, cancelled);
             if (AppUpdate.ExpectedHash(sums, asset.Name) == null)
                 throw new LogViceException(AppUpdate.SumsName + " in the " + Name + " release does not list " + asset.Name + ", so it cannot be checked. Nothing was installed.");
             Web.Save(asset.Url, file, progress, cancelled);
@@ -354,10 +378,8 @@ namespace TrackVice
             hash = null;
             if (r == null || r.Error != null) throw new LogViceException(r == null ? "There is no " + Name + " release to download." : r.Error);
             if (r.Exe == null) throw new LogViceException("The " + Name + " release has no " + ExeName + ".");
-            string sumsPath = Path.Combine(work, AppUpdate.SumsName);
             string file = Path.Combine(work, ExeName);
-            Web.Save(r.Sums.Url, sumsPath, null, cancelled);
-            string sums = AppUpdate.ReadSums(sumsPath);
+            string sums = CheckedSums(r, work, cancelled);
             string want = AppUpdate.ExpectedHash(sums, r.Exe.Name);
             if (want == null) throw new LogViceException(AppUpdate.SumsName + " in the " + Name + " release does not list " + r.Exe.Name + ", so it cannot be checked.");
             Web.Save(r.Exe.Url, file, null, cancelled);

@@ -352,7 +352,7 @@ namespace TrackVice
         // What is collected, in words, for the question before the request is made.
         public static string WhatIsCollected()
         {
-            return "The logs the agent already uploads, the Autopilot and enrollment cab, the output of dsregcmd /status, the Intune Management Extension registry keys, the MDM event logs and a PolicyVice snapshot of the device's policies. "
+            return "The logs the agent already uploads, the Autopilot and enrollment cab, the output of dsregcmd /status, the Intune Management Extension registry keys, the MDM event logs and, when PolicyVice is installed on the device or its download is turned on, a PolicyVice snapshot of the device's policies. "
                 + "The event logs and the snapshot are left out when the MDM pack is turned off. "
                 + "Secrets are masked in the session, the text files and the log files, but not in the cab, the event logs or the snapshot.";
         }

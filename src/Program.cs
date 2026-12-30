@@ -316,6 +316,7 @@ namespace TrackVice
                         case "no-mask":
                         case "raw-logs":
                         case "no-mdm-pack": ao.Flag(a); break;
+                        case "policyvice-download": ao.Flag(a); break;
                         case "auto-timezone": ao.AutoTimeZone = true; break;
                         case "title": title = Next(args, ref i); break;
                         case "fleet-report": fleet = Next(args, ref i); break;

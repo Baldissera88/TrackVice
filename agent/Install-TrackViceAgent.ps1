@@ -5,7 +5,8 @@
 # The customer code is made by TrackVice. It holds the links and settings, and the public key of the update signature the TrackVice versions for the devices are signed with.
 
 $Customer = ''   # The customer code from TrackVice > Customers > Add customer
-$MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
+$MdmPack  = $true   # $false: the agent sends no MDM pack (the MDM event logs, and a PolicyVice snapshot where there is one) when MDM errors appear
+$PolicyViceDownload = $false   # $true: on a device without PolicyVice, the agent downloads PolicyVice.exe from its GitHub release for the snapshot. $false: the agent asks GitHub for nothing
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 downloads much more slowly while it draws a progress bar.
@@ -224,6 +225,18 @@ $exe = Join-Path $work 'TrackVice.exe'
 $out = Join-Path $work 'install.out'
 $err = Join-Path $work 'install.err'
 
+# The oldest agent this script installs. A signed agent/latest.json of an older version, put back in the storage by
+# someone who can write there, is refused: a new device does not start with an agent that has known flaws.
+$MinVersion = '3.1.6'
+function Get-VersionNumber {
+    param([string]$Text)
+    $number = $Text.Split('-')[0]
+    while ($number.Split('.').Count -lt 4) {
+        $number += '.0'
+    }
+    return [version]$number
+}
+
 try {
     if ($useInstalled) {
         $exe = $agentExe
@@ -273,8 +286,26 @@ try {
         if (-not $valid) {
             throw 'agent/latest.json is not signed with the update signature in the customer code. It is refused.'
         }
+        if ((Get-VersionNumber $version) -lt (Get-VersionNumber $MinVersion)) {
+            throw "agent/latest.json names version $version, and this script installs no agent older than $MinVersion. It is refused. Run Update the agents in TrackVice (Customers > More), so the storage has the current version."
+        }
 
         $blobLink = Get-BlobLink -Container $code.a -Blob $blob
+        # The storage is asked for the size first: a file that is not the signed size is not downloaded at all.
+        $announced = -1
+        try {
+            $head = Invoke-WebRequest -Uri $blobLink -Method Head -UseBasicParsing
+            $lengthText = [string]@($head.Headers['Content-Length'])[0]
+            if ($lengthText -match '^\d{1,18}$') {
+                $announced = [long]$lengthText
+            }
+        }
+        catch {
+            $announced = -1
+        }
+        if ($announced -ge 0 -and $announced -ne $size) {
+            throw "$blob has $announced bytes in the storage, the signed size is $size. It is refused."
+        }
         Invoke-WithRetry -HostName $storageHost -Path $exe -Name $blob -Action { Invoke-WebRequest -Uri $blobLink -OutFile $exe -UseBasicParsing }
 
         $length = (Get-Item -Path $exe).Length
@@ -287,6 +318,9 @@ try {
     $arguments = '/agent-install', '/customer', "`"$Customer`""
     if (-not $MdmPack) {
         $arguments += '/no-mdm-pack'
+    }
+    if ($MdmPack -and $PolicyViceDownload) {
+        $arguments += '/policyvice-download'
     }
     try {
         $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err

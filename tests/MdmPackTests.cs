@@ -678,6 +678,9 @@ namespace TrackVice.Tests
         }
 
         // PolicyVice on the device: checked before it runs, not got when the organization says no.
+        // 3.1.6: the download is off unless it was turned on. These checks are about a device where it is on.
+        static string DownloadOn(out bool later) { later = false; return null; }
+
         static void PolicyViceOnDevice()
         {
             IReleaseWeb before = ToolGet.Web;
@@ -694,6 +697,7 @@ namespace TrackVice.Tests
                 List<string> log = new List<string>();
                 bool later;
                 AgentPolicyVice pv = new AgentPolicyVice(root, delegate { return false; }, delegate (string x) { log.Add(x); });
+                pv.NoDownload = DownloadOn;
                 pv.Installed = delegate { return null; };
                 pv.RunSnapshot = delegate (string program, string file, Action<System.Diagnostics.Process> started) { ran.Add(program); File.WriteAllText(file, "{}"); return 2; };
                 string tool;
@@ -718,6 +722,7 @@ namespace TrackVice.Tests
                 wrong.Files[Dl + "SHA256SUMS.txt"] = Encoding.ASCII.GetBytes(Sha(exe) + "  PolicyVice.exe\n");
                 ToolGet.Web = wrong;
                 AgentPolicyVice bad = new AgentPolicyVice(root, delegate { return false; }, null);
+                bad.NoDownload = DownloadOn;
                 bad.Installed = delegate { return null; };
                 int runs = 0;
                 bad.RunSnapshot = delegate (string program, string file, Action<System.Diagnostics.Process> started) { runs++; return 0; };
@@ -729,6 +734,7 @@ namespace TrackVice.Tests
 
                 // The organization turned GitHub downloads off.
                 AgentPolicyVice blocked = new AgentPolicyVice(root, delegate { return true; }, null);
+                blocked.NoDownload = DownloadOn;
                 blocked.Installed = delegate { return null; };
                 why = blocked.Snapshot(Path.Combine(root, "f.json"), out tool, out later);
                 T.Check(why != null && why.Contains(UpdateGate.PolicyValue) && !later, "PolicyVice on the device: not downloaded when DisableUpdateCheck is set, and not tried again: " + why);
@@ -736,6 +742,7 @@ namespace TrackVice.Tests
                 // A PolicyVice that ends with an error.
                 ToolGet.Web = web;
                 AgentPolicyVice fails = new AgentPolicyVice(Path.Combine(root, "x"), delegate { return false; }, null);
+                fails.NoDownload = DownloadOn;
                 fails.Installed = delegate { return null; };
                 fails.RunSnapshot = delegate (string program, string file, Action<System.Diagnostics.Process> started) { return 1; };
                 Directory.CreateDirectory(Path.Combine(root, "x"));
@@ -1082,6 +1089,7 @@ namespace TrackVice.Tests
                 web.Reply = Reply().Replace("v2.2.0", "v2.0.0");
                 ToolGet.Web = web;
                 AgentPolicyVice pv = new AgentPolicyVice(root, delegate { return false; }, null);
+                pv.NoDownload = DownloadOn;
                 pv.Installed = delegate { return null; };
                 int runs = 0;
                 pv.RunSnapshot = delegate (string program, string file, Action<System.Diagnostics.Process> started) { runs++; return 0; };

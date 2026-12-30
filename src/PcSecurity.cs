@@ -299,9 +299,9 @@ namespace TrackVice
         public static CheckLine ReleaseLine(PcFacts f)
         {
             if (f.ReleaseKey)
-                return CheckLine.Make(Release, CheckLevel.Good, "Updates of TrackVice are checked with the release key", "An update is installed only with a valid signature on SHA256SUMS.txt.", "", "");
+                return CheckLine.Make(Release, CheckLevel.Good, "Updates of TrackVice, LogVice and PolicyVice are checked with the release key", "An update or download is used only with a valid signature on SHA256SUMS.txt. Fingerprint of the key in this build: " + (ReleaseSignature.Fingerprint() ?? "") + ". Compare it with the one in README.md and SECURITY.md.", "", "");
             return CheckLine.Make(Release, CheckLevel.Unknown, "This build has no release key",
-                "Updates of TrackVice are checked with SHA256SUMS.txt from the same GitHub release: that shows a download is complete, not who made the release.", "", "");
+                "Updates of TrackVice, and downloads of LogVice and PolicyVice, are verified by checksum only: with SHA256SUMS.txt from the same GitHub release. That shows a download is complete, not who made the release.", "", "");
         }
 
         public static string Headline(List<CheckLine> lines)

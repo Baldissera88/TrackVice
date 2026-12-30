@@ -29,10 +29,10 @@ namespace TrackVice
         readonly bool reads;
         readonly Dictionary<string, bool> ticks = new Dictionary<string, bool>();
         readonly List<PlaceRow> rows = new List<PlaceRow>();
-        readonly SettingRow keyRow, keyDetails, exeRow, publishRow, noneRow, haveRow, otherRow, boxRow, mdmRow;
+        readonly SettingRow keyRow, keyDetails, exeRow, publishRow, noneRow, haveRow, otherRow, boxRow, mdmRow, pvRow;
         readonly Collapsible detailsBox, noneBox, haveBox, boxBox;
         readonly FlatButton bKey, bCopy, bPublish, bMdm;
-        readonly Toggle tOther, tMdm;
+        readonly Toggle tOther, tMdm, tPv;
         readonly TextBox link;
         string exePath, publicKey, note;
         bool busy, touched, building, reading, getting;
@@ -111,6 +111,11 @@ namespace TrackVice
             tMdm.Changed += delegate { if (!building) { Prefs.Set(MdmPref, tMdm.On ? "1" : "0"); ShowMdm(); } };
             bMdm = SmallButton("Save to the places", delegate { RunSettings(); });
             mdmRow = new SettingRow(Glyphs.Shield, "Send the MDM pack", "", new ButtonStrip(bMdm, tMdm));
+            // 3.1.6: off unless the administrator turns it on. Without it no agent asks GitHub for anything.
+            tPv = new Toggle();
+            tPv.On = Prefs.Get(MdmPackWords.DownloadPref, "0") == "1";
+            tPv.Changed += delegate { if (!building) { Prefs.Set(MdmPackWords.DownloadPref, tPv.On ? "1" : "0"); ShowMdm(); } };
+            pvRow = new SettingRow(Glyphs.Shield, MdmPackWords.DownloadTitle, "", tPv);
             ShowMdm();
 
             ShowKey();
@@ -259,6 +264,7 @@ namespace TrackVice
             Add(publishRow);
             Add(new SectionTitle("Agent settings"));
             Add(mdmRow);
+            Add(pvRow);
             AddVaultRow();
             building = false;
             Refresh2();
@@ -512,7 +518,7 @@ namespace TrackVice
                 if (problem != null) { Say(problem); return; }
             }
             bool other = AnotherOn;
-            bool mdm = tMdm.On;
+            bool mdm = tMdm.On, pv = tMdm.On && tPv.On;
             string exe = exePath;
             busy = true;
             bPublish.Enabled = bKey.Enabled = false;
@@ -540,7 +546,7 @@ namespace TrackVice
                             // The setting goes with every publish, so a place has the one that is shown here.
                             List<UpdateLocation> done = new List<UpdateLocation>();
                             foreach (PublishLine l in lines) if (l.Outcome == PublishOutcome.Published || l.Already) done.Add(l.Place);
-                            if (done.Count > 0) UpdateLocations.SaveSettings(done, mdm, key, DateTime.UtcNow, to);
+                            if (done.Count > 0) UpdateLocations.SaveSettings(done, mdm, pv, key, DateTime.UtcNow, to);
                             if (created) result += " A new update signature was made: copy its public key into $UpdateKey, or the agents ignore this version.";
                             foreach (PublishLine l in lines) result += "\n" + l.Full;
                             foreach (string pl in pages) result += "\n" + pl;
@@ -573,10 +579,11 @@ namespace TrackVice
 
         void ShowMdm()
         {
-            mdmRow.Desc = tMdm.On
-                ? "On: agents send their MDM event logs and a PolicyVice snapshot by themselves when MDM errors appear. Update the agents, or Save to the places, writes this to agent/settings.json in the places turned on above, signed by this PC."
-                : "Off: the agents of the places turned on above send no MDM pack, and Collect diagnostics leaves the event logs and the snapshot out. Agents that run follow it within 10 minutes once it is saved. Update the agents, or Save to the places, writes it.";
+            mdmRow.Desc = MdmPackWords.PackDesc(tMdm.On);
             mdmRow.Invalidate();
+            pvRow.Desc = MdmPackWords.DownloadDesc(tMdm.On, tPv.On, ReleaseSignature.Configured);
+            tPv.Enabled = tMdm.On;
+            pvRow.Invalidate();
             Relayout();
         }
 
@@ -588,7 +595,7 @@ namespace TrackVice
             List<UpdateLocation> chosen = Chosen(out problem);
             if (problem == null && chosen.Count == 0) problem = "Turn on at least one place to save the setting to.";
             if (problem != null) { Say(problem); return; }
-            bool mdm = tMdm.On;
+            bool mdm = tMdm.On, pv = tMdm.On && tPv.On;
             busy = true;
             bPublish.Enabled = bKey.Enabled = bMdm.Enabled = false;
             Say("Saving the setting...");
@@ -600,10 +607,10 @@ namespace TrackVice
                     bool created;
                     using (RSACryptoServiceProvider key = UpdateKeys.LoadOrCreate(keys, out created))
                     {
-                        List<PublishLine> lines = UpdateLocations.SaveSettings(chosen, mdm, key, DateTime.UtcNow, open ?? UpdateLocations.OpenWith(YourStorageUi.Web));
+                        List<PublishLine> lines = UpdateLocations.SaveSettings(chosen, mdm, pv, key, DateTime.UtcNow, open ?? UpdateLocations.OpenWith(YourStorageUi.Web));
                         int ok = 0;
                         foreach (PublishLine l in lines) if (l.Outcome == PublishOutcome.Published) ok++;
-                        result = "The MDM pack is " + (mdm ? "on" : "off") + " in " + ok + " of " + lines.Count + (lines.Count == 1 ? " place." : " places.");
+                        result = "The MDM pack is " + (mdm ? (pv ? "on, with the PolicyVice download," : "on, without the PolicyVice download,") : "off") + " in " + ok + " of " + lines.Count + (lines.Count == 1 ? " place." : " places.");
                         foreach (PublishLine l in lines) result += "\n" + l.Full;
                     }
                 }

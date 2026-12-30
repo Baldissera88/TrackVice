@@ -13,7 +13,8 @@ $MaxAgeHours = 0  # Only install on a device enrolled within this many hours. 0 
 $Alert     = ''   # Optional: a Teams workflow or other webhook link. The agent posts failures and the end of the deployment there
 $UpdateKey = ''   # Optional: the public key from TrackVice > Customers > More > Update the agents. With it the agent installs the new versions it finds in $UpdateLink
 $UpdateLink = ''  # Optional, with $UpdateKey: where the agent reads new versions: a container SAS link with Read, or a folder
-$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs and a PolicyVice snapshot) when MDM errors appear
+$MdmPack   = $true  # $false: the agent sends no MDM pack (the MDM event logs, and a PolicyVice snapshot where there is one) when MDM errors appear
+$PolicyViceDownload = $false  # $true: on a device without PolicyVice, the agent downloads PolicyVice.exe from its GitHub release for the snapshot. $false: the agent asks GitHub for nothing
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -30,6 +31,8 @@ if (Test-Path -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') {
 if (-not $Download -or -not $Sha256 -or -not $Upload) {
     throw 'Fill in $Download, $Sha256 and $Upload at the top of the script.'
 }
+# A folder with \ at its end would take the closing quote of its argument with it.
+$UpdateLink = ([string]$UpdateLink).Trim().TrimEnd('\')
 
 # Without this, a device that was enrolled long ago also installs the agent when the script is assigned to it.
 if ($MaxAgeHours -gt 0) {
@@ -232,6 +235,9 @@ if ($UpdateLink) {
 }
 if (-not $MdmPack) {
     $arguments += '/no-mdm-pack'
+}
+if ($MdmPack -and $PolicyViceDownload) {
+    $arguments += '/policyvice-download'
 }
 try {
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err

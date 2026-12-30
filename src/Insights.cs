@@ -46,7 +46,8 @@ namespace TrackVice
         // /customer "tv1:...". The prefix stays, so it is still clear what was there. ShareMask uses the same pattern.
         public const string CodePattern = @"(?<![A-Za-z0-9])(?<n>tv1:)(?<s>)(?<v>[A-Za-z0-9_\-]{16,})";
         static readonly Regex RxCode = new Regex(CodePattern, Ci, Limit);
-        const string XmlNames = @"[\w.:-]{0,40}(?:passw(?:or)?d|pwd|secret|token|api_?key|access_?key|account_?key|license_?key|product_?key|pidkey|keyMaterial|passphrase)[\w.-]{0,40}";
+        // AccountData (3.1.6): the offline domain join blob of an unattend file, which holds the password of the computer account.
+        const string XmlNames = @"[\w.:-]{0,40}(?:passw(?:or)?d|pwd|secret|token|api_?key|access_?key|account_?key|license_?key|product_?key|pidkey|keyMaterial|passphrase|AccountData)[\w.-]{0,40}";
         static readonly Regex RxXml = new Regex(@"(?<n><(?<t>" + XmlNames + @")>(?:\s*<(?:Value|Key)>)?)(?<s>)(?<v>[^<]{1,4096})(?=<)", Ci, Limit);
         // The same inside another XML value, as a policy in a SyncML <Data> has it: &lt;Password&gt;text&lt;/Password&gt;.
         static readonly Regex RxXmlEscaped = new Regex(@"(?<n>&lt;(?<t>" + XmlNames + @")&gt;)(?<s>)(?<v>[^&<]{1,4096})(?=&lt;)", Ci, Limit);
@@ -93,6 +94,44 @@ namespace TrackVice
         // reg add ... /v DefaultPassword ... /d text, and the line reg query prints: DefaultPassword    REG_SZ    text.
         static readonly Regex RxRegAdd = new Regex(@"(?<n>/v\s+""?(?<t>" + Names + @")""?\s(?:[^\r\n]{0,512}?\s)?/d)(?<s>\s+)(?<v>""[^""]{0,8192}""|[^\s""]+)", Ci, Limit);
         static readonly Regex RxRegLine = new Regex(@"(?<n>(?:^|(?<=\[))[ \t]+(?<t>" + Names + @")[ \t]+REG_(?:SZ|EXPAND_SZ|MULTI_SZ|BINARY))(?<s>[ \t]+)(?<v>[^\r\n]{1,8192})", Ci | RegexOptions.Multiline, Limit);
+        // ---- 3.1.6: four forms a review found in real logs, and the offline domain join blob ----
+
+        // "Account CONTOSO\svc-join Password Sommer2026": the name, a space and the value, with no = or :. "password" is
+        // also a plain word, so only a value with letters and digits is hidden, see HideSpaced.
+        static readonly Regex RxSpacedPass = new Regex(@"(?<n>(?<![\w\-])passw(?:or)?d)(?<s>[ \t]+)(?<v>""[^""\r\n]{6,256}""|'[^'\r\n]{6,256}'|[^\s""'=:,;()\[\]{}<>]{6,256})(?![^\s""',;.)\]}<])", Ci, Limit);
+        static readonly Regex RxHexNumber = new Regex(@"^(?:0x[0-9a-f]+|\d+(?:\.\d+)*[a-z]{0,2})$", Ci, Limit);
+        // "credentials: CONTOSO\svc-join:Sommer2026": DOMAIN\user:password outside a link. Exactly one backslash before the
+        // colon and none after, so a path, a registry key and a file stream stay.
+        static readonly Regex RxDomainUser = new Regex(@"(?<n>(?<![\w\\:.\-/])[A-Za-z][\w.\-]{0,63}\\[\w.$\-]{1,104})(?<s>:)(?<v>[^\s""'\\/:,;]{6,256})(?![\\\w])", RegexOptions.Compiled, Limit);
+        // The challenge password of a SCEP request (mscep.dll?operation=PKIOperation&challenge=...) and a one-time password.
+        static readonly Regex RxChallenge = new Regex(@"(?<n>(?<![A-Za-z0-9])(?:[A-Za-z0-9_\-]{0,40}challenge|otp))(?<s>""?\s*[=:]\s*)(?<v>""[^""\r\n]{6,1024}""|'[^'\r\n]{6,1024}'|[^\s""'&;,<>]{6,1024})", Ci, Limit);
+        // <PolicySecret Version="1"><![CDATA[0601...]]>: the encrypted value of a ConfigMgr policy, such as the network
+        // access account. The whole value goes, not only its first word.
+        static readonly Regex RxPolicySecret = new Regex(@"(?<n><PolicySecret\b[^<>\r\n]{0,128}>\s*(?:<!\[CDATA\[)?)(?<s>)(?<v>[0-9A-Fa-f]{8,})", Ci, Limit);
+        // An offline domain join blob (djoin /provision, /requestODJ /loadfile): Base64 that always starts the same way.
+        static readonly Regex RxDjoin = new Regex(@"(?<![A-Za-z0-9+/])(?<n>)(?<s>)(?<v>ARAIAMzMzM[A-Za-z0-9+/]{64,}={0,2})", RegexOptions.Compiled, Limit);
+
+        // A value after "password " with no = or :. Hidden when it has letters and digits and is not a number, an error
+        // code, a path, a variable or a GUID: "password 0x8007052E" and "password policy" stay as they are.
+        static string HideSpaced(Match m)
+        {
+            string bare = m.Groups["v"].Value.Trim('"', '\'');
+            if (RxHexNumber.IsMatch(bare) || bare.IndexOf('/') >= 0) return m.Value;
+            return HideMixed(m, 6);
+        }
+
+        // A value after challenge= or otp=: hidden when it has a digit, so "challenge: failed" stays.
+        static string HideWithDigit(Match m)
+        {
+            string v = m.Groups["v"].Value, bare = v.Trim('"', '\'');
+            if (bare == Hidden || bare.IndexOf(Hidden, StringComparison.Ordinal) >= 0 || RxPlain.IsMatch(bare)) return m.Value;
+            bool digit = false;
+            foreach (char c in bare) if (c >= '0' && c <= '9') digit = true;
+            if (!digit) return m.Value;
+            string q = v.Length > 1 && (v[0] == '"' || v[0] == '\'') && v[v.Length - 1] == v[0] ? v.Substring(0, 1) : "";
+            return m.Groups["n"].Value + m.Groups["s"].Value + q + Hidden + q;
+        }
+
         // Switches that only mean a password after a certain tool. -P of sqlcmd and bcp is the capital letter, also as -Ptext.
         // The tool, then at most 1024 characters of the same line, then the switch.
         const string Then = @"(?:\.exe)?""?\s(?:[^\r\n]{0,1024}?\s)?";
@@ -161,6 +200,22 @@ namespace TrackVice
         static string HidePass(Match m)
         {
             return HideMixed(m, 6);
+        }
+
+        // DOMAIN\user:value. HideMixed leaves a value with a backslash alone, and the name here always has one, so the
+        // value alone is looked at: six characters or more with letters and digits.
+        static string HideKey6(Match m)
+        {
+            string v = m.Groups["v"].Value;
+            if (v.IndexOf(Hidden, StringComparison.Ordinal) >= 0 || RxGuid.IsMatch(v) || RxHexNumber.IsMatch(v)) return m.Value;
+            bool letter = false, digit = false;
+            foreach (char c in v)
+            {
+                if (c >= '0' && c <= '9') digit = true;
+                else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) letter = true;
+            }
+            if (!letter || !digit) return m.Value;
+            return m.Groups["n"].Value + m.Groups["s"].Value + Hidden;
         }
 
         static string HideMixed(Match m, int min)
@@ -342,6 +397,9 @@ namespace TrackVice
             }
             if (Has(low, "-----begin ")) r = RxPem.Replace(r, HidePem);
             if (Has(low, "passphrase") || Has(low, "key content")) r = RxToEnd.Replace(r, h);
+            // Before the pairs: NetworkAccessPassword=<![CDATA[<PolicySecret ...> would else lose only its first word.
+            if (Has(low, "<policysecret")) r = RxPolicySecret.Replace(r, HideAlways);
+            if (Has(low, "araiamzmzm")) r = RxDjoin.Replace(r, HideAlways);
             if (names)
             {
                 r = RxPair.Replace(r, h);
@@ -358,7 +416,7 @@ namespace TrackVice
             if (Has(low, "psexec")) r = RxPsexecPass.Replace(r, h);
             if (Has(low, "cmdkey")) r = RxCmdkeyPass.Replace(r, h);
             if (Has(low, "-e") || Has(low, "/e")) r = RxEncoded.Replace(r, h);
-            if (names && Has(low, "<")) r = RxXml.Replace(r, h);
+            if ((names || Has(low, "accountdata")) && Has(low, "<")) r = RxXml.Replace(r, h);
             if (names && Has(low, "&lt;")) r = RxXmlEscaped.Replace(r, h);
             if (Has(low, "tv1:")) r = RxCode.Replace(r, h);
             if (Has(low, "eyj")) r = RxJson64.Replace(r, h);
@@ -372,6 +430,9 @@ namespace TrackVice
             if (Has(low, "sig%3d")) r = RxSigEncoded.Replace(r, h);
             if (Has(low, "key")) r = RxKey.Replace(r, HideKey);
             if (Has(low, "pass")) r = RxPass.Replace(r, HidePass);
+            if (Has(low, "passw")) r = RxSpacedPass.Replace(r, HideSpaced);
+            if (Has(low, "\\") && Has(low, ":")) r = RxDomainUser.Replace(r, HideKey6);
+            if (Has(low, "challenge") || Has(low, "otp")) r = RxChallenge.Replace(r, HideWithDigit);
             if (Has(low, "cid")) r = RxCid.Replace(r, HideAlways);
             if (Has(low, "_smstsreserved")) r = RxReserved.Replace(r, h);
             if (names && Has(low, "variable")) r = RxVariable.Replace(r, h);
@@ -873,6 +934,16 @@ namespace TrackVice
             return s.Substring(0, max - 3) + "...";
         }
 
+        // Teams shows a Markdown link in a card's text as a link: [Sign in again](https://...) from the name of an app or a
+        // line of a log on the device would be a link with words of the sender's choice in the administrator's channel.
+        // A zero-width space between ] and ( leaves the text as it reads and makes it no link. An address written out is
+        // still shown as the address it is.
+        public static string CardText(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.IndexOf("](", StringComparison.Ordinal) < 0) return s ?? "";
+            return s.Replace("](", "]\u200B(");
+        }
+
         // An adaptive card for Teams, with the same words as plain text for everything else.
         public static string Payload(Alert a)
         {
@@ -884,13 +955,13 @@ namespace TrackVice
             {
                 if (facts.Length > 0) facts.Append(',');
                 string v = Cut(p.Value, MaxFact);
-                facts.Append("{\"title\":").Append(Json(p.Key)).Append(",\"value\":").Append(Json(v)).Append('}');
+                facts.Append("{\"title\":").Append(Json(CardText(p.Key))).Append(",\"value\":").Append(Json(CardText(v))).Append('}');
                 plain.Append("\n").Append(p.Key).Append(": ").Append(v);
             }
             return "{\"type\":\"message\",\"text\":" + Json(plain.ToString()) + ",\"attachments\":[{\"contentType\":\"application/vnd.microsoft.card.adaptive\",\"contentUrl\":null,\"content\":{"
                 + "\"$schema\":\"http://adaptivecards.io/schemas/adaptive-card.json\",\"type\":\"AdaptiveCard\",\"version\":\"1.4\",\"body\":["
-                + "{\"type\":\"TextBlock\",\"size\":\"Medium\",\"weight\":\"Bolder\",\"wrap\":true,\"color\":\"" + color + "\",\"text\":" + Json(title) + "},"
-                + "{\"type\":\"TextBlock\",\"wrap\":true,\"text\":" + Json(text) + "},"
+                + "{\"type\":\"TextBlock\",\"size\":\"Medium\",\"weight\":\"Bolder\",\"wrap\":true,\"color\":\"" + color + "\",\"text\":" + Json(CardText(title)) + "},"
+                + "{\"type\":\"TextBlock\",\"wrap\":true,\"text\":" + Json(CardText(text)) + "},"
                 + "{\"type\":\"FactSet\",\"facts\":[" + facts + "]},"
                 + "{\"type\":\"TextBlock\",\"isSubtle\":true,\"size\":\"Small\",\"wrap\":true,\"text\":" + Json("TrackVice " + Program.Version) + "}]}}]}";
         }

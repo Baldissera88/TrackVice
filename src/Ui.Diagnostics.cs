@@ -271,7 +271,7 @@ namespace TrackVice
                 return;
             }
             string[] titles = new string[] { "Requested", "Received by the agent", "Collecting on the device", "Uploaded" };
-            string[] now = new string[] { "", DiagnosticsSupport.WhenItIsRead(), "It collects the logs, the MDM diagnostics and event logs, a PolicyVice snapshot, dsregcmd and the Intune Management Extension keys. This takes a few minutes.", "" };
+            string[] now = new string[] { "", DiagnosticsSupport.WhenItIsRead(), "It collects the logs, the MDM diagnostics and event logs, a PolicyVice snapshot where there is one, dsregcmd and the Intune Management Extension keys. This takes a few minutes.", "" };
             for (int k = 0; k < 4; k++)
             {
                 string line;
