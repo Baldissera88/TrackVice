@@ -59,6 +59,22 @@ namespace TrackVice
             return false;
         }
 
+        // The device is in Intune: something that only comes with an enrollment was seen, at any time. What Windows logs
+        // about enrolling after that (the scheduled enrollment of a device that is enrolled already, a profile that is
+        // asked for again) is not a device that did not get in.
+        public static bool Enrolled(Session s)
+        {
+            return EnrolledAfter(s, DateTime.MinValue);
+        }
+
+        // A device a task sequence installs is not set up by Autopilot, and Windows still asks for a profile on it.
+        static bool TaskSequence(Session s)
+        {
+            foreach (Item i in s.Items)
+                if (!i.Expected && (i.PhaseKey ?? "").StartsWith("ts:", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         static Finding New(string title, string message, string hint, TEvent e)
         {
             Finding f = new Finding();
@@ -82,6 +98,7 @@ namespace TrackVice
 
         static void Profiles(Session s, List<Finding> list)
         {
+            if (Enrolled(s) || TaskSequence(s)) return;
             Dictionary<string, TEvent> last = new Dictionary<string, TEvent>();
             DateTime got = DateTime.MinValue;
             foreach (TEvent e in s.Events)
@@ -112,6 +129,7 @@ namespace TrackVice
         // An enrollment code in the MDM or Autopilot events that no finding names yet.
         static void Refused(Session s, List<Finding> list)
         {
+            if (Enrolled(s)) return;
             HashSet<long> named = new HashSet<long>();
             foreach (Item i in s.Items)
                 if (i.State == State.Failed && i.ExitCode.HasValue) named.Add(unchecked((uint)i.ExitCode.Value));
@@ -141,7 +159,8 @@ namespace TrackVice
         }
 
         const string TpmHint = "Check in the firmware setup that the device has a TPM 2.0 and that it is on, install the newest BIOS and TPM firmware of the maker, and check that the network lets the device reach the certificate service of the TPM maker. Self-deploying mode and pre-provisioning need TPM attestation; user-driven mode does not, and is a way on for a device that cannot do it.";
-        const string EnrollHint = "Check that the user has an Intune license, that the enrollment restrictions in Intune allow this device and this user, and that the user may join devices to Entra ID and is below the device limit.";
+        // For a code TrackVice has no advice for: what most often refuses an enrollment, said as that.
+        const string EnrollHint = "TrackVice has no advice for this code. What most often refuses an enrollment: the user has no Intune license, the enrollment restrictions in Intune do not allow this device or this user, or the user may not join devices to Entra ID or is at the device limit. Check these first.";
 
         // A failed step of Device preparation whose code has no advice of its own.
         static void Tpm(Session s, List<Finding> list)
@@ -167,6 +186,9 @@ namespace TrackVice
                 last = e;
             }
             if (first == null || nowUtc - first.TimeUtc < RegisterAfter) return;
+            // 0x801C001D: the domain has no service connection point for Entra ID, so hybrid join is not set up there at
+            // all. Every domain joined Windows logs it, and it is nothing to repair on this device.
+            if (last.Text != null && last.Text.IndexOf("801C001D", StringComparison.OrdinalIgnoreCase) >= 0) return;
             Finding f = New("Hybrid join: the device has not registered in Entra ID for " + Txt.DurationShort(nowUtc - first.TimeUtc),
                 last.Text + " First seen " + Txt.Local(first.TimeUtc) + ". No successful registration was seen after it.",
                 "Check that the computer account is in an organizational unit that Microsoft Entra Connect syncs, and that a sync has run since the device joined the domain. The device must reach a domain controller and the Entra ID sign-in addresses. Run dsregcmd /status on the device: it shows the last error of the registration.", last);
