@@ -95,6 +95,12 @@ namespace TrackVice
             StartHistory();
             Safe.Reporter = delegate (Exception ex) { Status("That did not work: " + LaunchGuard.Message(ex)); };
             Safe.Status = delegate (string s) { Status(s); };
+            // Notes, pins and hidden devices that could not be saved: said once in the status line (KeptFileProblems).
+            KeptFileProblems.Say = delegate (string t)
+            {
+                try { if (IsHandleCreated && !IsDisposed) BeginInvoke((MethodInvoker)delegate { Status(t); }); }
+                catch (Exception) { }
+            };
             Text = "TrackVice";
             Icon = Program.AppIcon();
             Font = Fonts.Ui;
