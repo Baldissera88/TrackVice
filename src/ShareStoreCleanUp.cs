@@ -41,7 +41,7 @@ namespace TrackVice
         // The folders with uploads of devices. history (one small record per deployment, kept 13 months) and agent
         // (the exe and the signed settings) are never touched.
         public static readonly string[] Folders = { "sessions", "logs" };
-        // What TrackVice writes there, and nothing else is deleted.
+        // What TrackVice writes there, and nothing else is deleted: an upload with its .meta file, and their .tmp files.
         static readonly string[] Ends = { ".json.gz", ".zip", ".meta", ".tmp" };
         public const int MinDays = 1;
 
@@ -60,6 +60,12 @@ namespace TrackVice
             foreach (string tail in new string[] { ".tmp", ".meta" })
                 if (n.EndsWith(tail, StringComparison.OrdinalIgnoreCase)) n = n.Substring(0, n.Length - tail.Length);
             return n;
+        }
+
+        // The name of an upload itself: a session or a zip of logs.
+        static bool IsUpload(string name)
+        {
+            return name.EndsWith(".json.gz", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
         }
 
         public static ShareCleanResult Run(string share, int days, DateTime nowUtc)
@@ -94,10 +100,17 @@ namespace TrackVice
                     if (!newest.TryGetValue(u, out t) || w > t) newest[u] = w;
                 }
                 HashSet<string> counted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // Every upload TrackVice writes to a share has its .meta file beside it (FolderStore.Put). A .zip or a
+                // .tmp without one is somebody else's file, such as an archive in a "logs" folder that was there
+                // before, when the customer's location is the root of a share that is used for more.
+                HashSet<string> withMeta = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (FileInfo f in files)
+                    if (f.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) withMeta.Add(f.Name.Substring(0, f.Name.Length - ".meta".Length));
                 foreach (FileInfo f in files)
                 {
                     if (!Ours(f.Name)) continue;
                     string u = UploadOf(f.Name);
+                    if (!IsUpload(u) || !withMeta.Contains(u)) continue;
                     // A time in the future is a clock that was wrong: not old.
                     if (newest[u] >= before || newest[u] > nowUtc) continue;
                     try

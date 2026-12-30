@@ -277,6 +277,13 @@ namespace TrackVice
             {
                 Customer c = null;
                 try { c = CustomerUi.Book.Find(t.Key.Substring(8)); } catch (Exception) { }
+                // Not read because the customer was not opened: the click asks for it, and Overview reads again.
+                if (c != null && (!OverviewUnasked.MayReadUploads(c.Name, c.AgentLocation) || (!string.IsNullOrWhiteSpace(c.SccmServer) && !OverviewUnasked.MayReadSccm(c.Name))))
+                {
+                    OverviewUnasked.Opened(c.Name);
+                    RefreshOverview(true);
+                    return;
+                }
                 if (c != null) V3EditCustomer(c);
                 return;
             }
@@ -366,18 +373,22 @@ namespace TrackVice
                 legacy.SccmSite = Prefs.Get("SccmSite", "");
                 all.Add(legacy);
             }
+            // A file share and an SMS Provider are read with the Windows sign-in: only for a customer that is or was in
+            // use since TrackVice started (OverviewUnasked). The others say "Not read" until they are opened.
+            try { OverviewUnasked.Opened(CustomerUi.CurrentName); }
+            catch (Exception) { }
             foreach (Customer c in all)
             {
                 string name = c.Name, loc = c.AgentLocation, srv = c.SccmServer, site = c.SccmSite;
                 if (!string.IsNullOrWhiteSpace(loc))
                 {
-                    l.Add(new CatalogSource(name, OverviewKinds.Agents, delegate { return new AgentCatalog(Stores.Open(loc)); }));
-                    b.Append(name).Append("|a|").Append(loc.GetHashCode()).Append(';');
+                    l.Add(new CatalogSource(name, OverviewKinds.Agents, delegate { OverviewUnasked.CheckUploads(name, loc); return new AgentCatalog(Stores.Open(loc)); }));
+                    b.Append(name).Append("|a|").Append(loc.GetHashCode()).Append(OverviewUnasked.MayReadUploads(name, loc) ? "" : "|closed").Append(';');
                 }
                 if (!string.IsNullOrWhiteSpace(srv))
                 {
-                    l.Add(new CatalogSource(name, OverviewKinds.Sccm, delegate { return ConnectSccm(srv, site); }));
-                    b.Append(name).Append("|s|").Append(srv).Append('|').Append(site).Append(';');
+                    l.Add(new CatalogSource(name, OverviewKinds.Sccm, delegate { OverviewUnasked.CheckSccm(name); return ConnectSccm(srv, site); }));
+                    b.Append(name).Append("|s|").Append(srv).Append('|').Append(site).Append(OverviewUnasked.MayReadSccm(name) ? "" : "|closed").Append(';');
                 }
             }
             sig = b.ToString();
@@ -512,6 +523,8 @@ namespace TrackVice
 
         void OpenOverviewDevice(OverviewDevice o)
         {
+            // Asked for by a click on a device of the customer: from now on its share or SMS Provider is read.
+            OverviewUnasked.Opened(o.Customer);
             CatalogSource cs = o.Source as CatalogSource;
             if (cs != null && cs.MustConnect) { ConnectAndOpen(o, cs); return; }
             IRemoteCatalog c = null;

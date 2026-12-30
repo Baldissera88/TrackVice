@@ -97,8 +97,9 @@ namespace TrackVice
         // ---- 3.1.6: four forms a review found in real logs, and the offline domain join blob ----
 
         // "Account CONTOSO\svc-join Password Sommer2026": the name, a space and the value, with no = or :. "password" is
-        // also a plain word, so only a value with letters and digits is hidden, see HideSpaced.
-        static readonly Regex RxSpacedPass = new Regex(@"(?<n>(?<![\w\-])passw(?:or)?d)(?<s>[ \t]+)(?<v>""[^""\r\n]{6,256}""|'[^'\r\n]{6,256}'|[^\s""'=:,;()\[\]{}<>]{6,256})(?![^\s""',;.)\]}<])", Ci, Limit);
+        // also a plain word, so only a value with letters and digits is hidden, see HideSpaced. "The password is Sommer2026"
+        // is the same with one word in between.
+        static readonly Regex RxSpacedPass = new Regex(@"(?<n>(?<![\w\-])passw(?:or)?d)(?<s>[ \t]+(?:is[ \t]+)?)(?<v>""[^""\r\n]{6,256}""|'[^'\r\n]{6,256}'|[^\s""'=:,;()\[\]{}<>]{6,256})(?![^\s""',;.)\]}<])", Ci, Limit);
         static readonly Regex RxHexNumber = new Regex(@"^(?:0x[0-9a-f]+|\d+(?:\.\d+)*[a-z]{0,2})$", Ci, Limit);
         // "credentials: CONTOSO\svc-join:Sommer2026": DOMAIN\user:password outside a link. Exactly one backslash before the
         // colon and none after, so a path, a registry key and a file stream stay.

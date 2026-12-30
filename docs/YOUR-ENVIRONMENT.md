@@ -45,7 +45,7 @@ Both policy values are DWORDs under `HKLM\SOFTWARE\Policies\TrackVice`; the ADMX
 |---|---|---|---|
 | The place in its customer code: `<account>.blob.core.windows.net`, or `\\server\share` | You or the customer | Uploads of the session and logs; reads of its signed updates, settings and requests | Remove the agent |
 | The alert link | The Teams channel, or other webhook, you chose | A post when something fails and when the deployment is done | Leave the link empty |
-| `api.github.com`, `github.com`, `*.githubusercontent.com` | GitHub, with the author's public releases | **Nothing, unless you turn it on.** Then: the download of `PolicyVice.exe` for the [MDM pack](AGENT.md#the-mdm-pack), when the device has MDM errors and no PolicyVice 2.1.0 or later. Nothing about the device is sent | Off by default. `DisableUpdateCheck` = 1 on the device always stops it. `$MdmPack = $false` in the script (`/no-mdm-pack`) stops the whole pack |
+| `api.github.com`, `github.com`, `*.githubusercontent.com` | GitHub, with the author's public releases | **Nothing, unless you turn it on.** Then: the download of `PolicyVice.exe` for the [MDM pack](AGENT.md#the-mdm-pack), on MDM errors or for Collect diagnostics, when the device has no PolicyVice 2.1.0 or later. Nothing about the device is sent | Off by default. `DisableUpdateCheck` = 1 on the device always stops it. `$MdmPack = $false` in the script (`/no-mdm-pack`) stops the whole pack |
 
 Agents of 3.1.5 and older ask by default: run Update the agents. The agent in a task sequence asks GitHub for nothing. No agent sends usage data. With **Status through Intune** no TrackVice program is on the device. With **Turn on automatic time zone on new devices** ticked, the agent asks Windows to sync its clock, and Windows uses its own time server.
 
@@ -64,7 +64,7 @@ Then neither TrackVice nor the agent opens a connection to an address outside yo
 
 ## For the firewall
 
-Outbound only. The hosts are asked over HTTPS, TCP 443.
+Outbound only, over HTTPS (TCP 443).
 
 | Feature | From | To |
 |---|---|---|
