@@ -29,7 +29,7 @@ namespace TrackVice.Tests
 
             string sec = File.ReadAllText("SECURITY.md"), agent = File.ReadAllText(Path.Combine("docs", "AGENT.md"));
             T.Check(sec.Contains("can end up in the PowerShell event log") && sec.Contains("Intune Management Extension log") && sec.Contains("It cannot read or list sessions") && sec.Contains("/customer-file"), "docs: SECURITY.md says where a code can be read, what it gives and what to do");
-            T.Check(agent.Contains("| Install command | `TrackVice.exe /agent-install /customer-file Contoso.customer`") && agent.Contains("**Customer code > New links** stops"), "docs: the Win32 app takes the code from a file");
+            T.Check(agent.Contains("| Install command | `TrackVice.exe /agent-install /customer-file Contoso.customer`") && agent.Contains("**Customer code\u2026 > Make new links** stops"), "docs: the Win32 app takes the code from a file");
             T.Check(!sec.Contains("Downloads are checked against a signed manifest (agents) or"), "docs: SECURITY.md does not say every download is checked against a signed manifest");
         }
     }

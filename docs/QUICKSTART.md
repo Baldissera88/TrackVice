@@ -1,8 +1,8 @@
 # Quick start: from download to the first device
 
-**The fastest first look takes about 3 minutes and installs nothing.** Start TrackVice, open **Devices > Intune / cloud > Autopilot in Intune** (in the new layout: the **Devices** page, then **Intune list…**) and sign in with an account that can read devices in Intune. You see the Autopilot devices Intune is setting up, as Intune reports them: a few minutes behind the device, and without log lines. Nothing is installed and nothing is changed. The first sign-in in a tenant may need an administrator to approve Microsoft's sign-in app once.
+**The fastest first look takes about 3 minutes and installs nothing.** Start TrackVice, open **Devices > Intune / cloud > Autopilot in Intune** (in the new layout: the **Devices** page, then **Intune list…**) and sign in with an account that can read devices in Intune. You see the Autopilot devices Intune is setting up, as Intune reports them: a few minutes behind the device, and without log lines. Nothing is installed and nothing is changed. The first sign-in in a tenant may need an administrator to approve Microsoft's sign-in app once: **Copy message to admin** gives you the text to send.
 
-**Then the agent**, a small program on each new device, for every step and log line, live. That is the rest of this page: about 10 minutes, in one window. You need an account that may make things in Azure (the customer's subscription, or yours) and in the customer's Intune (see [What you need](#what-you-need)); TrackVice checks it for you after the sign-in.
+**Then the agent**, a small program on each new device, for every step and log line, live. That is the rest of this page: about 10 minutes, in one window, once you have the roles. Getting them from the customer can take days, so ask first. You need an account that may make things in Azure (the customer's subscription, or yours) and in the customer's Intune (see [What you need](#what-you-need)); TrackVice checks it for you after the sign-in.
 
 ## The short way
 
@@ -60,7 +60,7 @@ Under the chosen card, **You need** says what has to be there before you start: 
 
 When the customer is your own organization (you chose **My own organization** on the welcome page), the page says "your organization's storage" and names no customer.
 
-**Sign in** signs in to Azure in the customer's tenant, the one of your Intune sign-in; without one (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group TrackVice uses, or **Storage Account Contributor** on a storage account that is there. A guest account works when the customer has given it the role. TrackVice suggests the first subscription and says in one sentence what will be made: the storage account, its resource group, the region, the subscription and how long uploads are kept. **Change…** opens the settings behind that sentence: the subscription, the storage account, the resource group, the region, how long sessions, logs and live view summaries are kept, and the names. The page also shows whether your account may make the storage account there; when a role is missing, **Copy request to the customer** puts the request on the clipboard. A role on a resource group that already exists is enough: TrackVice then puts the account in that group and makes no group. The page also says when the subscription does not have `Microsoft.Storage` registered, when your account may read that. It looks for the account first: the one this customer uses on this PC, or one it made before. Otherwise it suggests a new account named after the customer, such as `stnorthwindtv01` in `rg-trackvice-northwind-weu` (the Cloud Adoption Framework names; the other styles are in [REFERENCE.md](REFERENCE.md#names-of-storage-accounts)). The account is private, HTTPS only, TLS 1.2, with no anonymous access, and uploads are deleted after 30 days. **Set up storage** makes it, publishes this TrackVice there, signed by this PC, and signs the links for the customer code with access policies. Run again for a customer whose code is on this PC, it makes no new links, so its devices keep sending. If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go) and give you the role.
+**Sign in** signs in to Azure in the customer's tenant, the one of your Intune sign-in; without one (a task sequence only), type the customer's domain or tenant ID under **Tenant**. The account needs **Contributor** on a subscription there or on the resource group TrackVice uses, or **Storage Account Contributor** on a storage account that is there. A guest account works when the customer has given it the role. TrackVice suggests the first subscription and says in one sentence what will be made: the storage account, its resource group, the region, the subscription and how long uploads are kept. **Change…** opens the settings behind that sentence: the subscription, the storage account, the resource group, the region, how long sessions, logs and live view summaries are kept, and the names. The page also shows whether your account may make the storage account there; when a role is missing, **Copy request to the customer** puts the request on the clipboard. A role on a resource group that already exists is enough: TrackVice then puts the account in that group and makes no group. The page also says when the subscription does not have `Microsoft.Storage` registered, when your account may read that. It looks for the account first: the one this customer uses on this PC, or one it made before. Otherwise it suggests a new account named after the customer, such as `stnorthwindtv01` in `rg-trackvice-northwind-weu` (the Cloud Adoption Framework names; the other styles are in [REFERENCE.md](REFERENCE.md#names-of-storage-accounts)). Nobody can read the account without a link, a key or a role on it. Its address can be reached from the internet, because devices at home must reach it. It takes HTTPS only, TLS 1.2 or later and no anonymous access, and uploads are deleted after 30 days. **Set up storage** makes it, publishes this TrackVice there, signed by this PC, and signs the links for the customer code with access policies. Run again for a customer whose code is on this PC, it makes no new links, so its devices keep sending. If the customer has no Azure subscription, they can make one in the Azure portal (pay as you go) and give you the role.
 
 <img src="images/trackvice-setup-storage.png" width="620" alt="Storage: customer storage, found or made with sensible names">
 
@@ -140,7 +140,15 @@ After the first device, a small **What next** bar offers the rest: update the ag
 
 ## Check my setup
 
-For a customer that exists, **Check my setup** on its card or row in **Customers** (or **Ctrl+K** "check") reads its setup and shows one line per part: OK, Soon or Fix, each with the one button that fixes it. It looks at whether the customer's storage (its own storage account, the file share or your own web server) can be read, when the customer code stops working, whether the agent links can be stopped and whether the script in Intune still has the agent link from before **Make new agent links**, the version that is there for the devices and the versions they run, the last device heard from, and, after a sign-in, whether the script is in Intune, runs as System and is assigned only to devices (exclusions are kept when you fix it). Checking changes nothing. A customer without storage is not a problem: its line reads **Read from Intune. Nothing is installed.**, with **Add the agent**. When another customer in your list uses the same tenant, share or SCCM server, a quiet line at the end says so, such as "Northwind and Northwind TS use the same tenant and share.", with **Merge…** or **Open** (see [Customers that are probably one](REFERENCE.md#customers-that-are-probably-one)).
+**Check my setup** reads the setup of one customer. It is on the customer's card or row in **Customers**, or **Ctrl+K** "check". Each line says OK, Soon or Fix, with one button that fixes it. Checking changes nothing. It looks at:
+
+- the storage, share or web server: can it be read;
+- the customer code: when it stops working (its links are valid 2 years);
+- the agent links: can they be stopped, and does the script in Intune have the newest ones;
+- the version for the devices, the versions they run, and the last device heard from;
+- after a sign-in, the script in Intune: is it there, does it run as System, and is it assigned only to devices.
+
+A customer without storage is not a problem: its line reads **Read from Intune. Nothing is installed.**, with **Add the agent**. When another customer in your list uses the same tenant, share or SCCM server, a quiet line at the end says so, with **Merge…** or **Open** (see [Customers that are probably one](REFERENCE.md#customers-that-are-probably-one)).
 
 *The version for the devices* reads "The devices get TrackVice X; this PC runs Y". When X is older, its exe is missing, or `agent/latest.json` is signed with another update signature, **Update…** puts this TrackVice where this customer's agents read updates, signed by this PC (it asks first when what is there has another update signature). A newer version is never replaced.
 
@@ -158,7 +166,14 @@ For a customer that exists, **Check my setup** on its card or row in **Customers
 
 ## Remove a customer
 
-**Remove…** on a customer's row in **Customers** reads what TrackVice made for it and shows it with a switch per item: the links in its storage (they stop first), live view, the storage account and `rg-trackvice` it made (offered only when they hold nothing else, with the containers and their sizes; not ticked), the platform script, remediation and group in Intune (the group only when TrackVice made it and nothing else uses it, with its member count), the steps and package in Configuration Manager, and what this PC keeps. Sign in to Intune and to the customer's Azure first, and press **Read again**; what cannot be reached is listed as steps by hand. **Next** shows what is deleted in Azure and Intune and asks you to type the customer's name. Then each step shows its result; **Retry** runs the ones that failed, and **Copy** takes the report. Installed agents stop uploading and remove themselves when their time is up; the window has the script to remove them at once through Intune.
+**Remove…** on a customer's row in **Customers** reads what TrackVice made for it, and shows it with a switch for each item:
+
+- **Storage:** the links, which stop first, live view, and the storage account TrackVice made (not ticked at first, and offered only when it holds nothing else).
+- **Intune:** the platform script, the remediation, and the group when TrackVice made it and nothing else uses it.
+- **Configuration Manager:** the two steps and the package.
+- **This PC:** what it keeps for the customer.
+
+Sign in to Intune and to the customer's Azure first, and press **Read again**; what cannot be reached is listed as steps by hand. **Next** shows what is deleted and asks you to type the customer's name. Each step shows its result, and **Retry** runs the ones that failed. What is left after that, and a checklist: [Remove TrackVice](REMOVE.md).
 
 <img src="images/trackvice-remove-customer.png" width="620" alt="Remove a customer: what is there, with a switch per item">
 
@@ -183,6 +198,8 @@ For problems after the setup, such as an empty device list or an agent on an old
 | Status through Intune | The Remediations licence above, and the same Intune role and consent as the script | As above |
 
 The full table is in [Permissions](REFERENCE.md#permissions).
+
+**Azure Policy.** The storage account needs **Allow storage account key access**, because TrackVice signs its links with the account key, and public network access, because devices at home must reach it. A policy that denies one of them stops the setup: ask for an exemption for this account. With customer storage TrackVice reads the key only when it signs, and does not keep it.
 
 ## Advanced
 

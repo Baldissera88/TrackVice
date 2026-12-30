@@ -1,6 +1,6 @@
 # Testing TrackVice on a real device
 
-For TrackVice 2.0.0.
+For the newest TrackVice. A test that needs a certain version says so.
 
 This checklist compares what it shows with the logs themselves during real deployments. Note anything it misses or gets wrong, together with the log lines around it, so the parsers can be fixed.
 
@@ -454,12 +454,12 @@ Use a device with the agent of this version, a test policy that fails on purpose
 
 ## 34. Phones and tablets (TrackVice 3.1.0)
 
-Needs a test customer with Intune, at least one Android Enterprise device (fully managed, and a work profile), and one iPhone or iPad (ADE, and Company Portal or User Enrollment). One required app that installs, one that fails, one profile with an error. Compare every line with the Intune admin center. The report calls for apps, profiles, the Android enrolment types, the install-state numbers and the error codes were written from Microsoft's documentation and have not been tried on a live tenant, so this is the first test of them.
+Needs a test customer with Intune, at least one Android Enterprise device (fully managed, and a work profile), and one iPhone or iPad (ADE, and Company Portal or User Enrollment). One required app that installs, one that fails, one profile with an error. Compare every line with the Intune admin center. The report calls for apps, profiles, the Android enrollment types, the install-state numbers and the error codes were written from Microsoft's documentation and have not been tried on a live tenant, so this is the first test of them.
 
 1. **Off by default.** Set up a customer, Intune sign-in step: the switch **Phones and tablets** is off. Sign in with it off: the sign-in asks for no apps or configuration permission. Turn it on for another customer: the sign-in asks for them, "What your account can do" has a line for them and the role, and the Done step says "Phones and tablets: on".
 2. **An existing customer.** Open Mobile (Ctrl+7, or Devices > Phones and tablets in Intune in the classic layout) for a customer signed in without the switch: the page says the permissions are missing, with **Sign in again** and **Copy message to admin**. Sign in again: one new consent page (or "Needs admin approval" when the tenant needs an administrator, then **Copy message to admin**, approval and Retry). Windows pages still work before and after.
 3. **No role.** With an account that has no Intune role: the page says Intune refused, with **Copy request**.
-4. **The list.** Every Android and iOS/iPadOS device of the customer is there, and the counts of the chips add up. iPads are listed (check whether Intune reports them as iOS or iPadOS). The platform, OS version, model, user, owner and enrolment type match Intune. Check each enrolment type: Android fully managed, dedicated, corporate work profile, personal work profile, Apple ADE, Company Portal, User Enrollment. Note any shown as Unknown.
+4. **The list.** Every Android and iOS/iPadOS device of the customer is there, and the counts of the chips add up. iPads are listed (check whether Intune reports them as iOS or iPadOS). The platform, OS version, model, user, owner and enrollment type match Intune. Check each enrollment type: Android fully managed, dedicated, corporate work profile, personal work profile, Apple ADE, Company Portal, User Enrollment. Note any shown as Unknown.
 5. **The groups.** A phone with a failed app or error profile or not compliant is in Needs attention. A phone enrolled less than 24 hours ago, or with a pending app, is in Waiting. A phone with no check-in for 7 days is in Not checked in. The line under each phone says why.
 6. **One phone: apps.** Choose the phone with the failed app: the app is first, with its state and code. Compare the install state of every app with Intune (Managed apps on the device). **Verify the report endpoints:** the apps report, the install-state numbers and the error codes. If a part shows "not read", note the status code and the line, and compare with the Network tab of the admin center for the same blade.
 7. **One phone: profiles and compliance.** The failed profile names the setting to blame. Compare with Device configuration and Device compliance in Intune. Check a Settings catalog profile: it may be missing from the list, which is a known gap.

@@ -5,6 +5,8 @@ Copyright (c) 2026 Daniel L. Baldissera. All rights reserved.
 This license covers the Vice tools LogVice, TrackVice, PxeVice,
 NotifyVice, PackVice and DiagVice, including their source code, programs,
 installers, scripts, documentation and images (together "the Software").
+PolicyVice is not covered by this license: it has its own license, in its
+own repository.
 
 1. Use
 
@@ -12,6 +14,7 @@ installers, scripts, documentation and images (together "the Software").
    yourself, inside your organization, and when you work for your
    customers. You may deploy the official releases to the devices you
    manage, for example with Intune, Configuration Manager or Group Policy.
+   You may adapt the scripts in the folder agent/ for your own use.
 
 2. What you may not do
 
@@ -19,7 +22,8 @@ installers, scripts, documentation and images (together "the Software").
    from the address at the end of this license counts), you may not:
 
    a. copy, change, translate or build on the source code, in whole or in
-      part, or use it to make another product;
+      part, or use it to make another product, except for adapting the
+      scripts in the folder agent/ as section 1 allows;
    b. share, publish, sell, rent or host the Software or the source code
       for others outside the uses in section 1;
    c. remove or change copyright notices, this license or the name of the

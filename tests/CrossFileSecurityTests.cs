@@ -196,7 +196,9 @@ namespace TrackVice.Tests
             foreach (string line in ShareStorage.Icacls(ShareStorage.Example))
                 T.Check(doc.Contains(line), "cross-file: docs/AGENT.md shows the icacls line TrackVice copies: " + line);
             T.Check(!doc.Contains("/remove:g \"Domain Computers\""), "cross-file: docs/AGENT.md no longer shows the old share lines");
-            T.Check(doc.Contains("## Security in this release") && doc.Contains("SECURITY.md"), "cross-file: docs/AGENT.md says what changed for administrators");
+            // 3.1.6: what an administrator does once after an old version moved to docs/HISTORY.md.
+            T.Check(doc.Contains("HISTORY.md#actions-after-an-update-from-an-old-version") && doc.Contains("SECURITY.md")
+                && File.ReadAllText(Path.Combine("docs", "HISTORY.md"), Encoding.UTF8).Contains("**Share permissions.**"), "cross-file: docs/AGENT.md says where the actions for old setups are");
         }
     }
 }

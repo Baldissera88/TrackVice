@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds, signs and hashes a TrackVice release, and with -Publish creates the GitHub release.
+    Prepares a TrackVice release (build, sign, hash), or with -Publish puts files that are already built and tested on GitHub.
 
 .DESCRIPTION
     Run it on Windows from a clean checkout of the commit to release, after bump.ps1 and the changelog.
@@ -8,11 +8,18 @@
     It stops when the working tree has changes, when TrackVice.wxs, src/AssemblyInfo.cs and the top of
     CHANGELOG.md give different versions, or when the tag v<version> already exists.
 
-    Then it builds TrackVice.exe with build.ps1, signs it, builds TrackVice.msi with WiX Toolset 3 around the
-    signed exe (or takes an MSI built with package.sh, see -MsiPath), signs the MSI and checks both signatures.
-    It writes SHA256SUMS.txt and release-notes.md to out\release\<version>: the top CHANGELOG.md entry and a
-    table of the files with their SHA-256. SHA256SUMS.txt has a "<hash>  <file>" line for TrackVice.msi,
-    TrackVice.exe and the scripts in agent/, as package.sh writes it. TrackVice checks an update against it.
+    With -Publish it never builds and never signs a file: the files that were tested are the files that are
+    published. It takes TrackVice.exe, TrackVice.msi, SHA256SUMS.txt and the agent scripts from the folder -From
+    (by default this folder, where package.sh writes them), and stops when a file is missing, when a hash is not the
+    one in SHA256SUMS.txt, when SHA256SUMS.txt names another version, or when the exe or the MSI is of another
+    version. It makes a draft release, downloads its files again, compares them with SHA256SUMS.txt, and only then
+    makes the release public.
+
+    Without -Publish it builds TrackVice.exe with build.ps1, signs it, builds TrackVice.msi with WiX Toolset 3 around
+    the signed exe (or takes an MSI built with package.sh, see -MsiPath), signs the MSI and checks both signatures.
+    It puts the files, SHA256SUMS.txt and release-notes.md in out\release\<version>. Test those files, then publish
+    them with -Publish -From out\release\<version>. SHA256SUMS.txt has a "<hash>  <file>" line for TrackVice.msi,
+    TrackVice.exe and the scripts in agent/, and the version as its last line. TrackVice checks an update against it.
 
     Signing is optional. Give a certificate with -Thumbprint or -PfxPath, or Azure Trusted Signing
     with -TrustedSigningMetadata. Without any of them the files are not signed.
@@ -60,7 +67,16 @@
 
 .PARAMETER Publish
     Create the GitHub release v<version> with gh, with TrackVice.exe, TrackVice.msi, SHA256SUMS.txt and
-    the scripts in agent/. The commit must be pushed first.
+    the scripts in agent/, from the folder -From. Nothing is built. The commit must be pushed first.
+
+.PARAMETER From
+    With -Publish, the folder with the files to publish: the ones package.sh made (by default this folder), or
+    out\release\<version> for files this script prepared.
+
+.PARAMETER NotesHead
+    With -Publish, a filled-in copy of .github/RELEASE_TEMPLATE.md. It becomes the text of the release, with the table
+    of hashes under it. Without it the text is the top CHANGELOG.md entry. The script stops while a placeholder such as
+    <version> is left in it.
 
 .PARAMETER Prerelease
     With -Publish, mark the release as a pre-release.
@@ -69,10 +85,11 @@
     .\release.ps1 -WhatIf
 
 .EXAMPLE
-    .\release.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+    .\release.ps1 -Publish -NotesHead C:\Temp\notes.md
 
 .EXAMPLE
-    .\release.ps1 -TrustedSigningMetadata C:\Signing\metadata.json -Publish
+    .\release.ps1 -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+    .\release.ps1 -Publish -From .\out\release\1.2.0
 #>
 [CmdletBinding(SupportsShouldProcess = $true, DefaultParameterSetName = 'Unsigned')]
 param(
@@ -100,6 +117,10 @@ param(
     [string]$OpenSsl,
 
     [switch]$Publish,
+
+    [string]$From,
+
+    [string]$NotesHead,
 
     [switch]$Prerelease
 )
@@ -268,6 +289,64 @@ function Invoke-Sign {
     Write-Output "Signed $Path by $($signature.SignerCertificate.Subject)"
 }
 
+# The hashes in a SHA256SUMS.txt, by file name. Stops when a line is not one sha256sum writes, or when the list is not
+# of this version: TrackVice takes a signed list only for the version it names.
+function Read-Sums {
+    param(
+        [string]$Path,
+        [string]$Version
+    )
+    $list = @{}
+    $versionLines = @()
+    foreach ($raw in [System.IO.File]::ReadAllText($Path).Split("`n")) {
+        $line = $raw.TrimEnd("`r")
+        if (-not $line) {
+            continue
+        }
+        if ($line.StartsWith('#')) {
+            $versionLines += $line
+            continue
+        }
+        if ($line -notmatch '^([0-9A-Fa-f]{64}) [ *]([A-Za-z0-9._-]+)$') {
+            throw "$Path has a line that is not a hash and a file name: $line"
+        }
+        if ($list.ContainsKey($Matches[2])) {
+            throw "$Path names $($Matches[2]) twice."
+        }
+        $list[$Matches[2]] = $Matches[1].ToLowerInvariant()
+    }
+    if ($versionLines.Count -ne 1 -or $versionLines[0] -ne "# TrackVice $Version") {
+        throw "$Path is not the list of version $Version. Its last line must be: # TrackVice $Version. Run package.sh again."
+    }
+    return $list
+}
+
+# Stops unless every file has the hash the list gives it, and the list has no other file.
+function Assert-Hashes {
+    param(
+        [hashtable]$List,
+        [hashtable]$Paths,
+        [string]$Where
+    )
+    foreach ($name in $Paths.Keys) {
+        if (-not $List.ContainsKey($name)) {
+            throw "SHA256SUMS.txt does not name $name."
+        }
+        if (-not (Test-Path -Path $Paths[$name] -PathType Leaf)) {
+            throw "$name was not found in $Where."
+        }
+        $hash = (Get-FileHash -Path $Paths[$name] -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne $List[$name]) {
+            throw "$name in $Where is not the file in SHA256SUMS.txt. Expected $($List[$name]), found $hash. Nothing else is done: build and test again."
+        }
+    }
+    foreach ($name in $List.Keys) {
+        if (-not $Paths.ContainsKey($name)) {
+            throw "SHA256SUMS.txt names $name, which is not a file of a release."
+        }
+    }
+}
+
 # The public release key built into this version, or $null while src/ReleaseSignature.cs holds the placeholder.
 function Get-EmbeddedReleaseKey {
     $source = Get-Content -Path src\ReleaseSignature.cs -Raw
@@ -322,6 +401,22 @@ function Invoke-OpenSsl {
 }
 
 # Checks. These change nothing, so they also run with -WhatIf.
+
+if ($Publish -and ($PSCmdlet.ParameterSetName -ne 'Unsigned' -or $MsiPath)) {
+    throw '-Publish takes files that are built, signed and tested already. Prepare them first without -Publish, test them, then run -Publish -From out\release\<version>.'
+}
+if (-not $Publish -and ($From -or $NotesHead)) {
+    throw '-From and -NotesHead are used with -Publish.'
+}
+$headText = $null
+if ($NotesHead) {
+    $headText = [System.IO.File]::ReadAllText((Resolve-Path -Path $NotesHead).Path)
+    $headText = [regex]::Replace($headText, '(?s)<!--.*?-->', '').Trim()
+    # <version> and <What was wrong ...> are placeholders; a few HTML tags may stay.
+    if ($headText -match '<(?!/?(?:img|br|a|b|p|kbd|details|summary)\b)[A-Za-z][^>`]*>') {
+        throw "$NotesHead still has a placeholder: $($Matches[0])"
+    }
+}
 
 $git = Get-Command -Name git -ErrorAction SilentlyContinue
 if (-not $git) {
@@ -452,12 +547,15 @@ if ($PSCmdlet.ParameterSetName -ne 'Unsigned') {
         $script:timestamp = 'http://timestamp.digicert.com'
     }
 }
-else {
+elseif (-not $Publish) {
     Write-Warning 'No signing was asked for. The files will not be signed.'
 }
 
 $wixBin = $null
-if ($MsiPath) {
+if ($Publish) {
+    # Nothing is built, so WiX is not needed.
+}
+elseif ($MsiPath) {
     if (-not (Test-Path -Path $MsiPath -PathType Leaf)) {
         throw "$MsiPath was not found."
     }
@@ -495,8 +593,6 @@ if ($Publish) {
 
 Write-Output "TrackVice $version, commit $commit, product code $($info.ProductCode)"
 
-# Build and sign.
-
 $outDir = Join-Path -Path $PSScriptRoot -ChildPath "out\release\$version"
 $exe = Join-Path -Path $PSScriptRoot -ChildPath 'TrackVice.exe'
 $msi = Join-Path -Path $PSScriptRoot -ChildPath 'TrackVice.msi'
@@ -506,6 +602,149 @@ $shareScript = Join-Path -Path $PSScriptRoot -ChildPath 'agent\Install-TrackVice
 $customerScript = Join-Path -Path $PSScriptRoot -ChildPath 'agent\New-TrackViceCustomer.ps1'
 $sumsPath = Join-Path -Path $outDir -ChildPath 'SHA256SUMS.txt'
 $sigPath = Join-Path -Path $outDir -ChildPath 'SHA256SUMS.txt.sig'
+
+# The signature over the exact bytes of SHA256SUMS.txt, checked with the public half before it is kept.
+function Write-SumsSignature {
+    Remove-Item -Path $sigPath -ErrorAction SilentlyContinue
+    if (-not $ReleaseKey) {
+        return
+    }
+    $publicPem = Join-Path -Path $outDir -ChildPath 'release-key.public.pem'
+    Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-sign', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-sigopt', 'rsa_padding_mode:pkcs1', '-out', $sigPath, $sumsPath) | Out-Null
+    Invoke-OpenSsl -Arguments @('rsa', '-in', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-pubout', '-out', $publicPem) | Out-Null
+    $verified = @(Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-verify', $publicPem, '-sigopt', 'rsa_padding_mode:pkcs1', '-signature', $sigPath, $sumsPath))
+    Remove-Item -Path $publicPem -ErrorAction SilentlyContinue
+    if (-not ($verified -match 'Verified OK')) {
+        throw 'The signature of SHA256SUMS.txt did not verify.'
+    }
+    Write-Output "Signed SHA256SUMS.txt with the release key: $sigPath"
+}
+
+# The table of the files with their hashes, and the product code, under the text of the release.
+function Get-FilesText {
+    param([string[]]$Table)
+    return @('', '### SHA-256', '') + $Table + @(
+        '',
+        'Check a download with `Get-FileHash .\TrackVice.msi`, or step by step as in [SECURITY.md](https://github.com/Baldissera88/TrackVice/blob/main/SECURITY.md#checking-a-download). The hash of `TrackVice.exe` is the one `$Sha256` in the agent''s platform script needs.',
+        '',
+        '| | |',
+        '|---|---|',
+        ('| Product code | `{0}` |' -f $info.ProductCode),
+        '| Install | `msiexec /i TrackVice.msi /qn` |',
+        ('| Uninstall | `msiexec /x {0} /qn` |' -f $info.ProductCode)
+    )
+}
+
+$utf8 = New-Object System.Text.UTF8Encoding -ArgumentList $false
+
+# Publish the files that were built and tested. Nothing is built or changed here.
+
+if ($Publish) {
+    $folder = $PSScriptRoot
+    if ($From) {
+        if (-not (Test-Path -Path $From -PathType Container)) {
+            throw "$From is not a folder."
+        }
+        $folder = (Resolve-Path -Path $From).ProviderPath
+    }
+    $exe = Join-Path -Path $folder -ChildPath 'TrackVice.exe'
+    $msi = Join-Path -Path $folder -ChildPath 'TrackVice.msi'
+    $sumsPath = Join-Path -Path $folder -ChildPath 'SHA256SUMS.txt'
+    if (-not (Test-Path -Path $sumsPath -PathType Leaf)) {
+        throw "$sumsPath was not found. Build and test the files with package.sh first."
+    }
+    # The scripts are the ones of this commit: the tree is clean, and their hashes must be in the list too.
+    $published = @{
+        'TrackVice.exe'                    = $exe
+        'TrackVice.msi'                    = $msi
+        'Install-TrackViceAgent.ps1'       = $agentScript
+        'Install-TrackViceAgent-Links.ps1' = $linksScript
+        'Install-TrackViceAgent-Share.ps1' = $shareScript
+        'New-TrackViceCustomer.ps1'        = $customerScript
+    }
+    $list = Read-Sums -Path $sumsPath -Version $version
+    Assert-Hashes -List $list -Paths $published -Where $folder
+
+    $exeVersion = [System.Reflection.AssemblyName]::GetAssemblyName($exe).Version.ToString()
+    if ($exeVersion -ne "$version.0") {
+        throw "$exe is version $exeVersion, not $version."
+    }
+    $msiVersion = Get-MsiProperty -Path $msi -Name ProductVersion
+    $msiCode = Get-MsiProperty -Path $msi -Name ProductCode
+    if ($msiVersion -ne $version -or $msiCode -ne $info.ProductCode) {
+        throw "$msi has version $msiVersion and product code $msiCode. TrackVice.wxs has $version and $($info.ProductCode)."
+    }
+    Write-Output "The files in $folder have the hashes in SHA256SUMS.txt."
+
+    $table = @('| File | SHA-256 |', '|---|---|')
+    foreach ($name in ($published.Keys | Sort-Object)) {
+        $table += ('| `{0}` | `{1}` |' -f $name, $list[$name].ToUpperInvariant())
+    }
+    $head = $info.Notes
+    if ($headText) {
+        $head = $headText
+    }
+    $notesPath = Join-Path -Path $outDir -ChildPath 'release-notes.md'
+
+    if ($PSCmdlet.ShouldProcess("$repoUrl/releases/tag/$tag", 'Create the GitHub release')) {
+        New-Item -Path $outDir -ItemType Directory -Force | Out-Null
+        [System.IO.File]::WriteAllText($notesPath, ((@($head) + (Get-FilesText -Table $table)) -join "`n") + "`n", $utf8)
+        Write-SumsSignature
+
+        # A draft first: nobody sees it until its files are downloaded again and compared.
+        $ghArgs = @('release', 'create', $tag, $exe, $msi, $sumsPath, $agentScript, $linksScript, $shareScript, $customerScript, '--draft', '--title', "TrackVice $version", '--notes-file', $notesPath, '--target', $commit)
+        if ($ReleaseKey) {
+            # The signature of SHA256SUMS.txt. gh takes files after the options too.
+            if (-not (Test-Path -Path $sigPath -PathType Leaf)) {
+                throw "$sigPath was not found."
+            }
+            $ghArgs += $sigPath
+        }
+        if ($Prerelease) {
+            $ghArgs += '--prerelease'
+        }
+        & gh @ghArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed with exit code $LASTEXITCODE."
+        }
+
+        $check = Join-Path -Path $env:TEMP -ChildPath ('trackvice-release-' + [guid]::NewGuid().ToString('N'))
+        New-Item -Path $check -ItemType Directory | Out-Null
+        try {
+            & gh release download $tag --dir $check
+            if ($LASTEXITCODE -ne 0) {
+                throw "The draft release $tag was made, but its files could not be downloaded again. It is not public. Look at $repoUrl/releases."
+            }
+            $downloaded = @{}
+            foreach ($name in $published.Keys) {
+                $downloaded[$name] = Join-Path -Path $check -ChildPath $name
+            }
+            Assert-Hashes -List (Read-Sums -Path (Join-Path -Path $check -ChildPath 'SHA256SUMS.txt') -Version $version) -Paths $downloaded -Where 'the draft release'
+            $same = @('SHA256SUMS.txt')
+            $local = @{ 'SHA256SUMS.txt' = $sumsPath; 'SHA256SUMS.txt.sig' = $sigPath }
+            if ($ReleaseKey) {
+                $same += 'SHA256SUMS.txt.sig'
+            }
+            foreach ($name in $same) {
+                if ((Get-FileHash -Path (Join-Path -Path $check -ChildPath $name)).Hash -ne (Get-FileHash -Path $local[$name]).Hash) {
+                    throw "$name in the draft release is not the one that was uploaded. The release is not public."
+                }
+            }
+        }
+        finally {
+            Remove-Item -Path $check -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        & gh release edit $tag --draft=false
+        if ($LASTEXITCODE -ne 0) {
+            throw "The draft release $tag is complete and checked, but could not be made public (exit code $LASTEXITCODE). Publish it at $repoUrl/releases."
+        }
+        Write-Output "Created $repoUrl/releases/tag/$tag, with files that were downloaded again and compared."
+    }
+    Remove-Item -Path Env:\TV_RELEASE_KEY_PASS -ErrorAction SilentlyContinue
+    return
+}
+
+# Prepare: build and sign.
 
 if ($PSCmdlet.ShouldProcess('TrackVice.exe', 'Build with build.ps1')) {
     & (Join-Path -Path $PSScriptRoot -ChildPath 'build.ps1')
@@ -562,26 +801,11 @@ if ($PSCmdlet.ShouldProcess($outDir, 'Write SHA256SUMS.txt and release-notes.md'
         $table += ('| `{0}` | `{1}` |' -f $file.Name, $hash)
     }
 
-    $notes = @(
-        $info.Notes,
-        '',
-        '### Files',
-        ''
-    ) + $table + @(
-        '',
-        'Check a download with `Get-FileHash .\TrackVice.msi`. The hash of `TrackVice.exe` is the one `$Sha256` in the agent''s platform script needs.',
-        '',
-        '| | |',
-        '|---|---|',
-        ('| Product code | `{0}` |' -f $info.ProductCode),
-        '| Install | `msiexec /i TrackVice.msi /qn` |',
-        ('| Uninstall | `msiexec /x {0} /qn` |' -f $info.ProductCode)
-    )
+    $notes = @($info.Notes) + (Get-FilesText -Table $table)
 
     # The version, signed with the hashes when there is a release key: TrackVice installs a signed list only for the
     # version it names (src/ReleaseSignature.cs, VersionLine). sha256sum -c skips the line with a warning.
     $sums += "# TrackVice $version"
-    $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList $false
     [System.IO.File]::WriteAllText($sumsPath, (($sums -join "`n") + "`n"), $utf8)
     [System.IO.File]::WriteAllText((Join-Path -Path $outDir -ChildPath 'release-notes.md'), (($notes -join "`n") + "`n"), $utf8)
 
@@ -589,50 +813,13 @@ if ($PSCmdlet.ShouldProcess($outDir, 'Write SHA256SUMS.txt and release-notes.md'
         Write-Output ('{0}  {1}' -f $file.Hash, $file.Name)
     }
 
-    # The signature over the exact bytes of SHA256SUMS.txt, checked with the public half before it is kept.
-    Remove-Item -Path $sigPath -ErrorAction SilentlyContinue
-    if ($ReleaseKey) {
-        $publicPem = Join-Path -Path $outDir -ChildPath 'release-key.public.pem'
-        Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-sign', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-sigopt', 'rsa_padding_mode:pkcs1', '-out', $sigPath, $sumsPath) | Out-Null
-        Invoke-OpenSsl -Arguments @('rsa', '-in', $ReleaseKey, '-passin', 'env:TV_RELEASE_KEY_PASS', '-pubout', '-out', $publicPem) | Out-Null
-        $verified = @(Invoke-OpenSsl -Arguments @('dgst', '-sha256', '-verify', $publicPem, '-sigopt', 'rsa_padding_mode:pkcs1', '-signature', $sigPath, $sumsPath))
-        Remove-Item -Path $publicPem -ErrorAction SilentlyContinue
-        if (-not ($verified -match 'Verified OK')) {
-            throw 'The signature of SHA256SUMS.txt did not verify.'
-        }
-        Write-Output "Signed SHA256SUMS.txt with the release key: $sigPath"
+    # The files beside their list, so a later build in this folder does not replace what is tested.
+    foreach ($file in $files) {
+        Copy-Item -Path $file.Path -Destination (Join-Path -Path $outDir -ChildPath $file.Name) -Force
     }
+    Write-SumsSignature
     Write-Output "Wrote $outDir"
 }
 Remove-Item -Path Env:\TV_RELEASE_KEY_PASS -ErrorAction SilentlyContinue
 
-# Publish.
-
-if ($Publish) {
-    $notesPath = Join-Path -Path $outDir -ChildPath 'release-notes.md'
-    $ghArgs = @('release', 'create', $tag, $exe, $msi, $sumsPath, $agentScript, $linksScript, $shareScript, $customerScript, '--title', "TrackVice $version", '--notes-file', $notesPath, '--target', $commit)
-    if ($ReleaseKey) {
-        # The signature of SHA256SUMS.txt. gh takes files after the options too.
-        if (-not (Test-Path -Path $sigPath -PathType Leaf)) {
-            throw "$sigPath was not found."
-        }
-        $ghArgs += $sigPath
-    }
-    if ($Prerelease) {
-        $ghArgs += '--prerelease'
-    }
-    if ($PSCmdlet.ShouldProcess("$repoUrl/releases/tag/$tag", 'Create the GitHub release')) {
-        # TrackVice installs an update only when SHA256SUMS.txt in the release lists the file with the same hash.
-        if (-not (Test-Path -Path $sumsPath -PathType Leaf)) {
-            throw "$sumsPath was not found."
-        }
-        & gh @ghArgs
-        if ($LASTEXITCODE -ne 0) {
-            throw "gh release create failed with exit code $LASTEXITCODE."
-        }
-        Write-Output "Created $repoUrl/releases/tag/$tag"
-    }
-}
-else {
-    Write-Output 'Not published. Check the files, then run again with -Publish.'
-}
+Write-Output "Not published. Test the files in $outDir, then run: .\release.ps1 -Publish -From .\out\release\$version"
