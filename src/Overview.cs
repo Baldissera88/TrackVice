@@ -803,6 +803,8 @@ namespace TrackVice
         public readonly List<OverviewDevice> Devices = new List<OverviewDevice>();
         public DeployCounts Counts = new DeployCounts();
         public bool HasAgents, HasSccm;
+        // Set when a customer has more devices than are read in full: which numbers cover only the newest ones. Else null.
+        public string NewestOnly;
         // The sources were read at least once (the snapshot came from a read, not from the settings).
         public bool Read;
 
@@ -868,6 +870,7 @@ namespace TrackVice
                 data.Week.Runs = CustomerReportBatch.Count(runs);
                 data.Today.Runs = CustomerReportBatch.Count(runs.FindAll(delegate (BatchRow r) { return (r.StartUtc ?? r.Dev.D.LastUtc) >= todayStartUtc; }));
             }
+            data.NewestOnly = NewestOnlyText(data.Devices);
             data.Counts = OverviewCounts.Build(snap, f, nowUtc, todayStartUtc);
             Average(data.Week, nowUtc);
             Average(data.Today, nowUtc);
@@ -882,6 +885,24 @@ namespace TrackVice
                 return c != 0 ? c : b.Level.CompareTo(a.Level);
             });
             return data;
+        }
+
+        // The sessions of the newest MaxSessions devices of a customer are read; of older ones only the list is known.
+        public static string NewestOnlyText(IEnumerable<OverviewDevice> devices)
+        {
+            Dictionary<string, int[]> n = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (OverviewDevice o in devices)
+            {
+                if (o.Kind != OverviewKinds.Agents) continue;
+                int[] c;
+                if (!n.TryGetValue(o.Customer ?? "", out c)) n[o.Customer ?? ""] = c = new int[2];
+                c[o.S != null ? 0 : 1]++;
+            }
+            List<string> names = new List<string>();
+            foreach (KeyValuePair<string, int[]> k in n)
+                if (k.Value[0] + k.Value[1] > OverviewLoader.MaxSessions && k.Value[1] > 0) names.Add(k.Key.Length == 0 ? "a customer with no name" : k.Key);
+            if (names.Count == 0) return null;
+            return "Only the newest " + OverviewLoader.MaxSessions + " devices of " + string.Join(", ", names.ToArray()) + " are read in full: the slowest and most failing steps, findings and percentages cover those, and older devices are counted from the list.";
         }
 
         public const string ReplacedText = "Replaced by a newer deployment";

@@ -120,6 +120,13 @@ namespace TrackVice
             return (diff > 0 ? "+" : "\u2212") + Math.Abs(diff) + " pts against " + Before(r);
         }
 
+        // The same for the card, which says the runs too: "+22 pts vs before".
+        static string ShortDelta(CustomerReportBatch.Numbers now, CustomerReportBatch.Numbers before)
+        {
+            int diff = (int)Math.Round(now.Rate) - (int)Math.Round(before.Rate);
+            return diff == 0 ? "same as before" : (diff > 0 ? "+" : "\u2212") + Math.Abs(diff) + " pts vs before";
+        }
+
         // "4 min faster" or "4 min slower". Empty when either span has no median time.
         public static string TimeDelta(CustomerReportBatch.Numbers now, CustomerReportBatch.Numbers before, TimeRange r, out int level)
         {
@@ -169,7 +176,7 @@ namespace TrackVice
             k2.Link = now != null && now.Failed + now.WithFailures > 0;
             int lv;
             string rd = RateDelta(now, before, r, out lv);
-            k2.Delta = done == 0 ? "Nothing finished" : now.RunsText + (rd.Length > 0 ? " \u00b7 " + rd : "");
+            k2.Delta = done == 0 ? "Nothing finished" : now.RunsText + (rd.Length > 0 ? " \u00b7 " + ShortDelta(now, before) : "");
             k2.Level = lv;
             l.Add(k2);
 

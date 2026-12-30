@@ -882,7 +882,7 @@ namespace TrackVice
                 kpi.Cells.Add(c);
             }
             kpi.Invalidate();
-            partial.Set(report != null ? OverviewRange.PartialLine(report) : "", 2);
+            partial.Set(((report != null ? OverviewRange.PartialLine(report) : "") + (data != null && data.NewestOnly != null ? " " + data.NewestOnly : "")).Trim(), 2);
 
             int nowN = data.Now.Count;
             nowHead.Visible = has;

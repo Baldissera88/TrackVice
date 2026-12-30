@@ -184,6 +184,20 @@ namespace TrackVice
 
     public static class WallModel
     {
+        // "Installing Contoso VPN Client". A step of a task sequence says itself what it does: "Install Microsoft 365 Apps".
+        public static string Doing(Item i)
+        {
+            if ((i.PhaseKey ?? "").StartsWith("ts:", StringComparison.Ordinal)) return i.DisplayName;
+            return States.Label(i.State) + " " + i.DisplayName;
+        }
+
+        // The same of an upload of an older agent: "Installing Install Microsoft 365 Apps".
+        static string NoDouble(string current)
+        {
+            const string twice = "Installing Install ";
+            return current != null && current.StartsWith(twice, StringComparison.Ordinal) ? current.Substring(11) : current;
+        }
+
         // When the last item of a session ended, or null while anything still runs or waits.
         public static DateTime? Ended(Session s)
         {
@@ -230,7 +244,7 @@ namespace TrackVice
             t.Device = Str(e, "computer") ?? Txt.Clean(Txt.FileName(e.Name), Session.MaxName, false);
             t.Kind = Str(e, "kind");
             t.Profile = Str(e, "profile");
-            t.Current = Str(e, "current");
+            t.Current = NoDouble(Str(e, "current"));
             t.Names = Str(e, "names");
             t.User = Str(e, "username") ?? Str(e, "user");
             t.Version = Str(e, "version");

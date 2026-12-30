@@ -939,7 +939,7 @@ namespace TrackVice
                 double maxAvg = 1, maxFail = 1;
                 foreach (StepStat s in d.Slowest) maxAvg = Math.Max(maxAvg, s.AvgSeconds);
                 foreach (StepStat s in d.FailingMost) maxFail = Math.Max(maxFail, s.Failed);
-                if (d.Slowest.Count > 0) period.Rows.Add(Head("Slowest steps"));
+                if (d.Slowest.Count > 0) period.Rows.Add(Head(d.NewestOnly != null ? "Slowest steps, newest " + OverviewLoader.MaxSessions + " devices" : "Slowest steps"));
                 int rank = 0;
                 foreach (StepStat s in d.Slowest)
                 {
@@ -952,7 +952,7 @@ namespace TrackVice
                     r.Tag = s;
                     period.Rows.Add(r);
                 }
-                if (d.FailingMost.Count > 0) period.Rows.Add(Head("Fail most"));
+                if (d.FailingMost.Count > 0) period.Rows.Add(Head(d.NewestOnly != null ? "Fail most, newest " + OverviewLoader.MaxSessions + " devices" : "Fail most"));
                 rank = 0;
                 foreach (StepStat s in d.FailingMost)
                 {

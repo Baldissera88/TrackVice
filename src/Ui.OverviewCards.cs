@@ -202,7 +202,7 @@ namespace TrackVice
             g.SmoothingMode = SmoothingMode.AntiAlias;
             RectangleF r = new RectangleF(box.X + w / 2, box.Y + w / 2, box.Width - w, box.Height - w);
             using (Pen t = new Pen(track, w)) g.DrawEllipse(t, r);
-            float sweep = percent.HasValue ? (float)(Math.Max(0, Math.Min(100, percent.Value)) * 3.6) : 70f;
+            float sweep = percent.HasValue ? (float)(Math.Max(0, Math.Min(100, percent.Value)) * 3.6) : 0f;
             if (sweep >= 359.5f) sweep = 359.5f;
             if (sweep > 0)
                 using (Pen p = new Pen(c, w))

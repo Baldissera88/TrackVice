@@ -713,7 +713,7 @@ namespace TrackVice
             Item cur = null;
             foreach (Item i in s.Items)
                 if (States.IsActive(i.State) && i.Key != SccmFeed.RunKey && (cur == null || i.LastUtc > cur.LastUtc)) cur = i;
-            if (cur != null) m["current"] = Txt.Short(States.Label(cur.State) + " " + cur.DisplayName, 120);
+            if (cur != null) m["current"] = Txt.Short(WallModel.Doing(cur), 120);
             DateTime? first = s.FirstUtc;
             if (first.HasValue) m["started"] = Iso(first.Value);
             DateTime? ended = WallModel.Ended(s);

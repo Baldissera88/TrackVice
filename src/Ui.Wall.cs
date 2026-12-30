@@ -645,13 +645,13 @@ namespace TrackVice
             int y = r.Y + p;
             Rectangle ic = IconRect(r);
             StateLook.Icon(g, IconState(t.State), new RectangleF(ic.X + 2, ic.Y + 2, ic.Width - 4, ic.Height - 4), T, spin);
-            Draw.Text(g, t.Device, name, new Rectangle(x, y, ic.X - Dpi.S(10) - x, name.Height + 2), T.Text, Draw.Line);
+            Draw.Text(g, Fit.Text(t.Device, name, ic.X - Dpi.S(10) - x), name, new Rectangle(x, y, ic.X - Dpi.S(10) - x, name.Height + 2), T.Text, Draw.Line);
             y += name.Height + Dpi.S(2);
             // Whose device it is and what it deploys. The customer is left out where the device name starts with it.
             string who = t.User ?? "";
             if (Customer.Length > 0 && (t.Device == null || !t.Device.StartsWith(Customer, StringComparison.OrdinalIgnoreCase))) who = Customer + (who.Length > 0 ? " · " : "") + who;
             if (t.Deployment.Length > 0) who += (who.Length > 0 ? " · " : "") + t.Deployment;
-            Draw.Text(g, who, small, new Rectangle(x, y, w, small.Height + 2), T.Text2, Draw.Line);
+            Draw.Text(g, Fit.Text(who, small, w), small, new Rectangle(x, y, w, small.Height + 2), T.Text2, Draw.Line);
             y += small.Height;
 
             // The big percent, with the time left above a thick bar beside it.
@@ -689,7 +689,7 @@ namespace TrackVice
             string count = t.Known.HasValue && t.Items > 0 && t.State != WallState.Finished ? t.Done + " of " + t.Items : "";
             int cw = count.Length > 0 ? Draw.Measure(count, mid).Width + Dpi.S(4) : 0;
             Color lc = t.State == WallState.Failed ? T.ErrFg : t.State == WallState.Silent ? T.WarnFg : t.State == WallState.Finished ? T.OkFg : T.Text;
-            Draw.Text(g, line, mid, new Rectangle(x, curY, w - cw - Dpi.S(10), mid.Height + 2), lc, Draw.Line);
+            Draw.Text(g, Fit.Text(line, mid, w - cw - Dpi.S(10)), mid, new Rectangle(x, curY, w - cw - Dpi.S(10), mid.Height + 2), lc, Draw.Line);
             if (cw > 0) Draw.Text(g, count, mid, new Rectangle(r.Right - p - cw, curY, cw, mid.Height + 2), T.Text3, Draw.Line | TextFormatFlags.Right);
 
             TimeSpan? el = t.Elapsed(now);

@@ -156,7 +156,7 @@ namespace TrackVice
                             int? p = DevicePercent.Of(o, nowUtc);
                             string how = p.HasValue ? p.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + " %" : DevicePercent.StepText(o.S, nowUtc).ToLowerInvariant();
                             int failed = TsOutcome.Failing(o.S);
-                            return ("Deploying " + how).TrimEnd() + (failed > 0 ? ", " + failed.ToString(System.Globalization.CultureInfo.InvariantCulture) + " failed" : "");
+                            return (p.HasValue || how.Length == 0 ? "Deploying " + how : "Deploying, " + how).TrimEnd() + (failed > 0 ? ", " + failed.ToString(System.Globalization.CultureInfo.InvariantCulture) + " failed" : "");
                         }
                         catch (Exception) { }
                     }
