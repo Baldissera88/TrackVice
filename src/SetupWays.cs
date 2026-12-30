@@ -662,6 +662,29 @@ namespace TrackVice
                 && string.Equals(x.ScriptTenant, (signedTenant ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
+        // Which customers each sign-in that is held can be asked about: those whose script this PC added in the tenant of that
+        // sign-in. A tenant is asked once, and a sign-in whose tenant cannot be read is left out. tenantOf gives the tenant ID.
+        public static List<LiveCheck> LiveChecks(List<CustomerWay> all, List<WebSignIn> held, Func<WebSignIn, string> tenantOf)
+        {
+            List<LiveCheck> r = new List<LiveCheck>();
+            if (all == null || held == null) return r;
+            foreach (WebSignIn s in held)
+            {
+                string tenant;
+                try { tenant = (tenantOf(s) ?? "").Trim(); }
+                catch (Exception) { continue; }
+                if (tenant.Length == 0 || r.Exists(delegate (LiveCheck c) { return string.Equals(c.Tenant, tenant, StringComparison.OrdinalIgnoreCase); })) continue;
+                List<CustomerWay> check = all.FindAll(delegate (CustomerWay x) { return CanCheckIntune(x, tenant); });
+                if (check.Count == 0) continue;
+                LiveCheck one = new LiveCheck();
+                one.SignIn = s;
+                one.Tenant = tenant;
+                one.Customers = check;
+                r.Add(one);
+            }
+            return r;
+        }
+
         // What the live check found: the script of that name in Intune is still the one this PC added.
         public static bool? IntuneThere(CustomerWay x, string signedTenant, string foundScriptId)
         {
@@ -678,6 +701,14 @@ namespace TrackVice
         {
             return x != null && x.Ts;
         }
+    }
+
+    // One look at Intune with a sign-in that is held: its tenant, and the customers whose script was added there.
+    public sealed class LiveCheck
+    {
+        public WebSignIn SignIn;
+        public string Tenant = "";
+        public List<CustomerWay> Customers = new List<CustomerWay>();
     }
 
     // ---------- the run's part of the ways ----------
