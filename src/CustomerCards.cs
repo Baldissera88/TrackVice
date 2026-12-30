@@ -20,6 +20,9 @@ namespace TrackVice
         public string DevicesLabelShort = "Devices";
         public string Agents = "–", Keep = "", Live = "Off";
         public string Note = "";
+        // "Not reached, last seen 10:42. Asked again at 10:50." when the customer's storage, share or site did not answer
+        // at the last read, else "". It is the note when there is nothing to fix.
+        public string NotReached = "";
         // The note is the first thing to fix, not just a remark.
         public bool NoteIsProblem;
         public CardAction Action = CardAction.None;
@@ -191,6 +194,15 @@ namespace TrackVice
             else if (older > 0) k.Note = Plural(older, "device runs", "devices run") + " an older agent. None has missed its update yet.";
             else if (agents > 0) k.Note = Plural(agents, "device is", "devices are") + " on the newest agent.";
             else k.Note = "Nothing to fix.";
+
+            // Its storage, share or site did not answer: the card says so, with the time of the last good read, and
+            // what is shown is from then. Nothing to fix in TrackVice, so it is no problem of the card.
+            SourceReach nr = snap != null ? snap.NotReachedOf(c.Name) : null;
+            if (nr != null)
+            {
+                k.NotReached = nr.Text(nowUtc);
+                if (fix.Count == 0) k.Note = k.NotReached;
+            }
 
             if (action == CardAction.None)
             {

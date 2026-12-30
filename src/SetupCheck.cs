@@ -257,6 +257,27 @@ namespace TrackVice
         // in its own Azure (Retention.SessionDays), or 30 elsewhere.
         public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc)
         {
+            return RetentionLine(place, sessions, days, nowUtc, null);
+        }
+
+        // cleaned: what the clean-up of a file share did just before the listing (ShareCleanUp), or null. A share has no
+        // rule that deletes old uploads, so Check my setup deletes them itself, from this PC.
+        public const string ShareCleanNote = " A file share has no rule of its own: TrackVice deletes older uploads from this PC each time Check my setup runs for the customer.";
+
+        public static CheckLine RetentionLine(string place, List<StoreEntry> sessions, int days, DateTime nowUtc, ShareCleanResult cleaned)
+        {
+            if (place == PlaceShare && cleaned != null && sessions != null)
+            {
+                if (days <= 0) days = StorageSecurity.DefaultDays;
+                if (cleaned.Failed > 0)
+                    return CheckLine.Make(Retention, CheckLevel.Warn, "Old uploads are kept", cleaned.Text() + " They hold device names, users and logs. Give your account the right to delete files in sessions and logs on the share and run Check my setup again, or delete files older than " + days + " days there on the file server.", "", "");
+                if (cleaned.Deleted > 0)
+                    return CheckLine.Make(Retention, CheckLevel.Good, "Old uploads are deleted", cleaned.Text() + " Uploads are kept " + days + " days." + ShareCleanNote, "", "");
+                CheckLine plain = RetentionLine(place, sessions, days, nowUtc, null);
+                if (plain != null && plain.Level == CheckLevel.Good) return CheckLine.Make(Retention, CheckLevel.Good, plain.Title, plain.Detail + ShareCleanNote, "", "");
+                return plain;
+            }
+
             if (place == null || sessions == null) return null;
             DateTime oldest = DateTime.MaxValue;
             int n = 0;

@@ -165,8 +165,42 @@ namespace TrackVice
                 LocalFiles.Write(path, text, encoding);
                 known = text;
                 waiting.Clear();
+                KeptFileProblems.Worked(path);
+            }
+            // The change stays in memory and is written with the next one. The person is told once (a full disk, a
+            // folder that is read-only): closing TrackVice before it can be written loses it.
+            catch (Exception ex) { KeptFileProblems.Failed(path, ex); }
+        }
+    }
+
+    // Says once per file that it could not be saved, and no more until a write of it has worked again.
+    public static class KeptFileProblems
+    {
+        // Where the text goes: the status line of the window. May be called from any thread.
+        public static Action<string> Say;
+        static readonly HashSet<string> told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public static string Text(string path, Exception ex)
+        {
+            string reason = ex == null ? "" : (ex.Message ?? "").Replace("\r", " ").Replace("\n", " ").Trim().TrimEnd('.');
+            if (ex is IOException && UploadFaults.IsDiskFull((IOException)ex)) reason = "the disk is full";
+            return Path.GetFileName(path) + " could not be saved" + (reason.Length > 0 ? ": " + reason : "") + ". The change is kept while TrackVice is open and saved as soon as the file can be written; it is lost if TrackVice is closed before that.";
+        }
+
+        public static void Failed(string path, Exception ex)
+        {
+            try
+            {
+                lock (told) { if (!told.Add(path ?? "")) return; }
+                Action<string> say = Say;
+                if (say != null) say(Text(path, ex));
             }
             catch (Exception) { }
+        }
+
+        public static void Worked(string path)
+        {
+            lock (told) told.Remove(path ?? "");
         }
     }
 }

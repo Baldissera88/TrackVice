@@ -34,6 +34,9 @@ namespace TrackVice
         public string Stamp;
         // The size of the upload as the listing says it, or 0.
         public long Size;
+        // The version the store itself gives each write of the upload (an ETag of Azure or a receiver), or null: a
+        // folder has none of its own. The device cannot choose it, so the same one means the same upload.
+        public string StoreTag;
 
         // The source has had no news of it for long, or a newer deployment replaced it: its time stops at the last news.
         public bool Stopped;

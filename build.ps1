@@ -25,6 +25,12 @@ Set-Location -Path $PSScriptRoot
 
 $sources = @(Get-ChildItem -Path src -Filter *.cs | Sort-Object -Property Name | ForEach-Object { 'src\' + $_.Name })
 
+# The day of the build goes into the exe (src\BuildInfo.cs reads it), in UTC and in English.
+$buildDate = [DateTime]::UtcNow.ToString('d MMMM yyyy', [Globalization.CultureInfo]::InvariantCulture)
+New-Item -ItemType Directory -Path out -Force | Out-Null
+Set-Content -Path 'out\BuildDate.cs' -Value ('[assembly: System.Reflection.AssemblyMetadata("BuildDate", "' + $buildDate + '")]') -Encoding UTF8
+$sources += 'out\BuildDate.cs'
+
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -Path $csc)) {
     $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'

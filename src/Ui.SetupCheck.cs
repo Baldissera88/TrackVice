@@ -289,6 +289,7 @@ namespace TrackVice
                 if (customer.LiveOn && !liveDemo) { try { pageUrl = secrets.Load(LiveViewService.PageSecret(customer.Name)); } catch (Exception) { } }
 
                 List<StoreEntry> sessions = null;
+                ShareCleanResult shareCleaned = null;
                 Exception storeError = null;
                 List<AccessPolicy> policies = null;
                 SecurityCheck sec = null;
@@ -305,6 +306,13 @@ namespace TrackVice
                 CheckWork.Run(!demo,
                     delegate
                     {
+                        // A file share: uploads older than the customer's days kept are deleted first, from this PC, as a
+                        // lifecycle rule does for storage in Azure (ShareCleanUp). Never in a demo.
+                        if (!demo && place == SetupCheck.PlaceShare)
+                        {
+                            try { shareCleaned = ShareCleanUp.Run(customer.AgentLocation.Trim(), Retention.SessionDays(customer), DateTime.UtcNow); }
+                            catch (Exception) { shareCleaned = null; }
+                        }
                         try
                         {
                             ISessionStore store = openStore();
@@ -401,7 +409,7 @@ namespace TrackVice
                 if (stopped != null) got.Add(stopped);
                 CheckLine clocks = SetupCheck.DeviceClockLine(sessions, now);
                 if (clocks != null) got.Add(clocks);
-                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : place == SetupCheck.PlaceAzure ? Retention.SessionDays(customer) : StorageSecurity.DefaultDays, now);
+                CheckLine kept = SetupCheck.RetentionLine(place, sessions, place == SetupCheck.PlaceOwn && own != null ? own.RetentionDays : place == SetupCheck.PlaceAzure || place == SetupCheck.PlaceShare ? Retention.SessionDays(customer) : StorageSecurity.DefaultDays, now, shareCleaned);
                 if (kept != null) got.Add(kept);
                 CheckLine rulesLine = SetupCheck.KeptRulesLine(customer, place, keptRules, keptError);
                 if (rulesLine != null) got.Add(rulesLine);

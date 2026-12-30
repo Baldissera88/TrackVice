@@ -59,6 +59,35 @@ namespace TrackVice
             return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n > 0 ? n : 0;
         }
 
+        // The agent's registry value with the time of its last cycle, written every few minutes.
+        public const string SeenValue = "SeenUtc";
+        public const long SeenEveryMs = 5 * 60000L;
+        // An agent that ran for less than this before the clock was set has seen no real time pass.
+        public static readonly TimeSpan NewAgent = TimeSpan.FromHours(24);
+
+        // The clock was set by this much (ClockJump): no time passed, so the times the agent counts from move with it.
+        public void Moved(TimeSpan by)
+        {
+            InstalledUtc = Agent.Shift(InstalledUtc, by);
+            if (DoneUtc.HasValue) DoneUtc = Agent.Shift(DoneUtc.Value, by);
+        }
+
+        // How far the clock was set while the agent did not run, as far as that can be known. Back: the last cycle is in
+        // the future by more than a day. Forward: an agent that had run for less than a day and has no finished
+        // deployment finds its longest stay over at the next start: a device from the shelf whose clock was set during a
+        // restart of the setup, not one that was followed for 30 days. Zero for everything else, and for agents before
+        // 3.1.6, which did not write the time of their last cycle.
+        public static TimeSpan RestartJump(DateTime startedUtc, DateTime? seenUtc, DateTime? doneUtc, DateTime nowUtc, string maxDays)
+        {
+            if (!seenUtc.HasValue) return TimeSpan.Zero;
+            if (seenUtc.Value - nowUtc > TimeSpan.FromDays(1)) return nowUtc - seenUtc.Value;
+            int days = Int(maxDays);
+            days = days > 0 ? Math.Min(days, CustomerCode.MaxDaysLimit) : DefaultMaxDays;
+            bool fresh = seenUtc.Value >= startedUtc && seenUtc.Value - startedUtc < NewAgent;
+            if (!doneUtc.HasValue && fresh && nowUtc >= startedUtc.AddDays(days)) return nowUtc - seenUtc.Value;
+            return TimeSpan.Zero;
+        }
+
         public DateTime LimitUtc
         {
             get { return InstalledUtc.AddDays(MaxDays); }

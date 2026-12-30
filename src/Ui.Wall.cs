@@ -134,7 +134,7 @@ namespace TrackVice
                 refresher.Start();
                 clock.Start();
             });
-            FormClosed += delegate { refresher.Dispose(); clock.Stop(); hide.Stop(); offlineBinding.Dispose(); };
+            FormClosed += delegate { KeepDisplayOn(false); refresher.Dispose(); clock.Stop(); hide.Stop(); offlineBinding.Dispose(); };
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -202,9 +202,22 @@ namespace TrackVice
             Invalidate(true);
         }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern uint SetThreadExecutionState(uint flags);
+
+        // While the wall is full screen Windows is asked to keep the display on, so a wall screen does not go dark after
+        // the minutes of the power plan. As a window, and once it is closed, the power plan decides again.
+        void KeepDisplayOn(bool on)
+        {
+            const uint Continuous = 0x80000000, DisplayRequired = 0x00000002;
+            try { SetThreadExecutionState(on ? Continuous | DisplayRequired : Continuous); }
+            catch (Exception) { }
+        }
+
         // Full screen covers the whole screen without a border. Otherwise it is a normal window.
         void SetFull(bool on)
         {
+            KeepDisplayOn(on);
             Screen sc = Screen.FromPoint(new Point(Left + Width / 2, Top + Height / 2));
             if (on)
             {
@@ -481,15 +494,31 @@ namespace TrackVice
         }
 
         // l is what the filters show; everything is every device of the wall, which the time left learns from.
+        // Every device that passes the filters; shown is the page of them that is on the screen (WallPages).
+        List<WallTile> filtered = new List<WallTile>();
+        int page, pages = 1, pageSeconds;
+
         public void SetTiles(List<WallTile> l, List<WallTile> everything)
         {
             WallTile keep = hot >= 0 && hot < shown.Count ? shown[hot] : null;
-            shown = l;
+            filtered = l;
             all = everything ?? l;
             foreach (WallTile wt in l) EaseTo(wt);
-            hot = keep == null ? -1 : l.IndexOf(keep);
+            TakePage();
+            hot = keep == null ? -1 : shown.IndexOf(keep);
             Lay();
             Invalidate();
+        }
+
+        // The devices of the page that is shown: as many as fit the screen at the smallest tile size.
+        void TakePage()
+        {
+            int w = Width - Pad * 2, h = Height - Pad - Dpi.S(16);
+            WallGrid g = WallGrid.Fit(filtered.Count, w, h, Dpi.S(MinW), Dpi.S(BaseH), Dpi.S(MinH), Dpi.S(16));
+            pages = WallPages.Count(filtered.Count, g.Shown);
+            int from, count;
+            WallPages.Slice(filtered.Count, g.Shown, ref page, out from, out count);
+            shown = pages <= 1 ? filtered : filtered.GetRange(from, count);
         }
 
         // The bar of a tile eases to its new value instead of jumping.
@@ -519,6 +548,14 @@ namespace TrackVice
         // Once a second: the times in every tile move on.
         public void Tick()
         {
+            // More devices than tiles: the next page every 15 seconds, but not while the pointer rests on a tile.
+            if (pages > 1 && hot < 0 && ++pageSeconds >= WallPages.Seconds)
+            {
+                pageSeconds = 0;
+                page = (page + 1) % pages;
+                TakePage();
+                Lay();
+            }
             Invalidate();
         }
 
@@ -562,6 +599,7 @@ namespace TrackVice
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            TakePage();
             Lay();
             Invalidate();
         }
@@ -615,9 +653,9 @@ namespace TrackVice
             DateTime now = DateTime.UtcNow;
             for (int i = 0; i < rects.Count && i < shown.Count; i++)
                 if (e.ClipRectangle.IntersectsWith(rects[i])) PaintTile(g, shown[i], rects[i], i == hot, now);
-            if (grid != null && grid.Hidden > 0)
+            if (pages > 1)
             {
-                string more = grid.Hidden + " more device" + (grid.Hidden == 1 ? " does" : "s do") + " not fit. Use the filters or the search to see them.";
+                string more = WallPages.Text(page, pages, filtered.Count);
                 Draw.Text(g, more, Fonts.Ui, new Rectangle(Pad, Height - Dpi.S(26), Width - Pad * 2, Dpi.S(20)), T.Text3, Draw.Line | TextFormatFlags.Right);
             }
         }

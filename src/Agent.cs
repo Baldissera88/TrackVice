@@ -271,34 +271,95 @@ namespace TrackVice
             File.Move(tmp, path);
         }
 
+        // The summary of an upload as its .meta file had it, kept by the size and time of that file: a list of 2,000
+        // uploads on a share then opens only the .meta files that are new or were written since, not all of them each time.
+        sealed class KeptMeta
+        {
+            public long Size;
+            public DateTime ModifiedUtc;
+            public Dictionary<string, string> Values;
+        }
+
+        static readonly Dictionary<string, KeptMeta> metaKept = new Dictionary<string, KeptMeta>(StringComparer.OrdinalIgnoreCase);
+        const int MaxMetaKept = 20000;
+        // How many .meta files were opened, for the tests.
+        public static int MetaReads;
+
+        // Forgets what was kept for a folder, after files were deleted there.
+        public static void ForgetMeta(string folder)
+        {
+            string top = (folder ?? "").TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            lock (metaKept)
+            {
+                List<string> drop = new List<string>();
+                foreach (string k in metaKept.Keys) if (k.StartsWith(top, StringComparison.OrdinalIgnoreCase)) drop.Add(k);
+                foreach (string k in drop) metaKept.Remove(k);
+            }
+        }
+
+        static Dictionary<string, string> MetaOf(FileInfo meta)
+        {
+            long size = meta.Length;
+            DateTime at = meta.LastWriteTimeUtc;
+            KeptMeta k;
+            lock (metaKept)
+            {
+                if (metaKept.TryGetValue(meta.FullName, out k) && k.Size == size && k.ModifiedUtc == at) return k.Values;
+            }
+            Dictionary<string, string> v = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Interlocked.Increment(ref MetaReads);
+            foreach (string line in File.ReadAllLines(meta.FullName))
+            {
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                try { v[line.Substring(0, eq)] = Uri.UnescapeDataString(line.Substring(eq + 1)); }
+                catch (UriFormatException) { v[line.Substring(0, eq)] = line.Substring(eq + 1); }
+            }
+            k = new KeptMeta();
+            k.Size = size;
+            k.ModifiedUtc = at;
+            k.Values = v;
+            lock (metaKept)
+            {
+                if (metaKept.Count >= MaxMetaKept) metaKept.Clear();
+                metaKept[meta.FullName] = k;
+            }
+            return v;
+        }
+
         public List<StoreEntry> List(string prefix)
         {
             List<StoreEntry> l = new List<StoreEntry>();
             if (!Directory.Exists(root)) throw new StoreException("The folder " + root + " was not found.");
             string dir = PathOf(prefix.TrimEnd('/'));
             if (!Directory.Exists(dir)) return l;
-            // One file at a time, and no further than MaxListed: a device that fills the share with files cannot make the
-            // list grow without end. The Azure and receiver listings stop the same way.
-            foreach (string f in Directory.EnumerateFiles(dir))
+            // One pass over the folder gives the name, size and time of every file, the .meta files among them: no
+            // question to the file server per upload. No further than MaxListed uploads (and their .meta files): a device
+            // that fills the share with files cannot make the list grow without end. The Azure and receiver listings
+            // stop the same way.
+            List<FileInfo> files = new List<FileInfo>();
+            foreach (FileInfo x in new DirectoryInfo(dir).EnumerateFiles())
             {
-                if (f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                files.Add(x);
+                if (files.Count >= 2L * MaxListed + 2) break;
+            }
+            Dictionary<string, FileInfo> metas = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (FileInfo f in files)
+                if (f.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)) metas[f.Name] = f;
+            foreach (FileInfo fi in files)
+            {
+                if (fi.Name.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || fi.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
                 if (l.Count >= MaxListed) break;
                 StoreEntry e = new StoreEntry();
-                e.Name = prefix.TrimEnd('/') + "/" + Path.GetFileName(f);
+                e.Name = prefix.TrimEnd('/') + "/" + fi.Name;
                 try
                 {
-                    FileInfo fi = new FileInfo(f);
                     e.ModifiedUtc = fi.LastWriteTimeUtc;
                     e.Size = fi.Length;
                     e.ETag = StoreVersion.OfFile(fi.Length, fi.LastWriteTimeUtc);
-                    if (File.Exists(f + ".meta") && new FileInfo(f + ".meta").Length <= Stores.MaxMeta)
-                        foreach (string line in File.ReadAllLines(f + ".meta"))
-                        {
-                            int eq = line.IndexOf('=');
-                            if (eq <= 0) continue;
-                            try { e.Meta[line.Substring(0, eq)] = Uri.UnescapeDataString(line.Substring(eq + 1)); }
-                            catch (UriFormatException) { e.Meta[line.Substring(0, eq)] = line.Substring(eq + 1); }
-                        }
+                    FileInfo meta;
+                    if (metas.TryGetValue(fi.Name + ".meta", out meta) && meta.Length <= Stores.MaxMeta)
+                        foreach (KeyValuePair<string, string> kv in MetaOf(meta)) e.Meta[kv.Key] = kv.Value;
                 }
                 catch (IOException) { continue; }
                 catch (UnauthorizedAccessException) { continue; }
@@ -902,6 +963,8 @@ namespace TrackVice
                 // A blob with a name TrackVice never writes, put there by anyone with the upload link, is not listed.
                 if (e.Name == null || !Stores.SafeName(e.Name) || !e.Name.EndsWith(".json.gz", StringComparison.OrdinalIgnoreCase)) continue;
                 RemoteDeployment d = AgentData.ToDeployment(e, now);
+                // A folder's version is the size and time of the file, which whoever writes the file can set.
+                if (!(store is FolderStore)) d.StoreTag = e.ETag;
                 if (d.LastUtc >= sinceUtc) l.Add(d);
             }
             l.Sort(delegate (RemoteDeployment a, RemoteDeployment b) { return b.LastUtc.CompareTo(a.LastUtc); });
@@ -1150,6 +1213,22 @@ namespace TrackVice
             store = s;
             id = sessionId;
             lastChange = nowUtc;
+        }
+
+        // The clock was set by this much (ClockJump): what the agent remembers by the clock moves with it, so a
+        // corrected clock neither makes the device idle at once nor keeps it busy for days.
+        public void ClockMoved(TimeSpan by)
+        {
+            lastChange = Shift(lastChange, by);
+            if (pendingSince != DateTime.MinValue) pendingSince = Shift(pendingSince, by);
+        }
+
+        public static DateTime Shift(DateTime t, TimeSpan by)
+        {
+            long ticks = t.Ticks + by.Ticks;
+            if (ticks < DateTime.MinValue.Ticks) ticks = DateTime.MinValue.Ticks;
+            if (ticks > DateTime.MaxValue.Ticks) ticks = DateTime.MaxValue.Ticks;
+            return new DateTime(ticks, t.Kind);
         }
 
         // The proxies uploads may go through, when the agent runs on a device. Null: the system's, as before 2.9.
@@ -1520,6 +1599,59 @@ namespace TrackVice
             catch (Exception) { }
         }
 
+        internal static string RegValue(string name)
+        {
+            return Reg(name);
+        }
+
+        internal static void SetRegValue(string name, string value)
+        {
+            SetReg(name, value);
+        }
+
+        internal static bool RemovalIsAsked()
+        {
+            return RemovalAsked();
+        }
+
+        internal static bool InstalledRuns()
+        {
+            try
+            {
+                string exe = Path.Combine(InstallDir, FileSys.ExeName);
+                return AgentProcesses.Matching(new WinProcessSource().Find("TrackVice"), exe, Process.GetCurrentProcess().Id).Count > 0;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // Before the loop of an installed agent: the start mark for the update helper, the permissions, the move of an
+        // old agent, and the repetition of the task for an agent that updated itself from a version without it.
+        internal static void StartInstalled()
+        {
+            string earlier = AgentEnd.Earlier(AgentEnd.LastLine(LogPath), new AgentRunHost().BootLocal);
+            if (earlier != null) Log(earlier);
+            // Tells the update helper that this version starts (see AgentUpdate.StartedFile).
+            AgentUpdate.MarkStarted(InstallDir, Program.Version);
+            LockFolder(InstallDir, false);
+            WinTaskAccess task = new WinTaskAccess();
+            AgentTaskAccess.Narrow(task, Log);
+            // After the mark: an update helper that waits in the old folder sees this version start first.
+            MoveLegacy();
+            string exe = Path.Combine(InstallDir, FileSys.ExeName);
+            AgentTaskRepeat.Ensure(task.ReadXml, exe, delegate { return RegisterTask(InstallDir, exe); }, Log);
+        }
+
+        // Writes the task definition to the agent's folder, registers it and deletes the file.
+        static int RegisterTask(string dir, string exe)
+        {
+            string xml = Path.Combine(dir, "task.xml");
+            try { return CreateTask(xml, exe, delegate (string x) { File.WriteAllText(xml, x, Encoding.Unicode); }, Schtasks, Log); }
+            finally
+            {
+                try { File.Delete(xml); } catch (Exception) { }
+            }
+        }
+
         static string Reg(string name)
         {
             try
@@ -1539,31 +1671,50 @@ namespace TrackVice
 
         public static int Run(AgentOptions o)
         {
+            return Run(o, new AgentRunHost());
+        }
+
+        // Whatever ends the agent is written to agent.log first: nobody sees the console of a task that runs as SYSTEM.
+        public static int Run(AgentOptions o, AgentRunHost h)
+        {
+            try { return RunLoop(o, h); }
+            catch (Exception ex)
+            {
+                h.Log(AgentEnd.Mark + "it failed. " + AgentEnd.Describe(ex) + (o.Upload == null ? " The scheduled task starts it again within 15 minutes." : ""));
+                throw;
+            }
+        }
+
+        // The other agent on a device: the one a task sequence started with /agent-start holds the same mutex.
+        public const string OtherRunsText = "Another TrackVice agent runs on this device (the one a task sequence started, or one started by hand), so this one ends. The scheduled task starts it again within 15 minutes, and it goes on once the other has ended.";
+
+        static int RunLoop(AgentOptions o, AgentRunHost h)
+        {
+            Func<string, string> Reg = h.Reg;
+            Action<string, string> SetReg = h.SetReg;
+            Action<string> Log = h.Log;
+            string InstallDir = o.Upload == null ? h.InstallDir : null;
             string upload = o.Upload ?? Reg("Upload");
             if (string.IsNullOrWhiteSpace(upload))
             {
                 Console.Error.WriteLine("TrackVice: no upload location. Use /agent /upload <SAS link or folder>, or install the agent with /agent-install.");
+                if (o.Upload == null) Log(AgentEnd.Mark + "there is no upload location in its registry key. Install the agent again.");
                 return 1;
             }
             bool created;
-            using (Mutex one = AgentGuard.Single(WinAgentHost.MutexName, out created))
+            using (Mutex one = h.Single(out created))
             {
                 if (!created)
                 {
                     Console.WriteLine("The TrackVice agent is already running.");
+                    // The task's repetition finds the installed agent running every 15 minutes: that is no news. An
+                    // agent of another kind that holds the name is, as nothing follows the device once it has ended.
+                    if (o.Upload == null && !h.InstalledAgentRuns()) Log(OtherRunsText);
                     return 0;
                 }
                 if (one == null) Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
-                if (o.Upload == null)
-                {
-                    // Tells the update helper that this version starts (see AgentUpdate.StartedFile).
-                    AgentUpdate.MarkStarted(InstallDir, Program.Version);
-                    LockFolder(InstallDir, false);
-                    AgentTaskAccess.Narrow(new WinTaskAccess(), Log);
-                    // After the mark: an update helper that waits in the old folder sees this version start first.
-                    MoveLegacy();
-                }
-                ISessionStore store = Stores.Open(upload);
+                if (o.Upload == null) h.Starting();
+                ISessionStore store = h.Open(upload);
                 bool installed = o.Upload == null;
                 string sid = installed ? Reg("SessionId") : null;
                 // A session an older agent started: it had no live view marker. This agent writes both live blobs for it.
@@ -1573,13 +1724,23 @@ namespace TrackVice
                     sid = Guid.NewGuid().ToString("N");
                     if (installed) SetReg("SessionId", sid);
                 }
-                DateTime started = DateTime.UtcNow;
+                DateTime started = h.UtcNow;
                 DateTime t;
                 if (installed && DateTime.TryParse(Reg("StartedUtc"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) started = t;
                 else if (installed) SetReg("StartedUtc", started.ToString("o", CultureInfo.InvariantCulture));
+                // The clock was set while the agent did not run (a restart during setup): see AgentLifetime.RestartJump.
+                TimeSpan startJump = installed ? AgentLifetime.RestartJump(started, AgentVersions.Time(Reg(AgentLifetime.SeenValue)), AgentVersions.Time(Reg("DoneUtc")), h.UtcNow, Reg("MaxDays")) : TimeSpan.Zero;
+                if (startJump != TimeSpan.Zero)
+                {
+                    started = Shift(started, startJump);
+                    SetReg("StartedUtc", started.ToString("o", CultureInfo.InvariantCulture));
+                    DateTime? done0 = AgentVersions.Time(Reg("DoneUtc"));
+                    if (done0.HasValue) SetReg("DoneUtc", Shift(done0.Value, startJump).ToString("o", CultureInfo.InvariantCulture));
+                    SetReg(AgentLifetime.SeenValue, h.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+                }
                 if (installed && o.Alert == null) o.Alert = Reg("Alert");
                 if (installed) o.ReadSaved(Reg);
-                if (installed && !string.IsNullOrEmpty(Reg("Version")) && Reg("Version") != Program.Version) SetReg("UpdatedUtc", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+                if (installed && !string.IsNullOrEmpty(Reg("Version")) && Reg("Version") != Program.Version) SetReg("UpdatedUtc", h.UtcNow.ToString("o", CultureInfo.InvariantCulture));
                 if (installed && Reg("Version") != Program.Version) SetReg("Version", Program.Version);
                 AgentLifetime life = installed ? AgentLifetime.FromSettings(Reg, started) : new AgentLifetime(started, o.KeepHours, o.MaxDays);
                 o.KeepHours = life.KeepHours;
@@ -1590,9 +1751,14 @@ namespace TrackVice
                     SetReg("DoneItems", life.DoneItems.ToString(CultureInfo.InvariantCulture));
                 };
                 Log("Agent " + Program.Version + " started, session " + sid + ", uploading to " + store.Title + " until " + life.KeepHours + " hours after the deployment is done, at the latest " + AgentLifetime.U(life.LimitUtc));
+                if (startJump != TimeSpan.Zero) Log(ClockJump.Text(startJump) + " That happened while the agent was not running. Its times moved with the clock: it stays until " + AgentLifetime.U(life.LimitUtc) + " at the latest.");
 
                 AgentCadence.LowerPriority(Log);
-                Agent a = new Agent(store, sid, DateTime.UtcNow);
+                Agent a = new Agent(store, sid, h.UtcNow);
+                ClockJump clock = new ClockJump();
+                CycleGuard guard = new CycleGuard(Log);
+                LastUploadWait lastWait = new LastUploadWait();
+                long seenMs = long.MinValue;
                 AgentAlerts alerts = null;
                 if (!string.IsNullOrWhiteSpace(o.Alert))
                 {
@@ -1636,12 +1802,38 @@ namespace TrackVice
                 // The live view: agent/live.json, signed with the update key, in the place updates come from.
                 LiveViewWriter live = installed && !o.Once ? LiveFor(new RegistryLiveViewStore(), new RegistryLiveViewStore(LiveViewWriter.OwnerKey), started, sid, oldSession, Reg("UpdateKey"), Reg("UpdateLink"), upload, Log) : null;
                 // Everything since Windows was installed: after a restart the session is read again in full.
-                using (Engine e = Engine.ForLive(0, true, true, 2000))
+                using (Engine e = h.NewEngine(true, true))
                 {
                     while (true)
                     {
-                        DateTime now = DateTime.UtcNow;
-                        try { e.Apply(e.Poll()); }
+                        // One cycle. What it throws is logged and the next cycle goes on (CycleGuard): the agent ends
+                        // only when its time is up, when it is asked to, or to hand over to an update.
+                        bool idleNow = false;
+                        try
+                        {
+                        DateTime now = h.UtcNow;
+                        long tick = h.TickMs;
+                        TimeSpan jump = clock.Note(now, tick);
+                        if (jump != TimeSpan.Zero)
+                        {
+                            // The clock was set, as on a device from the shelf during setup. No time passed: what the
+                            // agent counts from moves with the clock, so it is not removed in the middle of the deployment.
+                            started = Shift(started, jump);
+                            life.Moved(jump);
+                            a.ClockMoved(jump);
+                            if (installed)
+                            {
+                                SetReg("StartedUtc", started.ToString("o", CultureInfo.InvariantCulture));
+                                if (life.Save != null) life.Save();
+                            }
+                            Log(ClockJump.Text(jump) + " The agent's times moved with it: it stays until " + AgentLifetime.U(life.LimitUtc) + " at the latest.");
+                        }
+                        if (installed && (seenMs == long.MinValue || tick < seenMs || tick - seenMs >= AgentLifetime.SeenEveryMs))
+                        {
+                            seenMs = tick;
+                            SetReg(AgentLifetime.SeenValue, now.ToString("o", CultureInfo.InvariantCulture));
+                        }
+                        try { h.Read(e); }
                         catch (Exception ex) { Log("Reading failed: " + ex.Message); }
                         cost.Cycle(e, a, now, false);
                         if (installed) AgentVersions.Stamp(e.S, started, updatedAt, self != null ? self.State : offState, self != null ? self.CheckedUtc : null);
@@ -1650,9 +1842,22 @@ namespace TrackVice
                         LifetimeDecision decision = life.Check(e.S, a.Idle(e.S, now, o.IdleMinutes), now);
                         a.Paused = life.Waiting;
                         // /agent-remove asked for the end: the last upload says the agent is removed.
-                        bool asked = installed && !o.Once && RemovalAsked();
+                        bool asked = installed && !o.Once && h.RemovalAsked();
                         if (asked) AgentRemoval.Mark(e.S, now);
-                        bool last = o.Once || decision.Remove || asked;
+                        // Time is up, but the upload that says so does not get through: the removal waits for the
+                        // network, at most 30 minutes (LastUploadWait).
+                        bool hold = false;
+                        if (decision.Remove && !asked && !o.Once)
+                        {
+                            hold = lastWait.Hold(tick, delegate { a.Cycle(e.S, now, o, true); return a.LastError == null; });
+                            if (hold && !lastWait.Told)
+                            {
+                                lastWait.Told = true;
+                                Log(LastUploadWait.Text);
+                            }
+                        }
+                        else lastWait.Reset();
+                        bool last = o.Once || (decision.Remove && !hold) || asked;
                         if (decision.Remove) ending = decision.Reason;
                         if (asked) ending = AgentRemoval.Reason;
                         DeviceClock.FromStore(store, e.S);
@@ -1672,7 +1877,7 @@ namespace TrackVice
                             // After the session upload, never before it. The last one says how it ended.
                             try
                             {
-                                if (last) live.Final(e.S, now, idle, a.UploadTimes, delegate { return DateTime.UtcNow; });
+                                if (last) live.Final(e.S, now, idle, a.UploadTimes, delegate { return h.UtcNow; });
                                 else live.Tick(e.S, now, idle, a.LastError != null, a.UploadTimes);
                             }
                             catch (Exception ex) { Log("Live view: " + ex.Message); }
@@ -1707,16 +1912,34 @@ namespace TrackVice
                         {
                             a.Cycle(e.S, now, o, true);
                             updating = true;
+                            Log(AgentEnd.Mark + "the update takes over and starts the new version.");
                             break;
                         }
-                        Thread.Sleep(a.Idle(e.S, now, o.IdleMinutes) ? 15000 : 2000);
+                        idleNow = a.Idle(e.S, now, o.IdleMinutes);
+                        guard.Worked();
+                        }
+                        catch (Exception ex)
+                        {
+                            guard.Fail(ex);
+                            // /agent /once has one cycle, and it failed.
+                            if (o.Once) throw;
+                            // Cycles that fail for good do not keep the agent on the device past its longest stay.
+                            if (installed && h.UtcNow >= life.LimitUtc)
+                            {
+                                ending = "Installed " + life.MaxDays + " days ago, the longest the agent stays, and its cycles fail. Removing the agent.";
+                                break;
+                            }
+                            idleNow = true;
+                        }
+                        h.Sleep(idleNow ? 15000 : 2000);
                     }
                 }
                 if (installed && !o.Once && !updating)
                 {
                     Log(ending ?? "Removing the agent.");
-                    Remove();
+                    h.Remove();
                 }
+                else if (!installed && !o.Once) Log(AgentEnd.Mark + (ending ?? "its time is up."));
                 return a.LastError == null ? 0 : 1;
             }
         }
@@ -1842,16 +2065,8 @@ namespace TrackVice
             }
             }
             if (o.AutoTimeZone) AutoTimeZone.Apply(new WinTimeHost(), Log);
-            string xml = Path.Combine(dir, "task.xml");
-            try
-            {
-                int rc = CreateTask(xml, target, delegate (string x) { File.WriteAllText(xml, x, Encoding.Unicode); }, Schtasks, Log);
-                if (rc != 0) throw new InvalidOperationException("The scheduled task could not be created (schtasks returned " + rc + ").");
-            }
-            finally
-            {
-                try { File.Delete(xml); } catch (Exception) { }
-            }
+            int rc = RegisterTask(dir, target);
+            if (rc != 0) throw new InvalidOperationException("The scheduled task could not be created (schtasks returned " + rc + ").");
             Schtasks("/Run /TN \"" + TaskName + "\"");
             Log("Agent " + Program.Version + " installed.");
             Console.WriteLine("The TrackVice agent is installed and running. It removes itself " + o.KeepHours + " hours after the deployment is done, and at most " + o.MaxDays + " days after it was installed.");
@@ -1909,14 +2124,23 @@ namespace TrackVice
 
         // Registers the task with permissions of its own (AgentFiles.TaskSddl). When Windows refuses that definition, it
         // is registered as before 2.9, without them: the task then has the permissions of its folder, and the agent works.
+        // Both are tried with the repetition first (AgentTaskRepeat), and without it when Windows refuses that: the task
+        // then starts the agent with Windows only, as before 3.1.6.
         public static int CreateTask(string xml, string exe, Action<string> write, Func<string, int> schtasks, Action<string> log)
         {
             string args = "/Create /TN \"" + TaskName + "\" /XML \"" + xml + "\" /F";
-            write(TaskXml(exe, true));
+            write(TaskXml(exe, true, true));
             int rc = schtasks(args);
             if (rc == 0) return 0;
             if (log != null) log("The scheduled task with its own permissions could not be created (schtasks returned " + rc + "). It is created with the permissions of its folder.");
-            write(TaskXml(exe, false));
+            write(TaskXml(exe, false, true));
+            rc = schtasks(args);
+            if (rc == 0) return 0;
+            if (log != null) log("The scheduled task that starts the agent again every 15 minutes could not be created (schtasks returned " + rc + "). It is created to start with Windows only.");
+            write(TaskXml(exe, true, false));
+            rc = schtasks(args);
+            if (rc == 0) return 0;
+            write(TaskXml(exe, false, false));
             return schtasks(args);
         }
 
@@ -1946,11 +2170,19 @@ namespace TrackVice
         // secured: with AgentFiles.TaskSddl, so only SYSTEM and administrators can change or delete the task.
         public static string TaskXml(string exe, bool secured)
         {
+            return TaskXml(exe, secured, true);
+        }
+
+        // repeat: the task also starts the agent every 15 minutes for as long as the task exists. While the agent runs
+        // that does nothing (IgnoreNew, and the agent's mutex); after it ended unexpectedly it is back within 15 minutes
+        // instead of at the next restart. The agent deletes the task when it removes itself.
+        public static string TaskXml(string exe, bool secured, bool repeat)
+        {
             return "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
                 + "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
                 + "  <RegistrationInfo><Description>Uploads the deployment progress of this device for TrackVice. Removes itself when its time is up.</Description>"
                 + (secured ? "<SecurityDescriptor>" + AgentFiles.TaskSddl + "</SecurityDescriptor>" : "") + "</RegistrationInfo>\r\n"
-                + "  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>\r\n"
+                + "  <Triggers><BootTrigger>" + (repeat ? "<Repetition><Interval>" + AgentTaskRepeat.Interval + "</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>" : "") + "<Enabled>true</Enabled></BootTrigger></Triggers>\r\n"
                 + "  <Principals><Principal id=\"Author\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>\r\n"
                 + "  <Settings>\r\n"
                 + "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n"

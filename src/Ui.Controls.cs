@@ -22,6 +22,8 @@ namespace TrackVice
 
         public static void Report(Exception ex)
         {
+            // Kept in errors.log on this PC too, so there is something to send when the status line has gone (ErrorLog).
+            if (ex != null) ErrorLog.Write(ErrorLog.ErrorKind, ex, DateTime.Now, Program.Version);
             try { if (Reporter != null && ex != null) Reporter(ex); } catch (Exception) { }
         }
 

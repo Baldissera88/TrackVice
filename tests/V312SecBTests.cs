@@ -311,7 +311,7 @@ namespace TrackVice.Tests
             string update = File.ReadAllText(Path.Combine("src", "AppUpdate.cs"));
             T.Check(update.Contains("string dir = UpdateFolder.New(r.Latest);") && update.IndexOf("UpdateFolder.Require(dir);") < update.IndexOf("File.Copy(Program.Location, helper, true);") && update.Contains("UpdateFolder.Require(dir);"), "update folder: the download and the helper use it");
             T.Check(File.ReadAllText(Path.Combine("src", "Report.cs")).Contains("ToolGet.CreatePrivateFolder(tmp);"), "logs: the temporary folder of the zip is private");
-            T.Check(File.ReadAllText(Path.Combine("src", "Agent.cs")).Contains("AgentTaskAccess.Narrow(new WinTaskAccess(), Log);"), "task: the installed agent narrows it at its start");
+            T.Check(File.ReadAllText(Path.Combine("src", "Agent.cs")).Contains("AgentTaskAccess.Narrow(task, Log);"), "task: the installed agent narrows it at its start");
             foreach (string f in new string[] { "Report.cs", "Agent.cs", "AppUpdate.cs" })
                 T.Check(!File.ReadAllText(Path.Combine("src", f)).Contains("FRFX"), "task: no other access list in " + f);
         }
