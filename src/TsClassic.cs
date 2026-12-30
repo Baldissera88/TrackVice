@@ -13,6 +13,8 @@ namespace TrackVice
         public bool HasCurrent;
         // A step of the phase has ended, or runs.
         public bool Started;
+        // It runs, and how many steps it has is not known: "4 done", and an empty bar.
+        public bool NoTotal;
         // The time of the steps that ended, and of the one that runs so far. Null when nothing has started.
         public TimeSpan? Time;
         // The share of the counted steps that ended, with the running one counted in: the bar. Skipped steps are no part of it.
@@ -59,8 +61,9 @@ namespace TrackVice
             foreach (Item i in p.Items) if (i.Kind == Kinds.Step && v.Has(i)) c.Total++;
             c.Total -= c.Skipped;
             if (timed) c.Time = sum;
+            c.NoTotal = c.HasCurrent && v.NoTotal;
             // A phase whose steps were all skipped is over.
-            c.Progress = c.Total > 0 ? Math.Min(1, (c.Done + c.Failed + part) / c.Total) : 1;
+            c.Progress = c.NoTotal ? 0 : c.Total > 0 ? Math.Min(1, (c.Done + c.Failed + part) / c.Total) : 1;
             return c;
         }
 
@@ -81,6 +84,7 @@ namespace TrackVice
         public static string CountText(TsPhase c)
         {
             if (c.Total == 0 && c.Skipped > 0) return TsWatch.SkippedTail(c.Skipped, c.Unreported).Substring(2);
+            if (c.NoTotal) return c.Done.ToString(CultureInfo.InvariantCulture) + " done";
             return c.Done.ToString(CultureInfo.InvariantCulture) + " of " + c.Total.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -88,7 +92,7 @@ namespace TrackVice
         public static string DoneText(TsPhase c)
         {
             if (c.Total == 0 && c.Skipped > 0) return CountText(c);
-            return CountText(c) + " done" + TsWatch.SkippedTail(c.Skipped, c.Unreported);
+            return CountText(c) + (c.NoTotal ? "" : " done") + TsWatch.SkippedTail(c.Skipped, c.Unreported);
         }
 
         // The state of the phase for its pill and its icon: the phase with the step that probably runs is in progress,

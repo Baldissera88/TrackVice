@@ -321,6 +321,7 @@ namespace TrackVice
         {
             Dictionary<string, StripCell> by = new Dictionary<string, StripCell>(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, int[]> counts = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> open = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (TsGroup g in ts.Groups)
             {
                 StripCell x;
@@ -342,6 +343,7 @@ namespace TrackVice
                 n[4] += g.Skipped;
                 n[5] += g.Unreported;
                 n[6] += g.WentOn;
+                if (g.NoTotal) open.Add(g.BaseKey);
             }
             foreach (KeyValuePair<string, StripCell> k in by)
             {
@@ -358,6 +360,13 @@ namespace TrackVice
                 // The step that runs counts for a part, as a running item does in a phase.
                 x.Percent = n[1] == 0 ? (left ? 0 : 100) : Math.Round((n[0] + n[2] + (x.Current ? 0.35 : 0)) * 100.0 / n[1]);
                 x.Tip = x.Name + ", " + (none ? x.Count : n[0] + " of " + n[1] + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : ""));
+                if (open.Contains(k.Key))
+                {
+                    // Only the steps that have started are known: how many are done, and no bar towards a total.
+                    x.Count = n[0].ToString(CultureInfo.InvariantCulture) + " done";
+                    x.Percent = 0;
+                    x.Tip = x.Name + ", " + x.Count + (n[2] > 0 ? " \u00b7 " + n[2] + " failed" : "") + ", " + DevicePercent.NoTotalShort;
+                }
             }
         }
 

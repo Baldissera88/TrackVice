@@ -74,7 +74,7 @@ namespace TrackVice
                     if (k.Value.State == State.Failed && !k.Value.WentOn) failed++;
                 }
                 g.Bad = failed > 0;
-                g.Name = failed == g.Items.Count ? "Failed" : "Still running";
+                g.Name = failed == g.Items.Count ? "Failed" : failed > 0 ? "Failed and still running" : "Still running";
                 g.Total = g.Items.Count;
                 g.Line = g.Items.Count + (g.Items.Count == 1 ? " item" : " items") + (failed > 0 ? " \u00b7 " + failed + " failed" : "");
                 l.Add(g);
