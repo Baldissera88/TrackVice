@@ -789,7 +789,8 @@ namespace TrackVice
             }
         }
 
-        // The body of a new account: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access, account key on.
+        // The body of a new account: StorageV2, Standard_LRS, HTTPS only, TLS 1.2, no anonymous blob access, no replication
+        // to another tenant, account key on.
         public static Dictionary<string, object> AccountBody(string location)
         {
             return SetupJson.Obj(
@@ -801,6 +802,8 @@ namespace TrackVice
                     "minimumTlsVersion", "TLS1_2",
                     "allowBlobPublicAccess", false,
                     "allowSharedKeyAccess", true,
+                    // Off by default in new subscriptions, on in older ones: nobody in another tenant can set up a copy of the blobs.
+                    "allowCrossTenantReplication", false,
                     "accessTier", "Hot"),
                 "tags", SetupJson.Obj("createdBy", "TrackVice"));
         }
