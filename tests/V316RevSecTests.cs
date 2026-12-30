@@ -21,6 +21,39 @@ namespace TrackVice.Tests
             Quoting();
             Settings();
             Script();
+            AgentLog();
+        }
+
+        // ---------- agent.log, which standard users on the device can read ----------
+
+        static void AgentLog()
+        {
+            string line = Agent.LogText("agent/settings.json could not be read: https://contoso.blob.core.windows.net/agent/settings.json?sv=2024-01-01&sp=r&sig=AbCdEf0123456789AbCdEf0123456789AbCdEf012345%3D refused");
+            T.Check(!line.Contains("AbCdEf0123456789") && line.Contains("contoso.blob.core.windows.net"), "agent.log: the signature of a link in an error text is hidden: " + line);
+            T.Check(!Agent.LogText("Could not join as CONTOSO\\svc-join:Sommer2026").Contains("Sommer2026"), "agent.log: a password in an error text is hidden");
+            T.Eq("first second third", Agent.LogText("first\r\nsecond\nthird"), "agent.log: a text with line breaks is one line, so it cannot look like a line of its own");
+            T.Eq("The scheduled task now starts the agent again within 15 minutes when it is not running.", Agent.LogText("The scheduled task now starts the agent again within 15 minutes when it is not running."), "agent.log: a plain line stays as it is");
+            T.Eq("Storage warning: sessions/0123456789abcdef0123456789abcdef.json.gz was changed by another writer at 09:12.", Agent.LogText("Storage warning: sessions/0123456789abcdef0123456789abcdef.json.gz was changed by another writer at 09:12."), "agent.log: the name of an upload stays readable");
+            T.Eq("", Agent.LogText(null), "agent.log: nothing is an empty line");
+            string src = File.ReadAllText(Path.Combine("src", "Agent.cs"));
+            T.Check(src.Contains("+ \" \" + LogText(text) + Environment.NewLine);"), "agent.log: every line goes through it");
+            // The folder: SYSTEM and administrators change it, users read. The task: users read, and cannot change it.
+            T.Eq("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", AgentFiles.FolderSddl, "agent folder: only SYSTEM and administrators can write");
+            T.Eq("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;AU)", AgentFiles.TaskSddl, "task: only SYSTEM and administrators can change it");
+            string xml = Agent.TaskXml("C:\\Program Files\\TrackVice Agent\\TrackVice.exe", true, true);
+            T.Check(xml.Contains("<UserId>S-1-5-18</UserId>") && xml.Contains("<Command>C:\\Program Files\\TrackVice Agent\\TrackVice.exe</Command><Arguments>/agent</Arguments>") && xml.Contains("<Repetition><Interval>PT15M</Interval>"), "task: SYSTEM runs the one exe with /agent, every 15 minutes");
+            T.Check(Agent.TaskXml("C:\\a&b\\<x>\\TrackVice.exe", true, true).Contains("<Command>C:\\a&amp;b\\&lt;x&gt;\\TrackVice.exe</Command>"), "task: a path cannot add to the definition");
+            // The running agent changes only a task that is its own.
+            string theirs = xml.Replace("TrackVice Agent\\TrackVice.exe", "Temp\\TrackVice.exe").Replace("<Repetition><Interval>PT15M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>", "");
+            int registered = 0;
+            AgentTaskRepeat.Ensure(delegate { return theirs; }, "C:\\Program Files\\TrackVice Agent\\TrackVice.exe", delegate { registered++; return 0; }, delegate (string t) { });
+            T.Eq(0, registered, "task: a task that runs another file is not registered again by the agent");
+            string twoActions = Agent.TaskXml("C:\\Program Files\\TrackVice Agent\\TrackVice.exe", true, false).Replace("</Exec></Actions>", "</Exec><Exec><Command>calc.exe</Command></Exec></Actions>");
+            AgentTaskRepeat.Ensure(delegate { return twoActions; }, "C:\\Program Files\\TrackVice Agent\\TrackVice.exe", delegate { registered++; return 0; }, delegate (string t) { });
+            T.Eq(0, registered, "task: nor a task with a second action");
+            string mine = Agent.TaskXml("C:\\Program Files\\TrackVice Agent\\TrackVice.exe", true, false);
+            AgentTaskRepeat.Ensure(delegate { return mine; }, "C:\\Program Files\\TrackVice Agent\\TrackVice.exe", delegate { registered++; return 0; }, delegate (string t) { });
+            T.Eq(1, registered, "task: its own task from before 3.1.6 gets the repetition");
         }
 
         // ---------- Overview reads no share and no SMS Provider of a customer that was not opened ----------
@@ -64,7 +97,13 @@ namespace TrackVice.Tests
                     if (p.Kind == OverviewKinds.Sccm && p.Customer == "Northwind" && p.Reason == OverviewUnasked.SccmText) saidSccm = true;
                 }
                 T.Check(saidShare && saidSccm, "unasked: with the reason and what to do, in plain words");
-                T.Check(OverviewUnasked.ShareText.Contains("Windows sign-in") && OverviewUnasked.ShareText.Contains("Choose this customer once") && !OverviewUnasked.ShareText.Contains("\\\\"), "unasked: the sentence says why and how, and names no server");
+                T.Check(OverviewUnasked.ShareText.Contains("Windows sign-in") && OverviewUnasked.ShareText.Contains("Choose Read now, or take this customer into use.") && !OverviewUnasked.ShareText.Contains("\\\\"), "unasked: the sentence says why and how, and names no server");
+                OverviewFilter all = new OverviewFilter();
+                OverviewData data = OverviewModel.Build(snap, all, now, now.Date, null);
+                AttentionTile tile = null;
+                foreach (AttentionTile x in data.Attention) if (x.Key == "notread:Northwind") tile = x;
+                T.Check(tile != null && tile.Title == "Not read: Northwind" && tile.ActionText == "Read now" && tile.Text.StartsWith("Its ", StringComparison.Ordinal) && tile.Text.EndsWith("Its devices are not counted."), "unasked: Needs attention has a tile for it with Read now" + (tile == null ? "" : ": " + tile.Text));
+                T.Check(OverviewModel.ProblemLine(snap.Failed).StartsWith("2 could not be read: Northwind (", StringComparison.Ordinal), "unasked: the status line names it: " + OverviewModel.ProblemLine(snap.Failed));
 
                 // The customer is taken into use: from then on it is read, also after another one is in use.
                 OverviewUnasked.Opened("northwind");
@@ -83,6 +122,7 @@ namespace TrackVice.Tests
                 string making = ui.Substring(sources, after - sources);
                 T.Check(System.Text.RegularExpressions.Regex.Matches(making, @"Stores\.Open\(").Count == 1 && System.Text.RegularExpressions.Regex.Matches(making, @"ConnectSccm\(").Count == 1, "unasked: every source Overview makes asks first");
                 T.Check(ui.Contains("OverviewUnasked.Opened(CustomerUi.CurrentName)") && ui.Contains("OverviewUnasked.Opened(o.Customer);"), "unasked: the customer in use, and a customer whose device is opened by a click, count as opened");
+                T.Check(System.Text.RegularExpressions.Regex.IsMatch(ui, @"OverviewUnasked\.Opened\(c\.Name\);\s+RefreshOverview\(true\);"), "unasked: a click on the tile reads the customer");
                 T.Check(ui.Contains("OverviewUnasked.MayReadUploads(name, loc) ? \"\" : \"|closed\"") && ui.Contains("OverviewUnasked.MayReadSccm(name) ? \"\" : \"|closed\""), "unasked: the sources are made again when a customer is opened, so it is read at once");
             }
             finally { OverviewUnasked.Forget(); }

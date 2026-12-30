@@ -1601,6 +1601,14 @@ namespace TrackVice
         // Set once the agent removed its files: nothing is written to its folder after that.
         static bool removed;
 
+        // A line of agent.log: one line, with secrets hidden as in the uploads (Secrets.Mask).
+        public static string LogText(string text)
+        {
+            string t = (text ?? "").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
+            try { return Secrets.Mask(t); }
+            catch (Exception) { return Secrets.Unchecked; }
+        }
+
         public static void Log(string text)
         {
             if (removed) return;
@@ -1609,7 +1617,8 @@ namespace TrackVice
                 string path = LogPath;
                 if (!Directory.Exists(Path.GetDirectoryName(path))) return;
                 if (File.Exists(path) && new FileInfo(path).Length > 256 * 1024) File.Delete(path);
-                File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " " + text + Environment.NewLine);
+                // Standard users can read the agent's folder: a link or a password that came with the text of an error is hidden.
+                File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " " + LogText(text) + Environment.NewLine);
             }
             catch (Exception) { }
         }

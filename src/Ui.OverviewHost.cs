@@ -277,6 +277,13 @@ namespace TrackVice
             {
                 Customer c = null;
                 try { c = CustomerUi.Book.Find(t.Key.Substring(8)); } catch (Exception) { }
+                // Not read because the customer was not opened: the click asks for it, and Overview reads again.
+                if (c != null && (!OverviewUnasked.MayReadUploads(c.Name, c.AgentLocation) || (!string.IsNullOrWhiteSpace(c.SccmServer) && !OverviewUnasked.MayReadSccm(c.Name))))
+                {
+                    OverviewUnasked.Opened(c.Name);
+                    RefreshOverview(true);
+                    return;
+                }
                 if (c != null) V3EditCustomer(c);
                 return;
             }

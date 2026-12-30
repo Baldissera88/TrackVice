@@ -1669,7 +1669,8 @@ namespace TrackVice
                 t.Count = 1;
                 t.Text = char.ToUpperInvariant(Sentence(p.Reason)[0]) + Sentence(p.Reason).Substring(1) + (string.IsNullOrEmpty(p.Hint) ? "" : " " + p.Hint) +
                     (p.AsOfUtc.HasValue ? " The devices shown are as read at " + p.AsOfUtc.Value.ToLocalTime().ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "." : " Its devices are not counted.");
-                if (!string.IsNullOrEmpty(p.Customer)) t.ActionText = "Edit customer";
+                // A share or an SMS Provider of a customer that was not opened: the tile reads it (OverviewUnasked).
+                if (!string.IsNullOrEmpty(p.Customer)) t.ActionText = OverviewUnasked.IsReason(p.Reason) ? OverviewUnasked.ReadNow : "Edit customer";
                 data.Attention.Add(t);
             }
         }

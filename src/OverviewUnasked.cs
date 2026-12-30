@@ -18,8 +18,15 @@ namespace TrackVice
     {
         static readonly HashSet<string> opened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        public const string ShareText = "Not read yet: a file share is read with your Windows sign-in, so TrackVice reads it only for a customer you have opened since it started. Choose this customer once to read it.";
-        public const string SccmText = "Not read yet: an SMS Provider is read with your Windows sign-in, so TrackVice reads it only for a customer you have opened since it started. Choose this customer once to read it.";
+        public const string ReadNow = "Read now";
+        public const string ShareText = "Its file share is read with your Windows sign-in, so TrackVice does not read it by itself for a customer you have not opened since it started. Choose " + ReadNow + ", or take this customer into use.";
+        public const string SccmText = "Its SMS Provider is read with your Windows sign-in, so TrackVice does not read it by itself for a customer you have not opened since it started. Choose " + ReadNow + ", or take this customer into use.";
+
+        // True when the reason of a source that was not read is one of the two above.
+        public static bool IsReason(string reason)
+        {
+            return reason == ShareText || reason == SccmText;
+        }
 
         // The customer in use: called by the window whenever it gathers the sources.
         public static void Opened(string customer)
