@@ -91,7 +91,7 @@ namespace TrackVice
         public static readonly string[] UserModes = { "hide", "first", "full" };
         public static readonly string[] DeviceModes = { "show", "hash" };
         public static readonly string[] DetailModes = { "off", "on" };
-        public static readonly string[] MetaKeys = { "v", "sid", "al", "n", "o", "k", "s", "p", "c", "t0", "t1", "tn", "tw", "l", "ph", "cu", "cd", "sg", "pr", "td", "u", "a", "q" };
+        public static readonly string[] MetaKeys = { "v", "sid", "al", "n", "o", "k", "s", "p", "c", "t0", "t1", "tn", "tw", "l", "ph", "cu", "cd", "sg", "pr", "td", "u", "a", "q", "nt" };
         public static readonly string[] FragmentKeys = { "s", "i", "b", "q", "w", "o" };
         // n (2.9.1): the link's signature for names.json, as a viewer parameter after the token (#tvl1.x&n=...), so a
         // page from before 2.9.1 ignores it instead of refusing the link.

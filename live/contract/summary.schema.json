@@ -38,7 +38,7 @@
     "lastNews": { "$ref": "#/$defs/iso" },
     "progress": { "type": "object", "additionalProperties": false, "required": ["pct", "total", "done", "running", "waiting", "failed", "skipped"],
       "properties": { "pct": { "type": "integer", "minimum": 0, "maximum": 100 }, "total": { "$ref": "#/$defs/count" }, "done": { "$ref": "#/$defs/count" },
-        "running": { "$ref": "#/$defs/count" }, "waiting": { "$ref": "#/$defs/count" }, "failed": { "$ref": "#/$defs/count" }, "skipped": { "$ref": "#/$defs/count" } } },
+        "running": { "$ref": "#/$defs/count" }, "waiting": { "$ref": "#/$defs/count" }, "failed": { "$ref": "#/$defs/count" }, "skipped": { "$ref": "#/$defs/count" }, "noTotal": { "const": true } } },
     "eta": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["leftSec", "lowSec", "highSec", "finish", "rough", "usualSec", "runs", "verdict"],
       "properties": { "leftSec": { "$ref": "#/$defs/sec" }, "lowSec": { "$ref": "#/$defs/sec" }, "highSec": { "$ref": "#/$defs/sec" }, "finish": { "$ref": "#/$defs/iso" },
         "rough": { "type": "boolean" }, "usualSec": { "oneOf": [{ "$ref": "#/$defs/sec" }, { "type": "null" }] }, "runs": { "$ref": "#/$defs/count" },

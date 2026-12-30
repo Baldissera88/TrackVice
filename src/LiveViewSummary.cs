@@ -513,9 +513,17 @@ namespace TrackVice
             try { pct = Clamp((long)OverallProgress.Percent(s, now, exp), 0, 100); }
             catch (Exception) { pct = 0; }
             if (state == "done") pct = 100;
+            // 3.1.6: a task sequence of which only the steps that started are known has no total, so its percent says
+            // nothing. The page of 3.1.6 then shows what is done and no percent. The percent stays in the summary, as an
+            // older page must find one.
+            bool noTotal = false;
+            try { noTotal = state != "done" && !DevicePercent.Known(s, exp); }
+            catch (Exception) { noTotal = false; }
             int max = LiveViewContract.MaxCount;
             j.Key("progress").Open().Prop("pct", (long)pct).Prop("total", (long)Clamp(total, 0, max)).Prop("done", (long)Clamp(done, 0, max))
-                .Prop("running", (long)Clamp(running, 0, max)).Prop("waiting", (long)Clamp(waiting, 0, max)).Prop("failed", (long)Clamp(failed, 0, max)).Prop("skipped", (long)Clamp(skipped, 0, max)).Close();
+                .Prop("running", (long)Clamp(running, 0, max)).Prop("waiting", (long)Clamp(waiting, 0, max)).Prop("failed", (long)Clamp(failed, 0, max)).Prop("skipped", (long)Clamp(skipped, 0, max));
+            if (noTotal) j.Prop("noTotal", true);
+            j.Close();
 
             DeploymentEstimate est = null;
             if (state == "running" || state == "waiting" || state == "restarting")
@@ -731,6 +739,8 @@ namespace TrackVice
             j.Close();
 
             meta = MetaOf(c, did, sid, seq, state, pct, total, done, failed, running, started, ended, news, now, leftSec, curPhaseName, cur, firstTodo, segments, profile, user, org);
+            // For the customer's list of devices, which reads only this.
+            if (noTotal) meta["nt"] = "1";
             return j.ToString();
         }
 
