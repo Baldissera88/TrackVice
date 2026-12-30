@@ -404,7 +404,7 @@ namespace TrackVice.Tests
             string news = Between(history, "## What's new in 3.1", "## What's new in 3.0");
             T.Check(news.Contains("**3.1.4: The task sequence package where you look.** In the new layout, **More** on a customer card has **Task sequence agent\u2026**"), "HISTORY.md: the 3.1.4 line keeps its name");
             T.Check(Between(history, "## What's new in 3.0", "## Earlier versions").Contains("Publish agent update"), "HISTORY.md: What's new in 3.0 keeps its names");
-            T.Check(Between(history, "## Earlier versions", null).Length > 2000 && Between(history, "## Earlier versions", null).IndexOf("Update the agents", StringComparison.Ordinal) < 0, "HISTORY.md: the earlier versions do not get the new name");
+            T.Check(Between(history, "## Earlier versions", "## Actions after an update").Length > 2000 && Between(history, "## Earlier versions", "## Actions after an update").IndexOf("Update the agents", StringComparison.Ordinal) < 0, "HISTORY.md: the earlier versions do not get the new name");
         }
     }
 }

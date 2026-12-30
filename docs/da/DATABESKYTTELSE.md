@@ -51,7 +51,7 @@ Følger jeres egen it-afdeling jeres egne enheder, er der ingen konsulent og ing
 | Enheden, mens agenten kører | Indtil 48 timer efter opsætningen, højst 30 dage | Enhedens administratorer |
 | Kundens storage account (standard), i den region kunden valgte | 30 dage, eller 90, 180 eller 365, hvis I vælger det | Den, der har læselinket (viewer link), en rolle med adgang til data eller kontoens nøgle |
 | Historik samme sted: computernavn, profil, tid og resultat, ingen bruger | 400 dage | De samme |
-| Et filshare i stedet for Azure | Indtil I sletter det. Intet sker af sig selv | De konti, der har rettigheder til mappen |
+| Et filshare i stedet for Azure | Data ældre end 30 dage slettes, når en administrator kører **Check my setup** for kunden. Gør ingen det, bliver data liggende | De konti, der har rettigheder til mappen |
 | Hver administrators pc | Hentede logge 30 dage, seneste enheder 90 dage. Resten: [On your PC](../PRIVACY.md#on-your-pc) | Den Windows-konto og pc'ens administratorer |
 | Teams, kun med et link til beskeder: computernavn, profil og hvad der fejlede | Så længe Teams gemmer beskeder | Kanalens medlemmer |
 

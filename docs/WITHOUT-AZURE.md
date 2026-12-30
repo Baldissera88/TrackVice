@@ -34,7 +34,7 @@ A small Intune **remediation** named **TrackVice status** runs on each device ev
 
 ### Set it up
 
-1. **Settings > Customers**, the customer's row, **Intune status…** (or **Set up a customer** and choose **Status through Intune**).
+1. **Settings > Customers**, the customer's row, **More > Intune status…** (or **Set up a customer** and choose **Status through Intune**).
 2. **Sign in** to the customer's tenant. It must be the tenant kept for the customer (compared by tenant ID); for a customer without one, TrackVice shows the tenant's name and ID and asks first.
 3. Choose where it is assigned: the group **TrackVice - Autopilot devices** (the dynamic group the agent uses; made when it is not there), a group you pick, such as a few test devices, or no assignment.
 4. **Add to Intune.** TrackVice adds the remediation (detection script only, system context, 64-bit, no signature check) and assigns it to run **every hour**.

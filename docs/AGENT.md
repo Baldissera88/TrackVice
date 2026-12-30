@@ -98,15 +98,15 @@ TrackVice lists and follows it  <-----------------------------------------------
 
 | | |
 |---|---|
-| Install | The platform script runs `TrackVice.exe /agent-install /customer "<code>"`. That copies TrackVice to `C:\Program Files\TrackVice Agent`, saves the upload link and the settings, registers the scheduled task **TrackVice Agent** (SYSTEM, at startup), starts it and returns within seconds, so it does not hold up the Enrollment Status Page |
+| Install | The platform script runs `TrackVice.exe /agent-install /customer "<code>"`. That copies TrackVice to `C:\Program Files\TrackVice Agent`, saves the upload link and the settings, registers the scheduled task **TrackVice Agent** (SYSTEM, at startup and then every 15 minutes, which does nothing while the agent runs), starts it and returns within seconds, so it does not hold up the Enrollment Status Page |
 | While it runs | Reads the device every 2 seconds, at below normal priority so the deployment comes first. Uploads a change within a few seconds: at most one upload every 3 seconds, so a burst of log lines is one upload, and longer apart only for a very large session (packing it may take at most 5 % of the time, never more than a minute apart). With nothing new it uploads every minute so the list shows it is alive; that upload sends the session packed last time with the new time, without packing it again. A failed upload is tried again after 10, 20 and then every 30 seconds |
-| Restarts | The task starts the agent again. It reads everything since Windows was installed and continues as the same row in the list |
+| Restarts | The task starts the agent again. An agent that ended unexpectedly is back within 15 minutes, also without a restart. It reads everything since Windows was installed and continues as the same row in the list |
 | Idle | With nothing running and nothing new for 30 minutes it reads every 15 seconds and uploads every 10 minutes, or when something changed. It wakes up when something starts, such as account setup after pre-provisioning |
 | Logs | Uploads a zip of the device's logs when something fails, when it goes idle and at the end. See [Logs from the device](#logs-from-the-device) |
 | Alerts | With an alert link, posts to Teams when something fails and when the deployment is finished. See [Alerts in Teams](#alerts-in-teams) |
 | History record | When the deployment is done, one small record of it (`history/<session>.json`) with times, result and the first failed item, no user names and no log lines, kept 13 months so Statistics and reports reach back a year. Only when the signed `agent/history.json` says on. What is in it: [PRIVACY.md](PRIVACY.md#history-records) |
 | Updates | Checks the place in its customer code (Hosted storage, or the customer's own storage account) for a newer signed TrackVice at start, every 30 minutes during a deployment and every 6 hours after it, and replaces itself. When the new version does not start within 3 minutes (for example because AppLocker or App Control for Business blocks it), the version it had is put back and the new one is not tried again on that device; a newer one is. A check that failed for a passing reason is tried again sooner. See [New TrackVice versions](#new-trackvice-versions) |
-| End | 48 hours after the deployment is done it uploads one last time and removes its task, its registry key and its files (TrackVice.exe itself, and then the folder, at the next restart). Something new that starts in that time, such as an app or a restart, makes it count again when that is done. After pre-provisioning it waits for the user phase without counting. In any case it removes itself 30 days after it was installed |
+| End | 48 hours after the deployment is done it uploads one last time and removes its task, its registry key and its files (TrackVice.exe itself, and then the folder, at the next restart). Something new that starts in that time, such as an app or a restart, makes it count again when that is done. After pre-provisioning it waits for the user phase without counting. In any case it removes itself 30 days after it was installed, counted on the device's clock; when the clock is set during the setup, that time moves with it. When its last upload does not get through, it waits up to 30 minutes for the network first |
 
 The first minutes of a deployment happen before Intune can run anything on the device. They are still in the session, because the agent reads the logs and the ESP registry keys back to the Windows install.
 
@@ -298,7 +298,7 @@ The codes are the ones in Microsoft's lists of [AADSTS error codes](https://lear
 
 ## App registration
 
-TrackVice reads Intune and Add customer writes to it with Microsoft Graph, after a sign-in in your browser or with a code (Settings > Intune / cloud > Sign in with). By default it signs in as **Microsoft Graph Command Line Tools**, the app that Microsoft Graph PowerShell uses. **Settings > Intune / cloud > Client ID** can name an app registration of the customer's own instead. Settings explains the choice in the same words as here.
+TrackVice reads Intune and Add customer writes to it with Microsoft Graph, after a sign-in in your browser or with a code (Settings > Intune / cloud > Sign in with). By default it signs in as **Microsoft Graph Command Line Tools**, the app that Microsoft Graph PowerShell uses. **Settings > Intune / cloud > Client ID** can name an app registration of the customer's own instead.
 
 ### Why use your own
 
@@ -306,6 +306,7 @@ TrackVice reads Intune and Add customer writes to it with Microsoft Graph, after
 - It can be limited to the permissions TrackVice uses. The read permissions need no write permission at all.
 - Conditional Access and the sign-in logs can target it by name.
 - An approval of Microsoft Graph Command Line Tools is for every tool that uses that app, and for every user of the tenant within their own rights. An approval of your own app is for TrackVice only.
+- Microsoft counts requests per app and tenant. Graph PowerShell scripts use the shared app too, and spend its limit; your own app has its own.
 - Some tenants block Microsoft Graph Command Line Tools, or ask for admin consent for it.
 
 Microsoft Graph Command Line Tools needs nothing made, which is why it is the default.
@@ -490,7 +491,7 @@ the update signature  Update the agents  agent/latest.json, signed  Read  Instal
 
 **What is sent.** This TrackVice.exe, as agent/TrackVice-&lt;version&gt;.exe, and agent/latest.json, which names that version, its size and its SHA-256 and is signed by this PC. The exe goes first and agent/latest.json last. Nothing else is sent, and only to trackvice-agent in Hosted storage.
 
-**Who gets it, and when.** New devices: the platform script reads agent/latest.json when it runs at enrollment, checks the signature, size and SHA-256, and installs that version. Installed agents: they check at their start, every 30 minutes during the deployment and every 6 hours after it, and install it when it is newer than their own and signed with the update signature in their customer code. The platform script in Intune is not changed. The agent in an SCCM task sequence does not update itself: its package decides the version.
+**Who gets it, and when.** New devices: the platform script reads agent/latest.json when it runs at enrollment, checks the signature, size and SHA-256, and installs that version. Installed agents: they check at their start, every 30 minutes during the deployment and every 6 hours after it, and install it when it is newer than their own and signed with the update signature in their customer code. The platform script in Intune is not changed. A script made by TrackVice 3.1.6 installs no agent older than 3.1.6: run Update the agents before you replace the script. The agent in an SCCM task sequence does not update itself: its package decides the version.
 
 **What is not affected.** Your customers' containers with their sessions and logs, the customer codes and links, the scripts in Intune, and GitHub.
 
@@ -575,7 +576,7 @@ Running the guide again for a customer whose customer code is on this PC, or who
 
 ## Change a customer later
 
-**Settings > Customers**, on the customer's row, **Customer code…** It is there for customers made with Add customer on this PC.
+**Settings > Customers**, on the customer's row, **More > Customer code…** It is there for customers made with Add customer on this PC.
 
 | | |
 |---|---|
@@ -640,7 +641,8 @@ Alerts go over https. The texts are masked like the session, see below.
 Before a session, a log zip or an alert leaves the device, the agent replaces passwords, keys and tokens with `***`. It finds them:
 
 - by name, in `name=value`, `name: value`, JSON and XML: names with password, pwd, passphrase, secret, token, api key, access key, account key, license key, product key, client secret and `sig`. For any other name that ends with `key`, and for `pass`, only a value that looks like a key: letters and digits, not a path or a GUID
-- after switches such as `-Password`, `--token` and `/password`
+- after switches such as `-Password`, `--token` and `/password`, and after the word password itself
+- in `DOMAIN\user:password`, in the `challenge=` and `otp=` values of SCEP, in the `<PolicySecret>` of a ConfigMgr policy, and in the blob of an offline domain join
 - by the tool they are given to: `net user`, `net use`, `schtasks /RP`, `psexec -p`, `cmdkey /pass:`, `curl -u`, `sqlcmd -P`, `bcp -P`, `7z -p`, `certutil -p`, `plink -pw`, `reg add /v <name with password> /d`, `ConvertTo-SecureString "..." -AsPlainText` and PowerShell's `-EncodedCommand`
 - by their own shape: `Bearer` and `Basic` headers, `Cookie:` headers, `https://user:password@host`, a JWT or another JSON object in Base64 (`eyJ...`), a Windows product key (the last five characters stay), a BitLocker recovery password, a private key in PEM form, a storage account key, a client secret of an app registration, GitHub, GitLab, Slack and Tailscale tokens, Teams, Slack and Discord webhook addresses, a CrowdStrike `CID`, and a TrackVice customer code (`tv1:`)
 
@@ -660,11 +662,9 @@ Besides its session, the agent uploads the device's logs as one zip, `logs/<id>.
 |---|---|
 | When | When the first item fails, when the device goes idle after something ran, and at the end. Never more often than every 10 minutes |
 | What | The session, every log file the session has a line from, every Intune Management Extension log, and the task sequence logs. A log over 20 MB goes in as its last 20 MB |
-| Size | A zip over 60 MB is not uploaded. `agent.log` says so |
+| Size | A zip over 60 MB is not uploaded. `agent.log` says so. A zip over 5 MB waits until the deployment is quiet, or for the last upload, so the progress is not held up |
 
 On your PC, watch the device from the list, then choose **Vice tools > Logs from the device**. TrackVice downloads the zip, unpacks it under `%LOCALAPPDATA%\TrackVice\Logs\<device>-<id>` and opens the folder. **Open in LogVice** on an item or an event then opens the device's copy of that log. A new download replaces the older copy of that device, and copies older than 30 days are removed.
-
-The demo devices under **Devices > Demos > Devices with the agent** have logs too, made up like the rest.
 
 ## The MDM pack
 
@@ -672,11 +672,11 @@ When the agent sees MDM errors on the device (the finding **MDM errors in the ev
 
 | | |
 |---|---|
-| When | About a minute after the first MDM errors, so a burst of errors goes in one pack. Again when there are more MDM errors, at most every 30 minutes and at most 12 times in a session. A pack without the snapshot, for a reason that can pass (no network, GitHub's rate limit, PolicyVice failed), is sent again after 30 minutes, at most 3 times, also without new errors. Collect diagnostics with the same errors counts as sent, and while it collects the pack waits. What was sent is kept in `mdm-pack.txt` in the agent's folder with the session id, so the same errors read again after a restart send nothing, and an agent installed again starts afresh |
+| When | About a minute after the first MDM errors, so a burst of errors goes in one pack. Again when there are more MDM errors, at most every 30 minutes and at most 12 times in a session. A pack without the snapshot, for a reason that can pass (PolicyVice failed or, with its download on, no network or GitHub's rate limit), is sent again after 30 minutes, at most 3 times, also without new errors. Collect diagnostics with the same errors counts as sent, and while it collects the pack waits. What was sent is kept in `mdm-pack.txt` in the agent's folder with the session id, so the same errors read again after a restart send nothing, and an agent installed again starts afresh |
 | What | **These files are not masked.** The event channels `Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin` and `.../Operational`, exported with `wevtutil epl` from the Windows system folder, from an hour before the deployment started (or before the first MDM error, when that is earlier): `mdm-admin.evtx` and `mdm-operational.evtx`. When there is a PolicyVice to run (see below), a snapshot of the device, made with `PolicyVice.exe /snapshot`: `policyvice-snapshot.json`. `mdm-pack-notes.txt` says what is in it, what was left out and why |
 | Where | `logs/<id>-mdm.zip`, beside the session, uploaded with the agent's upload link like the logs. A newer pack replaces the older one |
 | Size | Each event log at most 8 MB and the snapshot at most 16 MB; a larger one is left out with a note. The zip at most 16 MB: above that the Operational log is left out first, then the snapshot. Windows keeps 1 MB per channel by default, so a pack is usually a few hundred KB |
-| PolicyVice | A PolicyVice 2.1.0 or later installed under Program Files on the device is used as it is; an older one is passed over. Otherwise the pack goes without the snapshot, unless the download of PolicyVice is turned on; it is off by default. When it is on, the agent downloads `PolicyVice.exe` of the latest [PolicyVice release](https://github.com/Baldissera88/PolicyVice/releases) from GitHub into `diagnostics-tmp` in its folder, which only SYSTEM and administrators can use, and checks it against the release's `SHA256SUMS.txt`. It downloads it once per start of the agent (a restart of the device starts it again), when the first pack needs it; after a failed download it tries again after 25 minutes at the earliest. Before each run it checks the file again and holds it open, so it cannot be swapped while it runs; a copy that changed is deleted with its folder. PolicyVice gets 3 minutes. A collection that takes more than 10 minutes is stopped, PolicyVice and wevtutil with it, and the agent does not update itself until it has ended. When the policy value `DisableUpdateCheck` is set, GitHub cannot be reached or its rate limit is used up, or PolicyVice fails, the pack goes without the snapshot and the notes say why |
+| PolicyVice | A PolicyVice 2.1.0 or later installed under Program Files on the device is used as it is; an older one is passed over. Otherwise the pack goes without the snapshot, unless the download of PolicyVice is turned on; it is off by default. When it is on, an agent of 3.1.6 or later downloads `PolicyVice.exe` of the latest [PolicyVice release](https://github.com/Baldissera88/PolicyVice/releases) from GitHub into `diagnostics-tmp` in its folder, which only SYSTEM and administrators can use, and checks it against the release's `SHA256SUMS.txt`, and against the signature of that list when TrackVice has a release key. It downloads it once per start of the agent (a restart of the device starts it again), when the first pack needs it; after a failed download it tries again after 25 minutes at the earliest. Before each run it checks the file again and holds it open, so it cannot be swapped while it runs; a copy that changed is deleted with its folder. PolicyVice gets 3 minutes. A collection that takes more than 10 minutes is stopped, PolicyVice and wevtutil with it, and the agent does not update itself until it has ended. When the policy value `DisableUpdateCheck` is set, GitHub cannot be reached or its rate limit is used up, or PolicyVice fails, the pack goes without the snapshot and the notes say why |
 | Masking | The event logs and the snapshot cannot be masked line by line, so they go up as Windows and PolicyVice wrote them, as the MDM diagnostics cab of Collect diagnostics does. They hold policy names and values, enrollment IDs and the device's settings. `/no-mask` and `/raw-logs` change nothing here |
 
 On your PC, watch the device and open the finding on **Findings**:
@@ -685,13 +685,13 @@ On your PC, watch the device and open the finding on **Findings**:
 - **Policies in PolicyVice** opens the snapshot in PolicyVice: every setting the device got, where it came from, and the ones in conflict or with an error. When PolicyVice is not on your PC, TrackVice asks first, then gets it, as it does from **Vice tools**.
 - Until a pack has come, the buttons are **Collect diagnostics…** and **PolicyVice on this PC**, and the text under **What to check** says that the pack comes by itself. Agents before 2.6.0 send no pack; the text says so.
 
-The demo device CONTOSO-LT0433 under **Devices > Demos > Devices with the agent** has MDM errors and a pack, made up like the rest.
-
 <img src="images/trackvice-mdm-pack.png" width="620" alt="The finding MDM errors in the event log on a device with the agent, with MDM events in LogVice and Policies in PolicyVice">
 
 **Turn it off for all devices.** In **Update the agents**, turn **Send the MDM pack** off and press **Save to the places** (or Update the agents). TrackVice writes `agent/settings.json`, signed by this PC, to each place turned on there. Every agent from 2.6.0 that reads its updates from that place follows it within 10 minutes, also one that runs already: it sends no pack, Collect diagnostics leaves the event logs and the snapshot out, and the session says it is off. A place is shared by the customers that use it: Hosted storage by every customer made with it, a customer's own storage or share by that customer. Turn it on again the same way. An older `settings.json` put back in the place is ignored, and a file that is not signed with the update signature is never followed. Agents without an update link (a script with links and no `$UpdateKey`) only have the switch on the device.
 
 <img src="images/trackvice-agent-settings.png" width="620" alt="Update the agents with Agent settings: Send the MDM pack and Save to the places">
+
+**The PolicyVice download.** Off by default from 3.1.6. To turn it on for all devices of a place, turn on **Let the agents download PolicyVice from GitHub** in **Update the agents** and press **Save to the places**. Agents of 3.1.5 and older do not read a settings file saved with it on. To turn it on for the devices that enroll, set `$PolicyViceDownload = $true` at the top of the platform script, which adds `/policyvice-download` to `/agent-install`; the agent saves it as `PolicyViceDownload` = `1` under `HKLM\SOFTWARE\TrackVice\Agent`. An agent that reads its settings from a place downloads nothing before it has read them.
 
 **Turn it off on the devices that enroll.** Set `$MdmPack = $false` at the top of the platform script, which adds `/no-mdm-pack` to `/agent-install`, or give `/no-mdm-pack` yourself. The agent saves it as `MdmPack` = `0` under `HKLM\SOFTWARE\TrackVice\Agent` and reads it at every start. The script does nothing on a device where the agent is installed already, so a change reaches the devices that enroll after it; on an agent that runs, set the value yourself and it counts from its next start. With it off, the agent sends no pack and does not download PolicyVice, Collect diagnostics brings no event logs or snapshot (the cab still has its own copy of the MDM logs), and the session says it is off, so the finding says so too. The agent in a task sequence (`/agent-start`) sends no pack.
 
@@ -717,7 +717,7 @@ When the logs are not enough, ask a device for more. Watch the device from the l
 |---|---|
 | Everything in [Logs from the device](#logs-from-the-device): the session and the logs it read | `session.json` and the log files |
 | `MdmDiagnosticsTool.exe -area "Autopilot;DeviceEnrollment;DeviceProvisioning;TPM" -cab ...` | `MDMDiagnostics.cab` |
-| The MDM event logs and a PolicyVice snapshot, as in [The MDM pack](#the-mdm-pack). Agents from 2.6.0, unless the MDM pack is turned off | `mdm-admin.evtx`, `mdm-operational.evtx`, `policyvice-snapshot.json` |
+| The MDM event logs and, where PolicyVice is on the device or its download is turned on, a PolicyVice snapshot, as in [The MDM pack](#the-mdm-pack). Agents from 2.6.0, unless the MDM pack is turned off | `mdm-admin.evtx`, `mdm-operational.evtx`, `policyvice-snapshot.json` |
 | `dsregcmd /status` | `dsregcmd-status.txt` |
 | The registry keys `Win32Apps` and `SideCarPolicies` under `HKLM\SOFTWARE\Microsoft\IntuneManagementExtension` | `ime-registry.txt` |
 | The Office policy `OfficeCSP`, the Office install settings `ClickToRun`, the MSI app records `EnterpriseDesktopAppManagement`, the Store and MSIX app records `EnterpriseModernAppManagement` (3.0.5 agents) and the Office update policy (3.0.1 agents; secrets and e-mail addresses hidden) | `apps-registry.txt` |
@@ -857,6 +857,8 @@ icacls "\\server\TrackVice\Contoso\agent" /inheritance:r /grant:r "NT AUTHORITY\
 
 The share itself also needs the share permission Change for Domain Computers. The `agent`, `sessions` and `logs` folders are made by you, so no device owns them. Domain Computers can create files and folders but not list or read what other devices sent; the right is on the folders only, so a device cannot write over another device's file, and `CREATOR OWNER` lets a device replace its own session file. The `agent` folder gets its owner and rights anew, and devices can only read there. The group name is localized on non-English servers. A share set up with an earlier version needs these lines run again, see [Actions after an update from an old version](HISTORY.md#actions-after-an-update-from-an-old-version).
 
+In Windows PE every device writes with the network access account, so whoever has that account can read and replace the files made there. Use an account of its own for it, and set a quota on the folder: a device can add files without a limit.
+
 Limits: it fits Hybrid Autopilot devices that can reach the share, and SCCM task sequences in full Windows. It does not fit cloud-only Autopilot devices on the internet, and Windows PE only when the share accepts the account it has there.
 
 ## SCCM task sequences
@@ -918,7 +920,7 @@ Add `/alert "<alert link>"` to send [alerts](#alerts-in-teams), and `/no-mask` t
 |---|---|
 | In Windows PE | Reads smsts.log only. ConfigMgr client WMI and the event logs come once Windows runs |
 | In Windows | Reads everything, as the installed agent does |
-| End | When smsts.log says the task sequence ended, when no step has run for 30 minutes, after `/keep <hours>` (default 48), or with `/agent-stop`. It uploads the session and the logs one last time |
+| End | When smsts.log says the task sequence ended, when no step has run for 30 minutes (of time that passed, so a clock that is set does not count), after `/keep <hours>` (default 48), or with `/agent-stop`. It uploads the session and the logs one last time |
 | Its log | `%WINDIR%\Temp\TrackVice\agent.log`. In Windows PE that is on `X:` and is gone after the restart |
 | On the device | Nothing is installed: no task, no registry key. The state file and log stay in `%WINDIR%\Temp\TrackVice` |
 
@@ -1141,7 +1143,7 @@ The common problems are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md): an empty li
 
 | What you see | Why, and what to do |
 |---|---|
-| Vault: "Your account needs the role Key Vault Secrets User on this vault (Secrets Officer to add or change)." | Ask an owner of the vault to give the role. The vault must use Azure role-based access control |
+| Vault: "Your account needs the role Key Vault Secrets User on the secrets it reads (Key Vault Secrets Officer to add or change)." | Ask an owner of the vault to give the role, on the whole vault only to the people who may update the agents. The vault must use Azure role-based access control: with access policies a right cannot be given per secret |
 | The agent script shows Failed in Intune, but the agent runs | The script ran a second time, often when a user signed in, and failed on a short network outage. From 2.0.7 the script ends with success when the agent is already installed, waits for the network and retries the download. Use **Customer code... > Check the script in Intune**: it shows whether the script runs as System and whether it is also assigned to groups with users, and **Assign only to the device group** fixes that. TrackVice shows such a later failed run of its own script as a warning, not as a failed deployment |
 | "No network to the storage" in the timeline | The agent could not upload for that time: name resolution, could not connect, connection closed or timeout. The Session tab counts these outages, and a failure in the same minute says the device had no network then |
 | Vault: "This account can read the setup but not the update signature (the vault answered 403)." | The role on the secret `trackvice-setup-updatekey` is missing. Ask for **Key Vault Secrets User** on that secret, or update the agents from a PC that has it |
@@ -1161,6 +1163,7 @@ The common problems are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md): an empty li
 | The script fails at `Invoke-WebRequest` with 404 for `agent/latest.json` | Nothing is in `trackvice-agent` yet. Run **Update the agents** (**Customers > Update the agents…**, or Settings > Agents and updates) |
 | The script fails at `Invoke-WebRequest` with 403 | The Read link to `trackvice-agent` in the code expired, or the account key was rotated. **Customer code… > Make new links**, then update the script in Intune (Hosted storage: **Set up again**, then the codes). A device that cannot reach the storage account at all fails here too |
 | "agent/latest.json is not signed with the update signature in the customer code. It is refused." | The version was signed with another update signature than the one in the code, such as from another PC. Run Update the agents on the PC that made the code, or make the code again on the PC that updates the agents |
+| "agent/latest.json names version ..., and this script installs no agent older than 3.1.6. It is refused." | The script is newer than the TrackVice in the storage. Run **Update the agents**: the script and the storage then fit |
 | "agent/latest.json names ... It is refused." or "has no valid SHA-256 or size" | The file in `trackvice-agent` was not made by Update the agents. Run it again |
 | "... has ... bytes and SHA-256 ..., expected ... It is refused." | The exe in `trackvice-agent` is not the one that was signed, or the download was cut off. Run Update the agents again |
 | "TrackVice.exe /agent-install returned 1." | The reason follows, from TrackVice itself, such as a code with a setting below zero or an alert link that is not https |
@@ -1189,7 +1192,7 @@ The common problems are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md): an empty li
 
 | Where | Path | What it says |
 |---|---|---|
-| The installed agent, on the device | `C:\Program Files\TrackVice Agent\agent.log` | The agent started, each upload and why one failed, alerts ("Alert sent" or why not), and self-update ("Update check:", "Self-update is off", the signature messages) |
+| The installed agent, on the device | `C:\Program Files\TrackVice Agent\agent.log` | The agent started, each upload and why one failed, alerts ("Alert sent" or why not), self-update ("Update check:", "Self-update is off", the signature messages), and why the agent ended ("Agent ends: ...") or went on after an error ("A cycle failed and the agent goes on: ..."). Secrets it recognises are masked |
 | The platform script, on the device | `IntuneManagementExtension.log` of the Intune Management Extension | The output of the script and its exit code |
 | Alerts already sent, on the device | `alerts.txt` in the agent's folder | So a restart does not send them again |
 | MDM packs already sent, on the device | `mdm-pack.txt` in the agent's folder | How many MDM errors the last pack had, and when, so a restart does not send the same pack again |
@@ -1253,7 +1256,7 @@ One file per device session, `sessions/<id>.json.gz`, in the same format as a sa
 | The upload link | Can add and replace files in one customer's container. It cannot list or read, so one device cannot see another device's session, and one customer cannot reach another customer's container |
 | The viewer link | Can read every session and every log zip of one customer. Treat it like a password |
 | `logs/<id>.zip` | The session and the device's log files. Readable with the viewer link only |
-| `logs/<id>-mdm.zip` | The MDM pack: the MDM event logs and a PolicyVice snapshot, not masked. Readable with the viewer link only. `/no-mdm-pack` turns it off |
+| `logs/<id>-mdm.zip` | The MDM pack: the MDM event logs and, where there is a PolicyVice, its snapshot, not masked. Readable with the viewer link only. `/no-mdm-pack` turns it off |
 | The alert link | Anyone with it can post to the Teams channel. The alerts carry the device name, the deployment and the text of each failure, masked |
 | The Read link to `trackvice-agent` | Can read every file in that container. Keep only TrackVice files there |
 | The account key of Hosted storage | Kept on your PC, encrypted for your Windows account. It can do anything in that storage account, including reading every customer's uploads. It is used only to make customer containers and sign links. Remove in Settings forgets it |

@@ -9,14 +9,14 @@ Alt kører i jeres eget miljø. Der er ingen TrackVice-server og ingen konto: [S
 Du installerer ikke noget og ændrer ikke noget i Intune.
 
 1. [Hent](https://github.com/Baldissera88/TrackVice/releases/latest) `TrackVice.exe`, og start det på din egen pc. Windows (SmartScreen) advarer første gang, fordi filen ikke er kodesigneret.
-2. Vælg **Devices > Intune / cloud > Autopilot in Intune**.
+2. Vælg **Sign in and see your Autopilot devices** på første side, eller **Devices > Intune / cloud > Autopilot in Intune**.
 3. Log ind med en konto, der må læse enheder i Intune.
 
 Du ser de enheder, Intune er ved at sætte op. Det er nogle få minutter bagud, og uden loglinjer.
 
 **Beder Microsoft om en administrators godkendelse?** Det kan ske første gang i en tenant. Tryk **Copy message to admin**, og send teksten til jeres administrator. Det skal kun godkendes én gang.
 
-**Har du ingen tenant ved hånden?** Vælg **More choices** og så **Look around**. Så afspilles en opdigtet opsætning.
+**Har du ingen tenant ved hånden?** Vælg **Look around (demo)** på første side. Så afspilles en opdigtet opsætning.
 
 ## Følg hvert trin: tre trin
 

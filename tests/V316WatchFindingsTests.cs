@@ -97,8 +97,9 @@ namespace TrackVice.Tests
 
         static void Registration()
         {
-            List<Obs> o = M(AutopilotEvents.Registration, 304, null, 0, -2145648611);
-            o.AddRange(M(AutopilotEvents.Registration, 305, null, 20, -2145648611));
+            // 0x801C03F2. The code 0x801C001D means that hybrid join is not set up in the domain, and gives no finding.
+            List<Obs> o = M(AutopilotEvents.Registration, 304, null, 0, -2145647630);
+            o.AddRange(M(AutopilotEvents.Registration, 305, null, 20, -2145647630));
             T.Check(Of(Build(o, 25), AutopilotFlow.HybridJoin) == null, "hybrid join: no finding in the first half hour");
             Session s = Build(o, 45);
             Finding f = Of(s, AutopilotFlow.HybridJoin);

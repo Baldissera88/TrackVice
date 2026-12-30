@@ -55,7 +55,7 @@ If your own IT department follows your own devices, there is no consultant and n
 | The device, while the agent runs | Until 48 hours after the setup, at most 30 days | Administrators of the device |
 | The customer's storage account (the default), in the region the customer chose | 30 days, or 90, 180 or 365 when chosen | Whoever has the viewer link, a role with access to the data, or the account key |
 | History records in the same account: device name, profile, times and result, no user | 400 days | The same |
-| A file share, instead of Azure | Until you delete it: no rule does it for you | The accounts with rights on the folder |
+| A file share, instead of Azure | Uploads older than 30 days are deleted when an administrator runs **Check my setup** for the customer. When nobody does, they stay | The accounts with rights on the folder |
 | The PC of each administrator who follows devices | Downloaded logs 30 days, recent devices 90 days; the rest is in [On your PC](PRIVACY.md#on-your-pc) | That Windows account, and administrators of the PC |
 | Teams, only with an alert link: device name, profile and what failed | As long as Teams keeps messages | The members of the channel |
 | A live view link, only when someone shares one: device name and progress; the user's name only if you chose it | The link ends after at most 7 days (30 for all devices); the data is kept 7 or 30 days | Whoever has the link |

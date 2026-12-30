@@ -95,7 +95,7 @@ namespace TrackVice.Tests
             string first = Doc("docs/da/README.md"), sec = Doc("docs/da/SIKKERHED.md"), data = Doc("docs/da/DATABESKYTTELSE.md");
             // The names of buttons and menus stay as they are in the app.
             T.Check(first.Contains("**Set up a customer**") || first.Contains("**Vælg Set up a customer.**"), "danish: Set up a customer keeps its name");
-            T.Check(first.Contains("**Devices > Intune / cloud > Autopilot in Intune**") && first.Contains("**Copy message to admin**") && first.Contains("**More choices**"), "danish: the first look, with the names of the app");
+            T.Check(first.Contains("**Devices > Intune / cloud > Autopilot in Intune**") && first.Contains("**Copy message to admin**") && first.Contains("**" + FirstRun.DemoTitle + "**"), "danish: the first look, with the names of the app");
             T.Check(sec.Contains("Agenten spørger ikke GitHub om noget") && sec.Contains("**ikke** maskeret"), "danish: GitHub, and what is not masked");
             T.Check(data.Contains("Dataansvarlig") && data.Contains("databehandler") && data.Contains("loginnavn (UPN)") && data.Contains("serienummer") && data.Contains("**pseudonymt**"), "danish: roles, personal data and usage data");
         }

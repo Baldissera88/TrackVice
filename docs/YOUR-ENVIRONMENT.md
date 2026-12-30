@@ -53,7 +53,7 @@ Agents of 3.1.5 and older ask by default: run Update the agents. The agent in a 
 
 1. Read task sequences from your SCCM site, and add the agent with **A file share in your network**, in a task sequence or with the script.
 2. On the PCs with TrackVice, set `DisableUpdateCheck` = 1 and `DisableUsageData` = 1.
-3. Leave the alert link empty, and the download of PolicyVice off, as it is by default.
+3. Leave the alert link empty, and **Let the agents download PolicyVice from GitHub** off, the default.
 4. Do not sign in to Intune or Azure.
 
 Then neither TrackVice nor the agent opens a connection to an address outside your network. What Windows does by itself, such as checking certificates, is not counted here.

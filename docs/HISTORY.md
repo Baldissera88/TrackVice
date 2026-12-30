@@ -14,6 +14,12 @@ Names are those of their time: a window that was renamed later keeps its old nam
 - **Set up a customer** with **No agent: Intune only** has a switch, **Phones and tablets**, off by default. It makes the Intune sign-in ask for two more read permissions. With an agent, Mobile asks for them itself the first time it is opened. A customer that signed in before sees one new consent the first time Mobile is opened, and a tenant that needs an administrator can approve it with **Copy message to admin**.
 - **Updates.** The update waits while Windows Installer is busy, and the update check says why it failed and uses far fewer calls to GitHub.
 - **Nothing is guessed.** A part that cannot be read shows as "not read", and the phone as "Partly read". See the [changelog](../CHANGELOG.md).
+- **3.1.6: Security.** The agent downloads PolicyVice from GitHub only when you turn it on, more secrets are masked, and **Copy message to admin** says what an approval covers. LogVice and PolicyVice are checked with the release key too, once there is one.
+- **3.1.6: Results you can trust.** A task sequence that succeeded is Done, also when a step with Continue on error failed. One percent, one count and one success rate everywhere, no made-up total, and findings for a device that does not get into Autopilot or Intune.
+- **3.1.6: Sign-in and Intune.** Microsoft's errors come with the next step, Autopilot in Intune uses the kept sign-in after a restart, and long lists and waits of Microsoft Graph are handled as Graph asks.
+- **3.1.6: Setting up.** The first page has two quick looks, **Sign in again** asks which account to use, and Manage customers keeps the rest under **More**.
+- **3.1.6: Staying running.** The agent comes back within 15 minutes, a clock set during setup does not remove it, and Overview goes on when one customer does not answer.
+- **3.1.6** needs **Update the agents** before a new install script. See [Actions after an update](#actions-after-an-update-from-an-old-version).
 - **3.1.5: Easier to start.** **Set up a customer** says what you need before you need it, **Copy request to the customer** puts it in one message, and the last page shows how long it has waited for the first device.
 - **3.1.5: Customers.** A customer read from Intune only is no longer shown as a problem, and two customers that are probably one can be merged with **Merge…**. After an update a bar offers **Update…** for customers whose devices still get the older agent.
 - **3.1.5: Task sequences.** The Compact window and the classic list of Watch show the step that runs, and the classic list hides skipped steps behind **Show skipped**.
@@ -142,6 +148,13 @@ TrackVice 2.0.0 brings together everything since 1.10.0. The full list is in [CH
 ## Actions after an update from an old version
 
 What an administrator does once, when a setup was made with one of these versions. The trust model of today is in [SECURITY.md](../SECURITY.md).
+
+### From 3.1.5 or older, to 3.1.6 or later
+
+- **Update the agents, then the script.** An install script made by TrackVice 3.1.6 installs no agent older than 3.1.6. Run **Update the agents** for the customer before you replace its script in Intune. The scripts that are there go on working.
+- **PolicyVice snapshots.** Devices without PolicyVice send the MDM pack without a snapshot after the update. Install PolicyVice on the devices, or turn on **Let the agents download PolicyVice from GitHub** in Update the agents, if you want it.
+- **File shares.** **Check my setup** deletes uploads older than 30 days from a customer's share. Copy what you want to keep first.
+- **Key Vault.** A vault sign-in that was kept with a customer's own app registration cannot be renewed: sign in to the vault once.
 
 ### From 2.1.1 or older, to 2.2 or later
 

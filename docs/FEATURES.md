@@ -52,7 +52,7 @@ The details, and doing it by hand, are in [AGENT.md, SCCM task sequences](AGENT.
 2. On the first start, choose **I just want to follow this PC**; on the welcome page (Help > Welcome), **Follow this PC**. TrackVice reads the PC and keeps watching it.
 3. Open the tabs to see what happens: **Progress**, **Timeline**, **Gantt**, **Findings** and **Session**.
 4. To watch an Autopilot device in OOBE or the ESP, press Shift+F10 and run `TrackVice.exe` from a USB stick or a share. In a task sequence, press F8 and run it there. On a device that deploys, TrackVice follows it at once and shows no welcome page.
-5. Want to look around first? Choose **More choices**, then **Look around**. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.
+5. Want to look around first? Choose **Look around (demo)** on the first page. It plays a made-up Autopilot deployment, and `TrackVice.exe --demo osd` plays a task sequence. Nothing on your PC or in Intune is used.
 
 <img src="images/trackvice-osd-vice.png" width="900" alt="A task sequence demo in the Vice theme">
 
@@ -60,7 +60,7 @@ The details, and doing it by hand, are in [AGENT.md, SCCM task sequences](AGENT.
 
 ### Overview and progress
 
-**Overview** (Alt+Home) is the home page on a PC that is not deploying. It shows the devices deploying now, today and the last 7 days, what needs attention (failed devices, agents that stopped sending, findings, a newer version for the agents), and which version each customer's agents run and what the place they update from has, recent and pinned devices, and setup. Choose all customers or one, and Intune, SCCM or both. It fits a narrow window.
+**Overview** (Alt+Home) is the home page on a PC that is not deploying. It shows the devices deploying now, today and the last 7 days, what needs attention (failed devices, agents that stopped sending, findings, a newer version for the agents), and which version each customer's agents run and what the place they update from has, recent and pinned devices, and setup. Choose all customers or one, and Intune, SCCM or both. It fits a narrow window. A customer that does not answer says **Not reached** and does not hold up the others, and another customer's file share or SCCM site is read only when you ask ([details](REFERENCE.md#the-new-layout)).
 
 <img src="images/trackvice-overview.png" width="900" alt="The overview">
 
@@ -109,7 +109,7 @@ The finding types, and what each deployment type reads from, are in [REFERENCE.m
 
 ### Collect diagnostics
 
-On a device with the TrackVice agent, **Collect diagnostics** asks the agent for its logs, the MDM diagnostics of Windows (Autopilot, enrollment, provisioning and TPM), the MDM event logs, a PolicyVice snapshot, `dsregcmd /status` and the Intune Management Extension registry keys. The request is signed with your update signature, is for that one device, is valid for 2 hours and is used once, and the agent only runs its own fixed list of tools. The result opens in LogVice and PolicyVice or is saved as a zip. See [AGENT.md](AGENT.md#collect-diagnostics).
+On a device with the TrackVice agent, **Collect diagnostics** asks the agent for its logs, the MDM diagnostics of Windows (Autopilot, enrollment, provisioning and TPM), the MDM event logs, a PolicyVice snapshot (when PolicyVice is on the device or its download is turned on), `dsregcmd /status` and the Intune Management Extension registry keys. The request is signed with your update signature, is for that one device, is valid for 2 hours and is used once, and the agent only runs its own fixed list of tools. The result opens in LogVice and PolicyVice or is saved as a zip. See [AGENT.md](AGENT.md#collect-diagnostics).
 
 ### MDM errors on a device with the agent
 

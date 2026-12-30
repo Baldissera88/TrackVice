@@ -15,7 +15,7 @@
 På dansk: [Kom godt i gang](docs/da/README.md), [Sikkerhed](docs/da/SIKKERHED.md) og [Databeskyttelse](docs/da/DATABESKYTTELSE.md).
 
 <p>
-  <img alt="Version 3.1.5" src="https://img.shields.io/badge/version-3.1.5-005fb8">
+  <img alt="Version 3.1.6" src="https://img.shields.io/badge/version-3.1.6-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -41,11 +41,11 @@ På dansk: [Kom godt i gang](docs/da/README.md), [Sikkerhed](docs/da/SIKKERHED.m
 
 ## Start in 3 minutes
 
-**The fastest first look takes about 3 minutes and installs nothing:** start TrackVice, open **Devices > Intune / cloud > Autopilot in Intune** and sign in. You see the devices Intune is setting up, a few minutes behind and without log lines. Nothing is changed in Intune.
+**The fastest first look takes about 3 minutes and installs nothing:** start TrackVice, open **Devices > Intune / cloud > Autopilot in Intune** (or choose it on the first page) and sign in. You see the devices Intune is setting up, a few minutes behind and without log lines. Nothing is changed in Intune.
 
 The first time in a tenant, an administrator may have to approve Microsoft's sign-in app once, to read devices only. **Copy message to admin** in the sign-in window gives you the text to send.
 
-No tenant at hand? Choose **More choices**, then **Look around**: it plays a made-up deployment. Only want to watch the PC you are on? Choose **I just want to follow this PC**.
+No tenant at hand? Choose **Look around (demo)**: it plays a made-up deployment. Only want to watch the PC you are on? Choose **I just want to follow this PC**.
 
 ## Then follow every step
 
@@ -90,13 +90,13 @@ Start at the [documentation start page](docs/README.md).
 - For an approval: [Requirements](docs/REQUIREMENTS.md), [Security summary](docs/SECURITY-SUMMARY.md), [Data protection](docs/DATA-PROTECTION.md), [Support](docs/SUPPORT.md) and [Remove TrackVice](docs/REMOVE.md).
 - In depth: [Privacy and data](docs/PRIVACY.md) and the [Reference](docs/REFERENCE.md).
 
-## What's new in 3.1.5
+## What's new in 3.1.6
 
-- **Easier to start.** **Set up a customer** says what you need before you need it, and **Copy request to the customer** puts it in one message.
-- **Customers.** A customer read from Intune only is no longer shown as a problem, and two customers that are probably one can be merged with **Merge…**.
-- **Task sequences.** The Compact window and the classic list of Watch show the step that runs.
-- **Plainer names**, such as **Update the agents**. Ctrl+K still finds them by the old words.
-- No agent update is needed.
+- **Security.** The agent asks GitHub for nothing by itself, and more secrets are masked.
+- **Results.** A task sequence that succeeded is Done, also when a step it went past failed.
+- **Sign-in and Intune.** Microsoft's errors come with the next step.
+- **Staying running.** The agent comes back by itself when it ended unexpectedly.
+- **Before you update,** read [the first part of the changelog](CHANGELOG.md): it changes PolicyVice snapshots, the install script, file shares and the Key Vault.
 
 Every change: [CHANGELOG.md](CHANGELOG.md). Earlier versions: [docs/HISTORY.md](docs/HISTORY.md).
 

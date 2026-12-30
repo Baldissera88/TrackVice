@@ -59,6 +59,6 @@ Opsætningens forløb og logfilerne, med computernavn, serienummer og brugerens 
 
 ## Fjern det igen
 
-Fjern tildelingen af scriptet i Intune, så får ingen nye enheder agenten. Brug så **Remove…** på kunden, og til sidst **Settings > Data and privacy > Remove TrackVice from this PC**. Hele listen, også det I selv skal fjerne: [REMOVE.md](../REMOVE.md). Opsætningen af jeres enheder er ikke afhængig af TrackVice.
+Fjern tildelingen af scriptet i Intune, så får ingen nye enheder agenten. Brug så **More > Remove…** på kunden, og til sidst **Settings > Data and privacy > Remove TrackVice from this PC**. Hele listen, også det I selv skal fjerne: [REMOVE.md](../REMOVE.md). Opsætningen af jeres enheder er ikke afhængig af TrackVice.
 
 [Til den danske start](README.md) · [Til forsiden](../../README.md)

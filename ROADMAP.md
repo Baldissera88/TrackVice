@@ -2,7 +2,7 @@
 
 What is planned for the next version of TrackVice.
 
-Everything released so far is in CHANGELOG.md (latest: TrackVice 3.1.5).
+Everything released so far is in CHANGELOG.md (latest: TrackVice 3.1.6).
 
 ## Signed files and support
 

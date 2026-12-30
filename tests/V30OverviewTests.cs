@@ -254,7 +254,7 @@ namespace TrackVice.Tests
             T.Eq(67, bars[3].OkPercent, "2 of 3");
             T.Eq(33, bars[3].BadPercent, "1 of 3");
             T.Eq("Woodgrove", bars[4].Name, "only running comes last");
-            T.Eq("1 still running", bars[4].Text, "running text");
+            T.Eq("1 not ended", bars[4].Text, "running text");
             T.Eq(0, bars[4].OkPercent + bars[4].BadPercent, "no bar when nothing finished");
             foreach (CustomerBar b in bars)
                 if (b.Done + b.Failed > 0) T.Eq(100, b.OkPercent + b.BadPercent, "shares of " + b.Name + " add up to 100");

@@ -1,5 +1,70 @@
 # Changelog
 
+## TrackVice 3.1.6
+
+30 December 2026.
+
+TrackVice 3.1.6 makes TrackVice ready for more customers: the agent asks GitHub for nothing by itself, a run is called what it really was, and Microsoft's errors come with the next step.
+
+**Before you update**
+
+- **PolicyVice snapshots.** The agent no longer downloads PolicyVice from GitHub unless you turn it on. The MDM pack still sends Windows' MDM event logs, but has a PolicyVice snapshot only where PolicyVice 2.1.0 or later is installed on the device. To get the download back: **Update the agents > Let the agents download PolicyVice from GitHub**, or `$PolicyViceDownload = $true` in the script.
+- **The install script.** The new script installs no agent older than 3.1.6. Run **Update the agents** first, then replace the script in Intune.
+- **Overview and other customers' servers.** Overview reads a file share or an SCCM site only for the customer in use and for customers you opened since TrackVice started. The others show their kept list and "Not read", with **Read now**. Storage in Azure is read for every customer, as before.
+- **File shares.** **Check my setup** now deletes uploads older than 30 days from a customer's file share, without asking first. Copy what you want to keep before you run it.
+- **Key Vault.** The vault sign-in now always uses Microsoft Graph Command Line Tools. If yours was kept with a customer's own app registration, sign in to the vault once more.
+
+**Security**
+
+- LogVice and PolicyVice are checked with the release key too, once a TrackVice has one. This build has none yet: Settings > Updates and **Security check of this PC** say "checksum only".
+- **Copy message to admin** says what the approval covers. An app that is not one of Microsoft's two sign-in apps is named by its client ID, and TrackVice warns before it copies the message.
+- The Key Vault section says who can read what. **Save my setup to the vault** lists what it writes and asks first. An account that may read some customers only gets those.
+- More secrets are masked: a password after a space, `DOMAIN\user:password`, SCEP challenges, ConfigMgr policy secrets and domain join blobs. `agent.log` is masked too.
+- When something else changed or removed a file the agent uploaded, the agent writes it again and the session shows **Storage warning**.
+- A new customers file needs a password of at least 12 characters. Older files open as before.
+
+**Following a deployment**
+
+- A task sequence that succeeded is **Done**, also when a step with Continue on error failed. That step says "Failed, went on" and has its own finding.
+- One percent and one count for a device on every page, and one success rate: of the runs that ended.
+- A task sequence the agent reads shows the step and the time, and no percent, time left or bar until its total is known. The live view page does the same.
+- New findings when a device does not get into Autopilot or Intune: no profile, not registered, no valid MDM, a refused enrollment, a hybrid join that does not register. Most show with Follow this PC or a folder of logs, because the agent comes through Intune.
+- **No progress** waits for twice the usual time of an item, and 45 minutes for steps that are known to be slow.
+- The time of a finished deployment stops at its end, and one without news for a day is "Not finished" in the reports.
+- Status messages of a site in another language than English give steps.
+- In a small window, **What to do** comes before the facts in the details of Watch.
+
+**Sign-in and Intune**
+
+- Sign-in errors say what to do: over 30 of Microsoft's codes have a sentence of their own, and any other is shown with its code. **Copy diagnostics** in Autopilot in Intune has Microsoft's answer for an administrator.
+- Autopilot in Intune uses the kept sign-in, so it does not ask again after a restart. A sign-in you cancel leaves the old one in use.
+- A long Autopilot list is read whole every 10 minutes, the newest page in between, with **Load more** after 50 pages.
+- TrackVice keeps the wait Microsoft Graph asks for, up to a day, and says until when. **Refresh** and **Refresh this** ask sooner.
+- A refusal names the permission and the role that are missing. After you activate a role in PIM, **Read again** gets a new access token.
+- In Mobile, the keys read only the phone you stop on.
+
+**Setting up and customers**
+
+- The first page also has **Sign in and see your Autopilot devices** and **Look around (demo)**.
+- **Sign in again** asks which account to use. **Set up another customer** starts without the sign-ins of the last one.
+- **Add the agent** signs in to the customer's own tenant, and stops before anything is made when you signed in to another one.
+- **Manage customers** has fewer buttons on a row: the rest is under **More**. A card says **Not finished** when no way for the devices to get the agent is set up.
+- Get started counts a customer with a file share, Intune only or Status through Intune as set up.
+
+**Staying running**
+
+- The agent comes back within 15 minutes when it ended unexpectedly, and installing or removing the MSI no longer stops it. `agent.log` says why it ended.
+- A clock that is set during setup no longer removes the agent too early.
+- Overview reads all customers side by side. One that does not answer in 20 seconds says "Not reached" with the time it was last seen, and no longer holds up the others.
+- The wall keeps the display on in full screen, and shows more devices than fit a page at a time.
+- Errors of the window are kept in `errors.log` on this PC, with links, IDs and the names TrackVice knows taken out. The file is not sent.
+
+**Documentation**
+
+- New short pages for an approval: a security summary, a data protection sheet, requirements, support, and how to remove TrackVice. Three pages in Danish.
+- The pages say exactly what the agent sends, what an administrator approves, and what to do when a link gets out.
+- The license says that you may adapt the scripts in `agent/` for your own use.
+
 ## TrackVice 3.1.5
 
 22 December 2026.

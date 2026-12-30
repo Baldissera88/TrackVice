@@ -6,7 +6,7 @@ First save what you must keep, such as reports: the uploads are gone afterwards.
 
 ## 1. Let TrackVice do it
 
-**One customer:** on the PC that set the customer up, **Customers**, then **Remove…** on the customer's row. Sign in to the customer's Intune and Azure when it asks, and press **Read again**.
+**One customer:** on the PC that set the customer up, **Customers**, then **More > Remove…** on the customer's row or card. Sign in to the customer's Intune and Azure when it asks, and press **Read again**.
 
 **Everything on this PC:** **Settings > Data and privacy > Remove TrackVice from this PC**. It does the same for each customer you choose, and then for the PC.
 
