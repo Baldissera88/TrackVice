@@ -81,8 +81,12 @@ namespace TrackVice.Tests
         static void Workflow()
         {
             string y = File.ReadAllText(Path.Combine(".github", "workflows", "build.yml"));
-            int build = y.IndexOf("./build.sh", StringComparison.Ordinal), hash = y.IndexOf("sha256sum TrackVice.exe", StringComparison.Ordinal);
-            T.Check(build > 0 && hash > build, "workflow: the hash of the built exe is printed in the log");
+            // package.sh runs build.sh and makes the MSI. The hash is printed once, after the build and before the artifact is kept.
+            int build = y.IndexOf("./package.sh", StringComparison.Ordinal), hash = y.IndexOf("          sha256sum TrackVice.exe", StringComparison.Ordinal);
+            int keep = y.IndexOf("Keep TrackVice.exe as an artifact", StringComparison.Ordinal);
+            T.Check(build > 0 && hash > build && keep > hash, "workflow: the hash of the built exe is printed in the log");
+            T.Check(File.ReadAllText("package.sh").Contains("./build.sh"), "workflow: package.sh builds the exe with build.sh");
+            T.Check(System.Text.RegularExpressions.Regex.Matches(y, "(?m)^ +run: sha256sum TrackVice\\.exe\\s*$").Count == 0, "workflow: one step prints the hash, not two");
         }
     }
 }

@@ -36,6 +36,8 @@ jobs:
           mono --version | head -n 1
           ./package.sh
 
+      # The hash of the exe built here from this commit, in the log and in the summary for anyone to read. It is the
+      # hash of the artifact kept below: a released TrackVice.exe with the same hash is this build of this commit.
       - name: SHA-256 of the build
         run: |
           sha256sum TrackVice.exe
@@ -51,11 +53,6 @@ jobs:
         env:
           TV_NO_OCR: 1
         run: ./release-check.sh --no-tests
-
-      # The hash of the exe built here from this commit, in the log for anyone to read. It is the hash of the
-      # artifact kept below: a released TrackVice.exe with the same hash is this build of this commit.
-      - name: Print the SHA-256 of TrackVice.exe
-        run: sha256sum TrackVice.exe
 
       - name: Run tests
         env:
