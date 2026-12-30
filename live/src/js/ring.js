@@ -14,7 +14,8 @@ function makeRing(size, stroke, withPhases) {
   svg.append(segG, track, arc, lead);
   const center = h('div', { class: 'center', attrs: { 'aria-hidden': 'true' } });
   const pctEl = h('div', { class: 'pct' }), pctNum = document.createTextNode('0');
-  pctEl.append(pctNum, h('sup', { text: '%' }));
+  const pctSign = h('sup', { text: '%' });
+  pctEl.append(pctNum, pctSign);
   const sub = h('div', { class: 'sub' });
   const inner = h('div', null, pctEl, sub);
   center.appendChild(inner);
@@ -38,7 +39,8 @@ function makeRing(size, stroke, withPhases) {
     if (m === mode) return;
     mode = m;
     clear(center);
-    if (m === 'pct') center.appendChild(inner);
+    pctSign.hidden = m === 'count';
+    if (m === 'pct' || m === 'count') center.appendChild(inner);
     else if (m === 'tick') {
       const t2 = s('svg', { viewBox: '0 0 40 40', class: 'bigic', 'aria-hidden': 'true' });
       t2.appendChild(s('path', { class: 'tick check-draw', d: 'M11 21l6 6 13-14', 'stroke-width': 4.2 }));
@@ -67,6 +69,7 @@ function makeRing(size, stroke, withPhases) {
       setClass(el, 'ring' + (o.state ? ' ' + o.state : ''));
       setCenter(o.center || 'pct');
       setPct(o.pct);
+      if (o.center === 'count') { anim++; shown = null; pctNum.nodeValue = NUM.format(o.count || 0); }
       txt(sub, o.sub || '');
       sub.hidden = !o.sub;
       setPhases(o.phases || [], o.failedAt);

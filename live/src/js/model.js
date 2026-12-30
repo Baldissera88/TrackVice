@@ -24,7 +24,7 @@ function validateSummary(text, expectDid) {
   if (lastNews === null) lastNews = written;
   const pr = isObj(own(o, 'progress')) ? o.progress : {};
   const cnt = k => intClamp(own(pr, k), 0, CAP.count, 0);
-  const progress = { pct: intClamp(own(pr, 'pct'), 0, 100, 0), total: cnt('total'), done: cnt('done'), running: cnt('running'), waiting: cnt('waiting'), failed: cnt('failed'), skipped: cnt('skipped') };
+  const progress = { pct: intClamp(own(pr, 'pct'), 0, 100, 0), total: cnt('total'), done: cnt('done'), running: cnt('running'), waiting: cnt('waiting'), failed: cnt('failed'), skipped: cnt('skipped'), noTotal: own(pr, 'noTotal') === true };
 
   const ag = isObj(own(o, 'agent')) ? o.agent : {};
   const privacy = isObj(own(o, 'privacy')) ? o.privacy : {};
@@ -213,7 +213,7 @@ function parseRow(name, meta) {
     did: name.slice(2, 34), sid: sid && RX.sid.test(sid) ? sid : null,
     name: cleanReq(metaVal(meta, 'n', mc.n), mc.n, 'Device'), org: metaVal(meta, 'o', mc.o),
     kind: oneOf(metaVal(meta, 'k'), ENUM.kind, 'none'), state: oneOf(metaVal(meta, 's'), ENUM.state, 'running'),
-    pct: Number.isInteger(p) && p >= 0 && p <= 100 ? p : 0,
+    pct: Number.isInteger(p) && p >= 0 && p <= 100 ? p : 0, noTotal: metaVal(meta, 'nt') === '1',
     done: c[0] || 0, total: c[1] || 0, failed: c[2] || 0, running: c[3] || 0,
     t0: iso(metaVal(meta, 't0')), t1: iso(metaVal(meta, 't1')), tn: tn === null ? tw : tn, tw: tw === null ? tn : tw,
     left: l && /^\d{1,6}$/.test(l) ? Math.min(+l, CAP.sec) : null,
@@ -249,7 +249,7 @@ function deriveCustomer(rows, nowMs) {
     }
   }
   att.sort((a, b) => (a.why === b.why ? (a.why === 'failed' ? b.end - a.end : b.quiet - a.quiet) : a.why === 'failed' ? -1 : 1));
-  dep.sort((a, b) => b.r.pct - a.r.pct || a.r.name.localeCompare(b.r.name));
+  dep.sort((a, b) => (a.r.noTotal ? -1 : a.r.pct) < (b.r.noTotal ? -1 : b.r.pct) ? 1 : (a.r.noTotal ? -1 : a.r.pct) > (b.r.noTotal ? -1 : b.r.pct) ? -1 : a.r.name.localeCompare(b.r.name));
   fin.sort((a, b) => b.end - a.end);
 
   // Concurrent deployments per 15 min since local midnight.

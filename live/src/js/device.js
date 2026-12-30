@@ -115,7 +115,7 @@ function DeviceView(app) {
   function name() { return ctx.hideNames ? t('hiddenName', { code: doc.did.slice(0, 4).toUpperCase() }) : doc.device; }
   function ticketText() {
     const bad = doc.items.find(i => i.state === 'failed');
-    return t('ticket', { device: name(), state: doc.state, pct: doc.progress.pct, item: bad ? bad.name : t('none'), code: bad && bad.code ? bad.code : t('none'), ref: doc.reference || t('none'), time: fmtDate(ctx.now) + ' (' + zoneName() + ')' });
+    return t(doc.progress.noTotal && doc.state !== 'done' ? 'ticketNoTotal' : 'ticket', { device: name(), state: doc.state, pct: doc.progress.pct, done: doc.progress.done, item: bad ? bad.name : t('none'), code: bad && bad.code ? bad.code : t('none'), ref: doc.reference || t('none'), time: fmtDate(ctx.now) + ' (' + zoneName() + ')' });
   }
   // The finish time from the summary (UTC), else the time of writing plus the time left.
   function finishAt() {
@@ -154,16 +154,18 @@ function DeviceView(app) {
 
   function renderHero(dv) {
     const mode = dv.mode, p = doc.progress, ph = dv.curPhaseIdx >= 0 ? doc.phases[dv.curPhaseIdx] : null;
+    // The total is not known (a task sequence of which only the steps that started are known): no percent anywhere.
+    const nt = p.noTotal && mode !== 'ready' && mode !== 'idle';
     const pctShown = mode === 'failed' && doc.result && doc.result.stoppedAtPct !== null ? doc.result.stoppedAtPct : mode === 'ready' ? 100 : p.pct;
     const stateCls = mode === 'ready' || mode === 'idle' ? 'ok' : mode === 'failed' ? 'err' : mode === 'stale' ? 'stale' : '';
     setClass(heroMain, 'card hero-main' + (stateCls ? ' ' + stateCls : ''));
     const left = doc.eta && !dv.stale && mode !== 'ready' && mode !== 'failed' ? leftText(doc.eta.leftSec) : '';
-    const sub = p.total ? t('itemsOf', { done: NUM.format(p.done), total: NUM.format(p.total) }) : '';
-    const label = mode === 'ready' ? t('ringReady') : mode === 'failed' ? t('ringFailed', { pct: pctShown }) : left ? t('ringLabelLeft', { pct: pctShown, left: left.toLowerCase() }) : t('ringLabel', { pct: pctShown });
-    ring.update({ pct: pctShown, state: stateCls, center: mode === 'ready' ? 'tick' : 'pct', sub, phases: doc.phases, label });
+    const sub = nt ? t('subNoTotal') : p.total ? t('itemsOf', { done: NUM.format(p.done), total: NUM.format(p.total) }) : '';
+    const label = mode === 'ready' ? t('ringReady') : nt ? t('ringNoTotal', { done: NUM.format(p.done) }) : mode === 'failed' ? t('ringFailed', { pct: pctShown }) : left ? t('ringLabelLeft', { pct: pctShown, left: left.toLowerCase() }) : t('ringLabel', { pct: pctShown });
+    ring.update({ pct: nt ? 0 : pctShown, count: p.done, state: stateCls, center: mode === 'ready' ? 'tick' : nt ? 'count' : 'pct', sub, phases: nt ? [] : doc.phases, label });
 
     let ey = '', eyCls = 'eyebrow', head = '', whenParts = [], showNow = false, showTodo = false, showActs = false, todo = '', todoTitle = t('whatToDo');
-    const stepTxt = ph ? t('stepOf', { phase: phaseName(ph), n: dv.curPhaseIdx + 1, of: doc.phases.length }) : '';
+    const stepTxt = ph ? (nt ? phaseName(ph) : t('stepOf', { phase: phaseName(ph), n: dv.curPhaseIdx + 1, of: doc.phases.length })) : '';
     if (mode === 'running' || mode === 'restarting') {
       if (mode === 'restarting' && doc.restart) {
         ey = t('restartingEyebrow');
@@ -196,7 +198,7 @@ function DeviceView(app) {
       if (p.done) whenParts.push(t('readyItems', { n: p.done }));
       showTodo = ctx.view === 's'; todoTitle = t('readyNote'); todo = t('readyNoteMore');
     } else if (mode === 'failed') {
-      ey = t('failedEyebrow', { pct: pctShown }); eyCls = 'eyebrow err';
+      ey = nt ? t('failedEyebrowNoTotal') : t('failedEyebrow', { pct: pctShown }); eyCls = 'eyebrow err';
       head = (doc.result && doc.result.summary) || t('failedTitle');
       const bad = doc.items.find(i => i.state === 'failed');
       if (bad && !head.includes(bad.name)) whenParts.push(ctx.view === 't' && bad.code ? bad.name + ' · ' + bad.code : bad.name);

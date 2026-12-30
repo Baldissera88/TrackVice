@@ -159,7 +159,11 @@ namespace TrackVice
                 if (o.D.Key != t.Key || !string.Equals(o.D.Device, t.Device, StringComparison.OrdinalIgnoreCase)) continue;
                 if (t.LastUtc - o.D.LastUtc > TimeSpan.FromMinutes(2)) return null;
                 if (o.In == null) o.In = snap;
-                return Of(o, nowUtc);
+                int? p = Of(o, nowUtc);
+                // The session is as new as the tile and has no total (also from an agent before 3.1.6, whose upload does not
+                // say so), or the expected times of this PC give one where the device knew none.
+                if (o.S.Items.Count > 0) t.NoTotal = !p.HasValue;
+                return p;
             }
             return null;
         }

@@ -702,7 +702,7 @@ namespace TrackVice
             int rowY = y + gapY;
             // The percent the other pages show, or the count of items done where the wall has only the list of uploads.
             string percent = (t.Known ?? t.Done).ToString(CultureInfo.InvariantCulture);
-            string unit = t.Known.HasValue ? "%" : "of " + t.Items.ToString(CultureInfo.InvariantCulture);
+            string unit = t.Known.HasValue ? "%" : t.CountOnly ? "done" : "of " + t.Items.ToString(CultureInfo.InvariantCulture);
             int pw = Draw.Measure("100", big).Width + Dpi.S(2);
             Draw.Text(g, percent, big, new Rectangle(x, rowY, pw, rowH), T.Text, Draw.Line | TextFormatFlags.Right);
             int sw = Draw.Measure(unit, pct).Width + Dpi.S(2);
@@ -719,7 +719,9 @@ namespace TrackVice
                 Draw.Text(g, eta.Words, small, new Rectangle(bx, ey, room ? bw - dw - Dpi.S(10) : bw, small.Height + 2), slow ? T.WarnFg : T.Text, Draw.Line);
                 if (room) Draw.Text(g, detail, small, new Rectangle(bx + bw - dw, ey, dw, small.Height + 2), T.Text3, Draw.Line | TextFormatFlags.Right);
             }
-            StateLook.Bar(g, new RectangleF(bx, barY, bw, barH), ShownProgress(t), c, Theme.Mix(bg, T.Text3, T.IsDark ? 0.22f : 0.18f));
+            // No bar where the total is not known: a bar says how much is left.
+            if (!t.CountOnly) StateLook.Bar(g, new RectangleF(bx, barY, bw, barH), ShownProgress(t), c, Theme.Mix(bg, T.Text3, T.IsDark ? 0.22f : 0.18f));
+            else Draw.Text(g, DevicePercent.NoTotalShort, small, new Rectangle(bx, (int)barY - small.Height / 2 + barH / 2, bw, small.Height + 2), T.Text3, Draw.Line);
 
             // What runs now and how many items are done.
             int curY = rowY + rowH + gapY;

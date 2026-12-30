@@ -119,6 +119,7 @@ const STRINGS = {
   readyNote: 'You can start working.',
   readyNoteMore: 'Some apps may still appear in Company Portal over the next hour.',
   failedEyebrow: 'Setup stopped at {pct} %',
+  failedEyebrowNoTotal: 'Setup stopped',
   failedTitle: 'Setup stopped',
   whatToDo: 'What to do',
   whatHappened: 'What happened',
@@ -126,6 +127,10 @@ const STRINGS = {
   copyRef: 'Copy reference',
   showTech: 'Show technical details',
   ringLabel: '{pct} percent done',
+  ringNoTotal: '{done} done, the total is not known',
+  doneNoTotal: '{done} done',
+  noTotal: 'total not known',
+  subNoTotal: 'done, total not known',
   ringLabelLeft: '{pct} percent done, {left}',
   ringReady: 'Finished, 100 percent',
   ringFailed: 'Stopped at {pct} percent',
@@ -284,6 +289,8 @@ const STRINGS = {
   timesZone: 'times in your time zone ({zone})',
   // title
   tPct: '{pct} % · TrackVice Live',
+  tRunning: 'Running · TrackVice Live',
+  tStaleNoTotal: '⏸ TrackVice Live',
   tStale: '⏸ {pct} % · TrackVice Live',
   tReady: '✓ Ready · TrackVice Live',
   tStopped: '✕ Stopped · TrackVice Live',
@@ -302,6 +309,7 @@ const STRINGS = {
   aAttention: '{n, plural, one {# device needs attention.} other {# devices need attention.}}',
   // ticket
   ticket: 'Device: {device}\nState: {state}\nProgress: {pct} %\nFailing item: {item}\nCode: {code}\nReference: {ref}\nRead at: {time}',
+  ticketNoTotal: 'Device: {device}\nState: {state}\nProgress: {done} done, the total is not known\nFailing item: {item}\nCode: {code}\nReference: {ref}\nRead at: {time}',
   none: '-',
   errDetail: 'read {status} {code} · {time} · try {n} · link {id} · page {v}',
 };

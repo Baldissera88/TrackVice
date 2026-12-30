@@ -821,6 +821,8 @@ namespace TrackVice
         // The few values the list shows, saved with the session so the list needs no download.
         // The live view blob of the device: d/<liveid>.json. Agents before 2.8 do not write it.
         public const string LiveIdMeta = "liveid";
+        // "1" when the total number of items is not known (DevicePercent.Known), written by agents from 3.1.6 on.
+        public const string NoTotalMeta = "nototal";
 
         public static Dictionary<string, string> Summary(Session s, DateTime nowUtc, bool idle)
         {
@@ -837,6 +839,9 @@ namespace TrackVice
             // A task sequence that says it failed counts as one failure when no step of it says so.
             m["failed"] = Math.Max(TsOutcome.Failed(s) ? 1 : 0, TsOutcome.Failing(s)).ToString(CultureInfo.InvariantCulture);
             m["active"] = s.CountActive.ToString(CultureInfo.InvariantCulture);
+            // A task sequence of which only the steps that started are known: "4 of 5" would read as nearly done. Lists
+            // and the wall then say what is done, and no total. An older viewer does not read this value.
+            if (!DevicePercent.Known(s, null)) m[NoTotalMeta] = "1";
             Item cur = null;
             foreach (Item i in s.Items)
                 if (States.IsActive(i.State) && i.Key != SccmFeed.RunKey && (cur == null || i.LastUtc > cur.LastUtc)) cur = i;
@@ -898,7 +903,7 @@ namespace TrackVice
             // Removed with /agent-remove: its last upload said so. It is not a device that stopped sending.
             bool removed = Time(e, AgentRemoval.Meta).HasValue;
             if (removed) off = null;
-            string progress = done + " of " + items + " done";
+            string progress = Str(e, NoTotalMeta) == "1" ? done + " done" : done + " of " + items + " done";
             if (items == 0)
             {
                 d.State = State.Pending;
@@ -1736,7 +1741,13 @@ namespace TrackVice
                     if (o.Upload == null && !h.InstalledAgentRuns()) Log(OtherRunsText);
                     return 0;
                 }
-                if (one == null) Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                if (one == null)
+                {
+                    // The name is held by a program that is not the agent, so it cannot say whether an agent runs. The
+                    // installed agent that runs already can: the task's repetition must not start a second one beside it.
+                    if (o.Upload == null && h.InstalledAgentRuns()) return 0;
+                    Log("Another program holds the name of the agent's mutex. It is not the agent's: going on without it.");
+                }
                 if (o.Upload == null) h.Starting();
                 ISessionStore store = h.Open(upload);
                 bool installed = o.Upload == null;

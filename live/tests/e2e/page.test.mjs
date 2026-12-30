@@ -132,6 +132,25 @@ describe('P1 device link renders', () => {
     assert.equal(await page.locator('.items .row', { hasText: 'Microsoft 365 Apps for enterprise' }).locator('.bar').isHidden(), true, 'no bar for an item that waits');
     await r.done();
   });
+  test('3.1.6: a summary that says the total is not known shows what is done, and no percent', async () => {
+    const doc = summary('running');
+    doc.progress.noTotal = true; doc.eta = null;
+    const r = await go({ did: didOf('running'), setup: did => srv.put(did, doc), w: 't' });
+    const { page } = r;
+    const ring = page.locator('.hero-main .ring').first();
+    assert.equal(await ring.getAttribute('aria-label'), doc.progress.done + ' done, the total is not known');
+    assert.equal((await ring.locator('.pct').innerText()).trim(), String(doc.progress.done), 'the ring holds the count, with no percent sign');
+    assert.equal((await ring.locator('.sub').innerText()).trim(), 'done, total not known');
+    assert.equal(await page.title(), 'Running · TrackVice Live');
+    assert.ok(!/step \d+ of \d+/.test(await page.locator('.hero-main').innerText()), 'no "step n of N"');
+    // The same summary without the mark, as an agent before 3.1.6 writes it: the percent as before.
+    delete doc.progress.noTotal; doc.seq += 1;
+    srv.put(r.did, doc);
+    await page.reload();
+    await page.waitForSelector('.devview');
+    assert.match(await page.title(), /^\d+ % · TrackVice Live$/);
+    await r.done();
+  });
   test('a big task sequence: 60-row window, folded groups, truncated banner', async () => {
     const r = await go({ fixture: 'ts-big', w: 't' });
     const { page } = r;

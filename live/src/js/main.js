@@ -509,12 +509,12 @@ function renderTitle(dm, dv, cust) {
   else if (S.paused) title = t('tPaused');
   else if (st === 'waiting' || st === 'tooold') title = t('tWaiting');
   else if (dv) {
-    const d = S.dev.doc, pct = d.progress.pct;
+    const d = S.dev.doc, nt = d.progress.noTotal, pct = nt ? 0 : d.progress.pct;
     if (dv.mode === 'ready') { title = t('tReady'); fav = [100, 'ok']; }
-    else if (dv.mode === 'failed') { title = t('tStopped'); fav = [d.result && d.result.stoppedAtPct !== null ? d.result.stoppedAtPct : pct, 'err']; }
-    else if (dv.mode === 'stale') { title = t('tStale', { pct }); fav = [pct, 'stale']; }
+    else if (dv.mode === 'failed') { title = t('tStopped'); fav = [nt ? 0 : d.result && d.result.stoppedAtPct !== null ? d.result.stoppedAtPct : pct, 'err']; }
+    else if (dv.mode === 'stale') { title = nt ? t('tStaleNoTotal') : t('tStale', { pct }); fav = [pct, 'stale']; }
     else if (dv.mode === 'idle') { title = t('appName'); fav = [100, 'ok']; }
-    else { title = t('tPct', { pct }); fav = [pct, 'run']; }
+    else { title = nt ? t('tRunning') : t('tPct', { pct }); fav = [pct, 'run']; }
   } else if (cust) {
     if (cust.quiet) { title = t('tQuiet'); fav = [100, 'ok']; }
     else { title = t('tCust', { a: t('deploying', { n: NUM.format(cust.nDep) }), b: cust.nAtt ? ' · ' + t('needAttention', { n: NUM.format(cust.nAtt) }) : '' }); fav = [100, cust.nAtt ? 'err' : 'run']; }

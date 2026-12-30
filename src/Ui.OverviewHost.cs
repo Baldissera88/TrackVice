@@ -854,6 +854,7 @@ namespace TrackVice
             shotFacts = new SideFacts();
             if (!empty) shotFacts.Storage = shotFacts.Customers = shotFacts.SccmServer = true;
             overviewSnap = new OverviewLoader(empty ? null : OverviewDemo.Sources(now)).Read(now, true);
+            if (start.Select == OverviewDemo.NotReachedSelect) OverviewDemo.MarkNotReached(overviewSnap, now);
             overviewReadUtc = now;
             GoHome(true);
             if (start.Page == "recent") OpenRecentList(start.Select ?? "");

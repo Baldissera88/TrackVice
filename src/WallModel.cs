@@ -36,11 +36,20 @@ namespace TrackVice
         // The percent every other page shows for this device (DevicePercent), or null when only the counts of its upload are
         // known. Then the tile shows the counts, and no percent of its own.
         public int? Known;
+        // The total is not known (a task sequence of which only the steps that started are known), as the upload or the
+        // session Overview read says: the tile shows what is done, with no total, no percent and no bar.
+        public bool NoTotal;
+
+        // True when the tile has neither a percent nor a total to show.
+        public bool CountOnly
+        {
+            get { return NoTotal && !Known.HasValue && State != WallState.Finished; }
+        }
 
         // What the bar shows: that percent, else the share of the items that is done, as the count beside it says.
         public double Bar
         {
-            get { return Known.HasValue ? Known.Value / 100.0 : Progress; }
+            get { return Known.HasValue ? Known.Value / 100.0 : CountOnly ? 0 : Progress; }
         }
 
         public double Progress
@@ -90,7 +99,7 @@ namespace TrackVice
                 default:
                     if (Current != null) return Current;
                     if (Items == 0) return "Nothing has started yet";
-                    return Done + " of " + Items + " done, the rest is waiting";
+                    return CountOnly ? Done + " done" : Done + " of " + Items + " done, the rest is waiting";
             }
         }
 
@@ -253,6 +262,7 @@ namespace TrackVice
             t.FailedCount = Int(e, "failed");
             t.Active = Int(e, "active");
             t.Idle = Str(e, "idle") == "1";
+            t.NoTotal = Str(e, AgentData.NoTotalMeta) == "1";
             t.StartUtc = Time(e, "started");
             t.LastUtc = Time(e, "updated") ?? Txt.Sane(e.ModifiedUtc);
             if (nowUtc - t.LastUtc > TimeSpan.FromMinutes(2)) t.OffUtc = Time(e, OffTime.MetaKey);

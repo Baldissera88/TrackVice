@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yXpZe+zJBW2JxBetL/tRO6GBgJzsb2rXtLUGNrQRD0c='; style-src 'sha256-TYk4ng5FYfCZpNISZFw1z6Y8sCwHB/RkDO2fZZUmckY='; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-A4ATjfecEViVSyiBLQ73JaTBtWgXibiYHX/e4bYN2+A='; style-src 'sha256-TYk4ng5FYfCZpNISZFw1z6Y8sCwHB/RkDO2fZZUmckY='; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types tvlive-xml">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -573,7 +573,7 @@ m.appendChild(sec);
 document.body.appendChild(m);
 return;
 }
-const CONTRACT = deepFreeze({"contract":1,"pageVersion":"3.1.5","schema":"trackvice.live/1","schemaAccept":"^trackvice\\.live/1(\\.[0-9]{1,4})?$","schemaMajor":"^trackvice\\.live/([0-9]{1,4})(\\.[0-9]{1,4})?$","fragmentPrefix":"tvl1.","fragmentMaxDecoded":4096,"containers":{"live":"trackvice-live","web":"trackvice-web","agent":"trackvice-agent"},"pagePath":"/trackvice-web/live/index.html","policies":{"upload":"live-up","device":"live-dev","customerA":"live-cust-a","customerB":"live-cust-b","page":"page"},"sasVersion":"2022-11-02","sasKeys":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"regex":{"iso":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$","did":"^[0-9a-f]{32}$","sid":"^([0-9a-f]{32}|ts-[0-9a-f]{20})$","blob":"^d/[0-9a-f]{32}\\.json$","linkId":"^[A-Z2-7]{6}$","si":"^live-(dev|cust-a|cust-b)-[0-9]{1,7}$","siDevice":"^live-dev-[0-9]{1,7}$","siCustomer":"^live-cust-(a|b)-[0-9]{1,7}$","siUpload":"^live-up-[0-9]{1,7}$","sv":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","sig":"^[A-Za-z0-9+/]{43}=$","phaseKey":"^[a-z0-9:._-]{1,40}$","itemId":"^[0-9a-f]{12}$"},"fragmentKeys":["s","i","b","q","w","o"],"viewerParams":{"view":["s","t"],"theme":["vice","dark","light"],"tv":["1"],"d":"did","f":["all","autopilot","ts"],"find":40,"reload":["1"]},"isoYears":[2000,2100],"caps":{"agentVersion":16,"org":60,"sharedBy":60,"device":63,"user":64,"profile":120,"os":80,"phaseName":60,"phaseSimple":40,"itemName":120,"itemMeta":80,"itemCode":16,"itemChip":40,"currentName":120,"foldedLabel":80,"recentName":120,"findingKind":40,"findingTitle":160,"findingHappened":300,"findingTodo":300,"findingSimpleTodo":200,"resultSummary":120,"resultSimpleTodo":200,"reference":24,"phases":50,"items":300,"folded":50,"recentDone":5,"findings":50,"uploads":60,"offline":20,"activity":90,"jsonDepth":8,"contentLength":1048576,"decodedBytes":2097152,"listBytes":4194304,"listPages":20,"listMaxResults":250,"rowsShown":5000,"count":100000,"seq":2147483647,"sec":604800,"restarts":100,"tries":999,"activityValue":10000},"enums":{"state":["waiting","running","restarting","idle","done","failed"],"kind":["autopilot","ts","sccm","intune","none"],"phaseState":["waiting","running","done","failed","skipped"],"itemState":["waiting","downloading","installing","detecting","restart","done","failed","skipped","na","unknown"],"itemKind":["Step","Application","Package","Update","Content","Win32 app","MSI app","Store app","Policy","Certificate","Profile","Enrollment","Agent","Script","Office","ESP","Restart","Other"],"severity":["error","warning","info"],"verdict":["onTrack","slower","muchSlower"],"outcome":["done","failed"],"privacyUser":["hide","first","full"],"privacyDevice":["show","hash"]},"metadata":{"keys":["v","sid","al","n","o","k","s","p","c","t0","t1","tn","tw","l","ph","cu","cd","sg","pr","td","u","a","q"],"caps":{"n":63,"o":60,"ph":60,"cu":80,"cd":16,"pr":80,"td":160,"u":64,"a":16,"sid":40},"maxBytes":2048,"segmentLetters":{"d":"done","r":"running","w":"waiting","f":"failed","s":"skipped"},"maxSegments":20},"expiry":{"deviceHours":[8,24,72,168],"deviceDefault":24,"customerDays":[1,7,30],"customerDefault":7},"polling":{"deviceDefaultSec":30,"deviceJitter":0.1,"hintMin":10,"hintMax":300,"finishedSec":60,"finishedForSec":600,"finishedLaterSec":300,"waitingSec":60,"waitingForSec":7200,"waitingLaterSec":300,"hiddenSec":300,"customerSec":[[500,60],[2000,120],[null,300]],"customerJitterSec":5,"backoffSec":[30,60,120,300],"backoffJitter":0.2,"manualMinSec":5,"pauseAfterSec":43200,"staleSec":600,"staleClockDiffSec":300,"quietSec":600,"noChangeSec":600,"note":"quiet = no write (Last-Modified or written) for max(quietSec, 2 x restart.typicalSec); noChange = writes continue but lastNews older than noChangeSec"},"names":{"path":"/trackvice-web/live/names.json","param":"n","schema":"trackvice.live.names/1","schemaAccept":"^trackvice\\.live\\.names/1(\\.[0-9]{1,4})?$","maxBytes":131072,"maxEntries":2000,"refreshSec":600,"note":"Written by TrackVice (2.9.1) in trackvice-web, which the agents' upload link cannot write: item ID or label to name. A device or customer link reads it with n, a viewer parameter after the token (pages before 2.9.1 ignore it): a signature for this one blob under the link's own policy, start and end, with sr=b; the reader policies are mirrored on trackvice-web, read only."},"sasKeysOptional":[],"sasOrder":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"sasResponseHeaders":{"rsct":"application/json","rscd":"attachment","note":"Required in device and customer read links (verified on Azure: blob GET and List Blobs)."},"refusal":{"code":"AuthenticationFailed","note":"Azure answers 403 AuthenticationFailed for an expired link, a replaced policy and a removed policy alike. The page tells expired from stopped by comparing se with server time (Date header), with expiredSlackSec tolerance.","expiredSlackSec":120}});
+const CONTRACT = deepFreeze({"contract":1,"pageVersion":"3.1.5","schema":"trackvice.live/1","schemaAccept":"^trackvice\\.live/1(\\.[0-9]{1,4})?$","schemaMajor":"^trackvice\\.live/([0-9]{1,4})(\\.[0-9]{1,4})?$","fragmentPrefix":"tvl1.","fragmentMaxDecoded":4096,"containers":{"live":"trackvice-live","web":"trackvice-web","agent":"trackvice-agent"},"pagePath":"/trackvice-web/live/index.html","policies":{"upload":"live-up","device":"live-dev","customerA":"live-cust-a","customerB":"live-cust-b","page":"page"},"sasVersion":"2022-11-02","sasKeys":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"regex":{"iso":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$","did":"^[0-9a-f]{32}$","sid":"^([0-9a-f]{32}|ts-[0-9a-f]{20})$","blob":"^d/[0-9a-f]{32}\\.json$","linkId":"^[A-Z2-7]{6}$","si":"^live-(dev|cust-a|cust-b)-[0-9]{1,7}$","siDevice":"^live-dev-[0-9]{1,7}$","siCustomer":"^live-cust-(a|b)-[0-9]{1,7}$","siUpload":"^live-up-[0-9]{1,7}$","sv":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$","sig":"^[A-Za-z0-9+/]{43}=$","phaseKey":"^[a-z0-9:._-]{1,40}$","itemId":"^[0-9a-f]{12}$"},"fragmentKeys":["s","i","b","q","w","o"],"viewerParams":{"view":["s","t"],"theme":["vice","dark","light"],"tv":["1"],"d":"did","f":["all","autopilot","ts"],"find":40,"reload":["1"]},"isoYears":[2000,2100],"caps":{"agentVersion":16,"org":60,"sharedBy":60,"device":63,"user":64,"profile":120,"os":80,"phaseName":60,"phaseSimple":40,"itemName":120,"itemMeta":80,"itemCode":16,"itemChip":40,"currentName":120,"foldedLabel":80,"recentName":120,"findingKind":40,"findingTitle":160,"findingHappened":300,"findingTodo":300,"findingSimpleTodo":200,"resultSummary":120,"resultSimpleTodo":200,"reference":24,"phases":50,"items":300,"folded":50,"recentDone":5,"findings":50,"uploads":60,"offline":20,"activity":90,"jsonDepth":8,"contentLength":1048576,"decodedBytes":2097152,"listBytes":4194304,"listPages":20,"listMaxResults":250,"rowsShown":5000,"count":100000,"seq":2147483647,"sec":604800,"restarts":100,"tries":999,"activityValue":10000},"enums":{"state":["waiting","running","restarting","idle","done","failed"],"kind":["autopilot","ts","sccm","intune","none"],"phaseState":["waiting","running","done","failed","skipped"],"itemState":["waiting","downloading","installing","detecting","restart","done","failed","skipped","na","unknown"],"itemKind":["Step","Application","Package","Update","Content","Win32 app","MSI app","Store app","Policy","Certificate","Profile","Enrollment","Agent","Script","Office","ESP","Restart","Other"],"severity":["error","warning","info"],"verdict":["onTrack","slower","muchSlower"],"outcome":["done","failed"],"privacyUser":["hide","first","full"],"privacyDevice":["show","hash"]},"metadata":{"keys":["v","sid","al","n","o","k","s","p","c","t0","t1","tn","tw","l","ph","cu","cd","sg","pr","td","u","a","q","nt"],"caps":{"n":63,"o":60,"ph":60,"cu":80,"cd":16,"pr":80,"td":160,"u":64,"a":16,"sid":40},"maxBytes":2048,"segmentLetters":{"d":"done","r":"running","w":"waiting","f":"failed","s":"skipped"},"maxSegments":20},"expiry":{"deviceHours":[8,24,72,168],"deviceDefault":24,"customerDays":[1,7,30],"customerDefault":7},"polling":{"deviceDefaultSec":30,"deviceJitter":0.1,"hintMin":10,"hintMax":300,"finishedSec":60,"finishedForSec":600,"finishedLaterSec":300,"waitingSec":60,"waitingForSec":7200,"waitingLaterSec":300,"hiddenSec":300,"customerSec":[[500,60],[2000,120],[null,300]],"customerJitterSec":5,"backoffSec":[30,60,120,300],"backoffJitter":0.2,"manualMinSec":5,"pauseAfterSec":43200,"staleSec":600,"staleClockDiffSec":300,"quietSec":600,"noChangeSec":600,"note":"quiet = no write (Last-Modified or written) for max(quietSec, 2 x restart.typicalSec); noChange = writes continue but lastNews older than noChangeSec"},"names":{"path":"/trackvice-web/live/names.json","param":"n","schema":"trackvice.live.names/1","schemaAccept":"^trackvice\\.live\\.names/1(\\.[0-9]{1,4})?$","maxBytes":131072,"maxEntries":2000,"refreshSec":600,"note":"Written by TrackVice (2.9.1) in trackvice-web, which the agents' upload link cannot write: item ID or label to name. A device or customer link reads it with n, a viewer parameter after the token (pages before 2.9.1 ignore it): a signature for this one blob under the link's own policy, start and end, with sr=b; the reader policies are mirrored on trackvice-web, read only."},"sasKeysOptional":[],"sasOrder":["sv","st","se","sr","si","spr","rscd","rsct","sig"],"sasResponseHeaders":{"rsct":"application/json","rscd":"attachment","note":"Required in device and customer read links (verified on Azure: blob GET and List Blobs)."},"refusal":{"code":"AuthenticationFailed","note":"Azure answers 403 AuthenticationFailed for an expired link, a replaced policy and a removed policy alike. The page tells expired from stopped by comparing se with server time (Date header), with expiredSlackSec tolerance.","expiredSlackSec":120}});
 const PAGE_VERSION = CONTRACT.pageVersion;
 const RX = (() => {
 const o = {};
@@ -709,6 +709,7 @@ readyItems: '{n, plural, one {# app or setting installed.} other {# apps and set
 readyNote: 'You can start working.',
 readyNoteMore: 'Some apps may still appear in Company Portal over the next hour.',
 failedEyebrow: 'Setup stopped at {pct} %',
+failedEyebrowNoTotal: 'Setup stopped',
 failedTitle: 'Setup stopped',
 whatToDo: 'What to do',
 whatHappened: 'What happened',
@@ -716,6 +717,10 @@ genericTodo: 'Contact your IT service desk and give them the reference {ref}.',
 copyRef: 'Copy reference',
 showTech: 'Show technical details',
 ringLabel: '{pct} percent done',
+ringNoTotal: '{done} done, the total is not known',
+doneNoTotal: '{done} done',
+noTotal: 'total not known',
+subNoTotal: 'done, total not known',
 ringLabelLeft: '{pct} percent done, {left}',
 ringReady: 'Finished, 100 percent',
 ringFailed: 'Stopped at {pct} percent',
@@ -863,6 +868,8 @@ usersHidden: 'user names hidden', usersShown: 'user names shown',
 noTracking: 'no cookies, no tracking',
 timesZone: 'times in your time zone ({zone})',
 tPct: '{pct} % · TrackVice Live',
+tRunning: 'Running · TrackVice Live',
+tStaleNoTotal: '⏸ TrackVice Live',
 tStale: '⏸ {pct} % · TrackVice Live',
 tReady: '✓ Ready · TrackVice Live',
 tStopped: '✕ Stopped · TrackVice Live',
@@ -879,6 +886,7 @@ aReady: 'Finished. The PC is ready.',
 aFailed: 'Setup stopped: {what}',
 aAttention: '{n, plural, one {# device needs attention.} other {# devices need attention.}}',
 ticket: 'Device: {device}\nState: {state}\nProgress: {pct} %\nFailing item: {item}\nCode: {code}\nReference: {ref}\nRead at: {time}',
+ticketNoTotal: 'Device: {device}\nState: {state}\nProgress: {done} done, the total is not known\nFailing item: {item}\nCode: {code}\nReference: {ref}\nRead at: {time}',
 none: '-',
 errDetail: 'read {status} {code} · {time} · try {n} · link {id} · page {v}',
 };
@@ -1324,7 +1332,7 @@ if (written === null && lastNews === null) throw new DocError('time');
 if (lastNews === null) lastNews = written;
 const pr = isObj(own(o, 'progress')) ? o.progress : {};
 const cnt = k => intClamp(own(pr, k), 0, CAP.count, 0);
-const progress = { pct: intClamp(own(pr, 'pct'), 0, 100, 0), total: cnt('total'), done: cnt('done'), running: cnt('running'), waiting: cnt('waiting'), failed: cnt('failed'), skipped: cnt('skipped') };
+const progress = { pct: intClamp(own(pr, 'pct'), 0, 100, 0), total: cnt('total'), done: cnt('done'), running: cnt('running'), waiting: cnt('waiting'), failed: cnt('failed'), skipped: cnt('skipped'), noTotal: own(pr, 'noTotal') === true };
 const ag = isObj(own(o, 'agent')) ? o.agent : {};
 const privacy = isObj(own(o, 'privacy')) ? o.privacy : {};
 const pv = { user: oneOf(own(privacy, 'user'), ENUM.privacyUser, 'hide'), device: oneOf(own(privacy, 'device'), ENUM.privacyDevice, 'show'), details: bool(own(privacy, 'details')) };
@@ -1493,7 +1501,7 @@ return Object.freeze({
 did: name.slice(2, 34), sid: sid && RX.sid.test(sid) ? sid : null,
 name: cleanReq(metaVal(meta, 'n', mc.n), mc.n, 'Device'), org: metaVal(meta, 'o', mc.o),
 kind: oneOf(metaVal(meta, 'k'), ENUM.kind, 'none'), state: oneOf(metaVal(meta, 's'), ENUM.state, 'running'),
-pct: Number.isInteger(p) && p >= 0 && p <= 100 ? p : 0,
+pct: Number.isInteger(p) && p >= 0 && p <= 100 ? p : 0, noTotal: metaVal(meta, 'nt') === '1',
 done: c[0] || 0, total: c[1] || 0, failed: c[2] || 0, running: c[3] || 0,
 t0: iso(metaVal(meta, 't0')), t1: iso(metaVal(meta, 't1')), tn: tn === null ? tw : tn, tw: tw === null ? tn : tw,
 left: l && /^\d{1,6}$/.test(l) ? Math.min(+l, CAP.sec) : null,
@@ -1526,7 +1534,7 @@ if (end >= dayStart) fin.push({ r, end });
 }
 }
 att.sort((a, b) => (a.why === b.why ? (a.why === 'failed' ? b.end - a.end : b.quiet - a.quiet) : a.why === 'failed' ? -1 : 1));
-dep.sort((a, b) => b.r.pct - a.r.pct || a.r.name.localeCompare(b.r.name));
+dep.sort((a, b) => (a.r.noTotal ? -1 : a.r.pct) < (b.r.noTotal ? -1 : b.r.pct) ? 1 : (a.r.noTotal ? -1 : a.r.pct) > (b.r.noTotal ? -1 : b.r.pct) ? -1 : a.r.name.localeCompare(b.r.name));
 fin.sort((a, b) => b.end - a.end);
 const slots = Math.max(1, Math.ceil((nowMs - dayStart) / 900000));
 const conc = new Array(slots).fill(0);
@@ -1712,7 +1720,8 @@ const lead = s('circle', { class: 'lead', cx: c, cy: c - r, r: (stroke * .62).to
 svg.append(segG, track, arc, lead);
 const center = h('div', { class: 'center', attrs: { 'aria-hidden': 'true' } });
 const pctEl = h('div', { class: 'pct' }), pctNum = document.createTextNode('0');
-pctEl.append(pctNum, h('sup', { text: '%' }));
+const pctSign = h('sup', { text: '%' });
+pctEl.append(pctNum, pctSign);
 const sub = h('div', { class: 'sub' });
 const inner = h('div', null, pctEl, sub);
 center.appendChild(inner);
@@ -1735,7 +1744,8 @@ function setCenter(m) {
 if (m === mode) return;
 mode = m;
 clear(center);
-if (m === 'pct') center.appendChild(inner);
+pctSign.hidden = m === 'count';
+if (m === 'pct' || m === 'count') center.appendChild(inner);
 else if (m === 'tick') {
 const t2 = s('svg', { viewBox: '0 0 40 40', class: 'bigic', 'aria-hidden': 'true' });
 t2.appendChild(s('path', { class: 'tick check-draw', d: 'M11 21l6 6 13-14', 'stroke-width': 4.2 }));
@@ -1764,6 +1774,7 @@ update(o) {
 setClass(el, 'ring' + (o.state ? ' ' + o.state : ''));
 setCenter(o.center || 'pct');
 setPct(o.pct);
+if (o.center === 'count') { anim++; shown = null; pctNum.nodeValue = NUM.format(o.count || 0); }
 txt(sub, o.sub || '');
 sub.hidden = !o.sub;
 setPhases(o.phases || [], o.failedAt);
@@ -1928,7 +1939,7 @@ moreBtn.addEventListener('click', () => { windowN += ITEM_WINDOW; renderItems();
 function name() { return ctx.hideNames ? t('hiddenName', { code: doc.did.slice(0, 4).toUpperCase() }) : doc.device; }
 function ticketText() {
 const bad = doc.items.find(i => i.state === 'failed');
-return t('ticket', { device: name(), state: doc.state, pct: doc.progress.pct, item: bad ? bad.name : t('none'), code: bad && bad.code ? bad.code : t('none'), ref: doc.reference || t('none'), time: fmtDate(ctx.now) + ' (' + zoneName() + ')' });
+return t(doc.progress.noTotal && doc.state !== 'done' ? 'ticketNoTotal' : 'ticket', { device: name(), state: doc.state, pct: doc.progress.pct, done: doc.progress.done, item: bad ? bad.name : t('none'), code: bad && bad.code ? bad.code : t('none'), ref: doc.reference || t('none'), time: fmtDate(ctx.now) + ' (' + zoneName() + ')' });
 }
 function finishAt() {
 const fix = ctx.fix || 0;
@@ -1963,15 +1974,16 @@ setTimeout(() => clear(burst), 1800);
 }
 function renderHero(dv) {
 const mode = dv.mode, p = doc.progress, ph = dv.curPhaseIdx >= 0 ? doc.phases[dv.curPhaseIdx] : null;
+const nt = p.noTotal && mode !== 'ready' && mode !== 'idle';
 const pctShown = mode === 'failed' && doc.result && doc.result.stoppedAtPct !== null ? doc.result.stoppedAtPct : mode === 'ready' ? 100 : p.pct;
 const stateCls = mode === 'ready' || mode === 'idle' ? 'ok' : mode === 'failed' ? 'err' : mode === 'stale' ? 'stale' : '';
 setClass(heroMain, 'card hero-main' + (stateCls ? ' ' + stateCls : ''));
 const left = doc.eta && !dv.stale && mode !== 'ready' && mode !== 'failed' ? leftText(doc.eta.leftSec) : '';
-const sub = p.total ? t('itemsOf', { done: NUM.format(p.done), total: NUM.format(p.total) }) : '';
-const label = mode === 'ready' ? t('ringReady') : mode === 'failed' ? t('ringFailed', { pct: pctShown }) : left ? t('ringLabelLeft', { pct: pctShown, left: left.toLowerCase() }) : t('ringLabel', { pct: pctShown });
-ring.update({ pct: pctShown, state: stateCls, center: mode === 'ready' ? 'tick' : 'pct', sub, phases: doc.phases, label });
+const sub = nt ? t('subNoTotal') : p.total ? t('itemsOf', { done: NUM.format(p.done), total: NUM.format(p.total) }) : '';
+const label = mode === 'ready' ? t('ringReady') : nt ? t('ringNoTotal', { done: NUM.format(p.done) }) : mode === 'failed' ? t('ringFailed', { pct: pctShown }) : left ? t('ringLabelLeft', { pct: pctShown, left: left.toLowerCase() }) : t('ringLabel', { pct: pctShown });
+ring.update({ pct: nt ? 0 : pctShown, count: p.done, state: stateCls, center: mode === 'ready' ? 'tick' : nt ? 'count' : 'pct', sub, phases: nt ? [] : doc.phases, label });
 let ey = '', eyCls = 'eyebrow', head = '', whenParts = [], showNow = false, showTodo = false, showActs = false, todo = '', todoTitle = t('whatToDo');
-const stepTxt = ph ? t('stepOf', { phase: phaseName(ph), n: dv.curPhaseIdx + 1, of: doc.phases.length }) : '';
+const stepTxt = ph ? (nt ? phaseName(ph) : t('stepOf', { phase: phaseName(ph), n: dv.curPhaseIdx + 1, of: doc.phases.length })) : '';
 if (mode === 'running' || mode === 'restarting') {
 if (mode === 'restarting' && doc.restart) {
 ey = t('restartingEyebrow');
@@ -2004,7 +2016,7 @@ whenParts.push(u && took < u * .95 ? t('fasterThanUsual', { t: durMin(took) }) :
 if (p.done) whenParts.push(t('readyItems', { n: p.done }));
 showTodo = ctx.view === 's'; todoTitle = t('readyNote'); todo = t('readyNoteMore');
 } else if (mode === 'failed') {
-ey = t('failedEyebrow', { pct: pctShown }); eyCls = 'eyebrow err';
+ey = nt ? t('failedEyebrowNoTotal') : t('failedEyebrow', { pct: pctShown }); eyCls = 'eyebrow err';
 head = (doc.result && doc.result.summary) || t('failedTitle');
 const bad = doc.items.find(i => i.state === 'failed');
 if (bad && !head.includes(bad.name)) whenParts.push(ctx.view === 't' && bad.code ? bad.name + ' · ' + bad.code : bad.name);
@@ -2399,7 +2411,8 @@ const key = JSON.stringify([r, kind, ctx.hideNames, ctx.compact, Math.floor(now 
 if (e.k === key) return e.a;
 e.k = key;
 setClass(e.a, 'tile' + (cls ? ' ' + cls : '') + (ctx.compact && !kind ? ' compact' : ''));
-e.ring.update({ pct: r.pct, state: kind === 'failed' ? 'err' : kind === 'stale' ? 'stale' : r.state === 'done' ? 'ok' : '', center: 'pct', label: '' });
+const nt = r.noTotal && r.state !== 'done';
+e.ring.update({ pct: nt ? 0 : r.pct, count: r.done, state: kind === 'failed' ? 'err' : kind === 'stale' ? 'stale' : r.state === 'done' ? 'ok' : '', center: nt ? 'count' : 'pct', label: '' });
 attr(e.ring.el, 'role', null); attr(e.ring.el, 'aria-label', null); attr(e.ring.el, 'aria-hidden', 'true');
 txt(e.nm, hiddenName(r));
 e.pill.hidden = !kind;
@@ -2412,19 +2425,19 @@ curKids = [h('b', { text: r.cur ? t('tileFailed', { item: r.cur }) + (r.code ? '
 bl = t('tileFailedAgo', { ago: ago(entry.end, now), t: r.t0 !== null ? durMin((entry.end - r.t0) / 1000) : t('none') });
 br = ago(r.tw, now);
 if (r.todo) next = [h('b', { text: t('tileTodo') }), ' ', r.todo];
-aria = t('tileAriaFailed', { pct: r.pct });
+aria = nt ? t('failedPill') + ', ' + t('ringNoTotal', { done: r.done }) : t('tileAriaFailed', { pct: r.pct });
 } else if (kind === 'stale') {
 curKids = [h('b', { text: t('tileNoUpload', { t: durMin(entry.quiet) }) }), r.cur ? ' · ' + t('tileLast', { item: r.cur }) : ''];
-bl = [r.phase, r.total ? t('ofOnly', { done: r.done, total: r.total }) : null].filter(Boolean).join(' · ');
+bl = [r.phase, nt ? t('doneNoTotal', { done: r.done }) : r.total ? t('ofOnly', { done: r.done, total: r.total }) : null].filter(Boolean).join(' · ');
 br = h('span', { class: 'w', text: t('tileLastUpload', { time: fmtTime(r.tw) }) });
 next = [h('b', { text: t('tileLikely') }), ' ', t('tileLikelyText')];
-aria = t('tileAriaStale', { t: durMin(entry.quiet), pct: r.pct });
+aria = nt ? t('tileNoUpload', { t: durMin(entry.quiet) }) + ', ' + t('ringNoTotal', { done: r.done }) : t('tileAriaStale', { t: durMin(entry.quiet), pct: r.pct });
 } else {
 curKids = [r.phase ? h('b', { text: r.phase }) : null, r.phase && r.cur ? ' · ' : '', r.cur || ''];
 if (r.left !== null && r.left > 0) bl = [h('b', { text: t('tileLeft', { t: r.left < 120 ? '1 min' : durMin(r.left) }) }), ' · ' + t('tileDoneAt', { time: fmtTime(r.tw + r.left * 1000) })];
-else bl = r.pct < 5 ? t('tileJustStarted') : '';
+else bl = nt ? t('doneNoTotal', { done: r.done }) + ' · ' + t('noTotal') : r.pct < 5 ? t('tileJustStarted') : '';
 br = entry.still ? h('span', { class: 'still', text: t('tileNoChange', { t: durMin(entry.quiet) }) }) : ago(r.tw, now);
-aria = t('tileAriaRun', { pct: r.pct, left: r.left ? ', ' + leftText(r.left).toLowerCase() : '' });
+aria = nt ? t('ringNoTotal', { done: r.done }) : t('tileAriaRun', { pct: r.pct, left: r.left ? ', ' + leftText(r.left).toLowerCase() : '' });
 }
 replaceKids(e.cur, curKids);
 replaceKids(e.bl, bl);
@@ -3124,12 +3137,12 @@ else if (st === 'stopped') title = t('tTurnedOff');
 else if (S.paused) title = t('tPaused');
 else if (st === 'waiting' || st === 'tooold') title = t('tWaiting');
 else if (dv) {
-const d = S.dev.doc, pct = d.progress.pct;
+const d = S.dev.doc, nt = d.progress.noTotal, pct = nt ? 0 : d.progress.pct;
 if (dv.mode === 'ready') { title = t('tReady'); fav = [100, 'ok']; }
-else if (dv.mode === 'failed') { title = t('tStopped'); fav = [d.result && d.result.stoppedAtPct !== null ? d.result.stoppedAtPct : pct, 'err']; }
-else if (dv.mode === 'stale') { title = t('tStale', { pct }); fav = [pct, 'stale']; }
+else if (dv.mode === 'failed') { title = t('tStopped'); fav = [nt ? 0 : d.result && d.result.stoppedAtPct !== null ? d.result.stoppedAtPct : pct, 'err']; }
+else if (dv.mode === 'stale') { title = nt ? t('tStaleNoTotal') : t('tStale', { pct }); fav = [pct, 'stale']; }
 else if (dv.mode === 'idle') { title = t('appName'); fav = [100, 'ok']; }
-else { title = t('tPct', { pct }); fav = [pct, 'run']; }
+else { title = nt ? t('tRunning') : t('tPct', { pct }); fav = [pct, 'run']; }
 } else if (cust) {
 if (cust.quiet) { title = t('tQuiet'); fav = [100, 'ok']; }
 else { title = t('tCust', { a: t('deploying', { n: NUM.format(cust.nDep) }), b: cust.nAtt ? ' · ' + t('needAttention', { n: NUM.format(cust.nAtt) }) : '' }); fav = [100, cust.nAtt ? 'err' : 'run']; }

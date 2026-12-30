@@ -19,6 +19,26 @@ namespace TrackVice
             return l;
         }
 
+        // --select notreached: the storage of Contoso did not answer the last reads. Its devices are those of the last good
+        // read, 26 minutes ago, and it is asked again in 6 minutes. For pictures and tests of that state.
+        public const string NotReachedSelect = "notreached", NotReachedCustomer = "Contoso";
+
+        public static void MarkNotReached(OverviewSnapshot snap, DateTime nowUtc)
+        {
+            if (snap == null) return;
+            DateTime seen = nowUtc.AddMinutes(-26);
+            foreach (OverviewDevice o in snap.Devices)
+                if (o.Customer == NotReachedCustomer && o.Kind == OverviewKinds.Agents) o.AsOfUtc = seen;
+            SourceReach r = new SourceReach();
+            r.Customer = NotReachedCustomer;
+            r.Kind = OverviewKinds.Agents;
+            r.LastGoodUtc = seen;
+            r.NextTryUtc = nowUtc.AddMinutes(6);
+            snap.NotReached.Add(r);
+            if (!snap.Offline.Contains(NotReachedCustomer)) snap.Offline.Add(NotReachedCustomer);
+            snap.OldestGoodUtc = seen;
+        }
+
         // Devices opened before, for the recent list of the demo.
         public static RecentStore Recent(DateTime nowUtc)
         {

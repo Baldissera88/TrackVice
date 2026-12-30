@@ -514,6 +514,7 @@ namespace TrackVice
             counts["Fabrikam"] = 38;
             counts["Northwind"] = 21;
             counts["Adatum"] = 17;
+            if (r != null && r.Select == OverviewDemo.NotReachedSelect) OverviewDemo.MarkNotReached(snap, now);
             demoCustomers = cs;
             demoSnap = snap;
             demoCounts = counts;

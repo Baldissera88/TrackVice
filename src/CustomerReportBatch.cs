@@ -155,8 +155,11 @@ namespace TrackVice
             else if (o.D.State == State.Succeeded) r.Result = ReportResult.Done;
             else if (o.D.State == State.Failed) r.Result = ReportResult.Failed;
             else r.Result = ReportResult.Running;
-            // A device that still deploys has not ended yet, also when something has failed on it already.
-            if (r.Result == ReportResult.Failed && s != null && o.Running(nowUtc)) r.Result = ReportResult.Running;
+            // A device that still deploys has not ended yet, also when something has failed on it already. A row from an
+            // older read (its customer was not reached) is asked at the time of that read: nothing is known of it since,
+            // so it does not become a failed run by waiting.
+            DateTime seen = o.AsOfUtc.HasValue && o.AsOfUtc.Value < nowUtc ? o.AsOfUtc.Value : nowUtc;
+            if (r.Result == ReportResult.Failed && s != null && o.Running(seen)) r.Result = ReportResult.Running;
             if (r.Result == ReportResult.Running)
             {
                 bool old = nowUtc - (r.EndUtc ?? o.D.LastUtc) > Stale;

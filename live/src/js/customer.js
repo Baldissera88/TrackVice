@@ -49,7 +49,8 @@ function CustomerView(app) {
     if (e.k === key) return e.a;
     e.k = key;
     setClass(e.a, 'tile' + (cls ? ' ' + cls : '') + (ctx.compact && !kind ? ' compact' : ''));
-    e.ring.update({ pct: r.pct, state: kind === 'failed' ? 'err' : kind === 'stale' ? 'stale' : r.state === 'done' ? 'ok' : '', center: 'pct', label: '' });
+    const nt = r.noTotal && r.state !== 'done';
+    e.ring.update({ pct: nt ? 0 : r.pct, count: r.done, state: kind === 'failed' ? 'err' : kind === 'stale' ? 'stale' : r.state === 'done' ? 'ok' : '', center: nt ? 'count' : 'pct', label: '' });
     attr(e.ring.el, 'role', null); attr(e.ring.el, 'aria-label', null); attr(e.ring.el, 'aria-hidden', 'true');
     txt(e.nm, hiddenName(r));
     e.pill.hidden = !kind;
@@ -62,19 +63,19 @@ function CustomerView(app) {
       bl = t('tileFailedAgo', { ago: ago(entry.end, now), t: r.t0 !== null ? durMin((entry.end - r.t0) / 1000) : t('none') });
       br = ago(r.tw, now);
       if (r.todo) next = [h('b', { text: t('tileTodo') }), ' ', r.todo];
-      aria = t('tileAriaFailed', { pct: r.pct });
+      aria = nt ? t('failedPill') + ', ' + t('ringNoTotal', { done: r.done }) : t('tileAriaFailed', { pct: r.pct });
     } else if (kind === 'stale') {
       curKids = [h('b', { text: t('tileNoUpload', { t: durMin(entry.quiet) }) }), r.cur ? ' · ' + t('tileLast', { item: r.cur }) : ''];
-      bl = [r.phase, r.total ? t('ofOnly', { done: r.done, total: r.total }) : null].filter(Boolean).join(' · ');
+      bl = [r.phase, nt ? t('doneNoTotal', { done: r.done }) : r.total ? t('ofOnly', { done: r.done, total: r.total }) : null].filter(Boolean).join(' · ');
       br = h('span', { class: 'w', text: t('tileLastUpload', { time: fmtTime(r.tw) }) });
       next = [h('b', { text: t('tileLikely') }), ' ', t('tileLikelyText')];
-      aria = t('tileAriaStale', { t: durMin(entry.quiet), pct: r.pct });
+      aria = nt ? t('tileNoUpload', { t: durMin(entry.quiet) }) + ', ' + t('ringNoTotal', { done: r.done }) : t('tileAriaStale', { t: durMin(entry.quiet), pct: r.pct });
     } else {
       curKids = [r.phase ? h('b', { text: r.phase }) : null, r.phase && r.cur ? ' · ' : '', r.cur || ''];
       if (r.left !== null && r.left > 0) bl = [h('b', { text: t('tileLeft', { t: r.left < 120 ? '1 min' : durMin(r.left) }) }), ' · ' + t('tileDoneAt', { time: fmtTime(r.tw + r.left * 1000) })];
-      else bl = r.pct < 5 ? t('tileJustStarted') : '';
+      else bl = nt ? t('doneNoTotal', { done: r.done }) + ' · ' + t('noTotal') : r.pct < 5 ? t('tileJustStarted') : '';
       br = entry.still ? h('span', { class: 'still', text: t('tileNoChange', { t: durMin(entry.quiet) }) }) : ago(r.tw, now);
-      aria = t('tileAriaRun', { pct: r.pct, left: r.left ? ', ' + leftText(r.left).toLowerCase() : '' });
+      aria = nt ? t('ringNoTotal', { done: r.done }) : t('tileAriaRun', { pct: r.pct, left: r.left ? ', ' + leftText(r.left).toLowerCase() : '' });
     }
     replaceKids(e.cur, curKids);
     replaceKids(e.bl, bl);
