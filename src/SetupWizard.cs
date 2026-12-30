@@ -2636,10 +2636,20 @@ namespace TrackVice
 
         // The person signed in again, to another tenant: storage made before in the tenant of the earlier sign-in is not
         // this customer's. It stays where it is, and the Storage step starts again. Not once the customer is saved.
+        // The storage account SignedInElsewhere left in the earlier tenant, or empty. It is not deleted, and nothing on this
+        // PC names it any more, so the person is told once.
+        public string LeftBehind = "";
+
+        public static string LeftBehindText(string account)
+        {
+            return "The storage account " + account + " was made in the tenant you were signed in to before. It stays there and is not used here: delete it in the Azure portal if nobody needs it. This setup makes the storage again in the tenant you are signed in to now.";
+        }
+
         public bool SignedInElsewhere(string tid)
         {
             if (!SetupWizard.InCustomerAzure(State) || State.CustomerDone || !GraphClient.IsGuid(tid)) return false;
             if (State.StorageTenant.Length == 0 || string.Equals(State.StorageTenant, tid.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            LeftBehind = State.StorageDone ? State.StorageAccount : "";
             State.StorageDone = false;
             State.StorageAccount = State.StorageTenant = "";
             State.Forget(SetupWizard.Storage);
